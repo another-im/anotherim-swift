@@ -1,0 +1,88 @@
+---
+name: AnotherIM
+
+options:
+  postGenCommand: swiftgen
+  # postGenCommand: swiftgen && xcodebuild -resolvePackageDependencies -project AnotherIM.xcodeproj -scheme AnotherIM
+
+packages:
+  SwiftfulRouting:
+    url: https://github.com/SwiftfulThinking/SwiftfulRouting
+    majorVersion: 5.3.5
+  SQLiteDB:
+    url: https://github.com/skiptools/swift-sqlcipher.git
+    majorVersion: 1.4.0
+  KeychainAccess: 
+    url: https://github.com/kishikawakatsumi/KeychainAccess.git
+    majorVersion: 4.2.2
+  another-tca-swift:
+    url: https://dev.narayana.im/anotherim/another-tca-swift.git
+    branch: master
+  another-xmpp-swift:
+    url: https://dev.narayana.im/anotherim/another-xmpp-swift.git
+    branch: develop
+
+settings:
+  DEVELOPMENT_TEAM: K78H7BT98L
+
+targets:
+  # iOS App
+  AnotherIM:
+    type: application
+    platform: iOS
+    deploymentTarget: 17.0
+    scheme: {}
+    info:
+      path: Info.plist
+      properties:
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UILaunchStoryboardName: launchscreen.storyboard
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        NSPhotoLibraryUsageDescription: Allow app to send photo from gallery in attachments
+        NSCameraUsageDescription: Allow app to take picture from camera and send it in atachments
+        NSMicrophoneUsageDescription: Allow app to take sound from microphone for attachment video
+        NSLocationWhenInUseUsageDescription: Allow app to take your geo to send it in attachment
+        NSLocationAlwaysAndWhenInUseUsageDescription: Allow app to take your geo to send it in attachment
+        UISupportsDocumentBrowser: true
+        # UIViewControllerBasedStatusBarAppearance: NO
+        # UIStatusBarStyle: UIStatusBarStyleLightContent
+        # NSFaceIDUsageDescription: Required for accessing to account info
+        # UIUserInterfaceStyle: Light
+        CFBundleDisplayName: another.im
+        CFBundleShortVersionString: "1.0.0"
+        CFBundleVersion: "7"
+    sources:
+      - path: AnotherIM
+        excludes:
+          - local
+          - .nvim
+          - xmls
+    settings:
+      TARGETED_DEVICE_FAMILY: 1
+      DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
+      PRODUCT_BUNDLE_IDENTIFIER: im.narayana.anotherim.ios
+      DEAD_CODE_STRIPPING: true
+      SWIFT_VERSION: "6"
+    dependencies:
+      # - sdk: Security.framework
+      # - sdk: CryptoKit.framework
+      - package: SwiftfulRouting
+        link: true
+      - package: SQLiteDB
+        link: true
+      - package: KeychainAccess
+        link: true
+      - package: another-tca-swift
+        link: true
+      - package: another-xmpp-swift
+        link: true
+    preBuildScripts:
+      - script: swiftlint
+        name: Swiftlint
+        basedOnDependencyAnalysis: false
+      - script: ./.swiftgen/bin/swiftgen
+        name: SwiftGen
+        basedOnDependencyAnalysis: false
+
+parallelizeBuild: true

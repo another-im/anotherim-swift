@@ -1,6 +1,6 @@
-# Conversations Classic iOS client
+# Another.im XMPP iOS client
 
-This is the source code for the Conversations Classic iOS.
+This is the source code for the another.im XMPP iOS app.
 
 # License
 

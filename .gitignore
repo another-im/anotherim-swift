@@ -69,6 +69,8 @@ build/
 #
 
 xcuserdata
+.swiftpm
+*.build
 
 ####
 # XCode 4 workspaces - more detailed
@@ -112,12 +114,13 @@ xcuserdata
 
 *.moved-aside
 /.idea
-/ConversationsClassic/.idea
-/ConversationsClassic.xcodeproj
+/AnotherIM/.idea
+/AnotherIM.xcodeproj
 /Info.plist
-/ConversationsClassic/ConversationsClassic.entitlements
+/AnotherIM/AnotherIM.entitlements
 /XMPPSwift/Client/VoIP/rickroll.mp4
 /.nvim
 /buildServer.json
 TODO.txt
 PASSWD.txt
+/xmls

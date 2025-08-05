@@ -112,15 +112,12 @@ xcuserdata
 #
 # We're using source-control, so this is a "feature" that we do not want!
 
+####
+# Project -specific files
+#
 *.moved-aside
-/.idea
-/AnotherIM/.idea
-/AnotherIM.xcodeproj
+*.xcodeproj
 /Info.plist
-/AnotherIM/AnotherIM.entitlements
-/XMPPSwift/Client/VoIP/rickroll.mp4
 /.nvim
 /buildServer.json
-TODO.txt
-PASSWD.txt
 /xmls

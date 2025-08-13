@@ -88,6 +88,7 @@ struct AddContactOrChannelScreen: View {
 
                     // Save button
                     Button {
+                        focus = nil
                         save()
                     } label: {
                         Text(L10n.Global.save)
@@ -101,7 +102,7 @@ struct AddContactOrChannelScreen: View {
                 .padding(.horizontal, 32)
             }
         }
-        .onChange(of: changingStep) { _, new in
+        .onChange(of: changingStep) { old, new in
             if new == .failure {
                 router.showAlert(
                     .alert,
@@ -114,7 +115,7 @@ struct AddContactOrChannelScreen: View {
                         }
                     }
                 }
-            } else if new == .done {
+            } else if old == .inProgress, new == .done {
                 router.dismissScreen()
                 Task {
                     await appStore.send(.roster(.resetStep))

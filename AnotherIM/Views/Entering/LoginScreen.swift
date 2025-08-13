@@ -14,7 +14,7 @@ struct LoginScreen: View {
     @State private var jidStr: String = ""
     @State private var pass: String = ""
 
-    @State private var loginStep = AddAccountState.Step.done
+    @State private var loginStep = AccountsState.AddStep.done
 
     var body: some View {
         ZStack {
@@ -70,7 +70,7 @@ struct LoginScreen: View {
                     Button {
                         focus = nil
                         Task.detached {
-                            await appStore.send(.addAccount(.addWithLogin(jid: jidStr, pass: pass)))
+                            await appStore.send(.accounts(.addAction(.addWithLogin(jid: jidStr, pass: pass))))
                         }
                     } label: {
                         Text(L10n.Login.btn)
@@ -86,6 +86,7 @@ struct LoginScreen: View {
                             .font(.body2)
                     }
                 }
+                .skeleton { loginStep == .inProgress }
             }
             .padding(.horizontal, 32)
             .skeleton { loginStep == .inProgress }
@@ -99,7 +100,7 @@ struct LoginScreen: View {
                 ) {
                     Button(L10n.Global.ok, role: .cancel) {
                         Task {
-                            await appStore.send(.addAccount(.resetStep))
+                            await appStore.send(.accounts(.addAction(.resetStep)))
                         }
                     }
                 }
@@ -107,7 +108,7 @@ struct LoginScreen: View {
         }
         .task {
             for await state in await appStore.stateStream() {
-                loginStep = state.addAccount.step
+                loginStep = state.accounts.addAccountStep
             }
         }
     }

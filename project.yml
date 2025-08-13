@@ -1,9 +1,30 @@
 ---
 name: AnotherIM
 
+# preGenCommand: swiftgen
+# postGenCommand: xcodebuild -resolvePackageDependencies -project AnotherIM.xcodeproj -scheme AnotherIM
+#
+#  postGenCommand: |
+#    rm ./AnotherIM.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+#    derivedData=$(xcodebuild -project AnotherIM.xcodeproj -scheme AnotherIM -showBuildSettings | grep BUILD_ROOT | cut -d "=" -f 2 - | rev | cut -d/ -f3- | rev)/SourcePackages/checkouts
+#    xcodebuild -resolvePackageDependencies -disablePackageRepositoryCache -project AnotherIM.xcodeproj -scheme AnotherIM
+# cd $derivedData/another-tca-swift/ && swift package update && ls
+# cd $derivedData/another-xmpp-swift/ && swift package update && ls
+# 
+# cd $derivedData/another-tca-swift && git checkout -
+# cd $derivedData/another-xmpp-swift && git checkout -
+
+# Very dirty hack, but no other way
+# check: 
+#   https://forums.swift.org/t/dependency-on-very-active-branch-doesnt-pull-new-commits/33204
+#   https://stackoverflow.com/questions/58755069/how-to-trigger-xcodes-update-to-latest-package-versions-from-command-line
 options:
-  postGenCommand: swiftgen
-  # postGenCommand: swiftgen && xcodebuild -resolvePackageDependencies -project AnotherIM.xcodeproj -scheme AnotherIM
+  preGenCommand: |
+    rm -rf $(xcodebuild -project AnotherIM.xcodeproj -scheme AnotherIM -showBuildSettings | grep BUILD_ROOT | cut -d "=" -f 2 - | rev | cut -d/ -f3- | rev)
+    rm -rf ./AnotherIM.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
+    swiftgen
+
+
 
 packages:
   SwiftfulRouting:
@@ -20,7 +41,7 @@ packages:
     branch: master
   another-xmpp-swift:
     url: https://dev.narayana.im/anotherim/another-xmpp-swift.git
-    branch: develop
+    branch: fmodf-go-forward
 
 settings:
   DEVELOPMENT_TEAM: K78H7BT98L

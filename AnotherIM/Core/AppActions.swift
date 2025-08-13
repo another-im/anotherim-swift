@@ -3,16 +3,25 @@ import another_xmpp_swift
 enum AppAction: Sendable {
     case accounts(AccountsAction)
     case clients(ClientsAction)
-    case addAccount(AddAccountAction)
     case roster(RosterAction)
 }
 
 enum AccountsAction: Sendable {
+    enum AddAction: Sendable {
+        case addWithLogin(jid: String, pass: String)
+        case accountPrepared(Account)
+        case addAccountDone(Account)
+        case addAccountFailed(String)
+        case resetStep
+    }
+
     case loadFromStorage
     case loadedFromStorage([Account])
 
     // case setEnabled(String)
     // case setDisabled(String)
+
+    case addAction(AddAction)
 }
 
 enum ClientsAction {
@@ -26,22 +35,13 @@ enum ClientsAction {
     case clientEventReceived(bareJid: String, event: ClientEvent)
 }
 
-enum AddAccountAction: Sendable {
-    case addWithLogin(jid: String, pass: String)
-    case addAccountDone(String)
-    case addAccountFailed(String)
-    case resetStep
-}
-
 enum RosterAction: Sendable {
-    case setRosters([another_xmpp_swift.RosterItem])
-
-    case loadFromStorageFor(bareJid: String)
-    case loadedFromStorageFor(bareJid: String, items: [another_xmpp_swift.RosterItem])
+    case fetchFromDb(for: String)
+    case fetchedFromDb(for: String, items: [another_xmpp_swift.RosterItem])
 
     case addContact(owner: String, jid: String)
     case removeContact(owner: String, jid: String)
-    case rosterChangingDone
-    case rosterChangingError
+    case rosterChangingDone(owner: String)
+    case rosterChangingError(owner: String)
     case resetStep
 }

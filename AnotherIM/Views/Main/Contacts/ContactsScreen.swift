@@ -5,7 +5,7 @@ struct ContactsScreen: View {
     @Environment(\.router) var router
 
     @State private var activeAccounts: Int = 0
-    @State private var rosterItems: [another_xmpp_swift.RosterItem] = []
+    @State private var rosterItems: [String: [another_xmpp_swift.RosterItem]] = [:]
     @State private var changingStep: RosterState.ChangingStep = .idle
 
     var body: some View {
@@ -30,14 +30,15 @@ struct ContactsScreen: View {
                 )
 
                 // Contacts list
-                if !rosterItems.isEmpty {
+                if !rosterItems.keys.isEmpty {
                     List {
-                        ForEach(elements.indices, id: \.self) { index in
-                            let element = elements[index]
-                            if let item = element as? RosterItem {
+                        ForEach(rosterItems.keys.sorted(), id: \.self) { jid in
+                            if rosterItems.keys.count > 1 {
+                                SharedSectionTitle(text: jid)
+                            }
+                            let items = rosterItems[jid] ?? []
+                            ForEach(items, id: \.self) { item in
                                 ContactsScreenRow(item: item)
-                            } else if let bareJid = element as? String {
-                                SharedSectionTitle(text: bareJid)
                             }
                         }
                     }
@@ -74,23 +75,6 @@ struct ContactsScreen: View {
                 rosterItems = state.roster.items
                 changingStep = state.roster.changeStep
             }
-        }
-    }
-
-    private var elements: [Any] {
-        if activeAccounts == 1 {
-            return rosterItems
-        } else {
-            var result: [Any] = []
-            for item in rosterItems {
-                if result.isEmpty {
-                    result.append(item.owner)
-                } else if let last = result.last as? RosterItem, last.owner != item.owner {
-                    result.append(item.owner)
-                }
-                result.append(item)
-            }
-            return result
         }
     }
 }

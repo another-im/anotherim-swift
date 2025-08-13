@@ -5,7 +5,6 @@ import Observation
 // MARK: - AppState (global)
 struct AppState: Equatable, Sendable {
     var accounts: AccountsState = .init()
-    var addAccount: AddAccountState = .init()
     var roster: RosterState = .init()
 }
 
@@ -18,19 +17,17 @@ struct AccountsState: Equatable, Sendable {
         case fetching
     }
 
-    var list: [Account] = []
-    var accountsAvailability: Availability = .noAccounts
-}
-
-struct AddAccountState: Equatable, Sendable {
-    enum Step: Equatable {
+    enum AddStep: Equatable {
         case inProgress
         case done
         case failure
     }
 
-    var jidStr: String = ""
-    var step: Step = .done
+    var list: [Account] = []
+    var accountsAvailability: Availability = .fetching
+
+    var addAccountStep: AddStep = .done
+    var addAccountPrepared: Account?
 }
 
 // MARK: - Roster
@@ -42,6 +39,6 @@ struct RosterState: Equatable, Sendable {
         case failure
     }
 
-    var items: [another_xmpp_swift.RosterItem] = []
+    var items: [String: [another_xmpp_swift.RosterItem]] = [:]
     var changeStep: ChangingStep = .idle
 }

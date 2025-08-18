@@ -68,6 +68,13 @@ private extension ClientDB {
                     PRIMARY KEY (bareJid)
                 );
             """)
+            try connection.execute("""
+                CREATE TABLE IF NOT EXISTS omemo_lists_hash (
+                    bareJid TEXT NOT NULL, 
+                    hash TEXT NOT NULL, 
+                    PRIMARY KEY (bareJid)
+                );
+            """)
         }
     }
 }
@@ -341,6 +348,51 @@ extension ClientDB {
         do {
             let stmt = try connection.prepare("INSERT OR REPLACE INTO omemo_subscriptions (bareJid, isSubscribed, isOmemoAvailable) VALUES (?, ?, ?);")
             try stmt.run(bareJid, isSubscribed, isOmemoAvailable)
+        } catch {
+            #if DEBUG
+                print("Database error: \(error)")
+            #endif
+        }
+    }
+
+    func getLastDevicesListHash(bareJid: String) async -> String? {
+        let row = try? connection.prepare("SELECT hash FROM omemo_lists_hash WHERE bareJid = ? LIMIT 1;")
+            .bind(bareJid)
+            .makeIterator()
+            .next()
+        return row?[0] as? String
+    }
+
+    func setLastDevicesListHash(bareJid: String, hash: String) async {
+        do {
+            let stmt = try connection.prepare("INSERT OR REPLACE INTO omemo_lists_hash (bareJid, hash) VALUES (?, ?);")
+            try stmt.run(bareJid, hash)
+        } catch {
+            #if DEBUG
+                print("Database error: \(error)")
+            #endif
+        }
+    }
+
+    func getLastUploadedBundleHash() async -> String? {
+        do {
+            let row = try connection.prepare("SELECT value FROM client_info WHERE key = 'bundleHash' LIMIT 1")
+                .makeIterator()
+                .next()
+            let rosterver = row?[0] as? String
+            return rosterver
+        } catch {
+            #if DEBUG
+                print("Database error: \(error)")
+            #endif
+            return nil
+        }
+    }
+
+    func setLastUploadedBundleHash(hash: String) async {
+        do {
+            let stmt = try connection.prepare("INSERT OR REPLACE INTO client_info (key, value) VALUES ('bundleHash', ?);")
+            try stmt.run(hash)
         } catch {
             #if DEBUG
                 print("Database error: \(error)")

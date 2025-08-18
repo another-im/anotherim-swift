@@ -52,7 +52,7 @@ enum AccountsReducer: Sendable {
             return .just(.accounts(.loadedFromStorage(accounts)))
 
         case .accounts(.addAction(.addWithLogin(let jid, let pass))):
-            // TODO: INSECURE! Add proper key generation here
+            // TODO: HIGHLY UNSECURE! Add proper key generation here
             // Generate keys
             let opKey = UUID().uuidString
             let omemoKey = UUID().uuidString
@@ -100,8 +100,18 @@ enum AccountsReducer: Sendable {
             }
 
         case .accounts(.addAction(.addAccountFailed(let jid))):
-            await env.removeClientDb(jid)
-            try? DBHelpers.deleteDB(name: jid)
+            do {
+                await env.removeClientDb(jid)
+
+                await env.logger.log("accounts.reducer", .warn, "Remove client db for invalid account \(jid)", nil, nil)
+                try DBHelpers.deleteDB(name: jid)
+
+                let omemoDbName = try DBHelpers.omemoPathForJid(jid).lastPathComponent
+                await env.logger.log("accounts.reducer", .warn, "Remove omemo db for invalid account \(omemoDbName)", nil, nil)
+                try DBHelpers.deleteDB(name: omemoDbName)
+            } catch {
+                await env.logger.log("accounts.reducer", .error, "Fatal error. Failed to remove DBs for \(jid): \(error)", nil, nil)
+            }
             return .just(.clients(.detachClient(bareJid: jid)))
 
         default:

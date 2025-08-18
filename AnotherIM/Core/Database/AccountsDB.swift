@@ -1,3 +1,4 @@
+import another_logger_swift
 import Foundation
 import SQLCipher
 import SQLiteDB
@@ -7,9 +8,9 @@ private let accountsDBName = "accounts_db.sqlite"
 final actor AccountsDB {
     private let connection: Connection
 
-    init(key: String) throws {
+    init(key: String, logger: LogSink) throws {
         // Read DB file
-        connection = try DBHelpers.getDecrypted(name: accountsDBName, key: key)
+        connection = try DBHelpers.getDecrypted(name: accountsDBName, key: key, dbLogger: logger)
 
         let currentVersion = connection.userVersion ?? 0
         switch currentVersion {

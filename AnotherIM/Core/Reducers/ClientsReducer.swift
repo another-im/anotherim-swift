@@ -37,19 +37,33 @@ final class ClientsReducer: @unchecked Sendable {
                 }
 
                 // get or create client db
-                let clientDb = try ClientDB(dbName: account.bareJidStr, pass: account.password, opKey: account.opKey)
+                let logger = await env.logger.scoped("db.client", nil)
+                let clientDb = try ClientDB(dbName: account.bareJidStr, pass: account.password, opKey: account.opKey, logger: logger)
                 await env.addClientDb(account.bareJidStr, clientDb)
 
+                // get path for omemo db
+                let omemoDbPath = try? DBHelpers.omemoPathForJid(account.bareJidStr)
+                guard let omemoDbPath else {
+                    #if DEBUG
+                        print("Cant create omemo db path for jid: \(bareJid)")
+                    #endif
+                    return .none
+                }
+
                 // create client
-                let client = another_xmpp_swift.createXMPPClient(
+                let client = await another_xmpp_swift.createXMPPClient(
                     jidStr: bareJid,
                     storage: clientDb,
-                    omemoDbKey: account.omemoDbKey,
+                    omemoDb: .init(
+                        path: omemoDbPath,
+                        key: account.omemoDbKey
+                    ),
                     userAgent: .init(
                         uuid: UUID().uuidString,
                         software: "another.im-ios",
                         device: "ios"
-                    )
+                    ),
+                    logger: env.logger.scoped("xmpp", nil)
                 )
                 guard let client else {
                     throw AppError.clientsError(.clientNotFound)

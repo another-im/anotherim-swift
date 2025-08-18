@@ -1,3 +1,4 @@
+import another_logger_swift
 import another_xmpp_swift
 import Foundation
 import SQLCipher
@@ -10,23 +11,22 @@ final actor ClientDB {
     // TODO: For future: avoid storing password in memory
     private let pass: String
 
-    init(dbName: String, pass: String, opKey: String) throws {
+    init(dbName: String, pass: String, opKey: String, logger: LogSink) throws {
         self.dbName = dbName
         self.pass = pass
 
         // Read DB file
-        connection = try DBHelpers.getDecrypted(name: dbName, key: opKey)
+        connection = try DBHelpers.getDecrypted(name: dbName, key: opKey, dbLogger: logger)
 
         let currentVersion = connection.userVersion ?? 0
         switch currentVersion {
         case 0:
             try ClientDB.migration0to1(connection: connection)
             connection.userVersion = 1
+            logger.log("migration", .debug, "Migrated from version 0 to 1", nil, nil)
 
         default:
-            #if DEBUG
-                print("No migrations required. Current version: \(currentVersion)")
-            #endif
+            logger.log("migration", .debug, "No migrations required. Current version: \(currentVersion)", nil, nil)
         }
     }
 }
@@ -36,9 +36,38 @@ private extension ClientDB {
     static func migration0to1(connection: Connection) throws {
         try connection.transaction {
             try connection.execute("CREATE TABLE IF NOT EXISTS client_info (key TEXT PRIMARY KEY, value TEXT);")
-            try connection.execute("CREATE TABLE IF NOT EXISTS roster (id TEXT NOT NULL, contactBareJid TEXT NOT NULL, data BLOB NOT NULL, PRIMARY KEY (id));")
+            try connection.execute("""
+                CREATE TABLE IF NOT EXISTS roster (
+                    id TEXT NOT NULL, 
+                    contactBareJid TEXT NOT NULL, 
+                    data BLOB NOT NULL, PRIMARY KEY (id)
+                );
+            """)
             try connection.execute("CREATE TABLE IF NOT EXISTS caps (ver TEXT PRIMARY KEY, features BLOB NOT NULL);")
             try connection.execute("CREATE TABLE IF NOT EXISTS capsver (jid TEXT PRIMARY KEY, ver TEXT NOT NULL);")
+            try connection.execute("""
+                CREATE TABLE IF NOT EXISTS omemo_devices (
+                    bareJid TEXT NOT NULL, 
+                    deviceIds BLOB NOT NULL, 
+                    PRIMARY KEY (bareJid)
+                );
+            """)
+            try connection.execute("""
+                CREATE TABLE IF NOT EXISTS omemo_bundles (
+                    bareJid TEXT NOT NULL,
+                    deviceId INTEGER NOT NULL,
+                    bundle BLOB NOT NULL,
+                    PRIMARY KEY (bareJid, deviceId)
+                );
+            """)
+            try connection.execute("""
+                CREATE TABLE IF NOT EXISTS omemo_subscriptions (
+                    bareJid TEXT NOT NULL, 
+                    isSubscribed BOOLEAN NOT NULL DEFAULT TRUE, 
+                    isOmemoAvailable BOOLEAN NOT NULL DEFAULT TRUE,
+                    PRIMARY KEY (bareJid)
+                );
+            """)
         }
     }
 }
@@ -200,6 +229,118 @@ extension ClientDB {
         do {
             let stmt = try connection.prepare("DELETE FROM capsver WHERE jid = ?;")
             try stmt.run(fullJid)
+        } catch {
+            #if DEBUG
+                print("Database error: \(error)")
+            #endif
+        }
+    }
+}
+
+// MARK: - OMEMO
+extension ClientDB {
+    func getDeviceIdsFor(bareJid: String) async -> [UInt32] {
+        let row = try? connection.prepare("SELECT deviceIds FROM omemo_devices WHERE bareJid = ? LIMIT 1;")
+            .bind(bareJid)
+            .makeIterator()
+            .next()
+        guard let blob = row?[0] as? Blob else { return [] }
+        guard let deviceIds = [UInt32].fromData(Data.fromDatatypeValue(blob)) else {
+            #if DEBUG
+                print("Failed to decode device IDs for bare JID \(bareJid)")
+            #endif
+            return []
+        }
+        return deviceIds
+    }
+
+    func setDeviceIdsFor(bareJid: String, deviceIds: [UInt32]) async {
+        do {
+            guard let deviceIdsData = deviceIds.toData() else {
+                #if DEBUG
+                    print("Failed to convert device IDs to data for bare JID \(bareJid)")
+                #endif
+                return
+            }
+            let stmt = try connection.prepare("INSERT OR REPLACE INTO omemo_devices (bareJid, deviceIds) VALUES (?, ?);")
+            try stmt.run(bareJid, deviceIdsData.datatypeValue)
+        } catch {
+            #if DEBUG
+                print("Database error: \(error)")
+            #endif
+        }
+    }
+
+    func getBundlesFor(bareJid: String) async -> [(devceId: UInt32, bundle: Data)] {
+        do {
+            let rows = try connection.prepare("SELECT deviceId, bundle FROM omemo_bundles WHERE bareJid = ?;")
+                .bind(bareJid)
+                .makeIterator()
+            return rows.compactMap { row in
+                guard let deviceId = row[0] as? Int64, let blob = row[1] as? Blob else {
+                    #if DEBUG
+                        print("Invalid data for bare JID \(bareJid)")
+                    #endif
+                    return nil
+                }
+                return (UInt32(deviceId), Data.fromDatatypeValue(blob))
+            }
+        } catch {
+            #if DEBUG
+                print("Database error: \(error)")
+            #endif
+        }
+        return []
+    }
+
+    func setBundlesFor(bareJid: String, bundles: [(devceId: UInt32, bundle: Data)]) async {
+        do {
+            try connection.transaction {
+                for (deviceId, bundle) in bundles {
+                    let stmt = try connection.prepare("INSERT OR REPLACE INTO omemo_bundles (bareJid, deviceId, bundle) VALUES (?, ?, ?);")
+                    try stmt.run(bareJid, Int64(deviceId), bundle.datatypeValue)
+                }
+            }
+        } catch {
+            #if DEBUG
+                print("Database error: \(error)")
+            #endif
+        }
+    }
+
+    func deleteBundlesFor(bareJid: String, deviceIds: [UInt32]) async {
+        do {
+            try connection.transaction {
+                for deviceId in deviceIds {
+                    let stmt = try connection.prepare("DELETE FROM omemo_bundles WHERE bareJid = ? AND deviceId = ?;")
+                    try stmt.run(bareJid, Int64(deviceId))
+                }
+            }
+        } catch {
+            #if DEBUG
+                print("Database error: \(error)")
+            #endif
+        }
+    }
+
+    func getOmemoSubscriptionFor(bareJid: String) async -> (Bool, Bool)? {
+        let row = try? connection.prepare("SELECT isSubscribed, isOmemoAvailable FROM omemo_subscriptions WHERE bareJid = ? LIMIT 1;")
+            .bind(bareJid)
+            .makeIterator()
+            .next()
+        guard let isSubscribed = row?[0] as? Bool, let isOmemoAvailable = row?[1] as? Bool else {
+            #if DEBUG
+                print("No OMEMO subscription found for bare JID \(bareJid)")
+            #endif
+            return nil
+        }
+        return (isSubscribed, isOmemoAvailable)
+    }
+
+    func setOmemoSubscriptionFor(bareJid: String, isSubscribed: Bool, isOmemoAvailable: Bool) async {
+        do {
+            let stmt = try connection.prepare("INSERT OR REPLACE INTO omemo_subscriptions (bareJid, isSubscribed, isOmemoAvailable) VALUES (?, ?, ?);")
+            try stmt.run(bareJid, isSubscribed, isOmemoAvailable)
         } catch {
             #if DEBUG
                 print("Database error: \(error)")

@@ -1,15 +1,20 @@
+import another_logger_swift
 import another_tca_swift
 import Foundation
 import Observation
 import OSLog
 
 func makeStore() -> another_tca_swift.Store<AppState, AppAction, AppEnvironment> {
-    let logger = AppLogger()
     let accountsReducer = AccountsReducer.self
     let clientsReducer = ClientsReducer()
     let rosterReducer = RosterReducer.self
 
-    return .init(
+    let logger = makeLogger()
+    let env = AppEnvironment(logger: logger)
+
+    let tcaLogger = logger.scoped("tca", nil)
+
+    return another_tca_swift.Store(
         state: AppState(),
         reducers: [
             accountsReducer.reduce,
@@ -20,7 +25,37 @@ func makeStore() -> another_tca_swift.Store<AppState, AppAction, AppEnvironment>
             clientsReducer.middleware,
             rosterReducer.middleware
         ],
-        env: AppEnvironment(),
-        logger: (logger.logState, logger.logAction)
+        env: env,
+        logger: (
+            { state in
+                tcaLogger.log("state", .debug, "\(state)", nil, nil)
+            },
+            { action in
+                tcaLogger.log("action.\(action.logString.key)", .debug, action.logString.payload, nil, nil)
+            }
+        )
     )
+}
+
+private func makeLogger() -> another_logger_swift.LogSink {
+    #if DEBUG
+        let config = another_logger_swift.LoggerConfig(
+            levelMap: ["*": .debug],
+            allow: [],
+            deny: [
+                // "app.tca.state",
+                // "app.xmpp.tca.state",
+                // "app.db.client.trace",
+                // "app.xmpp.omemo.db.trace",
+                // "app.xmpp.tca.action.xml",
+                // "app.xmpp.tca.action.socket"
+            ],
+            trim: [],
+            untrim: ["*"]
+        )
+    #else
+        let config = another_logger_swift.LoggerConfig(levelMap: [:], allow: [], deny: [], trim: [], untrim: [])
+    #endif
+
+    return another_logger_swift.makeLogger(prefix: "app", config: config)
 }

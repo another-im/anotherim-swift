@@ -39,9 +39,12 @@ packages:
   another-tca-swift:
     url: https://dev.narayana.im/anotherim/another-tca-swift.git
     branch: master
+  another-logger-swift:
+    url: https://dev.narayana.im/anotherim/another-logger-swift.git
+    branch: master
   another-xmpp-swift:
     url: https://dev.narayana.im/anotherim/another-xmpp-swift.git
-    branch: fmodf-go-forward
+    branch: develop
 
 settings:
   DEVELOPMENT_TEAM: K78H7BT98L
@@ -95,6 +98,8 @@ targets:
       - package: KeychainAccess
         link: true
       - package: another-tca-swift
+        link: true
+      - package: another-logger-swift
         link: true
       - package: another-xmpp-swift
         link: true

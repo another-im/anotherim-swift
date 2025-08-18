@@ -46,12 +46,12 @@ private func makeLogger() -> another_logger_swift.LogSink {
             levelMap: ["*": .debug],
             allow: [],
             deny: [
-                // "app.tca.state",
-                // "app.xmpp.tca.state",
-                // "app.db.client.trace",
-                // "app.xmpp.omemo.db.trace",
-                // "app.xmpp.tca.action.xml",
-                // "app.xmpp.tca.action.socket"
+                "app.tca.state",
+                "app.xmpp.tca.state",
+                "app.db.client.trace",
+                "app.xmpp.omemo.db.trace",
+                "app.xmpp.tca.action.xml",
+                "app.xmpp.tca.action.socket"
             ],
             trim: [],
             untrim: ["*"]

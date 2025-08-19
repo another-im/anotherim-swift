@@ -21,6 +21,8 @@ struct SharedNavBarButton: View {
         } label: {
             image
                 .foregroundColor(isEnabled ? .Material.Elements.active : .Material.Elements.inactive)
+                .font(.head2semibold)
+                .frame(height: 44)
                 .tappablePadding(.symmetric(12)) {
                     action()
                 }
@@ -43,7 +45,7 @@ struct SharedNavBarText: View {
 
     var body: some View {
         Text(text)
-            .font(.head2)
+            .font(.head2semibold)
             .foregroundColor(.Material.Text.main)
             .tappablePadding(.init(top: 8, leading: 24, bottom: 8, trailing: 24)) {
                 action?()
@@ -61,28 +63,26 @@ struct SharedNavigationBar: View {
             Color.Material.Background.dark
                 .ignoresSafeArea()
 
-            VStack {
-                if centerText != nil {
-                    centerText
-                }
-            }
-            Spacer()
-
             HStack(alignment: .center) {
                 VStack {
-                    if leftButton != nil {
-                        leftButton?.padding()
+                    if let leftButton {
+                        leftButton
                     }
                 }
                 .frame(minWidth: 40)
+                
                 Spacer()
+
                 VStack {
-                    if rightButton != nil {
-                        rightButton?
-                            .padding()
+                    if let rightButton {
+                        rightButton
                     }
                 }
                 .frame(minWidth: 40)
+            }
+
+            if centerText != nil {
+                centerText
             }
         }
         .frame(height: 44)

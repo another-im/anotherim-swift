@@ -25,6 +25,7 @@ public enum UniversalInputCollection {
         var fieldType: T
         let submitLabel: SubmitLabel
         let action: () -> Void
+        @State private var isSecured = true
     }
 
     struct DropDownMenu<T: Hashable, E: UniversalInputSelectionElement> {
@@ -40,7 +41,7 @@ public enum UniversalInputCollection {
 extension UniversalInputCollection.TextField: View {
     var body: some View {
         TextField("", text: $text)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, UIConstants.inputPadding)
             .focused(focus, equals: fieldType)
             .font(.body2)
             .foregroundColor(.Material.Text.main)
@@ -68,14 +69,22 @@ extension UniversalInputCollection.TextField: View {
 
 extension UniversalInputCollection.SecureField: View {
     var body: some View {
-        SecureField("", text: $text)
-            .padding(.horizontal, 8)
+        ZStack(alignment: .trailing) {
+            Group {
+                if isSecured {
+                    SecureField("", text: $text)
+                } else {
+                    TextField("", text: $text)
+                }
+            }
+            .padding(.horizontal, UIConstants.inputPadding)
             .focused(focus, equals: fieldType)
             .font(.body2)
             .foregroundColor(.Material.Text.main)
             .autocorrectionDisabled(true)
-            .autocapitalization(.none)
+            .textInputAutocapitalization(.never)
             .textContentType(.password)
+            .privacySensitive(true)
             .submitLabel(submitLabel)
             .textSelection(.disabled)
             .onSubmit {
@@ -87,6 +96,16 @@ extension UniversalInputCollection.SecureField: View {
                 fieldType: fieldType,
                 isActive: isFilled
             ))
+
+            Button {
+                isSecured.toggle()
+            } label: {
+                Image(systemName: isSecured ? "eye.slash.fill" : "eye")
+                    .foregroundStyle(Color.gray)
+                    .padding(.all, UIConstants.inputPadding)
+                    .contentShape(Rectangle())
+            }
+        }
     }
 
     var isFilled: Bool {
@@ -101,7 +120,7 @@ extension UniversalInputCollection.DropDownMenu: View {
                 Text(text)
                     .font(.body2)
                     .foregroundColor(.Material.Text.main)
-                    .padding(.leading, 8)
+                    .padding(.leading, UIConstants.inputPadding)
                 Spacer()
             }
             .modifier(UniversalInputModifier(
@@ -155,7 +174,7 @@ private struct UniversalInputModifier<T: Hashable>: ViewModifier {
                     Text(isActive ? "" : prompt)
                         .font(.body2)
                         .foregroundColor(.Material.Shape.separator)
-                        .padding(8)
+                        .padding(UIConstants.inputPadding)
                     Spacer()
                 }
                 content
@@ -165,9 +184,9 @@ private struct UniversalInputModifier<T: Hashable>: ViewModifier {
         .frame(height: 48)
         .background {
             ZStack {
-                RoundedRectangle(cornerRadius: 4)
+                RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius)
                     .foregroundColor(.Material.Shape.white)
-                RoundedRectangle(cornerRadius: 4)
+                RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius)
                     .stroke(Color.Material.Shape.separator)
             }
         }

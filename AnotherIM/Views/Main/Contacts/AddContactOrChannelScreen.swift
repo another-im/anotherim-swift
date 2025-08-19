@@ -16,65 +16,63 @@ struct AddContactOrChannelScreen: View {
     @State private var changingStep: RosterState.ChangingStep = .done
 
     var body: some View {
-        ZStack {
-            // Background color
-            Color.Material.Background.light
-                .ignoresSafeArea()
+        // Content
+        VStack(spacing: 0) {
+            // Header
+            SharedNavigationBar(
+                leftButton: .init(
+                    image: Image(systemName: "xmark"),
+                    action: {
+                        router.dismissScreen()
+                    }
+                ),
+                centerText: .init(text: L10n.Contacts.Add.title),
+                rightButton: .init(
+                    image: Image(systemName: "plus.viewfinder"),
+                    action: {
+                        print("Scan QR-code")
+                    }
+                )
+            )
 
             // Content
-            VStack(spacing: 0) {
-                // Header
-                SharedNavigationBar(
-                    leftButton: .init(
-                        image: Image(systemName: "xmark"),
-                        action: {
-                            router.dismissScreen()
-                        }
-                    ),
-                    centerText: .init(text: L10n.Contacts.Add.title),
-                    rightButton: .init(
-                        image: Image(systemName: "plus.viewfinder"),
-                        action: {
-                            print("Scan QR-code")
-                        }
-                    )
-                )
+            VStack(spacing: 32) {
+                // Explanation text
+                Text(L10n.Contacts.Add.explanation)
+                    .font(.body3)
+                    .foregroundColor(.Material.Shape.separator)
+                    .multilineTextAlignment(.center)
+                    .padding(.top, UIConstants.defaultPadding)
 
-                // Content
-                VStack(spacing: 16) {
-                    // Explanation text
-                    Text(L10n.Contacts.Add.explanation)
-                        .font(.body3)
-                        .foregroundColor(.Material.Shape.separator)
-                        .multilineTextAlignment(.center)
-                        .padding(.top, 16)
-
-                    // Account selector
+                // Account selector
+                VStack(spacing: UIConstants.defaultSpacing) {
                     HStack(spacing: 0) {
-                        Text("Use account:")
-                            .font(.body2)
+                        Text(L10n.Contacts.Add.useAccountLabel)
+                            .font(.body2semibold)
                             .foregroundColor(.Material.Text.main)
                             .frame(alignment: .leading)
                         Spacer()
                     }
                     UniversalInputCollection.DropDownMenu(
-                        prompt: "Use account",
+                        prompt: L10n.Contacts.Add.useAccountPrompt,
                         elements: activeAccounts,
                         selected: $ownerCredentials,
                         focus: $focus,
                         fieldType: .account
                     )
+                }
 
-                    // Contact text input
+                // Contact text input
+                VStack(spacing: UIConstants.defaultSpacing) {
                     HStack(spacing: 0) {
-                        Text("Contact JID:")
-                            .font(.body2)
+                        Text(L10n.Contacts.Add.newContactLabel)
+                            .font(.body2semibold)
                             .foregroundColor(.Material.Text.main)
                             .frame(alignment: .leading)
                         Spacer()
                     }
                     UniversalInputCollection.TextField(
-                        prompt: "Contact or channel JID",
+                        prompt: L10n.Contacts.Add.newContactPrompt,
                         text: $contactJID,
                         focus: $focus,
                         fieldType: .contact,
@@ -85,23 +83,27 @@ struct AddContactOrChannelScreen: View {
                             focus = .account
                         }
                     )
-
-                    // Save button
-                    Button {
-                        focus = nil
-                        save()
-                    } label: {
-                        Text(L10n.Global.save)
-                    }
-                    .buttonStyle(PrimaryButtonStyle())
-                    .disabled(!inputValid)
-                    .padding(.top)
-                    Spacer()
                 }
-                .skeleton { changingStep == .inProgress }
-                .padding(.horizontal, 32)
+
+                // Save button
+                Button {
+                    focus = nil
+                    save()
+                } label: {
+                    Text(L10n.Global.save)
+                }
+                .buttonStyle(PrimaryButtonStyle())
+                .disabled(!inputValid)
+                .padding(.top)
+                Spacer()
             }
+            .skeleton { changingStep == .inProgress }
+            .padding(.horizontal, UIConstants.defaultPadding)
         }
+        .background(
+            Color.Material.Background.light
+                .ignoresSafeArea()
+        )
         .onChange(of: changingStep) { old, new in
             if new == .failure {
                 router.showAlert(

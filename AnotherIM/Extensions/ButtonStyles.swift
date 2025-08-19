@@ -2,7 +2,7 @@ import SwiftUI
 
 private enum ButtonSizes {
     static let padding = 16.0
-    static let cornerRadius = 4.0
+    static let cornerRadius = 12.0
     static let scaleEffect: CGFloat = 0.9
     static let opacity: Double = 0.6
 }
@@ -13,7 +13,7 @@ struct PrimaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration
             .label
-            .font(.head2)
+            .font(.head2semibold)
             .padding(ButtonSizes.padding)
             .frame(maxWidth: .infinity)
             .foregroundColor(.Material.Shape.white)
@@ -34,7 +34,7 @@ struct SecondaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration
             .label
-            .font(.head2)
+            .font(.head2semibold)
             .padding(ButtonSizes.padding)
             .frame(maxWidth: .infinity)
             .foregroundColor(isEnabled ? .Material.Elements.active : .Material.Shape.separator)

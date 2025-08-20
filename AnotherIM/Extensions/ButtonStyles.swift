@@ -16,7 +16,7 @@ struct PrimaryButtonStyle: ButtonStyle {
             .font(.head2semibold)
             .padding(ButtonSizes.padding)
             .frame(maxWidth: .infinity)
-            .foregroundColor(.Material.Shape.white)
+            .foregroundColor(.Material.Text.primaryButton)
             .background {
                 RoundedRectangle(cornerRadius: ButtonSizes.cornerRadius)
                     .foregroundColor(isEnabled ? .Material.Elements.active : .Material.Shape.separator)

@@ -27,6 +27,7 @@ struct LoginScreen: View {
                 }
                 .padding(.leading, UIConstants.defaultPadding)
                 .zIndex(1)
+                .skeleton { loginStep == .inProgress }
             }
 
             Spacer()

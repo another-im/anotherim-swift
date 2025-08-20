@@ -40,7 +40,7 @@ struct AddContactOrChannelScreen: View {
                 // Explanation text
                 Text(L10n.Contacts.Add.explanation)
                     .font(.body3)
-                    .foregroundColor(.Material.Shape.separator)
+                    .foregroundColor(.Material.Text.sub)
                     .multilineTextAlignment(.center)
                     .padding(.top, UIConstants.defaultPadding)
 

@@ -9,47 +9,45 @@ struct ContactsScreen: View {
     @State private var changingStep: RosterState.ChangingStep = .idle
 
     var body: some View {
-        ZStack {
-            // Background color
-            Color.Material.Background.light
-                .ignoresSafeArea()
-
-            // Content
-            VStack(spacing: 0) {
-                // Header
-                SharedNavigationBar(
-                    centerText: .init(text: L10n.Contacts.title),
-                    rightButton: .init(
-                        image: Image(systemName: "plus"),
-                        action: {
-                            router.showScreen(.fullScreenCover) { _ in
-                                AddContactOrChannelScreen()
-                            }
-                        }
-                    )
-                )
-
-                // Contacts list
-                if !rosterItems.keys.isEmpty {
-                    List {
-                        ForEach(rosterItems.keys.sorted(), id: \.self) { jid in
-                            if rosterItems.keys.count > 1 {
-                                SharedSectionTitle(text: jid)
-                            }
-                            let items = rosterItems[jid] ?? []
-                            ForEach(items, id: \.self) { item in
-                                ContactsScreenRow(item: item)
-                            }
+        // Content
+        VStack(spacing: 0) {
+            // Header
+            SharedNavigationBar(
+                centerText: .init(text: L10n.Contacts.title),
+                rightButton: .init(
+                    image: Image(systemName: "plus"),
+                    action: {
+                        router.showScreen(.fullScreenCover) { _ in
+                            AddContactOrChannelScreen()
                         }
                     }
-                    .listStyle(.plain)
-                    .background(Color.Material.Background.light)
-                    .skeleton { changingStep == .inProgress }
-                } else {
-                    Spacer()
+                )
+            )
+
+            // Contacts list
+            if !rosterItems.keys.isEmpty {
+                List {
+                    ForEach(rosterItems.keys.sorted(), id: \.self) { jid in
+                        if rosterItems.keys.count > 1 {
+                            SharedSectionTitle(text: jid)
+                        }
+                        let items = rosterItems[jid] ?? []
+                        ForEach(items, id: \.self) { item in
+                            ContactsScreenRow(item: item)
+                        }
+                    }
                 }
+                .listStyle(.plain)
+                .background(Color.Material.Background.light)
+                .skeleton { changingStep == .inProgress }
+            } else {
+                Spacer()
             }
         }
+        .background(
+            Color.Material.Background.light
+                .ignoresSafeArea()
+        )
         .onChange(of: changingStep) { _, new in
             if new == .failure {
                 router.showAlert(

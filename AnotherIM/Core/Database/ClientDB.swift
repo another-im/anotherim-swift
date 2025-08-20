@@ -24,6 +24,12 @@ final actor ClientDB {
             try ClientDB.migration0to1(connection: connection)
             connection.userVersion = 1
             logger.log("migration", .debug, "Migrated from version 0 to 1", nil, nil)
+            // fallthrough // Continue to next migration
+
+        // case 1:
+        //     try ClientDB.migration1to2(connection: connection)
+        //     connection.userVersion = 2
+        //     logger.log("migration", .debug, "Migrated from version 1 to 2", nil, nil)
 
         default:
             logger.log("migration", .debug, "No migrations required. Current version: \(currentVersion)", nil, nil)
@@ -32,6 +38,9 @@ final actor ClientDB {
 }
 
 // MARK: - Migrations
+// TODO: Whole SQLiteDB should be moved to another_xmpp_swift in future
+// because i dont't like that app know too much about internal logic ((
+// also inside xmpp lib sould be a check, that db key is at least 32 bytes long
 private extension ClientDB {
     static func migration0to1(connection: Connection) throws {
         try connection.transaction {
@@ -246,134 +255,6 @@ extension ClientDB {
 
 // MARK: - OMEMO
 extension ClientDB {
-    func getDeviceIdsFor(bareJid: String) async -> [UInt32] {
-        let row = try? connection.prepare("SELECT deviceIds FROM omemo_devices WHERE bareJid = ? LIMIT 1;")
-            .bind(bareJid)
-            .makeIterator()
-            .next()
-        guard let blob = row?[0] as? Blob else { return [] }
-        guard let deviceIds = [UInt32].fromData(Data.fromDatatypeValue(blob)) else {
-            #if DEBUG
-                print("Failed to decode device IDs for bare JID \(bareJid)")
-            #endif
-            return []
-        }
-        return deviceIds
-    }
-
-    func setDeviceIdsFor(bareJid: String, deviceIds: [UInt32]) async {
-        do {
-            guard let deviceIdsData = deviceIds.toData() else {
-                #if DEBUG
-                    print("Failed to convert device IDs to data for bare JID \(bareJid)")
-                #endif
-                return
-            }
-            let stmt = try connection.prepare("INSERT OR REPLACE INTO omemo_devices (bareJid, deviceIds) VALUES (?, ?);")
-            try stmt.run(bareJid, deviceIdsData.datatypeValue)
-        } catch {
-            #if DEBUG
-                print("Database error: \(error)")
-            #endif
-        }
-    }
-
-    func getBundlesFor(bareJid: String) async -> [(devceId: UInt32, bundle: Data)] {
-        do {
-            let rows = try connection.prepare("SELECT deviceId, bundle FROM omemo_bundles WHERE bareJid = ?;")
-                .bind(bareJid)
-                .makeIterator()
-            return rows.compactMap { row in
-                guard let deviceId = row[0] as? Int64, let blob = row[1] as? Blob else {
-                    #if DEBUG
-                        print("Invalid data for bare JID \(bareJid)")
-                    #endif
-                    return nil
-                }
-                return (UInt32(deviceId), Data.fromDatatypeValue(blob))
-            }
-        } catch {
-            #if DEBUG
-                print("Database error: \(error)")
-            #endif
-        }
-        return []
-    }
-
-    func setBundlesFor(bareJid: String, bundles: [(devceId: UInt32, bundle: Data)]) async {
-        do {
-            try connection.transaction {
-                for (deviceId, bundle) in bundles {
-                    let stmt = try connection.prepare("INSERT OR REPLACE INTO omemo_bundles (bareJid, deviceId, bundle) VALUES (?, ?, ?);")
-                    try stmt.run(bareJid, Int64(deviceId), bundle.datatypeValue)
-                }
-            }
-        } catch {
-            #if DEBUG
-                print("Database error: \(error)")
-            #endif
-        }
-    }
-
-    func deleteBundlesFor(bareJid: String, deviceIds: [UInt32]) async {
-        do {
-            try connection.transaction {
-                for deviceId in deviceIds {
-                    let stmt = try connection.prepare("DELETE FROM omemo_bundles WHERE bareJid = ? AND deviceId = ?;")
-                    try stmt.run(bareJid, Int64(deviceId))
-                }
-            }
-        } catch {
-            #if DEBUG
-                print("Database error: \(error)")
-            #endif
-        }
-    }
-
-    func getOmemoSubscriptionFor(bareJid: String) async -> (Bool, Bool)? {
-        let row = try? connection.prepare("SELECT isSubscribed, isOmemoAvailable FROM omemo_subscriptions WHERE bareJid = ? LIMIT 1;")
-            .bind(bareJid)
-            .makeIterator()
-            .next()
-        guard let isSubscribed = row?[0] as? Bool, let isOmemoAvailable = row?[1] as? Bool else {
-            #if DEBUG
-                print("No OMEMO subscription found for bare JID \(bareJid)")
-            #endif
-            return nil
-        }
-        return (isSubscribed, isOmemoAvailable)
-    }
-
-    func setOmemoSubscriptionFor(bareJid: String, isSubscribed: Bool, isOmemoAvailable: Bool) async {
-        do {
-            let stmt = try connection.prepare("INSERT OR REPLACE INTO omemo_subscriptions (bareJid, isSubscribed, isOmemoAvailable) VALUES (?, ?, ?);")
-            try stmt.run(bareJid, isSubscribed, isOmemoAvailable)
-        } catch {
-            #if DEBUG
-                print("Database error: \(error)")
-            #endif
-        }
-    }
-
-    func getLastDevicesListHash(bareJid: String) async -> String? {
-        let row = try? connection.prepare("SELECT hash FROM omemo_lists_hash WHERE bareJid = ? LIMIT 1;")
-            .bind(bareJid)
-            .makeIterator()
-            .next()
-        return row?[0] as? String
-    }
-
-    func setLastDevicesListHash(bareJid: String, hash: String) async {
-        do {
-            let stmt = try connection.prepare("INSERT OR REPLACE INTO omemo_lists_hash (bareJid, hash) VALUES (?, ?);")
-            try stmt.run(bareJid, hash)
-        } catch {
-            #if DEBUG
-                print("Database error: \(error)")
-            #endif
-        }
-    }
-
     func getLastUploadedBundleHash() async -> String? {
         do {
             let row = try connection.prepare("SELECT value FROM client_info WHERE key = 'bundleHash' LIMIT 1")

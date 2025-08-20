@@ -17,13 +17,23 @@ struct LoginScreen: View {
     @State private var loginStep = AccountsState.AddStep.done
 
     var body: some View {
-        ZStack {
-            // background
-            Color.Material.Background.light
-                .ignoresSafeArea()
+        VStack(alignment: .leading) {
+            // navigation
+            if focus == nil {
+                SharedNavBarButton(
+                    image: Image(systemName: "chevron.left")
+                ) {
+                    router.dismissScreen()
+                }
+                .padding(.leading, UIConstants.defaultPadding)
+                .zIndex(1)
+                .skeleton { loginStep == .inProgress }
+            }
+
+            Spacer()
 
             // content
-            VStack(spacing: 32) {
+            VStack(alignment: .center, spacing: 32) {
                 // icon
                 Image.logo
                     .resizable()
@@ -31,9 +41,9 @@ struct LoginScreen: View {
                     .frame(width: 120, height: 120)
 
                 // texts
-                VStack(spacing: 10) {
+                VStack(spacing: UIConstants.defaultSpacing) {
                     Text(L10n.Login.title)
-                        .font(.head1l)
+                        .font(.head1semibold)
                         .foregroundColor(.Material.Text.main)
                         .fixedSize(horizontal: true, vertical: false)
                     Text(L10n.Login.subtitle)
@@ -43,7 +53,7 @@ struct LoginScreen: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                VStack(spacing: 16) {
+                VStack(spacing: UIConstants.defaultPadding) {
                     UniversalInputCollection.TextField(
                         prompt: L10n.Login.Hint.jid,
                         text: $jidStr,
@@ -77,19 +87,43 @@ struct LoginScreen: View {
                     }
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(!loginInputValid)
-
-                    Button {
-                        router.dismissScreen()
-                    } label: {
-                        Text("\(Image(systemName: "chevron.left")) \(L10n.Global.back)")
-                            .foregroundColor(.Material.Elements.active)
-                            .font(.body2)
-                    }
                 }
                 .skeleton { loginStep == .inProgress }
+
+                HStack(spacing: 8) {
+                    Text(L10n.Login.noAccount)
+                        .font(.body2)
+                        .foregroundColor(.Material.Text.main)
+
+                    Button {
+                        router.showScreen(.push) { _ in
+                            RegistrationScreen()
+                        }
+                    } label: {
+                        Text(L10n.Login.createNew)
+                            .font(.body2)
+                            .underline()
+                            .foregroundColor(.Material.Text.sub)
+                            .contentShape(Rectangle())
+                    }
+                }
+
+                Spacer()
             }
-            .padding(.horizontal, 32)
+            .padding(.horizontal, UIConstants.defaultPadding)
             .skeleton { loginStep == .inProgress }
+        }
+        .background(
+            Color.Material.Background.light
+                .ignoresSafeArea()
+        )
+        .overlay {
+            Color.clear
+                .contentShape(Rectangle())
+                .allowsHitTesting(focus != nil)
+                .onTapGesture {
+                    focus = nil
+                }
         }
         .onChange(of: loginStep) { _, newStep in
             if newStep == .failure {
@@ -110,6 +144,9 @@ struct LoginScreen: View {
             for await state in await appStore.stateStream() {
                 loginStep = state.accounts.addAccountStep
             }
+        }
+        .onAppear {
+            focus = .userJid
         }
     }
 

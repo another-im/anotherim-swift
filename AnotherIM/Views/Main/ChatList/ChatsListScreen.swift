@@ -5,46 +5,44 @@ struct ChatsListScreen: View {
     // @EnvironmentObject var store: AppStore
 
     var body: some View {
-        ZStack {
-            // Background color
+        // Content
+        VStack(spacing: 0) {
+            // Header
+            SharedNavigationBar(
+                centerText: .init(text: L10n.ChatsList.title),
+                rightButton: .init(
+                    image: Image(systemName: "square.and.pencil"),
+                    action: {
+                        print("temp")
+                        // router.showScreen(.fullScreenCover) { _ in
+                        //     ChatsCreateScreenMain()
+                        // }
+                    }
+                )
+            )
+
+            // Chats list
+            // if !clientsStore.actualChats.isEmpty {
+            //     List {
+            //         ForEach(elements.indices, id: \.self) { index in
+            //             let element = elements[index]
+            //             if let chat = element as? Chat {
+            //                 ChatsRow(chat: chat)
+            //             } else if let account = element as? String {
+            //                 SharedSectionTitle(text: account)
+            //             }
+            //         }
+            //     }
+            //     .listStyle(.plain)
+            //     .background(Color.Material.Background.light)
+            // } else {
+            Spacer()
+            // }
+        }
+        .background(
             Color.Material.Background.light
                 .ignoresSafeArea()
-
-            // Content
-            VStack(spacing: 0) {
-                // Header
-                SharedNavigationBar(
-                    centerText: .init(text: L10n.ChatsList.title),
-                    rightButton: .init(
-                        image: Image(systemName: "square.and.pencil"),
-                        action: {
-                            print("temp")
-                            // router.showScreen(.fullScreenCover) { _ in
-                            //     ChatsCreateScreenMain()
-                            // }
-                        }
-                    )
-                )
-
-                // Chats list
-                // if !clientsStore.actualChats.isEmpty {
-                //     List {
-                //         ForEach(elements.indices, id: \.self) { index in
-                //             let element = elements[index]
-                //             if let chat = element as? Chat {
-                //                 ChatsRow(chat: chat)
-                //             } else if let account = element as? String {
-                //                 SharedSectionTitle(text: account)
-                //             }
-                //         }
-                //     }
-                //     .listStyle(.plain)
-                //     .background(Color.Material.Background.light)
-                // } else {
-                Spacer()
-                // }
-            }
-        }
+        )
     }
 
     // private var elements: [Any] {

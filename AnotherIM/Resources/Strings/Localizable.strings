@@ -18,6 +18,8 @@
 "Login.Hint.password" = "password";
 "Login.btn" = "Continue";
 "Login.error" = "Check internet connection, and make sure that JID and password are correct";
+"Login.noAccount" = "Don't have an account?";
+"Login.createNew" = "Create new";
 
 // MARK: Tabs
 "Tabs.Name.contacts" = "Contacts";
@@ -37,6 +39,10 @@
 "Contacts.selectContact" = "Select contact";
 "Contacts.Add.title" = "Add Contact";
 "Contacts.Add.explanation" = "Contact or group/channel name are usually JID in format name@domain.ltd (like email)";
+"Contacts.Add.useAccountLabel" = "Use account:";
+"Contacts.Add.useAccountPrompt" = "Use account";
+"Contacts.Add.newContactLabel" = "Contact JID:";
+"Contacts.Add.newContactPrompt" = "Contact or channel JID";
 
 // MARK: Chats list screen
 "ChatsList.title" = "Chats";

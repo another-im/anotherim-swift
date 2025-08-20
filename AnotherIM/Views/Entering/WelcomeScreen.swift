@@ -41,7 +41,7 @@ struct WelcomeScreen: View {
                 // texts
                 VStack(spacing: 10) {
                     Text(L10n.Global.name)
-                        .font(.head1r)
+                        .font(.head1semibold)
                         .foregroundColor(.Material.Text.main)
                         .fixedSize(horizontal: true, vertical: false)
                     Text(L10n.Start.subtitle)
@@ -73,7 +73,7 @@ struct WelcomeScreen: View {
                     .buttonStyle(PrimaryButtonStyle())
                 }
             }
-            .padding(.horizontal, 32)
+            .padding(.horizontal, UIConstants.defaultPadding)
         }
         .task {
             for await state in await appStore.stateStream() {

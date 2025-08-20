@@ -54,7 +54,7 @@ private struct TabBar: View {
             }
             .background(Color.Material.Background.dark)
         }
-        .frame(height: 50)
+        .frame(height: 60)
     }
 }
 
@@ -74,6 +74,7 @@ private struct TabBarButton: View {
                     .font(.sub1)
                     .foregroundColor(buttonType == selectedTab ? .Material.Text.main : .Material.Elements.inactive)
             }
+            .padding(.vertical, 5)
             Rectangle()
                 .foregroundColor(.white.opacity(0.01))
                 .onTapGesture {

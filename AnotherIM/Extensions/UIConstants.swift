@@ -1,0 +1,15 @@
+import Foundation
+
+enum UIConstants {
+    // MARK: - Common
+    /// 16
+    static let defaultPadding: CGFloat = 16
+    /// 12
+    static let defaultCornerRadius: CGFloat = 12
+    /// 12
+    static let defaultSpacing: CGFloat = 12
+
+    // MARK: - Inputs
+    /// 8
+    static let inputPadding: CGFloat = 8
+}

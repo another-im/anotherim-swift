@@ -52,17 +52,10 @@ enum AccountsReducer: Sendable {
             return .just(.accounts(.loadedFromStorage(accounts)))
 
         case .accounts(.addAction(.addWithLogin(let jid, let pass))):
-            // TODO: HIGHLY UNSECURE! Add proper key generation here
-            // Generate keys
-            let opKey = UUID().uuidString
-            let omemoKey = UUID().uuidString
-
             let preparedAccount = Account(
                 bareJidStr: jid,
                 password: pass,
-                isActive: true,
-                opKey: opKey,
-                omemoDbKey: omemoKey
+                isActive: true
             )
             return .just(.accounts((.addAction(.accountPrepared(preparedAccount)))))
 
@@ -83,9 +76,7 @@ enum AccountsReducer: Sendable {
                     }
                     try await env.accountsDB?.addAccount(
                         bareJid: account.bareJidStr,
-                        password: account.password,
-                        opKey: account.opKey,
-                        omemoDbKey: account.omemoDbKey
+                        password: account.password
                     )
                     return .just(.accounts(.addAction(.addAccountDone(account))))
                 } catch {
@@ -101,14 +92,10 @@ enum AccountsReducer: Sendable {
 
         case .accounts(.addAction(.addAccountFailed(let jid))):
             do {
-                await env.removeClientDb(jid)
-
-                await env.logger.log("accounts.reducer", .warn, "Remove client db for invalid account \(jid)", nil, nil)
-                try DBHelpers.deleteDB(name: jid)
-
-                let omemoDbName = try DBHelpers.omemoPathForJid(jid).lastPathComponent
-                await env.logger.log("accounts.reducer", .warn, "Remove omemo db for invalid account \(omemoDbName)", nil, nil)
-                try DBHelpers.deleteDB(name: omemoDbName)
+                let paths = try DBHelpers.pathsForJid(jid)
+                await env.logger.log("accounts.reducer", .warn, "Remove operational and omemo dbs for invalid login \(jid)", nil, nil)
+                try DBHelpers.deleteDB(name: paths.0.lastPathComponent)
+                try DBHelpers.deleteDB(name: paths.1.lastPathComponent)
             } catch {
                 await env.logger.log("accounts.reducer", .error, "Fatal error. Failed to remove DBs for \(jid): \(error)", nil, nil)
             }

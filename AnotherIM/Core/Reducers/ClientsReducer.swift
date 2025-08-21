@@ -36,27 +36,28 @@ final class ClientsReducer: @unchecked Sendable {
                     throw AppError.clientsError(.clientNotFound)
                 }
 
-                // get or create client db
-                let logger = await env.logger.scoped("db.client", nil)
-                let clientDb = try ClientDB(dbName: account.bareJidStr, pass: account.password, opKey: account.opKey, logger: logger)
-                await env.addClientDb(account.bareJidStr, clientDb)
-
                 // get path for omemo db
-                let omemoDbPath = try? DBHelpers.omemoPathForJid(account.bareJidStr)
-                guard let omemoDbPath else {
+                let paths = try? DBHelpers.pathsForJid(account.bareJidStr)
+                guard let paths else {
                     #if DEBUG
                         print("Cant create omemo db path for jid: \(bareJid)")
                     #endif
                     return .none
                 }
 
+                // TODO: HIGHLY UNSECURE! Add proper key generation here
+                // Generate keys
+                let opKey = "1234567890"
+                let omemoKey = "0987654321"
+
                 // create client
                 let client = await another_xmpp_swift.createXMPPClient(
                     jidStr: bareJid,
-                    storage: clientDb,
-                    omemoDb: .init(
-                        path: omemoDbPath,
-                        key: account.omemoDbKey
+                    dbPaths: .init(
+                        oprationalDbPath: paths.0,
+                        operationalDbKey: opKey,
+                        omemoDbPath: paths.1,
+                        omemoDbKey: omemoKey
                     ),
                     userAgent: .init(
                         uuid: UUID().uuidString,
@@ -78,14 +79,27 @@ final class ClientsReducer: @unchecked Sendable {
             }
 
         case .clients(.clientAttached(let bareJid)):
+            // get client
             guard let client = await env.clients.first(where: { $0.key == bareJid })?.value else {
                 #if DEBUG
                     print("Client not found for jid: \(bareJid)")
                 #endif
                 return .none
             }
+
+            // get account for credentials
+            var account = state.accounts.list.first(where: { $0.bareJidStr == bareJid })
+            if account == nil {
+                account = state.accounts.addAccountPrepared
+            }
+            guard let account else {
+                #if DEBUG
+                    print("Account not found for jid: \(bareJid)")
+                #endif
+                return .none
+            }
             Task.detached(priority: .background) {
-                await client.dispatch(.connection(.connect))
+                await client.dispatch(.connection(.connect(pass: account.password)))
             }
             return client.events.map { event in
                 .clients(.clientEventReceived(bareJid: client.bareJid, event: event))
@@ -97,7 +111,6 @@ final class ClientsReducer: @unchecked Sendable {
                 return .none
             }
             await client.dispatch(.connection(.disconnect))
-            await env.removeClientDb(bareJid)
             await env.removeClient(bareJid)
             return .none
 

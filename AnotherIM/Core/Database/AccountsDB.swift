@@ -33,8 +33,6 @@ private extension AccountsDB {
                 bareJid TEXT NOT NULL,
                 password TEXT NOT NULL,
                 isActive INTEGER NOT NULL DEFAULT 1,
-                opKey TEXT NOT NULL,
-                omemoDbKey TEXT NOT NULL,
                 PRIMARY KEY (bareJid)
             );
         """)
@@ -43,16 +41,14 @@ private extension AccountsDB {
 
 extension AccountsDB {
     func getAccounts() throws -> [Account] {
-        let rows = try connection.prepare("SELECT bareJid, password, isActive, opKey, omemoDbKey FROM accounts")
+        let rows = try connection.prepare("SELECT bareJid, password, isActive FROM accounts")
             .makeIterator()
         var accounts: [Account] = []
         for row in rows {
             guard
                 let bareJid = row[0] as? String,
                 let password = row[1] as? String,
-                let isActive = row[2] as? Int64,
-                let opKey = row[3] as? String,
-                let omemoDbKey = row[4] as? String
+                let isActive = row[2] as? Int64
             else {
                 continue
             }
@@ -60,17 +56,15 @@ extension AccountsDB {
             accounts.append(Account(
                 bareJidStr: bareJid,
                 password: password,
-                isActive: isActive == 1,
-                opKey: opKey,
-                omemoDbKey: omemoDbKey
+                isActive: isActive == 1
             ))
         }
         return accounts
     }
 
-    func addAccount(bareJid: String, password: String, opKey: String, omemoDbKey: String) throws {
-        let stmt = try connection.prepare("INSERT INTO accounts (bareJid, password, isActive, opKey, omemoDbKey) VALUES (?, ?, ?, ?, ?)")
-        try stmt.run(bareJid, password, 1, opKey, omemoDbKey)
+    func addAccount(bareJid: String, password: String) throws {
+        let stmt = try connection.prepare("INSERT INTO accounts (bareJid, password, isActive) VALUES (?, ?, ?)")
+        try stmt.run(bareJid, password, 1)
     }
 
     func removeAccount(_ bareJid: String) throws {

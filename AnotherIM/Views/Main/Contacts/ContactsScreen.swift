@@ -145,7 +145,7 @@ private struct ContactsScreenRow: View {
 
     var item: RosterItem
     var name: String {
-        item.name ?? (item.jid ?? item.id)
+        item.name ?? item.jid
     }
 
     var body: some View {
@@ -192,9 +192,8 @@ private struct ContactsScreenRow: View {
                 Text(L10n.Global.cancel)
             }
             Button(role: .destructive) {
-                guard let jid = item.jid else { return }
                 Task.detached {
-                    await appStore.send(.roster(.removeContact(owner: item.owner, jid: jid)))
+                    // await appStore.send(.roster(.removeContact(jid: jid)))
                 }
             } label: {
                 Text(L10n.Global.ok)

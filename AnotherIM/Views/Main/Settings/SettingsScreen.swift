@@ -24,22 +24,22 @@ struct SettingsScreen: View {
     var body: some View {
         // Content
         VStack(spacing: 0) {
-            // Header
-            if parent == .main {
-                SharedNavigationBar(
-                    centerText: .init(text: L10n.Settings.Main.title)
-                )
-            } else {
-                SharedNavigationBar(
-                    leftButton: .init(
-                        image: Image(systemName: "chevron.left"),
-                        action: {
-                            router.dismissScreen()
-                        }
-                    ),
-                    centerText: .init(text: L10n.Settings.Main.title)
-                )
-            }
+//            // Header
+//            if parent == .main {
+//                SharedNavigationBar(
+//                    centerText: .init(text: L10n.Settings.Main.title)
+//                )
+//            } else {
+//                SharedNavigationBar(
+//                    leftButton: .init(
+//                        image: Image(systemName: "chevron.left"),
+//                        action: {
+//                            router.dismissScreen()
+//                        }
+//                    ),
+//                    centerText: .init(text: L10n.Settings.Main.title)
+//                )
+//            }
 
             // List
             // List {
@@ -106,12 +106,15 @@ struct SettingsScreen: View {
             // .listStyle(.plain)
             // .environment(\.defaultMinListRowHeight, 10)
 
+            Rectangle()
+                .foregroundStyle(.clear)
             Spacer()
         }
-        .background(
-            Color.Material.Background.light
-                .ignoresSafeArea()
-        )
+        .navigationTitle(L10n.Settings.Main.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Color.Material.Background.dark, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .background(Color.Material.Background.light)
     }
     
     @ViewBuilder private var addAccountSelector: some View {

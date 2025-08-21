@@ -143,6 +143,7 @@ struct ContactsScreen: View {
 private struct ContactsScreenRow: View {
     @Environment(\.router) var router
 
+    var owner: String
     var item: RosterItem
     var name: String {
         item.name ?? item.jid
@@ -193,7 +194,7 @@ private struct ContactsScreenRow: View {
             }
             Button(role: .destructive) {
                 Task.detached {
-                    // await appStore.send(.roster(.removeContact(jid: jid)))
+                    await appStore.send(.roster(.removeContact(owner: owner, jid: item.jid)))
                 }
             } label: {
                 Text(L10n.Global.ok)

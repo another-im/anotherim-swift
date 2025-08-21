@@ -89,8 +89,8 @@ enum AppAction: ActionLogKey {
     }
 
     enum RosterAction: ActionLogKey {
-        case fetchFromDb(for: String)
-        case fetchedFromDb(for: String, items: [another_xmpp_swift.RosterItem])
+        case fetchStored(for: String)
+        case fetchedStored(for: String, items: [another_xmpp_swift.RosterItem])
 
         case addContact(owner: String, jid: String)
         case removeContact(owner: String, jid: String)
@@ -100,8 +100,8 @@ enum AppAction: ActionLogKey {
 
         var logString: (key: String, payload: String) {
             switch self {
-            case .fetchFromDb(let owner): ("fetchFromDb", "owner: \(owner)")
-            case .fetchedFromDb(let owner, let items): ("fetchedFromDb", "owner: \(owner), count: \(items.count)")
+            case .fetchStored(let owner): ("fetchStored", "owner: \(owner)")
+            case .fetchedStored(let owner, let items): ("fetchedStored", "owner: \(owner), count: \(items.count)")
             case .addContact(let owner, let jid): ("addContact", "owner: \(owner), jid: \(jid)")
             case .removeContact(let owner, let jid): ("removeContact", "owner: \(owner), jid: \(jid)")
             case .rosterChangingDone(let owner): ("rosterChangingDone", "owner: \(owner)")

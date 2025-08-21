@@ -20,7 +20,7 @@ struct SharedNavBarButton: View {
             action()
         } label: {
             image
-                .foregroundColor(isEnabled ? .Material.Elements.active : .Material.Elements.inactive)
+                .foregroundStyle(isEnabled ? Color.Material.Elements.active : .Material.Elements.inactive)
                 .font(.head2semibold)
                 .frame(height: 44)
                 .tappablePadding(.symmetric(12)) {
@@ -46,7 +46,7 @@ struct SharedNavBarText: View {
     var body: some View {
         Text(text)
             .font(.head2semibold)
-            .foregroundColor(.Material.Text.main)
+            .foregroundStyle(Color.Material.Text.main)
             .tappablePadding(.init(top: 8, leading: 24, bottom: 8, trailing: 24)) {
                 action?()
             }

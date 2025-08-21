@@ -27,9 +27,9 @@ struct SharedListRow: View {
                     ZStack {
                         Circle()
                             .frame(width: 44, height: 44)
-                            .foregroundColor(color)
+                            .foregroundStyle(color)
                         Text(char)
-                            .foregroundColor(.white)
+                            .foregroundStyle(.white)
                             .font(.body1)
                     }
 
@@ -37,10 +37,10 @@ struct SharedListRow: View {
                     ZStack {
                         Circle()
                             .frame(width: 44, height: 44)
-                            .foregroundColor(.clearTappable)
+                            .foregroundStyle(Color.clearTappable)
                             .overlay {
                                 image
-                                    .foregroundColor(color)
+                                    .foregroundStyle(color)
                             }
                     }
 
@@ -52,7 +52,7 @@ struct SharedListRow: View {
 
                 // Text
                 Text(text)
-                    .foregroundColor(Color.Material.Text.main)
+                    .foregroundStyle(Color.Material.Text.main)
                     .font(.body2)
                 Spacer()
 
@@ -74,7 +74,7 @@ struct SharedListRow: View {
             Rectangle()
                 .frame(maxWidth: .infinity)
                 .frame(height: 1)
-                .foregroundColor(.Material.Background.dark)
+                .foregroundStyle(Color.Material.Background.dark)
         }
         .listRowInsets(.zero)
         .listRowSeparator(.hidden)

@@ -40,7 +40,7 @@ struct AddContactOrChannelScreen: View {
                 // Explanation text
                 Text(L10n.Contacts.Add.explanation)
                     .font(.body3)
-                    .foregroundColor(.Material.Text.sub)
+                    .foregroundStyle(Color.Material.Text.sub)
                     .multilineTextAlignment(.center)
                     .padding(.top, UIConstants.defaultPadding)
 
@@ -49,7 +49,7 @@ struct AddContactOrChannelScreen: View {
                     HStack(spacing: 0) {
                         Text(L10n.Contacts.Add.useAccountLabel)
                             .font(.body2semibold)
-                            .foregroundColor(.Material.Text.main)
+                            .foregroundStyle(Color.Material.Text.main)
                             .frame(alignment: .leading)
                         Spacer()
                     }
@@ -67,7 +67,7 @@ struct AddContactOrChannelScreen: View {
                     HStack(spacing: 0) {
                         Text(L10n.Contacts.Add.newContactLabel)
                             .font(.body2semibold)
-                            .foregroundColor(.Material.Text.main)
+                            .foregroundStyle(Color.Material.Text.main)
                             .frame(alignment: .leading)
                         Spacer()
                     }

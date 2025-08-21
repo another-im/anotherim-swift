@@ -7,7 +7,7 @@ struct SharedSectionTitle: View {
         HStack(spacing: 0) {
             // Text
             Text(text)
-                .foregroundColor(Color.Material.Text.sub)
+                .foregroundStyle(Color.Material.Text.sub)
                 .font(.body3)
                 .padding(.leading, 16)
                 .padding(.top, 16)

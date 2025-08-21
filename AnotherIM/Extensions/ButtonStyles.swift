@@ -16,10 +16,10 @@ struct PrimaryButtonStyle: ButtonStyle {
             .font(.head2semibold)
             .padding(ButtonSizes.padding)
             .frame(maxWidth: .infinity)
-            .foregroundColor(.Material.Text.primaryButton)
+            .foregroundStyle(Color.Material.Text.primaryButton)
             .background {
                 RoundedRectangle(cornerRadius: ButtonSizes.cornerRadius)
-                    .foregroundColor(isEnabled ? .Material.Elements.active : .Material.Shape.separator)
+                    .foregroundStyle(isEnabled ? Color.Material.Elements.active : .Material.Shape.separator)
             }
             .contentShape(Rectangle())
             .scaleEffect(configuration.isPressed ? ButtonSizes.scaleEffect : 1.0)
@@ -37,7 +37,7 @@ struct SecondaryButtonStyle: ButtonStyle {
             .font(.head2semibold)
             .padding(ButtonSizes.padding)
             .frame(maxWidth: .infinity)
-            .foregroundColor(isEnabled ? .Material.Elements.active : .Material.Shape.separator)
+            .foregroundStyle(isEnabled ? Color.Material.Elements.active : .Material.Shape.separator)
             .background {
                 RoundedRectangle(cornerRadius: ButtonSizes.cornerRadius)
                     .stroke(isEnabled ? Color.Material.Elements.active : Color.Material.Shape.separator)

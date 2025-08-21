@@ -8,9 +8,7 @@ struct RootView: View {
         Group {
             switch availability {
             case .someEnabled:
-                RouterView { _ in
-                    MainTabScreen()
-                }
+                MainTabScreen()
 
             case .allDisabled, .noAccounts:
                 RouterView { _ in

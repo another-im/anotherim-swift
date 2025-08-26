@@ -61,11 +61,21 @@ private enum Tab: CaseIterable {
 struct MainTabScreen: View {
     @State private var selectedTab: Tab = .chats
     
+    @State private var isKeyboardVisible = false
+    
     var body: some View {
         VStack(spacing: 0) {
             selectedTab.rootView
             
-            TabBar(selectedTab: $selectedTab)
+            if !isKeyboardVisible {
+                TabBar(selectedTab: $selectedTab)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            isKeyboardVisible = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            isKeyboardVisible = false
         }
     }
 }
@@ -84,9 +94,9 @@ private struct TabBar: View {
                     TabBarButton(buttonType: tab, selectedTab: $selectedTab)
                 }
             }
-            .background(Color.Material.Background.dark)
         }
-        .frame(height: 40)
+        .background(Color.Material.Background.dark)
+        .frame(height: 55)
     }
 }
 

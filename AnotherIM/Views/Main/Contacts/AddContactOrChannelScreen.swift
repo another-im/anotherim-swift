@@ -44,47 +44,35 @@ struct AddContactOrChannelScreen: View {
                     .multilineTextAlignment(.center)
                     .padding(.top, UIConstants.defaultPadding)
 
-                // Account selector
-                VStack(spacing: UIConstants.defaultSpacing) {
-                    HStack(spacing: 0) {
-                        Text(L10n.Contacts.Add.useAccountLabel)
-                            .font(.body2semibold)
-                            .foregroundStyle(Color.Material.Text.main)
-                            .frame(alignment: .leading)
-                        Spacer()
+                VStack(spacing: UIConstants.inputExternalPadding) {
+                    // Account selector
+                    SharedInputView(header: L10n.Contacts.Add.useAccountLabel) {
+                        UniversalInputCollection.DropDownMenu(
+                            prompt: L10n.Contacts.Add.useAccountPrompt,
+                            elements: activeAccounts,
+                            selected: $ownerCredentials,
+                            focus: $focus,
+                            fieldType: .account
+                        )
                     }
-                    UniversalInputCollection.DropDownMenu(
-                        prompt: L10n.Contacts.Add.useAccountPrompt,
-                        elements: activeAccounts,
-                        selected: $ownerCredentials,
-                        focus: $focus,
-                        fieldType: .account
-                    )
-                }
 
-                // Contact text input
-                VStack(spacing: UIConstants.defaultSpacing) {
-                    HStack(spacing: 0) {
-                        Text(L10n.Contacts.Add.newContactLabel)
-                            .font(.body2semibold)
-                            .foregroundStyle(Color.Material.Text.main)
-                            .frame(alignment: .leading)
-                        Spacer()
+                    // Contact text input
+                    SharedInputView(header: L10n.Contacts.Add.newContactLabel) {
+                        UniversalInputCollection.TextField(
+                            prompt: L10n.Contacts.Add.newContactPrompt,
+                            text: $contactJID,
+                            focus: $focus,
+                            fieldType: .contact,
+                            contentType: .emailAddress,
+                            keyboardType: .emailAddress,
+                            submitLabel: .done,
+                            action: {
+                                focus = .account
+                            }
+                        )
                     }
-                    UniversalInputCollection.TextField(
-                        prompt: L10n.Contacts.Add.newContactPrompt,
-                        text: $contactJID,
-                        focus: $focus,
-                        fieldType: .contact,
-                        contentType: .emailAddress,
-                        keyboardType: .emailAddress,
-                        submitLabel: .done,
-                        action: {
-                            focus = .account
-                        }
-                    )
                 }
-
+                
                 // Save button
                 Button {
                     focus = nil

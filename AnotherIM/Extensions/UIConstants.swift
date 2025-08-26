@@ -12,4 +12,6 @@ enum UIConstants {
     // MARK: - Inputs
     /// 8
     static let inputPadding: CGFloat = 8
+    /// 24
+    static let inputExternalPadding: CGFloat = 24
 }

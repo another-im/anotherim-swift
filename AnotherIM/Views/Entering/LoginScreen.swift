@@ -51,31 +51,56 @@ struct LoginScreen: View {
                         .foregroundStyle(Color.Material.Text.sub)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
+
+                    HStack(spacing: 8) {
+                        Text(L10n.Login.noAccount)
+                            .font(.body2)
+                            .foregroundColor(.Material.Text.main)
+
+                        Button {
+                            router.showScreen(.push) { _ in
+                                RegistrationScreen()
+                            }
+                        } label: {
+                            Text(L10n.Login.createNew)
+                                .font(.body2)
+                                .underline()
+                                .foregroundColor(.Material.Text.sub)
+                                .contentShape(Rectangle())
+                        }
+                    }
                 }
 
-                VStack(spacing: UIConstants.defaultPadding) {
-                    UniversalInputCollection.TextField(
-                        prompt: L10n.Login.Hint.jid,
-                        text: $jidStr,
-                        focus: $focus,
-                        fieldType: .userJid,
-                        contentType: .emailAddress,
-                        keyboardType: .emailAddress,
-                        submitLabel: .next,
-                        action: {
-                            focus = .password
-                        }
-                    )
-                    UniversalInputCollection.SecureField(
-                        prompt: L10n.Login.Hint.password,
-                        text: $pass,
-                        focus: $focus,
-                        fieldType: .password,
-                        submitLabel: .go,
-                        action: {
-                            focus = nil
-                        }
-                    )
+                VStack(spacing: UIConstants.inputExternalPadding) {
+                    // login
+                    SharedInputView(header: L10n.Login.Label.jid) {
+                        UniversalInputCollection.TextField(
+                            prompt: L10n.Login.Hint.jid,
+                            text: $jidStr,
+                            focus: $focus,
+                            fieldType: .userJid,
+                            contentType: .emailAddress,
+                            keyboardType: .emailAddress,
+                            submitLabel: .next,
+                            action: {
+                                focus = .password
+                            }
+                        )
+                    }
+
+                    // password
+                    SharedInputView(header: L10n.Login.Label.password) {
+                        UniversalInputCollection.SecureField(
+                            prompt: L10n.Login.Hint.password,
+                            text: $pass,
+                            focus: $focus,
+                            fieldType: .password,
+                            submitLabel: .go,
+                            action: {
+                                focus = nil
+                            }
+                        )
+                    }
 
                     Button {
                         focus = nil
@@ -90,29 +115,12 @@ struct LoginScreen: View {
                 }
                 .skeleton { loginStep == .inProgress }
 
-                HStack(spacing: 8) {
-                    Text(L10n.Login.noAccount)
-                        .font(.body2)
-                        .foregroundStyle(Color.Material.Text.main)
-
-                    Button {
-                        router.showScreen(.push) { _ in
-                            RegistrationScreen()
-                        }
-                    } label: {
-                        Text(L10n.Login.createNew)
-                            .font(.body2)
-                            .underline()
-                            .foregroundStyle(Color.Material.Text.sub)
-                            .contentShape(Rectangle())
-                    }
-                }
-
                 Spacer()
             }
             .padding(.horizontal, UIConstants.defaultPadding)
             .skeleton { loginStep == .inProgress }
         }
+        .navigationBarBackButtonHidden()
         .background(
             Color.Material.Background.light
                 .ignoresSafeArea()

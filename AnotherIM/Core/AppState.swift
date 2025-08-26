@@ -7,6 +7,7 @@ struct AppState: Equatable, Sendable {
     var accounts: AccountsState = .init()
     var roster: RosterState = .init()
     var registration: RegistrationState = .init()
+    var conversations: ConversationsState = .init()
 }
 
 // MARK: - Registration
@@ -19,7 +20,7 @@ struct RegistrationState: Equatable, Sendable {
         case done
     }
 
-    var availableServers: [Server] = [ .init(serverId: "1", name: "conversations.im") ]
+    var availableServers: [Server] = [.init(serverId: "1", name: "conversations.im")]
     var registrationStep: Step = .idle
 }
 
@@ -40,6 +41,7 @@ struct AccountsState: Equatable, Sendable {
 
     var list: [Account] = []
     var accountsAvailability: Availability = .fetching
+    var selectedAccount: Int = 0
 
     var addAccountStep: AddStep = .done
     var addAccountPrepared: Account?
@@ -59,6 +61,6 @@ struct RosterState: Equatable, Sendable {
 }
 
 // MARK: - Chats
-struct ChatsState: Equatable, Sendable {
-    var list: [another_xmpp_swift.Message] = []
+struct ConversationsState: Equatable, Sendable {
+    var list: [another_xmpp_swift.Conversation] = []
 }

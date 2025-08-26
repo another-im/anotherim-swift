@@ -111,7 +111,7 @@ struct ContactsScreen: View {
         .background(Color.Material.Background.light)
         .ignoresSafeArea(.keyboard, edges: .bottom)
     }
-    
+
     private var emptySearchResultsView: some View {
         ScrollView {
             ContentUnavailableView {

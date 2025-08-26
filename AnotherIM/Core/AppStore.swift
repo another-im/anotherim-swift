@@ -15,14 +15,15 @@ func makeStore() -> another_tca_swift.Store<AppState, AppAction, AppEnvironment>
         reducers: [
             RegistrationReducer.reduce,
             AccountsReducer.reduce,
-            RosterReducer.reduce
+            RosterReducer.reduce,
+            ConversationsReducer.reduce
         ],
         middlewares: [
             RegistrationReducer.middleware,
             AccountsReducer.middleware,
             ClientsReducer.middleware,
             RosterReducer.middleware,
-            ChatsReducer.middleware
+            ConversationsReducer.middleware
         ],
         env: env,
         logger: (
@@ -30,7 +31,8 @@ func makeStore() -> another_tca_swift.Store<AppState, AppAction, AppEnvironment>
                 tcaLogger.log("state", .debug, "\(state)", nil, nil)
             },
             { action in
-                tcaLogger.log("action.\(action.logString.key)", .debug, action.logString.payload, nil, nil)
+                let pair = action.logPair
+                tcaLogger.log("action.\(pair.key)", .debug, "", pair.payload, nil)
             }
         )
     )

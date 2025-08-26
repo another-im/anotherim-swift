@@ -4,16 +4,16 @@ import SwiftUI
 struct ChatsListScreen: View {
     @Environment(\.router) var router
 
-    @State private var chats: [Message] = []
+    @State private var conversations: [another_xmpp_swift.Conversation] = []
 
     var body: some View {
         // Content
         VStack(spacing: 0) {
             // Chats list
-            if !chats.isEmpty {
+            if !conversations.isEmpty {
                 List {
-                    ForEach(chats, id: \.self) { chat in
-                        ChatRow(lastMsg: chat)
+                    ForEach(conversations, id: \.self) { conv in
+                        ConversationsRow(conversation: conv)
                     }
                 }
                 .listStyle(.plain)
@@ -51,38 +51,21 @@ struct ChatsListScreen: View {
         .toolbarBackground(.visible, for: .navigationBar)
         .background(Color.Material.Background.light)
         .task {
-            // await appStore.send(.chats(.fetch))
-            // for await state in await appStore.stateStream() {
-            //     chats = state.chats.list
-            // }
+            await appStore.send(.conversations(.fetch))
+            for await state in await appStore.stateStream() {
+                conversations = state.conversations.list
+            }
         }
     }
-
-    // private var elements: [Any] {
-    //     if clientsStore.clients.filter({ $0.credentials.isActive }).count == 1 {
-    //         return clientsStore.actualChats
-    //     } else {
-    //         var result: [Any] = []
-    //         for chat in clientsStore.actualChats {
-    //             if result.isEmpty {
-    //                 result.append(chat.account)
-    //             } else if let last = result.last as? Chat, last.account != chat.account {
-    //                 result.append(chat.account)
-    //             }
-    //             result.append(chat)
-    //         }
-    //         return result
-    //     }
-    // }
 }
 
-private struct ChatRow: View {
+private struct ConversationsRow: View {
     @Environment(\.router) var router
 
-    let lastMsg: another_xmpp_swift.Message
+    let conversation: another_xmpp_swift.Conversation
 
     var body: some View {
-        SharedListRow(iconType: .charCircle(lastMsg.dialogId), text: lastMsg.body ?? "", controlType: .none)
+        SharedListRow(iconType: .charCircle(conversation.participantJid), text: conversation.lastMessageBody, controlType: .none)
             .onTapGesture {
                 router.showScreen(.push) { _ in
                     ConversationScreen()

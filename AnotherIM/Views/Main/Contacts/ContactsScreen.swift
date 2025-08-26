@@ -43,7 +43,7 @@ struct ContactsScreen: View {
         }
         .toolbarBackground(Color.Material.Background.dark, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
-        .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always))
+        .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .automatic))
         .onChange(of: changingStep) { _, new in
             if new == .failure {
                 showErrorAlert()

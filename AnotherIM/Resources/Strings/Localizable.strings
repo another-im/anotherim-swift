@@ -43,6 +43,10 @@
 "Contacts.Add.useAccountPrompt" = "Use account";
 "Contacts.Add.newContactLabel" = "Contact JID:";
 "Contacts.Add.newContactPrompt" = "Contact or channel JID";
+"Contacts.Empty.title" = "No Contacts Yet";
+"Contacts.Empty.subtitle" = "Add someone to start a conversation";
+"Contacts.Search.emptyTitle" = "Nothing found";
+"Contacts.Search.emptySubtitle" = "Try changing your search query";
 
 // MARK: Chats list screen
 "ChatsList.title" = "Chats";

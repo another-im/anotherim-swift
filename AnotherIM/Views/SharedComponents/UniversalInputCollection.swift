@@ -44,7 +44,7 @@ extension UniversalInputCollection.TextField: View {
             .padding(.horizontal, UIConstants.inputPadding)
             .focused(focus, equals: fieldType)
             .font(.body2)
-            .foregroundColor(.Material.Text.main)
+            .foregroundStyle(Color.Material.Text.main)
             .autocorrectionDisabled(true)
             .autocapitalization(.none)
             .textContentType(contentType)
@@ -80,7 +80,7 @@ extension UniversalInputCollection.SecureField: View {
             .padding(.horizontal, UIConstants.inputPadding)
             .focused(focus, equals: fieldType)
             .font(.body2)
-            .foregroundColor(.Material.Text.main)
+            .foregroundStyle(Color.Material.Text.main)
             .autocorrectionDisabled(true)
             .textInputAutocapitalization(.never)
             .textContentType(.password)
@@ -119,7 +119,7 @@ extension UniversalInputCollection.DropDownMenu: View {
             HStack {
                 Text(text)
                     .font(.body2)
-                    .foregroundColor(.Material.Text.main)
+                    .foregroundStyle(Color.Material.Text.main)
                     .padding(.leading, UIConstants.inputPadding)
                 Spacer()
             }
@@ -173,7 +173,7 @@ private struct UniversalInputModifier<T: Hashable>: ViewModifier {
                 HStack {
                     Text(isActive ? "" : prompt)
                         .font(.body2)
-                        .foregroundColor(.Material.Shape.separator)
+                        .foregroundStyle(Color.Material.Shape.separator)
                         .padding(UIConstants.inputPadding)
                     Spacer()
                 }
@@ -185,7 +185,7 @@ private struct UniversalInputModifier<T: Hashable>: ViewModifier {
         .background {
             ZStack {
                 RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius)
-                    .foregroundColor(.Material.Shape.white)
+                    .foregroundStyle(Color.Material.Shape.white)
                 RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius)
                     .stroke(Color.Material.Shape.separator)
             }

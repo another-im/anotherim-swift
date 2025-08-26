@@ -13,7 +13,7 @@ struct ConversationTextInput: View {
     var body: some View {
         VStack(spacing: 0) {
             Rectangle()
-                .foregroundColor(.Material.Shape.separator)
+                .foregroundStyle(Color.Material.Shape.separator)
                 .frame(height: 0.5)
                 .padding(.bottom, 8)
             // if !state.replyText.isEmpty {
@@ -50,7 +50,7 @@ struct ConversationTextInput: View {
             HStack {
                 Image(systemName: "paperclip")
                     .font(.title2)
-                    .foregroundColor(.Material.Elements.active)
+                    .foregroundStyle(Color.Material.Elements.active)
                     .padding(.leading, 8)
                 // .tappablePadding(.symmetric(8)) {
                 //     router.showScreen(.fullScreenCover) { _ in
@@ -59,9 +59,9 @@ struct ConversationTextInput: View {
                 //             .environmentObject(attachments)
                 //     }
                 // }
-                TextField("", text: $messageStr, prompt: Text(L10n.Chat.textfieldPrompt).foregroundColor(.Material.Shape.separator), axis: .vertical)
+                TextField("", text: $messageStr, prompt: Text(L10n.Chat.textfieldPrompt).foregroundStyle(Color.Material.Shape.separator), axis: .vertical)
                     .font(.body1)
-                    .foregroundColor(Color.Material.Text.main)
+                    .foregroundStyle(Color.Material.Text.main)
                     .accentColor(.Material.Shape.black)
                     .focused($isFocused)
                     .padding(.horizontal, 8)
@@ -72,7 +72,7 @@ struct ConversationTextInput: View {
                 let img = messageStr.isEmpty ? "paperplane" : "paperplane.fill"
                 Image(systemName: img)
                     .font(.title2)
-                    .foregroundColor(messageStr.isEmpty ? .Material.Elements.inactive : .Material.Elements.active)
+                    .foregroundStyle(messageStr.isEmpty ? Color.Material.Elements.inactive : .Material.Elements.active)
                     .padding(.trailing, 8)
                     .tappablePadding(.symmetric(8)) {
                         // if !messageStr.isEmpty {

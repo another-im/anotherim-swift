@@ -16,7 +16,7 @@ struct WelcomeScreen: View {
                     HStack {
                         Spacer()
                         Image(systemName: "gear")
-                            .foregroundColor(.Material.Elements.active)
+                            .foregroundStyle(Color.Material.Elements.active)
                             .tappablePadding(.symmetric(10)) {
                                 router.showScreen(.push) { _ in
                                     SettingsScreen()
@@ -42,11 +42,11 @@ struct WelcomeScreen: View {
                 VStack(spacing: 10) {
                     Text(L10n.Global.name)
                         .font(.head1semibold)
-                        .foregroundColor(.Material.Text.main)
+                        .foregroundStyle(Color.Material.Text.main)
                         .fixedSize(horizontal: true, vertical: false)
                     Text(L10n.Start.subtitle)
                         .font(.body2)
-                        .foregroundColor(.Material.Text.sub)
+                        .foregroundStyle(Color.Material.Text.sub)
                         .fixedSize(horizontal: false, vertical: true)
                         .multilineTextAlignment(.center)
                 }

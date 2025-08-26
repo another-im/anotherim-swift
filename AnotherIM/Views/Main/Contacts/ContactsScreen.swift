@@ -3,64 +3,54 @@ import SwiftUI
 
 struct ContactsScreen: View {
     @Environment(\.router) var router
-
+    
+    @State private var searchText = ""
+    
     @State private var activeAccounts: Int = 0
-    @State private var rosterItems: [String: [another_xmpp_swift.RosterItem]] = [:]
+    // key is user's JID.
+    @State private var rosterItems: [String: [RosterItem]] = [:]
     @State private var changingStep: RosterState.ChangingStep = .idle
-
+    
+    private var filteredRosterItems: [String: [RosterItem]] {
+        if searchText.isEmpty {
+            return rosterItems
+        } else {
+            let lowercasedQuery = searchText.lowercased()
+            return rosterItems
+                .mapValues { $0.filter { $0.name?.lowercased().contains(lowercasedQuery) ?? false } }
+                .filter { !$0.value.isEmpty }
+        }
+    }
+    
     var body: some View {
-        // Content
-        VStack(spacing: 0) {
-            // Header
-            SharedNavigationBar(
-                centerText: .init(text: L10n.Contacts.title),
-                rightButton: .init(
-                    image: Image(systemName: "plus"),
-                    action: {
-                        router.showScreen(.fullScreenCover) { _ in
-                            AddContactOrChannelScreen()
-                        }
-                    }
-                )
-            )
-
-            // Contacts list
-            if !rosterItems.keys.isEmpty {
-                List {
-                    ForEach(rosterItems.keys.sorted(), id: \.self) { jid in
-                        if rosterItems.keys.count > 1 {
-                            SharedSectionTitle(text: jid)
-                        }
-                        let items = rosterItems[jid] ?? []
-                        ForEach(items, id: \.self) { item in
-                            ContactsScreenRow(item: item)
-                        }
-                    }
+        VStack(alignment: .center, spacing: 0) {
+            if rosterItems.values.flatMap({ $0 }).isEmpty {
+                emptyContactsView
+            } else if filteredRosterItems.values.flatMap({ $0 }).isEmpty {
+                ContentUnavailableView {
+                    Label(L10n.Contacts.Search.emptyTitle, systemImage: "magnifyingglass")
+                } description: {
+                    Text(L10n.Contacts.Search.emptySubtitle)
                 }
-                .listStyle(.plain)
-                .background(Color.Material.Background.light)
-                .skeleton { changingStep == .inProgress }
             } else {
-                Spacer()
+                contactsView
             }
         }
-        .background(
-            Color.Material.Background.light
-                .ignoresSafeArea()
-        )
+        .background(Color.Material.Background.light)
+        .navigationTitle(L10n.Contacts.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            // potentially add sort
+            ToolbarItem(placement: .topBarTrailing) {
+                addContactButton
+            }
+        }
+        .toolbarBackground(Color.Material.Background.dark, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always))
         .onChange(of: changingStep) { _, new in
             if new == .failure {
-                router.showAlert(
-                    .alert,
-                    title: L10n.Global.Error.title,
-                    subtitle: L10n.Contacts.Performing.error
-                ) {
-                    Button(L10n.Global.ok, role: .cancel) {
-                        Task {
-                            await appStore.send(.roster(.resetStep))
-                        }
-                    }
-                }
+                showErrorAlert()
             } else if new == .done {
                 Task {
                     await appStore.send(.roster(.resetStep))
@@ -72,6 +62,66 @@ struct ContactsScreen: View {
                 activeAccounts = state.accounts.list.filter { $0.isActive }.count
                 rosterItems = state.roster.items
                 changingStep = state.roster.changeStep
+            }
+        }
+    }
+    
+    // MARK: - Subview
+    
+    private var addContactButton: some View {
+        Button(
+            action: {
+                router.showScreen(.fullScreenCover) { _ in
+                    AddContactOrChannelScreen()
+                }
+            }, label: {
+                Image(systemName: "plus")
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .font(.head2semibold)
+                    .frame(width: 20, height: 20)
+                    .foregroundStyle(Color.Material.Elements.active)
+                    .padding(12)
+            })
+    }
+    
+    private var contactsView: some View {
+        List {
+            ForEach(rosterItems.keys.sorted(), id: \.self) { jid in
+                if rosterItems.keys.count > 1 {
+                    SharedSectionTitle(text: jid)
+                }
+                let items = rosterItems[jid] ?? []
+                ForEach(items, id: \.self) { item in
+                    ContactsScreenRow(item: item)
+                }
+            }
+        }
+        .listStyle(.plain)
+        .background(Color.Material.Background.light)
+        .skeleton { changingStep == .inProgress }
+    }
+    
+    private var emptyContactsView: some View {
+        ContentUnavailableView {
+            Label(L10n.Contacts.Empty.title, systemImage: "person.crop.circle.badge.questionmark")
+        } description: {
+            Text(L10n.Contacts.Empty.subtitle)
+        }
+    }
+    
+    // MARK: - Functions
+    
+    private func showErrorAlert() {
+        router.showAlert(
+            .alert,
+            title: L10n.Global.Error.title,
+            subtitle: L10n.Contacts.Performing.error
+        ) {
+            Button(L10n.Global.ok, role: .cancel) {
+                Task {
+                    await appStore.send(.roster(.resetStep))
+                }
             }
         }
     }
@@ -109,11 +159,11 @@ private struct ContactsScreenRow: View {
             Divider()
 
             Button(L10n.Contacts.editContact) {
-                print("Edit contact")
+                print("\nEdit contact not implemented\n")
             }
 
             Button(L10n.Contacts.selectContact) {
-                print("Select contact")
+                print("\nSelect contactnot implemented\n")
             }
 
             Divider()
@@ -140,6 +190,8 @@ private struct ContactsScreenRow: View {
     }
 
     private func startChat() {
+        print("\nstart chat not implemented\n")
+        
         // Task {
         //     guard let jid = item.jid else { return }
         //     await store.dispatch(action: .chatAction(.openChatWith(owner: item.owner, participant: jid)))

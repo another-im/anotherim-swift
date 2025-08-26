@@ -94,7 +94,7 @@ struct ConversationScreen: View {
                                 Circle()
                                     .fill(Color.Material.Shape.white)
                                 Image(systemName: "arrow.down")
-                                    .foregroundColor(.Material.Elements.active)
+                                    .foregroundStyle(Color.Material.Elements.active)
                             }
                             .frame(width: 40, height: 40)
                             .shadow(color: .black.opacity(0.2), radius: 4)

@@ -87,9 +87,9 @@ private struct ContactView: View {
             ZStack {
                 Circle()
                     .frame(width: 44, height: 44)
-                    .foregroundColor(contactName.firstLetterColor)
+                    .foregroundStyle(contactName.firstLetterColor)
                 Text(contactName.firstLetter)
-                    .foregroundColor(.white)
+                    .foregroundStyle(.white)
                     .font(.body1)
             }
             // Text(message.body?.getContactJid ?? "...")

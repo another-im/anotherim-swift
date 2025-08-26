@@ -7,20 +7,6 @@ struct ChatsListScreen: View {
     var body: some View {
         // Content
         VStack(spacing: 0) {
-            // Header
-            SharedNavigationBar(
-                centerText: .init(text: L10n.ChatsList.title),
-                rightButton: .init(
-                    image: Image(systemName: "square.and.pencil"),
-                    action: {
-                        print("temp")
-                        // router.showScreen(.fullScreenCover) { _ in
-                        //     ChatsCreateScreenMain()
-                        // }
-                    }
-                )
-            )
-
             // Chats list
             // if !clientsStore.actualChats.isEmpty {
             //     List {
@@ -36,13 +22,36 @@ struct ChatsListScreen: View {
             //     .listStyle(.plain)
             //     .background(Color.Material.Background.light)
             // } else {
+            Rectangle()
+                .foregroundStyle(.clear)
             Spacer()
             // }
         }
-        .background(
-            Color.Material.Background.light
-                .ignoresSafeArea()
-        )
+        .navigationTitle(L10n.ChatsList.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(
+                    action: {
+                        print("\nButton action not implemented\n")
+                        // TODO: remove navigation, it was used for test
+                        router.showScreen(.push) { _ in
+                            SettingsScreen()
+                        }
+                    }, label: {
+                        Image(systemName: "square.and.pencil")
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .font(.head2semibold)
+                            .frame(width: 20, height: 20)
+                            .foregroundStyle(Color.Material.Elements.active)
+                            .padding(12)
+                    })
+            }
+        }
+        .toolbarBackground(Color.Material.Background.dark, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .background(Color.Material.Background.light)
     }
 
     // private var elements: [Any] {

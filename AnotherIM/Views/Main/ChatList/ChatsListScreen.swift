@@ -1,31 +1,28 @@
+import another_xmpp_swift
 import SwiftUI
 
 struct ChatsListScreen: View {
     @Environment(\.router) var router
-    // @EnvironmentObject var store: AppStore
+
+    @State private var chats: [Message] = []
 
     var body: some View {
         // Content
         VStack(spacing: 0) {
             // Chats list
-            // if !clientsStore.actualChats.isEmpty {
-            //     List {
-            //         ForEach(elements.indices, id: \.self) { index in
-            //             let element = elements[index]
-            //             if let chat = element as? Chat {
-            //                 ChatsRow(chat: chat)
-            //             } else if let account = element as? String {
-            //                 SharedSectionTitle(text: account)
-            //             }
-            //         }
-            //     }
-            //     .listStyle(.plain)
-            //     .background(Color.Material.Background.light)
-            // } else {
-            Rectangle()
-                .foregroundStyle(.clear)
-            Spacer()
-            // }
+            if !chats.isEmpty {
+                List {
+                    ForEach(chats, id: \.self) { chat in
+                        ChatRow(lastMsg: chat)
+                    }
+                }
+                .listStyle(.plain)
+                .background(Color.Material.Background.light)
+            } else {
+                Rectangle()
+                    .foregroundStyle(.clear)
+                Spacer()
+            }
         }
         .navigationTitle(L10n.ChatsList.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -46,12 +43,19 @@ struct ChatsListScreen: View {
                             .frame(width: 20, height: 20)
                             .foregroundStyle(Color.Material.Elements.active)
                             .padding(12)
-                    })
+                    }
+                )
             }
         }
         .toolbarBackground(Color.Material.Background.dark, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .background(Color.Material.Background.light)
+        .task {
+            await appStore.send(.chats(.fetch))
+            for await state in await appStore.stateStream() {
+                chats = state.chats.list
+            }
+        }
     }
 
     // private var elements: [Any] {
@@ -72,15 +76,18 @@ struct ChatsListScreen: View {
     // }
 }
 
-private struct ChatsRow: View {
+private struct ChatRow: View {
     @Environment(\.router) var router
-    // @EnvironmentObject var store: AppStore
 
-    // var chat: Chat
+    let lastMsg: another_xmpp_swift.Message
 
     var body: some View {
-        Text("fixme")
-        // SharedListRow(iconType: .charCircle(chat.participant), text: chat.participant, controlType: .none)
+        SharedListRow(iconType: .charCircle(lastMsg.dialogId), text: lastMsg.body ?? "", controlType: .none)
+            .onTapGesture {
+                router.showScreen(.push) { _ in
+                    ConversationScreen()
+                }
+            }
         //     .onTapGesture {
         //         Task {
         //             router.showModal {

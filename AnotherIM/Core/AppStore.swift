@@ -8,7 +8,6 @@ func makeStore() -> another_tca_swift.Store<AppState, AppAction, AppEnvironment>
     let registrationReducer = RegistrationReducer.self
     let accountsReducer = AccountsReducer.self
     let clientsReducer = ClientsReducer()
-    let rosterReducer = RosterReducer.self
 
     let logger = makeLogger()
     let env = AppEnvironment(logger: logger)
@@ -26,7 +25,8 @@ func makeStore() -> another_tca_swift.Store<AppState, AppAction, AppEnvironment>
             registrationReducer.middleware,
             accountsReducer.middleware,
             clientsReducer.middleware,
-            rosterReducer.middleware
+            RosterReducer.middleware,
+            ChatsReducer.middleware
         ],
         env: env,
         logger: (

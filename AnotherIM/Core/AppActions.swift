@@ -118,6 +118,7 @@ enum AppAction: ActionLogKey {
         var logString: (key: String, payload: String) {
             switch self {
             case .fetch: ("fetch", "")
+            case .fetched(let messages): ("fetched", "count: \(messages.count)")
             }
         }
     }

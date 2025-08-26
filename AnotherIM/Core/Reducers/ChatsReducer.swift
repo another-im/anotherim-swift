@@ -14,16 +14,25 @@ enum ChatsReducer: Sendable {
         return newState
     }
 
-    static func middleware(state _: AppState, action: AppAction, env _: AppEnvironment) async -> AsyncStream<AppAction> {
+    static func middleware(state _: AppState, action: AppAction, env: AppEnvironment) async -> AsyncStream<AppAction> {
         switch action {
+        case .chats(.fetch):
+            let actions: [AppAction] = await env.clients.map {
+                .clients(.clientSend(bareJid: $0.key, action: .messaging(.getChats)))
+            }
+            return .seq(actions)
+
         case .clients(.clientEventReceived(let jid, let event)):
             switch event {
-            case .conversation(.lastMessagesUpdates(let messages)):
+            case .conversation(.lastChatsMessagesUpdated(let messages)):
                 return .just(.chats(.fetched(messages)))
 
             default:
                 return .none
             }
+
+        default:
+            return .none
         }
     }
 }

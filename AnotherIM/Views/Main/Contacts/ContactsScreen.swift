@@ -27,11 +27,7 @@ struct ContactsScreen: View {
             if rosterItems.values.flatMap({ $0 }).isEmpty {
                 emptyContactsView
             } else if filteredRosterItems.values.flatMap({ $0 }).isEmpty {
-                ContentUnavailableView {
-                    Label(L10n.Contacts.Search.emptyTitle, systemImage: "magnifyingglass")
-                } description: {
-                    Text(L10n.Contacts.Search.emptySubtitle)
-                }
+                emptySearchResultsView
             } else {
                 contactsView
             }
@@ -100,14 +96,31 @@ struct ContactsScreen: View {
         .listStyle(.plain)
         .background(Color.Material.Background.light)
         .skeleton { changingStep == .inProgress }
+        .ignoresSafeArea(.keyboard, edges: .bottom)
     }
     
     private var emptyContactsView: some View {
-        ContentUnavailableView {
-            Label(L10n.Contacts.Empty.title, systemImage: "person.crop.circle.badge.questionmark")
-        } description: {
-            Text(L10n.Contacts.Empty.subtitle)
+        ScrollView {
+            ContentUnavailableView {
+                Label(L10n.Contacts.Empty.title, systemImage: "person.crop.circle.badge.questionmark")
+            } description: {
+                Text(L10n.Contacts.Empty.subtitle)
+            }
         }
+        .background(Color.Material.Background.light)
+        .ignoresSafeArea(.keyboard, edges: .bottom)
+    }
+    
+    private var emptySearchResultsView: some View {
+        ScrollView {
+            ContentUnavailableView {
+                Label(L10n.Contacts.Search.emptyTitle, systemImage: "magnifyingglass")
+            } description: {
+                Text(L10n.Contacts.Search.emptySubtitle)
+            }
+        }
+        .background(Color.Material.Background.light)
+        .ignoresSafeArea(.keyboard, edges: .bottom)
     }
     
     // MARK: - Functions

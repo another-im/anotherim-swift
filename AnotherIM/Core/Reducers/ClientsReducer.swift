@@ -1,8 +1,8 @@
 import another_xmpp_swift
 import Foundation
 
-final class ClientsReducer: @unchecked Sendable {
-    func middleware(state: AppState, action: AppAction, env: AppEnvironment) async -> AsyncStream<AppAction> {
+enum ClientsReducer: Sendable {
+    static func middleware(state: AppState, action: AppAction, env: AppEnvironment) async -> AsyncStream<AppAction> {
         switch action {
         case .accounts(.loadedFromStorage(let accounts)):
             var actions: [AppAction] = []

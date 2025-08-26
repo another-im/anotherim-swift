@@ -5,10 +5,6 @@ import Observation
 import OSLog
 
 func makeStore() -> another_tca_swift.Store<AppState, AppAction, AppEnvironment> {
-    let registrationReducer = RegistrationReducer.self
-    let accountsReducer = AccountsReducer.self
-    let clientsReducer = ClientsReducer()
-
     let logger = makeLogger()
     let env = AppEnvironment(logger: logger)
 
@@ -17,14 +13,14 @@ func makeStore() -> another_tca_swift.Store<AppState, AppAction, AppEnvironment>
     return another_tca_swift.Store(
         state: AppState(),
         reducers: [
-            registrationReducer.reduce,
-            accountsReducer.reduce,
-            rosterReducer.reduce
+            RegistrationReducer.reduce,
+            AccountsReducer.reduce,
+            RosterReducer.reduce
         ],
         middlewares: [
-            registrationReducer.middleware,
-            accountsReducer.middleware,
-            clientsReducer.middleware,
+            RegistrationReducer.middleware,
+            AccountsReducer.middleware,
+            ClientsReducer.middleware,
             RosterReducer.middleware,
             ChatsReducer.middleware
         ],

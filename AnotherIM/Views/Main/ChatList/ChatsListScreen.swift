@@ -51,10 +51,10 @@ struct ChatsListScreen: View {
         .toolbarBackground(.visible, for: .navigationBar)
         .background(Color.Material.Background.light)
         .task {
-            await appStore.send(.chats(.fetch))
-            for await state in await appStore.stateStream() {
-                chats = state.chats.list
-            }
+            // await appStore.send(.chats(.fetch))
+            // for await state in await appStore.stateStream() {
+            //     chats = state.chats.list
+            // }
         }
     }
 

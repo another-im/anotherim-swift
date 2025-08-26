@@ -15,6 +15,7 @@ public enum UniversalInputCollection {
         let contentType: UITextContentType
         let keyboardType: UIKeyboardType
         let submitLabel: SubmitLabel
+        var error: Binding<String?>?
         let action: () -> Void
     }
 
@@ -24,6 +25,8 @@ public enum UniversalInputCollection {
         var focus: FocusState<T?>.Binding
         var fieldType: T
         let submitLabel: SubmitLabel
+        var error: Binding<String?>?
+        var isNewPassword: Bool = false
         let action: () -> Void
         @State private var isSecured = true
     }
@@ -58,7 +61,8 @@ extension UniversalInputCollection.TextField: View {
                 prompt: prompt,
                 focus: focus,
                 fieldType: fieldType,
-                isActive: isFilled
+                isActive: isFilled,
+                error: error
             ))
     }
 
@@ -69,40 +73,41 @@ extension UniversalInputCollection.TextField: View {
 
 extension UniversalInputCollection.SecureField: View {
     var body: some View {
-        ZStack(alignment: .trailing) {
-            Group {
-                if isSecured {
-                    SecureField("", text: $text)
-                } else {
-                    TextField("", text: $text)
-                }
-            }
-            .padding(.horizontal, UIConstants.inputPadding)
-            .focused(focus, equals: fieldType)
-            .font(.body2)
-            .foregroundStyle(Color.Material.Text.main)
-            .autocorrectionDisabled(true)
-            .textInputAutocapitalization(.never)
-            .textContentType(.password)
-            .privacySensitive(true)
-            .submitLabel(submitLabel)
-            .textSelection(.disabled)
-            .onSubmit {
-                action()
-            }
-            .modifier(UniversalInputModifier(
-                prompt: prompt,
-                focus: focus,
-                fieldType: fieldType,
-                isActive: isFilled
-            ))
+        ZStack {
+            SecureField("", text: $text)
+                .opacity(isSecured ? 1 : 0)
 
+            TextField("", text: $text)
+                .opacity(isSecured ? 0 : 1)
+        }
+        .padding(.horizontal, UIConstants.inputPadding)
+        .focused(focus, equals: fieldType)
+        .font(.body2)
+        .foregroundColor(.Material.Text.main)
+        .autocorrectionDisabled(true)
+        .textInputAutocapitalization(.never)
+        .textContentType(isNewPassword ? .newPassword : .password)
+        .privacySensitive(true)
+        .submitLabel(submitLabel)
+        .textSelection(.disabled)
+        .onSubmit {
+            action()
+        }
+        .modifier(UniversalInputModifier(
+            prompt: prompt,
+            focus: focus,
+            fieldType: fieldType,
+            isActive: isFilled,
+            error: error
+        ))
+        .overlay(alignment: .topTrailing) {
             Button {
                 isSecured.toggle()
             } label: {
                 Image(systemName: isSecured ? "eye.slash.fill" : "eye")
                     .foregroundStyle(Color.gray)
-                    .padding(.all, UIConstants.inputPadding)
+                    .padding(.horizontal, UIConstants.inputPadding)
+                    .padding(.vertical, 14)
                     .contentShape(Rectangle())
             }
         }
@@ -165,10 +170,11 @@ private struct UniversalInputModifier<T: Hashable>: ViewModifier {
     let isActive: Bool
     var promptBackground: Color?
     var isCentered: Bool?
+    var error: Binding<String?>?
     var customTapAction: (() -> Void)?
 
     func body(content: Content) -> some View {
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 4) {
             ZStack {
                 HStack {
                     Text(isActive ? "" : prompt)
@@ -180,23 +186,34 @@ private struct UniversalInputModifier<T: Hashable>: ViewModifier {
                 content
                     .frame(height: 48)
             }
-        }
-        .frame(height: 48)
-        .background {
-            ZStack {
-                RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius)
-                    .foregroundStyle(Color.Material.Shape.white)
-                RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius)
-                    .stroke(Color.Material.Shape.separator)
+            .frame(height: 48)
+            .background {
+                ZStack {
+                    RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius)
+                        .foregroundColor(.Material.Shape.white)
+                    RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius)
+                        .stroke(error?.wrappedValue != nil ? Color.Rainbow.red800 : Color.Material.Shape.separator)
+                }
             }
-        }
-        .contentShape(Rectangle())
-        .onTapGesture {
-            if let customTapAction {
-                customTapAction()
-            } else {
-                if focus.wrappedValue != fieldType {
-                    focus.wrappedValue = fieldType
+            .contentShape(Rectangle())
+            .onTapGesture {
+                if let customTapAction {
+                    customTapAction()
+                } else {
+                    if focus.wrappedValue != fieldType {
+                        focus.wrappedValue = fieldType
+                    }
+                }
+            }
+
+            if let error = error?.wrappedValue, !error.isEmpty {
+                HStack(spacing: 6) {
+                    Image(systemName: "exclamationmark.circle.fill")
+                        .imageScale(.small)
+                        .foregroundStyle(Color.Rainbow.red800)
+                    Text(error)
+                        .font(.body3)
+                        .foregroundStyle(Color.Rainbow.red800)
                 }
             }
         }

@@ -110,5 +110,9 @@ targets:
       - script: ./.swiftgen/bin/swiftgen
         name: SwiftGen
         basedOnDependencyAnalysis: false
+    capabilities:
+      associatedDomains:
+        domains:
+          - webcredentials:another.im
 
 parallelizeBuild: true

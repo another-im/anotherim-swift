@@ -6,6 +6,21 @@ import Observation
 struct AppState: Equatable, Sendable {
     var accounts: AccountsState = .init()
     var roster: RosterState = .init()
+    var registration: RegistrationState = .init()
+}
+
+// MARK: - Registration
+struct RegistrationState: Equatable, Sendable {
+    enum Step: Equatable {
+        case idle
+        case inProgress
+        case captchaRequired(imageUrl: URL?)
+        case error(field: RegistrationScreen.Field, message: String?)
+        case done
+    }
+
+    var availableServers: [Server] = [ .init(serverId: "1", name: "conversations.im") ]
+    var registrationStep: Step = .idle
 }
 
 // MARK: - Accounts

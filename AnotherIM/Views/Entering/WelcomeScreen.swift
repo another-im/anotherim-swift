@@ -56,7 +56,6 @@ struct WelcomeScreen: View {
                     Button {
                         router.showScreen(.push) { _ in
                             LoginScreen()
-                                .navigationBarBackButtonHidden(true)
                         }
                     } label: {
                         Text(L10n.Start.Btn.login)
@@ -65,7 +64,6 @@ struct WelcomeScreen: View {
                     Button {
                         router.showScreen(.push) { _ in
                             RegistrationScreen()
-                                .navigationBarBackButtonHidden(true)
                         }
                     } label: {
                         Text(L10n.Start.Btn.register)

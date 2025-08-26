@@ -111,6 +111,17 @@ enum AppAction: ActionLogKey {
         }
     }
 
+    enum ChatsAction: ActionLogKey {
+        case fetch
+        case fetched([another_xmpp_swift.Message])
+
+        var logString: (key: String, payload: String) {
+            switch self {
+            case .fetch: ("fetch", "")
+            }
+        }
+    }
+
     case accounts(AccountsAction)
     case clients(ClientsAction)
     case roster(RosterAction)

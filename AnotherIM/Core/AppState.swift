@@ -57,3 +57,8 @@ struct RosterState: Equatable, Sendable {
     var items: [String: [another_xmpp_swift.RosterItem]] = [:]
     var changeStep: ChangingStep = .idle
 }
+
+// MARK: - Chats
+struct ChatsState: Equatable, Sendable {
+    var list: [another_xmpp_swift.Message] = []
+}

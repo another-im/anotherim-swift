@@ -47,14 +47,15 @@ private func makeLogger() -> another_logger_swift.LogSink {
             allow: [],
             deny: [
                 "app.tca.state",
-                "app.xmpp.tca.state",
+                "app.xmpp.tca.state"
 
-                "app.db.account.trace",
-                "app.xmpp.db.trace",
-                "app.xmpp.omemo.db.trace",
-
-                "app.xmpp.tca.action.xml",
-                "app.xmpp.tca.action.socket"
+                // "app.db.account.trace",
+                // "app.xmpp.db.trace",
+                // "app.xmpp.omemo.db.trace",
+                //
+                // "app.xmpp.tca.action.xml",
+                // "app.xmpp.tca.action.socket",
+                //
                 // "app.xmpp.tca.action.presence",
                 // "app.xmpp.tca.action.caps"
             ],

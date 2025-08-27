@@ -4,6 +4,7 @@ struct Account: Equatable {
     let bareJidStr: String
     let password: String
     let isActive: Bool
+    let isSelected: Bool
 }
 
 extension Account: UniversalInputSelectionElement {

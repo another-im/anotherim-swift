@@ -33,6 +33,7 @@ private extension AccountsDB {
                 bareJid TEXT NOT NULL,
                 password TEXT NOT NULL,
                 isActive INTEGER NOT NULL DEFAULT 1,
+                isSelected INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (bareJid)
             );
         """)
@@ -48,7 +49,8 @@ extension AccountsDB {
             guard
                 let bareJid = row[0] as? String,
                 let password = row[1] as? String,
-                let isActive = row[2] as? Int64
+                let isActive = row[2] as? Int64,
+                let isSelected = row[3] as? Int64
             else {
                 continue
             }
@@ -56,7 +58,8 @@ extension AccountsDB {
             accounts.append(Account(
                 bareJidStr: bareJid,
                 password: password,
-                isActive: isActive == 1
+                isActive: isActive == 1,
+                isSelected: isSelected == 1
             ))
         }
         return accounts
@@ -75,5 +78,15 @@ extension AccountsDB {
     func makeAccountActive(_ bareJid: String, _ isActive: Bool) throws {
         let stmt = try connection.prepare("UPDATE accounts SET isActive = ? WHERE bareJid = ?")
         try stmt.run(isActive ? 1 : 0, bareJid)
+    }
+
+    func markSelected(_ bareJid: String) throws {
+        try connection.transaction {
+            let deselectStmt = try connection.prepare("UPDATE accounts SET isSelected = 0")
+            try deselectStmt.run()
+
+            let selectStmt = try connection.prepare("UPDATE accounts SET isSelected = 1 WHERE bareJid = ?")
+            try selectStmt.run(bareJid)
+        }
     }
 }

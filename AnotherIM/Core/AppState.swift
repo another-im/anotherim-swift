@@ -41,7 +41,6 @@ struct AccountsState: Equatable, Sendable {
 
     var list: [Account] = []
     var accountsAvailability: Availability = .fetching
-    var selectedAccount: Int = 0
 
     var addAccountStep: AddStep = .done
     var addAccountPrepared: Account?

@@ -55,7 +55,8 @@ enum AccountsReducer: Sendable {
             let preparedAccount = Account(
                 bareJidStr: jid,
                 password: pass,
-                isActive: true
+                isActive: true,
+                isSelected: true
             )
             return .just(.accounts((.addAction(.accountPrepared(preparedAccount)))))
 

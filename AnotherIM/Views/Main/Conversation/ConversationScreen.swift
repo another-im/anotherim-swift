@@ -4,8 +4,6 @@ import SwiftUI
 
 struct ConversationScreen: View {
     @Environment(\.router) var router
-    // @EnvironmentObject var store: AppStore
-    // var state: ConversationState { store.state.conversationState }
 
     @State private var autoScroll = true
     @State private var firstIsVisible = true
@@ -15,27 +13,27 @@ struct ConversationScreen: View {
     var body: some View {
         // Content
         VStack(spacing: 0) {
-            // Header
-            SharedNavigationBar(
-                leftButton: .init(
-                    image: Image(systemName: "chevron.left"),
-                    action: {
-                        router.dismissScreen()
-                    }
-                ),
-                centerText: .init(text: centerText()),
-                rightButton: .init(
-                    image: Image(systemName: "gear"),
-                    action: {
-                        print("Chat settings here")
-                        // router.showScreen(.push) { _ in
-                        //     ConversationSettingsScreen()
-                        //         .environmentObject(settings)
-                        //         .navigationBarHidden(true)
-                        // }
-                    }
-                )
-            )
+            // // Header
+            // SharedNavigationBar(
+            //     leftButton: .init(
+            //         image: Image(systemName: "chevron.left"),
+            //         action: {
+            //             router.dismissScreen()
+            //         }
+            //     ),
+            //     centerText: .init(text: centerText()),
+            //     rightButton: .init(
+            //         image: Image(systemName: "gear"),
+            //         action: {
+            //             print("Chat settings here")
+            //             // router.showScreen(.push) { _ in
+            //             //     ConversationSettingsScreen()
+            //             //         .environmentObject(settings)
+            //             //         .navigationBarHidden(true)
+            //             // }
+            //         }
+            //     )
+            // )
 
             // Msg list
             // let messages = state.visibleMessages
@@ -77,45 +75,66 @@ struct ConversationScreen: View {
             // } else {
             //     Spacer()
             // }
-            .onTapGesture {
-                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-            }
+            // .onTapGesture {
+            //     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            // }
 
             // Jump to last button
-            if !autoScroll {
-                VStack {
-                    Spacer()
-                    HStack {
-                        Spacer()
-                        Button {
-                            autoScroll = true
-                        } label: {
-                            ZStack {
-                                Circle()
-                                    .fill(Color.Material.Shape.white)
-                                Image(systemName: "arrow.down")
-                                    .foregroundStyle(Color.Material.Elements.active)
-                            }
-                            .frame(width: 40, height: 40)
-                            .shadow(color: .black.opacity(0.2), radius: 4)
-                            .padding(.trailing, 8)
-                            .padding(.bottom, 8)
-                        }
-                    }
-                }
+            // if !autoScroll {
+            //     VStack {
+            //         Spacer()
+            //         HStack {
+            //             Spacer()
+            //             Button {
+            //                 autoScroll = true
+            //             } label: {
+            //                 ZStack {
+            //                     Circle()
+            //                         .fill(Color.Material.Shape.white)
+            //                     Image(systemName: "arrow.down")
+            //                         .foregroundStyle(Color.Material.Elements.active)
+            //                 }
+            //                 .frame(width: 40, height: 40)
+            //                 .shadow(color: .black.opacity(0.2), radius: 4)
+            //                 .padding(.trailing, 8)
+            //                 .padding(.bottom, 8)
+            //             }
+            //         }
+            //     }
+            // }
+        }
+        .background(Color.Material.Background.light)
+        .navigationTitle(centerText())
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            // potentially add sort
+            ToolbarItem(placement: .topBarTrailing) {
+                //
+            }
+        }
+        .toolbarBackground(Color.Material.Background.dark, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        // .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .automatic))
+        // .onChange(of: changingStep) { _, new in
+        //     if new == .failure {
+        //         showErrorAlert()
+        //     } else if new == .done {
+        //         Task {
+        //             await appStore.send(.roster(.resetStep))
+        //         }
+        //     }
+        // }
+        .task {
+            for await state in await appStore.stateStream() {
+                //
             }
         }
         .background(
             Color.Material.Background.light
                 .ignoresSafeArea()
         )
-        // .environmentObject(messagesStore)
-        // .environmentObject(attachments)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             ConversationTextInput(autoScroll: $autoScroll)
-            // .environmentObject(messagesStore)
-            // .environmentObject(attachments)
-            // .environmentObject(settings)
         }
     }
 

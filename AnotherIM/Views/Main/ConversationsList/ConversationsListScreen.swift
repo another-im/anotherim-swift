@@ -53,7 +53,7 @@ struct ChatsListScreen: View {
         .task {
             await appStore.send(.conversations(.fetch))
             for await state in await appStore.stateStream() {
-                conversations = state.conversations.list
+                conversations = state.conversationsList.list
             }
         }
     }

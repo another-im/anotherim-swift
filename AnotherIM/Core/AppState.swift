@@ -8,7 +8,7 @@ struct AppState: Equatable, Sendable {
     var roster: RosterState = .init()
     var registration: RegistrationState = .init()
     var login: LoginState = .init()
-    var conversations: ConversationsState = .init()
+    var conversationsList: ConversationsListState = .init()
 }
 
 // MARK: - Login
@@ -64,6 +64,6 @@ struct RosterState: Equatable, Sendable {
 }
 
 // MARK: - Chats
-struct ConversationsState: Equatable, Sendable {
+struct ConversationsListState: Equatable, Sendable {
     var list: [another_xmpp_swift.Conversation] = []
 }

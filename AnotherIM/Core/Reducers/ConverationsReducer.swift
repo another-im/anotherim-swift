@@ -6,7 +6,7 @@ enum ConversationsReducer: Sendable {
         var newState = state
         switch action {
         case .conversations(.fetched(let conversations)):
-            newState.conversations.list = conversations
+            newState.conversationsList.list = conversations
 
         default:
             break

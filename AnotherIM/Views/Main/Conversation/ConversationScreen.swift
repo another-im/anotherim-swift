@@ -5,6 +5,7 @@ import SwiftUI
 
 struct ConversationScreen: View {
     @Environment(\.router) var router
+    @Environment(\.isTabBarHidden) var isTabBarHidden
 
     @State private var autoScroll = true
     @State private var firstIsVisible = true
@@ -112,6 +113,12 @@ struct ConversationScreen: View {
         )
         .safeAreaInset(edge: .bottom, spacing: 0) {
             ConversationTextInput(autoScroll: $autoScroll)
+        }
+        .onAppear {
+            isTabBarHidden.wrappedValue = true
+        }
+        .onDisappear {
+            isTabBarHidden.wrappedValue = false
         }
         .task {
             for await state in await appStore.stateStream() {

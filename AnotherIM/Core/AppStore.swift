@@ -5,11 +5,6 @@ import Observation
 import OSLog
 
 func makeStore() -> another_tca_swift.Store<AppState, AppAction, AppEnvironment> {
-    let registrationReducer = RegistrationReducer.self
-    let accountsReducer = AccountsReducer.self
-    let clientsReducer = ClientsReducer()
-    let rosterReducer = RosterReducer.self
-
     let logger = makeLogger()
     let env = AppEnvironment(logger: logger)
 
@@ -18,15 +13,21 @@ func makeStore() -> another_tca_swift.Store<AppState, AppAction, AppEnvironment>
     return another_tca_swift.Store(
         state: AppState(),
         reducers: [
-            registrationReducer.reduce,
-            accountsReducer.reduce,
-            rosterReducer.reduce
+            RegistrationReducer.reduce,
+            LoginReducer.reduce,
+            AccountsReducer.reduce,
+            RosterReducer.reduce,
+            ConversationsListReducer.reduce,
+            ConversationReducer.reduce
         ],
         middlewares: [
-            registrationReducer.middleware,
-            accountsReducer.middleware,
-            clientsReducer.middleware,
-            rosterReducer.middleware
+            RegistrationReducer.middleware,
+            LoginReducer.middleware,
+            AccountsReducer.middleware,
+            ClientsReducer.middleware,
+            RosterReducer.middleware,
+            ConversationsListReducer.middleware,
+            ConversationReducer.middleware
         ],
         env: env,
         logger: (
@@ -34,7 +35,8 @@ func makeStore() -> another_tca_swift.Store<AppState, AppAction, AppEnvironment>
                 tcaLogger.log("state", .debug, "\(state)", nil, nil)
             },
             { action in
-                tcaLogger.log("action.\(action.logString.key)", .debug, action.logString.payload, nil, nil)
+                let pair = action.logPair
+                tcaLogger.log("action.\(pair.key)", .debug, "", pair.payload, nil)
             }
         )
     )
@@ -46,12 +48,18 @@ private func makeLogger() -> another_logger_swift.LogSink {
             levelMap: ["*": .debug],
             allow: [],
             deny: [
-                // "app.tca.state",
-                // "app.xmpp.tca.state",
-                // "app.db.client.trace",
+                "app.tca.state",
+                "app.xmpp.tca.state",
+
+                // "app.db.account.trace",
+                // "app.xmpp.db.trace",
                 // "app.xmpp.omemo.db.trace",
-                // "app.xmpp.tca.action.xml",
-                // "app.xmpp.tca.action.socket"
+                //
+                "app.xmpp.tca.action.xml",
+                "app.xmpp.tca.action.socket"
+                //
+                // "app.xmpp.tca.action.presence",
+                // "app.xmpp.tca.action.caps"
             ],
             trim: [],
             untrim: ["*"]

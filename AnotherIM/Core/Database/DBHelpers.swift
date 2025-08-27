@@ -59,7 +59,7 @@ enum DBHelpers {
         return db
     }
 
-    static func omemoPathForJid(_ jid: String) throws -> URL {
+    static func pathsForJid(_ jid: String) throws -> (URL, URL) {
         let fileManager = FileManager.default
         let appSupportURL = try fileManager.url(
             for: .applicationSupportDirectory, in: .userDomainMask,
@@ -67,7 +67,9 @@ enum DBHelpers {
         )
         let directoryURL = appSupportURL.appendingPathComponent(folderName, isDirectory: true)
         try fileManager.createDirectory(at: directoryURL, withIntermediateDirectories: true)
-        let databaseURL = directoryURL.appendingPathComponent("\(jid)__omemo.sqlite")
-        return databaseURL
+
+        let opURL = directoryURL.appendingPathComponent("\(jid)__op.sqlite")
+        let omemoURL = directoryURL.appendingPathComponent("\(jid)__omemo.sqlite")
+        return (opURL, omemoURL)
     }
 }

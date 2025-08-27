@@ -3,14 +3,14 @@ import SwiftUI
 
 struct ContactsScreen: View {
     @Environment(\.router) var router
-    
+
     @State private var searchText = ""
-    
+
     @State private var activeAccounts: Int = 0
     // key is user's JID.
     @State private var rosterItems: [String: [RosterItem]] = [:]
     @State private var changingStep: RosterState.ChangingStep = .idle
-    
+
     private var filteredRosterItems: [String: [RosterItem]] {
         if searchText.isEmpty {
             return rosterItems
@@ -21,7 +21,7 @@ struct ContactsScreen: View {
                 .filter { !$0.value.isEmpty }
         }
     }
-    
+
     var body: some View {
         VStack(alignment: .center, spacing: 0) {
             if rosterItems.values.flatMap({ $0 }).isEmpty {
@@ -61,9 +61,9 @@ struct ContactsScreen: View {
             }
         }
     }
-    
+
     // MARK: - Subview
-    
+
     private var addContactButton: some View {
         Button(
             action: {
@@ -78,9 +78,10 @@ struct ContactsScreen: View {
                     .frame(width: 20, height: 20)
                     .foregroundStyle(Color.Material.Elements.active)
                     .padding(12)
-            })
+            }
+        )
     }
-    
+
     private var contactsView: some View {
         List {
             ForEach(rosterItems.keys.sorted(), id: \.self) { jid in
@@ -89,7 +90,7 @@ struct ContactsScreen: View {
                 }
                 let items = rosterItems[jid] ?? []
                 ForEach(items, id: \.self) { item in
-                    ContactsScreenRow(item: item)
+                    ContactsScreenRow(owner: jid, item: item)
                 }
             }
         }
@@ -98,7 +99,7 @@ struct ContactsScreen: View {
         .skeleton { changingStep == .inProgress }
         .ignoresSafeArea(.keyboard, edges: .bottom)
     }
-    
+
     private var emptyContactsView: some View {
         ScrollView {
             ContentUnavailableView {
@@ -110,7 +111,7 @@ struct ContactsScreen: View {
         .background(Color.Material.Background.light)
         .ignoresSafeArea(.keyboard, edges: .bottom)
     }
-    
+
     private var emptySearchResultsView: some View {
         ScrollView {
             ContentUnavailableView {
@@ -122,9 +123,9 @@ struct ContactsScreen: View {
         .background(Color.Material.Background.light)
         .ignoresSafeArea(.keyboard, edges: .bottom)
     }
-    
+
     // MARK: - Functions
-    
+
     private func showErrorAlert() {
         router.showAlert(
             .alert,
@@ -143,9 +144,10 @@ struct ContactsScreen: View {
 private struct ContactsScreenRow: View {
     @Environment(\.router) var router
 
+    var owner: String
     var item: RosterItem
     var name: String {
-        item.name ?? (item.jid ?? item.id)
+        item.name ?? item.jid
     }
 
     var body: some View {
@@ -192,9 +194,8 @@ private struct ContactsScreenRow: View {
                 Text(L10n.Global.cancel)
             }
             Button(role: .destructive) {
-                guard let jid = item.jid else { return }
                 Task.detached {
-                    await appStore.send(.roster(.removeContact(owner: item.owner, jid: jid)))
+                    await appStore.send(.roster(.removeContact(owner: owner, jid: item.jid)))
                 }
             } label: {
                 Text(L10n.Global.ok)
@@ -204,7 +205,7 @@ private struct ContactsScreenRow: View {
 
     private func startChat() {
         print("\nstart chat not implemented\n")
-        
+
         // Task {
         //     guard let jid = item.jid else { return }
         //     await store.dispatch(action: .chatAction(.openChatWith(owner: item.owner, participant: jid)))

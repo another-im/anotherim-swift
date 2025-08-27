@@ -1,19 +1,18 @@
+import another_xmpp_swift
 import AVKit
 import MapKit
 import QuickLook
 import SwiftUI
 
 struct ConversationMessageContainer: View {
-    // let message: Message
-    let isOutgoing: Bool
+    let message: Message
 
     var body: some View {
-        Text("fix me")
-        // Text(message.body ?? "...")
-        //     .font(.body2)
-        //     .foregroundColor(.Material.Text.main)
-        //     .multilineTextAlignment(.leading)
-        //     .padding(10)
+        Text(message.body ?? "...")
+            .font(.body2)
+            .foregroundColor(.Material.Text.main)
+            .multilineTextAlignment(.leading)
+            .padding(10)
         // if let msgText = message.body, msgText.isLocation {
         //     EmbededMapView(location: msgText.getLatLon)
         // } else if let msgText = message.body, msgText.isContact {
@@ -31,27 +30,27 @@ struct ConversationMessageContainer: View {
 }
 
 struct MessageAttr: View {
-    // let message: Message
+    let message: Message
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Text(message.date, style: .time)
-            //     .font(.sub2)
-            //     .foregroundColor(.Material.Shape.separator)
+            Text(message.dt, style: .time)
+                .font(.sub2)
+                .foregroundColor(.Material.Shape.separator)
             Spacer()
-            // if message.status == .error {
-            //     Image(systemName: "exclamationmark.circle")
-            //         .font(.body3)
-            //         .foregroundColor(.Rainbow.red500)
-            // } else if message.status == .pending {
-            //     Image(systemName: "clock")
-            //         .font(.body3)
-            //         .foregroundColor(.Material.Shape.separator)
-            // } else if message.secure {
-            //     Image(systemName: "lock")
-            //         .font(.body3)
-            //         .foregroundColor(.Material.Shape.separator)
-            // }
+            if message.status == .failed {
+                Image(systemName: "exclamationmark.circle")
+                    .font(.body3)
+                    .foregroundColor(.Rainbow.red500)
+            } else if message.status == .pending {
+                Image(systemName: "clock")
+                    .font(.body3)
+                    .foregroundColor(.Material.Shape.separator)
+            } else if message.encryption == .omemoEncrypted || message.encryption == .omemoDecrypted || message.encryption == .omemoNotForThisDevice {
+                Image(systemName: "lock")
+                    .font(.body3)
+                    .foregroundColor(.Material.Shape.separator)
+            }
         }
     }
 }
@@ -79,35 +78,35 @@ struct MessageAttr: View {
 //     }
 // }
 
-private struct ContactView: View {
-    // let message: Message
-
-    var body: some View {
-        VStack {
-            ZStack {
-                Circle()
-                    .frame(width: 44, height: 44)
-                    .foregroundStyle(contactName.firstLetterColor)
-                Text(contactName.firstLetter)
-                    .foregroundStyle(.white)
-                    .font(.body1)
-            }
-            // Text(message.body?.getContactJid ?? "...")
-            //     .font(.body2)
-            //     .foregroundColor(.Material.Text.main)
-            //     .multilineTextAlignment(.leading)
-        }
-        .padding()
-        .onTapGesture {
-            // TODO: Jump to add roster from here
-        }
-    }
-
-    private var contactName: String {
-        // message.body?.getContactJid ?? "?"
-        "???"
-    }
-}
+// private struct ContactView: View {
+//     // let message: Message
+//
+//     var body: some View {
+//         VStack {
+//             ZStack {
+//                 Circle()
+//                     .frame(width: 44, height: 44)
+//                     .foregroundStyle(contactName.firstLetterColor)
+//                 Text(contactName.firstLetter)
+//                     .foregroundStyle(.white)
+//                     .font(.body1)
+//             }
+//             // Text(message.body?.getContactJid ?? "...")
+//             //     .font(.body2)
+//             //     .foregroundColor(.Material.Text.main)
+//             //     .multilineTextAlignment(.leading)
+//         }
+//         .padding()
+//         .onTapGesture {
+//             // TODO: Jump to add roster from here
+//         }
+//     }
+//
+//     private var contactName: String {
+//         // message.body?.getContactJid ?? "?"
+//         "???"
+//     }
+// }
 
 // private struct AttachmentView: View {
 //     @EnvironmentObject var attachments: AttachmentsStore

@@ -14,7 +14,7 @@ struct LoginScreen: View {
     @State private var jidStr: String = ""
     @State private var pass: String = ""
 
-    @State private var loginStep = AccountsState.AddStep.done
+    @State private var loginStep = LoginState.Step.done
 
     var body: some View {
         VStack(alignment: .leading) {
@@ -105,7 +105,7 @@ struct LoginScreen: View {
                     Button {
                         focus = nil
                         Task.detached {
-                            await appStore.send(.accounts(.addAction(.addWithLogin(jid: jidStr, pass: pass))))
+                            await appStore.send(.login(.tryLogin(jid: jidStr, pass: pass)))
                         }
                     } label: {
                         Text(L10n.Login.btn)
@@ -142,7 +142,7 @@ struct LoginScreen: View {
                 ) {
                     Button(L10n.Global.ok, role: .cancel) {
                         Task {
-                            await appStore.send(.accounts(.addAction(.resetStep)))
+                            await appStore.send(.login(.resetStep))
                         }
                     }
                 }
@@ -150,7 +150,7 @@ struct LoginScreen: View {
         }
         .task {
             for await state in await appStore.stateStream() {
-                loginStep = state.accounts.addAccountStep
+                loginStep = state.login.step
             }
         }
         .onAppear {

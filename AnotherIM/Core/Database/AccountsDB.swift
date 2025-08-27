@@ -33,8 +33,7 @@ private extension AccountsDB {
                 bareJid TEXT NOT NULL,
                 password TEXT NOT NULL,
                 isActive INTEGER NOT NULL DEFAULT 1,
-                opKey TEXT NOT NULL,
-                omemoDbKey TEXT NOT NULL,
+                isSelected INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (bareJid)
             );
         """)
@@ -43,7 +42,7 @@ private extension AccountsDB {
 
 extension AccountsDB {
     func getAccounts() throws -> [Account] {
-        let rows = try connection.prepare("SELECT bareJid, password, isActive, opKey, omemoDbKey FROM accounts")
+        let rows = try connection.prepare("SELECT bareJid, password, isActive, isSelected FROM accounts")
             .makeIterator()
         var accounts: [Account] = []
         for row in rows {
@@ -51,8 +50,7 @@ extension AccountsDB {
                 let bareJid = row[0] as? String,
                 let password = row[1] as? String,
                 let isActive = row[2] as? Int64,
-                let opKey = row[3] as? String,
-                let omemoDbKey = row[4] as? String
+                let isSelected = row[3] as? Int64
             else {
                 continue
             }
@@ -61,16 +59,15 @@ extension AccountsDB {
                 bareJidStr: bareJid,
                 password: password,
                 isActive: isActive == 1,
-                opKey: opKey,
-                omemoDbKey: omemoDbKey
+                isSelected: isSelected == 1
             ))
         }
         return accounts
     }
 
-    func addAccount(bareJid: String, password: String, opKey: String, omemoDbKey: String) throws {
-        let stmt = try connection.prepare("INSERT INTO accounts (bareJid, password, isActive, opKey, omemoDbKey) VALUES (?, ?, ?, ?, ?)")
-        try stmt.run(bareJid, password, 1, opKey, omemoDbKey)
+    func addAccount(bareJid: String, password: String) throws {
+        let stmt = try connection.prepare("INSERT INTO accounts (bareJid, password, isActive, isSelected) VALUES (?, ?, ?, ?)")
+        try stmt.run(bareJid, password, 1, 1)
     }
 
     func removeAccount(_ bareJid: String) throws {
@@ -81,5 +78,15 @@ extension AccountsDB {
     func makeAccountActive(_ bareJid: String, _ isActive: Bool) throws {
         let stmt = try connection.prepare("UPDATE accounts SET isActive = ? WHERE bareJid = ?")
         try stmt.run(isActive ? 1 : 0, bareJid)
+    }
+
+    func markSelected(_ bareJid: String) throws {
+        try connection.transaction {
+            let deselectStmt = try connection.prepare("UPDATE accounts SET isSelected = 0")
+            try deselectStmt.run()
+
+            let selectStmt = try connection.prepare("UPDATE accounts SET isSelected = 1 WHERE bareJid = ?")
+            try selectStmt.run(bareJid)
+        }
     }
 }

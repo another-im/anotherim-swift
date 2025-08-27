@@ -1,27 +1,25 @@
+import another_xmpp_swift
 import Foundation
 import SwiftUI
 
 struct ConversationMessageRow: View {
-    // @EnvironmentObject var store: AppStore
-    // private var state: ConversationState { store.state.conversationState }
-
-    // let message: Message
+    let message: Message
     @State private var offset: CGSize = .zero
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                if isOutgoing() {
+                if message.direction == .outbound {
                     Spacer()
-                    // MessageAttr(message: message)
-                    //     .padding(.trailing, 4)
+                    MessageAttr(message: message)
+                        .padding(.trailing, 4)
                 }
-                // ConversationMessageContainer(message: message, isOutgoing: isOutgoing())
-                //     .background(isOutgoing() ? Color.Material.Shape.alternate : Color.Material.Shape.white)
-                //     .clipShape(ConversationMessageBubble(isOutgoing: isOutgoing()))
-                if !isOutgoing() {
-                    // MessageAttr(message: message)
-                    //     .padding(.leading, 4)
+                ConversationMessageContainer(message: message)
+                    .background(message.direction == .outbound ? Color.Material.Shape.alternate : Color.Material.Shape.white)
+                    .clipShape(ConversationMessageBubble(direction: message.direction))
+                if message.direction == .inbound {
+                    MessageAttr(message: message)
+                        .padding(.leading, 4)
                     Spacer()
                 }
             }
@@ -40,7 +38,7 @@ struct ConversationMessageRow: View {
                         let targetWidth: CGFloat = -90
                         withAnimation(.easeOut(duration: 0.1)) {
                             if value.translation.width <= targetWidth {
-                                // Vibration.success.vibrate()
+                                Vibration.success.vibrate()
                                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) {
                                     withAnimation(.easeOut(duration: 0.1)) {
                                         offset = .zero
@@ -64,20 +62,15 @@ struct ConversationMessageRow: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.Material.Background.light)
     }
-
-    private func isOutgoing() -> Bool {
-        false
-        // message.bareFrom == state.chat.account
-    }
 }
 
 struct ConversationMessageBubble: Shape {
-    let isOutgoing: Bool
+    let direction: Message.Direction
 
     func path(in rect: CGRect) -> Path {
         let path = UIBezierPath(
             roundedRect: rect,
-            byRoundingCorners: isOutgoing ? [.topLeft, .bottomLeft, .bottomRight] : [.topRight, .bottomLeft, .bottomRight],
+            byRoundingCorners: direction == .outbound ? [.topLeft, .bottomLeft, .bottomRight] : [.topRight, .bottomLeft, .bottomRight],
             cornerRadii: CGSize(width: 8, height: 10)
         )
         return Path(path.cgPath)

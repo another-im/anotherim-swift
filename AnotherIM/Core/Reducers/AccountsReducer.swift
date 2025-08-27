@@ -15,104 +15,38 @@ enum AccountsReducer: Sendable {
                 newState.accounts.accountsAvailability = .someEnabled
             }
 
-        case .accounts(.addAction(.accountPrepared(let account))):
-            newState.accounts.addAccountStep = .inProgress
-            newState.accounts.addAccountPrepared = account
-
-        case .accounts(.addAction(.addAccountDone)):
-            if let prepared = state.accounts.addAccountPrepared {
-                newState.accounts.list.append(prepared)
-                if newState.accounts.accountsAvailability == .noAccounts {
-                    newState.accounts.accountsAvailability = .someEnabled
-                } else if newState.accounts.accountsAvailability == .allDisabled {
-                    newState.accounts.accountsAvailability = .someEnabled
-                }
-            }
-            newState.accounts.addAccountStep = .done
-            newState.accounts.addAccountPrepared = nil
-
-        case .accounts(.addAction(.resetStep)):
-            newState.accounts.addAccountStep = .done
-            newState.accounts.addAccountPrepared = nil
-
-        case .accounts(.addAction(.addAccountFailed)):
-            newState.accounts.addAccountStep = .failure
-            newState.accounts.addAccountPrepared = nil
-
         default:
             break
         }
         return newState
     }
 
-    static func middleware(state: AppState, action: AppAction, env: AppEnvironment) async -> AsyncStream<AppAction> {
+    static func middleware(state _: AppState, action: AppAction, env: AppEnvironment) async -> AsyncStream<AppAction> {
         switch action {
         case .accounts(.loadFromStorage):
             let accounts = (try? await env.accountsDB?.getAccounts()) ?? []
             return .just(.accounts(.loadedFromStorage(accounts)))
 
-        case .accounts(.addAction(.addWithLogin(let jid, let pass))):
-            // TODO: HIGHLY UNSECURE! Add proper key generation here
-            // Generate keys
-            let opKey = UUID().uuidString
-            let omemoKey = UUID().uuidString
+        case .accounts(.loadedFromStorage(let accounts)):
+            var actions: [AppAction] = []
 
-            let preparedAccount = Account(
-                bareJidStr: jid,
-                password: pass,
-                isActive: true,
-                opKey: opKey,
-                omemoDbKey: omemoKey
-            )
-            return .just(.accounts((.addAction(.accountPrepared(preparedAccount)))))
+            // get diffs and enabled/disabled accounts jids
+            let activeJids = Set(accounts.filter { $0.isActive }.map { $0.bareJidStr })
+            let disabledJids = Set(accounts.filter { !$0.isActive }.map { $0.bareJidStr })
+            let existingJids = Set(await env.clients.keys)
 
-        case .accounts(.addAction(.accountPrepared(let account))):
-            return .just(.clients(.attachClient(bareJid: account.bareJidStr)))
+            // sort outs jids
+            let jidsToRemove = existingJids.subtracting(activeJids)
+            let jidsToAdd = activeJids.subtracting(existingJids)
+            let jidsToDisable = existingJids.intersection(disabledJids)
 
-        case .clients(.clientEventReceived(let jid, let event)):
-            guard jid == state.accounts.addAccountPrepared?.bareJidStr else { return .none }
-            guard state.accounts.addAccountStep == .inProgress else { return .none }
-            switch event {
-            case .connection(.error):
-                return .just(.accounts(.addAction(.addAccountFailed(jid))))
+            // create seq with addings/removings
+            actions.append(contentsOf: jidsToAdd.map { .clients(.attachClient(bareJid: $0)) })
+            actions.append(contentsOf: jidsToRemove.map { .clients(.detachClient(bareJid: $0)) })
+            actions.append(contentsOf: jidsToDisable.map { .clients(.detachClient(bareJid: $0)) })
 
-            case .connection(.connected):
-                do {
-                    guard let account = state.accounts.addAccountPrepared else {
-                        throw AppError.accountsError(.accountNotFound)
-                    }
-                    try await env.accountsDB?.addAccount(
-                        bareJid: account.bareJidStr,
-                        password: account.password,
-                        opKey: account.opKey,
-                        omemoDbKey: account.omemoDbKey
-                    )
-                    return .just(.accounts(.addAction(.addAccountDone(account))))
-                } catch {
-                    #if DEBUG
-                        print("Failed to prepare adding \(jid): \(error)")
-                    #endif
-                    return .just(.accounts(.addAction(.addAccountFailed(jid))))
-                }
-
-            default:
-                return .none
-            }
-
-        case .accounts(.addAction(.addAccountFailed(let jid))):
-            do {
-                await env.removeClientDb(jid)
-
-                await env.logger.log("accounts.reducer", .warn, "Remove client db for invalid account \(jid)", nil, nil)
-                try DBHelpers.deleteDB(name: jid)
-
-                let omemoDbName = try DBHelpers.omemoPathForJid(jid).lastPathComponent
-                await env.logger.log("accounts.reducer", .warn, "Remove omemo db for invalid account \(omemoDbName)", nil, nil)
-                try DBHelpers.deleteDB(name: omemoDbName)
-            } catch {
-                await env.logger.log("accounts.reducer", .error, "Fatal error. Failed to remove DBs for \(jid): \(error)", nil, nil)
-            }
-            return .just(.clients(.detachClient(bareJid: jid)))
+            // send actions only if there are any
+            return actions.isEmpty ? .none : .seq(actions)
 
         default:
             return .none

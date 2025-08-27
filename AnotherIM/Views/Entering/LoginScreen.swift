@@ -90,7 +90,7 @@ struct LoginScreen: View {
                 Button {
                     focus = nil
                     Task.detached {
-                        await appStore.send(.accounts(.addAction(.addWithLogin(jid: jidStr, pass: pass))))
+                        await appStore.send(.login(.tryLogin(jid: jidStr, pass: pass)))
                     }
                 } label: {
                     Text(L10n.Login.btn)

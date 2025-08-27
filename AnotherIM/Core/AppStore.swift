@@ -17,7 +17,7 @@ func makeStore() -> another_tca_swift.Store<AppState, AppAction, AppEnvironment>
             LoginReducer.reduce,
             AccountsReducer.reduce,
             RosterReducer.reduce,
-            ConversationsReducer.reduce
+            ConversationsListReducer.reduce
         ],
         middlewares: [
             RegistrationReducer.middleware,
@@ -25,7 +25,7 @@ func makeStore() -> another_tca_swift.Store<AppState, AppAction, AppEnvironment>
             AccountsReducer.middleware,
             ClientsReducer.middleware,
             RosterReducer.middleware,
-            ConversationsReducer.middleware
+            ConversationsListReducer.middleware
         ],
         env: env,
         logger: (

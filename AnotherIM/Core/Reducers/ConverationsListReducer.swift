@@ -1,7 +1,7 @@
 import another_tca_swift
 import Foundation
 
-enum ConversationsReducer: Sendable {
+enum ConversationsListReducer: Sendable {
     static func reduce(state: AppState, action: AppAction) -> AppState {
         var newState = state
         switch action {
@@ -17,7 +17,7 @@ enum ConversationsReducer: Sendable {
     static func middleware(state _: AppState, action: AppAction, env: AppEnvironment) async -> AsyncStream<AppAction> {
         switch action {
         case .conversations(.fetch):
-            // TODO: for now it works wrong, use account selector
+            // TODO: for now it works wrong, use account selector in future
             let actions: [AppAction] = await env.clients.map {
                 .clients(.clientSend(bareJid: $0.key, action: .conversations(.fetchAll)))
             }

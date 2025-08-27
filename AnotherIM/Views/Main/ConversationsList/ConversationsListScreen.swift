@@ -71,32 +71,5 @@ private struct ConversationsRow: View {
                     ConversationScreen()
                 }
             }
-        //     .onTapGesture {
-        //         Task {
-        //             router.showModal {
-        //                 LoadingScreen()
-        //             }
-        //             defer {
-        //                 router.dismissModal()
-        //             }
-        //
-        //             // do {
-        //             //     try? await clientsStore.addRosterForNewChatIfNeeded(chat)
-        //             //     let (messages, attachments, settings) = try await clientsStore.conversationStores(for: chat)
-        //             //     router.showScreen(.push) { _ in
-        //             //         ConversationScreen(messagesStore: messages, attachments: attachments, settings: settings)
-        //             //             .navigationBarHidden(true)
-        //             //     }
-        //             // } catch {
-        //             //     router.showAlert(
-        //             //         .alert,
-        //             //         title: L10n.Global.Error.title,
-        //             //         subtitle: L10n.Conversation.startError
-        //             //     ) {
-        //             //         Button(L10n.Global.ok, role: .cancel) {}
-        //             //     }
-        //             // }
-        //         }
-        //     }
     }
 }

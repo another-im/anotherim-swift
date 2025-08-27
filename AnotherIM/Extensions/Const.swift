@@ -36,7 +36,6 @@ enum Const {
     static let mamRequestPageSize = 50
 
     static let messagesPageSize = 20
-    static let messagesPageOverlap = 10
 
     // Keychain entry name
     static let keychainName = "another.im-ios"

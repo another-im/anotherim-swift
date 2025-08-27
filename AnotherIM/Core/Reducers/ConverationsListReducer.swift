@@ -5,7 +5,7 @@ enum ConversationsListReducer: Sendable {
     static func reduce(state: AppState, action: AppAction) -> AppState {
         var newState = state
         switch action {
-        case .conversations(.fetched(let conversations)):
+        case .conversationsList(.fetched(let conversations)):
             newState.conversationsList.list = conversations
 
         default:
@@ -16,7 +16,7 @@ enum ConversationsListReducer: Sendable {
 
     static func middleware(state _: AppState, action: AppAction, env: AppEnvironment) async -> AsyncStream<AppAction> {
         switch action {
-        case .conversations(.fetch):
+        case .conversationsList(.fetch):
             // TODO: for now it works wrong, use account selector in future
             let actions: [AppAction] = await env.clients.map {
                 .clients(.clientSend(bareJid: $0.key, action: .conversations(.fetchAll)))
@@ -26,11 +26,14 @@ enum ConversationsListReducer: Sendable {
         case .clients(.clientEventReceived(let jid, let event)):
             switch event {
             case .conversations(.fetched(let conversations)):
-                return .just(.conversations(.fetched(conversations)))
+                return .just(.conversationsList(.fetched(conversations)))
 
             default:
                 return .none
             }
+
+        case .conversationsList(.openConversation(let id)):
+            return .none
 
         default:
             return .none

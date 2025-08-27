@@ -52,9 +52,14 @@ enum AppAction {
         case resetStep
     }
 
-    enum ConversationsAction {
+    enum ConversationsListAction {
         case fetch
         case fetched([another_xmpp_swift.Conversation])
+        case openConversation(id: String)
+    }
+
+    enum ConversationAction {
+        case fetchMessages(conversationId: String)
     }
 
     case accounts(AccountsAction)
@@ -62,7 +67,8 @@ enum AppAction {
     case roster(RosterAction)
     case registration(RegistrationAction)
     case login(LoginAction)
-    case conversations(ConversationsAction)
+    case conversationsList(ConversationsListAction)
+    case conversation(ConversationAction)
 }
 
 extension AppAction {

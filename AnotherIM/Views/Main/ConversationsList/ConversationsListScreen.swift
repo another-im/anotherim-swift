@@ -51,7 +51,7 @@ struct ChatsListScreen: View {
         .toolbarBackground(.visible, for: .navigationBar)
         .background(Color.Material.Background.light)
         .task {
-            await appStore.send(.conversations(.fetch))
+            await appStore.send(.conversationsList(.fetch))
             for await state in await appStore.stateStream() {
                 conversations = state.conversationsList.list
             }
@@ -67,8 +67,12 @@ private struct ConversationsRow: View {
     var body: some View {
         SharedListRow(iconType: .charCircle(conversation.participantJid), text: conversation.lastMessageBody, controlType: .none)
             .onTapGesture {
+                Task {
+                    await appStore.send(.conversationsList(.openConversation(id: conversation.id)))
+                }
                 router.showScreen(.push) { _ in
                     ConversationScreen()
+                        .navigationBarBackButtonHidden()
                 }
             }
     }

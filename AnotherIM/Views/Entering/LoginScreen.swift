@@ -17,110 +17,104 @@ struct LoginScreen: View {
     @State private var loginStep = LoginState.Step.done
 
     var body: some View {
-        VStack(alignment: .leading) {
-            // navigation
-            if focus == nil {
+        // content
+        VStack(alignment: .center, spacing: 32) {
+            // icon
+            Image.logo
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .frame(width: 120, height: 120)
+
+            // texts
+            VStack(spacing: UIConstants.defaultSpacing) {
+                Text(L10n.Login.title)
+                    .font(.head1semibold)
+                    .foregroundStyle(Color.Material.Text.main)
+                    .fixedSize(horizontal: true, vertical: false)
+                Text(L10n.Login.subtitle)
+                    .font(.body2)
+                    .foregroundStyle(Color.Material.Text.sub)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                HStack(spacing: 8) {
+                    Text(L10n.Login.noAccount)
+                        .font(.body2)
+                        .foregroundColor(.Material.Text.main)
+
+                    Button {
+                        router.showScreen(.push) { _ in
+                            RegistrationScreen()
+                        }
+                    } label: {
+                        Text(L10n.Login.createNew)
+                            .font(.body2)
+                            .underline()
+                            .foregroundColor(.Material.Text.sub)
+                            .contentShape(Rectangle())
+                    }
+                }
+            }
+
+            VStack(spacing: UIConstants.inputExternalPadding) {
+                // login
+                SharedInputView(header: L10n.Login.Label.jid) {
+                    UniversalInputCollection.TextField(
+                        prompt: L10n.Login.Hint.jid,
+                        text: $jidStr,
+                        focus: $focus,
+                        fieldType: .userJid,
+                        contentType: .emailAddress,
+                        keyboardType: .emailAddress,
+                        submitLabel: .next,
+                        action: {
+                            focus = .password
+                        }
+                    )
+                }
+
+                // password
+                SharedInputView(header: L10n.Login.Label.password) {
+                    UniversalInputCollection.SecureField(
+                        prompt: L10n.Login.Hint.password,
+                        text: $pass,
+                        focus: $focus,
+                        fieldType: .password,
+                        submitLabel: .go,
+                        action: {
+                            focus = nil
+                        }
+                    )
+                }
+
+                Button {
+                    focus = nil
+                    Task.detached {
+                        await appStore.send(.login(.tryLogin(jid: jidStr, pass: pass)))
+                    }
+                } label: {
+                    Text(L10n.Login.btn)
+                }
+                .buttonStyle(PrimaryButtonStyle())
+                .disabled(!loginInputValid)
+            }
+
+            Spacer()
+        }
+        .padding(.horizontal, UIConstants.defaultPadding)
+        .skeleton { loginStep == .inProgress }
+        .navigationBarBackButtonHidden()
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
                 SharedNavBarButton(
                     image: Image(systemName: "chevron.left")
                 ) {
                     router.dismissScreen()
                 }
-                .padding(.leading, UIConstants.defaultPadding)
-                .zIndex(1)
-                .skeleton { loginStep == .inProgress }
             }
-
-            Spacer()
-
-            // content
-            VStack(alignment: .center, spacing: 32) {
-                // icon
-                Image.logo
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(width: 120, height: 120)
-
-                // texts
-                VStack(spacing: UIConstants.defaultSpacing) {
-                    Text(L10n.Login.title)
-                        .font(.head1semibold)
-                        .foregroundStyle(Color.Material.Text.main)
-                        .fixedSize(horizontal: true, vertical: false)
-                    Text(L10n.Login.subtitle)
-                        .font(.body2)
-                        .foregroundStyle(Color.Material.Text.sub)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    HStack(spacing: 8) {
-                        Text(L10n.Login.noAccount)
-                            .font(.body2)
-                            .foregroundColor(.Material.Text.main)
-
-                        Button {
-                            router.showScreen(.push) { _ in
-                                RegistrationScreen()
-                            }
-                        } label: {
-                            Text(L10n.Login.createNew)
-                                .font(.body2)
-                                .underline()
-                                .foregroundColor(.Material.Text.sub)
-                                .contentShape(Rectangle())
-                        }
-                    }
-                }
-
-                VStack(spacing: UIConstants.inputExternalPadding) {
-                    // login
-                    SharedInputView(header: L10n.Login.Label.jid) {
-                        UniversalInputCollection.TextField(
-                            prompt: L10n.Login.Hint.jid,
-                            text: $jidStr,
-                            focus: $focus,
-                            fieldType: .userJid,
-                            contentType: .emailAddress,
-                            keyboardType: .emailAddress,
-                            submitLabel: .next,
-                            action: {
-                                focus = .password
-                            }
-                        )
-                    }
-
-                    // password
-                    SharedInputView(header: L10n.Login.Label.password) {
-                        UniversalInputCollection.SecureField(
-                            prompt: L10n.Login.Hint.password,
-                            text: $pass,
-                            focus: $focus,
-                            fieldType: .password,
-                            submitLabel: .go,
-                            action: {
-                                focus = nil
-                            }
-                        )
-                    }
-
-                    Button {
-                        focus = nil
-                        Task.detached {
-                            await appStore.send(.login(.tryLogin(jid: jidStr, pass: pass)))
-                        }
-                    } label: {
-                        Text(L10n.Login.btn)
-                    }
-                    .buttonStyle(PrimaryButtonStyle())
-                    .disabled(!loginInputValid)
-                }
-                .skeleton { loginStep == .inProgress }
-
-                Spacer()
-            }
-            .padding(.horizontal, UIConstants.defaultPadding)
-            .skeleton { loginStep == .inProgress }
         }
-        .navigationBarBackButtonHidden()
+        .toolbarBackground(.hidden, for: .navigationBar)
         .background(
             Color.Material.Background.light
                 .ignoresSafeArea()

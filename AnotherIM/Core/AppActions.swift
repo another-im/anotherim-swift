@@ -11,6 +11,7 @@ enum AppAction {
         case setCaptcha(imageUrl: URL)
         case reloadCaptcha
         case validateCaptcha(code: String)
+        case registrationFailed(error: String)
         case registrationDone
     }
 

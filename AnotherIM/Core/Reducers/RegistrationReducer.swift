@@ -18,6 +18,9 @@ enum RegistrationReducer: Sendable {
         case .registration(.submit), .registration(.validateCaptcha):
             newState.registration.registrationStep = .inProgress
 
+        case .registration(.registrationFailed(let error)):
+            newState.registration.registrationStep = .failure(message: error)
+
         default:
             break
         }
@@ -39,8 +42,8 @@ enum RegistrationReducer: Sendable {
                 )
             )
 
-        case .registration(.submit(let form)):
-            return .just(.registration(.setCaptcha(imageUrl: URL(string: "https://miro.medium.com/v2/resize:fit:720/format:webp/0*obnHri9w__4Cmhbj.jpg") ?? URL.applicationDirectory)))
+        case .registration(.submit):
+            return .just(.registration(.registrationFailed(error: L10n.Registration.Error.notAvailable)))
 
         case .registration(.validateCaptcha(let code)):
             if code == "12345" {

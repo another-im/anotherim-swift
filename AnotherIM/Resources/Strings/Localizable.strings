@@ -38,6 +38,7 @@
 "Registration.captcha.hint" = "Type what you see in the image";
 "Registration.captcha.error" = "Incorrect CAPTCHA, please try again";
 "Registration.btn" = "Register";
+"Registration.error.notAvailable" = "Registration isn't available now";
 
 // MARK: - Login
 "Login.title" = "Let\'s go!";

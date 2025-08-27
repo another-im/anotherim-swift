@@ -4,31 +4,10 @@ import Foundation
 enum ClientsReducer: Sendable {
     static func middleware(state: AppState, action: AppAction, env: AppEnvironment) async -> AsyncStream<AppAction> {
         switch action {
-        case .accounts(.loadedFromStorage(let accounts)):
-            var actions: [AppAction] = []
-
-            // get diffs and enabled/disabled accounts jids
-            let activeJids = Set(accounts.filter { $0.isActive }.map { $0.bareJidStr })
-            let disabledJids = Set(accounts.filter { !$0.isActive }.map { $0.bareJidStr })
-            let existingJids = Set(await env.clients.keys)
-
-            // sort outs jids
-            let jidsToRemove = existingJids.subtracting(activeJids)
-            let jidsToAdd = activeJids.subtracting(existingJids)
-            let jidsToDisable = existingJids.intersection(disabledJids)
-
-            // create seq with addings/removings
-            actions.append(contentsOf: jidsToAdd.map { .clients(.attachClient(bareJid: $0)) })
-            actions.append(contentsOf: jidsToRemove.map { .clients(.detachClient(bareJid: $0)) })
-            actions.append(contentsOf: jidsToDisable.map { .clients(.detachClient(bareJid: $0)) })
-
-            // send actions only if there are any
-            return actions.isEmpty ? .none : .seq(actions)
-
         case .clients(.attachClient(let bareJid)):
             do {
                 // get account
-                let account = state.accounts.list.first(where: { $0.bareJidStr == bareJid }) ?? state.accounts.addAccountPrepared
+                let account = getAccount(state: state, for: bareJid)
                 guard let account else {
                     #if DEBUG
                         print("Account not found for jid: \(bareJid)")
@@ -88,10 +67,7 @@ enum ClientsReducer: Sendable {
             }
 
             // get account for credentials
-            var account = state.accounts.list.first(where: { $0.bareJidStr == bareJid })
-            if account == nil {
-                account = state.accounts.addAccountPrepared
-            }
+            let account = getAccount(state: state, for: bareJid)
             guard let account else {
                 #if DEBUG
                     print("Account not found for jid: \(bareJid)")
@@ -132,6 +108,14 @@ enum ClientsReducer: Sendable {
 
         default:
             return .none
+        }
+    }
+
+    static func getAccount(state: AppState, for bareJid: String) -> Account? {
+        if state.login.step == .inProgress, state.login.preparedAccount?.bareJidStr == bareJid {
+            return state.login.preparedAccount
+        } else {
+            return state.accounts.list.first(where: { $0.bareJidStr == bareJid })
         }
     }
 }

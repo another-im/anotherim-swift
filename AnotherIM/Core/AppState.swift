@@ -7,7 +7,20 @@ struct AppState: Equatable, Sendable {
     var accounts: AccountsState = .init()
     var roster: RosterState = .init()
     var registration: RegistrationState = .init()
+    var login: LoginState = .init()
     var conversations: ConversationsState = .init()
+}
+
+// MARK: - Login
+struct LoginState: Equatable, Sendable {
+    enum Step: Equatable {
+        case inProgress
+        case done
+        case failure
+    }
+
+    var step: Step = .done
+    var preparedAccount: Account?
 }
 
 // MARK: - Registration
@@ -33,17 +46,8 @@ struct AccountsState: Equatable, Sendable {
         case fetching
     }
 
-    enum AddStep: Equatable {
-        case inProgress
-        case done
-        case failure
-    }
-
     var list: [Account] = []
     var accountsAvailability: Availability = .fetching
-
-    var addAccountStep: AddStep = .done
-    var addAccountPrepared: Account?
 }
 
 // MARK: - Roster

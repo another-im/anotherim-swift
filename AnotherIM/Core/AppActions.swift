@@ -14,19 +14,18 @@ enum AppAction {
         case registrationDone
     }
 
-    enum AccountsAction {
-        enum AddAction {
-            case addWithLogin(jid: String, pass: String)
-            case accountPrepared(Account)
-            case addAccountDone(Account)
-            case addAccountFailed(String)
-            case resetStep
-        }
+    enum LoginAction {
+        case tryLogin(jid: String, pass: String)
+        case prepareAccount(jid: String, pass: String)
+        case accountPrepared(Account)
+        case loginDone
+        case loginFailed(jid: String)
+        case resetStep
+    }
 
+    enum AccountsAction {
         case loadFromStorage
         case loadedFromStorage([Account])
-        case addAction(AddAction)
-
         // case setEnabled(String)
         // case setDisabled(String)
     }
@@ -62,6 +61,7 @@ enum AppAction {
     case clients(ClientsAction)
     case roster(RosterAction)
     case registration(RegistrationAction)
+    case login(LoginAction)
     case conversations(ConversationsAction)
 }
 

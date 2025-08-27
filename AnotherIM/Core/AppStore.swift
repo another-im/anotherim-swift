@@ -14,12 +14,14 @@ func makeStore() -> another_tca_swift.Store<AppState, AppAction, AppEnvironment>
         state: AppState(),
         reducers: [
             RegistrationReducer.reduce,
+            LoginReducer.reduce,
             AccountsReducer.reduce,
             RosterReducer.reduce,
             ConversationsReducer.reduce
         ],
         middlewares: [
             RegistrationReducer.middleware,
+            LoginReducer.middleware,
             AccountsReducer.middleware,
             ClientsReducer.middleware,
             RosterReducer.middleware,

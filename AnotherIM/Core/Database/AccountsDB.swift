@@ -42,7 +42,7 @@ private extension AccountsDB {
 
 extension AccountsDB {
     func getAccounts() throws -> [Account] {
-        let rows = try connection.prepare("SELECT bareJid, password, isActive FROM accounts")
+        let rows = try connection.prepare("SELECT bareJid, password, isActive, isSelected FROM accounts")
             .makeIterator()
         var accounts: [Account] = []
         for row in rows {
@@ -66,8 +66,8 @@ extension AccountsDB {
     }
 
     func addAccount(bareJid: String, password: String) throws {
-        let stmt = try connection.prepare("INSERT INTO accounts (bareJid, password, isActive) VALUES (?, ?, ?)")
-        try stmt.run(bareJid, password, 1)
+        let stmt = try connection.prepare("INSERT INTO accounts (bareJid, password, isActive, isSelected) VALUES (?, ?, ?, ?)")
+        try stmt.run(bareJid, password, 1, 1)
     }
 
     func removeAccount(_ bareJid: String) throws {

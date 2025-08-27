@@ -62,7 +62,8 @@ enum AppAction {
     enum ConversationAction {
         case fetchMessagesPage(conversationId: String, query: another_xmpp_swift.MessagesPage.Query)
         case messagesPageFetched(conversationId: String, page: another_xmpp_swift.MessagesPage.Page)
-        case setVisibleRange(dialog: String, range: MessagesPage.VisibleRange)
+        case processVisibleRange(conversationId: String, range: MessagesPage.VisibleRange)
+        case sendVisibleRange(dialog: String, range: MessagesPage.VisibleRange)
     }
 
     case accounts(AccountsAction)

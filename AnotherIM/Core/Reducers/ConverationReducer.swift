@@ -6,7 +6,7 @@ enum ConversationReducer: Sendable {
         var newState = state
         switch action {
         case .conversationsList(.openConversation(let id)):
-            newState.conversation.conversation = state.conversationsList.list.first { $0.id == id }
+            newState.conversation.current = state.conversationsList.list.first { $0.id == id }
 
         default:
             break

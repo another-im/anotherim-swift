@@ -70,7 +70,7 @@ struct ConversationsListState: Equatable, Sendable {
 }
 
 struct ConversationState: Equatable, Sendable {
-    var conversation: another_xmpp_swift.Conversation?
+    var current: another_xmpp_swift.Conversation?
     var messages: [another_xmpp_swift.Message] = []
     // var isLoadingEarlierMessages: Bool = false
     // var hasMoreMessages: Bool = true

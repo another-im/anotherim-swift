@@ -24,7 +24,7 @@ struct ConversationScreen: View {
                         router.dismissScreen()
                     }
                 ),
-                centerText: .init(text: centerText()),
+                centerText: .init(text: conversation?.participantName ?? conversation?.participantJid ?? L10n.Conversation.title),
                 rightButton: .init(
                     image: Image(systemName: "gear"),
                     action: {
@@ -38,47 +38,48 @@ struct ConversationScreen: View {
             )
 
             // Msg list
-            if !messages.isEmpty {
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        LazyVStack(spacing: 0) {
-                            ForEach(messages) { message in
-                                Text(message.body ?? "")
-                                // ConversationMessageRow(message: message)
-                                //     .id(message.id)
-                                //     .flip()
-                                //     .onAppear {
-                                //         if message.id == messages.first?.id {
-                                //             firstIsVisible = true
-                                //             autoScroll = true
-                                //         }
-                                //         scrolledMessageID = message.id
-                                //         messagesStore.scrolledMessage(message.id)
-                                //     }
-                                //     .onDisappear {
-                                //         if message.id == messages.first?.id {
-                                //             firstIsVisible = false
-                                //             autoScroll = false
-                                //         }
-                                //     }
+            Group {
+                if !messages.isEmpty {
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            LazyVStack(spacing: 0) {
+                                ForEach(messages) { message in
+                                    ConversationMessageRow(message: message)
+                                        .id(message.id)
+                                        .flip()
+                                        .onAppear {
+                                            if message.id == messages.first?.id {
+                                                firstIsVisible = true
+                                                autoScroll = true
+                                            }
+                                            scrolledMessageID = message.id
+                                            // messagesStore.scrolledMessage(message.id)
+                                        }
+                                        .onDisappear {
+                                            if message.id == messages.first?.id {
+                                                firstIsVisible = false
+                                                autoScroll = false
+                                            }
+                                        }
+                                }
+                            }
+                        }
+                        .flip()
+                        .scrollDismissesKeyboard(.immediately)
+                        .onChange(of: autoScroll) { _, new in
+                            if new, !firstIsVisible {
+                                withAnimation {
+                                    proxy.scrollTo(messages.first?.id, anchor: .top)
+                                }
                             }
                         }
                     }
-                    .flip()
-                    .scrollDismissesKeyboard(.immediately)
-                    .onChange(of: autoScroll) { new in
-                        if new, !firstIsVisible {
-                            withAnimation {
-                                proxy.scrollTo(messages.first?.id, anchor: .top)
-                            }
-                        }
-                    }
+                } else {
+                    Spacer()
                 }
-                .onTapGesture {
-                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                }
-            } else {
-                Spacer()
+            }
+            .onTapGesture {
+                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             }
 
             // Jump to last button
@@ -115,18 +116,8 @@ struct ConversationScreen: View {
         .task {
             for await state in await appStore.stateStream() {
                 messages = state.conversation.messages
-                conversation = state.conversation.conversation
+                conversation = state.conversation.current
             }
         }
-    }
-
-    private func centerText() -> String {
-        var text = L10n.Conversation.title
-        if let name = conversation?.participantName, !name.isEmpty {
-            text = name
-        } else if let jid = conversation?.participantName {
-            text = jid
-        }
-        return String(text.prefix(15))
     }
 }

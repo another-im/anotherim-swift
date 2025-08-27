@@ -71,8 +71,12 @@ struct ConversationsListState: Equatable, Sendable {
 }
 
 struct ConversationState: Equatable, Sendable {
+    enum PageQuery {
+        case idle
+        case fetching
+    }
+
     var current: another_xmpp_swift.Conversation?
-    var messages: [another_xmpp_swift.Message] = []
-    // var isLoadingEarlierMessages: Bool = false
-    // var hasMoreMessages: Bool = true
+    var messagesPage: another_xmpp_swift.MessagesPage.Page = .blank
+    var pageQueryStatus: PageQuery = .idle
 }

@@ -31,6 +31,7 @@ struct RegistrationState: Equatable, Sendable {
         case inProgress
         case captchaRequired(imageUrl: URL?)
         case error(field: RegistrationScreen.Field, message: String?)
+        case failure(message: String)
         case done
     }
 

@@ -36,17 +36,6 @@ struct RegistrationScreen: View {
 
     public var body: some View {
         VStack {
-            HStack {
-                SharedNavBarButton(
-                    image: Image(systemName: "chevron.left")
-                ) {
-                    router.dismissScreen()
-                }
-                .padding(.leading, UIConstants.defaultPadding)
-
-                Spacer()
-            }
-
             ScrollView {
                 VStack(spacing: UIConstants.defaultPadding) {
                     // content
@@ -247,6 +236,18 @@ struct RegistrationScreen: View {
         }
         .skeleton { registerStep == .inProgress }
         .navigationBarBackButtonHidden()
+        .navigationBarBackButtonHidden()
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                SharedNavBarButton(
+                    image: Image(systemName: "chevron.left")
+                ) {
+                    router.dismissScreen()
+                }
+            }
+        }
+        .toolbarBackground(.hidden, for: .navigationBar)
         .background(
             Color.Material.Background.light
                 .ignoresSafeArea()
@@ -263,6 +264,12 @@ struct RegistrationScreen: View {
             } else if case .captchaRequired(let imageUrl) = newStep {
                 focus = .captcha
                 captchaImageUrl = imageUrl
+            } else if case .failure(let message) = newStep {
+                router.showAlert(
+                    .alert,
+                    title: L10n.Global.Error.title,
+                    subtitle: message
+                ) {}
             }
         }
     }

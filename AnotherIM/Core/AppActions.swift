@@ -57,6 +57,8 @@ enum AppAction {
         case fetch
         case fetched([another_xmpp_swift.Conversation])
         case openConversation(id: String)
+        case makeAndOpenConversation(with: String)
+        case conversationCreated(another_xmpp_swift.Conversation)
     }
 
     enum ConversationAction {

@@ -204,15 +204,12 @@ private struct ContactsScreenRow: View {
     }
 
     private func startChat() {
-        print("\nstart chat not implemented\n")
-
-        // Task {
-        //     guard let jid = item.jid else { return }
-        //     await store.dispatch(action: .chatAction(.openChatWith(owner: item.owner, participant: jid)))
-        //     router.showScreen(.push) { _ in
-        //         ConversationScreen()
-        //             .navigationBarHidden(true)
-        //     }
-        // }
+        Task {
+            await appStore.send(.conversationsList(.makeAndOpenConversation(with: item.jid)))
+        }
+        router.showScreen(.push) { _ in
+            ConversationScreen()
+                .navigationBarHidden(true)
+        }
     }
 }

@@ -29,6 +29,11 @@ enum ConversationReducer: Sendable {
         case .conversation(.sendVisibleRange(_, let range)):
             newState.conversation.lastVisibleMessageKey = range.maxKey
 
+        case .conversationsList(.fetched(let conversations)):
+            if let current = state.conversation.current, let conv = conversations.first(where: { $0.id == current.id }) {
+                newState.conversation.current = conv
+            }
+
         default:
             break
         }

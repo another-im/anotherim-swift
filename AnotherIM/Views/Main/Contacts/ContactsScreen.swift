@@ -16,8 +16,15 @@ struct ContactsScreen: View {
             return rosterItems
         } else {
             let lowercasedQuery = searchText.lowercased()
+            
             return rosterItems
-                .mapValues { $0.filter { $0.name?.lowercased().contains(lowercasedQuery) ?? false } }
+                .mapValues { items in
+                    items.filter { item in
+                        let nameMatch = item.name?.lowercased().contains(lowercasedQuery) ?? false
+                        let jidMatch = item.jid.lowercased().contains(lowercasedQuery)
+                        return nameMatch || jidMatch
+                    }
+                }
                 .filter { !$0.value.isEmpty }
         }
     }
@@ -38,7 +45,14 @@ struct ContactsScreen: View {
         .toolbar {
             // potentially add sort
             ToolbarItem(placement: .topBarTrailing) {
-                addContactButton
+                SharedNavBarButton(
+                    image: Image(systemName: "plus"),
+                    action: {
+                        router.showScreen(.fullScreenCover) { _ in
+                            AddContactOrChannelScreen()
+                        }
+                    }
+                )
             }
         }
         .toolbarBackground(Color.Material.Background.dark, for: .navigationBar)
@@ -63,32 +77,14 @@ struct ContactsScreen: View {
     }
 
     // MARK: - Subview
-
-    private var addContactButton: some View {
-        Button(
-            action: {
-                router.showScreen(.fullScreenCover) { _ in
-                    AddContactOrChannelScreen()
-                }
-            }, label: {
-                Image(systemName: "plus")
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .font(.head2semibold)
-                    .frame(width: 20, height: 20)
-                    .foregroundStyle(Color.Material.Elements.active)
-                    .padding(12)
-            }
-        )
-    }
-
+    
     private var contactsView: some View {
         List {
-            ForEach(rosterItems.keys.sorted(), id: \.self) { jid in
-                if rosterItems.keys.count > 1 {
+            ForEach(filteredRosterItems.keys.sorted(), id: \.self) { jid in
+                if filteredRosterItems.keys.count > 1 {
                     SharedSectionTitle(text: jid)
                 }
-                let items = rosterItems[jid] ?? []
+                let items = filteredRosterItems[jid] ?? []
                 ForEach(items, id: \.self) { item in
                     ContactsScreenRow(owner: jid, item: item)
                 }
@@ -209,7 +205,6 @@ private struct ContactsScreenRow: View {
         }
         router.showScreen(.push) { _ in
             ConversationScreen()
-                .navigationBarHidden(true)
         }
     }
 }

@@ -40,20 +40,14 @@ enum Tab: CaseIterable {
     var rootView: some View {
         switch self {
         case .chats:
-            RouterView { _ in
-                ChatsListScreen()
-            }
+            ChatsListScreen()
             
         case .contacts:
-            RouterView { _ in
-                ContactsScreen()
-            }
+            ContactsScreen()
             
         case .settings:
-            RouterView { _ in
-                SettingsScreen()
-                    .environment(\.settingsParent, .main)
-            }
+            SettingsScreen()
+                .environment(\.settingsParent, .main)
         }
     }
 }

@@ -3,7 +3,6 @@ import SwiftUI
 
 struct ChatsListScreen: View {
     @Environment(\.router) var router
-    @Environment(\.isTabBarHidden) var isTabBarHidden
 
     @State private var conversations: [another_xmpp_swift.Conversation] = []
 

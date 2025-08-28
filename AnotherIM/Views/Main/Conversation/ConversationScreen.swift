@@ -12,7 +12,6 @@ struct VisibleMessageKeyPreference: PreferenceKey {
 
 struct ConversationScreen: View {
     @Environment(\.router) var router
-    @Environment(\.isTabBarHidden) var isTabBarHidden
 
     @State private var firstIsVisible = true
     @State private var autoJump = false
@@ -95,11 +94,7 @@ struct ConversationScreen: View {
         }
         .navigationTitle(conversation?.participantName ?? conversation?.participantJid ?? L10n.Conversation.title)
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear {
-            isTabBarHidden.wrappedValue = true
-        }
         .onDisappear {
-            isTabBarHidden.wrappedValue = false
             Task {
                 await appStore.send(.conversation(.clearCurrent))
             }

@@ -4,18 +4,11 @@ import SwiftUI
 struct MainTabScreen: View {
     @State private var selectedTab: Tab = .chats
     
-    @State private var isTabBarHidden = false
-    
     var body: some View {
         ZStack(alignment: .bottom) {
             selectedTab.rootView
-                .environment(\.isTabBarHidden, $isTabBarHidden)
-
-            if !isTabBarHidden {
-                TabBar(selectedTab: $selectedTab)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .animation(.easeInOut(duration: 0.25), value: isTabBarHidden)
-            }
+            
+            TabBar(selectedTab: $selectedTab)
         }
         .ignoresSafeArea(.keyboard, edges: .bottom)
     }

@@ -4,7 +4,7 @@ import SwiftUI
 struct ChatsListScreen: View {
     @Environment(\.router) var router
     @Environment(\.isTabBarHidden) var isTabBarHidden
-    
+
     @State private var conversations: [another_xmpp_swift.Conversation] = []
 
     var body: some View {
@@ -36,7 +36,8 @@ struct ChatsListScreen: View {
                         router.showScreen(.push) { _ in
                             ConversationScreen()
                         }
-                    })
+                    }
+                )
             }
         }
         .toolbarBackground(Color.Material.Background.dark, for: .navigationBar)
@@ -64,7 +65,6 @@ private struct ConversationsRow: View {
                 }
                 router.showScreen(.push) { _ in
                     ConversationScreen()
-                        .navigationBarBackButtonHidden()
                 }
             }
     }

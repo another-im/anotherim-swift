@@ -16,7 +16,7 @@ struct ContactsScreen: View {
             return rosterItems
         } else {
             let lowercasedQuery = searchText.lowercased()
-            
+
             return rosterItems
                 .mapValues { items in
                     items.filter { item in
@@ -77,7 +77,7 @@ struct ContactsScreen: View {
     }
 
     // MARK: - Subview
-    
+
     private var contactsView: some View {
         List {
             ForEach(filteredRosterItems.keys.sorted(), id: \.self) { jid in

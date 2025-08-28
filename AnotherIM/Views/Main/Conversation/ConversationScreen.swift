@@ -93,11 +93,16 @@ struct ConversationScreen: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             ConversationTextInput(autoJump: $autoJump)
         }
+        .navigationTitle(conversation?.participantName ?? conversation?.participantJid ?? L10n.Conversation.title)
+        .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             isTabBarHidden.wrappedValue = true
         }
         .onDisappear {
             isTabBarHidden.wrappedValue = false
+            Task {
+                await appStore.send(.conversation(.clearCurrent))
+            }
         }
         .task {
             for await state in await appStore.stateStream() {

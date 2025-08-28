@@ -11,20 +11,19 @@ struct ConversationMessageRow: View {
             HStack(spacing: 0) {
                 if message.direction == .outbound {
                     Spacer()
-                    MessageAttr(message: message)
-                        .padding(.trailing, 4)
                 }
+
                 ConversationMessageContainer(message: message)
                     .background(message.direction == .outbound ? Color.Material.Shape.alternate : Color.Material.Shape.white)
                     .clipShape(ConversationMessageBubble(direction: message.direction))
+                    .containerRelativeFrame(.horizontal, count: 10, span: 8, spacing: 0, alignment: message.direction == .outbound ? .trailing : .leading)
+
                 if message.direction == .inbound {
-                    MessageAttr(message: message)
-                        .padding(.leading, 4)
                     Spacer()
                 }
             }
-            .padding(.vertical, 10)
-            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+            .padding(.horizontal, UIConstants.defaultPadding)
             .background(Color.clearTappable)
             .offset(offset)
             .gesture(
@@ -70,8 +69,8 @@ struct ConversationMessageBubble: Shape {
     func path(in rect: CGRect) -> Path {
         let path = UIBezierPath(
             roundedRect: rect,
-            byRoundingCorners: direction == .outbound ? [.topLeft, .bottomLeft, .bottomRight] : [.topRight, .bottomLeft, .bottomRight],
-            cornerRadii: CGSize(width: 8, height: 10)
+            byRoundingCorners: direction == .outbound ? [.topRight, .topLeft, .bottomLeft] : [.topRight, .topLeft, .bottomRight],
+            cornerRadii: CGSize(width: 16, height: 16)
         )
         return Path(path.cgPath)
     }

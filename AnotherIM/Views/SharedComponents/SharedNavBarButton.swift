@@ -25,7 +25,6 @@ struct SharedNavBarButton: View {
                 .foregroundStyle(isEnabled ? Color.Material.Elements.active : .Material.Elements.inactive)
                 .font(.head2semibold)
                 .frame(width: 20, height: 20)
-                .padding(12)
         }
         .disabled(!isEnabled)
     }

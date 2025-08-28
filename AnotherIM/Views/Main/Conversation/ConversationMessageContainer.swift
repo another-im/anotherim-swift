@@ -8,11 +8,32 @@ struct ConversationMessageContainer: View {
     let message: Message
 
     var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            MessageBodyView(
+                message: message
+            )
+            .padding(.bottom, 12)
+
+            MessageAttr(
+                message: message
+            )
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .padding(.bottom, 4)
+        }
+    }
+}
+
+private struct MessageBodyView: View {
+    let message: Message
+
+    var body: some View {
         Text(message.body ?? "...")
             .font(.body2)
             .foregroundColor(.Material.Text.main)
             .multilineTextAlignment(.leading)
             .padding(10)
+
         // if let msgText = message.body, msgText.isLocation {
         //     EmbededMapView(location: msgText.getLatLon)
         // } else if let msgText = message.body, msgText.isContact {
@@ -29,28 +50,47 @@ struct ConversationMessageContainer: View {
     }
 }
 
-struct MessageAttr: View {
+private struct MessageAttr: View {
     let message: Message
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        HStack(spacing: 4) {
             Text(message.dt, style: .time)
-                .font(.sub2)
+                .font(.sub1)
                 .foregroundColor(.Material.Shape.separator)
-            Spacer()
-            if message.status == .failed {
-                Image(systemName: "exclamationmark.circle")
-                    .font(.body3)
-                    .foregroundColor(.Rainbow.red500)
-            } else if message.status == .pending {
+
+            if message.direction == .outbound {
+                MessageStatusView(
+                    message: message
+                )
+            }
+        }
+    }
+}
+
+private struct MessageStatusView: View {
+    let message: Message
+
+    var body: some View {
+        if message.status == .failed {
+            Image(systemName: "exclamationmark.circle")
+                .font(.body3)
+                .foregroundColor(.Rainbow.red500)
+        } else if message.status == .pending {
+            if #available(iOS 18, *) {
                 Image(systemName: "clock")
                     .font(.body3)
                     .foregroundColor(.Material.Shape.separator)
-            } else if message.encryption == .omemoEncrypted || message.encryption == .omemoDecrypted || message.encryption == .omemoNotForThisDevice {
-                Image(systemName: "lock")
+                    .symbolEffect(.wiggle)
+            } else {
+                Image(systemName: "clock")
                     .font(.body3)
                     .foregroundColor(.Material.Shape.separator)
             }
+        } else if message.encryption == .omemoEncrypted || message.encryption == .omemoDecrypted || message.encryption == .omemoNotForThisDevice {
+            Image(systemName: "lock")
+                .font(.body3)
+                .foregroundColor(.Material.Shape.separator)
         }
     }
 }

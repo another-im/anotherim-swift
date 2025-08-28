@@ -23,27 +23,6 @@ struct ConversationScreen: View {
     var body: some View {
         // Content
         VStack(spacing: 0) {
-            // Header
-            SharedNavigationBar(
-                leftButton: .init(
-                    image: Image(systemName: "chevron.left"),
-                    action: {
-                        router.dismissScreen()
-                    }
-                ),
-                centerText: .init(text: conversation?.participantName ?? conversation?.participantJid ?? L10n.Conversation.title),
-                rightButton: .init(
-                    image: Image(systemName: "gear"),
-                    action: {
-                        // router.showScreen(.push) { _ in
-                        //     ConversationSettingsScreen()
-                        //         .environmentObject(settings)
-                        //         .navigationBarHidden(true)
-                        // }
-                    }
-                )
-            )
-
             // Msg list
             Group {
                 let messages = page.messages.reversed()

@@ -14,27 +14,13 @@ struct AddContactOrChannelScreen: View {
     @State private var contactJID: String = ""
     @State private var activeAccounts: [Account] = []
     @State private var changingStep: RosterState.ChangingStep = .done
+    
+    private var inputValid: Bool {
+        ownerCredentials != nil && !contactJID.isEmpty && UniversalInputCollection.Validators.isEmail(contactJID)
+    }
 
     var body: some View {
-        // Content
         VStack(spacing: 0) {
-            // Header
-            SharedNavigationBar(
-                leftButton: .init(
-                    image: Image(systemName: "xmark"),
-                    action: {
-                        router.dismissScreen()
-                    }
-                ),
-                centerText: .init(text: L10n.Contacts.Add.title),
-                rightButton: .init(
-                    image: Image(systemName: "plus.viewfinder"),
-                    action: {
-                        print("Scan QR-code")
-                    }
-                )
-            )
-
             // Content
             VStack(spacing: 32) {
                 // Explanation text
@@ -92,6 +78,25 @@ struct AddContactOrChannelScreen: View {
             Color.Material.Background.light
                 .ignoresSafeArea()
         )
+        .navigationTitle(L10n.Contacts.Add.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigation) {
+                SharedNavBarButton(
+                    image: Image(systemName: "xmark"),
+                    action: { router.dismissScreen() }
+                )
+            }
+            
+            ToolbarItem(placement: .topBarTrailing) {
+                SharedNavBarButton(
+                    image: Image(systemName: "plus.viewfinder"),
+                    action: { print("Scan QR Code not implemented") }
+                )
+            }
+        }
+        .toolbarBackground(Color.Material.Background.dark, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .onChange(of: changingStep) { old, new in
             if new == .failure {
                 router.showAlert(
@@ -122,11 +127,7 @@ struct AddContactOrChannelScreen: View {
             }
         }
     }
-
-    private var inputValid: Bool {
-        ownerCredentials != nil && !contactJID.isEmpty && UniversalInputCollection.Validators.isEmail(contactJID)
-    }
-
+    
     private func save() {
         guard let ownerCredentials = ownerCredentials else { return }
         Task.detached {

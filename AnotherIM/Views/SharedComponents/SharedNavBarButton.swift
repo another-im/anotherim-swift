@@ -1,0 +1,32 @@
+import SwiftUI
+
+struct SharedNavBarButton: View {
+    let image: Image
+    let action: () -> Void
+    var isEnabled: Bool = true
+
+    init(
+        image: Image,
+        action: @escaping () -> Void,
+        isEnabled: Bool = true
+    ) {
+        self.image = image
+        self.action = action
+        self.isEnabled = isEnabled
+    }
+
+    var body: some View {
+        Button {
+            action()
+        } label: {
+            image
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .foregroundStyle(isEnabled ? Color.Material.Elements.active : .Material.Elements.inactive)
+                .font(.head2semibold)
+                .frame(width: 20, height: 20)
+                .padding(12)
+        }
+        .disabled(!isEnabled)
+    }
+}

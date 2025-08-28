@@ -29,23 +29,14 @@ struct ChatsListScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button(
+                SharedNavBarButton(
+                    image: Image(systemName: "square.and.pencil"),
                     action: {
-                        print("\nButton action not implemented\n")
-                        // TODO: remove navigation, it was used for test
+                        // TODO: Add correct implementation
                         router.showScreen(.push) { _ in
                             ConversationScreen()
                         }
-                    }, label: {
-                        Image(systemName: "square.and.pencil")
-                            .resizable()
-                            .aspectRatio(contentMode: .fit)
-                            .font(.head2semibold)
-                            .frame(width: 20, height: 20)
-                            .foregroundStyle(Color.Material.Elements.active)
-                            .padding(12)
-                    }
-                )
+                    })
             }
         }
         .toolbarBackground(Color.Material.Background.dark, for: .navigationBar)

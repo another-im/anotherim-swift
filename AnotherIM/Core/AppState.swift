@@ -81,4 +81,5 @@ struct ConversationState: Equatable, Sendable {
     var pageQueryStatus: PageQuery = .idle
     var lastForwardRequested: another_xmpp_swift.MessagesPage.Key?
     var lastBackwardRequested: another_xmpp_swift.MessagesPage.Key?
+    var lastVisibleMessageKey: another_xmpp_swift.MessagesPage.Key?
 }

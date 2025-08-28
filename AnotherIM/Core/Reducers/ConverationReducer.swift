@@ -13,16 +13,21 @@ enum ConversationReducer: Sendable {
             if case .before(let key, _) = query {
                 newState.conversation.lastBackwardRequested = key
                 newState.conversation.lastForwardRequested = nil
+                newState.conversation.lastVisibleMessageKey = key
             }
             if case .after(let key, _) = query {
                 newState.conversation.lastBackwardRequested = nil
                 newState.conversation.lastForwardRequested = key
+                newState.conversation.lastVisibleMessageKey = key
             }
             newState.conversation.pageQueryStatus = .fetching
 
         case .conversation(.messagesPageFetched(_, let page)):
             newState.conversation.pageQueryStatus = .idle
             newState.conversation.messagesPage = page
+
+        case .conversation(.sendVisibleRange(_, let range)):
+            newState.conversation.lastVisibleMessageKey = range.maxKey
 
         default:
             break
@@ -44,7 +49,7 @@ enum ConversationReducer: Sendable {
             switch event {
             case .messages(.pageFetched(let dialogId, let page)):
                 let currentPage = state.conversation.messagesPage
-                var newPage = currentPage.merge(with: page)
+                let newPage = currentPage.merge(with: page)
 
                 // for future use ((
                 // if state.conversation.lastBackwardRequested != nil {
@@ -54,6 +59,16 @@ enum ConversationReducer: Sendable {
                 // }
 
                 // default case, just merge
+                return .just(.conversation(.messagesPageFetched(conversationId: dialogId, page: newPage)))
+
+            case .messages(.pagePartiallyUpdated(let dialogId, let updates)):
+                guard dialogId == state.conversation.current?.id else { return .none }
+                var newPage = state.conversation.messagesPage
+                if state.conversation.lastVisibleMessageKey == newPage.messages.last?.pageKey {
+                    newPage = newPage.append(updates)
+                } else {
+                    newPage = newPage.markHasAfter(true)
+                }
                 return .just(.conversation(.messagesPageFetched(conversationId: dialogId, page: newPage)))
 
             default:
@@ -78,7 +93,7 @@ enum ConversationReducer: Sendable {
             }
 
             // load forward if needed
-            if range.maxKey == currentPage.messages.last?.pageKey, !isBusy, currentPage.hasAfter {
+            if range.maxKey == currentPage.messages.last?.pageKey {
                 return .just(.conversation(.fetchMessagesPage(
                     conversationId: conversationId,
                     query: .after(

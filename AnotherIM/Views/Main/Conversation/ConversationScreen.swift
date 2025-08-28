@@ -92,8 +92,29 @@ struct ConversationScreen: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             ConversationTextInput(autoJump: $autoJump)
         }
+        .navigationBarBackButtonHidden()
         .navigationTitle(conversation?.participantName ?? conversation?.participantJid ?? L10n.Conversation.title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                SharedNavBarButton(
+                    image: Image(systemName: "chevron.left")
+                ) {
+                    router.dismissScreen()
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                SharedAvatarView(
+                    iconType: .charCircle(conversation?.participantJid ?? ""),
+                    iconSize: .chat
+                )
+            }
+        }
+        .toolbarBackground(Color.Material.Background.dark, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .onAppear {
+            isTabBarHidden.wrappedValue = true
+        }
         .onDisappear {
             Task {
                 await appStore.send(.conversation(.clearCurrent))

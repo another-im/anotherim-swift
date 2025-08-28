@@ -11,7 +11,8 @@ struct SharedChatRow: View {
             HStack(spacing: UIConstants.defaultSpacing) {
                 // Icon
                 SharedAvatarView(
-                    iconType: iconType
+                    iconType: iconType,
+                    iconSize: .list
                 )
 
                 VStack(alignment: .leading, spacing: 6) {

@@ -15,7 +15,8 @@ struct SharedListRow: View {
             HStack(spacing: 8) {
                 // Icon
                 SharedAvatarView(
-                    iconType: iconType
+                    iconType: iconType,
+                    iconSize: .list
                 )
 
                 // Text

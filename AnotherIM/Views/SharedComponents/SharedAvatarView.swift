@@ -6,8 +6,24 @@ enum SharedListRowIconType {
     case none
 }
 
+enum SharedListRowIconSize {
+    case list
+    case chat
+
+    var size: CGFloat {
+        switch self {
+        case .list:
+            return 44.0
+
+        case .chat:
+            return 32.0
+        }
+    }
+}
+
 struct SharedAvatarView: View {
     let iconType: SharedListRowIconType
+    let iconSize: SharedListRowIconSize
 
     var body: some View {
         switch iconType {
@@ -16,7 +32,7 @@ struct SharedAvatarView: View {
             let color = str.firstLetterColor
             ZStack {
                 Circle()
-                    .frame(width: 44, height: 44)
+                    .frame(width: iconSize.size, height: iconSize.size)
                     .foregroundStyle(color)
                 Text(char)
                     .foregroundStyle(.white)
@@ -26,7 +42,7 @@ struct SharedAvatarView: View {
         case .image(let image, let color):
             ZStack {
                 Circle()
-                    .frame(width: 44, height: 44)
+                    .frame(width: iconSize.size, height: iconSize.size)
                     .foregroundStyle(Color.clearTappable)
                     .overlay {
                         image
@@ -37,7 +53,7 @@ struct SharedAvatarView: View {
         case .none:
             Rectangle()
                 .fill(Color.clear)
-                .frame(width: 0.1, height: 44)
+                .frame(width: 0.1, height: iconSize.size)
         }
     }
 }

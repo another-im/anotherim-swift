@@ -56,8 +56,15 @@ private struct ConversationsRow: View {
 
     let conversation: another_xmpp_swift.Conversation
 
+    @State private var isOn: Bool = false
+
     var body: some View {
-        SharedListRow(iconType: .charCircle(conversation.participantJid), text: conversation.lastMessageBody, controlType: .none)
+        SharedChatRow(
+            iconType: .charCircle(conversation.participantJid),
+            senderName: conversation.participantName ?? conversation.participantJid,
+            lastMessageText: conversation.lastMessageBody,
+            lastMessageDateString: conversation.lastMessageDt.chatListDateString()
+        )
             .onTapGesture {
                 Task {
                     await appStore.send(.conversationsList(.openConversation(id: conversation.id)))

@@ -109,6 +109,14 @@ enum ConversationReducer: Sendable {
         case .conversation(.sendVisibleRange(let dialog, let range)):
             return .just(.clients(.clientSend(bareJid: state.accounts.list.first?.bareJidStr ?? "", action: .messages(.setVisibleRange(dialog: dialog, range: range)))))
 
+        case .conversation(.sendText(let text)):
+            guard let conversation = state.conversation.current else { return .none }
+            return .just(.clients(.clientSend(
+                bareJid: state.accounts.list.first?.bareJidStr ?? "",
+                action: .messages(.sendMessage(dialogId: conversation.id, text: text)
+                )
+            )))
+
         default:
             return .none
         }

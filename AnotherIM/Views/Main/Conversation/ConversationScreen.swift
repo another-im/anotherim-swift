@@ -62,7 +62,7 @@ struct ConversationScreen: View {
                         .flip()
                         .scrollDismissesKeyboard(.immediately)
                         .onChange(of: autoJump) { _, new in
-                            if new, !firstIsVisible {
+                            if new {
                                 autoJump = false
                                 withAnimation {
                                     proxy.scrollTo(messages.first?.id, anchor: .top)
@@ -112,8 +112,7 @@ struct ConversationScreen: View {
                 .ignoresSafeArea()
         )
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            ConversationTextInput(autoScroll: $firstIsVisible)
-                .background(Color.Rainbow.red200.opacity(0.5))
+            ConversationTextInput(autoJump: $autoJump)
         }
         .onAppear {
             isTabBarHidden.wrappedValue = true

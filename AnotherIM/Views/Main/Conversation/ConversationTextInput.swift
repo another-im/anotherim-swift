@@ -3,12 +3,10 @@ import UIKit
 
 struct ConversationTextInput: View {
     @Environment(\.router) var router
-    // @EnvironmentObject var store: AppStore
-    // private var state: ConversationState { store.state.conversationState }
 
     @State private var messageStr = ""
     @FocusState private var isFocused: Bool
-    @Binding var autoScroll: Bool
+    @Binding var autoJump: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -75,14 +73,14 @@ struct ConversationTextInput: View {
                     .foregroundStyle(messageStr.isEmpty ? Color.Material.Elements.inactive : .Material.Elements.active)
                     .padding(.trailing, 8)
                     .tappablePadding(.symmetric(8)) {
-                        // if !messageStr.isEmpty {
-                        //     Task { [messageStr] in
-                        //         let str = composed(msg: messageStr)
-                        //         await store.dispatch(action: .conversationAction(.sendTextMessage(str)))
-                        //     }
-                        //     messageStr = ""
-                        //     autoScroll = true
-                        // }
+                        if !messageStr.isEmpty {
+                            autoJump = true
+                            Task { [messageStr] in
+                                let str = composed(msg: messageStr)
+                                await appStore.send(.conversation(.sendText(str)))
+                            }
+                            messageStr = ""
+                        }
                     }
             }
         }
@@ -95,12 +93,12 @@ struct ConversationTextInput: View {
         // }
     }
 
-    private func composed(msg _: String) -> String {
+    private func composed(msg: String) -> String {
         var result = ""
         // if !state.replyText.isEmpty {
         //     result += state.replyText.makeReply + "\n\n"
         // }
-        // result += msg
+        result += msg
         return result
     }
 }

@@ -35,6 +35,8 @@ enum Const {
     // MAM request page size
     static let mamRequestPageSize = 50
 
+    static let messagesPageSize = 20
+
     // Keychain entry name
     static let keychainName = "another.im-ios"
 }

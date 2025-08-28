@@ -1,4 +1,5 @@
 import another_tca_swift
+import another_xmpp_swift
 import Foundation
 
 enum ConversationsListReducer: Sendable {
@@ -8,13 +9,16 @@ enum ConversationsListReducer: Sendable {
         case .conversationsList(.fetched(let conversations)):
             newState.conversationsList.list = conversations
 
+        case .conversationsList(.conversationCreated(let conversation)):
+            newState.conversationsList.list.append(conversation)
+
         default:
             break
         }
         return newState
     }
 
-    static func middleware(state _: AppState, action: AppAction, env: AppEnvironment) async -> AsyncStream<AppAction> {
+    static func middleware(state: AppState, action: AppAction, env: AppEnvironment) async -> AsyncStream<AppAction> {
         switch action {
         case .conversationsList(.fetch):
             // TODO: for now it works wrong, use account selector in future
@@ -34,6 +38,24 @@ enum ConversationsListReducer: Sendable {
 
         case .conversationsList(.openConversation(let id)):
             return .none
+
+        case .conversationsList(.makeAndOpenConversation(with: let jid)):
+            if state.conversationsList.list.contains(where: { $0.participantJid == jid }) {
+                // conversation already exists
+                return .just(.conversationsList(.openConversation(id: jid)))
+            } else {
+                let conversation = another_xmpp_swift.Conversation(
+                    participantJid: jid,
+                    participantName: nil,
+                    lastMessageId: "",
+                    lastMessageDt: Date(),
+                    lastMessageBody: ""
+                )
+                return .just(.conversationsList(.conversationCreated(conversation)))
+            }
+
+        case .conversationsList(.conversationCreated(let conversation)):
+            return .just(.conversationsList(.openConversation(id: conversation.id)))
 
         default:
             return .none

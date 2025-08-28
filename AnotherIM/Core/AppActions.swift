@@ -57,10 +57,16 @@ enum AppAction {
         case fetch
         case fetched([another_xmpp_swift.Conversation])
         case openConversation(id: String)
+        case makeAndOpenConversation(with: String)
+        case conversationCreated(another_xmpp_swift.Conversation)
     }
 
     enum ConversationAction {
-        case fetchMessages(conversationId: String)
+        case fetchMessagesPage(conversationId: String, query: another_xmpp_swift.MessagesPage.Query)
+        case messagesPageFetched(conversationId: String, page: another_xmpp_swift.MessagesPage.Page)
+        case processVisibleRange(conversationId: String, range: MessagesPage.VisibleRange)
+        case sendVisibleRange(dialog: String, range: MessagesPage.VisibleRange)
+        case sendText(String)
     }
 
     case accounts(AccountsAction)

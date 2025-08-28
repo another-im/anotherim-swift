@@ -34,6 +34,9 @@ enum ConversationReducer: Sendable {
                 newState.conversation.current = conv
             }
 
+        case .conversation(.clearCurrent):
+            newState.conversation = ConversationState()
+
         default:
             break
         }

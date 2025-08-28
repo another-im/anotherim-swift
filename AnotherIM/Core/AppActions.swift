@@ -67,6 +67,7 @@ enum AppAction {
         case processVisibleRange(conversationId: String, range: MessagesPage.VisibleRange)
         case sendVisibleRange(dialog: String, range: MessagesPage.VisibleRange)
         case sendText(String)
+        case clearCurrent
     }
 
     case accounts(AccountsAction)

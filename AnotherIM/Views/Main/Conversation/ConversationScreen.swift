@@ -112,9 +112,6 @@ struct ConversationScreen: View {
         }
         .toolbarBackground(Color.Material.Background.dark, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
-        .onAppear {
-            isTabBarHidden.wrappedValue = true
-        }
         .onDisappear {
             Task {
                 await appStore.send(.conversation(.clearCurrent))

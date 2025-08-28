@@ -1,82 +1,23 @@
 import SwiftfulRouting
 import SwiftUI
 
-/// Represents tab in tab bar. To add new tab create new case, add all properties and place new case in desirable position in allCases array
-private enum Tab: CaseIterable {
-    case chats
-    case contacts
-    case settings
-    
-    static let allCases: [Tab] = [.contacts, .chats, .settings]
-    
-    var title: String {
-        switch self {
-        case .chats:
-            return L10n.Tabs.Name.conversations
-            
-        case .contacts:
-            return L10n.Tabs.Name.contacts
-            
-        case .settings:
-            return L10n.Tabs.Name.settings
-        }
-    }
-    
-    var icon: String {
-        switch self {
-        case .chats:
-            return "bubble.left.fill"
-            
-        case .contacts:
-            return "person.2.fill"
-            
-        case .settings:
-            return "gearshape.fill"
-        }
-    }
-    
-    @ViewBuilder
-    @MainActor
-    var rootView: some View {
-        switch self {
-        case .chats:
-            RouterView { _ in
-                ChatsListScreen()
-            }
-            
-        case .contacts:
-            RouterView { _ in
-                ContactsScreen()
-            }
-            
-        case .settings:
-            RouterView { _ in
-                SettingsScreen()
-                    .environment(\.settingsParent, .main)
-            }
-        }
-    }
-}
-
 struct MainTabScreen: View {
     @State private var selectedTab: Tab = .chats
     
-    @State private var isKeyboardVisible = false
+    @State private var isTabBarHidden = false
     
     var body: some View {
-        VStack(spacing: 0) {
+        ZStack(alignment: .bottom) {
             selectedTab.rootView
-            
-            if !isKeyboardVisible {
+                .environment(\.isTabBarHidden, $isTabBarHidden)
+
+            if !isTabBarHidden {
                 TabBar(selectedTab: $selectedTab)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .animation(.easeInOut(duration: 0.25), value: isTabBarHidden)
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-            isKeyboardVisible = true
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            isKeyboardVisible = false
-        }
+        .ignoresSafeArea(.keyboard, edges: .bottom)
     }
 }
 

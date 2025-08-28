@@ -3,7 +3,8 @@ import SwiftUI
 
 struct ChatsListScreen: View {
     @Environment(\.router) var router
-
+    @Environment(\.isTabBarHidden) var isTabBarHidden
+    
     @State private var conversations: [another_xmpp_swift.Conversation] = []
 
     var body: some View {
@@ -33,7 +34,7 @@ struct ChatsListScreen: View {
                         print("\nButton action not implemented\n")
                         // TODO: remove navigation, it was used for test
                         router.showScreen(.push) { _ in
-                            SettingsScreen()
+                            ConversationScreen()
                         }
                     }, label: {
                         Image(systemName: "square.and.pencil")

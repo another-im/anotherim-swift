@@ -13,12 +13,12 @@ enum ConversationReducer: Sendable {
             if case .before(let key, _) = query {
                 newState.conversation.lastBackwardRequested = key
                 newState.conversation.lastForwardRequested = nil
-                // newState.conversation.lastVisibleMaxMessageKey = key
+                newState.conversation.lastVisibleMaxMessageKey = key
             }
             if case .after(let key, _) = query {
                 newState.conversation.lastBackwardRequested = nil
                 newState.conversation.lastForwardRequested = key
-                // newState.conversation.lastVisibleMaxMessageKey = key
+                newState.conversation.lastVisibleMaxMessageKey = key
             }
             newState.conversation.pageQueryStatus = .fetching
 
@@ -46,6 +46,9 @@ enum ConversationReducer: Sendable {
 
     static func middleware(state: AppState, action: AppAction, env _: AppEnvironment) async -> AsyncStream<AppAction> {
         switch action {
+        case .clients(.clientAttached(let bareJid)):
+            return .just(.clients(.clientSend(bareJid: bareJid, action: .conversations(.fetchAll))))
+
         case .conversationsList(.openConversation(let id)):
             let query = another_xmpp_swift.MessagesPage.Query.latest(limit: Const.messagesPageSize)
             return .just(.conversation(.fetchMessagesPage(conversationId: id, query: query)))

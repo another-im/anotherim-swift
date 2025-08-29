@@ -76,21 +76,39 @@ private struct MessageStatusView: View {
             Image(systemName: "exclamationmark.circle")
                 .font(.body3)
                 .foregroundColor(.Rainbow.red500)
-        } else if message.status == .pending {
-            if #available(iOS 18, *) {
-                Image(systemName: "clock")
-                    .font(.body3)
-                    .foregroundColor(.Material.Shape.separator)
-                    .symbolEffect(.wiggle)
-            } else {
-                Image(systemName: "clock")
-                    .font(.body3)
-                    .foregroundColor(.Material.Shape.separator)
-            }
         } else if message.encryption == .omemoEncrypted || message.encryption == .omemoDecrypted || message.encryption == .omemoNotForThisDevice {
             Image(systemName: "lock")
                 .font(.body3)
                 .foregroundColor(.Material.Shape.separator)
+        } else {
+            switch message.status {
+            case .sent:
+                Image(systemName: "checkmark")
+                    .font(.body3)
+                    .foregroundColor(.Material.Shape.separator)
+
+            case .delivered:
+                Image(systemName: "checkmark.circle")
+                    .font(.body3)
+                    .foregroundColor(.Material.Shape.separator)
+
+            case .pending:
+                if #available(iOS 18, *) {
+                    Image(systemName: "clock")
+                        .font(.body3)
+                        .foregroundColor(.Material.Shape.separator)
+                        .symbolEffect(.wiggle)
+                } else {
+                    Image(systemName: "clock")
+                        .font(.body3)
+                        .foregroundColor(.Material.Shape.separator)
+                }
+
+            case .failed:
+                Image(systemName: "exclamationmark.circle")
+                    .font(.body3)
+                    .foregroundColor(.Rainbow.red500)
+            }
         }
     }
 }

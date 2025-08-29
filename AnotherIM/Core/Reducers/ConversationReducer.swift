@@ -13,12 +13,12 @@ enum ConversationReducer: Sendable {
             if case .before(let key, _) = query {
                 newState.conversation.lastBackwardRequested = key
                 newState.conversation.lastForwardRequested = nil
-                newState.conversation.lastVisibleMessageKey = key
+                // newState.conversation.lastVisibleMaxMessageKey = key
             }
             if case .after(let key, _) = query {
                 newState.conversation.lastBackwardRequested = nil
                 newState.conversation.lastForwardRequested = key
-                newState.conversation.lastVisibleMessageKey = key
+                // newState.conversation.lastVisibleMaxMessageKey = key
             }
             newState.conversation.pageQueryStatus = .fetching
 
@@ -27,7 +27,8 @@ enum ConversationReducer: Sendable {
             newState.conversation.messagesPage = page
 
         case .conversation(.sendVisibleRange(_, let range)):
-            newState.conversation.lastVisibleMessageKey = range.maxKey
+            newState.conversation.lastVisibleMaxMessageKey = range.maxKey
+            newState.conversation.lastVisibleMinMessageKey = range.minKey
 
         case .conversationsList(.fetched(let conversations)):
             if let current = state.conversation.current, let conv = conversations.first(where: { $0.id == current.id }) {
@@ -72,7 +73,7 @@ enum ConversationReducer: Sendable {
             case .messages(.pagePartiallyUpdated(let dialogId, let updates)):
                 guard dialogId == state.conversation.current?.id else { return .none }
                 var newPage = state.conversation.messagesPage
-                if state.conversation.lastVisibleMessageKey == newPage.messages.last?.pageKey {
+                if state.conversation.lastVisibleMaxMessageKey == newPage.messages.last?.pageKey {
                     newPage = newPage.append(updates)
                 } else {
                     newPage = newPage.markHasAfter(true)
@@ -124,6 +125,17 @@ enum ConversationReducer: Sendable {
                 action: .messages(.sendMessage(dialogId: conversation.id, text: text)
                 )
             )))
+
+        case .conversation(.messagesPageFetched(let dialogId, let page)):
+            if state.conversation.lastVisibleMinMessageKey == page.messages.first?.pageKey {
+                if let key = page.messages.first?.pageKey {
+                    return .just(.conversation(.fetchMessagesPage(
+                        conversationId: dialogId,
+                        query: .before(id: key, limit: Const.messagesPageSize)
+                    )))
+                }
+            }
+            return .none
 
         default:
             return .none

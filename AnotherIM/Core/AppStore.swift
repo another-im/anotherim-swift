@@ -4,11 +4,13 @@ import Foundation
 import Observation
 import OSLog
 
-func makeStore() -> another_tca_swift.Store<AppState, AppAction, AppEnvironment> {
-    let logger = makeLogger()
-    let env = AppEnvironment(logger: logger)
+private let rootLogger = makeLogger()
+let uiLogger = rootLogger.scoped("ui", nil)
 
-    let tcaLogger = logger.scoped("tca", nil)
+func makeStore() -> another_tca_swift.Store<AppState, AppAction, AppEnvironment> {
+    let env = AppEnvironment(logger: rootLogger)
+
+    let tcaLogger = rootLogger.scoped("tca", nil)
 
     return another_tca_swift.Store(
         state: AppState(),
@@ -52,14 +54,15 @@ private func makeLogger() -> another_logger_swift.LogSink {
                 "app.xmpp.tca.state",
 
                 // "app.db.account.trace",
-                // "app.xmpp.db.trace",
-                // "app.xmpp.omemo.db.trace",
+                "app.xmpp.db.trace",
+                "app.xmpp.omemo.db.trace",
                 //
                 "app.xmpp.tca.action.xml",
                 "app.xmpp.tca.action.socket",
                 //
-                // "app.xmpp.tca.action.presence",
-                // "app.xmpp.tca.action.caps"
+                "app.xmpp.tca.action.presence",
+                "app.xmpp.tca.action.caps",
+                "app.xmpp.tca.action.disco",
 
                 "app.xmpp.tca.action.messagesPages.pageFetched",
                 "app.tca.action.clients.clientEventReceived.messages.pageFetched",

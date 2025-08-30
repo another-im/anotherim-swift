@@ -60,6 +60,9 @@ struct ConversationMessageRow: View {
         .listRowSeparator(.hidden)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.Material.Background.light)
+        .onTapGesture {
+            uiLogger.log("message.tap", .debug, "Selected message", ["msg": "\(message)"], nil)
+        }
     }
 }
 

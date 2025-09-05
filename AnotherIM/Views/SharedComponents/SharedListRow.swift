@@ -16,7 +16,7 @@ struct SharedListRow: View {
                 // Icon
                 SharedAvatarView(
                     iconType: iconType,
-                    iconSize: .list
+                    iconSize: .medium
                 )
 
                 // Text

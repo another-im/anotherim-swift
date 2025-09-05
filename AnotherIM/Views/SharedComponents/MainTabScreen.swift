@@ -30,7 +30,7 @@ private struct TabBar: View {
             }
         }
         .background(Color.Material.Background.dark)
-        .frame(height: 55)
+        .frame(height: UIConstants.tabBarHeight)
     }
 }
 

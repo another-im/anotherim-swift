@@ -7,11 +7,27 @@ enum Const {
         let info = Bundle.main.infoDictionary
         let appVersion = info?["CFBundleShortVersionString"] as? String ?? "Unknown"
         let appBuild = info?[kCFBundleVersionKey as String] as? String ?? "Unknown"
-        return "v \(appVersion)(\(appBuild))"
+        return "v \(appVersion) (\(appBuild))"
     }
 
     static var appName: String {
         Bundle.main.bundleIdentifier ?? "another.im"
+    }
+
+    static var openSourceUrlString: String {
+        "https://dev.narayana.im/anotherim/another-im-ios"
+    }
+
+    static var appstoreId: String {
+        "6737611571"
+    }
+
+    static var appstoreReviewUrlString: String {
+        "https://apps.apple.com/app/id\(self.appstoreId)?action=write-review"
+    }
+
+    static var supportConversationId: String {
+        "support@another.im"
     }
 
     // Trusted servers

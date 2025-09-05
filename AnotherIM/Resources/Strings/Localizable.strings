@@ -4,6 +4,8 @@
 "Global.back" = "Back";
 "Global.cancel" = "Cancel";
 "Global.save" = "Save";
+"Global.choose" = "Choose an option";
+"Global.sure" = "Are you sure?";
 "Global.Error.title" = "Error";
 
 // MARK: - Welcome screen
@@ -59,6 +61,70 @@
 
 // MARK: - Settings
 "Settings.Main.title" = "Settings";
+"Settings.Profile.edit" = "Edit Profile";
+"Settings.Accounts.manage" = "Manage Accounts";
+"Settings.Accounts.header" = "Accounts";
+"Settings.Accounts.new" = "Add Another Account";
+"Settings.Accounts.actions.login" = "Login in an existing account";
+"Settings.Accounts.actions.register" = "Register a new account";
+"Settings.General.header" = "General";
+"Settings.General.security" = "Security & Encryption";
+"Settings.General.privacy" = "Privacy & Visibility";
+"Settings.General.ios" = "System Settings";
+"Settings.Preferences.header" = "Preferences";
+"Settings.Preferences.interface" = "Interface";
+"Settings.Preferences.notifications" = "Notifications";
+"Settings.Preferences.attachments" = "Attachments";
+"Settings.Support.header" = "Support";
+"Settings.Support.help" = "Help";
+"Settings.Support.report" = "Report An Issue";
+"Settings.Support.faq" = "FAQ";
+"Settings.About.header" = "About";
+"Settings.About.application" = "Application";
+"Settings.About.opensource" = "Open Source Code";
+"Settings.About.privacy" = "Privacy Policy";
+"Settings.About.rate" = "Rate This App";
+
+// MARK: - Profile
+"Profile.setPhoto.button" = "Set New Photo";
+"Profile.setPhoto.camera" = "Camera";
+"Profile.setPhoto.photo" = "Photo";
+"Profile.setPhoto.remove.button" = "Remove Photo";
+"Profile.setPhoto.remove.alert.description" = "You will delete photo from your profile";
+"Profile.username.header" = "Username";
+"Profile.username.footer" = "You can set an username and let other people to contact you without needing your JID";
+"Profile.username.set" = "Set username";
+"Profile.username.requirements" = "You can use letters and numbers. Minimum length is 3 characters.";
+"Profile.username.qr" = "QR Code";
+
+// MARK: - Preferences
+"Preferences.Interface.appearance.header" = "App Appearance";
+"Preferences.Interface.appearance.options.system" = "System";
+"Preferences.Interface.appearance.options.light" = "Light";
+"Preferences.Interface.appearance.options.dark" = "Dark";
+"Preferences.Interface.linkPreview" = "Show Link Preview";
+"Preferences.Interface.useSafari" = "Open Links In Safari";
+"Preferences.Interface.autofocus.header" = "Conversation Autofocus";
+"Preferences.Interface.autofocus.footer" = "Autofocus on the input field when opening a conversation";
+
+"Preferences.Notifications.allow" = "Allow Notifications";
+"Preferences.Notifications.displayMode.header" = "Preview Mode";
+"Preferences.Notifications.displayMode.options.nameAndMessage" = "Name and message";
+"Preferences.Notifications.displayMode.options.onlyName" = "Only name";
+"Preferences.Notifications.displayMode.options.hidden" = "No preview";
+"Preferences.Notifications.displayMode.new" = "New Message";
+
+"Preferences.Attachments.media.header" = "Media";
+"Preferences.Attachments.media.autodownload" = "Auto-download";
+"Preferences.Attachments.media.accessFromFiles" = "Access from Files";
+"Preferences.Attachments.limits.header" = "File Size Limits";
+"Preferences.Attachments.limits.wifi" = "Wi-Fi Downloads";
+"Preferences.Attachments.limits.cellular" = "Cellular Downloads";
+"Preferences.Attachments.limits.mb" = "%@ MB";
+"Preferences.Attachments.images.header" = "Images";
+"Preferences.Attachments.images.original" = "Send Original Images";
+"Preferences.Attachments.images.jpegQuality" = "JPEG Quality";
+"Preferences.Attachments.images.percent" = "%d%%";
 
 // MARK: - Contacts screen
 "Contacts.title" = "Contacts";

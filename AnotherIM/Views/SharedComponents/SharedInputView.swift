@@ -22,7 +22,7 @@ struct SharedInputView<Content: View>: View {
             HStack(spacing: 0) {
                 Text(header)
                     .font(.body2semibold)
-                    .foregroundColor(.Material.Text.main)
+                    .foregroundStyle(Color.Material.Text.main)
                     .frame(alignment: .leading)
 
                 Spacer()

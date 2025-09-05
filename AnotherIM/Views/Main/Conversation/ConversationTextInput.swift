@@ -19,14 +19,14 @@ struct ConversationTextInput: View {
             //         HStack(alignment: .top) {
             //             Text(state.replyText)
             //                 .font(.body3)
-            //                 .foregroundColor(Color.Material.Text.main)
+            //                 .foregroundStyle(Color.Material.Text.main)
             //                 .multilineTextAlignment(.leading)
             //                 .lineLimit(3)
             //                 .padding(8)
             //             Spacer()
             //             Image(systemName: "xmark")
             //                 .font(.title2)
-            //                 .foregroundColor(.Material.Elements.active)
+            //                 .foregroundStyle(Color.Material.Elements.active)
             //                 .padding(.leading, 8)
             //                 .tappablePadding(.symmetric(8)) {
             //                     Task {
@@ -37,7 +37,7 @@ struct ConversationTextInput: View {
             //         }
             //         .frame(maxWidth: .infinity)
             //         .background(RoundedRectangle(cornerRadius: 4)
-            //             .foregroundColor(.Material.Background.light)
+            //             .foregroundStyle(Color.Material.Background.light)
             //             .shadow(radius: 0.5)
             //         )
             //         .padding(.bottom, 8)
@@ -87,6 +87,12 @@ struct ConversationTextInput: View {
         }
         .padding(.bottom, 8)
         .background(Color.Material.Background.dark)
+        .onAppear {
+            guard UserData.Preferences.Interface.chatAutofocusAllowed else { return }
+            withTransaction(Transaction(animation: nil)) {
+                isFocused = true
+            }
+        }
         // .onChange(of: state.replyText) { new in
         //     if !new.isEmpty {
         //         isFocused = true

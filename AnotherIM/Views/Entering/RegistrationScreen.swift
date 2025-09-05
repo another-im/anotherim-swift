@@ -1,5 +1,6 @@
 import SwiftUI
 
+// swiftlint:disable:next type_body_length
 struct RegistrationScreen: View {
     @Environment(\.router) var router
 
@@ -44,19 +45,19 @@ struct RegistrationScreen: View {
                         VStack(spacing: UIConstants.defaultSpacing) {
                             Text(L10n.Registration.title)
                                 .font(.head1semibold)
-                                .foregroundColor(.Material.Text.main)
+                                .foregroundStyle(Color.Material.Text.main)
                                 .fixedSize(horizontal: true, vertical: false)
 
                             Text(L10n.Registration.subtitle)
                                 .font(.body2)
-                                .foregroundColor(.Material.Text.sub)
+                                .foregroundStyle(Color.Material.Text.sub)
                                 .multilineTextAlignment(.center)
                                 .fixedSize(horizontal: false, vertical: true)
 
                             HStack(spacing: 8) {
                                 Text(L10n.Registration.alreadyHaveAccount)
                                     .font(.body2)
-                                    .foregroundColor(.Material.Text.main)
+                                    .foregroundStyle(Color.Material.Text.main)
 
                                 Button {
                                     router.showScreen(.push) { _ in
@@ -66,7 +67,7 @@ struct RegistrationScreen: View {
                                     Text(L10n.Registration.signIn)
                                         .font(.body2)
                                         .underline()
-                                        .foregroundColor(.Material.Text.sub)
+                                        .foregroundStyle(Color.Material.Text.sub)
                                         .contentShape(Rectangle())
                                 }
                             }

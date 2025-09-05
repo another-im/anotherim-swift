@@ -22,7 +22,7 @@ struct NotificationsSettingsScreen: View {
                         UserData.Preferences.Notifications.allowNotifications = newValue
 
                         if newValue {
-                            NotificationHelper.requestAuthorization { granted
+                            NotificationHelper.requestAuthorization { granted in
                                 if !granted {
                                     allowNotifications = false
                                 }

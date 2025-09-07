@@ -7,16 +7,37 @@ enum SharedListRowIconType {
 }
 
 enum SharedListRowIconSize {
-    case list
-    case chat
+    case extraSmall
+    case small
+    case medium
+    case large
 
     var size: CGFloat {
         switch self {
-        case .list:
+        case .extraSmall:
+            return 24.0
+            
+        case .small:
+            return 32.0
+
+        case .medium:
             return 44.0
 
-        case .chat:
-            return 32.0
+        case .large:
+            return 100.0
+        }
+    }
+
+    var font: Font {
+        switch self {
+        case .extraSmall:
+            .body3
+
+        case .small, .medium:
+            .body1
+
+        case .large:
+            .head1semibold
         }
     }
 }
@@ -36,19 +57,16 @@ struct SharedAvatarView: View {
                     .foregroundStyle(color)
                 Text(char)
                     .foregroundStyle(.white)
-                    .font(.body1)
+                    .font(iconSize.font)
             }
 
         case .image(let image, let color):
-            ZStack {
-                Circle()
-                    .frame(width: iconSize.size, height: iconSize.size)
-                    .foregroundStyle(Color.clearTappable)
-                    .overlay {
-                        image
-                            .foregroundStyle(color)
-                    }
-            }
+            image
+                .resizable()
+                .scaledToFill()
+                .frame(width: iconSize.size, height: iconSize.size)
+                .clipShape(Circle())
+                .foregroundStyle(color)
 
         case .none:
             Rectangle()

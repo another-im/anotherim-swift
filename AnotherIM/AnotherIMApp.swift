@@ -8,6 +8,8 @@ let appStore = makeStore()
 struct AnotherIMApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
+    @AppStorage("AppAppearance") var appAppearance: AppAppearance = .system
+
     init() {
         // There's a bug on iOS 17 where sheet may not load with large title, even if modifiers are set, which causes some tests to fail
         // https://stackoverflow.com/questions/77253122/swiftui-navigationstack-title-loads-inline-instead-of-large-when-sheet-is-pres
@@ -30,6 +32,7 @@ struct AnotherIMApp: App {
                         break
                     }
                 }
+                .preferredColorScheme(appAppearance.colorScheme)
         }
     }
 }

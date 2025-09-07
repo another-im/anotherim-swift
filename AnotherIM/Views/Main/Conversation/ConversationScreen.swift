@@ -106,7 +106,7 @@ struct ConversationScreen: View {
             ToolbarItem(placement: .topBarTrailing) {
                 SharedAvatarView(
                     iconType: .charCircle(conversation?.participantJid ?? ""),
-                    iconSize: .chat
+                    iconSize: .small
                 )
             }
         }

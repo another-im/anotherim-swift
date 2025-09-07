@@ -40,7 +40,7 @@ struct LoginScreen: View {
                 HStack(spacing: 8) {
                     Text(L10n.Login.noAccount)
                         .font(.body2)
-                        .foregroundColor(.Material.Text.main)
+                        .foregroundStyle(Color.Material.Text.main)
 
                     Button {
                         router.showScreen(.push) { _ in
@@ -50,7 +50,7 @@ struct LoginScreen: View {
                         Text(L10n.Login.createNew)
                             .font(.body2)
                             .underline()
-                            .foregroundColor(.Material.Text.sub)
+                            .foregroundStyle(Color.Material.Text.sub)
                             .contentShape(Rectangle())
                     }
                 }

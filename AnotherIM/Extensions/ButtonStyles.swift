@@ -48,3 +48,22 @@ struct SecondaryButtonStyle: ButtonStyle {
             .animation(.easeInOut(duration: 0.1), value: configuration.isPressed)
     }
 }
+
+struct MicroButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration
+            .label
+            .font(.body2semibold)
+            .foregroundStyle(Color.Material.Text.main)
+            .padding(.vertical, 8)
+            .padding(.horizontal, 12)
+            .background {
+                RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius)
+                    .fill(Color.Material.Background.light)
+            }
+            .contentShape(Rectangle())
+            .scaleEffect(configuration.isPressed ? ButtonSizes.scaleEffect : 1.0)
+            .opacity(configuration.isPressed ? ButtonSizes.opacity : 1.0)
+            .animation(.easeInOut(duration: 0.1), value: configuration.isPressed)
+    }
+}

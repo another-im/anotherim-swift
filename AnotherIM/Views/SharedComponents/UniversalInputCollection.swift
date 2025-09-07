@@ -83,7 +83,7 @@ extension UniversalInputCollection.SecureField: View {
         .padding(.horizontal, UIConstants.inputPadding)
         .focused(focus, equals: fieldType)
         .font(.body2)
-        .foregroundColor(.Material.Text.main)
+        .foregroundStyle(Color.Material.Text.main)
         .autocorrectionDisabled(true)
         .textInputAutocapitalization(.never)
         .textContentType(isNewPassword ? .newPassword : .password)
@@ -190,7 +190,7 @@ private struct UniversalInputModifier<T: Hashable>: ViewModifier {
             .background {
                 ZStack {
                     RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius)
-                        .foregroundColor(.Material.Shape.white)
+                        .foregroundStyle(Color.Material.Shape.white)
                     RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius)
                         .stroke(error?.wrappedValue != nil ? Color.Rainbow.red800 : Color.Material.Shape.separator)
                 }

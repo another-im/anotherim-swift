@@ -30,7 +30,7 @@ private struct MessageBodyView: View {
     var body: some View {
         Text(message.body ?? "...")
             .font(.body2)
-            .foregroundColor(.Material.Text.main)
+            .foregroundStyle(Color.Material.Text.main)
             .multilineTextAlignment(.leading)
             .padding(10)
 
@@ -43,7 +43,7 @@ private struct MessageBodyView: View {
         // } else {
         //     Text(message.body ?? "...")
         //         .font(.body2)
-        //         .foregroundColor(.Material.Text.main)
+        //         .foregroundStyle(Color.Material.Text.main)
         //         .multilineTextAlignment(.leading)
         //         .padding(10)
         // }
@@ -57,7 +57,7 @@ private struct MessageAttr: View {
         HStack(spacing: 4) {
             Text(message.dt, style: .time)
                 .font(.sub1)
-                .foregroundColor(.Material.Shape.separator)
+                .foregroundStyle(Color.Material.Shape.separator)
 
             if message.direction == .outbound {
                 MessageStatusView(
@@ -75,39 +75,39 @@ private struct MessageStatusView: View {
         if message.status == .failed {
             Image(systemName: "exclamationmark.circle")
                 .font(.body3)
-                .foregroundColor(.Rainbow.red500)
+                .foregroundStyle(Color.Rainbow.red500)
         } else if message.encryption == .omemoEncrypted || message.encryption == .omemoDecrypted || message.encryption == .omemoNotForThisDevice {
             Image(systemName: "lock")
                 .font(.body3)
-                .foregroundColor(.Material.Shape.separator)
+                .foregroundStyle(Color.Material.Shape.separator)
         } else {
             switch message.status {
             case .sent:
                 Image(systemName: "checkmark")
                     .font(.body3)
-                    .foregroundColor(.Material.Shape.separator)
+                    .foregroundStyle(Color.Material.Shape.separator)
 
             case .delivered:
                 Image(systemName: "checkmark.circle")
                     .font(.body3)
-                    .foregroundColor(.Material.Shape.separator)
+                    .foregroundStyle(Color.Material.Shape.separator)
 
             case .pending:
                 if #available(iOS 18, *) {
                     Image(systemName: "clock")
                         .font(.body3)
-                        .foregroundColor(.Material.Shape.separator)
+                        .foregroundStyle(Color.Material.Shape.separator)
                         .symbolEffect(.wiggle)
                 } else {
                     Image(systemName: "clock")
                         .font(.body3)
-                        .foregroundColor(.Material.Shape.separator)
+                        .foregroundStyle(Color.Material.Shape.separator)
                 }
 
             case .failed:
                 Image(systemName: "exclamationmark.circle")
                     .font(.body3)
-                    .foregroundColor(.Rainbow.red500)
+                    .foregroundStyle(Color.Rainbow.red500)
             }
         }
     }
@@ -151,7 +151,7 @@ private struct MessageStatusView: View {
 //             }
 //             // Text(message.body?.getContactJid ?? "...")
 //             //     .font(.body2)
-//             //     .foregroundColor(.Material.Text.main)
+//             //     .foregroundStyle(Color.Material.Text.main)
 //             //     .multilineTextAlignment(.leading)
 //         }
 //         .padding()
@@ -212,7 +212,7 @@ private struct MessageStatusView: View {
 //
 //     @ViewBuilder private var placeholder: some View {
 //         Rectangle()
-//             .foregroundColor(.Material.Background.dark)
+//             .foregroundStyle(Color.Material.Background.dark)
 //             .frame(width: Const.attachmentPreviewSize, height: Const.attachmentPreviewSize)
 //             .overlay {
 //                 ZStack {
@@ -222,24 +222,24 @@ private struct MessageStatusView: View {
 //                     let imageName = progressImageName(attachment.type)
 //                     Image(systemName: imageName)
 //                         .font(.body1)
-//                         .foregroundColor(.Material.Elements.active)
+//                         .foregroundStyle(Color.Material.Elements.active)
 //                 }
 //             }
 //     }
 //
 //     @ViewBuilder private var failed: some View {
 //         Rectangle()
-//             .foregroundColor(.Material.Background.dark)
+//             .foregroundStyle(Color.Material.Background.dark)
 //             .frame(width: Const.attachmentPreviewSize, height: Const.attachmentPreviewSize)
 //             .overlay {
 //                 ZStack {
 //                     VStack {
 //                         Text(L10n.Attachment.Downloading.retry)
 //                             .font(.body3)
-//                             .foregroundColor(.Rainbow.red500)
+//                             .foregroundStyle(Color.Rainbow.red500)
 //                         Image(systemName: "exclamationmark.arrow.triangle.2.circlepath")
 //                             .font(.body1)
-//                             .foregroundColor(.Rainbow.red500)
+//                             .foregroundStyle(Color.Rainbow.red500)
 //                     }
 //                 }
 //             }

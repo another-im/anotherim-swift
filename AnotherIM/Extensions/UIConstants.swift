@@ -8,6 +8,8 @@ enum UIConstants {
     static let defaultCornerRadius: CGFloat = 12
     /// 12
     static let defaultSpacing: CGFloat = 12
+    /// 55
+    static let tabBarHeight: CGFloat = 55
 
     // MARK: - Inputs
     /// 8

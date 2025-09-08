@@ -18,6 +18,8 @@ struct ConversationScreen: View {
 
     @State private var conversation: Conversation?
     @State private var page: another_xmpp_swift.MessagesPage.Page = .blank
+    
+    @State private var showAttachmentsSelector = false
 
     var body: some View {
         // Content
@@ -95,7 +97,7 @@ struct ConversationScreen: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            ConversationTextInput(autoJump: $autoJump)
+            ConversationTextInput(autoJump: $autoJump, showAttachmentsView: $showAttachmentsSelector)
         }
         .navigationBarBackButtonHidden()
         .navigationTitle(conversation?.participantName ?? conversation?.participantJid ?? L10n.Conversation.title)
@@ -117,6 +119,11 @@ struct ConversationScreen: View {
         }
         .toolbarBackground(Color.Material.Background.dark, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
+        .sheet(isPresented: $showAttachmentsSelector) {
+            AttachmentPickerSheet()
+                .presentationDetents([.fraction(2/3)])
+                .ignoresSafeArea(.container, edges: .bottom)
+        }
         .onDisappear {
             Task {
                 await appStore.send(.conversation(.clearCurrent))

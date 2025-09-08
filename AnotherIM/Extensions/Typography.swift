@@ -15,3 +15,10 @@ extension Font {
     static let sub1 = Font.system(size: 10, weight: .regular, design: .rounded)
     static let sub2 = Font.system(size: 8, weight: .regular, design: .rounded)
 }
+
+extension UIFont {
+    static let sub1: UIFont = {
+        let descriptor = UIFontDescriptor.preferredFontDescriptor(withTextStyle: .footnote).withDesign(.rounded) ?? UIFontDescriptor.preferredFontDescriptor(withTextStyle: .footnote)
+        return UIFont(descriptor: descriptor.withSize(10), size: 0)
+    }()
+}

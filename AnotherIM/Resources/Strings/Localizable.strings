@@ -7,6 +7,8 @@
 "Global.choose" = "Choose an option";
 "Global.sure" = "Are you sure?";
 "Global.Error.title" = "Error";
+"Global.close" = "Close";
+"Global.Action.manage" = "Manage";
 
 // MARK: - Welcome screen
 "Start.subtitle" = "Free and secure messaging and calls between any existed messengers";
@@ -210,3 +212,16 @@
 "Conversation.startError" = "Error occurs in conversation starting";
 "Chat.textfieldPrompt" = "Type a message";
 
+// MARK: - Attachments
+"AttachmentPicker.Kind.media" = "Media";
+"AttachmentPicker.Kind.file" = "File";
+
+"MediaPicker.recents" = "Recents";
+
+"MediaPicker.Access.limited" = "Limited access to media";
+
+"MediaPicker.ManageSheet.selectMorePhotos" = "Select More Photos...";
+"MediaPicker.ManageSheet.changeSettings" = "Change Settings";
+
+"FilePicker.title" = "Files";
+"FilePicker.selectFromFiles" = "Select From Files";

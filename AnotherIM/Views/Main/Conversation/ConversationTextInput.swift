@@ -7,6 +7,8 @@ struct ConversationTextInput: View {
     @State private var messageStr = ""
     @FocusState private var isFocused: Bool
     @Binding var autoJump: Bool
+    
+    @Binding var showAttachmentsView: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -46,10 +48,15 @@ struct ConversationTextInput: View {
             //     .padding(.horizontal, 8)
             // }
             HStack {
-                Image(systemName: "paperclip")
-                    .font(.title2)
-                    .foregroundStyle(Color.Material.Elements.active)
-                    .padding(.leading, 8)
+                Button(action: {
+                    showAttachmentsView = true
+                }, label: {
+                    Image(systemName: "paperclip")
+                        .font(.title2)
+                        .foregroundStyle(Color.Material.Elements.active)
+                        .padding(.leading, 8)
+                })
+
                 // .tappablePadding(.symmetric(8)) {
                 //     router.showScreen(.fullScreenCover) { _ in
                 //         AttachmentPickerScreen()

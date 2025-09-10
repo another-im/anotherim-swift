@@ -1,6 +1,11 @@
 import UIKit
 @preconcurrency import AVFoundation
 
+struct CameraPresentationContext {
+    let session: AVCaptureSession
+    let previewLayer: AVCaptureVideoPreviewLayer
+}
+
 final class CameraCollectionViewCell: UICollectionViewCell {
     private let placeholderView = UIVisualEffectView(effect: UIBlurEffect(style: .extraLight))
     
@@ -62,7 +67,7 @@ final class CameraCollectionViewCell: UICollectionViewCell {
         
         let session = AVCaptureSession()
         session.beginConfiguration()
-        session.sessionPreset = .medium
+        session.sessionPreset = .photo
 
         guard
             let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
@@ -109,5 +114,29 @@ final class CameraCollectionViewCell: UICollectionViewCell {
         DispatchQueue.global(qos: .userInitiated).async {
             session.stopRunning()
         }
+    }
+    
+    func makePresentationContext() -> CameraPresentationContext? {
+        guard let session = captureSession, let layer = previewLayer else {
+            return nil
+        }
+        return CameraPresentationContext(session: session, previewLayer: layer)
+    }
+    
+    func setPreviewLayer( _ previewLayer: AVCaptureVideoPreviewLayer) {
+        previewLayer.removeFromSuperlayer()
+        self.previewLayer = previewLayer
+        previewView.layer.addSublayer(previewLayer)
+        previewLayer.frame = previewView.bounds
+        
+        let animation = CABasicAnimation(keyPath: "opacity")
+        animation.fromValue = 0.0
+        animation.toValue = 1.0
+        animation.duration = 1.0
+        animation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        animation.fillMode = .forwards
+        animation.isRemovedOnCompletion = false
+        previewLayer.opacity = 1
+        previewLayer.add(animation, forKey: "opacityAnimation")
     }
 }

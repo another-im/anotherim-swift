@@ -103,6 +103,7 @@ final class MediaLibraryPickerViewController: UIViewController {
         collectionView.delegate = self
         
         accessStatusView.backgroundColor = .red
+        accessStatusView.isHidden = true
         setupConstraints()
 
         self.collectionView.alwaysBounceVertical = true
@@ -153,6 +154,7 @@ final class MediaLibraryPickerViewController: UIViewController {
     }
 
     private func setupAccessStatusViewConstraints() {
+        // TODO: fix manageButton
         accessStatusView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(accessStatusView)
 //        manageButton.translatesAutoresizingMaskIntoConstraints = false
@@ -339,6 +341,23 @@ extension MediaLibraryPickerViewController: UICollectionViewDataSource {
 // MARK: - Extension: UICollectionViewDelegate
 
 extension MediaLibraryPickerViewController: UICollectionViewDelegate {
+    func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
+        if selectedCollection == nil, indexPath == IndexPath(item: 0, section: 0) {
+            // swiftlint:disable indentation_width
+            guard let cell = collectionView.cellForItem(at: indexPath) as? CameraCollectionViewCell,
+                  let context = cell.makePresentationContext() else {
+                return
+            }
+            // swiftlint:enable indentation_width
+            
+            let cameraViewController = AttachmentCameraViewController(context: context)
+            cameraViewController.delegate = self
+            cameraViewController.modalPresentationStyle = .overFullScreen
+            cameraViewController.modalTransitionStyle = .crossDissolve
+            present(cameraViewController, animated: true)
+        }
+    }
+    
     func collectionView(_ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
         if selectedCollection == nil, let cameraCell = cell as? CameraCollectionViewCell {
             cameraCell.startPreview()
@@ -366,5 +385,21 @@ extension MediaLibraryPickerViewController: UICollectionViewDelegateFlowLayout {
         let itemWidth = (collectionView.bounds.width - totalSpacing) / columns
         
         return CGSize(width: itemWidth, height: itemWidth)
+    }
+}
+
+// MARK: - Extension: AttachmentCameraViewControllerDelegate
+
+extension MediaLibraryPickerViewController: AttachmentCameraViewControllerDelegate {
+    func attachmentCameraViewControllerDidDismiss(_ controller: AttachmentCameraViewController) {
+        let indexPath = IndexPath(item: 0, section: 0)
+        // swiftlint:disable indentation_width
+        guard selectedCollection == nil,
+              let cell = collectionView.cellForItem(at: indexPath) as? CameraCollectionViewCell else {
+            return
+        }
+        // swiftlint:enable indentation_width
+        
+        cell.setPreviewLayer(controller.previewLayer)
     }
 }

@@ -1,7 +1,5 @@
 import UIKit
-import PhotosUI
 
-@MainActor
 final class AttachmentPickerViewController: UIViewController {
     // MARK: - Subview
     

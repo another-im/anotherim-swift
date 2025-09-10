@@ -225,3 +225,6 @@
 
 "FilePicker.title" = "Files";
 "FilePicker.selectFromFiles" = "Select From Files";
+
+"Camera.CaptureMode.photo" = "Photo";
+"Camera.CaptureMode.video" = "Video";

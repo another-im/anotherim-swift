@@ -99,6 +99,8 @@ final class CameraCollectionViewCell: UICollectionViewCell {
         DispatchQueue.global(qos: .userInitiated).async {
             session.startRunning()
         }
+        
+        try? device.setZoomFactor(2.0)
     }
 
     func startPreview() {

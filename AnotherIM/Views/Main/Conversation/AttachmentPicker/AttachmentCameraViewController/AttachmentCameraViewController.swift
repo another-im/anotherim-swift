@@ -31,6 +31,29 @@ final class AttachmentCameraViewController: UIViewController {
         return view
     }()
     
+    private lazy var flashButton: UIButton = {
+        var config = UIButton.Configuration.filled()
+        config.baseBackgroundColor = buttonBackgroundColor
+        config.cornerStyle = .capsule
+        config.buttonSize = .medium
+        let imageName = isFlashEnabled ? "bolt.fill" : "bolt.slash.fill"
+        let image = UIImage(systemName: imageName)?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 14, weight: .bold))
+        config.image = image
+        config.imagePadding = 0
+
+        let action = UIAction { [weak self] _ in
+            guard let self else { return }
+            self.isFlashEnabled.toggle()
+            let newImageName = self.isFlashEnabled ? "bolt.fill" : "bolt.slash.fill"
+            let newImage = UIImage(systemName: newImageName)?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 14, weight: .bold))
+            self.flashButton.setImage(newImage, for: .normal)
+        }
+
+        let button = UIButton(configuration: config, primaryAction: action)
+
+        return button
+    }()
+    
     private lazy var previewContainerView: UIView = {
         let view = UIView()
         
@@ -188,6 +211,8 @@ final class AttachmentCameraViewController: UIViewController {
     
     private var device: AVCaptureDevice?
     
+    private var isFlashEnabled = false
+    
     // MARK: - Init
 
     init(context: CameraPresentationContext) {
@@ -211,6 +236,8 @@ final class AttachmentCameraViewController: UIViewController {
         
         view.backgroundColor = .black
         
+        updateFlashButtonVisibility(for: device)
+        
         setupConstraints()
         
         lensSelector.layer.cornerRadius = lensSelectorHeight / 2
@@ -227,6 +254,7 @@ final class AttachmentCameraViewController: UIViewController {
     
     private func setupConstraints() {
         setupTopOverlayConstraints()
+        setupFlashToggleButtonConstraints()
         setupPreviewConstraints()
         setupBottomOverlayConstraints()
         setupCloseButtonConstraints()
@@ -245,6 +273,16 @@ final class AttachmentCameraViewController: UIViewController {
             topOverlayView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             topOverlayView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             topOverlayView.heightAnchor.constraint(equalToConstant: 80)
+        ])
+    }
+    
+    private func setupFlashToggleButtonConstraints() {
+        flashButton.translatesAutoresizingMaskIntoConstraints = false
+        topOverlayView.addSubview(flashButton)
+
+        NSLayoutConstraint.activate([
+            flashButton.leadingAnchor.constraint(equalTo: topOverlayView.leadingAnchor, constant: 16),
+            flashButton.centerYAnchor.constraint(equalTo: topOverlayView.centerYAnchor)
         ])
     }
     
@@ -399,6 +437,9 @@ extension AttachmentCameraViewController {
             self.isCapturing = true
             self.captureModeSegmentedControl.isEnabled = false
             let settings = AVCapturePhotoSettings()
+            if device?.isFlashAvailable == true {
+                settings.flashMode = isFlashEnabled ? .on : .off
+            }
             photoOutput.capturePhoto(with: settings, delegate: self)
 
         case .video:
@@ -448,17 +489,28 @@ extension AttachmentCameraViewController {
             if let currentInput = self.captureSession.inputs.first {
                 self.captureSession.removeInput(currentInput)
             }
+            // swiftlint:disable indentation_width
             if let newInput = try? AVCaptureDeviceInput(device: newDevice),
                self.captureSession.canAddInput(newInput) {
                 self.captureSession.addInput(newInput)
             }
+            // swiftlint:enable indentation_width
             self.captureSession.commitConfiguration()
             
             let zoomFactor: CGFloat = newPosition == .front ? 1.0 : lensSelector.selectedLens.factor
             try newDevice.setZoomFactor(zoomFactor)
+            
+            updateFlashButtonVisibility(for: device)
         } catch {
             print("Flip camera failed: \(error)")
         }
+    }
+    
+    // MARK: - Flash
+    
+    private func updateFlashButtonVisibility(for device: AVCaptureDevice?) {
+        let isAvailable = device?.isFlashAvailable == true
+        flashButton.isHidden = !isAvailable
     }
 }
 

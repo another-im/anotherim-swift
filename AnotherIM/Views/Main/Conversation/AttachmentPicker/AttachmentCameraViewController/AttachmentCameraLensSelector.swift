@@ -27,11 +27,11 @@ final class AttachmentCameraLensSelector: UIView {
     private let notSelectedHeight: CGFloat = 30
     
     private let notSelectedFontSize: CGFloat = 12
-    private let selectedFontSize: CGFloat = 14
+    private let selectedFontSize: CGFloat = 12
     
     var onLensSelected: ((LensOption) -> Void)?
     
-    private var selectedLens: LensOption
+    private(set) var selectedLens: LensOption
     private let availableLensOptions: [LensOption]
     private var lensButtons: [LensOption: UIButton] = [:]
     

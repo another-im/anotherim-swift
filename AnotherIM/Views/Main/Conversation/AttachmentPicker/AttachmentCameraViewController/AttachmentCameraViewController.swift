@@ -40,7 +40,7 @@ final class AttachmentCameraViewController: UIViewController {
     private lazy var lensSelector: AttachmentCameraLensSelector = {
         let factors = availableZoomFactors(for: device)
         let options = factors.map { LensOption(factor: $0) }
-        let view = AttachmentCameraLensSelector(options: options, selected: LensOption(factor: 1.0))
+        let view = AttachmentCameraLensSelector(options: options, selected: LensOption(factor: 2.0))
         view.onLensSelected = { [weak self] selectedLens in
             guard let self = self else { return }
             let zoomFactor = selectedLens.factor
@@ -61,29 +61,6 @@ final class AttachmentCameraViewController: UIViewController {
         view.backgroundColor = .clear
         
         return view
-    }()
-    
-    private lazy var closeButton: UIButton = {
-        var config = UIButton.Configuration.filled()
-        config.baseBackgroundColor = buttonBackgroundColor
-        config.cornerStyle = .capsule
-        config.buttonSize = .medium
-        let image = UIImage(systemName: "xmark")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 14, weight: .bold))
-        config.image = image
-        config.imagePadding = 0
-        config.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12)
-
-        let action = UIAction { [weak self] _ in
-            guard let self else { return }
-            self.previewLayer.opacity = 0
-            self.dismiss(animated: true) {
-                self.delegate?.attachmentCameraViewControllerDidDismiss(self)
-            }
-        }
-        
-        let button = UIButton(configuration: config, primaryAction: action)
-
-        return button
     }()
     
     private lazy var captureModeSegmentedControl: UISegmentedControl = {
@@ -111,6 +88,29 @@ final class AttachmentCameraViewController: UIViewController {
         control.setTitleTextAttributes([.foregroundColor: UIColor.selectedOptionCameraColor], for: .selected)
         control.setTitleTextAttributes([.foregroundColor: UIColor.unSelectedOptionCameraColor], for: .normal)
         return control
+    }()
+    
+    private lazy var closeButton: UIButton = {
+        var config = UIButton.Configuration.filled()
+        config.baseBackgroundColor = buttonBackgroundColor
+        config.cornerStyle = .capsule
+        config.buttonSize = .medium
+        let image = UIImage(systemName: "xmark")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 14, weight: .bold))
+        config.image = image
+        config.imagePadding = 0
+        config.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12)
+
+        let action = UIAction { [weak self] _ in
+            guard let self else { return }
+            self.previewLayer.opacity = 0
+            self.dismiss(animated: true) {
+                self.delegate?.attachmentCameraViewControllerDidDismiss(self)
+            }
+        }
+        
+        let button = UIButton(configuration: config, primaryAction: action)
+
+        return button
     }()
     
     private lazy var shutterButton: UIButton = {
@@ -152,6 +152,26 @@ final class AttachmentCameraViewController: UIViewController {
         return button
     }()
     
+    private lazy var flipCameraButton: UIButton = {
+        var config = UIButton.Configuration.filled()
+        config.baseBackgroundColor = buttonBackgroundColor
+        config.cornerStyle = .capsule
+        config.buttonSize = .medium
+        let image = UIImage(systemName: "arrow.trianglehead.2.clockwise.rotate.90")?.withConfiguration(UIImage.SymbolConfiguration(pointSize: 14, weight: .bold))
+        config.image = image
+        config.imagePadding = 0
+        config.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12)
+
+        let action = UIAction { [weak self] _ in
+            guard let self else { return }
+            flipCamera()
+        }
+
+        let button = UIButton(configuration: config, primaryAction: action)
+        
+        return button
+    }()
+    
     // MARK: - Other stored properties
     
     weak var delegate: AttachmentCameraViewControllerDelegate?
@@ -175,6 +195,7 @@ final class AttachmentCameraViewController: UIViewController {
         self.captureSession = context.session
         self.previewLayer = context.previewLayer
         self.device = context.device
+        try? context.device.setZoomFactor(2.0)
         
         super.init(nibName: nil, bundle: nil)
     }
@@ -212,6 +233,7 @@ final class AttachmentCameraViewController: UIViewController {
         setupCaptureModeSegmentedControlConstraints()
         setupShutterButtonConstraints()
         setupLensSelectorConstraints()
+        setupFlipCameraButtonConstraints()
     }
     
     private func setupTopOverlayConstraints() {
@@ -310,8 +332,20 @@ final class AttachmentCameraViewController: UIViewController {
         ])
     }
     
-    // MARK: - Camera related
-    
+    private func setupFlipCameraButtonConstraints() {
+        flipCameraButton.translatesAutoresizingMaskIntoConstraints = false
+        bottomOverlayView.addSubview(flipCameraButton)
+
+        NSLayoutConstraint.activate([
+            flipCameraButton.trailingAnchor.constraint(equalTo: bottomOverlayView.trailingAnchor, constant: -16),
+            flipCameraButton.centerYAnchor.constraint(equalTo: bottomOverlayView.centerYAnchor)
+        ])
+    }
+}
+
+// MARK: - Camera related
+
+extension AttachmentCameraViewController {
     private func configureCaptureSession(for mode: CaptureMode) {
         stopCurrentOutputIfNeeded()
 
@@ -388,6 +422,43 @@ final class AttachmentCameraViewController: UIViewController {
         let possible: [CGFloat] = [1.0, 2.0, 4.0, 10.0]
         let range = device.minAvailableVideoZoomFactor...device.maxAvailableVideoZoomFactor
         return possible.filter { range.contains($0) }
+    }
+    
+    // MARK: - Flip
+    
+    private func flipCamera() {
+        guard let currentDevice = device else { return }
+        
+        let newPosition: AVCaptureDevice.Position = currentDevice.position == .back ? .front : .back
+        
+        guard let newDevice = AVCaptureDevice.videoDevice(for: newPosition) else {
+            print("Failed to get device for position: \(newPosition)")
+            return
+        }
+        
+        do {
+            try newDevice.configureDefaults()
+            self.device = newDevice
+            
+            // lensSelector update
+            self.lensSelector.isHidden = newPosition == .front
+            
+            // reconfiguring session
+            self.captureSession.beginConfiguration()
+            if let currentInput = self.captureSession.inputs.first {
+                self.captureSession.removeInput(currentInput)
+            }
+            if let newInput = try? AVCaptureDeviceInput(device: newDevice),
+               self.captureSession.canAddInput(newInput) {
+                self.captureSession.addInput(newInput)
+            }
+            self.captureSession.commitConfiguration()
+            
+            let zoomFactor: CGFloat = newPosition == .front ? 1.0 : lensSelector.selectedLens.factor
+            try newDevice.setZoomFactor(zoomFactor)
+        } catch {
+            print("Flip camera failed: \(error)")
+        }
     }
 }
 

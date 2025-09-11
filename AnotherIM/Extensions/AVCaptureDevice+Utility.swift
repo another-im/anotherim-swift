@@ -25,19 +25,28 @@ extension AVCaptureDevice {
         return device
     }
     
-    func setZoomFactor(_ factor: CGFloat) async throws {
-        try await withCheckedThrowingContinuation { continuation in
-            do {
-                try lockForConfiguration()
-                defer { unlockForConfiguration() }
+    func setZoomFactor(_ factor: CGFloat) throws {
+        try lockForConfiguration()
+        defer { unlockForConfiguration() }
 
-                let clamped = max(min(factor, maxAvailableVideoZoomFactor), minAvailableVideoZoomFactor)
-                videoZoomFactor = clamped
-                print("onLensSelected: clamped zoom factor to \(clamped)")
-                continuation.resume()
-            } catch {
-                continuation.resume(throwing: error)
-            }
+        let clamped = max(min(factor, maxAvailableVideoZoomFactor), minAvailableVideoZoomFactor)
+        videoZoomFactor = clamped
+    }
+    
+    func configureDefaults() throws {
+        try lockForConfiguration()
+        defer { unlockForConfiguration() }
+
+        if isFocusModeSupported(.continuousAutoFocus) {
+            focusMode = .continuousAutoFocus
+        }
+
+        if isExposureModeSupported(.continuousAutoExposure) {
+            exposureMode = .continuousAutoExposure
+        }
+
+        if isWhiteBalanceModeSupported(.continuousAutoWhiteBalance) {
+            whiteBalanceMode = .continuousAutoWhiteBalance
         }
     }
 }

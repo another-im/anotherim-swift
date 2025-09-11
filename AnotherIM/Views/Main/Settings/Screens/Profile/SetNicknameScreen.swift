@@ -1,52 +1,55 @@
 import SwiftUI
 
-struct SetUsernameScreen: View {
+struct SetNicknameScreen: View {
     @Environment(\.router) var router
 
     @FocusState private var focus: Field?
     
-    @State private var username: String = ""
+    @State private var nickname: String = ""
 
     enum Field {
-        case username
+        case nickname
     }
 
     var body: some View {
         VStack(spacing: UIConstants.defaultSpacing) {
             SharedInputView(
-                header: L10n.Profile.Username.header
+                header: L10n.Profile.Nickname.header
             ) {
                 UniversalInputCollection.TextField(
-                    prompt: L10n.Profile.Username.set,
-                    text: $username,
+                    prompt: L10n.Profile.Nickname.set,
+                    text: $nickname,
                     focus: $focus,
-                    fieldType: .username,
+                    fieldType: .nickname,
                     contentType: .username,
                     keyboardType: .default,
                     submitLabel: .done
                 ) {}
             }
 
-            Text(L10n.Profile.Username.requirements)
+            Text(L10n.Profile.Nickname.requirements)
                 .font(.body3)
                 .foregroundStyle(Color.Material.Text.sub)
                 .multilineTextAlignment(.leading)
         }
         .padding(UIConstants.defaultPadding)
         .navigationBarBackButtonHidden()
-        .navigationTitle(L10n.Profile.Username.header)
+        .navigationTitle(L10n.Profile.Nickname.header)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigation) {
                 Button(L10n.Global.cancel) {
                     router.dismissScreen()
                 }
+                .foregroundStyle(Color.Material.Elements.active)
             }
 
             ToolbarItem(placement: .topBarTrailing) {
                 Button(L10n.Global.save) {
                     router.dismissScreen()
                 }
+                .foregroundStyle(Color.Material.Elements.active)
+                .disabled(nickname.isEmpty)
             }
         }
         .toolbarBackground(.hidden, for: .navigationBar)

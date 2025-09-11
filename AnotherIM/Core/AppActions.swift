@@ -27,8 +27,7 @@ enum AppAction {
     enum AccountsAction {
         case loadFromStorage
         case loadedFromStorage([Account])
-        // case setEnabled(String)
-        // case setDisabled(String)
+        case changeAvailability(jid: String, isActive: Bool)
     }
 
     enum ClientsAction {

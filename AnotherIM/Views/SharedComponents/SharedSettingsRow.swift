@@ -5,17 +5,20 @@ struct SettingsRow<LeadingItem: View, TrailingItem: View>: View {
 
     let leadingItem: LeadingItem
     let title: String
+    let role: SettingsRowRole
     let trailingItem: TrailingItem
     var action: (() -> Void)?
 
     init(
         @ViewBuilder leadingItem: () -> LeadingItem,
         title: String,
+        role: SettingsRowRole = .normal,
         @ViewBuilder trailingItem: () -> TrailingItem,
         action: (() -> Void)? = nil
     ) {
         self.leadingItem = leadingItem()
         self.title = title
+        self.role = role
         self.trailingItem = trailingItem()
         self.action = action
     }
@@ -28,7 +31,7 @@ struct SettingsRow<LeadingItem: View, TrailingItem: View>: View {
                 leadingItem
 
                 Text(title)
-                    .foregroundStyle(Color.Material.Text.main)
+                    .foregroundStyle(role.textColor)
 
                 Spacer()
 
@@ -37,16 +40,19 @@ struct SettingsRow<LeadingItem: View, TrailingItem: View>: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .environment(\.settingsRowRole, role)
     }
 }
 
 struct SettingsItemSystemIcon: View {
+    @Environment(\.settingsRowRole) private var role
+
     let iconName: String
 
     var body: some View {
         Image(systemName: iconName)
             .font(.head2semibold)
-            .foregroundStyle(Color.Material.Shape.black)
+            .foregroundStyle(role.iconColor)
             .symbolRenderingMode(.hierarchical)
             .frame(width: 24, height: 24, alignment: .center)
     }
@@ -87,14 +93,54 @@ extension SettingsRow where LeadingItem == SettingsItemSystemIcon, TrailingItem 
     init(
         iconName: String,
         title: String,
+        role: SettingsRowRole = .normal,
         actionIconType: SettingsAccessoryItem.ActionIconType = .none,
         action: (() -> Void)? = nil
     ) {
         self.init(
             leadingItem: { SettingsItemSystemIcon(iconName: iconName) },
             title: title,
+            role: role,
             trailingItem: { SettingsAccessoryItem(type: actionIconType) },
             action: action
         )
+    }
+}
+
+// MARK: - Role
+
+enum SettingsRowRole {
+    case normal
+    case destructive
+
+    var textColor: Color {
+        switch self {
+        case .normal:
+            Color.Material.Text.main
+
+        case .destructive:
+            Color.Rainbow.red800
+        }
+    }
+
+    var iconColor: Color {
+        switch self {
+        case .normal:
+            Color.Material.Shape.black
+
+        case .destructive:
+            Color.Rainbow.red800
+        }
+    }
+}
+
+private struct SettingsRowRoleKey: EnvironmentKey {
+    static let defaultValue: SettingsRowRole = .normal
+}
+
+extension EnvironmentValues {
+    var settingsRowRole: SettingsRowRole {
+        get { self[SettingsRowRoleKey.self] }
+        set { self[SettingsRowRoleKey.self] = newValue }
     }
 }

@@ -3,6 +3,54 @@ import UIKit
 actor UserData {
     // MARK: - Settings
 
+    actor General {
+        actor Security {
+            @DefaultsStorage(key: "encryptionEnabled", defaultValue: true)
+            static var encryptionEnabled: Bool
+
+            @DefaultsStorage(key: "dnssecEnabled", defaultValue: false)
+            static var dnssecEnabled: Bool
+
+            @DefaultsStorage(key: "p2pEnabled", defaultValue: true)
+            static var p2pEnabled: Bool
+
+            @DefaultsStorage(key: "messageRetractionEnabled", defaultValue: false)
+            static var messageRetractionEnabled: Bool
+
+            @DefaultsStorage(key: "messageRetractionTime", defaultValue: MessageRetraction._1day)
+            static var messageRetractionTime: MessageRetraction
+
+            @DefaultsStorage(key: "screenshotProtectionEnabled", defaultValue: false)
+            static var screenshotProtectionEnabled: Bool
+        }
+
+        actor Privacy {
+            @DefaultsStorage(key: "deliveryReceipts", defaultValue: true)
+            static var deliveryReceipts: Bool
+
+            @DefaultsStorage(key: "readReceipts", defaultValue: true)
+            static var readReceipts: Bool
+
+            @DefaultsStorage(key: "typingStatus", defaultValue: true)
+            static var typingStatus: Bool
+
+            @DefaultsStorage(key: "onlineStatus", defaultValue: true)
+            static var onlineStatus: Bool
+
+            @DefaultsStorage(key: "messagesFromUnknown", defaultValue: true)
+            static var messagesFromUnknown: Bool
+
+            @DefaultsStorage(key: "callsFromUnknown", defaultValue: true)
+            static var callsFromUnknown: Bool
+
+            @DefaultsStorage(key: "shareSoftwareVersion", defaultValue: true)
+            static var shareSoftwareVersion: Bool
+
+            @DefaultsStorage(key: "useFallbackServers", defaultValue: true)
+            static var useFallbackServers: Bool
+        }
+    }
+
     actor Preferences {
         actor Interface {
             @DefaultsStorage(key: "linkPreviewAllowed", defaultValue: true)

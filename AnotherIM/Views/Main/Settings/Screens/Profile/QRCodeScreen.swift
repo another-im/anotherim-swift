@@ -8,7 +8,7 @@ struct QRCodeScreen: View {
             Text("not implemented")
         }
         .navigationBarBackButtonHidden()
-        .navigationTitle(L10n.Profile.Username.qr)
+        .navigationTitle(L10n.Profile.Nickname.qr)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigation) {

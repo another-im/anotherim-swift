@@ -89,6 +89,11 @@ struct ConversationScreen: View {
             Color.Material.Background.light
                 .ignoresSafeArea()
         )
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if !UserData.General.Security.encryptionEnabled {
+                EncryptionWarningView()
+            }
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             ConversationTextInput(autoJump: $autoJump)
         }
@@ -125,5 +130,26 @@ struct ConversationScreen: View {
                 }
             }
         }
+    }
+}
+
+private struct EncryptionWarningView: View {
+    var body: some View {
+        HStack {
+            Spacer()
+
+            HStack(spacing: UIConstants.defaultSpacing) {
+                Image(systemName: "key.slash.fill")
+                    .frame(width: 24, height: 24, alignment: .center)
+
+                Text(L10n.Security.EncryptionEnabled.warning)
+            }
+            .font(.body2semibold)
+            .foregroundStyle(Color.Material.Text.primaryButton)
+
+            Spacer()
+        }
+        .padding(UIConstants.defaultSpacing)
+        .background(Color.Rainbow.red800)
     }
 }

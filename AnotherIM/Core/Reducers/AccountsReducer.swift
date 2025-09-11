@@ -48,6 +48,18 @@ enum AccountsReducer: Sendable {
             // send actions only if there are any
             return actions.isEmpty ? .none : .seq(actions)
 
+        case .accounts(.changeAvailability(let jid, let isActive)):
+            guard let db = await env.accountsDB else { return .none }
+            
+            do {
+                try await db.makeAccountActive(jid, isActive)
+            } catch {
+                return .none
+            }
+            let updated = (try? await db.getAccounts()) ?? []
+            
+            return .just(.accounts(.loadedFromStorage(updated)))
+
         default:
             return .none
         }

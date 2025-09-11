@@ -5,6 +5,7 @@ protocol AttachmentTabSelectorViewDelegate: AnyObject {
     func attachmentTabSelectorView(_ view: AttachmentTabSelectorView, didSelect attachment: MessageAttachment)
 }
 
+/// TabBar like view for selecting attachment type
 final class AttachmentTabSelectorView: UIView {
     private lazy var stackView: UIStackView = {
         let stack = UIStackView()

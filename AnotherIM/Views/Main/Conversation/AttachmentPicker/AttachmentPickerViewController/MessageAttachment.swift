@@ -1,5 +1,6 @@
 import Foundation
 
+/// Describes attachment types that we can choose in AttachmentPickerViewController. Shown in AttachmentTabSelectorViewController
 enum MessageAttachment: String, CaseIterable {
     case media
     case file

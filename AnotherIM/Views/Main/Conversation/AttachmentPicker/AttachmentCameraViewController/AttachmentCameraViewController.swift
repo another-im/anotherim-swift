@@ -38,9 +38,19 @@ final class AttachmentCameraViewController: UIViewController {
     }()
     
     private lazy var lensSelector: AttachmentCameraLensSelector = {
-        let view = AttachmentCameraLensSelector()
+        let factors = availableZoomFactors(for: device)
+        let options = factors.map { LensOption(factor: $0) }
+        let view = AttachmentCameraLensSelector(options: options, selected: LensOption(factor: 1.0))
         view.onLensSelected = { [weak self] selectedLens in
-            self?.handleLensChange(selectedLens)
+            guard let self = self else { return }
+            let zoomFactor = selectedLens.factor
+            Task {
+                do {
+                    try await device?.setZoomFactor(zoomFactor)
+                } catch {
+                    print("onLensSelected: Failed to set zoom factor: \(error)")
+                }
+            }
         }
         
         return view
@@ -156,12 +166,15 @@ final class AttachmentCameraViewController: UIViewController {
     private let lensSelectorHeight: CGFloat = 44
     private let shutterButtonWidth: CGFloat = 80
     
+    private var device: AVCaptureDevice?
+    
     // MARK: - Init
 
     init(context: CameraPresentationContext) {
         context.previewLayer.removeFromSuperlayer()
         self.captureSession = context.session
         self.previewLayer = context.previewLayer
+        self.device = context.device
         
         super.init(nibName: nil, bundle: nil)
     }
@@ -368,55 +381,13 @@ final class AttachmentCameraViewController: UIViewController {
         }
     }
     
-    // MARK: - Lenses
+    // MARK: - Zoom
     
-    private func handleLensChange(_ lens: LensOption) {
-        print("Selected lens: \(lens)")
-        guard let newDevice = findCamera(for: lens) else {
-            print("No device found for lens: \(lens)")
-            return
-        }
-
-        do {
-            let newInput = try AVCaptureDeviceInput(device: newDevice)
-
-            captureSession.beginConfiguration()
-
-            // Remove existing inputs
-            for input in captureSession.inputs {
-                captureSession.removeInput(input)
-            }
-
-            if captureSession.canAddInput(newInput) {
-                captureSession.addInput(newInput)
-            }
-
-            captureSession.commitConfiguration()
-        } catch {
-            print("Failed to switch camera input: \(error)")
-        }
-    }
-    
-    private func findCamera(for lens: LensOption) -> AVCaptureDevice? {
-        let devices = AVCaptureDevice.DiscoverySession(
-            deviceTypes: [.builtInWideAngleCamera, .builtInTelephotoCamera, .builtInUltraWideCamera],
-            mediaType: .video,
-            position: .back
-        ).devices
-
-        switch lens {
-        case .ultraWide:
-            return devices.first(where: { $0.deviceType == .builtInUltraWideCamera })
-
-        case .wide:
-            return devices.first(where: { $0.deviceType == .builtInWideAngleCamera })
-
-        case .tele2x:
-            return devices.first(where: { $0.deviceType == .builtInTelephotoCamera && $0.videoZoomFactor <= 2 })
-
-        case .tele5x:
-            return devices.first(where: { $0.deviceType == .builtInTelephotoCamera && $0.videoZoomFactor >= 5 })
-        }
+    func availableZoomFactors(for device: AVCaptureDevice?) -> [CGFloat] {
+        guard let device else { return [] }
+        let possible: [CGFloat] = [1.0, 2.0, 4.0, 10.0]
+        let range = device.minAvailableVideoZoomFactor...device.maxAvailableVideoZoomFactor
+        return possible.filter { range.contains($0) }
     }
 }
 

@@ -4,14 +4,17 @@ import UIKit
 struct CameraPresentationContext {
     let session: AVCaptureSession
     let previewLayer: AVCaptureVideoPreviewLayer
+    let device: AVCaptureDevice
 }
 
 final class CameraCollectionViewCell: UICollectionViewCell {
     private let placeholderView = UIVisualEffectView(effect: UIBlurEffect(style: .extraLight))
     
     private let previewView = UIView()
+    
     private var previewLayer: AVCaptureVideoPreviewLayer?
     private var captureSession: AVCaptureSession?
+    private var device: AVCaptureDevice?
 
     // MARK: - Init and life cycle
     
@@ -70,14 +73,15 @@ final class CameraCollectionViewCell: UICollectionViewCell {
         session.sessionPreset = .photo
 
         guard
-            let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
+            let device = AVCaptureDevice.videoDevice(for: .back),
             let input = try? AVCaptureDeviceInput(device: device),
             session.canAddInput(input)
         else {
             // TODO: handle error
             return
         }
-
+        self.device = device
+        
         session.addInput(input)
         session.commitConfiguration()
 
@@ -117,10 +121,10 @@ final class CameraCollectionViewCell: UICollectionViewCell {
     }
     
     func makePresentationContext() -> CameraPresentationContext? {
-        guard let session = captureSession, let layer = previewLayer else {
+        guard let session = captureSession, let layer = previewLayer, let device else {
             return nil
         }
-        return CameraPresentationContext(session: session, previewLayer: layer)
+        return CameraPresentationContext(session: session, previewLayer: layer, device: device)
     }
     
     func setPreviewLayer( _ previewLayer: AVCaptureVideoPreviewLayer) {

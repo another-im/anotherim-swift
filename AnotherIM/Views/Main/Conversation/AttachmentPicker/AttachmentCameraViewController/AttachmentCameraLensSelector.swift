@@ -1,11 +1,17 @@
 import UIKit
 
-// TODO: change and connect to physical lenses
-enum LensOption: String, CaseIterable {
-    case ultraWide = "0.5"
-    case wide = "1"
-    case tele2x = "2"
-    case tele5x = "5"
+struct LensOption: Hashable {
+    let factor: CGFloat
+    
+    var displayName: String {
+        String(format: "%.1fx", (factor / 2))
+    }
+    
+    static func standardOptions(in range: ClosedRange<CGFloat>) -> [LensOption] {
+        [0.5, 1, 2, 5]
+            .filter { range.contains($0) }
+            .map { LensOption(factor: $0) }
+    }
 }
 
 final class AttachmentCameraLensSelector: UIView {
@@ -25,14 +31,20 @@ final class AttachmentCameraLensSelector: UIView {
     
     var onLensSelected: ((LensOption) -> Void)?
     
-    private var selectedLens: LensOption = .wide
+    private var selectedLens: LensOption
+    private let availableLensOptions: [LensOption]
     private var lensButtons: [LensOption: UIButton] = [:]
     
-    override init(frame: CGRect) {
-        super.init(frame: frame)
+    init(options: [LensOption], selected: LensOption) {
+        self.availableLensOptions = options
+        self.selectedLens = selected
+        
+        super.init(frame: .zero)
+        
         backgroundColor = .black.withAlphaComponent(0.15)
         createButtons()
         setupConstraints()
+        selectLens(selected)
     }
 
     required init?(coder: NSCoder) {
@@ -40,9 +52,9 @@ final class AttachmentCameraLensSelector: UIView {
     }
     
     private func createButtons() {
-        LensOption.allCases.forEach { option in
+        availableLensOptions.forEach { option in
             let button = UIButton(type: .system)
-            button.setTitle(option.rawValue, for: .normal)
+            button.setTitle(option.displayName, for: .normal)
             button.titleLabel?.font = UIFont.systemFont(ofSize: notSelectedFontSize, weight: .medium)
             button.setTitleColor(.white, for: .normal)
             button.backgroundColor = UIColor.black.withAlphaComponent(0.35)
@@ -84,12 +96,12 @@ final class AttachmentCameraLensSelector: UIView {
 
         for (lens, button) in lensButtons {
             if lens == option {
-                button.setTitle("\(lens.rawValue)x", for: .normal)
+                button.setTitle("\(lens.displayName)", for: .normal)
                 button.titleLabel?.font = UIFont.systemFont(ofSize: selectedFontSize, weight: .semibold)
                 button.setTitleColor(UIColor.selectedOptionCameraColor, for: .normal)
                 button.transform = CGAffineTransform(scaleX: 1.2, y: 1.2)
             } else {
-                button.setTitle(lens.rawValue, for: .normal)
+                button.setTitle(lens.displayName, for: .normal)
                 button.titleLabel?.font = UIFont.systemFont(ofSize: notSelectedFontSize, weight: .medium)
                 button.setTitleColor(UIColor.unSelectedOptionCameraColor, for: .normal)
                 button.transform = .identity

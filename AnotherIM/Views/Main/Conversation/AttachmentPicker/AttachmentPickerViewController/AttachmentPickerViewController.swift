@@ -1,5 +1,6 @@
 import UIKit
 
+/// Main controller for attachments
 final class AttachmentPickerViewController: UIViewController {
     // MARK: - Subview
     

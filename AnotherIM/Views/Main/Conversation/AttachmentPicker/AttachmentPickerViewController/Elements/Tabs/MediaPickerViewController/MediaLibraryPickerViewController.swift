@@ -68,8 +68,23 @@ final class MediaLibraryPickerViewController: UIViewController {
         
         let action = UIAction { [weak self] _ in
             let alert = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
-            alert.addAction(UIAlertAction(title: L10n.MediaPicker.ManageSheet.selectMorePhotos, style: .default))
-            alert.addAction(UIAlertAction(title: L10n.MediaPicker.ManageSheet.changeSettings, style: .default))
+
+            let selectMorePhotosAction = UIAlertAction(title: L10n.MediaPicker.ManageSheet.selectMorePhotos, style: .default) { [weak self] _ in
+                guard let self else { return}
+                PHPhotoLibrary.shared().presentLimitedLibraryPicker(from: self)
+            }
+            
+            alert.addAction(selectMorePhotosAction)
+            
+            let changeSettingsAction = UIAlertAction(title: L10n.MediaPicker.ManageSheet.changeSettings, style: .default) { _ in
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    if UIApplication.shared.canOpenURL(url) {
+                        UIApplication.shared.open(url, options: [:], completionHandler: nil)
+                    }
+                }
+            }
+            alert.addAction(changeSettingsAction)
+            self?.present(alert, animated: true)
         }
         
         let button = UIButton(configuration: config, primaryAction: action)
@@ -109,6 +124,10 @@ final class MediaLibraryPickerViewController: UIViewController {
     private var accessStatusHeightConstraint: NSLayoutConstraint?
     
     // MARK: - VC lifecycle and constraints
+    
+    deinit {
+        PHPhotoLibrary.shared().unregisterChangeObserver(self)
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -121,6 +140,9 @@ final class MediaLibraryPickerViewController: UIViewController {
 
         self.collectionView.alwaysBounceVertical = true
         self.collectionView.bounces = true
+        
+        // TODO: fix issue
+//        PHPhotoLibrary.shared().register(self)
         
         checkPhotoLibraryPermission()
     }
@@ -469,5 +491,61 @@ extension MediaLibraryPickerViewController: AttachmentCameraViewControllerDelega
         // swiftlint:enable indentation_width
         
         cell.setPreviewLayer(controller.previewLayer)
+    }
+}
+
+// MARK: - PHPhotoLibraryChangeObserver
+
+extension MediaLibraryPickerViewController: @preconcurrency PHPhotoLibraryChangeObserver {
+    func photoLibraryDidChange(_ changeInstance: PHChange) {
+        DispatchQueue.main.async {
+            guard let selectedCollection = self.selectedCollection else {
+                self.fetchInitialAssets()
+                return
+            }
+            
+            var shouldReload = false
+            
+            if let albumChanges = changeInstance.changeDetails(for: selectedCollection) {
+                self.selectedCollection = albumChanges.objectAfterChanges
+                shouldReload = true
+            }
+            
+            let currentAssetsFetchResult = PHAsset.fetchAssets(in: selectedCollection, options: nil)
+            if let changes = changeInstance.changeDetails(for: currentAssetsFetchResult) {
+                if changes.hasIncrementalChanges {
+                    self.assets = (0..<changes.fetchResultAfterChanges.count).map {
+                        changes.fetchResultAfterChanges.object(at: $0)
+                    }
+                    
+                    self.collectionView.performBatchUpdates {
+                        if let removed = changes.removedIndexes, !removed.isEmpty {
+                            self.collectionView.deleteItems(at: removed.map { IndexPath(item: $0, section: 0) })
+                        }
+                        
+                        if let inserted = changes.insertedIndexes, !inserted.isEmpty {
+                            self.collectionView.insertItems(at: inserted.map { IndexPath(item: $0, section: 0) })
+                        }
+                        
+                        if let inserted = changes.insertedIndexes, !inserted.isEmpty {
+                            self.collectionView.insertItems(at: inserted.map { IndexPath(item: $0, section: 0) })
+                        }
+                        
+                        changes.enumerateMoves { fromIndex, toIndex in
+                            self.collectionView.moveItem(
+                                at: IndexPath(item: fromIndex, section: 0),
+                                to: IndexPath(item: toIndex, section: 0)
+                            )
+                        }
+                    }
+                } else {
+                    shouldReload = true
+                }
+            }
+            
+            if shouldReload {
+                self.fetchInitialAssets()
+            }
+        }
     }
 }

@@ -1,4 +1,5 @@
 import UIKit
+import SwiftUICore
 import Photos
 
 final class MediaLibraryPickerViewController: UIViewController {
@@ -25,8 +26,18 @@ final class MediaLibraryPickerViewController: UIViewController {
     }()
 
     private lazy var albumButton: UIButton = {
-        let button = UIButton(type: .system)
-        button.setTitle(L10n.MediaPicker.recents, for: .normal)
+        var config = UIButton.Configuration.plain()
+        config.title = L10n.MediaPicker.recents
+        config.attributedTitle = AttributedString(L10n.MediaPicker.recents, attributes: AttributeContainer([
+            .font: UIFont.systemFont(ofSize: 17, weight: .semibold)
+        ]))
+        config.image = UIImage(systemName: "chevron.down")
+        config.imagePlacement = .trailing
+        config.imagePadding = 6
+        config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 9, weight: .semibold)
+        config.baseForegroundColor = UIColor(Color.Material.Text.main)
+
+        let button = UIButton(configuration: config)
         button.showsMenuAsPrimaryAction = true
         button.menu = UIMenu(title: "", children: [])
         return button
@@ -44,13 +55,15 @@ final class MediaLibraryPickerViewController: UIViewController {
     private lazy var accessLabel: UILabel = {
         let label = UILabel()
         label.text = L10n.MediaPicker.Access.limited
+        label.textAlignment = .left
         label.numberOfLines = 0
-        label.font = .systemFont(ofSize: 12)
+        label.font = .systemFont(ofSize: 14)
         return label
     }()
 
     private lazy var manageButton: UIButton = {
-        var config = UIButton.Configuration.plain()
+        var config = UIButton.Configuration.filled()
+        config.cornerStyle = .capsule
         config.title = L10n.Global.Action.manage
         
         let action = UIAction { [weak self] _ in
@@ -102,8 +115,6 @@ final class MediaLibraryPickerViewController: UIViewController {
         collectionView.dataSource = self
         collectionView.delegate = self
         
-        accessStatusView.backgroundColor = .red
-        accessStatusView.isHidden = true
         setupConstraints()
 
         self.collectionView.alwaysBounceVertical = true
@@ -117,6 +128,7 @@ final class MediaLibraryPickerViewController: UIViewController {
         setupCloseButtonConstraints()
         setupAlbumButtonConstraints()
         setupAccessStatusViewConstraints()
+        setupManageButtonConstraints()
         setupAccessLabelConstraints()
         setupCollectionViewConstraints()
     }
@@ -154,32 +166,43 @@ final class MediaLibraryPickerViewController: UIViewController {
     }
 
     private func setupAccessStatusViewConstraints() {
-        // TODO: fix manageButton
         accessStatusView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(accessStatusView)
-//        manageButton.translatesAutoresizingMaskIntoConstraints = false
 
         NSLayoutConstraint.activate([
             accessStatusView.topAnchor.constraint(equalTo: headerView.bottomAnchor, constant: 8),
             accessStatusView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             accessStatusView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             accessStatusView.heightAnchor.constraint(equalToConstant: 88)
-//
-//            manageButton.leadingAnchor.constraint(equalTo: accessLabel.trailingAnchor, constant: 8),
-//            manageButton.trailingAnchor.constraint(equalTo: accessStatusView.trailingAnchor, constant: -8),
-//            manageButton.centerYAnchor.constraint(equalTo: accessLabel.centerYAnchor)
         ])
     }
 
     private func setupAccessLabelConstraints() {
         accessLabel.translatesAutoresizingMaskIntoConstraints = false
         accessStatusView.addSubview(accessLabel)
-        
+
+        accessLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        accessLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
         NSLayoutConstraint.activate([
             accessLabel.topAnchor.constraint(equalTo: accessStatusView.topAnchor, constant: 8),
             accessLabel.leadingAnchor.constraint(equalTo: accessStatusView.leadingAnchor, constant: 8),
-            accessLabel.bottomAnchor.constraint(equalTo: accessStatusView.bottomAnchor, constant: -8)
-            ])
+            accessLabel.bottomAnchor.constraint(equalTo: accessStatusView.bottomAnchor, constant: -8),
+            accessLabel.trailingAnchor.constraint(lessThanOrEqualTo: manageButton.leadingAnchor, constant: -8)
+        ])
+    }
+    
+    private func setupManageButtonConstraints() {
+        manageButton.translatesAutoresizingMaskIntoConstraints = false
+        accessStatusView.addSubview(manageButton)
+
+        manageButton.setContentHuggingPriority(.required, for: .horizontal)
+        manageButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+
+        NSLayoutConstraint.activate([
+            manageButton.trailingAnchor.constraint(equalTo: accessStatusView.trailingAnchor, constant: -8),
+            manageButton.centerYAnchor.constraint(equalTo: accessStatusView.centerYAnchor)
+        ])
     }
     
     private func setupCollectionViewConstraints() {
@@ -256,7 +279,12 @@ final class MediaLibraryPickerViewController: UIViewController {
     private func fetchInitialAssets() {
         fetchAssetCollections()
         selectedCollection = nil
-        albumButton.setTitle(L10n.MediaPicker.recents, for: .normal)
+        applyAttributedTitle(
+            to: albumButton,
+            title: L10n.MediaPicker.recents,
+            font: .systemFont(ofSize: 17, weight: .semibold),
+            color: UIColor(Color.Material.Text.main)
+        )
         loadAllAssets()
         updateAlbumMenu()
     }
@@ -286,22 +314,51 @@ final class MediaLibraryPickerViewController: UIViewController {
         var actions: [UIAction] = []
 
         let recentsAction = UIAction(title: L10n.MediaPicker.recents) { [weak self] _ in
-            self?.selectedCollection = nil
-            self?.albumButton.setTitle(L10n.MediaPicker.recents, for: .normal)
-            self?.loadAllAssets()
+            guard let self else { return }
+            selectedCollection = nil
+            applyAttributedTitle(
+                to: albumButton,
+                title: L10n.MediaPicker.recents,
+                font: .systemFont(ofSize: 17, weight: .semibold),
+                color: UIColor(Color.Material.Text.main)
+            )
+            loadAllAssets()
         }
         actions.append(recentsAction)
 
         let albumActions = assetCollections.map { collection in
             UIAction(title: collection.localizedTitle ?? "Album") { [weak self] _ in
-                self?.selectedCollection = collection
-                self?.albumButton.setTitle(collection.localizedTitle ?? "Album", for: .normal)
-                self?.loadAssets(from: collection)
+                guard let self else { return }
+                selectedCollection = collection
+                applyAttributedTitle(
+                    to: albumButton,
+                    title: collection.localizedTitle  ?? "Album",
+                    font: .systemFont(ofSize: 17, weight: .semibold),
+                    color: UIColor(Color.Material.Text.main)
+                )
+                loadAssets(from: collection)
             }
         }
         actions.append(contentsOf: albumActions)
 
         albumButton.menu = UIMenu(title: "", options: .displayInline, children: actions)
+    }
+    
+    private func applyAttributedTitle(
+        to button: UIButton,
+        title: String,
+        font: UIFont,
+        color: UIColor
+    ) {
+        var config = button.configuration ?? UIButton.Configuration.plain()
+
+        let attributed = AttributedString(title, attributes: AttributeContainer([
+            .font: font,
+            .foregroundColor: color
+        ]))
+
+        config.attributedTitle = attributed
+        button.configuration = config
     }
 }
 

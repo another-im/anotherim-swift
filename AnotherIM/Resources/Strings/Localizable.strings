@@ -218,7 +218,7 @@
 
 "MediaPicker.recents" = "Recents";
 
-"MediaPicker.Access.limited" = "Limited access to media";
+"MediaPicker.Access.limited" = "You have limited App from accessing your photos";
 
 "MediaPicker.ManageSheet.selectMorePhotos" = "Select More Photos...";
 "MediaPicker.ManageSheet.changeSettings" = "Change Settings";

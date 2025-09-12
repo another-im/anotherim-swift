@@ -106,6 +106,8 @@ final class MediaLibraryPickerViewController: UIViewController {
     
     private let collectionSpacing: CGFloat = 1
     
+    private var accessStatusHeightConstraint: NSLayoutConstraint?
+    
     // MARK: - VC lifecycle and constraints
 
     override func viewDidLoad() {
@@ -168,12 +170,15 @@ final class MediaLibraryPickerViewController: UIViewController {
     private func setupAccessStatusViewConstraints() {
         accessStatusView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(accessStatusView)
+        
+        let heightConstraint = accessStatusView.heightAnchor.constraint(equalToConstant: 88)
+        accessStatusHeightConstraint = heightConstraint
 
         NSLayoutConstraint.activate([
             accessStatusView.topAnchor.constraint(equalTo: headerView.bottomAnchor, constant: 8),
             accessStatusView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             accessStatusView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            accessStatusView.heightAnchor.constraint(equalToConstant: 88)
+            heightConstraint
         ])
     }
 
@@ -222,7 +227,14 @@ final class MediaLibraryPickerViewController: UIViewController {
     private func checkPhotoLibraryPermission() {
         let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
         switch status {
-        case .authorized, .limited:
+        case .authorized:
+            accessStatusView.isHidden = true
+            accessStatusHeightConstraint?.constant = 0
+            fetchInitialAssets()
+            
+        case .limited:
+            accessStatusView.isHidden = false
+            accessStatusHeightConstraint?.constant = 88
             fetchInitialAssets()
             
         case .notDetermined:

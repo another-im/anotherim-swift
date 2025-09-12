@@ -68,39 +68,45 @@ final class CameraCollectionViewCell: UICollectionViewCell {
 
         previewView.isUserInteractionEnabled = false
         
-        let session = AVCaptureSession()
-        session.beginConfiguration()
-        session.sessionPreset = .photo
+        Task {
+            let granted = await AVCaptureDevice.requestAccess(for: .video)
+            
+            if granted {
+                let session = AVCaptureSession()
+                session.beginConfiguration()
+                session.sessionPreset = .photo
 
-        guard
-            let device = AVCaptureDevice.videoDevice(for: .back),
-            let input = try? AVCaptureDeviceInput(device: device),
-            session.canAddInput(input)
-        else {
-            // TODO: handle error
-            return
+                guard
+                    let device = AVCaptureDevice.videoDevice(for: .back),
+                    let input = try? AVCaptureDeviceInput(device: device),
+                    session.canAddInput(input)
+                else {
+                    // TODO: handle error
+                    return
+                }
+                self.device = device
+                
+                session.addInput(input)
+                session.commitConfiguration()
+
+                let previewLayer = AVCaptureVideoPreviewLayer(session: session)
+                previewLayer.videoGravity = .resizeAspectFill
+                previewLayer.needsDisplayOnBoundsChange = true
+
+                previewView.layer.addSublayer(previewLayer)
+                self.previewView.layoutIfNeeded()
+                previewLayer.frame = self.previewView.bounds
+                
+                self.previewLayer = previewLayer
+                self.captureSession = session
+                
+                try? device.setZoomFactor(2.0)
+                
+                DispatchQueue.global(qos: .userInitiated).async {
+                    session.startRunning()
+                }
+            }
         }
-        self.device = device
-        
-        session.addInput(input)
-        session.commitConfiguration()
-
-        let previewLayer = AVCaptureVideoPreviewLayer(session: session)
-        previewLayer.videoGravity = .resizeAspectFill
-        previewLayer.needsDisplayOnBoundsChange = true
-
-        previewView.layer.addSublayer(previewLayer)
-        self.previewView.layoutIfNeeded()
-        previewLayer.frame = self.previewView.bounds
-        
-        self.previewLayer = previewLayer
-        self.captureSession = session
-        
-        DispatchQueue.global(qos: .userInitiated).async {
-            session.startRunning()
-        }
-        
-        try? device.setZoomFactor(2.0)
     }
 
     func startPreview() {

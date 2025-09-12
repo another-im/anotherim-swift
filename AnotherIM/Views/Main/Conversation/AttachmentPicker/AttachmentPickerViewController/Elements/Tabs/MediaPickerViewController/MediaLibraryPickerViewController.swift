@@ -203,11 +203,10 @@ final class MediaLibraryPickerViewController: UIViewController {
             fetchInitialAssets()
             
         case .notDetermined:
-            PHPhotoLibrary.requestAuthorization(for: .readWrite) { newStatus in
+            Task {
+                let newStatus = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
                 if newStatus == .authorized || newStatus == .limited {
-                    DispatchQueue.main.async {
-                        self.fetchInitialAssets()
-                    }
+                    fetchInitialAssets()
                 }
             }
             

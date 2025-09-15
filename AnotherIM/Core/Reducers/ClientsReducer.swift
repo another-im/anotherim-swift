@@ -30,7 +30,7 @@ enum ClientsReducer: Sendable {
                 let omemoKey = "0987654321"
 
                 // create client
-                let client = await another_xmpp_swift.createXMPPClient(
+                let clientConfig = await another_xmpp_swift.ClientConfig(
                     jidStr: bareJid,
                     dbPaths: .init(
                         oprationalDbPath: paths.0,
@@ -45,6 +45,7 @@ enum ClientsReducer: Sendable {
                     ),
                     logger: env.logger.scoped("xmpp", nil)
                 )
+                let client = another_xmpp_swift.createXMPPClient(config: clientConfig)
                 guard let client else {
                     throw AppError.clientsError(.clientNotFound)
                 }

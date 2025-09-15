@@ -377,9 +377,14 @@ private struct CaptchaView: View {
                     await appStore.send(.registration(.reloadCaptcha))
                 }
             } label: {
-                Image(systemName: "arrow.circlepath")
-                    .frame(width: 44, height: 44)
-                    .foregroundStyle(Color.Material.Elements.active)
+                HStack(spacing: UIConstants.defaultSpacing) {
+                    Image(systemName: "arrow.circlepath")
+                        .frame(width: 44, height: 44)
+
+                    Text(L10n.Registration.Captcha.refresh)
+                        .font(.body2)
+                }
+                .foregroundStyle(Color.Material.Elements.active)
             }
         }
     }

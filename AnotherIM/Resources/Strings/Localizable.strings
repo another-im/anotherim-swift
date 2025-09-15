@@ -39,6 +39,7 @@
 "Registration.captcha.label" = "CAPTCHA";
 "Registration.captcha.hint" = "Type what you see in the image";
 "Registration.captcha.error" = "Incorrect CAPTCHA, please try again";
+"Registration.captcha.refresh" = "Refresh";
 "Registration.btn" = "Register";
 "Registration.error.notAvailable" = "Registration isn't available now";
 
@@ -67,6 +68,8 @@
 "Settings.Accounts.new" = "Add Another Account";
 "Settings.Accounts.actions.login" = "Login in an existing account";
 "Settings.Accounts.actions.register" = "Register a new account";
+"Settings.Accounts.actions.alert.warning" = "You will be logged out";
+"Settings.Accounts.actions.alert.disable" = "Yes, disable account";
 "Settings.General.header" = "General";
 "Settings.General.security" = "Security & Encryption";
 "Settings.General.privacy" = "Privacy & Visibility";
@@ -76,8 +79,7 @@
 "Settings.Preferences.notifications" = "Notifications";
 "Settings.Preferences.attachments" = "Attachments";
 "Settings.Support.header" = "Support";
-"Settings.Support.help" = "Help";
-"Settings.Support.report" = "Report An Issue";
+"Settings.Support.help" = "Get Help";
 "Settings.Support.faq" = "FAQ";
 "Settings.About.header" = "About";
 "Settings.About.application" = "Application";
@@ -85,17 +87,70 @@
 "Settings.About.privacy" = "Privacy Policy";
 "Settings.About.rate" = "Rate This App";
 
+// MARK: - Security
+"Security.encryptionEnabled.header" = "Encryption";
+"Security.encryptionEnabled.footer" = "Protects your conversations with end-to-end encryption";
+"Security.encryptionEnabled.alert" = "Are you sure you want to disable encryption?";
+"Security.encryptionEnabled.description" = "Your conversations will be unprotected";
+"Security.encryptionEnabled.disable" = "Disable Encryption";
+"Security.encryptionEnabled.warning" = "Conversation is unprotected";
+"Security.dnssecEnabled" = "DNSSEC";
+"Security.p2pEnabled" = "P2P Calls";
+"Security.networkBlock.footer" = "Depends on your network; auto fallback. P2P may expose your IP";
+"Security.messageRetraction.header" = "Message Retraction";
+"Security.messageRetraction.time" = "Message Retraction Time";
+"Security.messageRetraction.footer" = "Remove your message from both sides after sending";
+"Security.messageRetraction.options.30sec" = "30 seconds";
+"Security.messageRetraction.options.1min" = "1 minute";
+"Security.messageRetraction.options.5min" = "5 minutes";
+"Security.messageRetraction.options.15min" = "15 minutes";
+"Security.messageRetraction.options.30min" = "30 minutes";
+"Security.messageRetraction.options.1hour" = "1 hour";
+"Security.messageRetraction.options.12hours" = "12 hours";
+"Security.messageRetraction.options.1day" = "1 day";
+"Security.messageRetraction.options.3days" = "3 days";
+"Security.messageRetraction.options.1week" = "1 week";
+"Security.messageRetraction.options.2weeks" = "2 weeks";
+"Security.messageRetraction.options.1month" = "1 month";
+"Security.messageRetraction.options.2months" = "2 months";
+"Security.screenshotProtection.header" = "Screenshot Protection";
+"Security.screenshotProtection.footer" = "Attempts to block screenshots in chats on this device";
+
+// MARK: - Privacy
+"Privacy.messaging.header" = "Messaging";
+"Privacy.messaging.delivery" = "Delivery Receipts";
+"Privacy.messaging.read" = "Read Receipts";
+"Privacy.messaging.typing" = "Typing Status";
+"Privacy.messaging.footer" = "Control what others see about your sent and typed messages";
+"Privacy.activity.header" = "Activity";
+"Privacy.activity.online" = "Online Status";
+"Privacy.activity.footer" = "Manage whether your contacts can see when you are online";
+"Privacy.incoming.header" = "Incoming";
+"Privacy.incoming.messages" = "Messages from Unknown";
+"Privacy.incoming.calls" = "Calls from Unknown";
+"Privacy.incoming.footer" = "Decide if people outside your contacts can reach you";
+"Privacy.software.header" = "Software";
+"Privacy.software.version" = "Share Software Versions";
+"Privacy.software.footer" = "Choose whether to share your app and iOS versions with contacts";
+"Privacy.calls.header" = "Calls";
+"Privacy.calls.turn" = "Use TURN Servers";
+"Privacy.calls.footer" = "Ensure calls work even if the server does not provide TURN";
+
 // MARK: - Profile
 "Profile.setPhoto.button" = "Set New Photo";
 "Profile.setPhoto.camera" = "Camera";
 "Profile.setPhoto.photo" = "Photo";
 "Profile.setPhoto.remove.button" = "Remove Photo";
 "Profile.setPhoto.remove.alert.description" = "You will delete photo from your profile";
-"Profile.username.header" = "Username";
-"Profile.username.footer" = "You can set an username and let other people to contact you without needing your JID";
-"Profile.username.set" = "Set username";
-"Profile.username.requirements" = "You can use letters and numbers. Minimum length is 3 characters.";
-"Profile.username.qr" = "QR Code";
+"Profile.nickname.header" = "Nickname";
+"Profile.nickname.footer" = "You can set an mickname and let other people to contact you without needing your JID";
+"Profile.nickname.set" = "Set nickname";
+"Profile.nickname.requirements" = "You can use letters and numbers. Minimum length is 3 characters.";
+"Profile.nickname.qr" = "QR Code";
+"Profile.logout.button" = "Log Out";
+"Profile.logout.alert" = "Do you want to log out from this profile?";
+"Profile.delete.button" = "Delete Account";
+"Profile.delete.alert" = "If you delete your profile, this action cannot be undone";
 
 // MARK: - Preferences
 "Preferences.Interface.appearance.header" = "App Appearance";

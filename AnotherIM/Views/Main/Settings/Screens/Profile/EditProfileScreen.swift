@@ -21,7 +21,7 @@ struct EditProfileScreen: View {
                 Section {
                     SettingsRow(
                         iconName: "at",
-                        title: L10n.Profile.Username.header,
+                        title: L10n.Profile.Nickname.header,
                         actionIconType: .app
                     ) {
                         router.showResizableSheet(
@@ -29,11 +29,11 @@ struct EditProfileScreen: View {
                             selection: nil,
                             showDragIndicator: true
                         ) { _ in
-                            SetUsernameScreen()
+                            SetNicknameScreen()
                         }
                     }
                 } footer: {
-                    Text(L10n.Profile.Username.footer)
+                    Text(L10n.Profile.Nickname.footer)
                 }
 
                 // QR Code
@@ -42,7 +42,7 @@ struct EditProfileScreen: View {
                 ) {
                     SettingsRow(
                         iconName: "qrcode",
-                        title: L10n.Profile.Username.qr,
+                        title: L10n.Profile.Nickname.qr,
                         actionIconType: .app
                     ) {
                         router.showScreen(.push) { _ in
@@ -51,6 +51,39 @@ struct EditProfileScreen: View {
                     }
                 } header: {
                     EmptyView()
+                }
+            }
+
+            Section {
+                SettingsRow(
+                    iconName: "figure.walk.departure",
+                    title: L10n.Profile.Logout.button
+                ) {
+                    router.showAlert(
+                        .alert,
+                        title: L10n.Global.sure,
+                        subtitle: L10n.Profile.Logout.alert
+                    ) {
+                        Button(L10n.Profile.Logout.button, role: .destructive) {}
+
+                        Button(L10n.Global.cancel, role: .cancel) {}
+                    }
+                }
+
+                SettingsRow(
+                    iconName: "xmark.square",
+                    title: L10n.Profile.Delete.button,
+                    role: .destructive
+                ) {
+                    router.showAlert(
+                        .alert,
+                        title: L10n.Global.sure,
+                        subtitle: L10n.Profile.Delete.alert
+                    ) {
+                        Button(L10n.Profile.Delete.button, role: .destructive) {}
+
+                        Button(L10n.Global.cancel, role: .cancel) {}
+                    }
                 }
             }
         }
@@ -76,6 +109,7 @@ private struct EditAvatarView: View {
     @State private var showPhotoPicker: Bool = false
     @State private var avatarItem: PhotosPickerItem?
     @State private var chosenImage: UIImage?
+    @State private var showDeleteAlert: Bool = false
 
     var body: some View {
         HStack {
@@ -120,6 +154,19 @@ private struct EditAvatarView: View {
                 print("PhotosPicker load error:", error)
             }
         }
+        .onChange(of: showDeleteAlert) { _, newValue in
+            guard newValue else { return }
+            router.showAlert(
+                .alert,
+                title: L10n.Global.sure,
+                subtitle: L10n.Profile.SetPhoto.Remove.Alert.description
+            ) {
+                Button(L10n.Profile.SetPhoto.Remove.button, role: .destructive) {
+                    chosenImage = nil
+                }
+            }
+            showDeleteAlert = false
+        }
     }
 
     @ViewBuilder private var setAvatarSelector: some View {
@@ -140,12 +187,14 @@ private struct EditAvatarView: View {
             Text(L10n.Profile.SetPhoto.photo)
         }
 
-        Button(
-            role: .destructive
-        ) {
-            chosenImage = nil
-        } label: {
-            Text(L10n.Profile.SetPhoto.Remove.button)
+        if chosenImage != nil {
+            Button(
+                role: .destructive
+            ) {
+                showDeleteAlert = true
+            } label: {
+                Text(L10n.Profile.SetPhoto.Remove.button)
+            }
         }
 
         Button(role: .cancel) {} label: {

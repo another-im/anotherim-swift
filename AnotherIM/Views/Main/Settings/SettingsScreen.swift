@@ -71,13 +71,21 @@ struct SettingsScreen: View {
                         iconName: "shield",
                         title: L10n.Settings.General.security,
                         actionIconType: .app
-                    ) {}
+                    ) {
+                        router.showScreen(.push) { _ in
+                            SecuritySettingsScreen()
+                        }
+                    }
 
                     SettingsRow(
                         iconName: "lock",
                         title: L10n.Settings.General.privacy,
                         actionIconType: .app
-                    ) {}
+                    ) {
+                        router.showScreen(.push) { _ in
+                            PrivacySettingsScreen()
+                        }
+                    }
 
                     SettingsRow(
                         iconName: "apple.logo",
@@ -139,12 +147,6 @@ struct SettingsScreen: View {
                             ConversationScreen()
                         }
                     }
-
-                    SettingsRow(
-                        iconName: "exclamationmark.bubble",
-                        title: L10n.Settings.Support.report,
-                        actionIconType: .outside
-                    ) {}
 
                     SettingsRow(
                         iconName: "questionmark.circle",

@@ -42,6 +42,7 @@
 "Registration.captcha.refresh" = "Refresh";
 "Registration.btn" = "Register";
 "Registration.error.notAvailable" = "Registration isn't available now";
+"Registration.error.tooManyRequests" = "Too many attempts, please try again later";
 
 // MARK: - Login
 "Login.title" = "Let\'s go!";

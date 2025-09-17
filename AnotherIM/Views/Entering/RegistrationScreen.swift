@@ -35,7 +35,7 @@ struct RegistrationScreen: View {
     @State private var confirmPasswordError: String?
     @State private var captchaError: String?
 
-    public var body: some View {
+    var body: some View {
         VStack {
             ScrollView {
                 VStack(spacing: UIConstants.defaultPadding) {
@@ -209,7 +209,7 @@ struct RegistrationScreen: View {
                                 }
                             }
                         }
-                        
+
                         Button {
                             register()
                         } label: {
@@ -266,6 +266,10 @@ struct RegistrationScreen: View {
                 focus = .captcha
                 captchaImageUrl = imageUrl
             } else if case .failure(let message) = newStep {
+                password = ""
+                confirmPassword = ""
+                captcha = ""
+                captchaImageUrl = nil
                 router.showAlert(
                     .alert,
                     title: L10n.Global.Error.title,
@@ -277,8 +281,8 @@ struct RegistrationScreen: View {
 
     private var inputValid: Bool {
         let serverOK = !serverHost.isEmpty && customServerError == nil
-        let userOK = !username.isEmpty  && usernameError == nil
-        let passOK = !password.isEmpty  && passwordError == nil
+        let userOK = !username.isEmpty && usernameError == nil
+        let passOK = !password.isEmpty && passwordError == nil
         let confirmOK = !confirmPassword.isEmpty && confirmPasswordError == nil
         return serverOK && userOK && passOK && confirmOK
     }
@@ -332,6 +336,7 @@ struct RegistrationScreen: View {
 
         case .captcha:
             captchaError = error
+            captcha = ""
         }
     }
 

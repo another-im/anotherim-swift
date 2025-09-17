@@ -15,13 +15,16 @@ enum AccountsReducer: Sendable {
                 newState.accounts.accountsAvailability = .someEnabled
             }
 
+        case .registration(.registrationDone):
+            newState.accounts.accountsAvailability = .someEnabled
+
         default:
             break
         }
         return newState
     }
 
-    static func middleware(state _: AppState, action: AppAction, env: AppEnvironment) async -> AsyncStream<AppAction> {
+    static func middleware(state: AppState, action: AppAction, env: AppEnvironment) async -> AsyncStream<AppAction> {
         switch action {
         case .accounts(.loadFromStorage):
             let accounts = (try? await env.accountsDB?.getAccounts()) ?? []
@@ -50,15 +53,24 @@ enum AccountsReducer: Sendable {
 
         case .accounts(.changeAvailability(let jid, let isActive)):
             guard let db = await env.accountsDB else { return .none }
-            
+
             do {
                 try await db.makeAccountActive(jid, isActive)
             } catch {
                 return .none
             }
             let updated = (try? await db.getAccounts()) ?? []
-            
+
             return .just(.accounts(.loadedFromStorage(updated)))
+
+        case .registration(.registrationDone(let jid)):
+            guard let acc = state.accounts.list.first(where: { $0.bareJidStr == jid }) else {
+                return .none
+            }
+            try? await env.accountsDB?.addAccount(bareJid: acc.bareJidStr, password: acc.password)
+            try? await env.accountsDB?.makeAccountActive(acc.bareJidStr, true)
+            try? await env.accountsDB?.markSelected(acc.bareJidStr)
+            return .just(.accounts(.loadFromStorage))
 
         default:
             return .none

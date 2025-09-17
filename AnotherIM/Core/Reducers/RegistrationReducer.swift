@@ -7,6 +7,9 @@ enum RegistrationReducer: Sendable {
         switch action {
         case .registration(.setError(let field, let error)):
             newState.registration.registrationStep = .error(field: field, message: error)
+            if field != .captcha {
+                newState.registration.preparedAccount = nil
+            }
 
         case .registration(.setCaptcha(let imageUrl)):
             newState.registration.registrationStep = .captchaRequired(imageUrl: imageUrl)
@@ -14,12 +17,24 @@ enum RegistrationReducer: Sendable {
         case .registration(.registrationDone):
             newState.registration.registrationStep = .done
             newState.accounts.accountsAvailability = .someEnabled
+            newState.accounts.list = state.accounts.list + [state.registration.preparedAccount].compactMap { $0 }
+            newState.registration.preparedAccount = nil
 
-        case .registration(.submit), .registration(.validateCaptcha):
+        case .registration(.submit(let form)):
+            newState.registration.preparedAccount = Account(bareJidStr: form.username + "@" + form.server, password: form.password, isActive: true, isSelected: true)
+            newState.registration.registrationStep = .inProgress
+
+        case .registration(.validateCaptcha):
             newState.registration.registrationStep = .inProgress
 
         case .registration(.registrationFailed(let error)):
             newState.registration.registrationStep = .failure(message: error)
+
+        case .clients(.detachClient(let bareJid)):
+            if state.registration.preparedAccount?.bareJidStr == bareJid {
+                newState.registration.registrationStep = .idle
+                newState.registration.preparedAccount = nil
+            }
 
         default:
             break
@@ -27,7 +42,7 @@ enum RegistrationReducer: Sendable {
         return newState
     }
 
-    static func middleware(state: AppState, action: AppAction, env: AppEnvironment) async -> AsyncStream<AppAction> {
+    static func middleware(state: AppState, action: AppAction, env _: AppEnvironment) async -> AsyncStream<AppAction> {
         switch action {
         case .registration(.validate(let field, let value)):
             return await validate(field: field, value: value)
@@ -43,22 +58,66 @@ enum RegistrationReducer: Sendable {
             )
 
         case .registration(.submit):
-            return .just(.registration(.registrationFailed(error: L10n.Registration.Error.notAvailable)))
+            guard let acc = state.registration.preparedAccount else {
+                return .just(.registration(.registrationFailed(error: L10n.Registration.Error.notAvailable)))
+            }
+            return .just(.clients(.attachClient(bareJid: acc.bareJidStr)))
 
         case .registration(.validateCaptcha(let code)):
-            if code == "12345" {
-                return .just(.registration(.registrationDone))
-            } else {
-                return .seq(
-                    [
-                        .registration(.reloadCaptcha),
-                        .registration(.setError(field: .captcha, error: L10n.Registration.Captcha.error))
-                    ]
-                )
+            guard let acc = state.registration.preparedAccount else {
+                return .just(.registration(.registrationFailed(error: L10n.Registration.Error.notAvailable)))
             }
+            return .just(.clients(.clientSend(bareJid: acc.bareJidStr, action: .registration(.validate(pass: acc.password, captcha: code)))))
 
         case .registration(.reloadCaptcha):
-            return .just(.registration(.setCaptcha(imageUrl: URL(string: "https://miro.medium.com/v2/resize:fit:720/format:webp/0*obnHri9w__4Cmhbj.jpg") ?? URL.applicationDirectory)))
+            return .just(.clients(.clientSend(bareJid: state.registration.preparedAccount?.bareJidStr ?? "", action: .registration(.refreshCaptcha))))
+
+        case .clients(.clientEventReceived(let bareJid, let event)):
+            // ensure the event is for the account being registered
+            guard let preparedAccount = state.registration.preparedAccount, preparedAccount.bareJidStr == bareJid else {
+                return .none
+            }
+
+            switch event {
+            case .registration(.captcha(let imageUrl)):
+                guard let url = URL(string: imageUrl) else {
+                    return .just(.registration(.registrationFailed(error: L10n.Registration.Error.notAvailable)))
+                }
+                return .just(.registration(.setCaptcha(imageUrl: url)))
+
+            case .registration(.error(let error)):
+                switch error {
+                case .noSupport:
+                    return .just(.registration(.registrationFailed(error: L10n.Registration.Error.notAvailable)))
+
+                case .wrongCaptcha:
+                    return .seq(
+                        [
+                            .registration(.reloadCaptcha),
+                            .registration(.setError(field: .captcha, error: L10n.Registration.Captcha.error))
+                        ]
+                    )
+
+                case .userExists:
+                    return .just(.registration(.registrationFailed(error: L10n.Registration.Username.Error.inUse)))
+
+                case .tooManyRequests:
+                    return .just(.registration(.registrationFailed(error: L10n.Registration.Error.tooManyRequests)))
+                }
+
+            case .registration(.registered):
+                return .just(.registration(.registrationDone(jid: state.registration.preparedAccount?.bareJidStr ?? "")))
+
+            default:
+                return .none
+            }
+
+        case .registration(.registrationFailed):
+            // detach client on registration failure to clean up
+            if let jid = state.registration.preparedAccount?.bareJidStr {
+                return .just(.clients(.detachClient(bareJid: jid)))
+            }
+            return .none
 
         default:
             return .none
@@ -75,11 +134,11 @@ enum RegistrationReducer: Sendable {
 
         case .password:
             LocalValidators.password(value)
-            
+
         default:
             nil
         }
-        
+
         return .just(.registration(.setError(field: field, error: errorMessage)))
     }
 }

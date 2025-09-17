@@ -1,5 +1,5 @@
-import SwiftUI
 import SwiftfulRouting
+import SwiftUI
 
 enum SettingsScreenParent {
     case main
@@ -53,13 +53,13 @@ struct SettingsScreen: View {
                         title: L10n.Settings.Accounts.manage,
                         actionIconType: .app
                     ) {
-                        router.showResizableSheet(
-                            sheetDetents: [.medium],
-                            selection: nil,
-                            showDragIndicator: true
-                        ) { _ in
-                            ManageAccountsScreen()
-                        }
+                        // router.showResizableSheet(
+                        //     sheetDetents: [.medium],
+                        //     selection: nil,
+                        //     showDragIndicator: true
+                        // ) { _ in
+                        //     ManageAccountsScreen()
+                        // }
                     }
                 }
 

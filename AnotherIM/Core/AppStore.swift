@@ -48,27 +48,32 @@ private func makeLogger() -> another_logger_swift.LogSink {
     #if DEBUG
         let config = another_logger_swift.LoggerConfig(
             levelMap: ["*": .debug],
-            allow: [],
-            deny: [
-                "app.tca.state",
-                "app.xmpp.tca.state",
-
-                // "app.db.account.trace",
-                "app.xmpp.db.trace",
-                // "app.xmpp.omemo.db.trace",
-                //
-                "app.xmpp.tca.action.xml",
-                "app.xmpp.tca.action.socket",
-                //
-                "app.xmpp.tca.action.presence",
-                "app.xmpp.tca.action.caps",
-                "app.xmpp.tca.action.disco",
-
-                "app.xmpp.tca.action.messagesPages.pageFetched",
-                "app.tca.action.clients.clientEventReceived.messages.pageFetched",
-                "app.tca.action.clients.clientSend.messages.setVisibleRange",
-                "app.xmpp.tca.action.messagesPages.setVisibleRange"
+            allow: [
+                "app.xmpp.tca"
             ],
+            deny: [
+                "app.xmpp.tca.state"
+            ],
+            // deny: [
+            //     "app.tca.state",
+            //     "app.xmpp.tca.state",
+            //
+            //     // "app.db.account.trace",
+            //     "app.xmpp.db.trace",
+            //     // "app.xmpp.omemo.db.trace",
+            //     //
+            //     // "app.xmpp.tca.action.xml",
+            //     "app.xmpp.tca.action.socket",
+            //     //
+            //     "app.xmpp.tca.action.presence",
+            //     "app.xmpp.tca.action.caps",
+            //     "app.xmpp.tca.action.disco",
+            //
+            //     "app.xmpp.tca.action.messagesPages.pageFetched",
+            //     "app.tca.action.clients.clientEventReceived.messages.pageFetched",
+            //     "app.tca.action.clients.clientSend.messages.setVisibleRange",
+            //     "app.xmpp.tca.action.messagesPages.setVisibleRange"
+            // ],
             trim: [],
             untrim: ["*"]
         )

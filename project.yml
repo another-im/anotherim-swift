@@ -44,7 +44,7 @@ packages:
     branch: master
   another-xmpp-swift:
     url: https://dev.narayana.im/anotherim/another-xmpp-swift.git
-    branch: fmodf-split-netw
+    branch: develop
 
 settings:
   DEVELOPMENT_TEAM: K78H7BT98L
@@ -75,7 +75,7 @@ targets:
         # UIUserInterfaceStyle: Light
         CFBundleDisplayName: another.im
         CFBundleShortVersionString: "0.1.0"
-        CFBundleVersion: "7"
+        CFBundleVersion: "8"
     sources:
       - path: AnotherIM
         excludes:

@@ -76,7 +76,11 @@ enum ClientsReducer: Sendable {
                 return .none
             }
             Task.detached(priority: .background) {
-                await client.dispatch(.connection(.connect(pass: account.password)))
+                if state.registration.registrationStep != .idle {
+                    await client.dispatch(.connection(.startRegistration))
+                } else {
+                    await client.dispatch(.connection(.startLogin(pass: account.password)))
+                }
             }
             return client.events.map { event in
                 .clients(.clientEventReceived(bareJid: client.bareJid, event: event))
@@ -115,6 +119,8 @@ enum ClientsReducer: Sendable {
     static func getAccount(state: AppState, for bareJid: String) -> Account? {
         if state.login.step == .inProgress, state.login.preparedAccount?.bareJidStr == bareJid {
             return state.login.preparedAccount
+        } else if state.registration.registrationStep == .inProgress {
+            return state.registration.preparedAccount
         } else {
             return state.accounts.list.first(where: { $0.bareJidStr == bareJid })
         }

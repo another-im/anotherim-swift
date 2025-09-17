@@ -51,7 +51,9 @@ private func makeLogger() -> another_logger_swift.LogSink {
             allow: [
                 "app.xmpp.tca"
             ],
-            deny: [],
+            deny: [
+                "app.xmpp.tca.state"
+            ],
             // deny: [
             //     "app.tca.state",
             //     "app.xmpp.tca.state",

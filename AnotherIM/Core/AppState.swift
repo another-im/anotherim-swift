@@ -35,8 +35,12 @@ struct RegistrationState: Equatable, Sendable {
         case done
     }
 
-    var availableServers: [Server] = [.init(serverId: "1", name: "conversations.im")]
+    var availableServers: [Server] = [
+        .init(serverId: "1", name: "another.im"),
+        .init(serverId: "2", name: "conversations.im")
+    ]
     var registrationStep: Step = .idle
+    var preparedAccount: Account?
 }
 
 // MARK: - Accounts

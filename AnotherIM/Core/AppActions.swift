@@ -12,7 +12,7 @@ enum AppAction {
         case reloadCaptcha
         case validateCaptcha(code: String)
         case registrationFailed(error: String)
-        case registrationDone
+        case registrationDone(jid: String)
     }
 
     enum LoginAction {

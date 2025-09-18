@@ -114,6 +114,7 @@ final class MediaLibraryPickerViewController: UIViewController {
     private let mediaCellIdentifier = "MediaAssetCollectionViewCell"
     
     private var assets: [PHAsset] = []
+    private var selectedAssets: [PHAsset] = []
     private let imageManager = PHCachingImageManager()
     
     private var assetCollections: [PHAssetCollection] = []
@@ -122,6 +123,21 @@ final class MediaLibraryPickerViewController: UIViewController {
     private let collectionSpacing: CGFloat = 1
     
     private var accessStatusHeightConstraint: NSLayoutConstraint?
+
+    private let conversationId: String
+    private let currentUserJid: String
+    
+    // MARK: - Init/deinit
+    
+    init(conversationId: String, currentUserJid: String) {
+        self.conversationId = conversationId
+        self.currentUserJid = currentUserJid
+        super.init(nibName: nil, bundle: nil)
+    }
+    
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
     
     // MARK: - VC lifecycle and constraints
     
@@ -245,7 +261,64 @@ final class MediaLibraryPickerViewController: UIViewController {
     }
     
     // MARK: - Helpers
+    
+    private func applyAttributedTitle(
+        to button: UIButton,
+        title: String,
+        font: UIFont,
+        color: UIColor
+    ) {
+        var config = button.configuration ?? UIButton.Configuration.plain()
 
+        let attributed = AttributedString(title, attributes: AttributeContainer([
+            .font: font,
+            .foregroundColor: color
+        ]))
+
+        config.attributedTitle = attributed
+        button.configuration = config
+    }
+}
+
+// MARK: - Extension: UICollectionViewDataSource
+
+extension MediaLibraryPickerViewController: UICollectionViewDataSource {
+    func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
+        let addend = selectedCollection == nil ? 1 : 0
+        return addend + assets.count
+    }
+
+    func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
+        if selectedCollection == nil, indexPath.item == 0 {
+            guard let cell = collectionView.dequeueReusableCell(withReuseIdentifier: cameraCellIdentifier, for: indexPath) as? CameraCollectionViewCell else {
+                return UICollectionViewCell()
+            }
+            return cell
+        }
+
+        let assetIndex = selectedCollection == nil ? indexPath.item - 1 : indexPath.item
+        guard let cell = collectionView.dequeueReusableCell(withReuseIdentifier: mediaCellIdentifier, for: indexPath) as? MediaAssetCollectionViewCell else {
+            return UICollectionViewCell()
+        }
+
+        let asset = assets[assetIndex]
+        let targetSize = CGSize(width: 200, height: 200)
+
+        imageManager.requestImage(for: asset, targetSize: targetSize, contentMode: .aspectFill, options: nil) { image, _ in
+            cell.configure(with: image)
+        }
+        
+        let isSelected = selectedAssets.contains(asset)
+        let selectedIndex = selectedAssets.firstIndex(of: asset).map { $0 + 1 }
+        cell.configureSelectionIndicator(isSelected: isSelected, index: selectedIndex)
+
+        return cell
+    }
+}
+
+// MARK: - Working with assets
+
+extension MediaLibraryPickerViewController {
     private func checkPhotoLibraryPermission() {
         let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
         switch status {
@@ -268,7 +341,6 @@ final class MediaLibraryPickerViewController: UIViewController {
             }
             
         default:
-            // TODO: show placeholder / error
             break
         }
     }
@@ -377,55 +449,6 @@ final class MediaLibraryPickerViewController: UIViewController {
 
         albumButton.menu = UIMenu(title: "", options: .displayInline, children: actions)
     }
-    
-    private func applyAttributedTitle(
-        to button: UIButton,
-        title: String,
-        font: UIFont,
-        color: UIColor
-    ) {
-        var config = button.configuration ?? UIButton.Configuration.plain()
-
-        let attributed = AttributedString(title, attributes: AttributeContainer([
-            .font: font,
-            .foregroundColor: color
-        ]))
-
-        config.attributedTitle = attributed
-        button.configuration = config
-    }
-}
-
-// MARK: - Extension: UICollectionViewDataSource
-
-extension MediaLibraryPickerViewController: UICollectionViewDataSource {
-    func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
-        let addend = selectedCollection == nil ? 1 : 0
-        return addend + assets.count
-    }
-
-    func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
-        if selectedCollection == nil, indexPath.item == 0 {
-            guard let cell = collectionView.dequeueReusableCell(withReuseIdentifier: cameraCellIdentifier, for: indexPath) as? CameraCollectionViewCell else {
-                return UICollectionViewCell()
-            }
-            return cell
-        }
-
-        let assetIndex = selectedCollection == nil ? indexPath.item - 1 : indexPath.item
-        guard let cell = collectionView.dequeueReusableCell(withReuseIdentifier: mediaCellIdentifier, for: indexPath) as? MediaAssetCollectionViewCell else {
-            return UICollectionViewCell()
-        }
-
-        let asset = assets[assetIndex]
-        let targetSize = CGSize(width: 200, height: 200)
-
-        imageManager.requestImage(for: asset, targetSize: targetSize, contentMode: .aspectFill, options: nil) { image, _ in
-            cell.configure(with: image)
-        }
-
-        return cell
-    }
 }
 
 // MARK: - Extension: UICollectionViewDelegate
@@ -433,18 +456,61 @@ extension MediaLibraryPickerViewController: UICollectionViewDataSource {
 extension MediaLibraryPickerViewController: UICollectionViewDelegate {
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
         if selectedCollection == nil, indexPath == IndexPath(item: 0, section: 0) {
-            // swiftlint:disable indentation_width
-            guard let cell = collectionView.cellForItem(at: indexPath) as? CameraCollectionViewCell,
-                  let context = cell.makePresentationContext() else {
-                return
+            showCameraScreen(indexPath: indexPath)
+        } else {
+            toggleAsset(at: indexPath)
+        }
+    }
+    
+    private func showCameraScreen(indexPath: IndexPath) {
+        // swiftlint:disable indentation_width
+        guard let cell = collectionView.cellForItem(at: indexPath) as? CameraCollectionViewCell,
+              let context = cell.makePresentationContext() else {
+            return
+        }
+        // swiftlint:enable indentation_width
+        
+        let cameraViewController = AttachmentCameraViewController(context: context, conversationId: conversationId, currentUserJid: currentUserJid)
+        cameraViewController.delegate = self
+        cameraViewController.modalPresentationStyle = .overFullScreen
+        cameraViewController.modalTransitionStyle = .crossDissolve
+        present(cameraViewController, animated: true)
+    }
+    
+    private func toggleAsset(at indexPath: IndexPath) {
+        guard let cell = collectionView.cellForItem(at: indexPath) as? MediaAssetCollectionViewCell else {
+            return
+        }
+        let assetIndex = selectedCollection == nil ? indexPath.item - 1 : indexPath.item
+        let asset = assets[assetIndex]
+        
+        if let index = selectedAssets.firstIndex(of: asset) {
+            selectedAssets.remove(at: index)
+        } else {
+            selectedAssets.append(asset)
+        }
+        
+        let isSelected = selectedAssets.contains(asset)
+        let selectedIndex = isSelected ? selectedAssets.firstIndex(of: asset).map { selectedAssets.distance(from: selectedAssets.startIndex, to: $0) + 1 } : nil
+        cell.configureSelectionIndicator(isSelected: isSelected, index: selectedIndex)
+        
+        updateVisibleCells()
+    }
+    
+    private func updateVisibleCells() {
+        for cell in collectionView.visibleCells {
+            guard let indexPath = collectionView.indexPath(for: cell) else { continue }
+
+            let assetIndex = selectedCollection == nil ? indexPath.item - 1 : indexPath.item
+            guard assets.indices.contains(assetIndex) else { continue }
+
+            let asset = assets[assetIndex]
+
+            if let assetCell = cell as? MediaAssetCollectionViewCell {
+                let isSelected = selectedAssets.contains(asset)
+                let selectedIndex = selectedAssets.firstIndex(of: asset).map { $0 + 1 }
+                assetCell.configureSelectionIndicator(isSelected: isSelected, index: selectedIndex)
             }
-            // swiftlint:enable indentation_width
-            
-            let cameraViewController = AttachmentCameraViewController(context: context)
-            cameraViewController.delegate = self
-            cameraViewController.modalPresentationStyle = .overFullScreen
-            cameraViewController.modalTransitionStyle = .crossDissolve
-            present(cameraViewController, animated: true)
         }
     }
     

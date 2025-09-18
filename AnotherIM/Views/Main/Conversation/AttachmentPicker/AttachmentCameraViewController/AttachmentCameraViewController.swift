@@ -6,6 +6,34 @@ protocol AttachmentCameraViewControllerDelegate: AnyObject {
     func attachmentCameraViewControllerDidDismiss(_ controller: AttachmentCameraViewController)
 }
 
+enum CaptureError: LocalizedError {
+    case noOutput
+    case noCachesDirectory
+    case unableToCreateDirectory(underlying: Error)
+    case unableToSetZoomFactor(underlying: Error)
+    case unableToFlipCamera(underlying: Error)
+    case noDevice
+    
+    var errorDescription: String? {
+        switch self {
+        case .noOutput, .noDevice:
+            return L10n.Camera.Error.noOutput
+            
+        case .noCachesDirectory:
+            return L10n.Camera.Error.noCachesDirectory
+            
+        case .unableToCreateDirectory:
+            return L10n.Camera.Error.unableToCreateDirectory
+            
+        case .unableToSetZoomFactor:
+            return L10n.Camera.Error.unableToSetZoomFactor
+            
+        case .unableToFlipCamera:
+            return L10n.Camera.Error.unableToFlipCamera
+        }
+    }
+}
+
 enum CaptureMode: CaseIterable {
     case video
     case photo
@@ -71,7 +99,11 @@ final class AttachmentCameraViewController: UIViewController {
                 do {
                     try await device?.setZoomFactor(zoomFactor)
                 } catch {
-                    print("onLensSelected: Failed to set zoom factor: \(error)")
+                    if let captureError = error as? CaptureError {
+                        DispatchQueue.main.async {
+                            self.showErrorAlert(error: captureError)
+                        }
+                    }
                 }
             }
         }
@@ -160,8 +192,14 @@ final class AttachmentCameraViewController: UIViewController {
                         }
                     }
                 })
-            
-            handleCapture()
+           
+            do {
+                try handleCapture()
+            } catch {
+                if let captureError = error as? CaptureError {
+                    showErrorAlert(error: captureError)
+                }
+            }
         }
         
         button.addAction(action, for: .touchUpInside)
@@ -213,14 +251,20 @@ final class AttachmentCameraViewController: UIViewController {
     
     private var isFlashEnabled = false
     
+    private let conversationId: String
+    private let currentUserJid: String
+    
     // MARK: - Init
 
-    init(context: CameraPresentationContext) {
+    init(context: CameraPresentationContext, conversationId: String, currentUserJid: String) {
         context.previewLayer.removeFromSuperlayer()
         self.captureSession = context.session
         self.previewLayer = context.previewLayer
         self.device = context.device
         try? context.device.setZoomFactor(2.0)
+        
+        self.conversationId = conversationId
+        self.currentUserJid = currentUserJid
         
         super.init(nibName: nil, bundle: nil)
     }
@@ -429,10 +473,12 @@ extension AttachmentCameraViewController {
         captureModeSegmentedControl.isEnabled = true
     }
     
-    private func handleCapture() {
+    private func handleCapture() throws {
         switch self.currentCaptureMode {
         case .photo:
-            guard let photoOutput = self.captureSession.outputs.compactMap({ $0 as? AVCapturePhotoOutput }).first else { return }
+            guard let photoOutput = self.captureSession.outputs.compactMap({ $0 as? AVCapturePhotoOutput }).first else {
+                throw CaptureError.noOutput
+            }
 
             self.isCapturing = true
             self.captureModeSegmentedControl.isEnabled = false
@@ -443,17 +489,45 @@ extension AttachmentCameraViewController {
             photoOutput.capturePhoto(with: settings, delegate: self)
 
         case .video:
-            guard let movieOutput = self.captureSession.outputs.compactMap({ $0 as? AVCaptureMovieFileOutput }).first else { return }
+            guard let movieOutput = self.captureSession.outputs.compactMap({ $0 as? AVCaptureMovieFileOutput }).first else {
+                throw CaptureError.noOutput
+            }
 
             if movieOutput.isRecording {
                 movieOutput.stopRecording()
             } else {
-                let outputURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("mov")
+                guard let cachesURL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else {
+                    throw CaptureError.noCachesDirectory
+                }
+                
+                let sanitizedUserJID = currentUserJid.replacingOccurrences(of: "@", with: "_").replacingOccurrences(of: "/", with: "_")
+                let conversationDirectory = cachesURL
+                    .appendingPathComponent(sanitizedUserJID)
+                    .appendingPathComponent(conversationId)
+                
+                do {
+                    try FileManager.default.createDirectory(at: conversationDirectory, withIntermediateDirectories: true)
+                } catch {
+                    throw CaptureError.unableToCreateDirectory(underlying: error)
+                }
+                
+                let filename = "\(Int(Date().timeIntervalSince1970)).mov"
+                let outputURL = conversationDirectory.appendingPathComponent(filename)
+                
                 self.isCapturing = true
                 self.captureModeSegmentedControl.isEnabled = false
                 movieOutput.startRecording(to: outputURL, recordingDelegate: self)
             }
         }
+    }
+    
+    private func showErrorAlert(error: CaptureError) {
+        let alert = UIAlertController(title: L10n.Camera.Error.Alert.title, message: error.localizedDescription, preferredStyle: .alert)
+
+        let action = UIAlertAction(title: L10n.Global.ok, style: .default)
+        alert.addAction(action)
+        
+        present(alert, animated: true)
     }
     
     // MARK: - Zoom
@@ -473,7 +547,7 @@ extension AttachmentCameraViewController {
         let newPosition: AVCaptureDevice.Position = currentDevice.position == .back ? .front : .back
         
         guard let newDevice = AVCaptureDevice.videoDevice(for: newPosition) else {
-            print("Failed to get device for position: \(newPosition)")
+            showErrorAlert(error: CaptureError.noDevice)
             return
         }
         
@@ -502,7 +576,9 @@ extension AttachmentCameraViewController {
             
             updateFlashButtonVisibility(for: device)
         } catch {
-            print("Flip camera failed: \(error)")
+            if let captureError = error as? CaptureError {
+                showErrorAlert(error: captureError)
+            }
         }
     }
     

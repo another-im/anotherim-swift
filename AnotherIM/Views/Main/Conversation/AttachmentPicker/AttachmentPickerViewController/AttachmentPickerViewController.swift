@@ -11,7 +11,7 @@ final class AttachmentPickerViewController: UIViewController {
     }()
     
     private lazy var mediaPickerViewController: MediaLibraryPickerViewController = {
-        let controller = MediaLibraryPickerViewController()
+        let controller = MediaLibraryPickerViewController(conversationId: conversationId, currentUserJid: currentUserJid)
         return controller
     }()
     
@@ -22,6 +22,21 @@ final class AttachmentPickerViewController: UIViewController {
     }()
     
     private var currentChildViewController: UIViewController?
+    
+    private let conversationId: String
+    private let currentUserJid: String
+    
+    // MARK: - Init and lifecycle
+    
+    init(conversationId: String, currentUserJid: String) {
+        self.conversationId = conversationId
+        self.currentUserJid = currentUserJid
+        super.init(nibName: nil, bundle: nil)
+    }
+    
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
     
     override func viewDidLoad() {
         super.viewDidLoad()

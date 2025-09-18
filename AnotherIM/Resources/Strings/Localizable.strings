@@ -228,3 +228,9 @@
 
 "Camera.CaptureMode.photo" = "Photo";
 "Camera.CaptureMode.video" = "Video";
+"Camera.Error.noOutput" = "Unable to connect to camera. Please try again";
+"Camera.Error.noCachesDirectory" = "Unable to store video on disk. Please check if there is enough space and try again";
+"Camera.Error.unableToCreateDirectory" = "Unable to create directory on disk. Please check if there is enough space and try again";
+"Camera.Error.unableToSetZoomFactor" = "Unable to set selected zoom. Please try again later";
+"Camera.Error.unableToFlipCamera" = "Unable to switch to another camera. Please try again later";
+"Camera.Error.Alert.title" = "Error occured";

@@ -173,25 +173,6 @@ final class AttachmentCameraViewController: UIViewController {
 
         let action = UIAction { [weak self] _ in
             guard let self else { return }
-            
-            UIView.animate(
-                withDuration: 0.1,
-                animations: {
-                    self.shutterButton.transform = CGAffineTransform(scaleX: 0.88, y: 0.88)
-                    self.shutterButton.layer.borderColor = UIColor.lightGray.cgColor
-                    if let innerCircle = self.shutterButton.subviews.first {
-                        innerCircle.backgroundColor = UIColor(white: 0.9, alpha: 1.0)
-                    }
-                },
-                completion: { _ in
-                    UIView.animate(withDuration: 0.1) {
-                        self.shutterButton.transform = .identity
-                        self.shutterButton.layer.borderColor = UIColor.white.cgColor
-                        if let innerCircle = self.shutterButton.subviews.first {
-                            innerCircle.backgroundColor = .white
-                        }
-                    }
-                })
            
             do {
                 try handleCapture()
@@ -239,7 +220,16 @@ final class AttachmentCameraViewController: UIViewController {
     
     let previewLayer: AVCaptureVideoPreviewLayer
     private let captureSession: AVCaptureSession
-    private var currentCaptureMode: CaptureMode = .photo
+    private var currentCaptureMode: CaptureMode = .photo {
+        willSet {
+            UIView.animate(withDuration: 0.1) {
+                self.shutterButton.transform = .identity
+                if let innerCircle = self.shutterButton.subviews.first {
+                    innerCircle.backgroundColor = newValue == .video ? .red : .white
+                }
+            }
+        }
+    }
     private var isCapturing: Bool = false
     
     private let buttonBackgroundColor = UIColor(red: 33/255, green: 33/255, blue: 33/255, alpha: 1)
@@ -253,6 +243,11 @@ final class AttachmentCameraViewController: UIViewController {
     
     private let conversationId: String
     private let currentUserJid: String
+    
+    // MARK: - Shutter inner circle constraints
+    
+    private var innerCircleWidthConstraint: NSLayoutConstraint?
+    private var innerCircleHeightConstraint: NSLayoutConstraint?
     
     // MARK: - Init
 
@@ -388,11 +383,15 @@ final class AttachmentCameraViewController: UIViewController {
 
         shutterButton.addSubview(innerCircle)
 
+        let widthConstraint = innerCircle.widthAnchor.constraint(equalToConstant: 64)
+        innerCircleWidthConstraint = widthConstraint
+        let heightConstraint = innerCircle.heightAnchor.constraint(equalToConstant: 64)
+        innerCircleHeightConstraint = heightConstraint
         NSLayoutConstraint.activate([
             innerCircle.centerXAnchor.constraint(equalTo: shutterButton.centerXAnchor),
             innerCircle.centerYAnchor.constraint(equalTo: shutterButton.centerYAnchor),
-            innerCircle.widthAnchor.constraint(equalToConstant: 64),
-            innerCircle.heightAnchor.constraint(equalToConstant: 64)
+            widthConstraint,
+            heightConstraint
         ])
 
         NSLayoutConstraint.activate([
@@ -487,6 +486,7 @@ extension AttachmentCameraViewController {
                 settings.flashMode = isFlashEnabled ? .on : .off
             }
             photoOutput.capturePhoto(with: settings, delegate: self)
+            animateShutterButtonTap()
 
         case .video:
             guard let movieOutput = self.captureSession.outputs.compactMap({ $0 as? AVCaptureMovieFileOutput }).first else {
@@ -517,9 +517,44 @@ extension AttachmentCameraViewController {
                 self.isCapturing = true
                 self.captureModeSegmentedControl.isEnabled = false
                 movieOutput.startRecording(to: outputURL, recordingDelegate: self)
+                animateShutterButton(isRecording: true)
             }
         }
     }
+    
+    // MARK: - Shutter Button Animation
+    
+    private func animateShutterButtonTap() {
+        UIView.animate(
+            withDuration: 0.1,
+            animations: {
+                self.shutterButton.transform = CGAffineTransform(scaleX: 0.88, y: 0.88)
+                self.shutterButton.layer.borderColor = UIColor.lightGray.cgColor
+            },
+            completion: { _ in
+                UIView.animate(withDuration: 0.1) {
+                    self.shutterButton.transform = .identity
+                    self.shutterButton.layer.borderColor = UIColor.white.cgColor
+                }
+            })
+    }
+
+    private func animateShutterButton(isRecording: Bool) {
+        guard let innerCircle = self.shutterButton.subviews.first else { return }
+
+        let newSize: CGFloat = isRecording ? 36 : 64
+        let newCornerRadius: CGFloat = isRecording ? 8 : newSize / 2
+        
+        innerCircleWidthConstraint?.constant = newSize
+        innerCircleHeightConstraint?.constant = newSize
+
+        UIView.animate(withDuration: 0.25) {
+            self.view.layoutIfNeeded()
+            innerCircle.layer.cornerRadius = newCornerRadius
+        }
+    }
+    
+    // MARK: - Error
     
     private func showErrorAlert(error: CaptureError) {
         let alert = UIAlertController(title: L10n.Camera.Error.Alert.title, message: error.localizedDescription, preferredStyle: .alert)
@@ -607,6 +642,7 @@ extension AttachmentCameraViewController: @preconcurrency AVCaptureFileOutputRec
     func fileOutput(_ output: AVCaptureFileOutput, didFinishRecordingTo outputFileURL: URL, from connections: [AVCaptureConnection], error: Error?) {
         isCapturing = false
         captureModeSegmentedControl.isEnabled = true
+        animateShutterButton(isRecording: false)
         
         print("\noutputVideoFileURL: \(outputFileURL)\n")
     }

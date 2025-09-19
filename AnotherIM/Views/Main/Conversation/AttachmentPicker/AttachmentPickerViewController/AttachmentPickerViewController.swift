@@ -1,0 +1,185 @@
+import UIKit
+import Combine
+
+/// Main controller for attachments
+final class AttachmentPickerViewController: UIViewController {
+    // MARK: - Subview
+    
+    private lazy var tabSelector: AttachmentTabSelectorView = {
+        let selector = AttachmentTabSelectorView(frame: .zero)
+        
+        return selector
+    }()
+    
+    private lazy var sendPanelContainerView: UIView = {
+        let view = UIView()
+        view.backgroundColor = UIColor(.Material.Background.dark)
+        
+        return view
+    }()
+    
+    private lazy var sendButton: UIButton = {
+        var configuration = UIButton.Configuration.filled()
+        configuration.cornerStyle = .capsule
+        configuration.title = L10n.Global.Action.send
+        
+        let button = UIButton(configuration: configuration, primaryAction: nil)
+        
+        return button
+    }()
+    
+    private lazy var mediaPickerViewController: MediaLibraryPickerViewController = {
+        let controller = MediaLibraryPickerViewController(conversationId: conversationId, currentUserJid: currentUserJid)
+        return controller
+    }()
+    
+    private lazy var filePickerViewController: FilePickerViewController = {
+        let controller = FilePickerViewController()
+        
+        return controller
+    }()
+    
+    private let tabSelectorHeight: CGFloat = 36
+    private var sendPanelTopConstraint: NSLayoutConstraint?
+    
+    private var currentChildViewController: UIViewController?
+    
+    private let conversationId: String
+    private let currentUserJid: String
+    
+    private var subscriptions = Set<AnyCancellable>()
+    
+    // MARK: - Init and lifecycle
+    
+    init(conversationId: String, currentUserJid: String) {
+        self.conversationId = conversationId
+        self.currentUserJid = currentUserJid
+        super.init(nibName: nil, bundle: nil)
+    }
+    
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+    
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = UIColor(.Material.Background.dark)
+        
+        setupConstraints()
+        
+        tabSelector.delegate = self
+        handleAttachmentTypeChange(tabSelector.selectedAttachment)
+        
+        createSubscriptions()
+    }
+    
+    private func createSubscriptions() {
+        createHasChosenAssetsSubscription()
+    }
+    
+    private func createHasChosenAssetsSubscription() {
+        mediaPickerViewController.hadChosenAssetsPublisher
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] hasChosenAssets in
+                self?.handleSendPanelPosition(hasChosenAssets: hasChosenAssets)
+            }
+            .store(in: &subscriptions)
+    }
+    
+    // MARK: - Constraints
+    
+    private func setupConstraints() {
+        setupTabSelectorConstraints()
+        setupSendPanelConstraints()
+        setupSendButtonConstraints()
+    }
+    
+    private func setupTabSelectorConstraints() {
+        tabSelector.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(tabSelector)
+        
+        NSLayoutConstraint.activate([
+            tabSelector.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            tabSelector.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            tabSelector.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
+            tabSelector.heightAnchor.constraint(equalToConstant: tabSelectorHeight)
+        ])
+    }
+    
+    private func setupSendPanelConstraints() {
+        sendPanelContainerView.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(sendPanelContainerView)
+        
+        let topConstraint = sendPanelContainerView.topAnchor.constraint(equalTo: tabSelector.bottomAnchor)
+        sendPanelTopConstraint = topConstraint
+        NSLayoutConstraint.activate([
+            topConstraint,
+            sendPanelContainerView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            sendPanelContainerView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            sendPanelContainerView.heightAnchor.constraint(equalToConstant: tabSelectorHeight)
+        ])
+    }
+    
+    private func setupSendButtonConstraints() {
+        sendButton.translatesAutoresizingMaskIntoConstraints = false
+        sendPanelContainerView.addSubview(sendButton)
+        
+        NSLayoutConstraint.activate([
+            sendButton.centerYAnchor.constraint(equalTo: sendPanelContainerView.centerYAnchor),
+            sendButton.trailingAnchor.constraint(equalTo: sendPanelContainerView.trailingAnchor, constant: -8),
+            sendButton.heightAnchor.constraint(equalTo: sendPanelContainerView.heightAnchor, multiplier: 1, constant: -4)
+        ])
+    }
+    
+    // MARK: - Helpers
+    
+    private func handleAttachmentTypeChange(_ attachmentType: MessageAttachment) {
+        switch attachmentType {
+        case .media:
+            switchToContentController(mediaPickerViewController)
+            
+        case .file:
+            switchToContentController(filePickerViewController)
+        }
+    }
+    
+    private func switchToContentController(_ newController: UIViewController) {
+        if let current = currentChildViewController {
+            current.willMove(toParent: nil)
+            current.view.removeFromSuperview()
+            current.removeFromParent()
+        }
+        
+        addChild(newController)
+        view.insertSubview(newController.view, belowSubview: tabSelector)
+        newController.view.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            newController.view.topAnchor.constraint(equalTo: view.topAnchor),
+            newController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            newController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            newController.view.bottomAnchor.constraint(equalTo: tabSelector.topAnchor)
+        ])
+        newController.didMove(toParent: self)
+        
+        currentChildViewController = newController
+    }
+    
+    private func handleSendPanelPosition(hasChosenAssets: Bool) {
+        if hasChosenAssets {
+            sendPanelTopConstraint?.constant = -tabSelectorHeight
+        } else {
+            sendPanelTopConstraint?.constant = 0
+        }
+        
+        UIView.animate(withDuration: 0.15) {
+            self.view.layoutIfNeeded()
+        }
+    }
+}
+// MARK: - Extension: AttachmentTabSelectorViewDelegate
+
+extension AttachmentPickerViewController: AttachmentTabSelectorViewDelegate {
+    func attachmentTabSelectorView(_ view: AttachmentTabSelectorView, didSelect attachment: MessageAttachment) {
+        handleAttachmentTypeChange(attachment)
+    }
+}

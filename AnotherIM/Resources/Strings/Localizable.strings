@@ -7,6 +7,9 @@
 "Global.choose" = "Choose an option";
 "Global.sure" = "Are you sure?";
 "Global.Error.title" = "Error";
+"Global.close" = "Close";
+"Global.Action.manage" = "Manage";
+"Global.Action.send" = "Send";
 
 // MARK: - Welcome screen
 "Start.subtitle" = "Free and secure messaging and calls between any existed messengers";
@@ -210,3 +213,25 @@
 "Conversation.startError" = "Error occurs in conversation starting";
 "Chat.textfieldPrompt" = "Type a message";
 
+// MARK: - Attachments
+"AttachmentPicker.Kind.media" = "Media";
+"AttachmentPicker.Kind.file" = "File";
+
+"MediaPicker.recents" = "Recents";
+
+"MediaPicker.Access.limited" = "You have limited App from accessing your photos";
+
+"MediaPicker.ManageSheet.selectMorePhotos" = "Select More Photos...";
+"MediaPicker.ManageSheet.changeSettings" = "Change Settings";
+
+"FilePicker.title" = "Files";
+"FilePicker.selectFromFiles" = "Select From Files";
+
+"Camera.CaptureMode.photo" = "Photo";
+"Camera.CaptureMode.video" = "Video";
+"Camera.Error.noOutput" = "Unable to connect to camera. Please try again";
+"Camera.Error.noCachesDirectory" = "Unable to store video on disk. Please check if there is enough space and try again";
+"Camera.Error.unableToCreateDirectory" = "Unable to create directory on disk. Please check if there is enough space and try again";
+"Camera.Error.unableToSetZoomFactor" = "Unable to set selected zoom. Please try again later";
+"Camera.Error.unableToFlipCamera" = "Unable to switch to another camera. Please try again later";
+"Camera.Error.Alert.title" = "Error occured";

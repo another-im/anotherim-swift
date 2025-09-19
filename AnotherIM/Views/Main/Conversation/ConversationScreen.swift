@@ -18,6 +18,10 @@ struct ConversationScreen: View {
 
     @State private var conversation: Conversation?
     @State private var page: another_xmpp_swift.MessagesPage.Page = .blank
+    
+    @State private var currentUserJid: String?
+    
+    @State private var showAttachmentsSelector = false
 
     var body: some View {
         // Content
@@ -95,7 +99,7 @@ struct ConversationScreen: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            ConversationTextInput(autoJump: $autoJump)
+            ConversationTextInput(autoJump: $autoJump, showAttachmentsView: $showAttachmentsSelector)
         }
         .navigationBarBackButtonHidden()
         .navigationTitle(conversation?.participantName ?? conversation?.participantJid ?? L10n.Conversation.title)
@@ -117,6 +121,16 @@ struct ConversationScreen: View {
         }
         .toolbarBackground(Color.Material.Background.dark, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
+        .sheet(isPresented: $showAttachmentsSelector) {
+            // swiftlint:disable indentation_width
+            if let conversationId = conversation?.id,
+                  let currentUserJid = self.currentUserJid {
+                AttachmentPickerSheet(conversationId: conversationId, currentUserJid: currentUserJid)
+                    .presentationDetents([.fraction(2/3)])
+                    .ignoresSafeArea(.container, edges: .bottom)
+            }
+            // swiftlint:enable indentation_width
+        }
         .onDisappear {
             Task {
                 await appStore.send(.conversation(.clearCurrent))
@@ -124,6 +138,7 @@ struct ConversationScreen: View {
         }
         .task {
             for await state in await appStore.stateStream() {
+                currentUserJid = state.accounts.list.filter { $0.isSelected }.first?.bareJidStr
                 conversation = state.conversation.current
                 if page != state.conversation.messagesPage {
                     page = state.conversation.messagesPage

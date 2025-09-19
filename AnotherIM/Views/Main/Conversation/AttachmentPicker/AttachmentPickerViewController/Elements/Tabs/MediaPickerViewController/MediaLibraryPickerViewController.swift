@@ -1,4 +1,5 @@
 import UIKit
+import Combine
 import SwiftUICore
 import Photos
 
@@ -114,7 +115,16 @@ final class MediaLibraryPickerViewController: UIViewController {
     private let mediaCellIdentifier = "MediaAssetCollectionViewCell"
     
     private var assets: [PHAsset] = []
-    private var selectedAssets: [PHAsset] = []
+    private var selectedAssets: [PHAsset] = [] {
+        willSet {
+            let hasAssets = !newValue.isEmpty
+            hadChosenAssetsSubject.send(hasAssets)
+        }
+    }
+    private let hadChosenAssetsSubject = PassthroughSubject<Bool, Never>()
+    var hadChosenAssetsPublisher: AnyPublisher<Bool, Never> {
+        return hadChosenAssetsSubject.eraseToAnyPublisher()
+    }
     private let imageManager = PHCachingImageManager()
     
     private var assetCollections: [PHAssetCollection] = []

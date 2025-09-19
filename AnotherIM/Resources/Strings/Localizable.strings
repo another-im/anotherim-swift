@@ -9,6 +9,7 @@
 "Global.Error.title" = "Error";
 "Global.close" = "Close";
 "Global.Action.manage" = "Manage";
+"Global.Action.send" = "Send";
 
 // MARK: - Welcome screen
 "Start.subtitle" = "Free and secure messaging and calls between any existed messengers";

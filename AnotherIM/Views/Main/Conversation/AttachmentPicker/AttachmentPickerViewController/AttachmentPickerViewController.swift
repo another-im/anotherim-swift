@@ -1,4 +1,5 @@
 import UIKit
+import Combine
 
 /// Main controller for attachments
 final class AttachmentPickerViewController: UIViewController {
@@ -8,6 +9,23 @@ final class AttachmentPickerViewController: UIViewController {
         let selector = AttachmentTabSelectorView(frame: .zero)
         
         return selector
+    }()
+    
+    private lazy var sendPanelContainerView: UIView = {
+        let view = UIView()
+        view.backgroundColor = UIColor(.Material.Background.dark)
+        
+        return view
+    }()
+    
+    private lazy var sendButton: UIButton = {
+        var configuration = UIButton.Configuration.filled()
+        configuration.cornerStyle = .capsule
+        configuration.title = L10n.Global.Action.send
+        
+        let button = UIButton(configuration: configuration, primaryAction: nil)
+        
+        return button
     }()
     
     private lazy var mediaPickerViewController: MediaLibraryPickerViewController = {
@@ -21,10 +39,15 @@ final class AttachmentPickerViewController: UIViewController {
         return controller
     }()
     
+    private let tabSelectorHeight: CGFloat = 36
+    private var sendPanelTopConstraint: NSLayoutConstraint?
+    
     private var currentChildViewController: UIViewController?
     
     private let conversationId: String
     private let currentUserJid: String
+    
+    private var subscriptions = Set<AnyCancellable>()
     
     // MARK: - Init and lifecycle
     
@@ -46,12 +69,29 @@ final class AttachmentPickerViewController: UIViewController {
         
         tabSelector.delegate = self
         handleAttachmentTypeChange(tabSelector.selectedAttachment)
+        
+        createSubscriptions()
+    }
+    
+    private func createSubscriptions() {
+        createHasChosenAssetsSubscription()
+    }
+    
+    private func createHasChosenAssetsSubscription() {
+        mediaPickerViewController.hadChosenAssetsPublisher
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] hasChosenAssets in
+                self?.handleSendPanelPosition(hasChosenAssets: hasChosenAssets)
+            }
+            .store(in: &subscriptions)
     }
     
     // MARK: - Constraints
     
     private func setupConstraints() {
         setupTabSelectorConstraints()
+        setupSendPanelConstraints()
+        setupSendButtonConstraints()
     }
     
     private func setupTabSelectorConstraints() {
@@ -62,8 +102,45 @@ final class AttachmentPickerViewController: UIViewController {
             tabSelector.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             tabSelector.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             tabSelector.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
-            tabSelector.heightAnchor.constraint(equalToConstant: 36)
+            tabSelector.heightAnchor.constraint(equalToConstant: tabSelectorHeight)
         ])
+    }
+    
+    private func setupSendPanelConstraints() {
+        sendPanelContainerView.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(sendPanelContainerView)
+        
+        let topConstraint = sendPanelContainerView.topAnchor.constraint(equalTo: tabSelector.bottomAnchor)
+        sendPanelTopConstraint = topConstraint
+        NSLayoutConstraint.activate([
+            topConstraint,
+            sendPanelContainerView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            sendPanelContainerView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            sendPanelContainerView.heightAnchor.constraint(equalToConstant: tabSelectorHeight)
+        ])
+    }
+    
+    private func setupSendButtonConstraints() {
+        sendButton.translatesAutoresizingMaskIntoConstraints = false
+        sendPanelContainerView.addSubview(sendButton)
+        
+        NSLayoutConstraint.activate([
+            sendButton.centerYAnchor.constraint(equalTo: sendPanelContainerView.centerYAnchor),
+            sendButton.trailingAnchor.constraint(equalTo: sendPanelContainerView.trailingAnchor, constant: -8),
+            sendButton.heightAnchor.constraint(equalTo: sendPanelContainerView.heightAnchor, multiplier: 1, constant: -4)
+        ])
+    }
+    
+    // MARK: - Helpers
+    
+    private func handleAttachmentTypeChange(_ attachmentType: MessageAttachment) {
+        switch attachmentType {
+        case .media:
+            switchToContentController(mediaPickerViewController)
+            
+        case .file:
+            switchToContentController(filePickerViewController)
+        }
     }
     
     private func switchToContentController(_ newController: UIViewController) {
@@ -87,13 +164,15 @@ final class AttachmentPickerViewController: UIViewController {
         currentChildViewController = newController
     }
     
-    private func handleAttachmentTypeChange(_ attachmentType: MessageAttachment) {
-        switch attachmentType {
-        case .media:
-            switchToContentController(mediaPickerViewController)
-            
-        case .file:
-            switchToContentController(filePickerViewController)
+    private func handleSendPanelPosition(hasChosenAssets: Bool) {
+        if hasChosenAssets {
+            sendPanelTopConstraint?.constant = -tabSelectorHeight
+        } else {
+            sendPanelTopConstraint?.constant = 0
+        }
+        
+        UIView.animate(withDuration: 0.15) {
+            self.view.layoutIfNeeded()
         }
     }
 }

@@ -303,3 +303,6 @@
 "Camera.Error.unableToSetZoomFactor" = "Unable to set selected zoom. Please try again later";
 "Camera.Error.unableToFlipCamera" = "Unable to switch to another camera. Please try again later";
 "Camera.Error.Alert.title" = "Error occured";
+"Camera.Error.Alert.photoError" = "Error occured while saving photo. Please try again";
+"Camera.Error.Alert.noFileDataRepresentation" = "Error occured while saving photo (Representation error). Please try again";
+"Camera.Error.Alert.unableToWriteData" = "Error writing data on disk. Please check if there is enough space and try again";

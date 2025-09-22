@@ -14,6 +14,9 @@ enum CaptureError: LocalizedError {
     case unableToSetZoomFactor(underlying: Error)
     case unableToFlipCamera(underlying: Error)
     case noDevice
+    case photoError(underlying: Error)
+    case noFileDataRepresentation
+    case unableToWriteData(underlying: Error)
     
     var errorDescription: String? {
         switch self {
@@ -31,6 +34,15 @@ enum CaptureError: LocalizedError {
             
         case .unableToFlipCamera:
             return L10n.Camera.Error.unableToFlipCamera
+            
+        case .photoError:
+            return L10n.Camera.Error.Alert.photoError
+            
+        case .noFileDataRepresentation:
+            return L10n.Camera.Error.Alert.noFileDataRepresentation
+            
+        case .unableToWriteData:
+            return L10n.Camera.Error.Alert.unableToWriteData
         }
     }
 }
@@ -245,6 +257,9 @@ final class AttachmentCameraViewController: UIViewController {
     private let conversationId: String
     private let currentUserJid: String
     
+    /// Closure that will process fileURL from camera. It is set from outside and fileURL is processed somewhere outside of this controller. This controller just passes fileURL
+    private let onCaptureFinished: (AttachmentURLType) -> Void
+    
     // MARK: - Shutter inner circle constraints
     
     private var innerCircleWidthConstraint: NSLayoutConstraint?
@@ -252,7 +267,12 @@ final class AttachmentCameraViewController: UIViewController {
     
     // MARK: - Init
 
-    init(context: CameraPresentationContext, conversationId: String, currentUserJid: String) {
+    init(
+        context: CameraPresentationContext,
+        conversationId: String,
+        currentUserJid: String,
+        onCaptureFinished: @escaping (AttachmentURLType) -> Void
+    ) {
         context.previewLayer.removeFromSuperlayer()
         self.captureSession = context.session
         self.previewLayer = context.previewLayer
@@ -261,6 +281,8 @@ final class AttachmentCameraViewController: UIViewController {
         
         self.conversationId = conversationId
         self.currentUserJid = currentUserJid
+        
+        self.onCaptureFinished = onCaptureFinished
         
         super.init(nibName: nil, bundle: nil)
     }
@@ -497,14 +519,7 @@ extension AttachmentCameraViewController {
             if movieOutput.isRecording {
                 movieOutput.stopRecording()
             } else {
-                guard let cachesURL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else {
-                    throw CaptureError.noCachesDirectory
-                }
-                
-                let sanitizedUserJID = currentUserJid.replacingOccurrences(of: "@", with: "_").replacingOccurrences(of: "/", with: "_")
-                let conversationDirectory = cachesURL
-                    .appendingPathComponent(sanitizedUserJID)
-                    .appendingPathComponent(conversationId)
+                let conversationDirectory = try createConversationDirectory(forUser: currentUserJid, conversationId: conversationId)
                 
                 do {
                     try FileManager.default.createDirectory(at: conversationDirectory, withIntermediateDirectories: true)
@@ -552,6 +567,27 @@ extension AttachmentCameraViewController {
         UIView.animate(withDuration: 0.25) {
             self.view.layoutIfNeeded()
             innerCircle.layer.cornerRadius = newCornerRadius
+        }
+    }
+    
+    // MARK: - Directories related
+    
+    private func createConversationDirectory(forUser currentUserJid: String, conversationId: String) throws -> URL {
+        guard let cachesURL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else {
+            throw CaptureError.noCachesDirectory
+        }
+        
+        let sanitizedUserJID = currentUserJid.replacingOccurrences(of: "@", with: "_").replacingOccurrences(of: "/", with: "_")
+        let conversationDirectory = cachesURL
+            .appendingPathComponent(sanitizedUserJID)
+            .appendingPathComponent(conversationId)
+        
+        do {
+            try FileManager.default.createDirectory(at: conversationDirectory, withIntermediateDirectories: true)
+            
+            return conversationDirectory
+        } catch {
+            throw CaptureError.unableToCreateDirectory(underlying: error)
         }
     }
     
@@ -633,7 +669,37 @@ extension AttachmentCameraViewController: @preconcurrency AVCapturePhotoCaptureD
         isCapturing = false
         captureModeSegmentedControl.isEnabled = true
         
-        print("\nphoto: \(photo)\n")
+        if let error {
+            print("Error capturing photo: \(error)")
+            showErrorAlert(error: CaptureError.photoError(underlying: error))
+        } else {
+            guard let photoData = photo.fileDataRepresentation() else {
+                showErrorAlert(error: CaptureError.noFileDataRepresentation)
+                return
+            }
+            
+            let conversationDirectory: URL
+            do {
+                conversationDirectory = try createConversationDirectory(forUser: currentUserJid, conversationId: conversationId)
+            } catch {
+                if let captureError = error as? CaptureError {
+                    showErrorAlert(error: captureError)
+                }
+                
+                return
+            }
+            
+            do {
+                let filename = "\(Int(Date().timeIntervalSince1970)).jpg"
+                let outputURL = conversationDirectory.appendingPathComponent(filename)
+                try photoData.write(to: outputURL)
+                onCaptureFinished(.photo(url: outputURL))
+            } catch {
+                print("Failed to save photo: \(error)")
+                let captureError = CaptureError.unableToWriteData(underlying: error)
+                showErrorAlert(error: captureError)
+            }
+        }
     }
 }
 
@@ -645,6 +711,11 @@ extension AttachmentCameraViewController: @preconcurrency AVCaptureFileOutputRec
         captureModeSegmentedControl.isEnabled = true
         animateShutterButton(isRecording: false)
         
-        print("\noutputVideoFileURL: \(outputFileURL)\n")
+        if let error {
+            let captureError = CaptureError.unableToWriteData(underlying: error)
+            showErrorAlert(error: captureError)
+        } else {
+            onCaptureFinished(.video(url: outputFileURL))
+        }
     }
 }

@@ -2,6 +2,8 @@ import UIKit
 import SwiftUI
 
 final class FilePickerViewController: UIViewController {
+    // MARK: - Subviews
+    
     private lazy var headerView: UIView = {
         let view = UIView()
 
@@ -53,6 +55,21 @@ final class FilePickerViewController: UIViewController {
         return button
     }()
     
+    // MARK: - Other stored properties
+    
+    private let onFilePicked: ((AttachmentURLType) -> Void)
+    
+    // MARK: - Init and life cycle
+    
+    init(onFilePicked: @escaping (AttachmentURLType) -> Void) {
+        self.onFilePicked = onFilePicked
+        super.init(nibName: nil, bundle: nil)
+    }
+    
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+    
     override func viewDidLoad() {
         super.viewDidLoad()
         
@@ -60,6 +77,8 @@ final class FilePickerViewController: UIViewController {
         
         setupConstraints()
     }
+    
+    // MARK: - Constraints
     
     private func setupConstraints() {
         setupHeaderConstraints()
@@ -114,7 +133,16 @@ final class FilePickerViewController: UIViewController {
     
     private func presentDocumentPicker() {
         let documentPicker = UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: true)
-        documentPicker.allowsMultipleSelection = false
+        documentPicker.allowsMultipleSelection = true
+        documentPicker.delegate = self
         present(documentPicker, animated: true)
+    }
+}
+
+// MARK: - Extension: UIDocumentPickerDelegate
+
+extension FilePickerViewController: UIDocumentPickerDelegate {
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        onFilePicked(.file(urls: urls))
     }
 }

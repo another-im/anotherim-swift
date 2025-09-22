@@ -139,11 +139,19 @@ final class MediaLibraryPickerViewController: UIViewController {
     private let conversationId: String
     private let currentUserJid: String
     
+    /// Closure that will process fileURL from camera. It is set from outside and fileURL is processed somewhere outside of this controller. This controller just passes it to camera screen
+    private let onCaptureFinished: (AttachmentURLType) -> Void
+    
     // MARK: - Init/deinit
     
-    init(conversationId: String, currentUserJid: String) {
+    init(
+        conversationId: String,
+        currentUserJid: String,
+        onCaptureFinished: @escaping (AttachmentURLType) -> Void
+    ) {
         self.conversationId = conversationId
         self.currentUserJid = currentUserJid
+        self.onCaptureFinished = onCaptureFinished
         super.init(nibName: nil, bundle: nil)
     }
     
@@ -482,7 +490,12 @@ extension MediaLibraryPickerViewController: UICollectionViewDelegate {
         }
         // swiftlint:enable indentation_width
         
-        let cameraViewController = AttachmentCameraViewController(context: context, conversationId: conversationId, currentUserJid: currentUserJid)
+        let cameraViewController = AttachmentCameraViewController(
+            context: context,
+            conversationId: conversationId,
+            currentUserJid: currentUserJid,
+            onCaptureFinished: onCaptureFinished
+        )
         cameraViewController.delegate = self
         cameraViewController.modalPresentationStyle = .overFullScreen
         cameraViewController.modalTransitionStyle = .crossDissolve

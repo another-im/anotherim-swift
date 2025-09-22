@@ -130,10 +130,17 @@ struct ConversationScreen: View {
         .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .sheet(isPresented: $showAttachmentsSelector) {
-            if let conversationId = conversation?.id, let currentUserJid = self.currentUserJid {
-                AttachmentPickerSheet(conversationId: conversationId, currentUserJid: currentUserJid)
-                    .presentationDetents([.fraction(2/3)])
-                    .ignoresSafeArea(.container, edges: .bottom)
+            // swiftlint:disable indentation_width
+            if let conversationId = conversation?.id,
+               let currentUserJid = self.currentUserJid {
+                AttachmentPickerSheet(
+                    conversationId: conversationId,
+                    currentUserJid: currentUserJid
+                ) { attachmentURLType in
+                    print(attachmentURLType)
+                }
+                .presentationDetents([.fraction(2/3)])
+                .ignoresSafeArea(.container, edges: .bottom)
             }
         }
         .task {

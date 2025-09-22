@@ -31,12 +31,16 @@ final class AttachmentPickerViewController: UIViewController {
     }()
     
     private lazy var mediaPickerViewController: MediaLibraryPickerViewController = {
-        let controller = MediaLibraryPickerViewController(conversationId: conversationId, currentUserJid: currentUserJid)
+        let controller = MediaLibraryPickerViewController(
+            conversationId: conversationId,
+            currentUserJid: currentUserJid,
+            onCaptureFinished: onCaptureFinished
+        )
         return controller
     }()
     
     private lazy var filePickerViewController: FilePickerViewController = {
-        let controller = FilePickerViewController()
+        let controller = FilePickerViewController(onFilePicked: onCaptureFinished)
         
         return controller
     }()
@@ -51,11 +55,19 @@ final class AttachmentPickerViewController: UIViewController {
     
     private var subscriptions = Set<AnyCancellable>()
     
+    /// Closure that will process fileURL from camera. It is set from outside and fileURL is processed somewhere outside of this controller. This controller just passes it to next controller
+    private let onCaptureFinished: (AttachmentURLType) -> Void
+    
     // MARK: - Init and lifecycle
     
-    init(conversationId: String, currentUserJid: String) {
+    init(
+        conversationId: String,
+        currentUserJid: String,
+        onCaptureFinished: @escaping (AttachmentURLType) -> Void
+    ) {
         self.conversationId = conversationId
         self.currentUserJid = currentUserJid
+        self.onCaptureFinished = onCaptureFinished
         super.init(nibName: nil, bundle: nil)
     }
     

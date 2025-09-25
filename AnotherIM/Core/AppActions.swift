@@ -65,6 +65,7 @@ enum AppAction {
         case messagesFetched(dialogId: String, messages: [Message], anchorType: MessageAnchorType)
         case messageUpdated(dialog: String, messages: [Message])
         case sendText(String)
+//        case sendAttachment(AttachmentURLType)
         case clearCurrent
     }
 

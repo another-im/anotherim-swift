@@ -16,6 +16,10 @@ struct ConversationScreen: View {
     @State private var statusText: String = ""
 
     @State private var showAttachmentsSelector = false
+    
+    @State private var showErrorAlert = false
+    
+    @State private var exportService = AssetExportService()
 
     @State private var statusItemState: StatusItemState = .hidden
 
@@ -134,6 +138,7 @@ struct ConversationScreen: View {
             if let conversationId = conversation?.id,
                let currentUserJid = self.currentUserJid {
                 AttachmentPickerSheet(
+                    exportService: exportService,
                     conversationId: conversationId,
                     currentUserJid: currentUserJid
                 ) { attachmentURLType in
@@ -154,6 +159,34 @@ struct ConversationScreen: View {
         .onChange(of: statusItemState) { _, _ in
             statusText = statusItemState == .loading ? L10n.Chat.Status.loading : L10n.Chat.Status.LastSeen.recently
         }
+        .task {
+            for await url in exportService.urls {
+                print("DEBUG ATTACHMENTS: url received \(url)")
+//                await appStore.send(.conversation(.sendAttachment(url)))
+            }
+        }
+        .task {
+            for await error in exportService.errors {
+                print("DEBUG ATTACHMENTS: error received \(error)")
+                showAttachmentErrorAlert()
+            }
+        }
+    }
+    
+    private func showAttachmentErrorAlert() {
+        router.showAlert(
+            .alert,
+            title: L10n.Conversation.Attachment.errorTitle,
+            subtitle: L10n.Conversation.Attachment.errorMessage,
+            alert: {
+                Button(
+                    role: .cancel,
+                    action: {},
+                    label: {
+                        Text(L10n.Global.cancel)
+                    }
+                )
+            })
     }
 
     private var emptyChatView: some View {

@@ -116,6 +116,8 @@ final class MediaLibraryPickerViewController: UIViewController {
     private let cameraCellIdentifier = "CameraCollectionViewCell"
     private let mediaCellIdentifier = "MediaAssetCollectionViewCell"
     
+    private let exportService: AssetExportService
+    
     private var assets: [PHAsset] = []
     private var selectedAssets: [PHAsset] = [] {
         willSet {
@@ -147,11 +149,13 @@ final class MediaLibraryPickerViewController: UIViewController {
     init(
         conversationId: String,
         currentUserJid: String,
+        exportService: AssetExportService,
         onCaptureFinished: @escaping (AttachmentURLType) -> Void
     ) {
         self.conversationId = conversationId
         self.currentUserJid = currentUserJid
         self.onCaptureFinished = onCaptureFinished
+        self.exportService = exportService
         super.init(nibName: nil, bundle: nil)
     }
     
@@ -178,7 +182,7 @@ final class MediaLibraryPickerViewController: UIViewController {
         self.collectionView.bounces = true
         
         // TODO: fix issue
-//        PHPhotoLibrary.shared().register(self)
+        // PHPhotoLibrary.shared().register(self)
         
         checkPhotoLibraryPermission()
     }
@@ -339,6 +343,12 @@ extension MediaLibraryPickerViewController: UICollectionViewDataSource {
 // MARK: - Working with assets
 
 extension MediaLibraryPickerViewController {
+    func didSelectSend() {
+        Task {
+            await exportService.exportAssets(selectedAssets)
+        }
+    }
+    
     private func checkPhotoLibraryPermission() {
         let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
         switch status {

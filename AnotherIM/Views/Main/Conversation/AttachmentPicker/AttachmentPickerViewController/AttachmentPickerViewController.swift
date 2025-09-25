@@ -24,8 +24,13 @@ final class AttachmentPickerViewController: UIViewController {
         configuration.cornerStyle = .capsule
         configuration.title = L10n.Global.Action.send
         configuration.baseBackgroundColor = UIColor(Color.Material.Elements.active)
-
-        let button = UIButton(configuration: configuration, primaryAction: nil)
+        
+        let action = UIAction { [weak self] _ in
+            self?.mediaPickerViewController.didSelectSend()
+            self?.dismiss(animated: true)
+        }
+        
+        let button = UIButton(configuration: configuration, primaryAction: action)
         
         return button
     }()
@@ -34,6 +39,7 @@ final class AttachmentPickerViewController: UIViewController {
         let controller = MediaLibraryPickerViewController(
             conversationId: conversationId,
             currentUserJid: currentUserJid,
+            exportService: exportService,
             onCaptureFinished: onCaptureFinished
         )
         return controller
@@ -44,6 +50,8 @@ final class AttachmentPickerViewController: UIViewController {
         
         return controller
     }()
+    
+    private let exportService: AssetExportService
     
     private let tabSelectorHeight: CGFloat = 36
     private var sendPanelTopConstraint: NSLayoutConstraint?
@@ -63,10 +71,12 @@ final class AttachmentPickerViewController: UIViewController {
     init(
         conversationId: String,
         currentUserJid: String,
+        exportService: AssetExportService,
         onCaptureFinished: @escaping (AttachmentURLType) -> Void
     ) {
         self.conversationId = conversationId
         self.currentUserJid = currentUserJid
+        self.exportService = exportService
         self.onCaptureFinished = onCaptureFinished
         super.init(nibName: nil, bundle: nil)
     }

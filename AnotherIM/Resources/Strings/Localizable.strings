@@ -280,6 +280,8 @@
 "Chat.status.loading" = "loading...";
 "Chat.status.ended" = "All messages has been loaded";
 "Chat.status.lastSeen.recently" = "last seen recently";
+"Conversation.Attachment.errorTitle" = "Error occured while sending media";
+"Conversation.Attachment.errorMessage" = "Please check your internet connection, available disk space and try again";
 
 // MARK: - Attachments
 "AttachmentPicker.Kind.media" = "Media";

@@ -156,11 +156,6 @@ struct ConversationScreen: View {
             }
             // swiftlint:enable indentation_width
         }
-        .onDisappear {
-            Task {
-                await appStore.send(.conversation(.clearCurrent))
-            }
-        }
         .task {
             for await state in await appStore.stateStream() {
                 currentUserJid = state.accounts.list.filter { $0.isSelected }.first?.bareJidStr

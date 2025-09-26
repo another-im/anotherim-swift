@@ -1,4 +1,5 @@
 import UIKit
+import SwiftUI
 
 final class FilePickerViewController: UIViewController {
     private lazy var headerView: UIView = {
@@ -7,12 +8,16 @@ final class FilePickerViewController: UIViewController {
         return view
     }()
     
-    private lazy var cancelButton: UIButton = {
+    private lazy var closeButton: UIButton = {
         var config = UIButton.Configuration.plain()
-        config.title = L10n.Global.cancel
-        return UIButton(configuration: config, primaryAction: UIAction(handler: { [weak self] _ in
+        config.image = UIImage(systemName: "xmark")
+        config.baseForegroundColor = UIColor(Color.Material.Elements.active)
+        let action = UIAction { [weak self] _ in
             self?.dismiss(animated: true)
-        }))
+        }
+
+        let button = UIButton(configuration: config, primaryAction: action)
+        return button
     }()
 
     private lazy var titleLabel: UILabel = {
@@ -71,17 +76,17 @@ final class FilePickerViewController: UIViewController {
             headerView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
             headerView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             headerView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            headerView.heightAnchor.constraint(equalToConstant: 55)
+            headerView.heightAnchor.constraint(equalToConstant: 44)
         ])
     }
     
     private func setupCancelButtonConstraints() {
-        cancelButton.translatesAutoresizingMaskIntoConstraints = false
-        headerView.addSubview(cancelButton)
+        closeButton.translatesAutoresizingMaskIntoConstraints = false
+        headerView.addSubview(closeButton)
 
         NSLayoutConstraint.activate([
-            cancelButton.leadingAnchor.constraint(equalTo: headerView.leadingAnchor, constant: 16),
-            cancelButton.centerYAnchor.constraint(equalTo: headerView.centerYAnchor)
+            closeButton.leadingAnchor.constraint(equalTo: headerView.leadingAnchor, constant: 16),
+            closeButton.centerYAnchor.constraint(equalTo: headerView.centerYAnchor)
         ])
     }
 

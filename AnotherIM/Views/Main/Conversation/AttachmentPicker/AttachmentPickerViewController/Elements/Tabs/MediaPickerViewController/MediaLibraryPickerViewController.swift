@@ -17,7 +17,8 @@ final class MediaLibraryPickerViewController: UIViewController {
 
     private lazy var closeButton: UIButton = {
         var config = UIButton.Configuration.plain()
-        config.title = L10n.Global.close
+        config.image = UIImage(systemName: "xmark")
+        config.baseForegroundColor = UIColor(Color.Material.Elements.active)
         let action = UIAction { [weak self] _ in
             self?.dismiss(animated: true)
         }
@@ -66,7 +67,8 @@ final class MediaLibraryPickerViewController: UIViewController {
         var config = UIButton.Configuration.filled()
         config.cornerStyle = .capsule
         config.title = L10n.Global.Action.manage
-        
+        config.baseBackgroundColor = UIColor(Color.Material.Elements.active)
+
         let action = UIAction { [weak self] _ in
             let alert = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
 

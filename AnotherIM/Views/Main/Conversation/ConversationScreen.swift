@@ -96,7 +96,7 @@ struct ConversationScreen: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             let globalOff = !UserData.General.Security.encryptionEnabled
             let chatUnsecured = conversation.map { conversation in
-                UserData.Chats.List.unsecuredChats[userJid]?.contains(conversation.participantJid) == true
+                UserData.Chats.List.unsecuredChats[currentUserJid ?? ""]?.contains(conversation.participantJid) == true
             } ?? false
 
             if globalOff || chatUnsecured {
@@ -168,7 +168,6 @@ struct ConversationScreen: View {
                 if page != state.conversation.messagesPage {
                     page = state.conversation.messagesPage
                 }
-                userJid = state.accounts.list.first(where: \.isSelected)?.bareJidStr ?? ""
             }
         }
     }

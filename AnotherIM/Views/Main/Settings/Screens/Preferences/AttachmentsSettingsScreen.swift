@@ -20,8 +20,8 @@ struct AttachmentsSettingsScreen: View {
                 Section(
                     header: Text(L10n.Preferences.Attachments.Media.header)
                 ) {
-                    SettingsRow(
-                        leadingItem: { SettingsItemSystemIcon(iconName: "square.and.arrow.down.on.square") },
+                    SharedSettingsRow(
+                        leadingItem: { SharedSettingsItemSystemIcon(iconName: "square.and.arrow.down.on.square") },
                         title: L10n.Preferences.Attachments.Media.autodownload,
                         trailingItem: {
                             SharedToggle(isOn: $mediaAutodownload)
@@ -30,8 +30,8 @@ struct AttachmentsSettingsScreen: View {
                         UserData.Preferences.Attachments.mediaAutodownload = newValue
                     }
 
-                    SettingsRow(
-                        leadingItem: { SettingsItemSystemIcon(iconName: "folder") },
+                    SharedSettingsRow(
+                        leadingItem: { SharedSettingsItemSystemIcon(iconName: "folder") },
                         title: L10n.Preferences.Attachments.Media.accessFromFiles,
                         trailingItem: {
                             SharedToggle(isOn: $accessMediaFromFiles)
@@ -76,8 +76,8 @@ struct AttachmentsSettingsScreen: View {
                 Section(
                     header: Text(L10n.Preferences.Attachments.Images.header)
                 ) {
-                    SettingsRow(
-                        leadingItem: { SettingsItemSystemIcon(iconName: "photo") },
+                    SharedSettingsRow(
+                        leadingItem: { SharedSettingsItemSystemIcon(iconName: "photo") },
                         title: L10n.Preferences.Attachments.Images.original,
                         trailingItem: {
                             SharedToggle(isOn: $sendOriginalImages)
@@ -112,7 +112,7 @@ struct AttachmentsSettingsScreen: View {
                 )
             }
         }
-        .toolbarBackground(Color.Material.Background.dark, for: .navigationBar)
+        .toolbarBackground(Material.ultraThin, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
     }
 
@@ -127,8 +127,8 @@ struct AttachmentsSettingsScreen: View {
         maximumValue: String
     ) -> some View {
         VStack {
-            SettingsRow(
-                leadingItem: { SettingsItemSystemIcon(iconName: leadingIconName) },
+            SharedSettingsRow(
+                leadingItem: { SharedSettingsItemSystemIcon(iconName: leadingIconName) },
                 title: title,
                 trailingItem: {
                     Text(trailingValue)

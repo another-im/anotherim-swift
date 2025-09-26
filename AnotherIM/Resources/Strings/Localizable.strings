@@ -4,6 +4,8 @@
 "Global.back" = "Back";
 "Global.cancel" = "Cancel";
 "Global.save" = "Save";
+"Global.edit" = "Edit";
+"Global.confirm" = "Confirm";
 "Global.choose" = "Choose an option";
 "Global.sure" = "Are you sure?";
 "Global.Error.title" = "Error";
@@ -67,6 +69,8 @@
 // MARK: - Settings
 "Settings.Main.title" = "Settings";
 "Settings.Profile.edit" = "Edit Profile";
+"Settings.Profile.copyJid.title" = "Copy my JID";
+"Settings.Profile.copyJid.confirmation" = "JID copied to clipboard";
 "Settings.Accounts.manage" = "Manage Accounts";
 "Settings.Accounts.header" = "Accounts";
 "Settings.Accounts.new" = "Add Another Account";
@@ -98,6 +102,7 @@
 "Security.encryptionEnabled.description" = "Your conversations will be unprotected";
 "Security.encryptionEnabled.disable" = "Disable Encryption";
 "Security.encryptionEnabled.warning" = "Conversation is unprotected";
+"Security.encryptionEnabled.toast" = "Encryption disabled";
 "Security.dnssecEnabled" = "DNSSEC";
 "Security.p2pEnabled" = "P2P Calls";
 "Security.networkBlock.footer" = "Depends on your network; auto fallback. P2P may expose your IP";
@@ -206,11 +211,72 @@
 
 // MARK: - Chats list screen
 "ChatsList.title" = "Chats";
+"ChatsList.actions.pin" = "Pin";
+"ChatsList.actions.unpin" = "Unpin";
+"ChatsList.actions.mute" = "Mute";
+"ChatsList.actions.unmute" = "Unmute";
+"ChatsList.actions.delete" = "Delete";
+"ChatsList.alert.pinWarning" = "You can pin only 3 chats";
+"ChatsList.toast.pinned" = "Chat is pinned";
+"ChatsList.toast.unpinned" = "Chat is upinned";
 "Chats.Create.Main.title" = "Create";
 
 // MARK: - Conversation
 "Conversation.title" = "Conversation";
 "Conversation.startError" = "Error occurs in conversation starting";
+"Conversation.empty.title" = "There are no messages here yet";
+"Conversation.empty.subtitle" = "Write something to start a conversation";
+"Conversation.lastSeen.recently" = "last seen recently";
+"Conversation.settings.action.call.button" = "call";
+"Conversation.settings.action.call.question" = "Are you ready for voice call?";
+"Conversation.settings.action.video.button" = "video";
+"Conversation.settings.action.video.question" = "Are you ready for video call?";
+"Conversation.settings.action.notifications.mute" = "mute";
+"Conversation.settings.action.notifications.mutedSuccess" = "Notifications are muted";
+"Conversation.settings.action.notifications.unmute" = "unmute";
+"Conversation.settings.action.notifications.unmutedSuccess" = "Notifications are unmuted";
+"Conversation.settings.action.more.button" = "more";
+"Conversation.settings.action.more.clear.title" = "Clear Messages";
+"Conversation.settings.action.more.clear.question" = "Do you really want to clear all mesages for this conversation?";
+"Conversation.settings.action.more.clear.confirmation" = "Messages cleared for conversation";
+"Conversation.settings.action.more.remove.title" = "Remove From Contacts";
+"Conversation.settings.action.more.remove.question" = "Do you really want to remove this user from contacts?";
+"Conversation.settings.action.more.remove.confirmation" = "User was removed from contacts";
+"Conversation.settings.action.more.block.title" = "Block Contact";
+"Conversation.settings.action.more.block.question" = "Do you really want to block this contact?";
+"Conversation.settings.action.more.block.confirmation" = "User has been blocked";
+"Conversation.settings.action.more.omemo.title" = "Reset OMEMO Session";
+"Conversation.settings.action.more.omemo.question" = "Do you really want to reset OMEMO session for this conversation?";
+"Conversation.settings.action.more.omemo.confirmation" = "OMEMO Session reset for conversation";
+"Conversation.info.jid.title" = "JID";
+"Conversation.info.jid.copy" = "Copy this JID";
+"Conversation.info.jid.confirmation" = "JID copied to clipboard";
+"Conversation.info.status" = "status";
+"Conversation.attachments.button" = "Show Attachments";
+"Conversation.attachments.header" = "Attachments";
+"Conversation.attachments.options.media" = "Media";
+"Conversation.attachments.options.files" = "Files";
+"Conversation.security.resources.button" = "User Devices";
+"Conversation.security.resources.title" = "Resources";
+"Conversation.security.resources.fields.resource" = "Resource";
+"Conversation.security.resources.fields.clientName" = "Client Name";
+"Conversation.security.resources.fields.clientVersion" = "Client Version";
+"Conversation.security.resources.fields.os" = "OS";
+"Conversation.security.resources.fields.lastInteraction" = "Last Interaction";
+"Conversation.security.encryptionKeys.title" = "Encryption Keys";
+"Conversation.security.encryptionKeys.deviceId" = "device ID";
+"Conversation.security.encryptionKeys.key" = "key";
+"Conversation.security.encryptionKeys.actions.copyKey" = "Copy Key";
+"Conversation.security.encryptionKeys.copied" = "Key was copied!";
+"Conversation.security.encryptionKeys.actions.showQR" = "Show QR";
+"Conversation.edit.header" = "User";
+"Conversation.edit.nickname.header" = "Set a display name";
+"Conversation.edit.nickname.prompt" = "Display name";
+"Conversation.edit.encryption.header" = "Encryption for Chat";
+"Conversation.edit.encryption.warning" = "This conversation will be unprotected";
+"Conversation.edit.encryption.toast" = "Encryption for contact disabled";
+
+// MARK: - Chat
 "Chat.textfieldPrompt" = "Type a message";
 
 // MARK: - Attachments

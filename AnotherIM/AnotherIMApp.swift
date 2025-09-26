@@ -14,6 +14,7 @@ struct AnotherIMApp: App {
         // There's a bug on iOS 17 where sheet may not load with large title, even if modifiers are set, which causes some tests to fail
         // https://stackoverflow.com/questions/77253122/swiftui-navigationstack-title-loads-inline-instead-of-large-when-sheet-is-pres
         UINavigationBar.appearance().prefersLargeTitles = true
+        UISearchBar.appearance().tintColor = UIColor(Color.Material.Elements.active)
     }
 
     var body: some Scene {

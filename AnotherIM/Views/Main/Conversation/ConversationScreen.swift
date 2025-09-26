@@ -64,7 +64,7 @@ struct ConversationScreen: View {
                         firstIsVisible = maxKey == page.messages.last?.pageKey
                     }
                 } else {
-                    Spacer()
+                    emptyChatView
                 }
             }
             .onTapGesture {
@@ -78,7 +78,7 @@ struct ConversationScreen: View {
                 } label: {
                     ZStack {
                         Circle()
-                            .fill(Color.Material.Shape.white)
+                            .fill(.ultraThinMaterial)
                         Image(systemName: "arrow.down")
                             .foregroundStyle(Color.Material.Elements.active)
                     }
@@ -94,7 +94,12 @@ struct ConversationScreen: View {
                 .ignoresSafeArea()
         )
         .safeAreaInset(edge: .top, spacing: 0) {
-            if !UserData.General.Security.encryptionEnabled {
+            let globalOff = !UserData.General.Security.encryptionEnabled
+            let chatUnsecured = conversation.map { conversation in
+                UserData.Chats.List.unsecuredChats[userJid]?.contains(conversation.participantJid) == true
+            } ?? false
+
+            if globalOff || chatUnsecured {
                 EncryptionWarningView()
             }
         }
@@ -102,24 +107,44 @@ struct ConversationScreen: View {
             ConversationTextInput(autoJump: $autoJump, showAttachmentsView: $showAttachmentsSelector)
         }
         .navigationBarBackButtonHidden()
-        .navigationTitle(conversation?.participantName ?? conversation?.participantJid ?? L10n.Conversation.title)
-        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 SharedNavBarButton(
                     image: Image(systemName: "chevron.left")
                 ) {
                     router.dismissScreen()
+                    Task {
+                        await appStore.send(.conversation(.clearCurrent))
+                    }
                 }
             }
+
+            ToolbarItem(placement: .principal) {
+                VStack(spacing: 2) {
+                    Text(conversation?.participantName ?? conversation?.participantJid ?? L10n.Conversation.title)
+                        .font(.title2semibold)
+                        .foregroundStyle(Color.Material.Text.main)
+                        .lineLimit(1)
+
+                    Text(L10n.Conversation.LastSeen.recently)
+                        .font(.body3)
+                        .foregroundStyle(Color.Material.Text.sub)
+                }
+            }
+
             ToolbarItem(placement: .topBarTrailing) {
                 SharedAvatarView(
                     iconType: .charCircle(conversation?.participantJid ?? ""),
                     iconSize: .small
                 )
+                .onTapGesture {
+                    router.showScreen(.push) { _ in
+                        ConversationSettingsScreen()
+                    }
+                }
             }
         }
-        .toolbarBackground(Color.Material.Background.dark, for: .navigationBar)
+        .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .sheet(isPresented: $showAttachmentsSelector) {
             // swiftlint:disable indentation_width
@@ -143,7 +168,16 @@ struct ConversationScreen: View {
                 if page != state.conversation.messagesPage {
                     page = state.conversation.messagesPage
                 }
+                userJid = state.accounts.list.first(where: \.isSelected)?.bareJidStr ?? ""
             }
+        }
+    }
+
+    private var emptyChatView: some View {
+        ContentUnavailableView {
+            Label(L10n.Conversation.Empty.title, systemImage: "eyes")
+        } description: {
+            Text(L10n.Conversation.Empty.subtitle)
         }
     }
 }

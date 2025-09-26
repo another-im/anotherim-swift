@@ -18,8 +18,8 @@ struct PrivacySettingsScreen: View {
             Group {
                 // Messaging
                 Section {
-                    SettingsRow(
-                        leadingItem: { SettingsItemSystemIcon(iconName: "checkmark.bubble") },
+                    SharedSettingsRow(
+                        leadingItem: { SharedSettingsItemSystemIcon(iconName: "checkmark.bubble") },
                         title: L10n.Privacy.Messaging.delivery,
                         trailingItem: {
                             SharedToggle(isOn: $deliveryReceipts)
@@ -28,8 +28,8 @@ struct PrivacySettingsScreen: View {
                         UserData.General.Privacy.deliveryReceipts = newValue
                     }
 
-                    SettingsRow(
-                        leadingItem: { SettingsItemSystemIcon(iconName: "text.bubble") },
+                    SharedSettingsRow(
+                        leadingItem: { SharedSettingsItemSystemIcon(iconName: "text.bubble") },
                         title: L10n.Privacy.Messaging.read,
                         trailingItem: {
                             SharedToggle(isOn: $readReceipts)
@@ -38,8 +38,8 @@ struct PrivacySettingsScreen: View {
                         UserData.General.Privacy.readReceipts = newValue
                     }
 
-                    SettingsRow(
-                        leadingItem: { SettingsItemSystemIcon(iconName: "ellipsis.bubble") },
+                    SharedSettingsRow(
+                        leadingItem: { SharedSettingsItemSystemIcon(iconName: "ellipsis.bubble") },
                         title: L10n.Privacy.Messaging.typing,
                         trailingItem: {
                             SharedToggle(isOn: $typingStatus)
@@ -56,8 +56,8 @@ struct PrivacySettingsScreen: View {
 
             // Activity
             Section {
-                SettingsRow(
-                    leadingItem: { SettingsItemSystemIcon(iconName: "eye") },
+                SharedSettingsRow(
+                    leadingItem: { SharedSettingsItemSystemIcon(iconName: "eye") },
                     title: L10n.Privacy.Activity.online,
                     trailingItem: {
                         SharedToggle(isOn: $onlineStatus)
@@ -73,8 +73,8 @@ struct PrivacySettingsScreen: View {
 
             // Incoming
             Section {
-                SettingsRow(
-                    leadingItem: { SettingsItemSystemIcon(iconName: "questionmark.bubble") },
+                SharedSettingsRow(
+                    leadingItem: { SharedSettingsItemSystemIcon(iconName: "questionmark.bubble") },
                     title: L10n.Privacy.Incoming.messages,
                     trailingItem: {
                         SharedToggle(isOn: $messagesFromUnknown)
@@ -83,8 +83,8 @@ struct PrivacySettingsScreen: View {
                     UserData.General.Privacy.messagesFromUnknown = newValue
                 }
 
-                SettingsRow(
-                    leadingItem: { SettingsItemSystemIcon(iconName: "questionmark.video") },
+                SharedSettingsRow(
+                    leadingItem: { SharedSettingsItemSystemIcon(iconName: "questionmark.video") },
                     title: L10n.Privacy.Incoming.calls,
                     trailingItem: {
                         SharedToggle(isOn: $callsFromUnknown)
@@ -100,8 +100,8 @@ struct PrivacySettingsScreen: View {
 
             // Software
             Section {
-                SettingsRow(
-                    leadingItem: { SettingsItemSystemIcon(iconName: "iphone") },
+                SharedSettingsRow(
+                    leadingItem: { SharedSettingsItemSystemIcon(iconName: "iphone") },
                     title: L10n.Privacy.Software.version,
                     trailingItem: {
                         SharedToggle(isOn: $shareSoftwareVersion)
@@ -117,8 +117,8 @@ struct PrivacySettingsScreen: View {
 
             // Calls
             Section {
-                SettingsRow(
-                    leadingItem: { SettingsItemSystemIcon(iconName: "phone.badge.waveform") },
+                SharedSettingsRow(
+                    leadingItem: { SharedSettingsItemSystemIcon(iconName: "phone.badge.waveform") },
                     title: L10n.Privacy.Calls.turn,
                     trailingItem: {
                         SharedToggle(isOn: $useFallbackServers)
@@ -143,7 +143,7 @@ struct PrivacySettingsScreen: View {
                 )
             }
         }
-        .toolbarBackground(Color.Material.Background.dark, for: .navigationBar)
+        .toolbarBackground(Material.ultraThin, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
     }
 }

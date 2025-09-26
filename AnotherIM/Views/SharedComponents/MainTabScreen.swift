@@ -16,29 +16,27 @@ struct MainTabScreen: View {
 
 private struct TabBar: View {
     @Binding var selectedTab: Tab
-    
+
     var body: some View {
         VStack(spacing: 0) {
-            Rectangle()
-                .frame(maxWidth: .infinity)
-                .frame(height: 0.2)
-                .foregroundStyle(Color.Material.Shape.separator)
+            Divider()
+
             HStack(spacing: 0) {
                 ForEach(Tab.allCases, id: \.self) { tab in
                     TabBarButton(buttonType: tab, selectedTab: $selectedTab)
                 }
             }
         }
-        .background(Color.Material.Background.dark)
         .frame(height: UIConstants.tabBarHeight)
+        .background(.ultraThinMaterial)
     }
 }
 
 private struct TabBarButton: View {
     let buttonType: Tab
-    
+
     @Binding var selectedTab: Tab
-    
+
     var body: some View {
         Button(
             action: {
@@ -49,14 +47,20 @@ private struct TabBarButton: View {
                         .foregroundStyle(buttonType == selectedTab ? Color.Material.Elements.active : .Material.Elements.inactive)
                         .font(.system(size: 24, weight: .light))
                         .symbolRenderingMode(.hierarchical)
+                        .overlay(alignment: .topTrailing) {
+                            buttonType.badge
+                                .offset(x: 4, y: -4)
+                        }
+
                     Text(buttonType.title)
                         .font(.sub1)
                         .foregroundStyle(buttonType == selectedTab ? Color.Material.Text.main : .Material.Elements.inactive)
-                    
+
                     Spacer()
                 }
-                .padding(.vertical, 5)
+                .padding(.top, 5)
                 .frame(maxWidth: .infinity)
             })
+        .sensoryFeedback(.selection, trigger: selectedTab)
     }
 }

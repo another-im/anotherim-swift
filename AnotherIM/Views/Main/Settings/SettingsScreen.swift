@@ -18,7 +18,6 @@ extension EnvironmentValues {
 }
 
 struct SettingsScreen: View {
-    // @EnvironmentObject var store: AppStore
     @Environment(\.router) var router
     @Environment(\.settingsParent) var parent
 
@@ -38,7 +37,7 @@ struct SettingsScreen: View {
 
                 // Manage accounts
                 Section {
-                    SettingsRow(
+                    SharedSettingsRow(
                         iconName: "pencil",
                         title: L10n.Settings.Profile.edit,
                         actionIconType: .app
@@ -48,18 +47,18 @@ struct SettingsScreen: View {
                         }
                     }
 
-                    SettingsRow(
+                    SharedSettingsRow(
                         iconName: "arrow.left.arrow.right",
                         title: L10n.Settings.Accounts.manage,
                         actionIconType: .app
                     ) {
-                        // router.showResizableSheet(
-                        //     sheetDetents: [.medium],
-                        //     selection: nil,
-                        //     showDragIndicator: true
-                        // ) { _ in
-                        //     ManageAccountsScreen()
-                        // }
+                        router.showResizableSheet(
+                            sheetDetents: [.medium],
+                            selection: nil,
+                            showDragIndicator: true
+                        ) { _ in
+                            ManageAccountsScreen()
+                        }
                     }
                 }
 
@@ -67,17 +66,17 @@ struct SettingsScreen: View {
                 Section(
                     header: Text(L10n.Settings.General.header)
                 ) {
-                    SettingsRow(
+                    SharedSettingsRow(
                         iconName: "shield",
                         title: L10n.Settings.General.security,
-                        actionIconType: .app
+                        actionIconType: UserData.General.Security.encryptionEnabled ? .app : .appWithWarning
                     ) {
                         router.showScreen(.push) { _ in
                             SecuritySettingsScreen()
                         }
                     }
 
-                    SettingsRow(
+                    SharedSettingsRow(
                         iconName: "lock",
                         title: L10n.Settings.General.privacy,
                         actionIconType: .app
@@ -87,7 +86,7 @@ struct SettingsScreen: View {
                         }
                     }
 
-                    SettingsRow(
+                    SharedSettingsRow(
                         iconName: "apple.logo",
                         title: L10n.Settings.General.ios,
                         actionIconType: .outside
@@ -100,7 +99,7 @@ struct SettingsScreen: View {
                 Section(
                     header: Text(L10n.Settings.Preferences.header)
                 ) {
-                    SettingsRow(
+                    SharedSettingsRow(
                         iconName: "paintpalette",
                         title: L10n.Settings.Preferences.interface,
                         actionIconType: .app
@@ -110,7 +109,7 @@ struct SettingsScreen: View {
                         }
                     }
 
-                    SettingsRow(
+                    SharedSettingsRow(
                         iconName: "bell",
                         title: L10n.Settings.Preferences.notifications,
                         actionIconType: .app
@@ -120,7 +119,7 @@ struct SettingsScreen: View {
                         }
                     }
 
-                    SettingsRow(
+                    SharedSettingsRow(
                         iconName: "paperclip",
                         title: L10n.Settings.Preferences.attachments,
                         actionIconType: .app
@@ -135,7 +134,7 @@ struct SettingsScreen: View {
                 Section(
                     header: Text(L10n.Settings.Support.header)
                 ) {
-                    SettingsRow(
+                    SharedSettingsRow(
                         iconName: "lightbulb",
                         title: L10n.Settings.Support.help,
                         actionIconType: .app
@@ -148,7 +147,7 @@ struct SettingsScreen: View {
                         }
                     }
 
-                    SettingsRow(
+                    SharedSettingsRow(
                         iconName: "questionmark.circle",
                         title: L10n.Settings.Support.faq,
                         actionIconType: .outside
@@ -160,19 +159,19 @@ struct SettingsScreen: View {
                     header: Text(L10n.Settings.About.header),
                     footer: SettingsFooterView()
                 ) {
-                    SettingsRow(
+                    SharedSettingsRow(
                         iconName: "app.badge",
                         title: L10n.Settings.About.application,
                         actionIconType: .outside
                     ) {}
 
-                    SettingsRow(
+                    SharedSettingsRow(
                         iconName: "document",
                         title: L10n.Settings.About.privacy,
                         actionIconType: .outside
                     ) {}
 
-                    SettingsRow(
+                    SharedSettingsRow(
                         iconName: "ellipsis.curlybraces",
                         title: L10n.Settings.About.opensource,
                         actionIconType: .outside
@@ -180,7 +179,7 @@ struct SettingsScreen: View {
                         openUrl(urlString: Const.openSourceUrlString)
                     }
 
-                    SettingsRow(
+                    SharedSettingsRow(
                         iconName: "star",
                         title: L10n.Settings.About.rate,
                         actionIconType: .outside
@@ -188,12 +187,14 @@ struct SettingsScreen: View {
                         openUrl(urlString: Const.appstoreReviewUrlString)
                     }
                 }
+
+                Spacer()
+                    .listRowBackground(Color.clear)
             }
         }
-        .padding(.bottom, UIConstants.tabBarHeight)
         .navigationTitle(L10n.Settings.Main.title)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(Color.Material.Background.dark, for: .navigationBar)
+        .toolbarBackground(Material.ultraThin, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .background(Color.Material.Background.light)
         .task {
@@ -212,6 +213,8 @@ struct SettingsScreen: View {
 }
 
 private struct SettingsAccountView: View {
+    @Environment(\.router) var router
+    
     @Binding var account: Account?
 
     var body: some View {
@@ -231,6 +234,19 @@ private struct SettingsAccountView: View {
                 Text(account?.bareJidStr ?? "")
                     .font(.body3)
                     .foregroundStyle(Color.Material.Text.sub)
+            }
+            .contextMenu {
+                Button {
+                    UIPasteboard.general.string = account?.bareJidStr
+                    router.showStatusToast(
+                        .normal(
+                            iconName: "document.on.document",
+                            title: L10n.Conversation.Info.Jid.confirmation
+                        )
+                    )
+                } label: {
+                    Label(L10n.Settings.Profile.CopyJid.title, systemImage: "document.on.document")
+                }
             }
 
             Spacer()

@@ -15,7 +15,7 @@ struct ManageAccountsScreen: View {
                             AccountRowView(account: account)
                         }
 
-                        SettingsRow(
+                        SharedSettingsRow(
                             iconName: "plus",
                             title: L10n.Settings.Accounts.new
                         ) {
@@ -31,9 +31,9 @@ struct ManageAccountsScreen: View {
             }
         }
         .navigationBarBackButtonHidden()
-        .background(Color.Material.Background.light.ignoresSafeArea())
         .navigationTitle(L10n.Settings.Accounts.header)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
         .task {
             for await state in await appStore.stateStream() {
                 accounts = state.accounts.list
@@ -72,7 +72,7 @@ private struct AccountRowView: View {
     @State private var showDisableAlert: Bool = false
 
     var body: some View {
-        SettingsRow(
+        SharedSettingsRow(
             leadingItem: {
                 SharedAvatarView(
                     iconType: .charCircle(account.bareJidStr),

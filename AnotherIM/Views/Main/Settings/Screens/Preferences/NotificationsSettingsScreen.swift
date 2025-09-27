@@ -12,8 +12,8 @@ struct NotificationsSettingsScreen: View {
             Group {
                 // Allow
                 Section {
-                    SettingsRow(
-                        leadingItem: { SettingsItemSystemIcon(iconName: "bell") },
+                    SharedSettingsRow(
+                        leadingItem: { SharedSettingsItemSystemIcon(iconName: "bell") },
                         title: L10n.Preferences.Notifications.allow,
                         trailingItem: {
                             SharedToggle(isOn: $allowNotifications)
@@ -34,8 +34,8 @@ struct NotificationsSettingsScreen: View {
                 Section(
                     isExpanded: $allowNotifications
                 ) {
-                    SettingsRow(
-                        leadingItem: { SettingsItemSystemIcon(iconName: "text.bubble") },
+                    SharedSettingsRow(
+                        leadingItem: { SharedSettingsItemSystemIcon(iconName: "text.bubble") },
                         title: L10n.Preferences.Notifications.DisplayMode.header,
                         trailingItem: {
                             SharedMenuPicker(selection: $notificationPreview, title: \.title)
@@ -59,7 +59,7 @@ struct NotificationsSettingsScreen: View {
                 )
             }
         }
-        .toolbarBackground(Color.Material.Background.dark, for: .navigationBar)
+        .toolbarBackground(Material.ultraThin, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
     }
 }

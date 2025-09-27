@@ -55,7 +55,7 @@ struct ContactsScreen: View {
                 )
             }
         }
-        .toolbarBackground(Color.Material.Background.dark, for: .navigationBar)
+        .toolbarBackground(Material.ultraThin, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .automatic))
         .onChange(of: changingStep) { _, new in
@@ -93,31 +93,24 @@ struct ContactsScreen: View {
         .listStyle(.plain)
         .background(Color.Material.Background.light)
         .skeleton { changingStep == .inProgress }
-        .ignoresSafeArea(.keyboard, edges: .bottom)
     }
 
     private var emptyContactsView: some View {
-        ScrollView {
-            ContentUnavailableView {
-                Label(L10n.Contacts.Empty.title, systemImage: "person.crop.circle.badge.questionmark")
-            } description: {
-                Text(L10n.Contacts.Empty.subtitle)
-            }
+        ContentUnavailableView {
+            Label(L10n.Contacts.Empty.title, systemImage: "person.crop.circle.badge.questionmark")
+        } description: {
+            Text(L10n.Contacts.Empty.subtitle)
         }
-        .background(Color.Material.Background.light)
-        .ignoresSafeArea(.keyboard, edges: .bottom)
+        .containerRelativeFrame([.horizontal, .vertical])
     }
 
     private var emptySearchResultsView: some View {
-        ScrollView {
-            ContentUnavailableView {
-                Label(L10n.Contacts.Search.emptyTitle, systemImage: "magnifyingglass")
-            } description: {
-                Text(L10n.Contacts.Search.emptySubtitle)
-            }
+        ContentUnavailableView {
+            Label(L10n.Contacts.Search.emptyTitle, systemImage: "magnifyingglass")
+        } description: {
+            Text(L10n.Contacts.Search.emptySubtitle)
         }
-        .background(Color.Material.Background.light)
-        .ignoresSafeArea(.keyboard, edges: .bottom)
+        .containerRelativeFrame([.horizontal, .vertical])
     }
 
     // MARK: - Functions
@@ -163,10 +156,11 @@ private struct ContactsScreenRow: View {
             }
             .tint(Color.red)
         }
-        .contextMenu {
+        .contextMenu(menuItems: {
             Button(L10n.Contacts.sendMessage, systemImage: "message") {
                 startChat()
             }
+            
             Divider()
 
             Button(L10n.Contacts.editContact) {
@@ -178,10 +172,17 @@ private struct ContactsScreenRow: View {
             }
 
             Divider()
+
             Button(L10n.Contacts.deleteContact, systemImage: "trash", role: .destructive) {
                 showDeleteAlert()
             }
-        }
+        }, preview: {
+            ConversationPreviewScreen()
+                .frame(width: 400, height: 400)
+                .task {
+                    await appStore.send(.conversationsList(.makeAndOpenConversation(with: item.jid)))
+                }
+        })
     }
 
     private func showDeleteAlert() {

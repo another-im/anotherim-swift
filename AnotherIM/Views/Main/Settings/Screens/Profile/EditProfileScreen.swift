@@ -19,7 +19,7 @@ struct EditProfileScreen: View {
 
                 // Username
                 Section {
-                    SettingsRow(
+                    SharedSettingsRow(
                         iconName: "at",
                         title: L10n.Profile.Nickname.header,
                         actionIconType: .app
@@ -40,7 +40,7 @@ struct EditProfileScreen: View {
                 Section(
                     isExpanded: $hasUsername
                 ) {
-                    SettingsRow(
+                    SharedSettingsRow(
                         iconName: "qrcode",
                         title: L10n.Profile.Nickname.qr,
                         actionIconType: .app
@@ -55,7 +55,7 @@ struct EditProfileScreen: View {
             }
 
             Section {
-                SettingsRow(
+                SharedSettingsRow(
                     iconName: "figure.walk.departure",
                     title: L10n.Profile.Logout.button
                 ) {
@@ -70,7 +70,7 @@ struct EditProfileScreen: View {
                     }
                 }
 
-                SettingsRow(
+                SharedSettingsRow(
                     iconName: "xmark.square",
                     title: L10n.Profile.Delete.button,
                     role: .destructive
@@ -98,7 +98,7 @@ struct EditProfileScreen: View {
                 )
             }
         }
-        .toolbarBackground(Color.Material.Background.dark, for: .navigationBar)
+        .toolbarBackground(Material.ultraThin, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
     }
 }

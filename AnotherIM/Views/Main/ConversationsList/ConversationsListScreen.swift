@@ -5,6 +5,23 @@ struct ChatsListScreen: View {
     @Environment(\.router) var router
 
     @State private var conversations: [another_xmpp_swift.Conversation] = []
+    @State private var userJid: String = ""
+
+    @State private var refresh = false
+
+    private var sortedConversations: [another_xmpp_swift.Conversation] {
+        let pinnedSet = UserData.Chats.List.pinnedChats[userJid] ?? []
+
+        let pinned = conversations
+            .filter { pinnedSet.contains($0.id) }
+            .sorted { $0.lastMessageDt > $1.lastMessageDt }
+
+        let regular = conversations
+            .filter { !pinnedSet.contains($0.id) }
+            .sorted { $0.lastMessageDt > $1.lastMessageDt }
+
+        return pinned + regular
+    }
 
     var body: some View {
         // Content
@@ -12,10 +29,16 @@ struct ChatsListScreen: View {
             // Chats list
             if !conversations.isEmpty {
                 List {
-                    ForEach(conversations, id: \.self) { conv in
-                        ConversationsRow(conversation: conv)
+                    ForEach(sortedConversations, id: \.self) { conv in
+                        ConversationsRow(
+                            conversation: conv,
+                            userJid: userJid
+                        ) {
+                            refresh.toggle()
+                        }
                     }
                 }
+                .id(refresh)
                 .listStyle(.plain)
                 .background(Color.Material.Background.light)
             } else {
@@ -39,14 +62,17 @@ struct ChatsListScreen: View {
                 )
             }
         }
-        .toolbarBackground(Color.Material.Background.dark, for: .navigationBar)
+        .toolbarBackground(Material.ultraThin, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
-        .background(Color.Material.Background.light)
         .task {
             await appStore.send(.conversationsList(.fetch))
             for await state in await appStore.stateStream() {
                 conversations = state.conversationsList.list
+                userJid = state.accounts.list.first(where: \.isSelected)?.bareJidStr ?? ""
             }
+        }
+        .onAppear {
+            refresh.toggle()
         }
     }
 }
@@ -55,23 +81,141 @@ private struct ConversationsRow: View {
     @Environment(\.router) var router
 
     let conversation: another_xmpp_swift.Conversation
+    let userJid: String
+    var onChanged: () -> Void
 
+    @State private var isPinned: Bool
+    @State private var isMuted: Bool
+    @State private var isUnsecured: Bool
     @State private var isOn: Bool = false
+
+    @State private var needShowPinAlert: Bool = false
+
+    init(
+        conversation: another_xmpp_swift.Conversation,
+        userJid: String,
+        onChanged: @escaping () -> Void
+    ) {
+        self.conversation = conversation
+        self.userJid = userJid
+        self.onChanged = onChanged
+        self.isPinned = UserData.Chats.List.pinnedChats[userJid]?.contains(conversation.id) ?? false
+        self.isMuted  = UserData.Chats.List.mutedChats[userJid]?.contains(conversation.id) ?? false
+        self.isUnsecured = UserData.Chats.List.unsecuredChats[userJid]?.contains(conversation.id) ?? false
+    }
 
     var body: some View {
         SharedChatRow(
             iconType: .charCircle(conversation.participantJid),
             senderName: conversation.participantName ?? conversation.participantJid,
             lastMessageText: conversation.lastMessageBody,
-            lastMessageDateString: conversation.lastMessageDt.chatListDateString()
+            lastMessageDateString: conversation.lastMessageDt.chatListDateString(),
+            isPinned: $isPinned,
+            isMuted: $isMuted,
+            isUnsecured: $isUnsecured
         )
-            .onTapGesture {
-                Task {
-                    await appStore.send(.conversationsList(.openConversation(id: conversation.id)))
-                }
-                router.showScreen(.push) { _ in
-                    ConversationScreen()
+        .contextMenu(menuItems: {
+            Section {
+                Button(L10n.Contacts.sendMessage, systemImage: "message") {
+                    Task {
+                        await appStore.send(.conversationsList(.openConversation(id: conversation.id)))
+                    }
+                    router.showScreen(.push) { _ in
+                        ConversationScreen()
+                    }
                 }
             }
+
+            Section {
+                Button {
+                    setPin(!isPinned)
+                } label: {
+                    if isPinned {
+                        Label(L10n.ChatsList.Actions.unpin, systemImage: "pin.slash")
+                    } else {
+                        Label(L10n.ChatsList.Actions.pin, systemImage: "pin")
+                    }
+                }
+
+                Button {
+                    setMuted(!isMuted)
+                } label: {
+                    if isMuted {
+                        Label(L10n.ChatsList.Actions.unmute, systemImage: "bell.slash")
+                    } else {
+                        Label(L10n.ChatsList.Actions.mute, systemImage: "bell")
+                    }
+                }
+
+                Button(role: .destructive) {} label: {
+                    Label(L10n.ChatsList.Actions.delete, systemImage: "trash")
+                }
+            }
+        }, preview: {
+            ConversationPreviewScreen()
+                .frame(width: 400, height: 400)
+                .task(id: conversation.id) {
+                    await appStore.send(.conversationsList(.openConversation(id: conversation.id)))
+                }
+        })
+        .onTapGesture {
+            Task {
+                await appStore.send(.conversationsList(.openConversation(id: conversation.id)))
+            }
+            router.showScreen(.push) { _ in
+                ConversationScreen()
+            }
+        }
+        .onChange(of: needShowPinAlert) { _, newValue in
+            guard newValue else { return }
+            router.showBasicAlert(text: L10n.ChatsList.Alert.pinWarning)
+            needShowPinAlert = false
+        }
+    }
+
+    private func setPin(_ pin: Bool) {
+        var map = UserData.Chats.List.pinnedChats
+        var set = map[userJid] ?? []
+
+        if set.contains(conversation.id) {
+            set.remove(conversation.id)
+        } else {
+            guard Const.pinnedChatsLimit > set.count else {
+                needShowPinAlert = true
+                return
+            }
+
+            set.insert(conversation.id)
+        }
+
+        router.showStatusToast(
+            .normal(
+                iconName: pin ? "pin" : "pin.slash",
+                title: pin ? L10n.ChatsList.Toast.pinned : L10n.ChatsList.Toast.unpinned
+            )
+        )
+
+        map[userJid] = set
+        UserData.Chats.List.pinnedChats = map
+
+        isPinned = pin
+        onChanged()
+    }
+
+    private func setMuted(_ mute: Bool) {
+        var map = UserData.Chats.List.mutedChats
+        var set = map[userJid] ?? []
+
+        if set.contains(conversation.id) {
+            set.remove(conversation.id)
+        } else {
+            set.insert(conversation.id)
+        }
+
+        map[userJid] = set
+        UserData.Chats.List.mutedChats = map
+
+        isMuted = mute
+        onChanged()
     }
 }

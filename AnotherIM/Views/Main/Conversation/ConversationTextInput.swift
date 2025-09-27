@@ -12,10 +12,8 @@ struct ConversationTextInput: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Rectangle()
-                .foregroundStyle(Color.Material.Shape.separator)
-                .frame(height: 0.5)
-                .padding(.bottom, 8)
+            Divider()
+            
             // if !state.replyText.isEmpty {
             //     VStack(spacing: 0) {
             //         HStack(alignment: .top) {
@@ -73,7 +71,7 @@ struct ConversationTextInput: View {
                     .padding(.vertical, 6)
                     .background(Color.Material.Background.light)
                     .clipShape(RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius))
-                    .overlay(RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius).stroke(Color.Material.Shape.separator, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius).stroke(Color.Material.Background.dark, lineWidth: 1))
                     .padding(.vertical, 4)
                 let img = messageStr.isEmpty ? "paperplane" : "paperplane.fill"
                 Image(systemName: img)
@@ -91,9 +89,10 @@ struct ConversationTextInput: View {
                         }
                     }
             }
+            .padding(.top, 8)
         }
         .padding(.bottom, 8)
-        .background(Color.Material.Background.dark)
+        .background(.ultraThinMaterial)
         .onAppear {
             guard UserData.Preferences.Interface.chatAutofocusAllowed else { return }
             withTransaction(Transaction(animation: nil)) {

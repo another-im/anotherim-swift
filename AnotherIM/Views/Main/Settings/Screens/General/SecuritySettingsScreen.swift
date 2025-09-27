@@ -16,8 +16,8 @@ struct SecuritySettingsScreen: View {
             Group {
                 // Encryption
                 Section {
-                    SettingsRow(
-                        leadingItem: { SettingsItemSystemIcon(iconName: "key") },
+                    SharedSettingsRow(
+                        leadingItem: { SharedSettingsItemSystemIcon(iconName: "key") },
                         title: L10n.Security.EncryptionEnabled.header,
                         trailingItem: {
                             HStack(spacing: UIConstants.defaultSpacing) {
@@ -44,7 +44,9 @@ struct SecuritySettingsScreen: View {
                                 UserData.General.Security.encryptionEnabled = true
                             }
 
-                            Button(L10n.Security.EncryptionEnabled.disable, role: .destructive) {}
+                            Button(L10n.Security.EncryptionEnabled.disable, role: .destructive) {
+                                router.showStatusToast(.warning(title: L10n.Security.EncryptionEnabled.toast))
+                            }
                         }
                     }
                 } footer: {
@@ -53,8 +55,8 @@ struct SecuritySettingsScreen: View {
 
                 // Security preferences
                 Section {
-                    SettingsRow(
-                        leadingItem: { SettingsItemSystemIcon(iconName: "wifi.router") },
+                    SharedSettingsRow(
+                        leadingItem: { SharedSettingsItemSystemIcon(iconName: "wifi.router") },
                         title: L10n.Security.dnssecEnabled,
                         trailingItem: {
                             SharedToggle(isOn: $dnssecEnabled)
@@ -63,8 +65,8 @@ struct SecuritySettingsScreen: View {
                         UserData.General.Security.dnssecEnabled = newValue
                     }
 
-                    SettingsRow(
-                        leadingItem: { SettingsItemSystemIcon(iconName: "phone") },
+                    SharedSettingsRow(
+                        leadingItem: { SharedSettingsItemSystemIcon(iconName: "phone") },
                         title: L10n.Security.p2pEnabled,
                         trailingItem: {
                             SharedToggle(isOn: $p2pEnabled)
@@ -78,8 +80,8 @@ struct SecuritySettingsScreen: View {
 
                 // Message retraction
                 Section {
-                    SettingsRow(
-                        leadingItem: { SettingsItemSystemIcon(iconName: "envelope.badge.shield.half.filled") },
+                    SharedSettingsRow(
+                        leadingItem: { SharedSettingsItemSystemIcon(iconName: "envelope.badge.shield.half.filled") },
                         title: L10n.Security.MessageRetraction.header,
                         trailingItem: {
                             SharedToggle(isOn: $messageRetractionEnabled)
@@ -100,8 +102,8 @@ struct SecuritySettingsScreen: View {
 
                 // Screenshots
                 Section {
-                    SettingsRow(
-                        leadingItem: { SettingsItemSystemIcon(iconName: "photo.badge.checkmark") },
+                    SharedSettingsRow(
+                        leadingItem: { SharedSettingsItemSystemIcon(iconName: "photo.badge.checkmark") },
                         title: L10n.Security.ScreenshotProtection.header,
                         trailingItem: {
                             SharedToggle(isOn: $screenshotProtectionEnabled)
@@ -125,7 +127,7 @@ struct SecuritySettingsScreen: View {
                 )
             }
         }
-        .toolbarBackground(Color.Material.Background.dark, for: .navigationBar)
+        .toolbarBackground(Material.ultraThin, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
     }
 }

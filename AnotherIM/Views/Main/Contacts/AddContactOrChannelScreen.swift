@@ -95,7 +95,7 @@ struct AddContactOrChannelScreen: View {
                 )
             }
         }
-        .toolbarBackground(Color.Material.Background.dark, for: .navigationBar)
+        .toolbarBackground(Material.ultraThin, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .onChange(of: changingStep) { old, new in
             if new == .failure {

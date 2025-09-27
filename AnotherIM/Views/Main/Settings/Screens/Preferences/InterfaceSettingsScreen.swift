@@ -15,8 +15,8 @@ struct InterfaceSettingsScreen: View {
             Form {
                 Group {
                     Section {
-                        SettingsRow(
-                            leadingItem: { SettingsItemSystemIcon(iconName: "swirl.circle.righthalf.filled") },
+                        SharedSettingsRow(
+                            leadingItem: { SharedSettingsItemSystemIcon(iconName: "swirl.circle.righthalf.filled") },
                             title: L10n.Preferences.Interface.Appearance.header,
                             trailingItem: {
                                 SharedMenuPicker(selection: $appAppearance, title: \.title)
@@ -24,8 +24,8 @@ struct InterfaceSettingsScreen: View {
                     }
 
                     Section {
-                        SettingsRow(
-                            leadingItem: { SettingsItemSystemIcon(iconName: "link") },
+                        SharedSettingsRow(
+                            leadingItem: { SharedSettingsItemSystemIcon(iconName: "link") },
                             title: L10n.Preferences.Interface.linkPreview,
                             trailingItem: {
                                 SharedToggle(isOn: $linkPreviewAllowed)
@@ -34,8 +34,8 @@ struct InterfaceSettingsScreen: View {
                             UserData.Preferences.Interface.linkPreviewAllowed = newValue
                         }
 
-                        SettingsRow(
-                            leadingItem: { SettingsItemSystemIcon(iconName: "safari") },
+                        SharedSettingsRow(
+                            leadingItem: { SharedSettingsItemSystemIcon(iconName: "safari") },
                             title: L10n.Preferences.Interface.useSafari,
                             trailingItem: {
                                 SharedToggle(isOn: $useSafari)
@@ -46,8 +46,8 @@ struct InterfaceSettingsScreen: View {
                     }
 
                     Section {
-                        SettingsRow(
-                            leadingItem: { SettingsItemSystemIcon(iconName: "character.cursor.ibeam") },
+                        SharedSettingsRow(
+                            leadingItem: { SharedSettingsItemSystemIcon(iconName: "character.cursor.ibeam") },
                             title: L10n.Preferences.Interface.Autofocus.header,
                             trailingItem: {
                                 SharedToggle(isOn: $autofocusAllowed)
@@ -74,7 +74,7 @@ struct InterfaceSettingsScreen: View {
                 )
             }
         }
-        .toolbarBackground(Color.Material.Background.dark, for: .navigationBar)
+        .toolbarBackground(Material.ultraThin, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
     }
 }

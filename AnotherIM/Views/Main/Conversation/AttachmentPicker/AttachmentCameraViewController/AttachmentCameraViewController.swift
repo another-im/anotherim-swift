@@ -1,4 +1,5 @@
 import UIKit
+import SwiftUI
 @preconcurrency import AVFoundation
 
 @MainActor
@@ -232,8 +233,8 @@ final class AttachmentCameraViewController: UIViewController {
     }
     private var isCapturing: Bool = false
     
-    private let buttonBackgroundColor = UIColor(red: 33/255, green: 33/255, blue: 33/255, alpha: 1)
-    
+    private let buttonBackgroundColor = UIColor(Color.Material.Elements.active)
+
     private let lensSelectorHeight: CGFloat = 44
     private let shutterButtonWidth: CGFloat = 80
     

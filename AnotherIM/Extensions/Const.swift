@@ -55,6 +55,9 @@ enum Const {
 
     // Keychain entry name
     static let keychainName = "another.im-ios"
+
+    // Chat list
+    static let pinnedChatsLimit: Int = 3
 }
 
 final actor FolderWrapper {

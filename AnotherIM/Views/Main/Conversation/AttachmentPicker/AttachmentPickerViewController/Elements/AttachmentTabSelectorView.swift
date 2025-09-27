@@ -39,7 +39,7 @@ final class AttachmentTabSelectorView: UIView {
         addSubview(stackView)
         
         NSLayoutConstraint.activate([
-            stackView.topAnchor.constraint(equalTo: topAnchor, constant: 2),
+            stackView.topAnchor.constraint(equalTo: topAnchor, constant: 6),
             stackView.bottomAnchor.constraint(equalTo: bottomAnchor),
             stackView.leadingAnchor.constraint(equalTo: leadingAnchor),
             stackView.trailingAnchor.constraint(equalTo: trailingAnchor)
@@ -67,14 +67,14 @@ final class AttachmentTabSelectorView: UIView {
             return outgoing
         }
         
-        let imageFont = UIFont.systemFont(ofSize: 12, weight: .light)
+        let imageFont = UIFont.systemFont(ofSize: 16, weight: .regular)
         let imageConfig = UIImage.SymbolConfiguration(font: imageFont)
         let imageColor = isSelected ?  UIColor(.Material.Elements.active) : UIColor(.Material.Elements.inactive)
         config.preferredSymbolConfigurationForImage = imageConfig
         config.image = UIImage(systemName: attachment.systemImage, withConfiguration: imageConfig)?.withTintColor(imageColor, renderingMode: .alwaysOriginal)
         config.imagePlacement = .top
-        config.imagePadding = 2
-        
+        config.imagePadding = 4
+
         let action = UIAction { [weak self] _ in
             guard let self else { return }
             guard selectedAttachment != attachment else { return }
@@ -112,7 +112,7 @@ final class AttachmentTabSelectorView: UIView {
                 return outgoing
             }
 
-            let imageFont = UIFont.systemFont(ofSize: 12, weight: .light)
+            let imageFont = UIFont.systemFont(ofSize: 16, weight: .regular)
             let imageConfig = UIImage.SymbolConfiguration(font: imageFont)
             config.preferredSymbolConfigurationForImage = imageConfig
             config.image = UIImage(systemName: attachment.systemImage, withConfiguration: imageConfig)?

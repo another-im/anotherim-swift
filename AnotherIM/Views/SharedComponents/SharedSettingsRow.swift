@@ -1,18 +1,16 @@
 import SwiftUI
 
-struct SettingsRow<LeadingItem: View, TrailingItem: View>: View {
-    @Environment(\.router) var router
-
+struct SharedSettingsRow<LeadingItem: View, TrailingItem: View>: View {
     let leadingItem: LeadingItem
     let title: String
-    let role: SettingsRowRole
+    let role: SharedSettingsRowRole
     let trailingItem: TrailingItem
     var action: (() -> Void)?
 
     init(
         @ViewBuilder leadingItem: () -> LeadingItem,
         title: String,
-        role: SettingsRowRole = .normal,
+        role: SharedSettingsRowRole = .normal,
         @ViewBuilder trailingItem: () -> TrailingItem,
         action: (() -> Void)? = nil
     ) {
@@ -44,7 +42,7 @@ struct SettingsRow<LeadingItem: View, TrailingItem: View>: View {
     }
 }
 
-struct SettingsItemSystemIcon: View {
+struct SharedSettingsItemSystemIcon: View {
     @Environment(\.settingsRowRole) private var role
 
     let iconName: String
@@ -58,50 +56,55 @@ struct SettingsItemSystemIcon: View {
     }
 }
 
-struct SettingsAccessoryItem: View {
+struct SharedSettingsAccessoryItem: View {
     let type: ActionIconType
 
     enum ActionIconType {
         case outside
         case app
+        case appWithWarning
         case none
+    }
 
-        var image: Image? {
-            switch self {
+    var body: some View {
+        Group {
+            switch type {
             case .outside:
                 Image(systemName: "arrow.up.forward")
 
             case .app:
                 Image(systemName: "chevron.right")
 
+            case .appWithWarning:
+                HStack(spacing: 4) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(Color.Rainbow.red800)
+
+                    Image(systemName: "chevron.right")
+                }
+
             case .none:
-                nil
+                EmptyView()
             }
         }
-    }
-
-    var body: some View {
-        if let icon = type.image {
-            icon
-                .font(.body2)
-                .foregroundStyle(Color.Material.Shape.separator)
-        }
+        .font(.body2)
+        .foregroundStyle(Color.Material.Shape.separator)
     }
 }
 
-extension SettingsRow where LeadingItem == SettingsItemSystemIcon, TrailingItem == SettingsAccessoryItem {
+extension SharedSettingsRow where LeadingItem == SharedSettingsItemSystemIcon, TrailingItem == SharedSettingsAccessoryItem {
     init(
         iconName: String,
         title: String,
-        role: SettingsRowRole = .normal,
-        actionIconType: SettingsAccessoryItem.ActionIconType = .none,
+        role: SharedSettingsRowRole = .normal,
+        actionIconType: SharedSettingsAccessoryItem.ActionIconType = .none,
         action: (() -> Void)? = nil
     ) {
         self.init(
-            leadingItem: { SettingsItemSystemIcon(iconName: iconName) },
+            leadingItem: { SharedSettingsItemSystemIcon(iconName: iconName) },
             title: title,
             role: role,
-            trailingItem: { SettingsAccessoryItem(type: actionIconType) },
+            trailingItem: { SharedSettingsAccessoryItem(type: actionIconType) },
             action: action
         )
     }
@@ -109,7 +112,7 @@ extension SettingsRow where LeadingItem == SettingsItemSystemIcon, TrailingItem 
 
 // MARK: - Role
 
-enum SettingsRowRole {
+enum SharedSettingsRowRole {
     case normal
     case destructive
 
@@ -134,13 +137,13 @@ enum SettingsRowRole {
     }
 }
 
-private struct SettingsRowRoleKey: EnvironmentKey {
-    static let defaultValue: SettingsRowRole = .normal
+private struct SharedSettingsRowRoleKey: EnvironmentKey {
+    static let defaultValue: SharedSettingsRowRole = .normal
 }
 
 extension EnvironmentValues {
-    var settingsRowRole: SettingsRowRole {
-        get { self[SettingsRowRoleKey.self] }
-        set { self[SettingsRowRoleKey.self] = newValue }
+    var settingsRowRole: SharedSettingsRowRole {
+        get { self[SharedSettingsRowRoleKey.self] }
+        set { self[SharedSettingsRowRoleKey.self] = newValue }
     }
 }

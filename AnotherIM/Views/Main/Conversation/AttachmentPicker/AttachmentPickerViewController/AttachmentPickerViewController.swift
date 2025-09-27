@@ -1,4 +1,5 @@
 import UIKit
+import SwiftUI
 import Combine
 
 /// Main controller for attachments
@@ -22,7 +23,8 @@ final class AttachmentPickerViewController: UIViewController {
         var configuration = UIButton.Configuration.filled()
         configuration.cornerStyle = .capsule
         configuration.title = L10n.Global.Action.send
-        
+        configuration.baseBackgroundColor = UIColor(Color.Material.Elements.active)
+
         let button = UIButton(configuration: configuration, primaryAction: nil)
         
         return button

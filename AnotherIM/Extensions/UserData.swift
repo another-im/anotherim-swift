@@ -1,6 +1,21 @@
 import UIKit
 
 actor UserData {
+    // MARK: - Chats
+
+    actor Chats {
+        actor List {
+            @DefaultsStorage(key: "pinnedChats", defaultValue: [:])
+            static var pinnedChats: [String: Set<String>]
+
+            @DefaultsStorage(key: "mutedChats", defaultValue: [:])
+            static var mutedChats: [String: Set<String>]
+
+            @DefaultsStorage(key: "unsecuredChats", defaultValue: [:])
+            static var unsecuredChats: [String: Set<String>]
+        }
+    }
+
     // MARK: - Settings
 
     actor General {

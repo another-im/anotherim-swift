@@ -6,7 +6,9 @@ enum MediaCompressionError: LocalizedError {
     case unableToInitImage
     case initialFileTooLarge
     case compressionFailed
+    case compressionHanging
     case unableToGetFileSize
+    case unknown(underlyingError: Error?)
 }
 
 final actor MediaCompressorService {
@@ -17,8 +19,10 @@ final actor MediaCompressorService {
         switch attachment {
         case .photo(let url):
             return try await compressImage(at: url, targetSizeBytes: targetSizeBytes)
+            
         case .video(let url):
             return try await compressVideo(at: url, targetSizeBytes: targetSizeBytes)
+            
         case .file:
             throw MediaCompressionError.unsupportedType
         }
@@ -27,10 +31,12 @@ final actor MediaCompressorService {
     // MARK: - Compressing images
 
     private func compressImage(at url: URL, targetSizeBytes: Int) async throws -> URL {
+        // swiftlint:disable indentation_width
         guard let imageData = try? Data(contentsOf: url),
               let image = UIImage(data: imageData) else {
             throw MediaCompressionError.unableToInitImage
         }
+        // swiftlint:enable indentation_width
         
             let compressedData = compressLikeMonal(image, targetSizeBytes: targetSizeBytes)
         //   let compressedData = compressWithBinarySearch(image, targetSizeBytes: targetSizeBytes)
@@ -98,10 +104,17 @@ final actor MediaCompressorService {
                     switch exportSession.status {
                     case .completed:
                         continuation.resume(returning: ())
+                        
                     case .failed, .cancelled:
                         continuation.resume(throwing: MediaCompressionError.compressionFailed)
-                    default:
-                        break
+                        
+                    case .waiting, .exporting, .unknown:
+                        // exportSession should not end in these states
+                        // but if it somehow does, treat it as a failure to avoid hanging
+                        continuation.resume(throwing: MediaCompressionError.compressionHanging)
+                        
+                    @unknown default:
+                        continuation.resume(throwing: MediaCompressionError.unknown(underlyingError: nil))
                     }
                 }
             }
@@ -110,17 +123,14 @@ final actor MediaCompressorService {
             guard let finalSize = try outputURL.resourceValues(forKeys: [.fileSizeKey]).fileSize else {
                 throw MediaCompressionError.unableToGetFileSize
             }
-        } catch {
             
-        }
-        
-        let finalSize = (try? outputURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? Int.max
-        
-        
-        if finalSize > targetSizeBytes {
-            throw MediaCompressionError.initialFileTooLarge
-        }
+            if finalSize > targetSizeBytes {
+                throw MediaCompressionError.initialFileTooLarge
+            }
 
-        return outputURL
+            return outputURL
+        } catch {
+            throw MediaCompressionError.unknown(underlyingError: error)
+        }
     }
 }

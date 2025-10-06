@@ -13,7 +13,7 @@ enum AssetExportError: LocalizedError {
 
 final actor AssetExportService {
     let (errors, errorContinuation) = AsyncStream.makeStream(of: AssetExportError.self, bufferingPolicy: .unbounded)
-    let (urls, urlContinuation) = AsyncStream.makeStream(of: FileContainerWrapper.self, bufferingPolicy: .unbounded)
+    let (containers, urlContinuation) = AsyncStream.makeStream(of: FileContainerWrapper.self, bufferingPolicy: .unbounded)
     
     private lazy var imageManager: PHImageManager = {
         let imageManager = PHImageManager.default()

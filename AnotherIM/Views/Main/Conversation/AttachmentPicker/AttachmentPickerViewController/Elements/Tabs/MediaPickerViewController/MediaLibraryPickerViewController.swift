@@ -351,8 +351,8 @@ extension MediaLibraryPickerViewController {
             guard let url = try? await fileManager.directoryForUser(withJid: currentUserJid) else {
                 return
             }
-                                                              
-            await exportService.exportAssets(assets, to: url, useEncryption: isEncrypted)
+            
+            await exportService.exportAssets(selectedAssets, to: url, useEncryption: isEncrypted)
         }
     }
     

@@ -179,14 +179,12 @@ struct ConversationScreen: View {
             statusText = statusItemState == .loading ? L10n.Chat.Status.loading : L10n.Chat.Status.LastSeen.recently
         }
         .task {
-            for await url in exportService.urls {
-                print("DEBUG ATTACHMENTS: url received \(url)")
-//                await appStore.send(.conversation(.sendAttachment(url)))
+            for await container in exportService.containers {
+                await appStore.send(.conversation(.sendAttachment(container)))
             }
         }
         .task {
             for await error in exportService.errors {
-                print("DEBUG ATTACHMENTS: error received \(error)")
                 showAttachmentErrorAlert()
             }
         }

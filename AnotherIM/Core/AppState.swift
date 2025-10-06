@@ -77,4 +77,5 @@ struct ConversationsListState: Equatable, Sendable {
 struct ConversationState: Equatable, Sendable {
     var current: another_xmpp_swift.Conversation?
     var messages: [Message] = []
+    var attachmentError: AttachmentError?
 }

@@ -65,7 +65,9 @@ enum AppAction {
         case messagesFetched(dialogId: String, messages: [Message], anchorType: MessageAnchorType)
         case messageUpdated(dialog: String, messages: [Message])
         case sendText(String)
-//        case sendAttachment(AttachmentURLType)
+        case sendAttachment(FileContainerWrapper)
+        case attachmentDownloaded(dialogId: String, messageId: String, wrapper: FileContainerWrapper)
+        case attachmentFailed(dialogId: String, error: AttachmentError)
         case clearCurrent
     }
 

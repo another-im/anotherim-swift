@@ -37,46 +37,56 @@ final class AttachmentPickerViewController: UIViewController {
     
     private lazy var mediaPickerViewController: MediaLibraryPickerViewController = {
         let controller = MediaLibraryPickerViewController(
-            conversationId: conversationId,
-            currentUserJid: currentUserJid,
             exportService: exportService,
+            fileManager: fileManager,
+            currentUserJid: currentUserJid,
+            isEncrypted: isEncrypted,
             onCaptureFinished: onCaptureFinished
         )
         return controller
     }()
     
     private lazy var filePickerViewController: FilePickerViewController = {
-        let controller = FilePickerViewController(onFilePicked: onCaptureFinished)
+        let controller = FilePickerViewController(
+            fileManager: fileManager,
+            currentUserJid: currentUserJid,
+            isEncrypted: isEncrypted,
+            onFilePicked: onCaptureFinished
+        )
         
         return controller
     }()
     
     private let exportService: AssetExportService
+    private let fileManager: AnotherFileManager
+    
+    private let isEncrypted: Bool
     
     private let tabSelectorHeight: CGFloat = 36
     private var sendPanelTopConstraint: NSLayoutConstraint?
     
     private var currentChildViewController: UIViewController?
     
-    private let conversationId: String
     private let currentUserJid: String
     
     private var subscriptions = Set<AnyCancellable>()
     
     /// Closure that will process fileURL from camera. It is set from outside and fileURL is processed somewhere outside of this controller. This controller just passes it to next controller
-    private let onCaptureFinished: (AttachmentURLType) -> Void
+    private let onCaptureFinished: ([FileContainerWrapper]) -> Void
     
     // MARK: - Init and lifecycle
     
     init(
-        conversationId: String,
-        currentUserJid: String,
         exportService: AssetExportService,
-        onCaptureFinished: @escaping (AttachmentURLType) -> Void
+        fileManager: AnotherFileManager,
+        currentUserJid: String,
+        isEncrypted: Bool,
+        onCaptureFinished: @escaping ([FileContainerWrapper]) -> Void
     ) {
-        self.conversationId = conversationId
-        self.currentUserJid = currentUserJid
         self.exportService = exportService
+        self.fileManager = fileManager
+        self.currentUserJid = currentUserJid
+        self.isEncrypted = isEncrypted
         self.onCaptureFinished = onCaptureFinished
         super.init(nibName: nil, bundle: nil)
     }

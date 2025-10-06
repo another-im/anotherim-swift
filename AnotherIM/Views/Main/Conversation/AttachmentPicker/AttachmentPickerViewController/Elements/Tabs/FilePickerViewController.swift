@@ -1,5 +1,6 @@
 import UIKit
-import SwiftUI
+import SwiftUICore
+import another_xmpp_swift
 
 final class FilePickerViewController: UIViewController {
     // MARK: - Subviews
@@ -57,11 +58,22 @@ final class FilePickerViewController: UIViewController {
     
     // MARK: - Other stored properties
     
-    private let onFilePicked: ((AttachmentURLType) -> Void)
+    private let fileManager: AnotherFileManager
+    private let currentUserJid: String
+    private let isEncrypted: Bool
+    private let onFilePicked: (([FileContainerWrapper]) -> Void)
     
     // MARK: - Init and life cycle
     
-    init(onFilePicked: @escaping (AttachmentURLType) -> Void) {
+    init(
+        fileManager: AnotherFileManager,
+        currentUserJid: String,
+        isEncrypted: Bool,
+        onFilePicked: @escaping ([FileContainerWrapper]) -> Void
+    ) {
+        self.fileManager = fileManager
+        self.currentUserJid = currentUserJid
+        self.isEncrypted = isEncrypted
         self.onFilePicked = onFilePicked
         super.init(nibName: nil, bundle: nil)
     }
@@ -131,11 +143,22 @@ final class FilePickerViewController: UIViewController {
         ])
     }
     
+    // MARK: - Helpers
+    
     private func presentDocumentPicker() {
         let documentPicker = UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: true)
         documentPicker.allowsMultipleSelection = true
         documentPicker.delegate = self
         present(documentPicker, animated: true)
+    }
+    
+    private func showErrorAlert() {
+        let alert = UIAlertController(title: L10n.Camera.Error.Alert.title, message: L10n.Filepicker.Error.unableToCreateContainer, preferredStyle: .alert)
+
+        let action = UIAlertAction(title: L10n.Global.ok, style: .default)
+        alert.addAction(action)
+        
+        present(alert, animated: true)
     }
 }
 
@@ -143,6 +166,41 @@ final class FilePickerViewController: UIViewController {
 
 extension FilePickerViewController: UIDocumentPickerDelegate {
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-        onFilePicked(.file(urls: urls))
+        Task {
+            var containers: [FileContainerWrapper] = []
+            for url in urls {
+                do {
+                    let wrapper = try createContainerForFile(url: url, useEncryption: isEncrypted)
+                    let fileName = wrapper.container.uuid
+                    let destinationURL = try await fileManager.directoryForUser(withJid: currentUserJid).appendingPathComponent(fileName)
+
+                    try wrapper.container.file.write(to: destinationURL)
+                    
+                    containers.append(wrapper)
+                } catch {
+                    print("DEBUG: Error processing file at url \(url): \(error.localizedDescription)")
+                    showErrorAlert()
+                    continue
+                }
+            }
+            
+            onFilePicked(containers)
+        }
+    }
+    
+    private func createContainerForFile(url: URL, useEncryption: Bool) throws -> FileContainerWrapper {
+        let data = try Data(contentsOf: url)
+        let fileExtension = url.pathExtension
+        var container = FileContainer(file: data, thumbnail: nil, filetype: fileExtension)
+        
+        var keys: FileContainer.Keys?
+        if useEncryption {
+            let generatedKeys = try FileContainer.generateKeys()
+            keys = generatedKeys
+            try container.encrypt(with: generatedKeys)
+        }
+        
+        let wrapper = FileContainerWrapper(container: container, keys: keys)
+        return wrapper
     }
 }

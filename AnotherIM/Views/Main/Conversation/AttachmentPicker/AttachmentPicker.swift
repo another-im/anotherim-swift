@@ -3,28 +3,34 @@ import SwiftUI
 /// SwiftUI representation of the picker
 struct AttachmentPickerSheet: UIViewControllerRepresentable {
     private let exportService: AssetExportService
+    private let fileManager: AnotherFileManager
     
-    private let conversationId: String
+    private let isEncrypted: Bool
+    
     private let currentUserJid: String
-    private let onCaptureFinished: (AttachmentURLType) -> Void
+    private let onCaptureFinished: ([FileContainerWrapper]) -> Void
     
     init(
         exportService: AssetExportService,
-        conversationId: String,
+        fileManager: AnotherFileManager,
+        isEncrypted: Bool,
         currentUserJid: String,
-        onCaptureFinished: @escaping (AttachmentURLType) -> Void
+        onCaptureFinished: @escaping ([FileContainerWrapper]) -> Void
     ) {
-        self.conversationId = conversationId
-        self.currentUserJid = currentUserJid
         self.exportService = exportService
+        self.fileManager = fileManager
+        self.isEncrypted = isEncrypted
+        self.currentUserJid = currentUserJid
+
         self.onCaptureFinished = onCaptureFinished
     }
     
     func makeUIViewController(context: Context) -> AttachmentPickerViewController {
         let controller = AttachmentPickerViewController(
-            conversationId: conversationId,
-            currentUserJid: currentUserJid,
             exportService: exportService,
+            fileManager: fileManager,
+            currentUserJid: currentUserJid,
+            isEncrypted: isEncrypted,
             onCaptureFinished: onCaptureFinished
         )
         

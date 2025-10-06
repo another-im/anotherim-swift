@@ -12,21 +12,21 @@ enum MediaCompressionError: LocalizedError {
 }
 
 final actor MediaCompressorService {
-    func compress(
-        attachment: AttachmentURLType,
-        targetSizeBytes: Int
-    ) async throws -> URL {
-        switch attachment {
-        case .photo(let url):
-            return try await compressImage(at: url, targetSizeBytes: targetSizeBytes)
-            
-        case .video(let url):
-            return try await compressVideo(at: url, targetSizeBytes: targetSizeBytes)
-            
-        case .file:
-            throw MediaCompressionError.unsupportedType
-        }
-    }
+//    func compress(
+//        attachment: AttachmentURLType,
+//        targetSizeBytes: Int
+//    ) async throws -> URL {
+//        switch attachment {
+//        case .photo(let url):
+//            return try await compressImage(at: url, targetSizeBytes: targetSizeBytes)
+//            
+//        case .video(let url):
+//            return try await compressVideo(at: url, targetSizeBytes: targetSizeBytes)
+//            
+//        case .file:
+//            throw MediaCompressionError.unsupportedType
+//        }
+//    }
     
     // MARK: - Compressing images
 

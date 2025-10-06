@@ -20,6 +20,22 @@ struct ConversationScreen: View {
     @State private var showErrorAlert = false
     
     @State private var exportService = AssetExportService()
+    @State private var fileManager = AnotherFileManager()
+    
+    private var globalEncryptionOn: Bool {
+        return UserData.General.Security.encryptionEnabled
+    }
+    
+    private var isChatSecure: Bool {
+        guard let currentUserJid, let conversation else { return false }
+        guard let unsecureChats = UserData.Chats.List.unsecuredChats[currentUserJid] else {
+            return globalEncryptionOn || true
+        }
+        
+        let isSecure = !unsecureChats.contains(conversation.participantJid)
+        
+        return globalEncryptionOn || isSecure
+    }
 
     @State private var statusItemState: StatusItemState = .hidden
 
@@ -135,17 +151,20 @@ struct ConversationScreen: View {
         .toolbarBackground(.visible, for: .navigationBar)
         .sheet(isPresented: $showAttachmentsSelector) {
             // swiftlint:disable indentation_width
-            if let conversationId = conversation?.id,
-               let currentUserJid = self.currentUserJid {
+            if let currentUserJid = self.currentUserJid,
+               let fileManager = self.fileManager {
                 AttachmentPickerSheet(
                     exportService: exportService,
-                    conversationId: conversationId,
+                    fileManager: fileManager,
+                    isEncrypted: isChatSecure,
                     currentUserJid: currentUserJid
                 ) { attachmentURLType in
+                    showAttachmentsSelector = false
                     print(attachmentURLType)
                 }
                 .presentationDetents([.fraction(2/3)])
                 .ignoresSafeArea(.container, edges: .bottom)
+                // swiftlint:enable indentation_width
             }
         }
         .task {

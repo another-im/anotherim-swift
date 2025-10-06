@@ -117,6 +117,7 @@ final class MediaLibraryPickerViewController: UIViewController {
     private let mediaCellIdentifier = "MediaAssetCollectionViewCell"
     
     private let exportService: AssetExportService
+    private let fileManager: AnotherFileManager
     
     private var assets: [PHAsset] = []
     private var selectedAssets: [PHAsset] = [] {
@@ -138,24 +139,26 @@ final class MediaLibraryPickerViewController: UIViewController {
     
     private var accessStatusHeightConstraint: NSLayoutConstraint?
 
-    private let conversationId: String
     private let currentUserJid: String
     
     /// Closure that will process fileURL from camera. It is set from outside and fileURL is processed somewhere outside of this controller. This controller just passes it to camera screen
-    private let onCaptureFinished: (AttachmentURLType) -> Void
+    private let onCaptureFinished: ([FileContainerWrapper]) -> Void
+    private let isEncrypted: Bool
     
     // MARK: - Init/deinit
     
     init(
-        conversationId: String,
-        currentUserJid: String,
         exportService: AssetExportService,
-        onCaptureFinished: @escaping (AttachmentURLType) -> Void
+        fileManager: AnotherFileManager,
+        currentUserJid: String,
+        isEncrypted: Bool,
+        onCaptureFinished: @escaping ([FileContainerWrapper]) -> Void
     ) {
-        self.conversationId = conversationId
-        self.currentUserJid = currentUserJid
-        self.onCaptureFinished = onCaptureFinished
         self.exportService = exportService
+        self.fileManager = fileManager
+        self.currentUserJid = currentUserJid
+        self.isEncrypted = isEncrypted
+        self.onCaptureFinished = onCaptureFinished
         super.init(nibName: nil, bundle: nil)
     }
     
@@ -345,7 +348,11 @@ extension MediaLibraryPickerViewController: UICollectionViewDataSource {
 extension MediaLibraryPickerViewController {
     func didSelectSend() {
         Task {
-            await exportService.exportAssets(selectedAssets)
+            guard let url = try? await fileManager.directoryForUser(withJid: currentUserJid) else {
+                return
+            }
+                                                              
+            await exportService.exportAssets(assets, to: url, useEncryption: isEncrypted)
         }
     }
     
@@ -501,9 +508,10 @@ extension MediaLibraryPickerViewController: UICollectionViewDelegate {
         // swiftlint:enable indentation_width
         
         let cameraViewController = AttachmentCameraViewController(
+            fileManager: fileManager,
             context: context,
-            conversationId: conversationId,
             currentUserJid: currentUserJid,
+            isEncrypted: isEncrypted,
             onCaptureFinished: onCaptureFinished
         )
         cameraViewController.delegate = self

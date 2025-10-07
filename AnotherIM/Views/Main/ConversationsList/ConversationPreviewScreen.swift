@@ -6,8 +6,8 @@ import SwiftUI
 struct ConversationPreviewScreen: View {
     @Environment(\.router) var router
 
-    @State var conversation: Conversation?
-    @State private var page: another_xmpp_swift.MessagesPage.Page = .blank
+    @State private var conversation: Conversation?
+    @State private var messages: [Message] = []
 
     var body: some View {
         // Content
@@ -41,7 +41,6 @@ struct ConversationPreviewScreen: View {
 
             // Msg list
             Group {
-                let messages = page.messages.reversed()
                 if !messages.isEmpty {
                     ScrollView {
                         LazyVStack(spacing: 0) {
@@ -65,9 +64,7 @@ struct ConversationPreviewScreen: View {
         .task {
             for await state in await appStore.stateStream() {
                 conversation = state.conversation.current
-                if page != state.conversation.messagesPage {
-                    page = state.conversation.messagesPage
-                }
+                messages = state.conversation.messages
             }
         }
     }

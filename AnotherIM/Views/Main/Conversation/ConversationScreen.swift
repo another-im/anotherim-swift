@@ -3,13 +3,6 @@ import Combine
 import Foundation
 import SwiftUI
 
-struct VisibleMessageKeyPreference: PreferenceKey {
-    static let defaultValue: [MessagesPage.Key] = []
-    static func reduce(value: inout Value, nextValue: () -> Value) {
-        value.append(contentsOf: nextValue())
-    }
-}
-
 struct ConversationScreen: View {
     @Environment(\.router) var router
 
@@ -17,10 +10,11 @@ struct ConversationScreen: View {
     @State private var autoJump = false
 
     @State private var conversation: Conversation?
-    @State private var page: another_xmpp_swift.MessagesPage.Page = .blank
-    
+    @State private var messagesState: ConversationState.MessagesState = .empty
+    @State private var messages: [Message] = []
+
     @State private var currentUserJid: String?
-    
+
     @State private var showAttachmentsSelector = false
 
     var body: some View {
@@ -28,40 +22,17 @@ struct ConversationScreen: View {
         VStack(spacing: 0) {
             // Msg list
             Group {
-                let messages = page.messages.reversed()
                 if !messages.isEmpty {
-                    ScrollViewReader { proxy in
-                        ScrollView {
-                            LazyVStack(spacing: 0) {
-                                ForEach(messages) { message in
-                                    ConversationMessageRow(message: message)
-                                        .id(message.id)
-                                        .flip()
-                                        .preference(key: VisibleMessageKeyPreference.self, value: [message.pageKey])
-                                }
-                            }
-                        }
-                        .flip()
-                        .scrollDismissesKeyboard(.immediately)
-                        .onChange(of: autoJump) { _, new in
-                            if new {
-                                autoJump = false
-                                withAnimation {
-                                    proxy.scrollTo(messages.first?.id, anchor: .top)
-                                }
-                            }
-                        }
-                    }
-                    .onPreferenceChange(VisibleMessageKeyPreference.self) { keys in
-                        guard let conversation else { return }
-                        guard let minKey = keys.min(), let maxKey = keys.max() else { return }
+                    ConversationCollectionContainer(
+                        messages: messages,
+                        makeRow: { item in ConversationMessageRow(message: item) }
+                    )
+                    .onTopReached {
+                        print("check messages: \(messages.count)")
                         Task {
-                            await appStore.send(.conversation(.processVisibleRange(
-                                conversationId: conversation.participantJid,
-                                range: .init(minKey: minKey, maxKey: maxKey)
-                            )))
+                            guard messagesState != .fetching else { return }
+                            await appStore.send(.conversation(.getMessages(dialogId: conversation?.id ?? "", anchor: messages.last?.anchor, anchorType: .backward)))
                         }
-                        firstIsVisible = maxKey == page.messages.last?.pageKey
                     }
                 } else {
                     emptyChatView
@@ -147,22 +118,18 @@ struct ConversationScreen: View {
         .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .sheet(isPresented: $showAttachmentsSelector) {
-            // swiftlint:disable indentation_width
-            if let conversationId = conversation?.id,
-                  let currentUserJid = self.currentUserJid {
+            if let conversationId = conversation?.id, let currentUserJid = self.currentUserJid {
                 AttachmentPickerSheet(conversationId: conversationId, currentUserJid: currentUserJid)
                     .presentationDetents([.fraction(2/3)])
                     .ignoresSafeArea(.container, edges: .bottom)
             }
-            // swiftlint:enable indentation_width
         }
         .task {
             for await state in await appStore.stateStream() {
                 currentUserJid = state.accounts.list.filter { $0.isSelected }.first?.bareJidStr
                 conversation = state.conversation.current
-                if page != state.conversation.messagesPage {
-                    page = state.conversation.messagesPage
-                }
+                messagesState = state.conversation.messagesState
+                messages = state.conversation.messages
             }
         }
     }

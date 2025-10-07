@@ -75,16 +75,13 @@ struct ConversationsListState: Equatable, Sendable {
 }
 
 struct ConversationState: Equatable, Sendable {
-    enum PageQuery {
-        case idle
-        case fetching
-    }
-
     var current: another_xmpp_swift.Conversation?
-    var messagesPage: another_xmpp_swift.MessagesPage.Page = .blank
-    var pageQueryStatus: PageQuery = .idle
-    var lastForwardRequested: another_xmpp_swift.MessagesPage.Key?
-    var lastBackwardRequested: another_xmpp_swift.MessagesPage.Key?
-    var lastVisibleMinMessageKey: another_xmpp_swift.MessagesPage.Key?
-    var lastVisibleMaxMessageKey: another_xmpp_swift.MessagesPage.Key?
+
+    enum MessagesState: Equatable {
+        case empty
+        case fetching
+        case fetched
+    }
+    var messagesState: MessagesState = .empty
+    var messages: [Message] = []
 }

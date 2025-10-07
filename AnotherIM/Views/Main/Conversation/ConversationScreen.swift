@@ -28,7 +28,6 @@ struct ConversationScreen: View {
                         makeRow: { item in ConversationMessageRow(message: item) }
                     )
                     .onTopReached {
-                        print("check messages: \(messages.count)")
                         Task {
                             guard messagesState != .fetching else { return }
                             await appStore.send(.conversation(.getMessages(dialogId: conversation?.id ?? "", anchor: messages.last?.anchor, anchorType: .backward)))

@@ -15,10 +15,10 @@ enum ConversationReducer: Sendable {
         case .conversation(.messagesFetched(_, let newMessages, let anchorType)):
             switch anchorType {
             case .backward:
-                newState.conversation.messages.insert(contentsOf: newMessages, at: 0)
+                newState.conversation.messages.append(contentsOf: newMessages)
 
             case .forward:
-                newState.conversation.messages.append(contentsOf: newMessages)
+                newState.conversation.messages.insert(contentsOf: newMessages, at: 0)
             }
             newState.conversation.messagesState = .fetched
             print("check messages in reducer: \(newState.conversation.messages.count)")

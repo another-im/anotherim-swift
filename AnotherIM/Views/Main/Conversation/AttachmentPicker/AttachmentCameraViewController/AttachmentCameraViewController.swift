@@ -676,19 +676,18 @@ extension AttachmentCameraViewController: @preconcurrency AVCapturePhotoCaptureD
                 showErrorAlert(error: CaptureError.noFileDataRepresentation)
                 return
             }
-            // TODO: Handle no pixel buffer case
-//            guard let thumbnail = photo.previewPixelBuffer else {
-//                showErrorAlert(error: CaptureError.unableToGetThumbnailData)
-//                return
-//            }
+            
             var thumbnailData: Data?
             if let pixelBuffer = photo.previewPixelBuffer {
                 thumbnailData = pixelBuffer.jpegData(context: context)
+            } else {
+                thumbnailData = generateThumbnail(from: photoData, maxDimension: 200)
             }
             
             Task {
                 do {
                     var container = FileContainer(file: photoData, thumbnail: thumbnailData, filetype: "jpeg") // format was selected when we created AVCapturePhotoSettings
+                    // TODO: add compressing when we figure out size
                     
                     let filename = container.uuid
                     let outputURL = try await fileManager.directoryForUser(withJid: currentUserJid).appendingPathComponent(filename)
@@ -712,6 +711,33 @@ extension AttachmentCameraViewController: @preconcurrency AVCapturePhotoCaptureD
             }
         }
     }
+    
+    private func generateThumbnail(from data: Data, maxDimension: CGFloat) -> Data? {
+        guard let image = UIImage(data: data) else { return nil }
+
+        let aspectRatio = image.size.width / image.size.height
+        var targetSize: CGSize
+
+        if aspectRatio > 1 {
+            // horizontal
+            targetSize = CGSize(width: maxDimension, height: maxDimension / aspectRatio)
+        } else {
+            // vertical or square
+            targetSize = CGSize(width: maxDimension * aspectRatio, height: maxDimension)
+        }
+
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = UIScreen.main.scale
+        format.opaque = false
+
+        let renderer = UIGraphicsImageRenderer(size: targetSize, format: format)
+
+        let thumbnail = renderer.image { _ in
+            image.draw(in: CGRect(origin: .zero, size: targetSize))
+        }
+
+        return thumbnail.jpegData(compressionQuality: 1)
+    }
 }
 
 // MARK: - Extension: AVCaptureFileOutputRecordingDelegate
@@ -731,7 +757,7 @@ extension AttachmentCameraViewController: @preconcurrency AVCaptureFileOutputRec
                     let data = try Data(contentsOf: outputFileURL)
                     let thumbnailData = try generateVideoThumbnail(from: outputFileURL)
                     var container = FileContainer(file: data, thumbnail: thumbnailData, filetype: "mov")
-                    
+                    // TODO: add compressing when we figure out size
                     var keys: FileContainer.Keys?
                     if isEncrypted {
                         let generatedKeys = try FileContainer.generateKeys()

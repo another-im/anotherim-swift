@@ -79,6 +79,7 @@ final actor AssetExportService {
         let imageData = try await generateImage(for: asset, isThumbnail: false)
         
         let container = FileContainer(file: imageData, thumbnail: thumbnailData, filetype: "jpeg")
+        // TODO: add compressing when we figure out size
         let wrapper = try finalizeContainer(container, storeIn: directory, useEncryption: useEncryption)
         
         return wrapper
@@ -122,6 +123,7 @@ final actor AssetExportService {
     ) async throws -> FileContainerWrapper {
         let (videoData, thumbnailData) = try await getVideoAndThumbnailData(asset: asset)
         let container = FileContainer(file: videoData, thumbnail: thumbnailData, filetype: "mov")
+        // TODO: add compressing when we figure out size
         let wrapper = try finalizeContainer(container, storeIn: directory, useEncryption: useEncryption)
         
         return wrapper

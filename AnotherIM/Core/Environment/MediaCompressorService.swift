@@ -1,5 +1,6 @@
 import UIKit.UIImage
 import AVFoundation
+import another_xmpp_swift
 
 enum MediaCompressionError: LocalizedError {
     case unsupportedType
@@ -12,42 +13,47 @@ enum MediaCompressionError: LocalizedError {
 }
 
 final actor MediaCompressorService {
-//    func compress(
-//        attachment: AttachmentURLType,
-//        targetSizeBytes: Int
-//    ) async throws -> URL {
-//        switch attachment {
-//        case .photo(let url):
-//            return try await compressImage(at: url, targetSizeBytes: targetSizeBytes)
-//            
-//        case .video(let url):
-//            return try await compressVideo(at: url, targetSizeBytes: targetSizeBytes)
-//            
-//        case .file:
-//            throw MediaCompressionError.unsupportedType
-//        }
-//    }
+    func compressPhoto(
+        container: FileContainer,
+        targetSizeBytes: Int
+    ) async throws -> Data {
+        let targetSizeWithOverhead = targetSizeBytes - encryptionOverhead(for: targetSizeBytes)
+        
+        switch container.filetype {
+        case "jpeg":
+            return try await compressImage(data: container.file, targetSizeBytes: targetSizeWithOverhead)
+            
+        default:
+            throw MediaCompressionError.unsupportedType
+        }
+    }
+    
+    private func encryptionOverhead(for targetSizeBytes: Int) -> Int {
+        switch targetSizeBytes {
+        case ..<256_000: // 256 KB
+            return 16 // tag size
+        case ..<1_000_000: // < 1 MB
+            return 32 // some extra reserved
+        default:
+            return 64
+        }
+    }
     
     // MARK: - Compressing images
 
-    private func compressImage(at url: URL, targetSizeBytes: Int) async throws -> URL {
-        // swiftlint:disable indentation_width
-        guard let imageData = try? Data(contentsOf: url),
-              let image = UIImage(data: imageData) else {
+    private func compressImage(data: Data, targetSizeBytes: Int) async throws -> Data {
+        guard let image = UIImage(data: data) else {
             throw MediaCompressionError.unableToInitImage
         }
-        // swiftlint:enable indentation_width
         
-            let compressedData = compressLikeMonal(image, targetSizeBytes: targetSizeBytes)
+        let compressedData = compressLikeMonal(image, targetSizeBytes: targetSizeBytes)
         //   let compressedData = compressWithBinarySearch(image, targetSizeBytes: targetSizeBytes)
 
         guard let finalData = compressedData, finalData.count <= targetSizeBytes else {
             throw MediaCompressionError.initialFileTooLarge
         }
 
-        let outputURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("jpg")
-        try finalData.write(to: outputURL)
-        return outputURL
+        return finalData
     }
 
     private func compressLikeMonal(_ image: UIImage, targetSizeBytes: Int) -> Data? {
@@ -84,20 +90,20 @@ final actor MediaCompressorService {
 
     // MARK: - Compressing video
     
-    private func compressVideo(at url: URL, targetSizeBytes: Int) async throws -> URL {
-        let asset = AVAsset(url: url)
+    func compressVideo(at url: URL, targetSizeBytes: Int) async throws -> Data {
+        let asset = AVURLAsset(url: url)
         // AVAssetExportPresetHEVC1920x1080
         guard let exportSession = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetMediumQuality) else {
             throw MediaCompressionError.compressionFailed
         }
-
+        
         let outputURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("mp4")
         exportSession.outputURL = outputURL
         exportSession.outputFileType = .mp4
         exportSession.shouldOptimizeForNetworkUse = true
         
         if #available(iOS 18, *) {
-            try await exportSession.export(to: outputURL, as: .mp4, isolation: self)
+            try await exportSession.export(to: outputURL, as: .mov, isolation: self)
         } else {
             try await withCheckedThrowingContinuation { continuation in
                 exportSession.exportAsynchronously {
@@ -127,8 +133,8 @@ final actor MediaCompressorService {
             if finalSize > targetSizeBytes {
                 throw MediaCompressionError.initialFileTooLarge
             }
-
-            return outputURL
+            
+            return try Data(contentsOf: outputURL)
         } catch {
             throw MediaCompressionError.unknown(underlyingError: error)
         }

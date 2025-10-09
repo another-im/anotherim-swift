@@ -226,7 +226,6 @@
 "Conversation.startError" = "Error occurs in conversation starting";
 "Conversation.empty.title" = "There are no messages here yet";
 "Conversation.empty.subtitle" = "Write something to start a conversation";
-"Conversation.lastSeen.recently" = "last seen recently";
 "Conversation.settings.action.call.button" = "call";
 "Conversation.settings.action.call.question" = "Are you ready for voice call?";
 "Conversation.settings.action.video.button" = "video";
@@ -278,6 +277,9 @@
 
 // MARK: - Chat
 "Chat.textfieldPrompt" = "Type a message";
+"Chat.status.loading" = "loading...";
+"Chat.status.ended" = "All messages has been loaded";
+"Chat.status.lastSeen.recently" = "last seen recently";
 
 // MARK: - Attachments
 "AttachmentPicker.Kind.media" = "Media";

@@ -6,8 +6,8 @@ import SwiftUI
 struct ConversationPreviewScreen: View {
     @Environment(\.router) var router
 
-    @State var conversation: Conversation?
-    @State private var page: another_xmpp_swift.MessagesPage.Page = .blank
+    @State private var conversation: Conversation?
+    @State private var messages: [Message] = []
 
     var body: some View {
         // Content
@@ -19,7 +19,7 @@ struct ConversationPreviewScreen: View {
                         .foregroundStyle(Color.Material.Text.main)
                         .lineLimit(1)
 
-                    Text(L10n.Conversation.LastSeen.recently)
+                    Text(L10n.Chat.Status.LastSeen.recently)
                         .font(.body3)
                         .foregroundStyle(Color.Material.Text.sub)
                 }
@@ -41,18 +41,14 @@ struct ConversationPreviewScreen: View {
 
             // Msg list
             Group {
-                let messages = page.messages.reversed()
                 if !messages.isEmpty {
-                    ScrollView {
-                        LazyVStack(spacing: 0) {
-                            ForEach(messages) { message in
-                                ConversationMessageRow(message: message)
-                                    .id(message.id)
-                                    .flip()
-                            }
-                        }
+                    ConversationCollectionContainer(
+                        statusItemState: .constant(.hidden),
+                        messages: messages,
+                        screenKind: .preview
+                    ) { message in
+                        ConversationMessageRow(message: message)
                     }
-                    .flip()
                 } else {
                     emptyChatView
                 }
@@ -65,9 +61,12 @@ struct ConversationPreviewScreen: View {
         .task {
             for await state in await appStore.stateStream() {
                 conversation = state.conversation.current
-                if page != state.conversation.messagesPage {
-                    page = state.conversation.messagesPage
-                }
+                messages = state.conversation.messages
+            }
+        }
+        .onDisappear {
+            Task {
+                await appStore.send(.conversation(.clearCurrent))
             }
         }
     }

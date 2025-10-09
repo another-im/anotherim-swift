@@ -61,11 +61,11 @@ struct ConversationEditScreen: View {
                                                 
                                                 Button(L10n.Security.EncryptionEnabled.disable, role: .destructive) {
                                                     setEncryption(enabled: false)
+                                                    router.showStatusToast(.warning(title: L10n.Conversation.Edit.Encryption.toast))
                                                 }
                                             }
                                         } else {
                                             setEncryption(enabled: true)
-                                            router.showStatusToast(.warning(title: L10n.Conversation.Edit.Encryption.toast))
                                         }
                                     }
                                 ))

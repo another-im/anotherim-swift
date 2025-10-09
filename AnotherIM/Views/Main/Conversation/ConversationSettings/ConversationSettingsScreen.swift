@@ -136,7 +136,7 @@ private struct ConversationUserInfoView: View {
                             .font(.head2semibold)
                             .foregroundStyle(Color.Material.Text.main)
 
-                        Text(L10n.Conversation.LastSeen.recently)
+                        Text(L10n.Chat.Status.LastSeen.recently)
                             .font(.body3)
                             .foregroundStyle(Color.Material.Text.sub)
                     }

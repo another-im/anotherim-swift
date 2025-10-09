@@ -10,8 +10,8 @@ enum ConversationReducer: Sendable {
             newState.conversation.current = state.conversationsList.list.first { $0.id == id }
 
         case .conversation(.messagesFetched(_, let newMessages, let anchorType)):
-            print("check messages: fetched!")
             guard !newMessages.isEmpty else { break }
+            
             switch anchorType {
             case .backward:
                 newState.conversation.messages.append(contentsOf: newMessages)
@@ -47,17 +47,14 @@ enum ConversationReducer: Sendable {
 
         case .conversation(.getMessages(let dialogId, let anchor, let anchorType)):
             // TODO: fix this with account selection
-            print("check messages: get from \(anchor)")
             return .just(.clients(.clientSend(bareJid: state.accounts.list.first?.bareJidStr ?? "", action: .messages(.getMessages(dialogId: dialogId, anchor: anchor, type: anchorType, limit: Const.messagesLimitSize)))))
 
         case .clients(.clientEventReceived(_, let event)):
             switch event {
             case .messages(.messagesFetchedFromDb(let dialogId, let messages, let anchorType)):
-                print("check messages fetched: \(messages.count)")
                 return .just(.conversation(.messagesFetched(dialogId: dialogId, messages: messages, anchorType: anchorType)))
 
             case .messages(.messagesReceivedFromServer(let dialogId, let anchor, let anchorType)):
-                print("check messages: \(anchor), \(anchorType)")
                 return .just(.conversation(.getMessages(dialogId: dialogId, anchor: anchor, anchorType: anchorType)))
 
             case .messages(.messageUpdated(let dialogId, let message)):

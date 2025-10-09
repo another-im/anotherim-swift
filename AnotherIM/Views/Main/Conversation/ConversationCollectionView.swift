@@ -41,7 +41,12 @@ struct ConversationCollectionContainer<Row: View>: UIViewControllerRepresentable
 final class ConversationCollectionViewController<Row: View>: UIViewController, UICollectionViewDelegate {
     typealias MessageID = Message.ID
 
-    @Binding var statusItemState: ConversationScreen.StatusItemState
+    @Binding var statusItemState: ConversationScreen.StatusItemState {
+        didSet {
+            guard let statusItem = collectionView.supplementaryView(forElementKind: ConversationScreen.StatusItemState.kind, at: IndexPath(row: 0, section: 0)) as? UICollectionViewCell else { return }
+            configureStatusItemView(for: statusItem)
+        }
+    }
     let makeRow: (Message) -> Row
 
     var onTopReached: (() -> Void)?
@@ -110,7 +115,7 @@ final class ConversationCollectionViewController<Row: View>: UIViewController, U
         view.addSubview(collectionView)
         NSLayoutConstraint.activate([
             collectionView.topAnchor.constraint(equalTo: view.topAnchor),
-            collectionView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            collectionView.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor, constant: 32),
             collectionView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             collectionView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
         ])
@@ -140,38 +145,7 @@ final class ConversationCollectionViewController<Row: View>: UIViewController, U
             elementKind: ConversationScreen.StatusItemState.kind
         ) { [weak self] cell, _, _ in
             guard let self else { return }
-
-            let content = Group {
-                switch statusItemState {
-                case .hidden:
-                    EmptyView()
-
-                case .loading:
-                    VStack {
-                        Spacer()
-                            .frame(minHeight: 60)
-
-                        ProgressView()
-                            .padding(.vertical, UIConstants.defaultPadding)
-                    }
-
-                case .end:
-                    VStack {
-                        Spacer()
-                            .frame(minHeight: 60)
-
-                        Text(L10n.Chat.Status.ended)
-                            .font(.body3)
-                            .foregroundStyle(Color.Material.Text.sub)
-                            .padding(.vertical, UIConstants.defaultPadding)
-
-                        Divider()
-                    }
-                }
-            }
-            .scaleEffect(x: 1, y: -1)
-
-            cell.contentConfiguration = UIHostingConfiguration(content: { content })
+            configureStatusItemView(for: cell)
         }
 
         let collectionDataSource = UICollectionViewDiffableDataSource<MessageSection, MessageID>(
@@ -191,10 +165,35 @@ final class ConversationCollectionViewController<Row: View>: UIViewController, U
         return collectionDataSource
     }
 
+    private func configureStatusItemView(for cell: UICollectionViewCell) {
+        let content = Group {
+            switch statusItemState {
+            case .hidden:
+                EmptyView()
+
+            case .loading:
+                VStack {
+                    Spacer()
+                        .frame(minHeight: 60)
+
+                    ProgressView()
+                        .padding(.vertical, UIConstants.defaultPadding)
+                }
+
+            case .end:
+                VStack {
+                    Spacer()
+                        .frame(minHeight: 60)
+                }
+            }
+        }
+        .scaleEffect(x: 1, y: -1)
+
+        cell.contentConfiguration = UIHostingConfiguration(content: { content })
+    }
+
     func apply(messages newMessages: [Message]) {
-        print("check messages: status \(statusItemState), isequal \(messages == newMessages)")
         guard messages != newMessages else {
-            print("check messages: ended")
             Task { @MainActor in statusItemState = .end }
             return
         }

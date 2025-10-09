@@ -61,7 +61,11 @@ private struct MessageAttr: View {
                 .foregroundStyle(Color.Material.Shape.separator)
 
             if message.direction == .outbound {
-                MessageStatusView(
+                OutboundMessageStatusView(
+                    message: message
+                )
+            } else {
+                InboundMessageStatusView(
                     message: message
                 )
             }
@@ -69,7 +73,7 @@ private struct MessageAttr: View {
     }
 }
 
-private struct MessageStatusView: View {
+private struct OutboundMessageStatusView: View {
     let message: Message
 
     var body: some View {
@@ -103,6 +107,18 @@ private struct MessageStatusView: View {
                     .font(.body3)
                     .foregroundStyle(Color.Rainbow.red500)
             }
+        }
+    }
+}
+
+private struct InboundMessageStatusView: View {
+    let message: Message
+
+    var body: some View {
+        if message.encryption == .omemoEncrypted || message.encryption == .omemoDecrypted || message.encryption == .omemoNotForThisDevice {
+            Image(systemName: "lock")
+                .font(.body3)
+                .foregroundStyle(Color.Material.Shape.separator)
         }
     }
 }

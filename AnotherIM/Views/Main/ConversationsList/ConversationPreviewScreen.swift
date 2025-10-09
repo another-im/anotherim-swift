@@ -19,7 +19,7 @@ struct ConversationPreviewScreen: View {
                         .foregroundStyle(Color.Material.Text.main)
                         .lineLimit(1)
 
-                    Text(L10n.Conversation.LastSeen.recently)
+                    Text(L10n.Chat.Status.LastSeen.recently)
                         .font(.body3)
                         .foregroundStyle(Color.Material.Text.sub)
                 }
@@ -42,16 +42,12 @@ struct ConversationPreviewScreen: View {
             // Msg list
             Group {
                 if !messages.isEmpty {
-                    ScrollView {
-                        LazyVStack(spacing: 0) {
-                            ForEach(messages) { message in
-                                ConversationMessageRow(message: message)
-                                    .id(message.id)
-                                    .flip()
-                            }
-                        }
+                    ConversationCollectionContainer(
+                        statusItemState: .constant(.hidden),
+                        messages: messages
+                    ) { message in
+                        ConversationMessageRow(message: message)
                     }
-                    .flip()
                 } else {
                     emptyChatView
                 }
@@ -65,6 +61,11 @@ struct ConversationPreviewScreen: View {
             for await state in await appStore.stateStream() {
                 conversation = state.conversation.current
                 messages = state.conversation.messages
+            }
+        }
+        .onDisappear {
+            Task {
+                await appStore.send(.conversation(.clearCurrent))
             }
         }
     }

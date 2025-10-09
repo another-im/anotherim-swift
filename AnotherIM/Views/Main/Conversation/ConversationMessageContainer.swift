@@ -13,6 +13,7 @@ struct ConversationMessageContainer: View {
                 message: message
             )
             .padding(.bottom, 12)
+            .frame(minWidth: 50, alignment: message.direction == .outbound ? .trailing : .leading)
 
             MessageAttr(
                 message: message
@@ -93,16 +94,9 @@ private struct MessageStatusView: View {
                     .foregroundStyle(Color.Material.Shape.separator)
 
             case .pending:
-                if #available(iOS 18, *) {
-                    Image(systemName: "clock")
-                        .font(.body3)
-                        .foregroundStyle(Color.Material.Shape.separator)
-                        .symbolEffect(.wiggle)
-                } else {
-                    Image(systemName: "clock")
-                        .font(.body3)
-                        .foregroundStyle(Color.Material.Shape.separator)
-                }
+                Image(systemName: "clock")
+                    .font(.body3)
+                    .foregroundStyle(Color.Material.Shape.separator)
 
             case .failed:
                 Image(systemName: "exclamationmark.circle")

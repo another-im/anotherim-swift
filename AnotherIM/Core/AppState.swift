@@ -76,12 +76,5 @@ struct ConversationsListState: Equatable, Sendable {
 
 struct ConversationState: Equatable, Sendable {
     var current: another_xmpp_swift.Conversation?
-
-    enum MessagesState: Equatable {
-        case empty
-        case fetching
-        case fetched
-    }
-    var messagesState: MessagesState = .empty
     var messages: [Message] = []
 }

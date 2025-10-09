@@ -49,10 +49,12 @@ private func makeLogger() -> another_logger_swift.LogSink {
         let config = another_logger_swift.LoggerConfig(
             levelMap: ["*": .debug],
             allow: [
-                "app.xmpp.tca"
+                "app.xmpp.tca",
+                "app.tca"
             ],
             deny: [
-                "app.xmpp.tca.state"
+                "app.xmpp.tca.state",
+                "app.tca.state"
             ],
             // deny: [
             //     "app.tca.state",

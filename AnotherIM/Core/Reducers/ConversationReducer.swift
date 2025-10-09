@@ -9,10 +9,9 @@ enum ConversationReducer: Sendable {
         case .conversationsList(.openConversation(let id)):
             newState.conversation.current = state.conversationsList.list.first { $0.id == id }
 
-        case .conversation(.getMessages):
-            newState.conversation.messagesState = .fetching
-
         case .conversation(.messagesFetched(_, let newMessages, let anchorType)):
+            print("check messages: fetched!")
+            guard !newMessages.isEmpty else { break }
             switch anchorType {
             case .backward:
                 newState.conversation.messages.append(contentsOf: newMessages)
@@ -20,8 +19,6 @@ enum ConversationReducer: Sendable {
             case .forward:
                 newState.conversation.messages.insert(contentsOf: newMessages, at: 0)
             }
-            newState.conversation.messagesState = .fetched
-            print("check messages in reducer: \(newState.conversation.messages.count)")
 
         case .conversation(.messageUpdated(_, let messages)):
             newState.conversation.messages = messages
@@ -48,20 +45,20 @@ enum ConversationReducer: Sendable {
         case .conversationsList(.openConversation(let id)):
             return .just(.conversation(.getMessages(dialogId: id, anchor: nil, anchorType: .backward)))
 
-        case .conversation(.getMessages(let dialogid, let anchor, let anchorType)):
+        case .conversation(.getMessages(let dialogId, let anchor, let anchorType)):
             // TODO: fix this with account selection
-            return .just(.clients(.clientSend(bareJid: state.accounts.list.first?.bareJidStr ?? "", action: .messages(.getMessages(dialogId: dialogid, anchor: anchor, type: anchorType, limit: Const.messagesLimitSize)))))
+            print("check messages: get from \(anchor)")
+            return .just(.clients(.clientSend(bareJid: state.accounts.list.first?.bareJidStr ?? "", action: .messages(.getMessages(dialogId: dialogId, anchor: anchor, type: anchorType, limit: Const.messagesLimitSize)))))
 
-        case .clients(.clientEventReceived(let bareJid, let event)):
+        case .clients(.clientEventReceived(_, let event)):
             switch event {
             case .messages(.messagesFetchedFromDb(let dialogId, let messages, let anchorType)):
                 print("check messages fetched: \(messages.count)")
                 return .just(.conversation(.messagesFetched(dialogId: dialogId, messages: messages, anchorType: anchorType)))
 
             case .messages(.messagesReceivedFromServer(let dialogId, let anchor, let anchorType)):
-                print("check messages: received!")
-                return .none
-                // return .just(.clients(.clientSend(bareJid: bareJid, action: .messages(.getMessages(dialogId: dialogId, anchor: anchor, type: anchorType, limit: Const.messagesLimitSize)))))
+                print("check messages: \(anchor), \(anchorType)")
+                return .just(.conversation(.getMessages(dialogId: dialogId, anchor: anchor, anchorType: anchorType)))
 
             case .messages(.messageUpdated(let dialogId, let message)):
                 var allMessages = state.conversation.messages

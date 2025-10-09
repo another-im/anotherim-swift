@@ -10,12 +10,22 @@ struct ConversationScreen: View {
     @State private var autoJump = false
 
     @State private var conversation: Conversation?
-    @State private var messagesState: ConversationState.MessagesState = .empty
     @State private var messages: [Message] = []
 
     @State private var currentUserJid: String?
+    @State private var statusText: String = ""
 
     @State private var showAttachmentsSelector = false
+
+    @State private var statusItemState: StatusItemState = .hidden
+
+    enum StatusItemState {
+        case hidden
+        case loading
+        case end
+
+        static let kind: String = "StatusItemKind"
+    }
 
     var body: some View {
         // Content
@@ -24,15 +34,18 @@ struct ConversationScreen: View {
             Group {
                 if !messages.isEmpty {
                     ConversationCollectionContainer(
-                        messages: messages,
-                        makeRow: { item in ConversationMessageRow(message: item) }
-                    )
-                    .onTopReached {
+                        statusItemState: $statusItemState,
+                        messages: messages
+                    ) { message in
+                        ConversationMessageRow(message: message)
+                    } onTopReached: {
                         Task {
-                            guard messagesState != .fetching else { return }
                             await appStore.send(.conversation(.getMessages(dialogId: conversation?.id ?? "", anchor: messages.last?.anchor, anchorType: .backward)))
                         }
+                    } onBottomReached: {
+                        // make action
                     }
+                    .ignoresSafeArea(.container, edges: .vertical)
                 } else {
                     emptyChatView
                 }
@@ -96,7 +109,7 @@ struct ConversationScreen: View {
                         .foregroundStyle(Color.Material.Text.main)
                         .lineLimit(1)
 
-                    Text(L10n.Conversation.LastSeen.recently)
+                    Text(statusText)
                         .font(.body3)
                         .foregroundStyle(Color.Material.Text.sub)
                 }
@@ -124,12 +137,15 @@ struct ConversationScreen: View {
             }
         }
         .task {
+            statusText = L10n.Chat.Status.LastSeen.recently
             for await state in await appStore.stateStream() {
                 currentUserJid = state.accounts.list.filter { $0.isSelected }.first?.bareJidStr
                 conversation = state.conversation.current
-                messagesState = state.conversation.messagesState
                 messages = state.conversation.messages
             }
+        }
+        .onChange(of: statusItemState) { _, _ in
+            statusText = statusItemState == .loading ? L10n.Chat.Status.loading : L10n.Chat.Status.LastSeen.recently
         }
     }
 

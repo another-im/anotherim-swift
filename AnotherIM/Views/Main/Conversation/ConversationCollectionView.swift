@@ -1,28 +1,31 @@
 import SwiftUI
 import another_xmpp_swift
 
-private enum MessageSection: Hashable {
-    case main
-    case unread
-}
-
 struct ConversationCollectionContainer<Row: View>: UIViewControllerRepresentable {
+    @Binding var statusItemState: ConversationScreen.StatusItemState
     var messages: [Message]
     var makeRow: (Message) -> Row
 
-    var onTopReached: (() -> Void)?
-    var onBottomReached: (() -> Void)?
+    var onTopReached: () -> Void
+    var onBottomReached: () -> Void
 
     public init(
+        statusItemState: Binding<ConversationScreen.StatusItemState>,
         messages: [Message],
-        @ViewBuilder makeRow: @escaping (Message) -> Row
+        @ViewBuilder makeRow: @escaping (Message) -> Row,
+        onTopReached: @escaping () -> Void = {},
+        onBottomReached: @escaping () -> Void = {}
     ) {
+        self._statusItemState = statusItemState
         self.messages = messages
         self.makeRow = makeRow
+        self.onTopReached = onTopReached
+        self.onBottomReached = onBottomReached
     }
 
     public func makeUIViewController(context: Context) -> ConversationCollectionViewController<Row> {
         let viewController = ConversationCollectionViewController<Row>(
+            statusItemState: $statusItemState,
             makeRow: makeRow
         )
         viewController.onTopReached = onTopReached
@@ -35,65 +38,66 @@ struct ConversationCollectionContainer<Row: View>: UIViewControllerRepresentable
     }
 }
 
-extension ConversationCollectionContainer {
-    func onTopReached(_ action: @escaping () -> Void) -> Self {
-        var copy = self
-        copy.onTopReached = action
-        return copy
-    }
-    func onBottomReached(_ action: @escaping () -> Void) -> Self {
-        var copy = self
-        copy.onBottomReached = action
-        return copy
-    }
-}
-
-final class ConversationCollectionViewController<Row: View>: UIViewController, UICollectionViewDelegate, UICollectionViewDataSourcePrefetching {
+final class ConversationCollectionViewController<Row: View>: UIViewController, UICollectionViewDelegate {
     typealias MessageID = Message.ID
 
+    @Binding var statusItemState: ConversationScreen.StatusItemState
     let makeRow: (Message) -> Row
 
     var onTopReached: (() -> Void)?
     var onBottomReached: (() -> Void)?
 
     private(set) var messages: [Message] = []
-    private var diffable: UICollectionViewDiffableDataSource<MessageSection, MessageID>?
 
     private lazy var dataSource = makeDataSource()
 
-    let collectionView: UICollectionView = {
-        let item = NSCollectionLayoutItem(
-            layoutSize: NSCollectionLayoutSize(
-                widthDimension: .fractionalWidth(1),
-                heightDimension: .estimated(20)
-            )
+    private enum MessageSection: Hashable {
+        case main
+    }
+
+    private let collectionView: UICollectionView = {
+        let layoutSize = NSCollectionLayoutSize(
+            widthDimension: .fractionalWidth(1),
+            heightDimension: .estimated(44)
         )
+        let item = NSCollectionLayoutItem(layoutSize: layoutSize)
         let group = NSCollectionLayoutGroup.vertical(
-            layoutSize: NSCollectionLayoutSize(
-                widthDimension: .fractionalWidth(1),
-                heightDimension: .estimated(20)
-            ),
+            layoutSize: layoutSize,
             repeatingSubitem: item,
             count: 1
         )
+
+        let statusItemSize = NSCollectionLayoutSize(
+            widthDimension: .fractionalWidth(1),
+            heightDimension: .estimated(100)
+        )
+        let statusItem = NSCollectionLayoutBoundarySupplementaryItem(
+            layoutSize: statusItemSize,
+            elementKind: ConversationScreen.StatusItemState.kind,
+            alignment: .bottom
+        )
+
         let section = NSCollectionLayoutSection(group: group)
+        section.boundarySupplementaryItems = [statusItem]
 
         let layout = UICollectionViewCompositionalLayout(section: section)
 
         let collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
         collectionView.backgroundColor = .clear
-        collectionView.keyboardDismissMode = .interactive
+        collectionView.keyboardDismissMode = .onDrag
         collectionView.alwaysBounceVertical = true
-        collectionView.contentInsetAdjustmentBehavior = .never
+        collectionView.contentInsetAdjustmentBehavior = .always
         collectionView.translatesAutoresizingMaskIntoConstraints = false
-
         collectionView.transform = CGAffineTransform(scaleX: 1, y: -1)
+
         return collectionView
     }()
 
     init(
+        statusItemState: Binding<ConversationScreen.StatusItemState>,
         makeRow: @escaping (Message) -> Row,
     ) {
+        self._statusItemState = statusItemState
         self.makeRow = makeRow
         super.init(nibName: nil, bundle: nil)
     }
@@ -125,51 +129,99 @@ final class ConversationCollectionViewController<Row: View>: UIViewController, U
             cell.selectedBackgroundView = UIView()
 
             let hosting = UIHostingConfiguration {
-                self.makeRow(item)
+                makeRow(item)
                     .scaleEffect(x: 1, y: -1)
-                    .background(Color.clear)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             cell.contentConfiguration = hosting
         }
 
-        return UICollectionViewDiffableDataSource<MessageSection, MessageID>(
-            collectionView: collectionView
-        ) { collectionView, indexPath, messageId in
-            collectionView.dequeueConfiguredReusableCell(using: registration, for: indexPath, item: messageId)
+        let statusItemRegistration = UICollectionView.SupplementaryRegistration<UICollectionViewCell>(
+            elementKind: ConversationScreen.StatusItemState.kind
+        ) { [weak self] cell, _, _ in
+            guard let self else { return }
+
+            let content = Group {
+                switch statusItemState {
+                case .hidden:
+                    EmptyView()
+
+                case .loading:
+                    VStack {
+                        Spacer()
+                            .frame(minHeight: 60)
+
+                        ProgressView()
+                            .padding(.vertical, UIConstants.defaultPadding)
+                    }
+
+                case .end:
+                    VStack {
+                        Spacer()
+                            .frame(minHeight: 60)
+
+                        Text(L10n.Chat.Status.ended)
+                            .font(.body3)
+                            .foregroundStyle(Color.Material.Text.sub)
+                            .padding(.vertical, UIConstants.defaultPadding)
+
+                        Divider()
+                    }
+                }
+            }
+            .scaleEffect(x: 1, y: -1)
+
+            cell.contentConfiguration = UIHostingConfiguration(content: { content })
         }
+
+        let collectionDataSource = UICollectionViewDiffableDataSource<MessageSection, MessageID>(
+            collectionView: collectionView
+        ) { collectionView, indexPath, itemIdentifier in
+            collectionView.dequeueConfiguredReusableCell(using: registration, for: indexPath, item: itemIdentifier)
+        }
+
+        collectionDataSource.supplementaryViewProvider = { collectionView, kind, indexPath in
+            guard kind == ConversationScreen.StatusItemState.kind else { return nil }
+            return collectionView.dequeueConfiguredReusableSupplementary(
+                using: statusItemRegistration,
+                for: indexPath
+            )
+        }
+
+        return collectionDataSource
     }
 
     func apply(messages newMessages: [Message]) {
+        print("check messages: status \(statusItemState), isequal \(messages == newMessages)")
+        guard messages != newMessages else {
+            print("check messages: ended")
+            Task { @MainActor in statusItemState = .end }
+            return
+        }
         self.messages = newMessages
 
-        var snapshot = dataSource.snapshot()
-        if !snapshot.sectionIdentifiers.contains(.main) {
-            snapshot.appendSections([.main])
-        }
+        var snapshot = NSDiffableDataSourceSnapshot<MessageSection, MessageID>()
+        snapshot.appendSections([.main])
         snapshot.appendItems(newMessages.map(\.id), toSection: .main)
-        dataSource.apply(snapshot, animatingDifferences: true)
+        dataSource.apply(snapshot, animatingDifferences: false)
+
+        Task { @MainActor in statusItemState = .hidden }
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        if scrollView.scrolledToBottom {
-            onTopReached?()
-        } else if scrollView.scrolledToTop {
+        if scrollView.scrolledToTop {
             onBottomReached?()
         }
     }
 
-    func collectionView(_ collectionView: UICollectionView, prefetchItemsAt indexPaths: [IndexPath]) {
-        // kick off avatar/image downloads here
-    }
-
-    func scrollToBottom(animated: Bool) {
-        guard collectionView.numberOfItems(inSection: 0) > 0 else { return }
-        let last = IndexPath(item: 0, section: 0)
-        collectionView.scrollToItem(at: last, at: .top, animated: animated)
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+        guard statusItemState != .loading, !scrollView.scrolledToTop else { return }
+        statusItemState = .loading
+        onTopReached?()
     }
 }
 
-extension UIScrollView {
+private extension UIScrollView {
     var scrolledToTop: Bool {
         let topEdge = 0 - contentInset.top
         return contentOffset.y <= topEdge

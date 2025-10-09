@@ -1,10 +1,16 @@
 import SwiftUI
 import another_xmpp_swift
 
+enum ConversationScreenKind {
+    case chat
+    case preview
+}
+
 struct ConversationCollectionContainer<Row: View>: UIViewControllerRepresentable {
     @Binding var statusItemState: ConversationScreen.StatusItemState
     var messages: [Message]
     var makeRow: (Message) -> Row
+    let screenKind: ConversationScreenKind
 
     var onTopReached: () -> Void
     var onBottomReached: () -> Void
@@ -12,12 +18,14 @@ struct ConversationCollectionContainer<Row: View>: UIViewControllerRepresentable
     public init(
         statusItemState: Binding<ConversationScreen.StatusItemState>,
         messages: [Message],
+        screenKind: ConversationScreenKind = .chat,
         @ViewBuilder makeRow: @escaping (Message) -> Row,
         onTopReached: @escaping () -> Void = {},
         onBottomReached: @escaping () -> Void = {}
     ) {
         self._statusItemState = statusItemState
         self.messages = messages
+        self.screenKind = screenKind
         self.makeRow = makeRow
         self.onTopReached = onTopReached
         self.onBottomReached = onBottomReached
@@ -26,7 +34,8 @@ struct ConversationCollectionContainer<Row: View>: UIViewControllerRepresentable
     public func makeUIViewController(context: Context) -> ConversationCollectionViewController<Row> {
         let viewController = ConversationCollectionViewController<Row>(
             statusItemState: $statusItemState,
-            makeRow: makeRow
+            makeRow: makeRow,
+            screenKind: screenKind
         )
         viewController.onTopReached = onTopReached
         viewController.onBottomReached = onBottomReached
@@ -48,6 +57,7 @@ final class ConversationCollectionViewController<Row: View>: UIViewController, U
         }
     }
     let makeRow: (Message) -> Row
+    let screenKind: ConversationScreenKind
 
     var onTopReached: (() -> Void)?
     var onBottomReached: (() -> Void)?
@@ -101,9 +111,11 @@ final class ConversationCollectionViewController<Row: View>: UIViewController, U
     init(
         statusItemState: Binding<ConversationScreen.StatusItemState>,
         makeRow: @escaping (Message) -> Row,
+        screenKind: ConversationScreenKind
     ) {
         self._statusItemState = statusItemState
         self.makeRow = makeRow
+        self.screenKind = screenKind
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -115,7 +127,7 @@ final class ConversationCollectionViewController<Row: View>: UIViewController, U
         view.addSubview(collectionView)
         NSLayoutConstraint.activate([
             collectionView.topAnchor.constraint(equalTo: view.topAnchor),
-            collectionView.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor, constant: 32),
+            collectionView.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor, constant: screenKind == .chat ? 32 : 0),
             collectionView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             collectionView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
         ])

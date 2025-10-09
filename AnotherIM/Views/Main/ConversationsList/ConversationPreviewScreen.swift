@@ -44,7 +44,8 @@ struct ConversationPreviewScreen: View {
                 if !messages.isEmpty {
                     ConversationCollectionContainer(
                         statusItemState: .constant(.hidden),
-                        messages: messages
+                        messages: messages,
+                        screenKind: .preview
                     ) { message in
                         ConversationMessageRow(message: message)
                     }

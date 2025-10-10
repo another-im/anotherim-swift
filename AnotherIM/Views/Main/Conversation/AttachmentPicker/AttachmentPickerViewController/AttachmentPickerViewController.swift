@@ -65,6 +65,8 @@ final class AttachmentPickerViewController: UIViewController {
     private let isEncrypted: Bool
     
     private let tabSelectorHeight: CGFloat = 36
+    
+    private var bottomInset: CGFloat
     private var sendPanelTopConstraint: NSLayoutConstraint?
     
     private var currentChildViewController: UIViewController?
@@ -94,6 +96,17 @@ final class AttachmentPickerViewController: UIViewController {
         self.isEncrypted = isEncrypted
         self.maxSizeBytes = maxSizeBytes
         self.onCaptureFinished = onCaptureFinished
+        
+        var bottomInset: CGFloat = 0
+        if let windowScene = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .first(where: { $0.activationState == .foregroundActive }) {
+            if let window = windowScene.windows.first(where: { $0.isKeyWindow }) {
+                bottomInset = window.safeAreaInsets.bottom
+            }
+        }
+        self.bottomInset = bottomInset
+        
         super.init(nibName: nil, bundle: nil)
     }
     
@@ -141,8 +154,8 @@ final class AttachmentPickerViewController: UIViewController {
         NSLayoutConstraint.activate([
             tabSelector.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             tabSelector.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            tabSelector.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
-            tabSelector.heightAnchor.constraint(equalToConstant: tabSelectorHeight)
+            tabSelector.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            tabSelector.heightAnchor.constraint(equalToConstant: tabSelectorHeight + bottomInset)
         ])
     }
     
@@ -156,7 +169,7 @@ final class AttachmentPickerViewController: UIViewController {
             topConstraint,
             sendPanelContainerView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             sendPanelContainerView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            sendPanelContainerView.heightAnchor.constraint(equalToConstant: tabSelectorHeight)
+            sendPanelContainerView.heightAnchor.constraint(equalToConstant: tabSelectorHeight + bottomInset)
         ])
     }
     
@@ -165,9 +178,9 @@ final class AttachmentPickerViewController: UIViewController {
         sendPanelContainerView.addSubview(sendButton)
         
         NSLayoutConstraint.activate([
-            sendButton.centerYAnchor.constraint(equalTo: sendPanelContainerView.centerYAnchor),
+            sendButton.topAnchor.constraint(equalTo: sendPanelContainerView.topAnchor, constant: 4),
             sendButton.trailingAnchor.constraint(equalTo: sendPanelContainerView.trailingAnchor, constant: -8),
-            sendButton.heightAnchor.constraint(equalTo: sendPanelContainerView.heightAnchor, multiplier: 1, constant: -4)
+            sendButton.heightAnchor.constraint(equalToConstant: 32)
         ])
     }
     
@@ -206,7 +219,7 @@ final class AttachmentPickerViewController: UIViewController {
     
     private func handleSendPanelPosition(hasChosenAssets: Bool) {
         if hasChosenAssets {
-            sendPanelTopConstraint?.constant = -tabSelectorHeight
+            sendPanelTopConstraint?.constant = -(tabSelectorHeight + bottomInset)
         } else {
             sendPanelTopConstraint?.constant = 0
         }

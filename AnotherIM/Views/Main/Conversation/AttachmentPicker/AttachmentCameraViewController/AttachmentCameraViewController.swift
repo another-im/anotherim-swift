@@ -1,6 +1,7 @@
 import UIKit
 import SwiftUI
 @preconcurrency import AVFoundation
+import another_xmpp_swift
 
 @MainActor
 protocol AttachmentCameraViewControllerDelegate: AnyObject {
@@ -9,19 +10,20 @@ protocol AttachmentCameraViewControllerDelegate: AnyObject {
 
 enum CaptureError: LocalizedError {
     case noOutput
-    case noCachesDirectory
     case unableToCreateDirectory(underlying: Error)
     case unableToSetZoomFactor(underlying: Error)
     case unableToFlipCamera(underlying: Error)
     case noDevice
+    case photoError(underlying: Error)
+    case noFileDataRepresentation
+    case unableToWriteData(underlying: Error)
+    case unableToGetThumbnailData
+    case unableToGenerateThumbnail(underlying: Error)
     
     var errorDescription: String? {
         switch self {
         case .noOutput, .noDevice:
             return L10n.Camera.Error.noOutput
-            
-        case .noCachesDirectory:
-            return L10n.Camera.Error.noCachesDirectory
             
         case .unableToCreateDirectory:
             return L10n.Camera.Error.unableToCreateDirectory
@@ -31,6 +33,21 @@ enum CaptureError: LocalizedError {
             
         case .unableToFlipCamera:
             return L10n.Camera.Error.unableToFlipCamera
+            
+        case .photoError:
+            return L10n.Camera.Error.Alert.photoError
+            
+        case .noFileDataRepresentation:
+            return L10n.Camera.Error.Alert.noFileDataRepresentation
+            
+        case .unableToWriteData:
+            return L10n.Camera.Error.Alert.unableToWriteData
+            
+        case .unableToGetThumbnailData:
+            return L10n.Camera.Error.Alert.unableToGetThumbnailData
+            
+        case .unableToGenerateThumbnail:
+            return L10n.Camera.Error.Alert.unableToGenerateThumbnail
         }
     }
 }
@@ -217,6 +234,18 @@ final class AttachmentCameraViewController: UIViewController {
     
     // MARK: - Other stored properties
     
+    private let fileManager: AnotherFileManager
+    private lazy var compressService: MediaCompressorService = {
+        let compressor = MediaCompressorService()
+        
+        return compressor
+    }()
+    
+    private let isEncrypted: Bool
+    private let maxSizeBytes: Int?
+    
+    private let context = CIContext(options: nil)
+    
     weak var delegate: AttachmentCameraViewControllerDelegate?
     
     let previewLayer: AVCaptureVideoPreviewLayer
@@ -242,8 +271,10 @@ final class AttachmentCameraViewController: UIViewController {
     
     private var isFlashEnabled = false
     
-    private let conversationId: String
     private let currentUserJid: String
+    
+    /// Closure that will process fileURL from camera. It is set from outside and fileURL is processed somewhere outside of this controller. This controller just passes fileURL
+    private let onCaptureFinished: ([FileContainerWrapper]) -> Void
     
     // MARK: - Shutter inner circle constraints
     
@@ -252,15 +283,26 @@ final class AttachmentCameraViewController: UIViewController {
     
     // MARK: - Init
 
-    init(context: CameraPresentationContext, conversationId: String, currentUserJid: String) {
+    init(
+        fileManager: AnotherFileManager,
+        context: CameraPresentationContext,
+        currentUserJid: String,
+        isEncrypted: Bool,
+        maxSizeBytes: Int?,
+        onCaptureFinished: @escaping ([FileContainerWrapper]) -> Void
+    ) {
+        self.fileManager = fileManager
         context.previewLayer.removeFromSuperlayer()
         self.captureSession = context.session
         self.previewLayer = context.previewLayer
         self.device = context.device
         try? context.device.setZoomFactor(2.0)
         
-        self.conversationId = conversationId
         self.currentUserJid = currentUserJid
+        
+        self.onCaptureFinished = onCaptureFinished
+        self.isEncrypted = isEncrypted
+        self.maxSizeBytes = maxSizeBytes
         
         super.init(nibName: nil, bundle: nil)
     }
@@ -482,7 +524,12 @@ extension AttachmentCameraViewController {
 
             self.isCapturing = true
             self.captureModeSegmentedControl.isEnabled = false
-            let settings = AVCapturePhotoSettings()
+            let settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.jpeg])
+            settings.embeddedThumbnailPhotoFormat = [
+                AVVideoCodecKey: AVVideoCodecType.jpeg,
+                AVVideoWidthKey: 200,
+                AVVideoHeightKey: 200
+            ]
             if device?.isFlashAvailable == true {
                 settings.flashMode = isFlashEnabled ? .on : .off
             }
@@ -497,29 +544,25 @@ extension AttachmentCameraViewController {
             if movieOutput.isRecording {
                 movieOutput.stopRecording()
             } else {
-                guard let cachesURL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else {
-                    throw CaptureError.noCachesDirectory
+                Task {
+                    try await startRecordingVideo(movieOutput: movieOutput)
                 }
-                
-                let sanitizedUserJID = currentUserJid.replacingOccurrences(of: "@", with: "_").replacingOccurrences(of: "/", with: "_")
-                let conversationDirectory = cachesURL
-                    .appendingPathComponent(sanitizedUserJID)
-                    .appendingPathComponent(conversationId)
-                
-                do {
-                    try FileManager.default.createDirectory(at: conversationDirectory, withIntermediateDirectories: true)
-                } catch {
-                    throw CaptureError.unableToCreateDirectory(underlying: error)
-                }
-                
-                let filename = "\(Int(Date().timeIntervalSince1970)).mov"
-                let outputURL = conversationDirectory.appendingPathComponent(filename)
-                
-                self.isCapturing = true
-                self.captureModeSegmentedControl.isEnabled = false
-                movieOutput.startRecording(to: outputURL, recordingDelegate: self)
-                animateShutterButton(isRecording: true)
             }
+        }
+    }
+    
+    private func startRecordingVideo(movieOutput: AVCaptureMovieFileOutput) async throws {
+        do {
+            let directory = try await fileManager.directoryForUser(withJid: currentUserJid)
+            let filename = "\(Int(Date().timeIntervalSince1970)).mov"
+            let outputURL = directory.appendingPathComponent(filename)
+            
+            self.isCapturing = true
+            self.captureModeSegmentedControl.isEnabled = false
+            movieOutput.startRecording(to: outputURL, recordingDelegate: self)
+            animateShutterButton(isRecording: true)
+        } catch {
+            throw CaptureError.unableToCreateDirectory(underlying: error)
         }
     }
     
@@ -633,7 +676,81 @@ extension AttachmentCameraViewController: @preconcurrency AVCapturePhotoCaptureD
         isCapturing = false
         captureModeSegmentedControl.isEnabled = true
         
-        print("\nphoto: \(photo)\n")
+        if let error {
+            print("Error capturing photo: \(error)")
+            showErrorAlert(error: CaptureError.photoError(underlying: error))
+        } else {
+            guard let photoData = photo.fileDataRepresentation() else {
+                showErrorAlert(error: CaptureError.noFileDataRepresentation)
+                return
+            }
+            
+            var thumbnailData: Data?
+            if let pixelBuffer = photo.previewPixelBuffer {
+                thumbnailData = pixelBuffer.jpegData(context: context)
+            } else {
+                thumbnailData = generateThumbnail(from: photoData, maxDimension: 200)
+            }
+            
+            Task {
+                do {
+                    let filetype = "jpeg"
+                    var container = FileContainer(file: photoData, thumbnail: thumbnailData, filetype: filetype) // format was selected when we created AVCapturePhotoSettings
+                    if let maxSizeBytes {
+                        if photoData.count + Const.overheadSizeBytes > maxSizeBytes {
+                            let compressedData = try await compressService.compressPhoto(container: container, targetSizeBytes: maxSizeBytes)
+                            container = FileContainer(file: compressedData, thumbnail: thumbnailData, filetype: filetype)
+                        }
+                    }
+                    
+                    let filename = container.uuid
+                    let outputURL = try await fileManager.directoryForUser(withJid: currentUserJid).appendingPathComponent(filename)
+                    
+                    var keys: FileContainer.Keys?
+                    if isEncrypted {
+                        let generatedKeys = try FileContainer.generateKeys()
+                        try container.encrypt(with: generatedKeys)
+                        keys = generatedKeys
+                    }
+                    
+                    try container.file.write(to: outputURL)
+                    let wrapper = FileContainerWrapper(container: container, keys: keys)
+                    
+                    onCaptureFinished([wrapper])
+                } catch {
+                    print("Failed to save photo: \(error)")
+                    let captureError = CaptureError.unableToWriteData(underlying: error)
+                    showErrorAlert(error: captureError)
+                }
+            }
+        }
+    }
+    
+    private func generateThumbnail(from data: Data, maxDimension: CGFloat) -> Data? {
+        guard let image = UIImage(data: data) else { return nil }
+
+        let aspectRatio = image.size.width / image.size.height
+        var targetSize: CGSize
+
+        if aspectRatio > 1 {
+            // horizontal
+            targetSize = CGSize(width: maxDimension, height: maxDimension / aspectRatio)
+        } else {
+            // vertical or square
+            targetSize = CGSize(width: maxDimension * aspectRatio, height: maxDimension)
+        }
+
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = UIScreen.main.scale
+        format.opaque = false
+
+        let renderer = UIGraphicsImageRenderer(size: targetSize, format: format)
+
+        let thumbnail = renderer.image { _ in
+            image.draw(in: CGRect(origin: .zero, size: targetSize))
+        }
+
+        return thumbnail.jpegData(compressionQuality: 1)
     }
 }
 
@@ -645,6 +762,69 @@ extension AttachmentCameraViewController: @preconcurrency AVCaptureFileOutputRec
         captureModeSegmentedControl.isEnabled = true
         animateShutterButton(isRecording: false)
         
-        print("\noutputVideoFileURL: \(outputFileURL)\n")
+        if let error {
+            let captureError = CaptureError.unableToWriteData(underlying: error)
+            showErrorAlert(error: captureError)
+        } else {
+            Task {
+                do {
+                    let data = try Data(contentsOf: outputFileURL)
+                    let thumbnailData = try generateVideoThumbnail(from: outputFileURL)
+                    let filetype = "mov"
+                    var container = FileContainer(file: data, thumbnail: thumbnailData, filetype: filetype)
+                    if let maxSizeBytes {
+                        if data.count + Const.overheadSizeBytes > maxSizeBytes {
+                            let compressedData = try await compressService.compressVideo(at: outputFileURL, targetSizeBytes: maxSizeBytes)
+                            container = FileContainer(file: compressedData, thumbnail: thumbnailData, filetype: filetype)
+                        }
+                    }
+                    
+                    var keys: FileContainer.Keys?
+                    if isEncrypted {
+                        let generatedKeys = try FileContainer.generateKeys()
+                        try container.encrypt(with: generatedKeys)
+                        keys = generatedKeys
+                    }
+                    
+                    let filename = container.uuid
+                    let directory = try await fileManager.directoryForUser(withJid: currentUserJid)
+                    let url = directory.appendingPathComponent(filename)
+                    
+                    try container.file.write(to: url)
+                    let wrapper = FileContainerWrapper(container: container, keys: keys)
+                    try await fileManager.removeItem(at: outputFileURL)
+                    onCaptureFinished([wrapper])
+                } catch {
+                    if let captureError = error as? CaptureError {
+                        showErrorAlert(error: captureError)
+                    } else {
+                        print("unable to process video file: \(error)")
+                    }
+                }
+            }
+        }
+    }
+    
+    private func generateVideoThumbnail(from url: URL, maxSize: CGFloat = 200) throws -> Data {
+        let asset = AVAsset(url: url)
+        let imageGenerator = AVAssetImageGenerator(asset: asset)
+
+        imageGenerator.appliesPreferredTrackTransform = true // use video orientation
+        imageGenerator.maximumSize = CGSize(width: maxSize, height: maxSize)
+
+        let time = CMTime(seconds: 0, preferredTimescale: 600) // the first frame
+        
+        let uiImage: UIImage
+        do {
+            let cgImage = try imageGenerator.copyCGImage(at: time, actualTime: nil)
+            uiImage = UIImage(cgImage: cgImage)
+            if let data = uiImage.jpegData(compressionQuality: 1) {
+                return data
+            } else {
+                throw CaptureError.unableToGetThumbnailData
+            }
+        } catch {
+            throw CaptureError.unableToGenerateThumbnail(underlying: error)
+        }
     }
 }

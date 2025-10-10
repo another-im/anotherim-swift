@@ -116,6 +116,9 @@ final class MediaLibraryPickerViewController: UIViewController {
     private let cameraCellIdentifier = "CameraCollectionViewCell"
     private let mediaCellIdentifier = "MediaAssetCollectionViewCell"
     
+    private let exportService: AssetExportService
+    private let fileManager: AnotherFileManager
+    
     private var assets: [PHAsset] = []
     private var selectedAssets: [PHAsset] = [] {
         willSet {
@@ -136,14 +139,30 @@ final class MediaLibraryPickerViewController: UIViewController {
     
     private var accessStatusHeightConstraint: NSLayoutConstraint?
 
-    private let conversationId: String
     private let currentUserJid: String
+    
+    private let maxSizeBytes: Int?
+    
+    /// Closure that will process fileURL from camera. It is set from outside and fileURL is processed somewhere outside of this controller. This controller just passes it to camera screen
+    private let onCaptureFinished: ([FileContainerWrapper]) -> Void
+    private let isEncrypted: Bool
     
     // MARK: - Init/deinit
     
-    init(conversationId: String, currentUserJid: String) {
-        self.conversationId = conversationId
+    init(
+        exportService: AssetExportService,
+        fileManager: AnotherFileManager,
+        currentUserJid: String,
+        isEncrypted: Bool,
+        maxSizeBytes: Int?,
+        onCaptureFinished: @escaping ([FileContainerWrapper]) -> Void
+    ) {
+        self.exportService = exportService
+        self.fileManager = fileManager
         self.currentUserJid = currentUserJid
+        self.isEncrypted = isEncrypted
+        self.maxSizeBytes = maxSizeBytes
+        self.onCaptureFinished = onCaptureFinished
         super.init(nibName: nil, bundle: nil)
     }
     
@@ -170,7 +189,7 @@ final class MediaLibraryPickerViewController: UIViewController {
         self.collectionView.bounces = true
         
         // TODO: fix issue
-//        PHPhotoLibrary.shared().register(self)
+        // PHPhotoLibrary.shared().register(self)
         
         checkPhotoLibraryPermission()
     }
@@ -331,6 +350,16 @@ extension MediaLibraryPickerViewController: UICollectionViewDataSource {
 // MARK: - Working with assets
 
 extension MediaLibraryPickerViewController {
+    func didSelectSend() {
+        Task {
+            guard let url = try? await fileManager.directoryForUser(withJid: currentUserJid) else {
+                return
+            }
+            
+            await exportService.exportAssets(selectedAssets, to: url, useEncryption: isEncrypted, attachmentTargetSizeBytes: maxSizeBytes)
+        }
+    }
+    
     private func checkPhotoLibraryPermission() {
         let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
         switch status {
@@ -482,7 +511,14 @@ extension MediaLibraryPickerViewController: UICollectionViewDelegate {
         }
         // swiftlint:enable indentation_width
         
-        let cameraViewController = AttachmentCameraViewController(context: context, conversationId: conversationId, currentUserJid: currentUserJid)
+        let cameraViewController = AttachmentCameraViewController(
+            fileManager: fileManager,
+            context: context,
+            currentUserJid: currentUserJid,
+            isEncrypted: isEncrypted,
+            maxSizeBytes: maxSizeBytes,
+            onCaptureFinished: onCaptureFinished
+        )
         cameraViewController.delegate = self
         cameraViewController.modalPresentationStyle = .overFullScreen
         cameraViewController.modalTransitionStyle = .crossDissolve

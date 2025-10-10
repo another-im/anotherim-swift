@@ -2,16 +2,43 @@ import SwiftUI
 
 /// SwiftUI representation of the picker
 struct AttachmentPickerSheet: UIViewControllerRepresentable {
-    private let conversationId: String
+    private let exportService: AssetExportService
+    private let fileManager: AnotherFileManager
+    
+    private let isEncrypted: Bool
+    
     private let currentUserJid: String
     
-    init(conversationId: String, currentUserJid: String) {
-        self.conversationId = conversationId
+    private let maxSizeBytes: Int?
+    
+    private let onCaptureFinished: ([FileContainerWrapper]) -> Void
+    
+    init(
+        exportService: AssetExportService,
+        fileManager: AnotherFileManager,
+        isEncrypted: Bool,
+        currentUserJid: String,
+        maxSizeBytes: Int?,
+        onCaptureFinished: @escaping ([FileContainerWrapper]) -> Void
+    ) {
+        self.exportService = exportService
+        self.fileManager = fileManager
+        self.isEncrypted = isEncrypted
         self.currentUserJid = currentUserJid
+        self.maxSizeBytes = maxSizeBytes
+
+        self.onCaptureFinished = onCaptureFinished
     }
     
     func makeUIViewController(context: Context) -> AttachmentPickerViewController {
-        let controller = AttachmentPickerViewController(conversationId: conversationId, currentUserJid: currentUserJid)
+        let controller = AttachmentPickerViewController(
+            exportService: exportService,
+            fileManager: fileManager,
+            currentUserJid: currentUserJid,
+            isEncrypted: isEncrypted,
+            maxSizeBytes: maxSizeBytes,
+            onCaptureFinished: onCaptureFinished
+        )
         
         return controller
     }

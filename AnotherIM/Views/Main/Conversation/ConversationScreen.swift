@@ -16,6 +16,28 @@ struct ConversationScreen: View {
     @State private var statusText: String = ""
 
     @State private var showAttachmentsSelector = false
+    
+    @State private var showErrorAlert = false
+    
+    @State private var exportService = AssetExportService()
+    @State private var fileManager = AnotherFileManager()
+    
+    @State private var maxAttachmentSizeBytes: Int?
+    
+    private var globalEncryptionOn: Bool {
+        return UserData.General.Security.encryptionEnabled
+    }
+    
+    private var isChatSecure: Bool {
+        guard let currentUserJid, let conversation else { return false }
+        guard let unsecureChats = UserData.Chats.List.unsecuredChats[currentUserJid] else {
+            return globalEncryptionOn || true
+        }
+        
+        let isSecure = !unsecureChats.contains(conversation.participantJid)
+        
+        return globalEncryptionOn || isSecure
+    }
 
     @State private var statusItemState: StatusItemState = .hidden
 
@@ -130,10 +152,22 @@ struct ConversationScreen: View {
         .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .sheet(isPresented: $showAttachmentsSelector) {
-            if let conversationId = conversation?.id, let currentUserJid = self.currentUserJid {
-                AttachmentPickerSheet(conversationId: conversationId, currentUserJid: currentUserJid)
-                    .presentationDetents([.fraction(2/3)])
-                    .ignoresSafeArea(.container, edges: .bottom)
+            // swiftlint:disable indentation_width
+            if let currentUserJid = self.currentUserJid,
+               let fileManager = self.fileManager {
+                AttachmentPickerSheet(
+                    exportService: exportService,
+                    fileManager: fileManager,
+                    isEncrypted: isChatSecure,
+                    currentUserJid: currentUserJid,
+                    maxSizeBytes: maxAttachmentSizeBytes,
+                ) { attachmentURLType in
+                    showAttachmentsSelector = false
+                    print(attachmentURLType)
+                }
+                .presentationDetents([.fraction(2/3)])
+                .ignoresSafeArea(.container, edges: .bottom)
+                // swiftlint:enable indentation_width
             }
         }
         .task {
@@ -142,11 +176,39 @@ struct ConversationScreen: View {
                 currentUserJid = state.accounts.list.filter { $0.isSelected }.first?.bareJidStr
                 conversation = state.conversation.current
                 messages = state.conversation.messages
+                
+                maxAttachmentSizeBytes = state.accounts.maxAttachmentSizeBytes
             }
         }
         .onChange(of: statusItemState) { _, _ in
             statusText = statusItemState == .loading ? L10n.Chat.Status.loading : L10n.Chat.Status.LastSeen.recently
         }
+        .task {
+            for await container in exportService.containers {
+                await appStore.send(.conversation(.sendAttachment(container)))
+            }
+        }
+        .task {
+            for await error in exportService.errors {
+                showAttachmentErrorAlert()
+            }
+        }
+    }
+    
+    private func showAttachmentErrorAlert() {
+        router.showAlert(
+            .alert,
+            title: L10n.Conversation.Attachment.errorTitle,
+            subtitle: L10n.Conversation.Attachment.errorMessage,
+            alert: {
+                Button(
+                    role: .cancel,
+                    action: {},
+                    label: {
+                        Text(L10n.Global.cancel)
+                    }
+                )
+            })
     }
 
     private var emptyChatView: some View {

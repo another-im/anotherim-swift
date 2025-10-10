@@ -24,38 +24,89 @@ final class AttachmentPickerViewController: UIViewController {
         configuration.cornerStyle = .capsule
         configuration.title = L10n.Global.Action.send
         configuration.baseBackgroundColor = UIColor(Color.Material.Elements.active)
-
-        let button = UIButton(configuration: configuration, primaryAction: nil)
+        
+        let action = UIAction { [weak self] _ in
+            self?.mediaPickerViewController.didSelectSend()
+            self?.dismiss(animated: true)
+        }
+        
+        let button = UIButton(configuration: configuration, primaryAction: action)
         
         return button
     }()
     
     private lazy var mediaPickerViewController: MediaLibraryPickerViewController = {
-        let controller = MediaLibraryPickerViewController(conversationId: conversationId, currentUserJid: currentUserJid)
+        let controller = MediaLibraryPickerViewController(
+            exportService: exportService,
+            fileManager: fileManager,
+            currentUserJid: currentUserJid,
+            isEncrypted: isEncrypted,
+            maxSizeBytes: maxSizeBytes,
+            onCaptureFinished: onCaptureFinished
+        )
         return controller
     }()
     
     private lazy var filePickerViewController: FilePickerViewController = {
-        let controller = FilePickerViewController()
+        let controller = FilePickerViewController(
+            fileManager: fileManager,
+            currentUserJid: currentUserJid,
+            isEncrypted: isEncrypted,
+            maxSizeBytes: maxSizeBytes,
+            onFilePicked: onCaptureFinished
+        )
         
         return controller
     }()
     
+    private let exportService: AssetExportService
+    private let fileManager: AnotherFileManager
+    
+    private let isEncrypted: Bool
+    
     private let tabSelectorHeight: CGFloat = 36
+    
+    private var bottomInset: CGFloat
     private var sendPanelTopConstraint: NSLayoutConstraint?
     
     private var currentChildViewController: UIViewController?
     
-    private let conversationId: String
     private let currentUserJid: String
+    
+    private let maxSizeBytes: Int?
     
     private var subscriptions = Set<AnyCancellable>()
     
+    /// Closure that will process fileURL from camera. It is set from outside and fileURL is processed somewhere outside of this controller. This controller just passes it to next controller
+    private let onCaptureFinished: ([FileContainerWrapper]) -> Void
+    
     // MARK: - Init and lifecycle
     
-    init(conversationId: String, currentUserJid: String) {
-        self.conversationId = conversationId
+    init(
+        exportService: AssetExportService,
+        fileManager: AnotherFileManager,
+        currentUserJid: String,
+        isEncrypted: Bool,
+        maxSizeBytes: Int?,
+        onCaptureFinished: @escaping ([FileContainerWrapper]) -> Void
+    ) {
+        self.exportService = exportService
+        self.fileManager = fileManager
         self.currentUserJid = currentUserJid
+        self.isEncrypted = isEncrypted
+        self.maxSizeBytes = maxSizeBytes
+        self.onCaptureFinished = onCaptureFinished
+        
+        var bottomInset: CGFloat = 0
+        if let windowScene = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .first(where: { $0.activationState == .foregroundActive }) {
+            if let window = windowScene.windows.first(where: { $0.isKeyWindow }) {
+                bottomInset = window.safeAreaInsets.bottom
+            }
+        }
+        self.bottomInset = bottomInset
+        
         super.init(nibName: nil, bundle: nil)
     }
     
@@ -103,8 +154,8 @@ final class AttachmentPickerViewController: UIViewController {
         NSLayoutConstraint.activate([
             tabSelector.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             tabSelector.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            tabSelector.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
-            tabSelector.heightAnchor.constraint(equalToConstant: tabSelectorHeight)
+            tabSelector.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            tabSelector.heightAnchor.constraint(equalToConstant: tabSelectorHeight + bottomInset)
         ])
     }
     
@@ -118,7 +169,7 @@ final class AttachmentPickerViewController: UIViewController {
             topConstraint,
             sendPanelContainerView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             sendPanelContainerView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            sendPanelContainerView.heightAnchor.constraint(equalToConstant: tabSelectorHeight)
+            sendPanelContainerView.heightAnchor.constraint(equalToConstant: tabSelectorHeight + bottomInset)
         ])
     }
     
@@ -127,9 +178,9 @@ final class AttachmentPickerViewController: UIViewController {
         sendPanelContainerView.addSubview(sendButton)
         
         NSLayoutConstraint.activate([
-            sendButton.centerYAnchor.constraint(equalTo: sendPanelContainerView.centerYAnchor),
+            sendButton.topAnchor.constraint(equalTo: sendPanelContainerView.topAnchor, constant: 4),
             sendButton.trailingAnchor.constraint(equalTo: sendPanelContainerView.trailingAnchor, constant: -8),
-            sendButton.heightAnchor.constraint(equalTo: sendPanelContainerView.heightAnchor, multiplier: 1, constant: -4)
+            sendButton.heightAnchor.constraint(equalToConstant: 32)
         ])
     }
     
@@ -168,7 +219,7 @@ final class AttachmentPickerViewController: UIViewController {
     
     private func handleSendPanelPosition(hasChosenAssets: Bool) {
         if hasChosenAssets {
-            sendPanelTopConstraint?.constant = -tabSelectorHeight
+            sendPanelTopConstraint?.constant = -(tabSelectorHeight + bottomInset)
         } else {
             sendPanelTopConstraint?.constant = 0
         }

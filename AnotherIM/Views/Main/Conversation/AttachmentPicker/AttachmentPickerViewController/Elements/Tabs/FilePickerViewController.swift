@@ -1,7 +1,25 @@
 import UIKit
-import SwiftUI
+import SwiftUICore
+import another_xmpp_swift
+
+enum FilePickerError: LocalizedError {
+    case unableToSaveFile
+    case fileTooLarge(maxSizeBytes: Int)
+    
+    var localizedDescription: String {
+        switch self {
+        case .unableToSaveFile:
+            return L10n.Filepicker.Error.unableToCreateContainer
+            
+        case .fileTooLarge(let maxSizeBytes):
+            return L10n.Filepicker.Error.fileTooLarge(maxSizeBytes)
+        }
+    }
+}
 
 final class FilePickerViewController: UIViewController {
+    // MARK: - Subviews
+    
     private lazy var headerView: UIView = {
         let view = UIView()
 
@@ -53,6 +71,35 @@ final class FilePickerViewController: UIViewController {
         return button
     }()
     
+    // MARK: - Other stored properties
+    
+    private let fileManager: AnotherFileManager
+    private let currentUserJid: String
+    private let isEncrypted: Bool
+    private let maxSizeBytes: Int?
+    private let onFilePicked: (([FileContainerWrapper]) -> Void)
+    
+    // MARK: - Init and life cycle
+    
+    init(
+        fileManager: AnotherFileManager,
+        currentUserJid: String,
+        isEncrypted: Bool,
+        maxSizeBytes: Int?,
+        onFilePicked: @escaping ([FileContainerWrapper]) -> Void
+    ) {
+        self.fileManager = fileManager
+        self.currentUserJid = currentUserJid
+        self.isEncrypted = isEncrypted
+        self.maxSizeBytes = maxSizeBytes
+        self.onFilePicked = onFilePicked
+        super.init(nibName: nil, bundle: nil)
+    }
+    
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+    
     override func viewDidLoad() {
         super.viewDidLoad()
         
@@ -60,6 +107,8 @@ final class FilePickerViewController: UIViewController {
         
         setupConstraints()
     }
+    
+    // MARK: - Constraints
     
     private func setupConstraints() {
         setupHeaderConstraints()
@@ -112,9 +161,72 @@ final class FilePickerViewController: UIViewController {
         ])
     }
     
+    // MARK: - Helpers
+    
     private func presentDocumentPicker() {
         let documentPicker = UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: true)
-        documentPicker.allowsMultipleSelection = false
+        documentPicker.allowsMultipleSelection = true
+        documentPicker.delegate = self
         present(documentPicker, animated: true)
+    }
+    
+    private func showErrorAlert(error: FilePickerError) {
+        let alert = UIAlertController(title: L10n.Camera.Error.Alert.title, message: error.localizedDescription, preferredStyle: .alert)
+
+        let action = UIAlertAction(title: L10n.Global.ok, style: .default)
+        alert.addAction(action)
+        
+        present(alert, animated: true)
+    }
+}
+
+// MARK: - Extension: UIDocumentPickerDelegate
+
+extension FilePickerViewController: UIDocumentPickerDelegate {
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        Task {
+            var containers: [FileContainerWrapper] = []
+            for url in urls {
+                do {
+                    let wrapper = try createContainerForFile(url: url, useEncryption: isEncrypted)
+                    let fileName = wrapper.container.uuid
+                    let destinationURL = try await fileManager.directoryForUser(withJid: currentUserJid).appendingPathComponent(fileName)
+
+                    try wrapper.container.file.write(to: destinationURL)
+                    
+                    containers.append(wrapper)
+                } catch {
+                    if let pickerError = error as? FilePickerError {
+                        showErrorAlert(error: pickerError)
+                    }
+                    continue
+                }
+            }
+            
+            onFilePicked(containers)
+        }
+    }
+    
+    private func createContainerForFile(url: URL, useEncryption: Bool) throws -> FileContainerWrapper {
+        let data = try Data(contentsOf: url)
+        let fileExtension = url.pathExtension
+        var container = FileContainer(file: data, thumbnail: nil, filetype: fileExtension)
+        
+        let overheadSize = Const.overheadSizeBytes
+        if let maxSizeBytes {
+            if data.count + overheadSize > maxSizeBytes {
+                throw FilePickerError.fileTooLarge(maxSizeBytes: maxSizeBytes - overheadSize)
+            }
+        }
+        
+        var keys: FileContainer.Keys?
+        if useEncryption {
+            let generatedKeys = try FileContainer.generateKeys()
+            keys = generatedKeys
+            try container.encrypt(with: generatedKeys)
+        }
+        
+        let wrapper = FileContainerWrapper(container: container, keys: keys)
+        return wrapper
     }
 }

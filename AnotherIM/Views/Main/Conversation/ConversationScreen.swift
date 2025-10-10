@@ -22,6 +22,8 @@ struct ConversationScreen: View {
     @State private var exportService = AssetExportService()
     @State private var fileManager = AnotherFileManager()
     
+    @State private var maxAttachmentSizeBytes: Int?
+    
     private var globalEncryptionOn: Bool {
         return UserData.General.Security.encryptionEnabled
     }
@@ -157,7 +159,8 @@ struct ConversationScreen: View {
                     exportService: exportService,
                     fileManager: fileManager,
                     isEncrypted: isChatSecure,
-                    currentUserJid: currentUserJid
+                    currentUserJid: currentUserJid,
+                    maxSizeBytes: maxAttachmentSizeBytes,
                 ) { attachmentURLType in
                     showAttachmentsSelector = false
                     print(attachmentURLType)
@@ -173,6 +176,8 @@ struct ConversationScreen: View {
                 currentUserJid = state.accounts.list.filter { $0.isSelected }.first?.bareJidStr
                 conversation = state.conversation.current
                 messages = state.conversation.messages
+                
+                maxAttachmentSizeBytes = state.accounts.maxAttachmentSizeBytes
             }
         }
         .onChange(of: statusItemState) { _, _ in

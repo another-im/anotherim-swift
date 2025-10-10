@@ -235,8 +235,14 @@ final class AttachmentCameraViewController: UIViewController {
     // MARK: - Other stored properties
     
     private let fileManager: AnotherFileManager
+    private lazy var compressService: MediaCompressorService = {
+        let compressor = MediaCompressorService()
+        
+        return compressor
+    }()
     
     private let isEncrypted: Bool
+    private let maxSizeBytes: Int?
     
     private let context = CIContext(options: nil)
     
@@ -282,6 +288,7 @@ final class AttachmentCameraViewController: UIViewController {
         context: CameraPresentationContext,
         currentUserJid: String,
         isEncrypted: Bool,
+        maxSizeBytes: Int?,
         onCaptureFinished: @escaping ([FileContainerWrapper]) -> Void
     ) {
         self.fileManager = fileManager
@@ -295,6 +302,7 @@ final class AttachmentCameraViewController: UIViewController {
         
         self.onCaptureFinished = onCaptureFinished
         self.isEncrypted = isEncrypted
+        self.maxSizeBytes = maxSizeBytes
         
         super.init(nibName: nil, bundle: nil)
     }
@@ -686,8 +694,14 @@ extension AttachmentCameraViewController: @preconcurrency AVCapturePhotoCaptureD
             
             Task {
                 do {
-                    var container = FileContainer(file: photoData, thumbnail: thumbnailData, filetype: "jpeg") // format was selected when we created AVCapturePhotoSettings
-                    // TODO: add compressing when we figure out size
+                    let filetype = "jpeg"
+                    var container = FileContainer(file: photoData, thumbnail: thumbnailData, filetype: filetype) // format was selected when we created AVCapturePhotoSettings
+                    if let maxSizeBytes {
+                        if photoData.count + Const.overheadSizeBytes > maxSizeBytes {
+                            let compressedData = try await compressService.compressPhoto(container: container, targetSizeBytes: maxSizeBytes)
+                            container = FileContainer(file: compressedData, thumbnail: thumbnailData, filetype: filetype)
+                        }
+                    }
                     
                     let filename = container.uuid
                     let outputURL = try await fileManager.directoryForUser(withJid: currentUserJid).appendingPathComponent(filename)
@@ -756,8 +770,15 @@ extension AttachmentCameraViewController: @preconcurrency AVCaptureFileOutputRec
                 do {
                     let data = try Data(contentsOf: outputFileURL)
                     let thumbnailData = try generateVideoThumbnail(from: outputFileURL)
-                    var container = FileContainer(file: data, thumbnail: thumbnailData, filetype: "mov")
-                    // TODO: add compressing when we figure out size
+                    let filetype = "mov"
+                    var container = FileContainer(file: data, thumbnail: thumbnailData, filetype: filetype)
+                    if let maxSizeBytes {
+                        if data.count + Const.overheadSizeBytes > maxSizeBytes {
+                            let compressedData = try await compressService.compressVideo(at: outputFileURL, targetSizeBytes: maxSizeBytes)
+                            container = FileContainer(file: compressedData, thumbnail: thumbnailData, filetype: filetype)
+                        }
+                    }
+                    
                     var keys: FileContainer.Keys?
                     if isEncrypted {
                         let generatedKeys = try FileContainer.generateKeys()

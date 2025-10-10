@@ -141,6 +141,8 @@ final class MediaLibraryPickerViewController: UIViewController {
 
     private let currentUserJid: String
     
+    private let maxSizeBytes: Int?
+    
     /// Closure that will process fileURL from camera. It is set from outside and fileURL is processed somewhere outside of this controller. This controller just passes it to camera screen
     private let onCaptureFinished: ([FileContainerWrapper]) -> Void
     private let isEncrypted: Bool
@@ -152,12 +154,14 @@ final class MediaLibraryPickerViewController: UIViewController {
         fileManager: AnotherFileManager,
         currentUserJid: String,
         isEncrypted: Bool,
+        maxSizeBytes: Int?,
         onCaptureFinished: @escaping ([FileContainerWrapper]) -> Void
     ) {
         self.exportService = exportService
         self.fileManager = fileManager
         self.currentUserJid = currentUserJid
         self.isEncrypted = isEncrypted
+        self.maxSizeBytes = maxSizeBytes
         self.onCaptureFinished = onCaptureFinished
         super.init(nibName: nil, bundle: nil)
     }
@@ -352,7 +356,7 @@ extension MediaLibraryPickerViewController {
                 return
             }
             
-            await exportService.exportAssets(selectedAssets, to: url, useEncryption: isEncrypted)
+            await exportService.exportAssets(selectedAssets, to: url, useEncryption: isEncrypted, attachmentTargetSizeBytes: maxSizeBytes)
         }
     }
     
@@ -512,6 +516,7 @@ extension MediaLibraryPickerViewController: UICollectionViewDelegate {
             context: context,
             currentUserJid: currentUserJid,
             isEncrypted: isEncrypted,
+            maxSizeBytes: maxSizeBytes,
             onCaptureFinished: onCaptureFinished
         )
         cameraViewController.delegate = self

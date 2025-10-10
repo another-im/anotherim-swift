@@ -310,3 +310,4 @@
 "Camera.Error.Alert.unableToGetThumbnailData" = "Error getting thumbnail. Please try again";
 "Camera.Error.Alert.unableToGenerateThumbnail" = "Error generating thumbnail. Please try again";
 "Filepicker.Error.unableToCreateContainer" = "Error occured while exporting file";
+"Filepicker.Error.fileTooLarge" = "File too large. Maximum allowed size is %@.";

@@ -31,6 +31,12 @@ final actor AssetExportService {
         return options
     }()
     
+    private lazy var compressor: MediaCompressorService = {
+        let service = MediaCompressorService()
+        
+        return service
+    }()
+    
     private let thumbnailSize = CGSize(width: 200, height: 200)
     private let targetSize = CGSize(width: 1920, height: 1920)
     
@@ -39,7 +45,8 @@ final actor AssetExportService {
     func exportAssets(
         _ assets: [PHAsset],
         to directory: URL,
-        useEncryption: Bool
+        useEncryption: Bool,
+        attachmentTargetSizeBytes: Int?
     ) async {
         await withTaskGroup(of: Void.self) { group in
             for asset in assets {
@@ -47,11 +54,21 @@ final actor AssetExportService {
                     do {
                         switch asset.mediaType {
                         case .image:
-                            let container = try await self.createFileContainerForPhoto(asset: asset, storeIn: directory, useEncryption: useEncryption)
+                            let container = try await self.createFileContainerForPhoto(
+                                asset: asset,
+                                storeIn: directory,
+                                useEncryption: useEncryption,
+                                targetSizeBytes: attachmentTargetSizeBytes
+                            )
                             self.urlContinuation.yield(container)
                             
                         case .video:
-                            let container = try await self.createFileContainerForVideo(asset: asset, storeIn: directory, useEncryption: useEncryption)
+                            let container = try await self.createFileContainerForVideo(
+                                asset: asset,
+                                storeIn: directory,
+                                useEncryption: useEncryption,
+                                targetSizeBytes: attachmentTargetSizeBytes
+                            )
                             self.urlContinuation.yield(container)
                             
                         default:
@@ -73,13 +90,22 @@ final actor AssetExportService {
     private func createFileContainerForPhoto(
         asset: PHAsset,
         storeIn directory: URL,
-        useEncryption: Bool
+        useEncryption: Bool,
+        targetSizeBytes: Int?
     ) async throws -> FileContainerWrapper {
+        let fileType = "jpeg"
         let thumbnailData = try await generateImage(for: asset, isThumbnail: true)
         let imageData = try await generateImage(for: asset, isThumbnail: false)
         
-        let container = FileContainer(file: imageData, thumbnail: thumbnailData, filetype: "jpeg")
-        // TODO: add compressing when we figure out size
+        var container = FileContainer(file: imageData, thumbnail: thumbnailData, filetype: fileType)
+        
+        if let targetSizeBytes {
+            if imageData.count + Const.overheadSizeBytes > targetSizeBytes {
+                let compressedData = try await compressor.compressPhoto(container: container, targetSizeBytes: targetSizeBytes)
+                container = FileContainer(file: compressedData, thumbnail: thumbnailData, filetype: fileType)
+            }
+        }
+        
         let wrapper = try finalizeContainer(container, storeIn: directory, useEncryption: useEncryption)
         
         return wrapper
@@ -119,24 +145,25 @@ final actor AssetExportService {
     private func createFileContainerForVideo(
         asset: PHAsset,
         storeIn directory: URL,
-        useEncryption: Bool
+        useEncryption: Bool,
+        targetSizeBytes: Int?
     ) async throws -> FileContainerWrapper {
-        let (videoData, thumbnailData) = try await getVideoAndThumbnailData(asset: asset)
+        let (videoData, thumbnailData) = try await getVideoAndThumbnailData(asset: asset, targetSizeBytes: targetSizeBytes)
         let container = FileContainer(file: videoData, thumbnail: thumbnailData, filetype: "mov")
-        // TODO: add compressing when we figure out size
+        
         let wrapper = try finalizeContainer(container, storeIn: directory, useEncryption: useEncryption)
         
         return wrapper
     }
     
-    private func getVideoAndThumbnailData(asset: PHAsset) async throws -> (videoData: Data, thumbnailData: Data) {
+    private func getVideoAndThumbnailData(asset: PHAsset, targetSizeBytes: Int?) async throws -> (videoData: Data, thumbnailData: Data) {
         return try await withCheckedThrowingContinuation { continuation in
             let options = PHVideoRequestOptions()
             options.isNetworkAccessAllowed = true
             options.deliveryMode = .highQualityFormat
             
-            imageManager.requestAVAsset(forVideo: asset, options: options) { avAsset, _, info in
-                guard let urlAsset = avAsset as? AVURLAsset else {
+            imageManager.requestAVAsset(forVideo: asset, options: options) { [ weak self] avAsset, _, info in
+                guard let self, let urlAsset = avAsset as? AVURLAsset else {
                     var information = ""
                     if let info {
                         information = "\(info)"
@@ -145,15 +172,25 @@ final actor AssetExportService {
                     return
                 }
                 
-                do {
-                    let thumbnailData = try self.generateVideoThumbnail(urlAsset)
-                    let data = try Data(contentsOf: urlAsset.url)
-                    continuation.resume(returning: (data, thumbnailData))
-                } catch {
-                    if let exportError = error as? AssetExportError {
-                        continuation.resume(throwing: exportError)
-                    } else {
-                        continuation.resume(throwing: AssetExportError.unableToGetData(underlying: error))
+                Task {
+                    do {
+                        let thumbnailData = try await self.generateVideoThumbnail(urlAsset)
+                        var data = try Data(contentsOf: urlAsset.url)
+                        let overhead = Const.overheadSizeBytes
+                        if let targetSizeBytes = targetSizeBytes {
+                            if data.count + overhead > targetSizeBytes {
+                                let compressedData = try await compressor.compressVideo(at: urlAsset.url, targetSizeBytes: targetSizeBytes)
+                                data = compressedData
+                            }
+                        }
+                        
+                        continuation.resume(returning: (data, thumbnailData))
+                    } catch {
+                        if let exportError = error as? AssetExportError {
+                            continuation.resume(throwing: exportError)
+                        } else {
+                            continuation.resume(throwing: AssetExportError.unableToGetData(underlying: error))
+                        }
                     }
                 }
             }

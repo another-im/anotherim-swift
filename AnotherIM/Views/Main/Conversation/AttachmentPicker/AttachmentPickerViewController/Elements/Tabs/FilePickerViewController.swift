@@ -2,6 +2,21 @@ import UIKit
 import SwiftUICore
 import another_xmpp_swift
 
+enum FilePickerError: LocalizedError {
+    case unableToSaveFile
+    case fileTooLarge(maxSizeBytes: Int)
+    
+    var localizedDescription: String {
+        switch self {
+        case .unableToSaveFile:
+            return L10n.Filepicker.Error.unableToCreateContainer
+            
+        case .fileTooLarge(let maxSizeBytes):
+            return L10n.Filepicker.Error.fileTooLarge(maxSizeBytes)
+        }
+    }
+}
+
 final class FilePickerViewController: UIViewController {
     // MARK: - Subviews
     
@@ -61,6 +76,7 @@ final class FilePickerViewController: UIViewController {
     private let fileManager: AnotherFileManager
     private let currentUserJid: String
     private let isEncrypted: Bool
+    private let maxSizeBytes: Int?
     private let onFilePicked: (([FileContainerWrapper]) -> Void)
     
     // MARK: - Init and life cycle
@@ -69,11 +85,13 @@ final class FilePickerViewController: UIViewController {
         fileManager: AnotherFileManager,
         currentUserJid: String,
         isEncrypted: Bool,
+        maxSizeBytes: Int?,
         onFilePicked: @escaping ([FileContainerWrapper]) -> Void
     ) {
         self.fileManager = fileManager
         self.currentUserJid = currentUserJid
         self.isEncrypted = isEncrypted
+        self.maxSizeBytes = maxSizeBytes
         self.onFilePicked = onFilePicked
         super.init(nibName: nil, bundle: nil)
     }
@@ -152,8 +170,8 @@ final class FilePickerViewController: UIViewController {
         present(documentPicker, animated: true)
     }
     
-    private func showErrorAlert() {
-        let alert = UIAlertController(title: L10n.Camera.Error.Alert.title, message: L10n.Filepicker.Error.unableToCreateContainer, preferredStyle: .alert)
+    private func showErrorAlert(error: FilePickerError) {
+        let alert = UIAlertController(title: L10n.Camera.Error.Alert.title, message: error.localizedDescription, preferredStyle: .alert)
 
         let action = UIAlertAction(title: L10n.Global.ok, style: .default)
         alert.addAction(action)
@@ -178,8 +196,9 @@ extension FilePickerViewController: UIDocumentPickerDelegate {
                     
                     containers.append(wrapper)
                 } catch {
-                    print("DEBUG: Error processing file at url \(url): \(error.localizedDescription)")
-                    showErrorAlert()
+                    if let pickerError = error as? FilePickerError {
+                        showErrorAlert(error: pickerError)
+                    }
                     continue
                 }
             }
@@ -192,6 +211,13 @@ extension FilePickerViewController: UIDocumentPickerDelegate {
         let data = try Data(contentsOf: url)
         let fileExtension = url.pathExtension
         var container = FileContainer(file: data, thumbnail: nil, filetype: fileExtension)
+        
+        let overheadSize = Const.overheadSizeBytes
+        if let maxSizeBytes {
+            if data.count + overheadSize > maxSizeBytes {
+                throw FilePickerError.fileTooLarge(maxSizeBytes: maxSizeBytes - overheadSize)
+            }
+        }
         
         var keys: FileContainer.Keys?
         if useEncryption {

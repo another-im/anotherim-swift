@@ -8,6 +8,9 @@ struct AttachmentPickerSheet: UIViewControllerRepresentable {
     private let isEncrypted: Bool
     
     private let currentUserJid: String
+    
+    private let maxSizeBytes: Int?
+    
     private let onCaptureFinished: ([FileContainerWrapper]) -> Void
     
     init(
@@ -15,12 +18,14 @@ struct AttachmentPickerSheet: UIViewControllerRepresentable {
         fileManager: AnotherFileManager,
         isEncrypted: Bool,
         currentUserJid: String,
+        maxSizeBytes: Int?,
         onCaptureFinished: @escaping ([FileContainerWrapper]) -> Void
     ) {
         self.exportService = exportService
         self.fileManager = fileManager
         self.isEncrypted = isEncrypted
         self.currentUserJid = currentUserJid
+        self.maxSizeBytes = maxSizeBytes
 
         self.onCaptureFinished = onCaptureFinished
     }
@@ -31,6 +36,7 @@ struct AttachmentPickerSheet: UIViewControllerRepresentable {
             fileManager: fileManager,
             currentUserJid: currentUserJid,
             isEncrypted: isEncrypted,
+            maxSizeBytes: maxSizeBytes,
             onCaptureFinished: onCaptureFinished
         )
         

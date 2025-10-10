@@ -17,7 +17,7 @@ final actor MediaCompressorService {
         container: FileContainer,
         targetSizeBytes: Int
     ) async throws -> Data {
-        let targetSizeWithOverhead = targetSizeBytes - encryptionOverhead(for: targetSizeBytes)
+        let targetSizeWithOverhead = targetSizeBytes - Const.overheadSizeBytes
         
         switch container.filetype {
         case "jpeg":
@@ -25,17 +25,6 @@ final actor MediaCompressorService {
             
         default:
             throw MediaCompressionError.unsupportedType
-        }
-    }
-    
-    private func encryptionOverhead(for targetSizeBytes: Int) -> Int {
-        switch targetSizeBytes {
-        case ..<256_000: // 256 KB
-            return 16 // tag size
-        case ..<1_000_000: // < 1 MB
-            return 32 // some extra reserved
-        default:
-            return 64
         }
     }
     

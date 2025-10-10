@@ -54,6 +54,7 @@ struct AccountsState: Equatable, Sendable {
 
     var list: [Account] = []
     var accountsAvailability: Availability = .fetching
+    var maxAttachmentSizeBytes: Int?
 }
 
 // MARK: - Roster

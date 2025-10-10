@@ -67,8 +67,7 @@ enum AttachmentReducer: Sendable {
             case .attachments(.error(let dialogId, let error)):
                 switch error {
                 case .fileTooLarge:
-                    // TODO: add compress, show error if file too big after compressing
-                    return .none
+                    return .just(.conversation(.attachmentFailed(dialogId: dialogId, error: .fileTooLarge)))
                     
                 case .forbidden:
                     return .just(.conversation(.attachmentFailed(dialogId: dialogId, error: .forbidden)))

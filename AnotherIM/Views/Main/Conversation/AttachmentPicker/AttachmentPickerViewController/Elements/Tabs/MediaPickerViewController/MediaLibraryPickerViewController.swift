@@ -1,6 +1,6 @@
 import UIKit
 import Combine
-import SwiftUICore
+import SwiftUI
 import Photos
 
 final class MediaLibraryPickerViewController: UIViewController {

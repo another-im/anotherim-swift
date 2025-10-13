@@ -1,5 +1,5 @@
 import UIKit
-import SwiftUICore
+import SwiftUI
 import another_xmpp_swift
 
 enum FilePickerError: LocalizedError {

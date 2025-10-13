@@ -87,6 +87,10 @@ final class MediaLibraryPickerViewController: UIViewController {
                 }
             }
             alert.addAction(changeSettingsAction)
+            
+            let cancelAction = UIAlertAction(title: L10n.Global.cancel, style: .cancel)
+            alert.addAction(cancelAction)
+            
             self?.present(alert, animated: true)
         }
         

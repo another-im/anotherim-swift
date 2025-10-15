@@ -76,6 +76,8 @@ final class MediaLibraryPickerViewController: UIViewController {
                 guard let self else { return}
                 PHPhotoLibrary.shared().presentLimitedLibraryPicker(from: self) { [weak self] assetIds in
                     print("limited picker completion, \(assetIds)")
+                    
+                    guard let self else { return }
                     let fetchResult = PHAsset.fetchAssets(withLocalIdentifiers: assetIds, options: nil)
 
                     var newAssets: [PHAsset] = []
@@ -83,8 +85,8 @@ final class MediaLibraryPickerViewController: UIViewController {
                         newAssets.append(asset)
                     }
                     DispatchQueue.main.async {
-                        self?.assets.append(contentsOf: newAssets)
-                        self?.collectionView.reloadData()
+                        self.assets.append(contentsOf: newAssets)
+                        self.collectionView.reloadData()
                     }
                 }
             }
@@ -205,7 +207,7 @@ final class MediaLibraryPickerViewController: UIViewController {
         self.collectionView.bounces = true
         
         // TODO: fix issue
-//         PHPhotoLibrary.shared().register(self)
+        // PHPhotoLibrary.shared().register(self)
         
         checkPhotoLibraryPermission()
     }

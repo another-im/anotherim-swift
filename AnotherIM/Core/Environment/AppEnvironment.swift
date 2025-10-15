@@ -10,6 +10,10 @@ final actor AppEnvironment {
     private(set) lazy var fileManager: AnotherFileManager? = {
         return AnotherFileManager()
     }()
+    
+    private(set) lazy var thumbnailGenerator: ThumbnailGenerator = {
+        return ThumbnailGenerator()
+    }()
 
     init(logger: LogSink) {
         // TODO: HIGHLY UNSECURE! Change this with proper key management

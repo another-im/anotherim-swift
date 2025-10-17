@@ -1,29 +1,45 @@
 import SwiftUI
 import another_xmpp_swift
 
-// 1) при открытии экрана коллекция отображалась снизу
-// 2) при скролле вверх остается на том же положении
-// 3) когда отправляешь сообщение скролл к нему
-// 4) вернуть стрелочку для скролла в начало истории
-// 5) скрытие клавиатуры по тапу/скроллу
-// 6) поднятие коллекции при появлении клавиатуры
-
-final class ConversationCollectionViewController<Row: View>: UIViewController, UICollectionViewDelegate {
-    typealias MessageID = Message.ID
-
-    private(set) var messages: [Message] = []
-    let makeRow: (Message) -> Row
-
-    var onTopReached: (() -> Void)?
-    var onBottomReached: (() -> Void)?
-
-    private lazy var dataSource = makeDataSource()
+final class ConversationCollectionView<Row: View>: UICollectionView, UICollectionViewDelegate {
+    private typealias MessageID = Message.ID
+    private typealias DataSource = UICollectionViewDiffableDataSource<MessageSection, MessageID>
 
     private enum MessageSection: Hashable {
         case day(Date)
     }
 
-    private let collectionView: UICollectionView = {
+    private lazy var collectionDataSource: DataSource = makeDataSource()
+
+    private(set) var messages: [Message] = []
+    private let makeRow: (Message) -> Row
+    private var onTopReached: () -> Void
+    private var onBottomReached: () -> Void
+
+    // MARK: - Initialization
+
+    init(
+        makeRow: @escaping (Message) -> Row,
+        onTopReached: @escaping () -> Void,
+        onBottomReached: @escaping () -> Void
+    ) {
+        self.makeRow = makeRow
+        self.onTopReached = onTopReached
+        self.onBottomReached = onBottomReached
+
+        super.init(frame: .zero, collectionViewLayout: .init())
+
+        collectionViewLayout = createLayout()
+        setup()
+    }
+    
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    // MARK: - Layout
+
+    private func createLayout() -> UICollectionViewCompositionalLayout {
         let layoutSize = NSCollectionLayoutSize(
             widthDimension: .fractionalWidth(1),
             heightDimension: .estimated(44)
@@ -46,71 +62,28 @@ final class ConversationCollectionViewController<Row: View>: UIViewController, U
         let section = NSCollectionLayoutSection(group: group)
         section.boundarySupplementaryItems = [header]
 
-        let layout = UICollectionViewCompositionalLayout(section: section)
-
-        let collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
-        collectionView.backgroundColor = .clear
-        collectionView.keyboardDismissMode = .interactive
-        collectionView.alwaysBounceVertical = true
-        collectionView.contentInsetAdjustmentBehavior = .always
-        collectionView.contentAlignmentPoint = .init(x: 0, y: 1)
-        collectionView.contentInset.bottom = 60 // высота инпута!
-        collectionView.verticalScrollIndicatorInsets.bottom = 60
-
-        return collectionView
-    }()
-
-    init(
-        makeRow: @escaping (Message) -> Row
-    ) {
-        self.makeRow = makeRow
-        super.init(nibName: nil, bundle: nil)
+        return UICollectionViewCompositionalLayout(section: section)
     }
 
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    // MARK: - Setup
 
-    // MARK: - Lifecycle
+    private func setup() {
+        backgroundColor = .clear
+        keyboardDismissMode = .interactive
+        alwaysBounceVertical = true
+        contentInsetAdjustmentBehavior = .always
+        contentAlignmentPoint = .init(x: 0, y: 1)
 
-    override func viewDidLoad() {
-        super.viewDidLoad()
+        contentInset.bottom = 60 // высота инпута!
+        verticalScrollIndicatorInsets.bottom = 60
 
-        view.addSubview(collectionView)
-        collectionView.translatesAutoresizingMaskIntoConstraints = false
-
-        NSLayoutConstraint.activate([
-            collectionView.topAnchor.constraint(equalTo: view.topAnchor),
-            collectionView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            collectionView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            collectionView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
-        ])
-
-        collectionView.delegate = self
-        collectionView.dataSource = dataSource
-
-        NotificationCenter.default.addObserver(self, selector: #selector(keyboardWillShow), name: UIResponder.keyboardWillShowNotification, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(keyboardWillHide), name: UIResponder.keyboardWillHideNotification, object: nil)
+        dataSource = collectionDataSource
+        delegate = self
     }
 
-    override func viewDidLayoutSubviews() {
-        super.viewDidLayoutSubviews()
+    // MARK: - Data Source
 
-        print("check \(#function)")
-    }
-
-    @objc func keyboardWillShow(notification: NSNotification) {
-        guard let keyboardSize = (notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue
-        else { return }
-
-        // collectionView.contentOffset = .init(x: 0, y: collectionView.contentOffset.y + keyboardHeight)
-    }
-
-    @objc func keyboardWillHide(notification: NSNotification) {
-        // collectionView.contentOffset = .init(x: 0, y: collectionView.contentOffset.y)
-    }
-
-    // MARK: - Content
-
-    private func makeDataSource() -> UICollectionViewDiffableDataSource<MessageSection, MessageID> {
+    private func makeDataSource() -> DataSource {
         let cellRegistration = UICollectionView.CellRegistration<UICollectionViewCell, MessageID> { [weak self] cell, _, messageId in
             guard let self, let item = messages.first(where: { $0.id == messageId }) else { return }
 
@@ -129,7 +102,7 @@ final class ConversationCollectionViewController<Row: View>: UIViewController, U
             elementKind: UICollectionView.elementKindSectionHeader
         ) { [weak self] view, _, indexPath in
             guard let self else { return }
-            let section = dataSource.snapshot().sectionIdentifiers[indexPath.section]
+            let section = collectionDataSource.snapshot().sectionIdentifiers[indexPath.section]
             switch section {
             case .day(let date):
                 view.contentConfiguration = UIHostingConfiguration {
@@ -138,13 +111,13 @@ final class ConversationCollectionViewController<Row: View>: UIViewController, U
             }
         }
 
-        let collectionDataSource = UICollectionViewDiffableDataSource<MessageSection, MessageID>(
-            collectionView: collectionView
+        let diffableDataSource = DataSource(
+            collectionView: self
         ) { collectionView, indexPath, itemIdentifier in
             collectionView.dequeueConfiguredReusableCell(using: cellRegistration, for: indexPath, item: itemIdentifier)
         }
 
-        collectionDataSource.supplementaryViewProvider = { collectionView, kind, indexPath in
+        diffableDataSource.supplementaryViewProvider = { collectionView, kind, indexPath in
             guard kind == UICollectionView.elementKindSectionHeader else { return nil }
             return collectionView.dequeueConfiguredReusableSupplementary(
                 using: sectionHeaderRegistration,
@@ -152,7 +125,7 @@ final class ConversationCollectionViewController<Row: View>: UIViewController, U
             )
         }
 
-        return collectionDataSource
+        return diffableDataSource
     }
 
     func apply(messages newMessages: [Message]) {
@@ -161,8 +134,8 @@ final class ConversationCollectionViewController<Row: View>: UIViewController, U
         }
         self.messages = newMessages
 
-        let beforeHeight = collectionView.collectionViewLayout.collectionViewContentSize.height
-        let oldOffsetY = collectionView.contentOffset.y
+        let beforeHeight = collectionViewLayout.collectionViewContentSize.height
+        let oldOffsetY = contentOffset.y
 
         let calendar = Calendar.current
         let grouped: [(day: Date, items: [Message])] = Dictionary(grouping: newMessages) {
@@ -180,35 +153,22 @@ final class ConversationCollectionViewController<Row: View>: UIViewController, U
 
         print("check: snapshot \(snapshot.numberOfItems)")
 
-        dataSource.apply(snapshot, animatingDifferences: false) { [weak self] in
+        collectionDataSource.applySnapshotUsingReloadData(snapshot) { [weak self] in
             guard let self else { return }
-            let afterHeight = self.collectionView.collectionViewLayout.collectionViewContentSize.height
+            print("check height \(collectionViewLayout.collectionViewContentSize.height)")
+            let afterHeight = self.collectionViewLayout.collectionViewContentSize.height
             let delta = afterHeight - beforeHeight
-            // вызывать апдейт здесь или где-то еще?
-            collectionView.performBatchUpdates(nil) { _ in
-                print("check perform")
-                if self.messages.count <= Const.messagesLimitSize {
-                    self.collectionView.scrollToItem(at: IndexPath(item: self.collectionView.numberOfItems(inSection: self.collectionView.numberOfSections - 1) - 1, section: self.collectionView.numberOfSections - 1), at: .bottom, animated: false)
-                } else {
-                    self.collectionView.setContentOffset(.init(x: 0, y: oldOffsetY + delta), animated: false)
-                }
+            if self.messages.count <= Const.messagesLimitSize {
+                self.scrollToItem(at: IndexPath(item: self.numberOfItems(inSection: self.numberOfSections - 1) - 1, section: self.numberOfSections - 1), at: .bottom, animated: false)
+            } else {
+                self.setContentOffset(.init(x: 0, y: oldOffsetY + delta), animated: false)
             }
         }
     }
 
-    // MARK: - Scroll triggers
-
-    func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        if scrollView.scrolledToBottom {
-            onBottomReached?()
-        }
-    }
-
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
-        // guard statusItemState != .loading, !scrollView.scrolledToBottom else { return }
-        // statusItemState = .loading
-        // нужно знать что коллекция не находится в состоянии загрузки, и эта штука дергается при дрыге вниз тоже
-         onTopReached?()
+        guard !scrolledToBottom else { return }
+        onTopReached()
     }
 }
 

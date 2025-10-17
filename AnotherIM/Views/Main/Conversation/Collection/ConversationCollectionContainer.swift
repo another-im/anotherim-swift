@@ -25,10 +25,11 @@ struct ConversationCollectionContainer<Row: View>: UIViewControllerRepresentable
 
     public func makeUIViewController(context: Context) -> ConversationCollectionViewController<Row> {
         let viewController = ConversationCollectionViewController<Row>(
-            makeRow: makeRow
+            messages: messages,
+            makeRow: makeRow,
+            onTopReached: onTopReached,
+            onBottomReached: onBottomReached
         )
-        viewController.onTopReached = onTopReached
-        viewController.onBottomReached = onBottomReached
         return viewController
     }
 

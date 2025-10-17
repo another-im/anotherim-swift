@@ -79,6 +79,7 @@ struct ConversationScreen: View {
                         )
                     } onTopReached: {
                         Task {
+                            print("check onTopReached")
                             await appStore.send(.conversation(.getMessages(dialogId: conversation?.id ?? "", anchor: messages.first?.anchor, anchorType: .backward)))
                         }
                     } onBottomReached: {

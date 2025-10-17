@@ -29,11 +29,34 @@ private struct MessageBodyView: View {
     let message: Message
 
     var body: some View {
-        Text(message.body ?? "...")
-            .font(.body2)
-            .foregroundStyle(Color.Material.Text.main)
-            .multilineTextAlignment(.leading)
-            .padding(10)
+        if message.isAttachment {
+            // image
+            Color.Material.Shape.separator
+                .aspectRatio(1, contentMode: .fill)
+                .overlay(
+                    Image(systemName: "photo")
+                        .resizable()
+                        .scaledToFill()
+                )
+                .clipped()
+                .frame(maxWidth: 250)
+
+            // file
+//            HStack(spacing: UIConstants.defaultSpacing) {
+//                Image(systemName: "document")
+//
+//                Text("image.png")
+//            }
+//            .foregroundStyle(Color.Material.Text.main)
+//            .font(.body2semibold)
+//            .padding(UIConstants.defaultPadding)
+        } else {
+            Text(message.body ?? "...")
+                .font(.body2)
+                .foregroundStyle(Color.Material.Text.main)
+                .multilineTextAlignment(.leading)
+                .padding(10)
+        }
 
         // if let msgText = message.body, msgText.isLocation {
         //     EmbededMapView(location: msgText.getLatLon)

@@ -277,6 +277,13 @@
 
 // MARK: - Chat
 "Chat.textfieldPrompt" = "Type a message";
+"Chat.message.actions.reply" = "Reply";
+"Chat.message.actions.copy" = "Copy";
+"Chat.message.actions.edit" = "Edit";
+"Chat.message.actions.select" = "Select";
+"Chat.message.actions.delete" = "Delete";
+"Chat.message.status.copied" = "Text of message is copied";
+"Chat.date.today" = "Today";
 "Chat.status.loading" = "loading...";
 "Chat.status.ended" = "All messages has been loaded";
 "Chat.status.lastSeen.recently" = "last seen recently";

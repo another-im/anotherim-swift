@@ -88,7 +88,7 @@ struct SharedStatusToast: View {
 @MainActor
 extension Router {
     func showStatusToast(
-        _ type: SharedStatusToast.ToastType,
+        _ type: SharedStatusToast.ToastType
     ) {
         showModal(
             id: "statusToast",

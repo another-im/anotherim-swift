@@ -9,6 +9,9 @@ struct ConversationScreen: View {
     @State private var firstIsVisible = true
     @State private var autoJump = false
 
+    @State private var isSelectMode: Bool = false
+    @State private var selectedMessageIds: Set<Message.ID> = []
+
     @State private var conversation: Conversation?
     @State private var messages: [Message] = []
 
@@ -41,6 +44,7 @@ struct ConversationScreen: View {
 
     @State private var statusItemState: StatusItemState = .hidden
 
+    // оставить только булеву isLoading?
     enum StatusItemState {
         case hidden
         case loading
@@ -56,13 +60,26 @@ struct ConversationScreen: View {
             Group {
                 if !messages.isEmpty {
                     ConversationCollectionContainer(
-                        statusItemState: $statusItemState,
+                        statusItemState: .constant(.hidden),
                         messages: messages
                     ) { message in
-                        ConversationMessageRow(message: message)
+                        ConversationMessageRow(
+                            message: message,
+                            isSelectMode: $isSelectMode,
+                            isSelected: Binding(
+                                get: { selectedMessageIds.contains(message.id) },
+                                set: { isSelected in
+                                    if isSelected {
+                                        selectedMessageIds.insert(message.id)
+                                    } else {
+                                        selectedMessageIds.remove(message.id)
+                                    }
+                                }
+                            )
+                        )
                     } onTopReached: {
                         Task {
-                            await appStore.send(.conversation(.getMessages(dialogId: conversation?.id ?? "", anchor: messages.last?.anchor, anchorType: .backward)))
+                            await appStore.send(.conversation(.getMessages(dialogId: conversation?.id ?? "", anchor: messages.first?.anchor, anchorType: .backward)))
                         }
                     } onBottomReached: {
                         // make action
@@ -112,6 +129,7 @@ struct ConversationScreen: View {
             ConversationTextInput(autoJump: $autoJump, showAttachmentsView: $showAttachmentsSelector)
         }
         .navigationBarBackButtonHidden()
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 SharedNavBarButton(

@@ -14,10 +14,10 @@ enum ConversationReducer: Sendable {
             
             switch anchorType {
             case .backward:
-                newState.conversation.messages.append(contentsOf: newMessages)
+                newState.conversation.messages.insert(contentsOf: newMessages, at: 0)
 
             case .forward:
-                newState.conversation.messages.insert(contentsOf: newMessages, at: 0)
+                newState.conversation.messages.append(contentsOf: newMessages)
             }
 
         case .conversation(.messageUpdated(_, let messages)):
@@ -47,12 +47,13 @@ enum ConversationReducer: Sendable {
 
         case .conversation(.getMessages(let dialogId, let anchor, let anchorType)):
             // TODO: fix this with account selection
+            print("check: get messages!")
             return .just(.clients(.clientSend(bareJid: state.accounts.list.first?.bareJidStr ?? "", action: .messages(.getMessages(dialogId: dialogId, anchor: anchor, type: anchorType, limit: Const.messagesLimitSize)))))
 
         case .clients(.clientEventReceived(_, let event)):
             switch event {
             case .messages(.messagesFetchedFromDb(let dialogId, let messages, let anchorType)):
-                return .just(.conversation(.messagesFetched(dialogId: dialogId, messages: messages, anchorType: anchorType)))
+                return .just(.conversation(.messagesFetched(dialogId: dialogId, messages: messages.reversed(), anchorType: anchorType)))
 
             case .messages(.messagesReceivedFromServer(let dialogId, let anchor, let anchorType)):
                 return .just(.conversation(.getMessages(dialogId: dialogId, anchor: anchor, anchorType: anchorType)))

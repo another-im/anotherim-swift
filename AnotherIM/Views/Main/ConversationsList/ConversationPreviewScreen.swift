@@ -44,10 +44,13 @@ struct ConversationPreviewScreen: View {
                 if !messages.isEmpty {
                     ConversationCollectionContainer(
                         statusItemState: .constant(.hidden),
-                        messages: messages,
-                        screenKind: .preview
+                        messages: messages
                     ) { message in
-                        ConversationMessageRow(message: message)
+                        ConversationMessageRow(
+                            message: message,
+                            isSelectMode: .constant(false),
+                            isSelected: .constant(false)
+                        )
                     }
                 } else {
                     emptyChatView

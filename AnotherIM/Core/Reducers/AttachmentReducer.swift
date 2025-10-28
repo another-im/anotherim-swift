@@ -1,4 +1,5 @@
 import another_tca_swift
+import another_xmpp_swift
 import Foundation
 
 enum AttachmentError: Equatable, Sendable, LocalizedError {
@@ -52,12 +53,59 @@ enum AttachmentReducer: Sendable {
                     }
                     // swiftlint:enable indentation_width
                     
+                    var newFileContainer = fileContainer
+                    var keys: FileContainer.Keys?
+                    switch newFileContainer.filetype {
+                    case "jpeg", "jpg":
+                        if let encryptionKeys, newFileContainer.isEncrypted {
+                            try newFileContainer.decrypt(with: encryptionKeys)
+                            let thumbnailData = try await env.thumbnailGenerator.generateImageThumbnail(from: newFileContainer.file)
+                            newFileContainer = FileContainer(file: newFileContainer.file, thumbnail: thumbnailData, filetype: newFileContainer.filetype)
+                            keys = encryptionKeys
+                            try newFileContainer.encrypt(with: encryptionKeys)
+                        } else {
+                            if isChatSecure(conversationId: dialogId) {
+                                let thumbnailData = try await env.thumbnailGenerator.generateImageThumbnail(from: newFileContainer.file)
+                                newFileContainer = FileContainer(file: newFileContainer.file, thumbnail: thumbnailData, filetype: newFileContainer.filetype)
+                                let newKeys = try FileContainer.generateKeys()
+                                try newFileContainer.encrypt(with: newKeys)
+                                keys = newKeys
+                            } else {
+                                let thumbnailData = try await env.thumbnailGenerator.generateImageThumbnail(from: newFileContainer.file)
+                                newFileContainer = FileContainer(file: newFileContainer.file, thumbnail: thumbnailData, filetype: newFileContainer.filetype)
+                            }
+                        }
+
+                    case "mov", "mp4":
+                        if let encryptionKeys, newFileContainer.isEncrypted {
+                            try newFileContainer.decrypt(with: encryptionKeys)
+                            let thumbnailData = try await env.thumbnailGenerator.generateVideoThumbnail(from: newFileContainer.file)
+                            newFileContainer = FileContainer(file: newFileContainer.file, thumbnail: thumbnailData, filetype: newFileContainer.filetype)
+                            keys = encryptionKeys
+                            try newFileContainer.encrypt(with: encryptionKeys)
+                        } else {
+                            if isChatSecure(conversationId: dialogId) {
+                                let thumbnailData = try await env.thumbnailGenerator.generateVideoThumbnail(from: newFileContainer.file)
+                                newFileContainer = FileContainer(file: newFileContainer.file, thumbnail: thumbnailData, filetype: newFileContainer.filetype)
+                                let newKeys = try FileContainer.generateKeys()
+                                try newFileContainer.encrypt(with: newKeys)
+                                keys = newKeys
+                            } else {
+                                let thumbnailData = try await env.thumbnailGenerator.generateVideoThumbnail(from: newFileContainer.file)
+                                newFileContainer = FileContainer(file: newFileContainer.file, thumbnail: thumbnailData, filetype: newFileContainer.filetype)
+                            }
+                        }
+                        
+                    default:
+                        return .none
+                    }
+                    
                     let userDirectory = try await fileManager.directoryForUser(withJid: currentUserJid)
                     let filename = fileContainer.uuid
                     let url = userDirectory.appendingPathComponent(filename)
                     
                     try fileContainer.file.write(to: url)
-                    let wrapper = FileContainerWrapper(container: fileContainer, keys: encryptionKeys)
+                    let wrapper = FileContainerWrapper(container: newFileContainer, keys: keys)
                     
                     return .just(.conversation(.attachmentDownloaded(dialogId: dialogId, messageId: messageId, wrapper: wrapper)))
                 } catch {
@@ -83,5 +131,17 @@ enum AttachmentReducer: Sendable {
         default:
             return .none
         }
+    }
+    
+    private static func isChatSecure(conversationId: String) -> Bool {
+        let globalEncryptionOn = UserData.General.Security.encryptionEnabled
+        guard let unsecureChats = UserData.Chats.List.unsecuredChats[conversationId] else {
+            return globalEncryptionOn || true
+        }
+        
+        let isSecure = !unsecureChats.contains(conversationId)
+        
+        return globalEncryptionOn || isSecure
+        
     }
 }

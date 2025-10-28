@@ -95,8 +95,9 @@ final actor MediaCompressorService {
             try await exportSession.export(to: outputURL, as: .mov, isolation: self)
         } else {
             try await withCheckedThrowingContinuation { continuation in
-                exportSession.exportAsynchronously {
-                    switch exportSession.status {
+                nonisolated(unsafe) let session = exportSession
+                session.exportAsynchronously {
+                    switch session.status {
                     case .completed:
                         continuation.resume(returning: ())
                         

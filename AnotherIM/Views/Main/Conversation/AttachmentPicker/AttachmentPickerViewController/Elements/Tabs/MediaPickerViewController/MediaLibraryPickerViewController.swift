@@ -1,6 +1,6 @@
 import UIKit
 import Combine
-import SwiftUICore
+import SwiftUI
 import Photos
 
 final class MediaLibraryPickerViewController: UIViewController {
@@ -74,7 +74,21 @@ final class MediaLibraryPickerViewController: UIViewController {
 
             let selectMorePhotosAction = UIAlertAction(title: L10n.MediaPicker.ManageSheet.selectMorePhotos, style: .default) { [weak self] _ in
                 guard let self else { return}
-                PHPhotoLibrary.shared().presentLimitedLibraryPicker(from: self)
+                PHPhotoLibrary.shared().presentLimitedLibraryPicker(from: self) { [weak self] assetIds in
+                    print("limited picker completion, \(assetIds)")
+                    
+                    guard let self else { return }
+                    let fetchResult = PHAsset.fetchAssets(withLocalIdentifiers: assetIds, options: nil)
+
+                    var newAssets: [PHAsset] = []
+                    fetchResult.enumerateObjects { asset, _, _ in
+                        newAssets.append(asset)
+                    }
+                    DispatchQueue.main.async {
+                        self.assets.append(contentsOf: newAssets)
+                        self.collectionView.reloadData()
+                    }
+                }
             }
             
             alert.addAction(selectMorePhotosAction)
@@ -87,6 +101,10 @@ final class MediaLibraryPickerViewController: UIViewController {
                 }
             }
             alert.addAction(changeSettingsAction)
+            
+            let cancelAction = UIAlertAction(title: L10n.Global.cancel, style: .cancel)
+            alert.addAction(cancelAction)
+            
             self?.present(alert, animated: true)
         }
         
@@ -376,7 +394,11 @@ extension MediaLibraryPickerViewController {
         case .notDetermined:
             Task {
                 let newStatus = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
-                if newStatus == .authorized || newStatus == .limited {
+                if newStatus == .authorized {
+                    accessStatusView.isHidden = true
+                    accessStatusHeightConstraint?.constant = 0
+                    fetchInitialAssets()
+                } else if newStatus == .limited {
                     fetchInitialAssets()
                 }
             }

@@ -2,32 +2,18 @@ import another_xmpp_swift
 import Foundation
 import SwiftUI
 
-struct ConversationMessageRow: View {
+protocol MessageRow: View {
+    var message: Message { get }
+}
+
+struct ConversationMessageRow: View, MessageRow {
     @Environment(\.router) var router
 
     let message: Message
 
-    @Binding var isSelectMode: Bool
-    @Binding var isSelected: Bool
-
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: UIConstants.defaultSpacing) {
-                if isSelectMode {
-                    ZStack {
-                        Circle()
-                            .stroke(Color.Material.Shape.separator, lineWidth: 1)
-                            .frame(width: 20, height: 20)
-
-                        if isSelected {
-                            Image(systemName: "checkmark.circle.fill")
-                                .resizable()
-                                .frame(width: 20, height: 20)
-                                .foregroundStyle(Color.Material.Elements.active)
-                        }
-                    }
-                }
-
                 if message.direction == .outbound {
                     Spacer()
                 }
@@ -37,10 +23,6 @@ struct ConversationMessageRow: View {
                     .clipShape(ConversationMessageBubble(direction: message.direction))
                     .contentShape(ContentShapeKinds.contextMenuPreview, ConversationMessageBubble(direction: message.direction))
                     .contextMenu {
-                        Button(L10n.Chat.Message.Actions.reply, systemImage: "arrowshape.turn.up.left") {
-                            // reply
-                        }
-
                         Button(L10n.Chat.Message.Actions.copy, systemImage: "document.on.document") {
                             UIPasteboard.general.string = message.body
                             router.showStatusToast(
@@ -50,22 +32,7 @@ struct ConversationMessageRow: View {
                                 )
                             )
                         }
-
-                        Button(L10n.Chat.Message.Actions.edit, systemImage: "pencil") {
-                            // edit
-                        }
-
-                        Button(L10n.Chat.Message.Actions.select, systemImage: "checkmark.circle") {
-                            // select
-                            // isSelectMode = true
-                            // isSelected = true
-                        }
-
-                        Button(L10n.Chat.Message.Actions.delete, systemImage: "trash", role: .destructive) {
-                            // delete
-                        }
                     }
-                    .disabled(isSelectMode)
 
                 if message.direction == .inbound {
                     Spacer()
@@ -73,13 +40,6 @@ struct ConversationMessageRow: View {
             }
             .padding(.horizontal, 8)
         }
-        .highPriorityGesture(
-            TapGesture().onEnded {
-                isSelected.toggle()
-                uiLogger.log("message.tap", .debug, "Selected message", ["msg": "\(message)"], nil)
-            },
-            isEnabled: isSelectMode
-        )
     }
 }
 

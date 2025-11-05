@@ -6,9 +6,6 @@ struct ConversationTextInput: View {
 
     @State private var messageStr = ""
     @FocusState private var isFocused: Bool
-    @Binding var autoJump: Bool
-    
-    @Binding var showAttachmentsView: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -47,7 +44,7 @@ struct ConversationTextInput: View {
             // }
             HStack {
                 Button(action: {
-                    showAttachmentsView = true
+                    // showAttachmentsView = true
                 }, label: {
                     Image(systemName: "paperclip")
                         .font(.title2)
@@ -80,7 +77,6 @@ struct ConversationTextInput: View {
                     .padding(.trailing, 8)
                     .tappablePadding(.symmetric(8)) {
                         if !messageStr.isEmpty {
-                            autoJump = true
                             Task { [messageStr] in
                                 let str = composed(msg: messageStr)
                                 await appStore.send(.conversation(.sendText(str)))

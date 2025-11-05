@@ -6,17 +6,11 @@ import SwiftUI
 struct ConversationScreen: View {
     @Environment(\.router) var router
 
-    @State private var firstIsVisible = true
-    @State private var autoJump = false
-
-    @State private var isSelectMode: Bool = false
-    @State private var selectedMessageIds: Set<Message.ID> = []
-
     @State private var conversation: Conversation?
-    @State private var messages: [Message] = []
+    @State private var loadingState: ConversationState.LoadingState = .idle
 
     @State private var currentUserJid: String?
-    @State private var statusText: String = ""
+    @State private var statusText: String = L10n.Chat.Status.LastSeen.recently
 
     @State private var showAttachmentsSelector = false
     
@@ -42,73 +36,21 @@ struct ConversationScreen: View {
         return globalEncryptionOn || isSecure
     }
 
-    @State private var statusItemState: StatusItemState = .hidden
-
-    // оставить только булеву isLoading?
-    enum StatusItemState {
-        case hidden
-        case loading
-        case end
-
-        static let kind: String = "StatusItemKind"
-    }
-
     var body: some View {
         // Content
         VStack(spacing: 0) {
             // Msg list
             Group {
-                if !messages.isEmpty {
-                    ConversationCollectionContainer(
-                        statusItemState: .constant(.hidden),
-                        messages: messages
-                    ) { message in
-                        ConversationMessageRow(
-                            message: message,
-                            isSelectMode: $isSelectMode,
-                            isSelected: Binding(
-                                get: { selectedMessageIds.contains(message.id) },
-                                set: { isSelected in
-                                    if isSelected {
-                                        selectedMessageIds.insert(message.id)
-                                    } else {
-                                        selectedMessageIds.remove(message.id)
-                                    }
-                                }
-                            )
-                        )
-                    } onTopReached: {
-                        Task {
-                            print("check onTopReached")
-                            await appStore.send(.conversation(.getMessages(dialogId: conversation?.id ?? "", anchor: messages.first?.anchor, anchorType: .backward)))
-                        }
-                    } onBottomReached: {
-                        // make action
-                    }
-                    .ignoresSafeArea(.container, edges: .vertical)
-                } else {
-                    emptyChatView
-                }
-            }
-            .onTapGesture {
-                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-            }
-        }
-        .overlay(alignment: .bottomTrailing) {
-            if !firstIsVisible {
-                Button {
-                    autoJump = true
-                } label: {
-                    ZStack {
-                        Circle()
-                            .fill(.ultraThinMaterial)
-                        Image(systemName: "arrow.down")
-                            .foregroundStyle(Color.Material.Elements.active)
-                    }
-                    .frame(width: 40, height: 40)
-                    .shadow(color: .black.opacity(0.2), radius: 4)
-                    .padding(.trailing, 8)
-                    .padding(.bottom, 8)
+                switch loadingState {
+                case .idle, .empty:
+                    ConversationEmptyScreen()
+
+                case .loadingInitial:
+                    ConversationLoadingScreen()
+
+                default:
+                    ConversationCollectionContainer()
+                        .ignoresSafeArea()
                 }
             }
         }
@@ -125,9 +67,6 @@ struct ConversationScreen: View {
             if globalOff || chatUnsecured {
                 EncryptionWarningView()
             }
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            ConversationTextInput(autoJump: $autoJump, showAttachmentsView: $showAttachmentsSelector)
         }
         .navigationBarBackButtonHidden()
         .navigationBarTitleDisplayMode(.inline)
@@ -190,17 +129,13 @@ struct ConversationScreen: View {
             }
         }
         .task {
-            statusText = L10n.Chat.Status.LastSeen.recently
             for await state in await appStore.stateStream() {
                 currentUserJid = state.accounts.list.filter { $0.isSelected }.first?.bareJidStr
                 conversation = state.conversation.current
-                messages = state.conversation.messages
-                
+                loadingState = state.conversation.loadingState
+
                 maxAttachmentSizeBytes = state.accounts.maxAttachmentSizeBytes
             }
-        }
-        .onChange(of: statusItemState) { _, _ in
-            statusText = statusItemState == .loading ? L10n.Chat.Status.loading : L10n.Chat.Status.LastSeen.recently
         }
         .task {
             for await container in exportService.containers {
@@ -228,14 +163,6 @@ struct ConversationScreen: View {
                     }
                 )
             })
-    }
-
-    private var emptyChatView: some View {
-        ContentUnavailableView {
-            Label(L10n.Conversation.Empty.title, systemImage: "eyes")
-        } description: {
-            Text(L10n.Conversation.Empty.subtitle)
-        }
     }
 }
 

@@ -7,7 +7,7 @@ struct ConversationPreviewScreen: View {
     @Environment(\.router) var router
 
     @State private var conversation: Conversation?
-    @State private var messages: [Message] = []
+    @State private var loadingState: ConversationState.LoadingState = .idle
 
     var body: some View {
         // Content
@@ -41,19 +41,16 @@ struct ConversationPreviewScreen: View {
 
             // Msg list
             Group {
-                if !messages.isEmpty {
-                    ConversationCollectionContainer(
-                        statusItemState: .constant(.hidden),
-                        messages: messages
-                    ) { message in
-                        ConversationMessageRow(
-                            message: message,
-                            isSelectMode: .constant(false),
-                            isSelected: .constant(false)
-                        )
-                    }
-                } else {
-                    emptyChatView
+                switch loadingState {
+                case .idle, .empty:
+                    ConversationEmptyScreen()
+
+                case .loadingInitial:
+                    ConversationLoadingScreen()
+
+                default:
+                    ConversationCollectionContainer()
+                        .ignoresSafeArea()
                 }
             }
         }
@@ -64,21 +61,13 @@ struct ConversationPreviewScreen: View {
         .task {
             for await state in await appStore.stateStream() {
                 conversation = state.conversation.current
-                messages = state.conversation.messages
+                loadingState = state.conversation.loadingState
             }
         }
         .onDisappear {
             Task {
                 await appStore.send(.conversation(.clearCurrent))
             }
-        }
-    }
-
-    private var emptyChatView: some View {
-        ContentUnavailableView {
-            Label(L10n.Conversation.Empty.title, systemImage: "eyes")
-        } description: {
-            Text(L10n.Conversation.Empty.subtitle)
         }
     }
 }

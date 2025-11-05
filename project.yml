@@ -45,6 +45,9 @@ packages:
   another-xmpp-swift:
     url: https://dev.narayana.im/anotherim/another-xmpp-swift.git
     branch: develop
+  DifferenceKit:
+    url: https://github.com/ra1028/DifferenceKit
+    branch: master
 
 settings:
   DEVELOPMENT_TEAM: K78H7BT98L
@@ -102,6 +105,8 @@ targets:
       - package: another-logger-swift
         link: true
       - package: another-xmpp-swift
+        link: true
+      - package: DifferenceKit
         link: true
     preBuildScripts:
       - script: swiftlint

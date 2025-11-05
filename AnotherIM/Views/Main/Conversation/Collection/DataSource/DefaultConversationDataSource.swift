@@ -1,0 +1,136 @@
+import SwiftUI
+import another_xmpp_swift
+
+typealias MessageCollectionCell = ContainerCollectionViewCell<MessageContainerView<ConversationMessageRow>>
+typealias DateMessageHeaderCell = ContainerCollectionViewCell<UIView>
+
+final class DefaultConversationDataSource: NSObject, ConversationCollectionDataSource {
+    private let swipeNotifier: SwipeNotifier
+
+    var sections: [ConversationSection] = [] {
+        didSet {
+            oldSections = oldValue
+        }
+    }
+
+    private var oldSections: [ConversationSection] = []
+
+    init(
+        swipeNotifier: SwipeNotifier
+    ) {
+        self.swipeNotifier = swipeNotifier
+    }
+
+    func prepare(with collectionView: UICollectionView) {
+        collectionView.register(MessageCollectionCell.self, forCellWithReuseIdentifier: MessageCollectionCell.reuseIdentifier)
+        collectionView.register(DateMessageHeaderCell.self, forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader, withReuseIdentifier: DateMessageHeaderCell.reuseIdentifier)
+    }
+
+    private func createMessageCell(
+        collectionView: UICollectionView,
+        indexPath: IndexPath,
+        message: Message
+    ) -> UICollectionViewCell {
+        guard
+            let cell = collectionView.dequeueReusableCell(withReuseIdentifier: MessageCollectionCell.reuseIdentifier, for: indexPath) as? MessageCollectionCell
+        else {
+            return UICollectionViewCell()
+        }
+
+        let messageView = ConversationMessageRow(message: message)
+        cell.customView.configure(with: messageView)
+        setupSwipeHandling(cell.customView)
+
+        return cell
+    }
+
+    private func createDateHeader(
+        collectionView: UICollectionView,
+        kind: String,
+        indexPath: IndexPath
+    ) -> UICollectionReusableView {
+        guard
+            let cell = collectionView.dequeueReusableSupplementaryView(ofKind: kind, withReuseIdentifier: DateMessageHeaderCell.reuseIdentifier, for: indexPath) as? DateMessageHeaderCell
+        else {
+            return UICollectionReusableView()
+        }
+
+        let section = sections[indexPath.section]
+        let dateHeader = ConversationSectionHeaderView(date: section.date)
+
+        guard let hostedView = UIHostingController(rootView: dateHeader).view else { return UICollectionReusableView() }
+        cell.configure(with: hostedView)
+        return cell
+    }
+
+    private func setupSwipeHandling(
+        _ cellView: MessageContainerView<ConversationMessageRow>
+    ) {
+        cellView.swipeCompletionRate = swipeNotifier.swipeCompletionRate
+        swipeNotifier.add(delegate: cellView)
+    }
+}
+
+extension DefaultConversationDataSource: UICollectionViewDataSource {
+    func numberOfSections(in collectionView: UICollectionView) -> Int {
+        sections.count
+    }
+
+    func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
+        sections[section].cells.count
+    }
+
+    func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
+        let cell = sections[indexPath.section].cells[indexPath.item]
+
+        switch cell {
+        case let .message(message):
+            let messageCell = createMessageCell(collectionView: collectionView, indexPath: indexPath, message: message)
+            return messageCell
+        }
+    }
+
+    func collectionView(_ collectionView: UICollectionView, viewForSupplementaryElementOfKind kind: String, at indexPath: IndexPath) -> UICollectionReusableView {
+        createDateHeader(collectionView: collectionView, kind: kind, indexPath: indexPath)
+    }
+}
+
+extension DefaultConversationDataSource: ChatLayoutDelegate {
+    func sizeForItem(_ chatLayout: ChatCollectionViewLayout, of kind: ChatItemKind, at indexPath: IndexPath) -> ChatItemSize {
+        return .auto
+    }
+
+    func alignmentForItem(_ chatLayout: ChatCollectionViewLayout, of kind: ChatItemKind, at indexPath: IndexPath) -> ChatItemAlignment {
+        switch kind {
+        case .header:
+            return .center
+
+        case .cell:
+            let item = sections[indexPath.section].cells[indexPath.item]
+
+            switch item {
+            case .message:
+                return .fullWidth
+            }
+
+        case .footer:
+            return .trailing
+        }
+    }
+
+    func interItemSpacing(_ chatLayout: ChatCollectionViewLayout, of kind: ChatItemKind, after indexPath: IndexPath) -> CGFloat? {
+        let item = sections[indexPath.section].cells[indexPath.item]
+        switch item {
+        case .message:
+            return 8
+        }
+    }
+
+    func interSectionSpacing(_ chatLayout: ChatCollectionViewLayout, after sectionIndex: Int) -> CGFloat? {
+        8
+    }
+
+    func shouldPresentHeader(_ chatLayout: ChatCollectionViewLayout, at sectionIndex: Int) -> Bool {
+        true
+    }
+}

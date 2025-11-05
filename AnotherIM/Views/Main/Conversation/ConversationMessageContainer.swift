@@ -22,6 +22,7 @@ struct ConversationMessageContainer: View {
             .padding(.vertical, 2)
             .padding(.bottom, 4)
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 

@@ -8,10 +8,17 @@ enum ConversationReducer: Sendable {
         switch action {
         case .conversationsList(.openConversation(let id)):
             newState.conversation.current = state.conversationsList.list.first { $0.id == id }
+            newState.conversation.loadingState = .loadingInitial
+
+        case .conversation(.getMessages(_, let anchor, _)):
+            newState.conversation.loadingState = anchor == nil ? .loadingInitial : .loadingHistory
 
         case .conversation(.messagesFetched(_, let newMessages, let anchorType)):
-            guard !newMessages.isEmpty else { break }
-            
+            guard !newMessages.isEmpty else {
+                newState.conversation.loadingState = .loaded
+                break
+            }
+
             switch anchorType {
             case .backward:
                 newState.conversation.messages.insert(contentsOf: newMessages, at: 0)
@@ -19,6 +26,8 @@ enum ConversationReducer: Sendable {
             case .forward:
                 newState.conversation.messages.append(contentsOf: newMessages)
             }
+
+            newState.conversation.loadingState = .loaded
 
         case .conversation(.messageUpdated(_, let messages)):
             newState.conversation.messages = messages
@@ -47,7 +56,6 @@ enum ConversationReducer: Sendable {
 
         case .conversation(.getMessages(let dialogId, let anchor, let anchorType)):
             // TODO: fix this with account selection
-            print("check: get messages!")
             return .just(.clients(.clientSend(bareJid: state.accounts.list.first?.bareJidStr ?? "", action: .messages(.getMessages(dialogId: dialogId, anchor: anchor, type: anchorType, limit: Const.messagesLimitSize)))))
 
         case .clients(.clientEventReceived(_, let event)):

@@ -20,5 +20,6 @@ struct ConversationSectionHeaderView: View {
 
             Spacer()
         }
+        .padding(.vertical, 8)
     }
 }

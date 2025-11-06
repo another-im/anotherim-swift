@@ -21,14 +21,11 @@ final class ConversationCollectionViewController: UIViewController {
         case sendingMessage
         case scrollingToTop
         case scrollingToBottom
-        case showingPreview
-        case showingAccessory
         case updatingCollectionInIsolation
     }
 
     private enum ControllerActions {
-        case loadingInitialMessages
-        case loadingPreviousMessages
+        case loadingMessages
         case updatingCollection
     }
 
@@ -68,6 +65,8 @@ final class ConversationCollectionViewController: UIViewController {
 
         createCollectionConstraints()
         createFloatingButton()
+
+        currentControllerActions.options.insert(.loadingMessages)
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -96,10 +95,6 @@ final class ConversationCollectionViewController: UIViewController {
         super.viewWillTransition(to: size, with: coordinator)
     }
 
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-    }
-
     // MARK: - Setup Collection
 
     private func createCollectionLayout() {
@@ -124,6 +119,7 @@ final class ConversationCollectionViewController: UIViewController {
 
         collectionView.isPrefetchingEnabled = true
         collectionView.selfSizingInvalidation = .enabled
+        collectionView.contentAlignmentPoint = .init(x: 0, y: 1)
 
         collectionView.dataSource = collectionDataSource
         collectionView.delegate = self
@@ -181,29 +177,51 @@ extension ConversationCollectionViewController: UICollectionViewDelegate {
 // MARK: - Chat Controller Delegate
 
 extension ConversationCollectionViewController: ChatControllerDelegate {
-    func update(with sections: [ConversationSection], requiresIsolatedProcess: Bool) {
+    func update(with sections: [ConversationSection], isInitial: Bool, requiresIsolatedProcess: Bool) {
         // if `chatLayout.keepContentAtBottomOfVisibleArea` is enabled and content size is actually smaller than the visible size - it is better to process each batch update
         // in isolation. Example: If you insert a cell animatingly and then reload some cell - the reload animation will appear on top of the insertion animation.
         // Basically everytime you see any animation glitches - process batch updates in isolation.
         let requiresIsolatedProcess = chatLayout.keepContentAtBottomOfVisibleArea == true && chatLayout.collectionViewContentSize.height < chatLayout.visibleBounds.height ? true : requiresIsolatedProcess
-        processUpdates(with: sections, animated: true, requiresIsolatedProcess: requiresIsolatedProcess)
+        let animated = isInitial ? true : !isUserInitiatedScrolling
+        processUpdates(
+            with: sections,
+            animated: animated,
+            requiresIsolatedProcess: requiresIsolatedProcess
+        )
     }
 
-    private func processUpdates(with sections: [ConversationSection], animated: Bool = true, requiresIsolatedProcess: Bool, completion: (() -> Void)? = nil) {
+    private func processUpdates(with sections: [ConversationSection], animated: Bool = true, requiresIsolatedProcess: Bool) {
+        guard isViewLoaded else {
+            collectionDataSource.sections = sections
+            return
+        }
+
+        guard currentInterfaceActions.options.isEmpty else {
+            let reaction = SetActor<Set<InterfaceActions>, ReactionTypes>.Reaction(
+                type: .delayedUpdate,
+                action: .onEmpty,
+                executionType: .once,
+                actionBlock: { [weak self] in
+                    guard let self else { return }
+                    processUpdates(with: sections, animated: animated, requiresIsolatedProcess: requiresIsolatedProcess)
+                }
+            )
+            currentInterfaceActions.add(reaction: reaction)
+            return
+        }
+
         func process() {
             // If there is a big amount of changes, it is better to move that calculation out of the main thread.
             // Here is on the main thread for the simplicity.
             let changeSet = StagedChangeset(source: collectionDataSource.sections, target: sections).flattenIfPossible()
-
-            guard !changeSet.isEmpty else {
-                completion?()
-                return
-            }
+            guard !changeSet.isEmpty else { return }
 
             if requiresIsolatedProcess {
                 chatLayout.processOnlyVisibleItemsOnAnimatedBatchUpdates = true
+                currentInterfaceActions.options.insert(.updatingCollectionInIsolation)
             }
-            self.collectionView.reload(
+            currentControllerActions.options.insert(.updatingCollection)
+            collectionView.reload(
                 using: changeSet,
                 interrupt: { changeSet in
                     guard changeSet.sectionInserted.isEmpty else {
@@ -222,9 +240,14 @@ extension ConversationCollectionViewController: ChatControllerDelegate {
                     self.chatLayout.restoreContentOffset(with: positionSnapshot)
                 },
                 completion: { [weak self] _ in
+                    guard let self else { return }
                     Task { @MainActor in
-                        self?.chatLayout.processOnlyVisibleItemsOnAnimatedBatchUpdates = false
-                        completion?()
+                        chatLayout.processOnlyVisibleItemsOnAnimatedBatchUpdates = false
+                        if requiresIsolatedProcess {
+                            currentInterfaceActions.options.remove(.updatingCollectionInIsolation)
+                        }
+                        currentControllerActions.options.remove(.updatingCollection)
+                        currentControllerActions.options.remove(.loadingMessages)
                     }
                 },
                 setData: { data in
@@ -249,8 +272,6 @@ extension ConversationCollectionViewController: UIScrollViewDelegate {
     func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
         guard
             scrollView.contentSize.height > 0,
-            !currentInterfaceActions.options.contains(.showingAccessory),
-            !currentInterfaceActions.options.contains(.showingPreview),
             !currentInterfaceActions.options.contains(.scrollingToTop),
             !currentInterfaceActions.options.contains(.scrollingToBottom)
         else {
@@ -264,12 +285,7 @@ extension ConversationCollectionViewController: UIScrollViewDelegate {
     }
 
     func scrollViewDidScrollToTop(_ scrollView: UIScrollView) {
-        guard
-            !currentControllerActions.options.contains(.loadingInitialMessages),
-            !currentControllerActions.options.contains(.loadingPreviousMessages)
-        else {
-            return
-        }
+        guard !currentControllerActions.options.contains(.loadingMessages) else { return }
         currentInterfaceActions.options.remove(.scrollingToTop)
         loadPreviousMessages()
     }
@@ -287,8 +303,7 @@ extension ConversationCollectionViewController: UIScrollViewDelegate {
             }
         }
         guard
-            !currentControllerActions.options.contains(.loadingInitialMessages),
-            !currentControllerActions.options.contains(.loadingPreviousMessages),
+            !currentControllerActions.options.contains(.loadingMessages),
             !currentInterfaceActions.options.contains(.scrollingToTop),
             !currentInterfaceActions.options.contains(.scrollingToBottom)
         else {
@@ -303,18 +318,13 @@ extension ConversationCollectionViewController: UIScrollViewDelegate {
     private func loadPreviousMessages() {
         // Blocking the potential multiple call of that function as during the content invalidation the contentOffset of the UICollectionView can change
         // in any way so it may trigger another call of that function and lead to unexpected behaviour/animation
-        currentControllerActions.options.insert(.loadingPreviousMessages)
+        currentControllerActions.options.insert(.loadingMessages)
         Task {
-            let sections = await chatController.loadPreviousMessages()
-            processUpdates(with: sections, animated: !isUserInitiatedScrolling, requiresIsolatedProcess: false) { [weak self] in
-                guard let self else { return }
-                self.currentControllerActions.options.remove(.loadingPreviousMessages)
-            }
+            await chatController.loadPreviousMessages()
         }
     }
 
     func scrollToBottom(completion: (() -> Void)? = nil) {
-        // I ask content size from the layout because on IOs 12 collection view contains not updated one
         let contentOffsetAtBottom = CGPoint(
             x: collectionView.contentOffset.x,
             y: chatLayout.collectionViewContentSize.height - collectionView.frame.height + collectionView.adjustedContentInset.bottom

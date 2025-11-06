@@ -3,7 +3,7 @@ import SwiftUI
 struct ConversationFloatingButtonView: View {
     struct Size {
         static let size: CGFloat = 44
-        static let padding: CGFloat = 8
+        static let padding: CGFloat = 12
     }
 
     let action: () -> Void

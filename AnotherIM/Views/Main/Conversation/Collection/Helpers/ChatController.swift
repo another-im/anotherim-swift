@@ -5,13 +5,13 @@ import another_xmpp_swift
 
 @MainActor
 protocol ChatController {
-    func loadPreviousMessages() async -> [ConversationSection]
-    func sendMessage(_ message: Message) async -> [ConversationSection]
+    func loadPreviousMessages() async
+    func sendMessage(_ message: Message) async
 }
 
 @MainActor
 protocol ChatControllerDelegate: AnyObject {
-    func update(with sections: [ConversationSection], requiresIsolatedProcess: Bool)
+    func update(with sections: [ConversationSection], isInitial: Bool, requiresIsolatedProcess: Bool)
 }
 
 // MARK: - Realisation
@@ -22,8 +22,11 @@ final class DefaultChatController: ChatController {
 
     weak var delegate: ChatControllerDelegate?
 
-    private var conversation: Conversation?
+    private var conversationId: String?
+    private var loadingState: ConversationState.LoadingState = .idle
     private var messages: [Message] = []
+
+    // MARK: - Initialization
 
     init() {
         startStream()
@@ -33,39 +36,56 @@ final class DefaultChatController: ChatController {
         streamTask?.cancel()
     }
 
+    // MARK: - State Management
+
     private func startStream() {
         guard streamTask == nil else { return }
 
         streamTask = Task { [weak self] in
             guard let self else { return }
             for await state in await appStore.stateStream() {
-                conversation = state.conversation.current
+                conversationId = state.conversation.current?.id
                 messages = state.conversation.messages
-                await repopulateMessages()
+
+                if state.conversation.loadingState != loadingState {
+                    fetchLoadingState(newState: state.conversation.loadingState)
+                }
             }
         }
     }
 
-    func loadPreviousMessages() async -> [ConversationSection] {
-        guard let conversation else { return [] }
-        await appStore.send(.conversation(.getMessages(dialogId: conversation.id, anchor: messages.first?.anchor, anchorType: .backward)))
-        return await propagateLatestMessages()
+    private func fetchLoadingState(newState: ConversationState.LoadingState) {
+        switch newState {
+        case .loaded:
+            repopulateMessages(isInitial: loadingState == .loadingInitial)
+
+        default:
+            break
+        }
+
+        loadingState = newState
     }
 
-    func sendMessage(_ message: Message) async -> [ConversationSection] {
-        return []
+    // MARK: - Messages
+
+    func loadPreviousMessages() async {
+        guard let conversationId else { return }
+        await appStore.send(.conversation(.getMessages(dialogId: conversationId, anchor: messages.first?.anchor, anchorType: .backward)))
     }
 
-    private func propagateLatestMessages() async -> [ConversationSection] {
-        let snapshot = messages.sorted { $0.dt < $1.dt }
+    func sendMessage(_ message: Message) async {
+        guard let text = message.body else { return }
+        await appStore.send(.conversation(.sendText(text)))
+    }
 
-        let grouped = Dictionary(grouping: snapshot) { message in
+    private func propagateLatestMessages() -> [ConversationSection] {
+        let groupedMessages = Dictionary(grouping: messages) { message in
             Calendar.current.startOfDay(for: message.dt)
         }
-        let sortedDates = grouped.keys.sorted()
+        let sortedDates = groupedMessages.keys.sorted()
 
         let sections: [ConversationSection] = sortedDates.enumerated().map { index, date in
-            let msgsForDate = grouped[date] ?? []
+            let msgsForDate = groupedMessages[date] ?? []
             let cells: [ConversationCell] = msgsForDate.map { .message($0) }
 
             return ConversationSection(
@@ -78,8 +98,15 @@ final class DefaultChatController: ChatController {
         return sections
     }
 
-    private func repopulateMessages(requiresIsolatedProcess: Bool = false) async {
-        let sections = await propagateLatestMessages()
-        delegate?.update(with: sections, requiresIsolatedProcess: requiresIsolatedProcess)
+    private func repopulateMessages(
+        isInitial: Bool,
+        requiresIsolatedProcess: Bool = false
+    ) {
+        let sections = propagateLatestMessages()
+        delegate?.update(
+            with: sections,
+            isInitial: isInitial,
+            requiresIsolatedProcess: requiresIsolatedProcess
+        )
     }
 }

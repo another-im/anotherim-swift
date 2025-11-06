@@ -62,6 +62,8 @@ final class ContainerCollectionViewCell<CustomView: UIView>: UICollectionViewCel
     }
 
     private func setupSubviews() {
+        contentView.subviews.forEach { $0.removeFromSuperview() }
+
         contentView.addSubview(customView)
         insetsLayoutMarginsFromSafeArea = false
         layoutMargins = .zero

@@ -59,7 +59,10 @@ final class DefaultConversationDataSource: NSObject, ConversationCollectionDataS
         let dateHeader = ConversationSectionHeaderView(date: section.date)
 
         guard let hostedView = UIHostingController(rootView: dateHeader).view else { return UICollectionReusableView() }
+        hostedView.backgroundColor = .clear
+
         cell.configure(with: hostedView)
+
         return cell
     }
 
@@ -97,7 +100,13 @@ extension DefaultConversationDataSource: UICollectionViewDataSource {
 
 extension DefaultConversationDataSource: ChatLayoutDelegate {
     func sizeForItem(_ chatLayout: ChatCollectionViewLayout, of kind: ChatItemKind, at indexPath: IndexPath) -> ChatItemSize {
-        return .auto
+        switch kind {
+        case .cell:
+            return .estimated(CGSize(width: chatLayout.layoutFrame.width, height: 100))
+
+        case .footer, .header:
+            return .auto
+        }
     }
 
     func alignmentForItem(_ chatLayout: ChatCollectionViewLayout, of kind: ChatItemKind, at indexPath: IndexPath) -> ChatItemAlignment {

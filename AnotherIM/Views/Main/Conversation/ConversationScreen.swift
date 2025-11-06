@@ -42,7 +42,10 @@ struct ConversationScreen: View {
             // Msg list
             Group {
                 switch loadingState {
-                case .idle, .empty:
+                case .idle:
+                    EmptyView()
+
+                case .empty:
                     ConversationEmptyScreen()
 
                 case .loadingInitial:

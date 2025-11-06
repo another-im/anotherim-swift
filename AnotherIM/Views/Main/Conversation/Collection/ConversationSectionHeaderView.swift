@@ -9,13 +9,12 @@ struct ConversationSectionHeaderView: View {
 
             Text(date.chatDateString())
                 .font(.body3semibold)
-                .foregroundStyle(Color.Material.Text.primaryButton)
+                .foregroundStyle(Color.Material.Text.main)
                 .padding(.vertical, 4)
                 .padding(.horizontal, 8)
                 .background {
                     Capsule()
                         .fill(.ultraThinMaterial)
-                        .environment(\.colorScheme, .dark)
                 }
 
             Spacer()

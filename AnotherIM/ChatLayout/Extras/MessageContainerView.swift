@@ -44,6 +44,7 @@ final class MessageContainerView<CustomView: MessageRow>: UIView, SwipeNotifierD
             guard let hostedView = hostingController?.view else { return }
             hostedView.backgroundColor = .clear
 
+            subviews.forEach { $0.removeFromSuperview() }
             addSubview(hostedView)
 
             hostedView.translatesAutoresizingMaskIntoConstraints = false

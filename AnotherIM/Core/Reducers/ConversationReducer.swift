@@ -8,7 +8,6 @@ enum ConversationReducer: Sendable {
         switch action {
         case .conversationsList(.openConversation(let id)):
             newState.conversation.current = state.conversationsList.list.first { $0.id == id }
-            newState.conversation.loadingState = .loadingInitial
 
         case .conversation(.getMessages(_, let anchor, _)):
             newState.conversation.loadingState = anchor == nil ? .loadingInitial : .loadingHistory

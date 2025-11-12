@@ -2,12 +2,18 @@ import another_xmpp_swift
 import Foundation
 import SwiftUI
 
-struct ConversationMessageRow: View {
+protocol MessageRow: View {
+    var message: Message { get }
+}
+
+struct ConversationMessageRow: View, MessageRow {
+    @Environment(\.router) var router
+
     let message: Message
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 0) {
+            HStack(spacing: UIConstants.defaultSpacing) {
                 if message.direction == .outbound {
                     Spacer()
                 }
@@ -15,20 +21,24 @@ struct ConversationMessageRow: View {
                 ConversationMessageContainer(message: message)
                     .background(message.direction == .outbound ? Color.Material.Shape.alternate : Color.Material.Shape.white)
                     .clipShape(ConversationMessageBubble(direction: message.direction))
+                    .contentShape(ContentShapeKinds.contextMenuPreview, ConversationMessageBubble(direction: message.direction))
+                    .contextMenu {
+                        Button(L10n.Chat.Message.Actions.copy, systemImage: "document.on.document") {
+                            UIPasteboard.general.string = message.body
+                            router.showStatusToast(
+                                .normal(
+                                    iconName: "document.on.document",
+                                    title: L10n.Chat.Message.Status.copied
+                                )
+                            )
+                        }
+                    }
 
                 if message.direction == .inbound {
                     Spacer()
                 }
             }
-            .padding(.horizontal, UIConstants.defaultPadding)
-            .background(Color.clearTappable)
-        }
-        .listRowInsets(.zero)
-        .listRowSeparator(.hidden)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.Material.Background.light)
-        .onTapGesture {
-            uiLogger.log("message.tap", .debug, "Selected message", ["msg": "\(message)"], nil)
+            .padding(.horizontal, 8)
         }
     }
 }

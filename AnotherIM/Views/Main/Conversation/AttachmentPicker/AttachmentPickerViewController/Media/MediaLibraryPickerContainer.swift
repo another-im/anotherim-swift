@@ -1,19 +1,23 @@
 import SwiftUI
+import Photos
 
-/// SwiftUI representation of the picker
-struct AttachmentPickerSheet: UIViewControllerRepresentable {
+struct MediaLibraryPickerContainer: UIViewControllerRepresentable {
+    @Binding var selectedCollection: PHAssetCollection?
+
     private let exportService: AssetExportService
+
     private let fileManager: AnotherFileManager
-    
+
     private let isEncrypted: Bool
-    
+
     private let currentUserJid: String
-    
+
     private let maxSizeBytes: Int?
-    
+
     private let onCaptureFinished: ([FileContainerWrapper]) -> Void
-    
+
     init(
+        selectedCollection: Binding<PHAssetCollection?>,
         exportService: AssetExportService,
         fileManager: AnotherFileManager,
         isEncrypted: Bool,
@@ -21,6 +25,8 @@ struct AttachmentPickerSheet: UIViewControllerRepresentable {
         maxSizeBytes: Int?,
         onCaptureFinished: @escaping ([FileContainerWrapper]) -> Void
     ) {
+        self._selectedCollection = selectedCollection
+
         self.exportService = exportService
         self.fileManager = fileManager
         self.isEncrypted = isEncrypted
@@ -29,9 +35,9 @@ struct AttachmentPickerSheet: UIViewControllerRepresentable {
 
         self.onCaptureFinished = onCaptureFinished
     }
-    
-    func makeUIViewController(context: Context) -> AttachmentPickerViewController {
-        let controller = AttachmentPickerViewController(
+
+    func makeUIViewController(context: Context) -> MediaLibraryPickerViewController {
+        let viewController = MediaLibraryPickerViewController(
             exportService: exportService,
             fileManager: fileManager,
             currentUserJid: currentUserJid,
@@ -39,9 +45,10 @@ struct AttachmentPickerSheet: UIViewControllerRepresentable {
             maxSizeBytes: maxSizeBytes,
             onCaptureFinished: onCaptureFinished
         )
-        
-        return controller
+        return viewController
     }
 
-    func updateUIViewController(_ uiViewController: AttachmentPickerViewController, context: Context) {}
+    func updateUIViewController(_ viewController: MediaLibraryPickerViewController, context: Context) {
+        viewController.updateSelectedCollection(selectedCollection)
+    }
 }

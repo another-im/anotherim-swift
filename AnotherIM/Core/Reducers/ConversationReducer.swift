@@ -9,16 +9,27 @@ enum ConversationReducer: Sendable {
         case .conversationsList(.openConversation(let id)):
             newState.conversation.current = state.conversationsList.list.first { $0.id == id }
 
+        case .conversation(.getMessages(_, let anchor, _)):
+            newState.conversation.loadingState = anchor == nil ? .loadingInitial : .loadingHistory
+
         case .conversation(.messagesFetched(_, let newMessages, let anchorType)):
-            guard !newMessages.isEmpty else { break }
-            
+            guard !newMessages.isEmpty else {
+                newState.conversation.loadingState = .loaded
+                break
+            }
+
             switch anchorType {
             case .backward:
-                newState.conversation.messages.append(contentsOf: newMessages)
+                newState.conversation.messages.insert(contentsOf: newMessages, at: 0)
 
             case .forward:
-                newState.conversation.messages.insert(contentsOf: newMessages, at: 0)
+                newState.conversation.messages.append(contentsOf: newMessages)
             }
+
+            newState.conversation.loadingState = .loaded
+
+        case .conversation(.sendText), .conversation(.sendAttachment):
+            newState.conversation.loadingState = .sending
 
         case .conversation(.messageUpdated(_, let messages)):
             newState.conversation.messages = messages
@@ -52,7 +63,7 @@ enum ConversationReducer: Sendable {
         case .clients(.clientEventReceived(_, let event)):
             switch event {
             case .messages(.messagesFetchedFromDb(let dialogId, let messages, let anchorType)):
-                return .just(.conversation(.messagesFetched(dialogId: dialogId, messages: messages, anchorType: anchorType)))
+                return .just(.conversation(.messagesFetched(dialogId: dialogId, messages: messages.reversed(), anchorType: anchorType)))
 
             case .messages(.messagesReceivedFromServer(let dialogId, let anchor, let anchorType)):
                 return .just(.conversation(.getMessages(dialogId: dialogId, anchor: anchor, anchorType: anchorType)))
@@ -69,11 +80,14 @@ enum ConversationReducer: Sendable {
 
         case .conversation(.sendText(let text)):
             guard let conversation = state.conversation.current else { return .none }
-            return .just(.clients(.clientSend(
-                bareJid: state.accounts.list.first?.bareJidStr ?? "",
-                action: .messages(.sendMessage(dialogId: conversation.id, text: text)
+            return .just(
+                .clients(
+                    .clientSend(
+                        bareJid: state.accounts.list.first?.bareJidStr ?? "",
+                        action: .messages(.sendMessage(dialogId: conversation.id, text: text))
+                    )
                 )
-            )))
+            )
 
         default:
             return .none

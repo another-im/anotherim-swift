@@ -17,4 +17,19 @@ extension Date {
 
         return formatter.string(from: self)
     }
+
+    func chatDateString() -> String {
+        let formatter = DateFormatter()
+        let calendar = Calendar.current
+
+        if calendar.isDateInToday(self) {
+            return L10n.Chat.Date.today
+        } else if calendar.isDate(self, equalTo: .now, toGranularity: .year) {
+            formatter.dateFormat = "MMMM d"
+        } else {
+            formatter.dateFormat = "MMMM d, yyyy"
+        }
+
+        return formatter.string(from: self)
+    }
 }

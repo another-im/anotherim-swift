@@ -76,7 +76,17 @@ struct ConversationsListState: Equatable, Sendable {
 }
 
 struct ConversationState: Equatable, Sendable {
+    enum LoadingState {
+        case idle
+        case loadingInitial
+        case loadingHistory
+        case sending
+        case loaded
+        case empty
+    }
+
     var current: another_xmpp_swift.Conversation?
     var messages: [Message] = []
+    var loadingState: LoadingState = .idle
     var attachmentError: AttachmentError?
 }

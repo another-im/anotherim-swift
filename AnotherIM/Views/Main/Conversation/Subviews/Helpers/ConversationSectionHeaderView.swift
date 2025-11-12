@@ -1,6 +1,11 @@
 import SwiftUI
 
 struct ConversationSectionHeaderView: View {
+    enum Size {
+        static let height: CGFloat = 25
+        static let padding: CGFloat = 12
+    }
+
     let date: Date
 
     var body: some View {
@@ -19,6 +24,7 @@ struct ConversationSectionHeaderView: View {
 
             Spacer()
         }
-        .padding(.vertical, 8)
+        .frame(height: Size.height)
+        .padding(.vertical, Size.padding)
     }
 }

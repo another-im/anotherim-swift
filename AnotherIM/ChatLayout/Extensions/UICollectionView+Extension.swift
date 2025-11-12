@@ -1,16 +1,38 @@
 import UIKit
 import DifferenceKit
 
-// TODO: - Force unwraps!!!
 extension UICollectionView {
+    // MARK: - Wrapper
+
     func reload<C>(
         using stagedChangeset: StagedChangeset<C>,
         interrupt: ((Changeset<C>) -> Bool)? = nil,
         onInterruptedReload: (() -> Void)? = nil,
         completion: ((Bool) -> Void)? = nil,
-        setData: (C) -> Void
+        setData: @escaping (C) -> Void
     ) {
-        if case .none = window, let data = stagedChangeset.last?.data {
+        Task { @MainActor in
+            await reloadAsync(
+                using: stagedChangeset,
+                interrupt: interrupt,
+                onInterruptedReload: onInterruptedReload,
+                setData: setData
+            ) {
+                completion?($0)
+            }
+        }
+    }
+
+    // MARK: - Async Version
+
+    func reloadAsync<C>(
+        using stagedChangeset: StagedChangeset<C>,
+        interrupt: ((Changeset<C>) -> Bool)? = nil,
+        onInterruptedReload: (() -> Void)? = nil,
+        setData: @escaping (C) -> Void,
+        completion: ((Bool) -> Void)? = nil
+    ) async {
+        if case .none = self.window, let data = stagedChangeset.last?.data {
             setData(data)
             if let onInterruptedReload {
                 onInterruptedReload()
@@ -20,16 +42,6 @@ extension UICollectionView {
             completion?(false)
             return
         }
-
-        let dispatchGroup: DispatchGroup? = completion != nil
-            ? DispatchGroup()
-            : nil
-        let completionHandler: ((Bool) -> Void)? = completion != nil
-            ? { _ in
-                // swiftlint:disable:next force_unwrapping
-                dispatchGroup!.leave()
-            }
-            : nil
 
         for changeset in stagedChangeset {
             if let interrupt, interrupt(changeset), let data = stagedChangeset.last?.data {
@@ -43,9 +55,8 @@ extension UICollectionView {
                 return
             }
 
-            performBatchUpdates({
+            performBatchUpdates {
                 setData(changeset.data)
-                dispatchGroup?.enter()
 
                 if !changeset.sectionDeleted.isEmpty {
                     deleteSections(IndexSet(changeset.sectionDeleted))
@@ -85,11 +96,9 @@ extension UICollectionView {
                 for (source, target) in changeset.elementMoved {
                     moveItem(at: IndexPath(item: source.element, section: source.section), to: IndexPath(item: target.element, section: target.section))
                 }
-            }, completion: completionHandler)
-        }
-        dispatchGroup?.notify(queue: .main) {
-            // swiftlint:disable:next force_unwrapping
-            completion!(true)
+            } completion: { _ in
+                completion?(true)
+            }
         }
     }
 }

@@ -31,11 +31,8 @@ final class DefaultConversationDataSource: NSObject, ConversationCollectionDataS
         indexPath: IndexPath,
         message: Message
     ) -> UICollectionViewCell {
-        guard
-            let cell = collectionView.dequeueReusableCell(withReuseIdentifier: MessageCollectionCell.reuseIdentifier, for: indexPath) as? MessageCollectionCell
-        else {
-            return UICollectionViewCell()
-        }
+        let dequeuedCell = collectionView.dequeueReusableCell(withReuseIdentifier: MessageCollectionCell.reuseIdentifier, for: indexPath)
+        guard let cell = dequeuedCell as? MessageCollectionCell else { return dequeuedCell }
 
         let messageView = ConversationMessageRow(message: message)
         cell.customView.configure(with: messageView)
@@ -49,11 +46,8 @@ final class DefaultConversationDataSource: NSObject, ConversationCollectionDataS
         kind: String,
         indexPath: IndexPath
     ) -> UICollectionReusableView {
-        guard
-            let cell = collectionView.dequeueReusableSupplementaryView(ofKind: kind, withReuseIdentifier: DateMessageHeaderCell.reuseIdentifier, for: indexPath) as? DateMessageHeaderCell
-        else {
-            return UICollectionReusableView()
-        }
+        let dequeuedView = collectionView.dequeueReusableSupplementaryView(ofKind: kind, withReuseIdentifier: DateMessageHeaderCell.reuseIdentifier, for: indexPath)
+        guard let cell = dequeuedView as? DateMessageHeaderCell else { return dequeuedView }
 
         let section = sections[indexPath.section]
         let dateHeader = ConversationSectionHeaderView(date: section.date)
@@ -102,9 +96,22 @@ extension DefaultConversationDataSource: ChatLayoutDelegate {
     func sizeForItem(_ chatLayout: ChatCollectionViewLayout, of kind: ChatItemKind, at indexPath: IndexPath) -> ChatItemSize {
         switch kind {
         case .cell:
-            return .estimated(CGSize(width: chatLayout.layoutFrame.width, height: 100))
+            return .estimated(
+                CGSize(
+                    width: chatLayout.layoutFrame.width,
+                    height: 100
+                )
+            )
 
-        case .footer, .header:
+        case .header:
+            return .exact(
+                CGSize(
+                    width: chatLayout.layoutFrame.width,
+                    height: ConversationSectionHeaderView.Size.height + ConversationSectionHeaderView.Size.padding * 2
+                )
+            )
+
+        case .footer:
             return .auto
         }
     }
@@ -136,7 +143,7 @@ extension DefaultConversationDataSource: ChatLayoutDelegate {
     }
 
     func interSectionSpacing(_ chatLayout: ChatCollectionViewLayout, after sectionIndex: Int) -> CGFloat? {
-        8
+        12
     }
 
     func shouldPresentHeader(_ chatLayout: ChatCollectionViewLayout, at sectionIndex: Int) -> Bool {

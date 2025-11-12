@@ -1,5 +1,4 @@
 import SwiftUI
-import another_xmpp_swift
 
 struct ConversationCollectionContainer: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> ConversationCollectionViewController {

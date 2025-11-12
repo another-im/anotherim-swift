@@ -80,6 +80,7 @@ struct ConversationState: Equatable, Sendable {
         case idle
         case loadingInitial
         case loadingHistory
+        case sending
         case loaded
         case empty
     }

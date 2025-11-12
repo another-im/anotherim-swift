@@ -3,22 +3,24 @@ import another_xmpp_swift
 import DifferenceKit
 
 final class ConversationCollectionViewController: UIViewController {
+    // MARK: - Collection View
+
     private lazy var collectionView: UICollectionView = {
         UICollectionView(frame: .zero, collectionViewLayout: chatLayout)
     }()
 
     private lazy var collectionDataSource: ConversationCollectionDataSource = {
-        let swipeNotifier = SwipeNotifier()
-        return DefaultConversationDataSource(swipeNotifier: swipeNotifier)
+        DefaultConversationDataSource(swipeNotifier: swipeNotifier)
     }()
 
     private let chatLayout = ChatCollectionViewLayout()
+
+    // MARK: - Actions
 
     private enum InterfaceActions {
         case changingKeyboardFrame
         case changingContentInsets
         case changingFrameSize
-        case sendingMessage
         case scrollingToTop
         case scrollingToBottom
         case updatingCollectionInIsolation
@@ -35,6 +37,11 @@ final class ConversationCollectionViewController: UIViewController {
 
     private var currentInterfaceActions: SetActor<Set<InterfaceActions>, ReactionTypes> = SetActor()
     private var currentControllerActions: SetActor<Set<ControllerActions>, ReactionTypes> = SetActor()
+
+    // MARK: - Scroll
+
+    private let swipeNotifier = SwipeNotifier()
+
     private let chatController = DefaultChatController()
     private var animator: ManualAnimator?
 
@@ -52,7 +59,7 @@ final class ConversationCollectionViewController: UIViewController {
         ).view
     }()
 
-    // MARK: - Lifecycle
+    // MARK: - Life Cycle
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -60,13 +67,17 @@ final class ConversationCollectionViewController: UIViewController {
         createCollectionLayout()
         createCollectionAppearance()
 
+        collectionView.dataSource = collectionDataSource
+        collectionView.delegate = self
         chatController.delegate = self
-        collectionDataSource.prepare(with: collectionView)
 
         createCollectionConstraints()
         createFloatingButton()
 
+        collectionDataSource.prepare(with: collectionView)
         currentControllerActions.options.insert(.loadingMessages)
+
+        KeyboardListener.shared.add(delegate: self)
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -99,7 +110,7 @@ final class ConversationCollectionViewController: UIViewController {
 
     private func createCollectionLayout() {
         chatLayout.settings.interItemSpacing = 8
-        chatLayout.settings.interSectionSpacing = 8
+        chatLayout.settings.interSectionSpacing = 12
 
         chatLayout.keepContentOffsetAtBottomOnBatchUpdates = true
         chatLayout.processOnlyVisibleItemsOnAnimatedBatchUpdates = false
@@ -119,27 +130,27 @@ final class ConversationCollectionViewController: UIViewController {
 
         collectionView.isPrefetchingEnabled = true
         collectionView.selfSizingInvalidation = .enabled
-        collectionView.contentAlignmentPoint = .init(x: 0, y: 1)
-
-        collectionView.dataSource = collectionDataSource
-        collectionView.delegate = self
     }
+
+    // MARK: - Setup Subviews
 
     private func createCollectionConstraints() {
         view.addSubview(collectionView)
+
         collectionView.translatesAutoresizingMaskIntoConstraints = false
         collectionView.frame = view.bounds
 
         NSLayoutConstraint.activate([
             collectionView.topAnchor.constraint(equalTo: view.topAnchor),
             collectionView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            collectionView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            collectionView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
+            collectionView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            collectionView.leadingAnchor.constraint(equalTo: view.leadingAnchor)
         ])
     }
 
     private func createFloatingButton() {
         view.addSubview(floatingButtonView)
+
         floatingButtonView.backgroundColor = .clear
         floatingButtonView.translatesAutoresizingMaskIntoConstraints = false
 
@@ -264,6 +275,10 @@ extension ConversationCollectionViewController: ChatControllerDelegate {
             }
         }
     }
+
+    func prepareForSendingMessage() {
+        scrollToBottom()
+    }
 }
 
 // MARK: - Scroll View Delegate
@@ -369,5 +384,48 @@ extension ConversationCollectionViewController: UIScrollViewDelegate {
                 completion?()
             })
         }
+    }
+}
+
+// MARK: - Keyboard Listener Delegate
+
+extension ConversationCollectionViewController: @preconcurrency KeyboardListenerDelegate {
+    func keyboardWillChangeFrame(info: KeyboardInfo) {
+        guard
+            !currentInterfaceActions.options.contains(.changingFrameSize),
+            let window = collectionView.window
+        else {
+            return
+        }
+
+        let keyboardFrame = window.convert(info.frameEnd, to: view)
+        let collectionFrameInWindow = collectionView.convert(collectionView.bounds, to: window)
+
+        guard keyboardFrame.minY >= 0 else { return }
+        let overlap = max(0, collectionFrameInWindow.maxY - keyboardFrame.minY - collectionView.safeAreaInsets.bottom)
+        let newBottomInset = overlap
+
+        guard collectionView.contentInset.bottom != newBottomInset else { return }
+        currentInterfaceActions.options.insert(.changingKeyboardFrame)
+        let positionSnapshot = chatLayout.getContentOffsetSnapshot(from: .bottom)
+        currentInterfaceActions.options.insert(.changingContentInsets)
+
+        UIView.animate(withDuration: info.animationDuration, animations: {
+            self.collectionView.performBatchUpdates({
+                self.collectionView.contentInset.bottom = newBottomInset
+                self.collectionView.verticalScrollIndicatorInsets.bottom = newBottomInset
+            }, completion: nil)
+
+            if let positionSnapshot, !self.isUserInitiatedScrolling {
+                self.chatLayout.restoreContentOffset(with: positionSnapshot)
+            }
+        }, completion: { _ in
+            self.currentInterfaceActions.options.remove(.changingContentInsets)
+        })
+    }
+
+    func keyboardDidChangeFrame(info: KeyboardInfo) {
+        guard currentInterfaceActions.options.contains(.changingKeyboardFrame) else { return }
+        currentInterfaceActions.options.remove(.changingKeyboardFrame)
     }
 }

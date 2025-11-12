@@ -1,29 +1,25 @@
 import SwiftfulRouting
 import SwiftUI
 
-struct MainTabScreen: View {
-    @State private var selectedTab: Tab = .chats
-    
-    var body: some View {
-        ZStack(alignment: .bottom) {
-            selectedTab.rootView
-            
-            TabBar(selectedTab: $selectedTab)
-        }
-        .ignoresSafeArea(.keyboard, edges: .bottom)
-    }
+protocol TabBarItem: Hashable, CaseIterable {
+    var icon: String { get }
+    var title: String { get }
+
+    associatedtype Badge: View
+    @ViewBuilder
+    func badge() -> Badge
 }
 
-private struct TabBar: View {
-    @Binding var selectedTab: Tab
+struct TabBar<Item: TabBarItem>: View {
+    @Binding var selectedTab: Item
 
     var body: some View {
         VStack(spacing: 0) {
             Divider()
 
             HStack(spacing: 0) {
-                ForEach(Tab.allCases, id: \.self) { tab in
-                    TabBarButton(buttonType: tab, selectedTab: $selectedTab)
+                ForEach(Array(Item.allCases), id: \.self) { tab in
+                    TabBarButton(item: tab, selectedTab: $selectedTab)
                 }
             }
         }
@@ -32,35 +28,36 @@ private struct TabBar: View {
     }
 }
 
-private struct TabBarButton: View {
-    let buttonType: Tab
-
-    @Binding var selectedTab: Tab
+private struct TabBarButton<Item: TabBarItem>: View {
+    let item: Item
+    @Binding var selectedTab: Item
 
     var body: some View {
         Button(
             action: {
-                selectedTab = buttonType
-            }, label: {
+                selectedTab = item
+            },
+            label: {
                 VStack(spacing: 2) {
-                    Image(systemName: buttonType.icon)
-                        .foregroundStyle(buttonType == selectedTab ? Color.Material.Elements.active : .Material.Elements.inactive)
+                    Image(systemName: item.icon)
+                        .foregroundStyle(item == selectedTab ? Color.Material.Elements.active : .Material.Elements.inactive)
                         .font(.system(size: 24, weight: .light))
                         .symbolRenderingMode(.hierarchical)
                         .overlay(alignment: .topTrailing) {
-                            buttonType.badge
+                            item.badge()
                                 .offset(x: 4, y: -4)
                         }
 
-                    Text(buttonType.title)
+                    Text(item.title)
                         .font(.sub1)
-                        .foregroundStyle(buttonType == selectedTab ? Color.Material.Text.main : .Material.Elements.inactive)
+                        .foregroundStyle(item == selectedTab ? Color.Material.Text.main : .Material.Elements.inactive)
 
                     Spacer()
                 }
                 .padding(.top, 5)
                 .frame(maxWidth: .infinity)
-            })
+            }
+        )
         .sensoryFeedback(.selection, trigger: selectedTab)
     }
 }

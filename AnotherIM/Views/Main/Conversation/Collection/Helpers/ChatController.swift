@@ -6,12 +6,12 @@ import another_xmpp_swift
 @MainActor
 protocol ChatController {
     func loadPreviousMessages() async
-    func sendMessage(_ message: Message) async
 }
 
 @MainActor
 protocol ChatControllerDelegate: AnyObject {
     func update(with sections: [ConversationSection], isInitial: Bool, requiresIsolatedProcess: Bool)
+    func prepareForSendingMessage()
 }
 
 // MARK: - Realisation
@@ -59,6 +59,9 @@ final class DefaultChatController: ChatController {
         case .loaded:
             repopulateMessages(isInitial: loadingState == .loadingInitial)
 
+        case .sending:
+            delegate?.prepareForSendingMessage()
+
         default:
             break
         }
@@ -71,11 +74,6 @@ final class DefaultChatController: ChatController {
     func loadPreviousMessages() async {
         guard let conversationId else { return }
         await appStore.send(.conversation(.getMessages(dialogId: conversationId, anchor: messages.first?.anchor, anchorType: .backward)))
-    }
-
-    func sendMessage(_ message: Message) async {
-        guard let text = message.body else { return }
-        await appStore.send(.conversation(.sendText(text)))
     }
 
     private func propagateLatestMessages() -> [ConversationSection] {

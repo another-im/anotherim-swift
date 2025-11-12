@@ -28,6 +28,9 @@ enum ConversationReducer: Sendable {
 
             newState.conversation.loadingState = .loaded
 
+        case .conversation(.sendText), .conversation(.sendAttachment):
+            newState.conversation.loadingState = .sending
+
         case .conversation(.messageUpdated(_, let messages)):
             newState.conversation.messages = messages
 
@@ -77,11 +80,14 @@ enum ConversationReducer: Sendable {
 
         case .conversation(.sendText(let text)):
             guard let conversation = state.conversation.current else { return .none }
-            return .just(.clients(.clientSend(
-                bareJid: state.accounts.list.first?.bareJidStr ?? "",
-                action: .messages(.sendMessage(dialogId: conversation.id, text: text)
+            return .just(
+                .clients(
+                    .clientSend(
+                        bareJid: state.accounts.list.first?.bareJidStr ?? "",
+                        action: .messages(.sendMessage(dialogId: conversation.id, text: text))
+                    )
                 )
-            )))
+            )
 
         default:
             return .none

@@ -5,6 +5,16 @@ struct SharedMenuPicker<Selection: Hashable>: View {
     @Binding private var selection: Selection
     private let title: (Selection) -> String
 
+    init(
+        options: [Selection],
+        selection: Binding<Selection>,
+        title: @escaping (Selection) -> String
+    ) {
+        self.options = options
+        self._selection = selection
+        self.title = title
+    }
+
     var body: some View {
         Menu {
             Picker("", selection: $selection) {

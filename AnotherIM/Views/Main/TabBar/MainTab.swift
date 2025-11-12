@@ -1,8 +1,23 @@
 import SwiftUI
 import SwiftfulRouting
 
+struct MainTabScreen: View {
+    @State private var selectedTab: Tab = .chats
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            selectedTab.rootView
+
+            TabBar(selectedTab: $selectedTab)
+        }
+        .ignoresSafeArea(.keyboard, edges: .bottom)
+    }
+}
+
+// MARK: - Model
+
 /// Represents tab in tab bar. To add new tab create new case, add all properties and place new case in desirable position in allCases array
-enum Tab: CaseIterable {
+enum Tab: TabBarItem {
     case chats
     case contacts
     case settings
@@ -36,8 +51,7 @@ enum Tab: CaseIterable {
     }
 
     @ViewBuilder
-    @MainActor
-    var badge: some View {
+    func badge() -> some View {
         switch self {
         case .settings:
             SettingsBadge()

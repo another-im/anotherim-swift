@@ -148,8 +148,6 @@ final class ChatCollectionViewLayout: UICollectionViewLayout {
 
     private var reconfigureItemsIndexPaths: [IndexPath] = []
 
-    private var _supportSelfSizingInvalidation: Bool = false
-
     // MARK: - Constructors
 
     /// Default constructor.
@@ -450,7 +448,7 @@ final class ChatCollectionViewLayout: UICollectionViewLayout {
         }
 
         let shouldInvalidateLayout = item.calculatedSize == nil
-            || (_supportSelfSizingInvalidation ? (item.size.height - preferredMessageAttributes.size.height).rounded() != 0 : false)
+            || (item.size.height - preferredMessageAttributes.size.height).rounded() != 0
             || item.alignment != preferredMessageAttributes.alignment
             || item.interItemSpacing != preferredMessageAttributes.interItemSpacing
 

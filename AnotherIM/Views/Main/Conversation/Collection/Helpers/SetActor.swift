@@ -66,7 +66,7 @@ final class SetActor<Option: SetAlgebra, ReactionType> {
             return true
         }
 
-        onChangeReactions.forEach { reaction in
+        for reaction in onChangeReactions {
             reaction.actionBlock()
             if reaction.executionType == .once {
                 self.reactions.removeAll(where: { $0 === reaction })
@@ -80,7 +80,7 @@ final class SetActor<Option: SetAlgebra, ReactionType> {
                 }
                 return true
             }
-            onEmptyReactions.forEach { reaction in
+            for reaction in onEmptyReactions {
                 reaction.actionBlock()
                 if reaction.executionType == .once {
                     self.reactions.removeAll(where: { $0 === reaction })
@@ -99,7 +99,7 @@ final class SetActor<Option: SetAlgebra, ReactionType> {
                 }
                 return true
             }
-            onEmptyReactions.forEach { reaction in
+            for reaction in onEmptyReactions {
                 reaction.actionBlock()
                 if reaction.executionType == .once {
                     self.reactions.removeAll(where: { $0 === reaction })
@@ -118,7 +118,7 @@ final class SetActor<Option: SetAlgebra, ReactionType> {
                 }
                 return true
             }
-            onEmptyReactions.forEach { reaction in
+            for reaction in onEmptyReactions {
                 reaction.actionBlock()
                 if reaction.executionType == .once {
                     self.reactions.removeAll(where: { $0 === reaction })

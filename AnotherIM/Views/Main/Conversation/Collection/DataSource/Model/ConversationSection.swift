@@ -1,7 +1,7 @@
-import UIKit
 import DifferenceKit
+import UIKit
 
-struct ConversationSection: Hashable {    
+struct ConversationSection: Hashable {
     var id: Int
     var cells: [ConversationCell]
 }

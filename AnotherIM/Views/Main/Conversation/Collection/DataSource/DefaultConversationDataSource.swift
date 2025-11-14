@@ -1,5 +1,5 @@
-import SwiftUI
 import another_xmpp_swift
+import SwiftUI
 
 typealias MessageCollectionCell = ContainerCollectionViewCell<MessageContainerView<ConversationMessageRow>>
 typealias DateMessageHeaderCell = ContainerCollectionViewCell<UIView>
@@ -72,11 +72,11 @@ final class DefaultConversationDataSource: NSObject, ConversationCollectionDataS
 }
 
 extension DefaultConversationDataSource: UICollectionViewDataSource {
-    func numberOfSections(in collectionView: UICollectionView) -> Int {
+    func numberOfSections(in _: UICollectionView) -> Int {
         sections.count
     }
 
-    func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
+    func collectionView(_: UICollectionView, numberOfItemsInSection section: Int) -> Int {
         sections[section].cells.count
     }
 
@@ -122,7 +122,7 @@ extension DefaultConversationDataSource: ChatLayoutDelegate {
         }
     }
 
-    func alignmentForItem(_ chatLayout: ChatCollectionViewLayout, of kind: ChatItemKind, at indexPath: IndexPath) -> ChatItemAlignment {
+    func alignmentForItem(_: ChatCollectionViewLayout, of kind: ChatItemKind, at indexPath: IndexPath) -> ChatItemAlignment {
         switch kind {
         case .header:
             return .center
@@ -143,15 +143,15 @@ extension DefaultConversationDataSource: ChatLayoutDelegate {
         }
     }
 
-    func interItemSpacing(_ chatLayout: ChatCollectionViewLayout, of kind: ChatItemKind, after indexPath: IndexPath) -> CGFloat? {
+    func interItemSpacing(_: ChatCollectionViewLayout, of _: ChatItemKind, after _: IndexPath) -> CGFloat? {
         8
     }
 
-    func interSectionSpacing(_ chatLayout: ChatCollectionViewLayout, after sectionIndex: Int) -> CGFloat? {
+    func interSectionSpacing(_: ChatCollectionViewLayout, after _: Int) -> CGFloat? {
         12
     }
 
-    func pinningTypeForItem(_ chatLayout: ChatCollectionViewLayout, at indexPath: IndexPath) -> ChatItemPinningType? {
+    func pinningTypeForItem(_: ChatCollectionViewLayout, at indexPath: IndexPath) -> ChatItemPinningType? {
         let cell = sections[indexPath.section].cells[indexPath.item]
         guard case .dateHeader = cell else { return nil }
         return .top

@@ -1,5 +1,5 @@
-import SwiftUI
 import another_xmpp_swift
+import SwiftUI
 
 struct FilePickerContainer: UIViewControllerRepresentable {
     typealias UIViewControllerType = UIDocumentPickerViewController
@@ -52,7 +52,7 @@ struct FilePickerContainer: UIViewControllerRepresentable {
         return documentPicker
     }
 
-    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
+    func updateUIViewController(_: UIDocumentPickerViewController, context _: Context) {}
 }
 
 final class FilePickerHandler: NSObject, UIDocumentPickerDelegate {
@@ -97,7 +97,7 @@ final class FilePickerHandler: NSObject, UIDocumentPickerDelegate {
     // MARK: - UIDocumentPickerDelegate
 
     func documentPicker(
-        _ controller: UIDocumentPickerViewController,
+        _: UIDocumentPickerViewController,
         didPickDocumentsAt urls: [URL]
     ) {
         defer { completion() }

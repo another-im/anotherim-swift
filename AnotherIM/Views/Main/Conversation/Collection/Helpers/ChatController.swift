@@ -1,5 +1,5 @@
-import Foundation
 import another_xmpp_swift
+import Foundation
 
 // MARK: - Protocols
 

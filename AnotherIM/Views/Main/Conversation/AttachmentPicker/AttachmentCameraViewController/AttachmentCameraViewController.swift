@@ -1,7 +1,7 @@
-import UIKit
-import SwiftUI
-@preconcurrency import AVFoundation
 import another_xmpp_swift
+@preconcurrency import AVFoundation
+import SwiftUI
+import UIKit
 
 @MainActor
 protocol AttachmentCameraViewControllerDelegate: AnyObject {
@@ -19,33 +19,33 @@ enum CaptureError: LocalizedError {
     case unableToWriteData(underlying: Error)
     case unableToGetThumbnailData
     case unableToGenerateThumbnail(underlying: Error)
-    
+
     var errorDescription: String? {
         switch self {
         case .noOutput, .noDevice:
             return L10n.Camera.Error.noOutput
-            
+
         case .unableToCreateDirectory:
             return L10n.Camera.Error.unableToCreateDirectory
-            
+
         case .unableToSetZoomFactor:
             return L10n.Camera.Error.unableToSetZoomFactor
-            
+
         case .unableToFlipCamera:
             return L10n.Camera.Error.unableToFlipCamera
-            
+
         case .photoError:
             return L10n.Camera.Error.Alert.photoError
-            
+
         case .noFileDataRepresentation:
             return L10n.Camera.Error.Alert.noFileDataRepresentation
-            
+
         case .unableToWriteData:
             return L10n.Camera.Error.Alert.unableToWriteData
-            
+
         case .unableToGetThumbnailData:
             return L10n.Camera.Error.Alert.unableToGetThumbnailData
-            
+
         case .unableToGenerateThumbnail:
             return L10n.Camera.Error.Alert.unableToGenerateThumbnail
         }
@@ -55,12 +55,12 @@ enum CaptureError: LocalizedError {
 enum CaptureMode: CaseIterable {
     case video
     case photo
-    
+
     var title: String {
         switch self {
         case .video:
             return L10n.Camera.CaptureMode.video
-            
+
         case .photo:
             return L10n.Camera.CaptureMode.photo
         }
@@ -69,14 +69,14 @@ enum CaptureMode: CaseIterable {
 
 final class AttachmentCameraViewController: UIViewController {
     // MARK: - Subviews
-    
+
     private lazy var topOverlayView: UIView = {
         let view = UIView()
         view.backgroundColor = .clear
-        
+
         return view
     }()
-    
+
     private lazy var flashButton: UIButton = {
         var config = UIButton.Configuration.filled()
         config.baseBackgroundColor = buttonBackgroundColor
@@ -99,13 +99,13 @@ final class AttachmentCameraViewController: UIViewController {
 
         return button
     }()
-    
+
     private lazy var previewContainerView: UIView = {
         let view = UIView()
-        
+
         return view
     }()
-    
+
     private lazy var lensSelector: AttachmentCameraLensSelector = {
         let factors = availableZoomFactors(for: device)
         let options = factors.map { LensOption(factor: $0) }
@@ -125,26 +125,26 @@ final class AttachmentCameraViewController: UIViewController {
                 }
             }
         }
-        
+
         return view
     }()
-    
+
     private lazy var bottomOverlayView: UIView = {
         let view = UIView()
         view.backgroundColor = .clear
-        
+
         return view
     }()
-    
+
     private lazy var captureModeSegmentedControl: UISegmentedControl = {
         let segments = CaptureMode.allCases.map(\.title)
-        
+
         let control = UISegmentedControl(items: segments)
-        
+
         let action = UIAction { [weak self] _ in
             guard let self else { return }
             guard !self.isCapturing else { return }
-            
+
             let index = control.selectedSegmentIndex
             guard let selectedMode = CaptureMode.allCases[safe: index] else { return }
 
@@ -153,7 +153,7 @@ final class AttachmentCameraViewController: UIViewController {
             self.currentCaptureMode = selectedMode
             self.configureCaptureSession(for: selectedMode)
         }
-        
+
         control.addAction(action, for: .valueChanged)
         control.selectedSegmentIndex = 1
         control.backgroundColor = .clear
@@ -162,7 +162,7 @@ final class AttachmentCameraViewController: UIViewController {
         control.setTitleTextAttributes([.foregroundColor: UIColor.unSelectedOptionCameraColor], for: .normal)
         return control
     }()
-    
+
     private lazy var closeButton: UIButton = {
         var config = UIButton.Configuration.filled()
         config.baseBackgroundColor = buttonBackgroundColor
@@ -180,18 +180,18 @@ final class AttachmentCameraViewController: UIViewController {
                 self.delegate?.attachmentCameraViewControllerDidDismiss(self)
             }
         }
-        
+
         let button = UIButton(configuration: config, primaryAction: action)
 
         return button
     }()
-    
+
     private lazy var shutterButton: UIButton = {
         let button = UIButton(type: .custom)
 
         let action = UIAction { [weak self] _ in
             guard let self else { return }
-           
+
             do {
                 try handleCapture()
             } catch {
@@ -200,7 +200,7 @@ final class AttachmentCameraViewController: UIViewController {
                 }
             }
         }
-        
+
         button.addAction(action, for: .touchUpInside)
 
         button.backgroundColor = .clear
@@ -208,10 +208,10 @@ final class AttachmentCameraViewController: UIViewController {
         button.layer.borderWidth = 4
         button.layer.borderColor = UIColor.white.cgColor
         button.clipsToBounds = true
-        
+
         return button
     }()
-    
+
     private lazy var flipCameraButton: UIButton = {
         var config = UIButton.Configuration.filled()
         config.baseBackgroundColor = buttonBackgroundColor
@@ -228,26 +228,26 @@ final class AttachmentCameraViewController: UIViewController {
         }
 
         let button = UIButton(configuration: config, primaryAction: action)
-        
+
         return button
     }()
-    
+
     // MARK: - Other stored properties
-    
+
     private let fileManager: AnotherFileManager
     private lazy var compressService: MediaCompressorService = {
         let compressor = MediaCompressorService()
-        
+
         return compressor
     }()
-    
+
     private let isEncrypted: Bool
     private let maxSizeBytes: Int?
-    
+
     private let context = CIContext(options: nil)
-    
+
     weak var delegate: AttachmentCameraViewControllerDelegate?
-    
+
     let previewLayer: AVCaptureVideoPreviewLayer
     private let captureSession: AVCaptureSession
     private var currentCaptureMode: CaptureMode = .photo {
@@ -260,27 +260,28 @@ final class AttachmentCameraViewController: UIViewController {
             }
         }
     }
+
     private var isCapturing: Bool = false
-    
+
     private let buttonBackgroundColor = UIColor(Color.Material.Elements.active)
 
     private let lensSelectorHeight: CGFloat = 44
     private let shutterButtonWidth: CGFloat = 80
-    
+
     private var device: AVCaptureDevice?
-    
+
     private var isFlashEnabled = false
-    
+
     private let currentUserJid: String
-    
+
     /// Closure that will process fileURL from camera. It is set from outside and fileURL is processed somewhere outside of this controller. This controller just passes fileURL
     private let completion: () -> Void
 
     // MARK: - Shutter inner circle constraints
-    
+
     private var innerCircleWidthConstraint: NSLayoutConstraint?
     private var innerCircleHeightConstraint: NSLayoutConstraint?
-    
+
     // MARK: - Init
 
     init(
@@ -293,47 +294,48 @@ final class AttachmentCameraViewController: UIViewController {
     ) {
         self.fileManager = fileManager
         context.previewLayer.removeFromSuperlayer()
-        self.captureSession = context.session
-        self.previewLayer = context.previewLayer
-        self.device = context.device
+        captureSession = context.session
+        previewLayer = context.previewLayer
+        device = context.device
         try? context.device.setZoomFactor(2.0)
-        
+
         self.currentUserJid = currentUserJid
-        
+
         self.completion = completion
         self.isEncrypted = isEncrypted
         self.maxSizeBytes = maxSizeBytes
-        
+
         super.init(nibName: nil, bundle: nil)
     }
 
-    required init?(coder: NSCoder) {
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
     // MARK: - VC lifecycle
-    
+
     override func viewDidLoad() {
         super.viewDidLoad()
-        
+
         view.backgroundColor = .black
-        
+
         updateFlashButtonVisibility(for: device)
-        
+
         setupConstraints()
-        
+
         lensSelector.layer.cornerRadius = lensSelectorHeight / 2
-        
+
         configureCaptureSession(for: currentCaptureMode)
     }
-    
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         previewLayer.frame = previewContainerView.bounds
     }
-    
+
     // MARK: - Constraints
-    
+
     private func setupConstraints() {
         setupTopOverlayConstraints()
         setupFlashToggleButtonConstraints()
@@ -345,11 +347,11 @@ final class AttachmentCameraViewController: UIViewController {
         setupLensSelectorConstraints()
         setupFlipCameraButtonConstraints()
     }
-    
+
     private func setupTopOverlayConstraints() {
         topOverlayView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(topOverlayView)
-        
+
         NSLayoutConstraint.activate([
             topOverlayView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
             topOverlayView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -357,7 +359,7 @@ final class AttachmentCameraViewController: UIViewController {
             topOverlayView.heightAnchor.constraint(equalToConstant: 80)
         ])
     }
-    
+
     private func setupFlashToggleButtonConstraints() {
         flashButton.translatesAutoresizingMaskIntoConstraints = false
         topOverlayView.addSubview(flashButton)
@@ -367,7 +369,7 @@ final class AttachmentCameraViewController: UIViewController {
             flashButton.centerYAnchor.constraint(equalTo: topOverlayView.centerYAnchor)
         ])
     }
-    
+
     private func setupPreviewConstraints() {
         previewContainerView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(previewContainerView)
@@ -380,11 +382,11 @@ final class AttachmentCameraViewController: UIViewController {
 
         previewContainerView.layer.addSublayer(previewLayer)
     }
-    
+
     private func setupBottomOverlayConstraints() {
         bottomOverlayView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(bottomOverlayView)
-        
+
         NSLayoutConstraint.activate([
             bottomOverlayView.topAnchor.constraint(equalTo: previewContainerView.bottomAnchor),
             bottomOverlayView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -393,7 +395,7 @@ final class AttachmentCameraViewController: UIViewController {
             bottomOverlayView.heightAnchor.constraint(equalToConstant: 180)
         ])
     }
-    
+
     private func setupCloseButtonConstraints() {
         closeButton.translatesAutoresizingMaskIntoConstraints = false
         bottomOverlayView.addSubview(closeButton)
@@ -403,7 +405,7 @@ final class AttachmentCameraViewController: UIViewController {
             closeButton.centerYAnchor.constraint(equalTo: bottomOverlayView.centerYAnchor)
         ])
     }
-    
+
     private func setupCaptureModeSegmentedControlConstraints() {
         captureModeSegmentedControl.translatesAutoresizingMaskIntoConstraints = false
         bottomOverlayView.addSubview(captureModeSegmentedControl)
@@ -413,11 +415,11 @@ final class AttachmentCameraViewController: UIViewController {
             captureModeSegmentedControl.topAnchor.constraint(equalTo: bottomOverlayView.topAnchor, constant: 16)
         ])
     }
-    
+
     private func setupShutterButtonConstraints() {
         shutterButton.translatesAutoresizingMaskIntoConstraints = false
         bottomOverlayView.addSubview(shutterButton)
-        
+
         let innerCircle = UIView()
         innerCircle.translatesAutoresizingMaskIntoConstraints = false
         innerCircle.backgroundColor = .white
@@ -444,7 +446,7 @@ final class AttachmentCameraViewController: UIViewController {
             shutterButton.heightAnchor.constraint(equalToConstant: shutterButtonWidth)
         ])
     }
-    
+
     private func setupLensSelectorConstraints() {
         lensSelector.translatesAutoresizingMaskIntoConstraints = false
         previewContainerView.addSubview(lensSelector)
@@ -455,7 +457,7 @@ final class AttachmentCameraViewController: UIViewController {
             lensSelector.heightAnchor.constraint(equalToConstant: lensSelectorHeight)
         ])
     }
-    
+
     private func setupFlipCameraButtonConstraints() {
         flipCameraButton.translatesAutoresizingMaskIntoConstraints = false
         bottomOverlayView.addSubview(flipCameraButton)
@@ -479,14 +481,14 @@ extension AttachmentCameraViewController {
         switch mode {
         case .photo:
             configurePhotoOutput()
-            
+
         case .video:
             configureVideoOutput()
         }
 
         captureSession.commitConfiguration()
     }
-    
+
     private func configurePhotoOutput() {
         let photoOutput = AVCapturePhotoOutput()
         if captureSession.canAddOutput(photoOutput) {
@@ -495,7 +497,7 @@ extension AttachmentCameraViewController {
 
         captureModeSegmentedControl.isEnabled = true
     }
-    
+
     private func configureVideoOutput() {
         let movieOutput = AVCaptureMovieFileOutput()
         if captureSession.canAddOutput(movieOutput) {
@@ -504,7 +506,7 @@ extension AttachmentCameraViewController {
         isCapturing = false
         captureModeSegmentedControl.isEnabled = true
     }
-    
+
     private func stopCurrentOutputIfNeeded() {
         for output in captureSession.outputs {
             if let movieOutput = output as? AVCaptureMovieFileOutput, movieOutput.isRecording {
@@ -514,16 +516,16 @@ extension AttachmentCameraViewController {
         isCapturing = false
         captureModeSegmentedControl.isEnabled = true
     }
-    
+
     private func handleCapture() throws {
-        switch self.currentCaptureMode {
+        switch currentCaptureMode {
         case .photo:
-            guard let photoOutput = self.captureSession.outputs.compactMap({ $0 as? AVCapturePhotoOutput }).first else {
+            guard let photoOutput = captureSession.outputs.compactMap({ $0 as? AVCapturePhotoOutput }).first else {
                 throw CaptureError.noOutput
             }
 
-            self.isCapturing = true
-            self.captureModeSegmentedControl.isEnabled = false
+            isCapturing = true
+            captureModeSegmentedControl.isEnabled = false
             let settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.jpeg])
             settings.embeddedThumbnailPhotoFormat = [
                 AVVideoCodecKey: AVVideoCodecType.jpeg,
@@ -537,7 +539,7 @@ extension AttachmentCameraViewController {
             animateShutterButtonTap()
 
         case .video:
-            guard let movieOutput = self.captureSession.outputs.compactMap({ $0 as? AVCaptureMovieFileOutput }).first else {
+            guard let movieOutput = captureSession.outputs.compactMap({ $0 as? AVCaptureMovieFileOutput }).first else {
                 throw CaptureError.noOutput
             }
 
@@ -550,24 +552,24 @@ extension AttachmentCameraViewController {
             }
         }
     }
-    
+
     private func startRecordingVideo(movieOutput: AVCaptureMovieFileOutput) async throws {
         do {
             let directory = try await fileManager.directoryForUser(withJid: currentUserJid)
             let filename = "\(Int(Date().timeIntervalSince1970)).mov"
             let outputURL = directory.appendingPathComponent(filename)
-            
-            self.isCapturing = true
-            self.captureModeSegmentedControl.isEnabled = false
+
+            isCapturing = true
+            captureModeSegmentedControl.isEnabled = false
             movieOutput.startRecording(to: outputURL, recordingDelegate: self)
             animateShutterButton(isRecording: true)
         } catch {
             throw CaptureError.unableToCreateDirectory(underlying: error)
         }
     }
-    
+
     // MARK: - Shutter Button Animation
-    
+
     private func animateShutterButtonTap() {
         UIView.animate(
             withDuration: 0.1,
@@ -580,15 +582,16 @@ extension AttachmentCameraViewController {
                     self.shutterButton.transform = .identity
                     self.shutterButton.layer.borderColor = UIColor.white.cgColor
                 }
-            })
+            }
+        )
     }
 
     private func animateShutterButton(isRecording: Bool) {
-        guard let innerCircle = self.shutterButton.subviews.first else { return }
+        guard let innerCircle = shutterButton.subviews.first else { return }
 
         let newSize: CGFloat = isRecording ? 36 : 64
         let newCornerRadius: CGFloat = isRecording ? 8 : newSize / 2
-        
+
         innerCircleWidthConstraint?.constant = newSize
         innerCircleHeightConstraint?.constant = newSize
 
@@ -597,62 +600,64 @@ extension AttachmentCameraViewController {
             innerCircle.layer.cornerRadius = newCornerRadius
         }
     }
-    
+
     // MARK: - Error
-    
+
     private func showErrorAlert(error: CaptureError) {
         let alert = UIAlertController(title: L10n.Camera.Error.Alert.title, message: error.localizedDescription, preferredStyle: .alert)
 
         let action = UIAlertAction(title: L10n.Global.ok, style: .default)
         alert.addAction(action)
-        
+
         present(alert, animated: true)
     }
-    
+
     // MARK: - Zoom
-    
+
     func availableZoomFactors(for device: AVCaptureDevice?) -> [CGFloat] {
         guard let device else { return [] }
         let possible: [CGFloat] = [1.0, 2.0, 4.0, 10.0]
-        let range = device.minAvailableVideoZoomFactor...device.maxAvailableVideoZoomFactor
+        let range = device.minAvailableVideoZoomFactor ... device.maxAvailableVideoZoomFactor
         return possible.filter { range.contains($0) }
     }
-    
+
     // MARK: - Flip
-    
+
     private func flipCamera() {
         guard let currentDevice = device else { return }
-        
+
         let newPosition: AVCaptureDevice.Position = currentDevice.position == .back ? .front : .back
-        
+
         guard let newDevice = AVCaptureDevice.videoDevice(for: newPosition) else {
             showErrorAlert(error: CaptureError.noDevice)
             return
         }
-        
+
         do {
             try newDevice.configureDefaults()
-            self.device = newDevice
-            
+            device = newDevice
+
             // lensSelector update
-            self.lensSelector.isHidden = newPosition == .front
-            
+            lensSelector.isHidden = newPosition == .front
+
             // reconfiguring session
-            self.captureSession.beginConfiguration()
-            if let currentInput = self.captureSession.inputs.first {
-                self.captureSession.removeInput(currentInput)
+            captureSession.beginConfiguration()
+            if let currentInput = captureSession.inputs.first {
+                captureSession.removeInput(currentInput)
             }
             // swiftlint:disable indentation_width
-            if let newInput = try? AVCaptureDeviceInput(device: newDevice),
-               self.captureSession.canAddInput(newInput) {
-                self.captureSession.addInput(newInput)
+            if
+                let newInput = try? AVCaptureDeviceInput(device: newDevice),
+                captureSession.canAddInput(newInput)
+            {
+                captureSession.addInput(newInput)
             }
             // swiftlint:enable indentation_width
-            self.captureSession.commitConfiguration()
-            
+            captureSession.commitConfiguration()
+
             let zoomFactor: CGFloat = newPosition == .front ? 1.0 : lensSelector.selectedLens.factor
             try newDevice.setZoomFactor(zoomFactor)
-            
+
             updateFlashButtonVisibility(for: device)
         } catch {
             if let captureError = error as? CaptureError {
@@ -660,9 +665,9 @@ extension AttachmentCameraViewController {
             }
         }
     }
-    
+
     // MARK: - Flash
-    
+
     private func updateFlashButtonVisibility(for device: AVCaptureDevice?) {
         let isAvailable = device?.isFlashAvailable == true
         flashButton.isHidden = !isAvailable
@@ -672,10 +677,10 @@ extension AttachmentCameraViewController {
 // MARK: - Extension: AVCapturePhotoCaptureDelegate
 
 extension AttachmentCameraViewController: @preconcurrency AVCapturePhotoCaptureDelegate {
-    func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
+    func photoOutput(_: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
         isCapturing = false
         captureModeSegmentedControl.isEnabled = true
-        
+
         if let error {
             print("Error capturing photo: \(error)")
             showErrorAlert(error: CaptureError.photoError(underlying: error))
@@ -684,14 +689,14 @@ extension AttachmentCameraViewController: @preconcurrency AVCapturePhotoCaptureD
                 showErrorAlert(error: CaptureError.noFileDataRepresentation)
                 return
             }
-            
+
             var thumbnailData: Data?
             if let pixelBuffer = photo.previewPixelBuffer {
                 thumbnailData = pixelBuffer.jpegData(context: context)
             } else {
                 thumbnailData = generateThumbnail(from: photoData, maxDimension: 200)
             }
-            
+
             Task {
                 do {
                     let filetype = "jpeg"
@@ -702,20 +707,20 @@ extension AttachmentCameraViewController: @preconcurrency AVCapturePhotoCaptureD
                             container = FileContainer(file: compressedData, thumbnail: thumbnailData, filetype: filetype)
                         }
                     }
-                    
+
                     let filename = container.uuid
                     let outputURL = try await fileManager.directoryForUser(withJid: currentUserJid).appendingPathComponent(filename)
-                    
+
                     var keys: FileContainer.Keys?
                     if isEncrypted {
                         let generatedKeys = try FileContainer.generateKeys()
                         try container.encrypt(with: generatedKeys)
                         keys = generatedKeys
                     }
-                    
+
                     try container.file.write(to: outputURL)
                     let wrapper = FileContainerWrapper(container: container, keys: keys)
-                    
+
                     await appStore.send(.conversation(.sendAttachment(wrapper)))
                 } catch {
                     print("Failed to save photo: \(error)")
@@ -725,7 +730,7 @@ extension AttachmentCameraViewController: @preconcurrency AVCapturePhotoCaptureD
             }
         }
     }
-    
+
     private func generateThumbnail(from data: Data, maxDimension: CGFloat) -> Data? {
         guard let image = UIImage(data: data) else { return nil }
 
@@ -757,11 +762,11 @@ extension AttachmentCameraViewController: @preconcurrency AVCapturePhotoCaptureD
 // MARK: - Extension: AVCaptureFileOutputRecordingDelegate
 
 extension AttachmentCameraViewController: @preconcurrency AVCaptureFileOutputRecordingDelegate {
-    func fileOutput(_ output: AVCaptureFileOutput, didFinishRecordingTo outputFileURL: URL, from connections: [AVCaptureConnection], error: Error?) {
+    func fileOutput(_: AVCaptureFileOutput, didFinishRecordingTo outputFileURL: URL, from _: [AVCaptureConnection], error: Error?) {
         isCapturing = false
         captureModeSegmentedControl.isEnabled = true
         animateShutterButton(isRecording: false)
-        
+
         if let error {
             let captureError = CaptureError.unableToWriteData(underlying: error)
             showErrorAlert(error: captureError)
@@ -778,18 +783,18 @@ extension AttachmentCameraViewController: @preconcurrency AVCaptureFileOutputRec
                             container = FileContainer(file: compressedData, thumbnail: thumbnailData, filetype: filetype)
                         }
                     }
-                    
+
                     var keys: FileContainer.Keys?
                     if isEncrypted {
                         let generatedKeys = try FileContainer.generateKeys()
                         try container.encrypt(with: generatedKeys)
                         keys = generatedKeys
                     }
-                    
+
                     let filename = container.uuid
                     let directory = try await fileManager.directoryForUser(withJid: currentUserJid)
                     let url = directory.appendingPathComponent(filename)
-                    
+
                     try container.file.write(to: url)
                     let wrapper = FileContainerWrapper(container: container, keys: keys)
                     try await fileManager.removeItem(at: outputFileURL)
@@ -804,7 +809,7 @@ extension AttachmentCameraViewController: @preconcurrency AVCaptureFileOutputRec
             }
         }
     }
-    
+
     private func generateVideoThumbnail(from url: URL, maxSize: CGFloat = 200) throws -> Data {
         let asset = AVAsset(url: url)
         let imageGenerator = AVAssetImageGenerator(asset: asset)
@@ -813,7 +818,7 @@ extension AttachmentCameraViewController: @preconcurrency AVCaptureFileOutputRec
         imageGenerator.maximumSize = CGSize(width: maxSize, height: maxSize)
 
         let time = CMTime(seconds: 0, preferredTimescale: 600) // the first frame
-        
+
         let uiImage: UIImage
         do {
             let cgImage = try imageGenerator.copyCGImage(at: time, actualTime: nil)

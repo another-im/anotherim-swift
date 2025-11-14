@@ -1,6 +1,6 @@
+import another_xmpp_swift
 import Photos
 import UIKit.UIImage
-import another_xmpp_swift
 
 enum AssetExportError: LocalizedError {
     case noImage(info: String)
@@ -14,34 +14,34 @@ enum AssetExportError: LocalizedError {
 final actor AssetExportService {
     let (errors, errorContinuation) = AsyncStream.makeStream(of: AssetExportError.self, bufferingPolicy: .unbounded)
     let (containers, urlContinuation) = AsyncStream.makeStream(of: FileContainerWrapper.self, bufferingPolicy: .unbounded)
-    
+
     private lazy var imageManager: PHImageManager = {
         let imageManager = PHImageManager.default()
-        
+
         return imageManager
     }()
-    
+
     private lazy var imageRequestOptions: PHImageRequestOptions = {
         let options = PHImageRequestOptions()
         options.isSynchronous = true
         options.deliveryMode = .highQualityFormat
         options.resizeMode = .exact
         options.isNetworkAccessAllowed = true
-        
+
         return options
     }()
-    
+
     private lazy var compressor: MediaCompressorService = {
         let service = MediaCompressorService()
-        
+
         return service
     }()
-    
+
     private let thumbnailSize = CGSize(width: 200, height: 200)
     private let targetSize = CGSize(width: 1920, height: 1920)
-    
+
     // MARK: - Export
-    
+
     func exportAssets(
         _ assets: [PHAsset],
         to directory: URL,
@@ -61,7 +61,7 @@ final actor AssetExportService {
                                 targetSizeBytes: attachmentTargetSizeBytes
                             )
                             self.urlContinuation.yield(container)
-                            
+
                         case .video:
                             let container = try await self.createFileContainerForVideo(
                                 asset: asset,
@@ -70,7 +70,7 @@ final actor AssetExportService {
                                 targetSizeBytes: attachmentTargetSizeBytes
                             )
                             self.urlContinuation.yield(container)
-                            
+
                         default:
                             print("Unsupported asset type: \(asset.mediaType)")
                         }
@@ -84,9 +84,9 @@ final actor AssetExportService {
             }
         }
     }
-    
+
     // MARK: - Image
-    
+
     private func createFileContainerForPhoto(
         asset: PHAsset,
         storeIn directory: URL,
@@ -96,23 +96,23 @@ final actor AssetExportService {
         let fileType = "jpeg"
         let thumbnailData = try await generateImage(for: asset, isThumbnail: true)
         let imageData = try await generateImage(for: asset, isThumbnail: false)
-        
+
         var container = FileContainer(file: imageData, thumbnail: thumbnailData, filetype: fileType)
-        
+
         if let targetSizeBytes {
             if imageData.count + Const.overheadSizeBytes > targetSizeBytes {
                 let compressedData = try await compressor.compressPhoto(container: container, targetSizeBytes: targetSizeBytes)
                 container = FileContainer(file: compressedData, thumbnail: thumbnailData, filetype: fileType)
             }
         }
-        
+
         let wrapper = try finalizeContainer(container, storeIn: directory, useEncryption: useEncryption)
-        
+
         return wrapper
     }
-    
+
     private func generateImage(for asset: PHAsset, isThumbnail: Bool) async throws -> Data {
-        return try await withCheckedThrowingContinuation { continuation in
+        try await withCheckedThrowingContinuation { continuation in
             let size = isThumbnail ? thumbnailSize : targetSize
             let contentMode: PHImageContentMode = isThumbnail ? .aspectFill : .aspectFit
             imageManager.requestImage(
@@ -129,7 +129,7 @@ final actor AssetExportService {
                     continuation.resume(throwing: AssetExportError.noImage(info: information))
                     return
                 }
-                
+
                 guard let data = image.jpegData(compressionQuality: 1) else {
                     continuation.resume(throwing: AssetExportError.failedImageConversion)
                     return
@@ -139,9 +139,9 @@ final actor AssetExportService {
             }
         }
     }
-    
+
     // MARK: - Video
-    
+
     private func createFileContainerForVideo(
         asset: PHAsset,
         storeIn directory: URL,
@@ -150,19 +150,19 @@ final actor AssetExportService {
     ) async throws -> FileContainerWrapper {
         let (videoData, thumbnailData) = try await getVideoAndThumbnailData(asset: asset, targetSizeBytes: targetSizeBytes)
         let container = FileContainer(file: videoData, thumbnail: thumbnailData, filetype: "mov")
-        
+
         let wrapper = try finalizeContainer(container, storeIn: directory, useEncryption: useEncryption)
-        
+
         return wrapper
     }
-    
+
     private func getVideoAndThumbnailData(asset: PHAsset, targetSizeBytes: Int?) async throws -> (videoData: Data, thumbnailData: Data) {
-        return try await withCheckedThrowingContinuation { continuation in
+        try await withCheckedThrowingContinuation { continuation in
             let options = PHVideoRequestOptions()
             options.isNetworkAccessAllowed = true
             options.deliveryMode = .highQualityFormat
-            
-            imageManager.requestAVAsset(forVideo: asset, options: options) { [ weak self] avAsset, _, info in
+
+            imageManager.requestAVAsset(forVideo: asset, options: options) { [weak self] avAsset, _, info in
                 guard let self, let urlAsset = avAsset as? AVURLAsset else {
                     var information = ""
                     if let info {
@@ -171,7 +171,7 @@ final actor AssetExportService {
                     continuation.resume(throwing: AssetExportError.noImage(info: information))
                     return
                 }
-                
+
                 Task {
                     do {
                         let thumbnailData = try await self.generateVideoThumbnail(urlAsset)
@@ -183,7 +183,7 @@ final actor AssetExportService {
                                 data = compressedData
                             }
                         }
-                        
+
                         continuation.resume(returning: (data, thumbnailData))
                     } catch {
                         if let exportError = error as? AssetExportError {
@@ -196,13 +196,13 @@ final actor AssetExportService {
             }
         }
     }
-    
+
     private func generateVideoThumbnail(_ asset: AVURLAsset) throws -> Data {
         let imageGenerator = AVAssetImageGenerator(asset: asset)
         imageGenerator.appliesPreferredTrackTransform = true // use video orientation
         imageGenerator.maximumSize = thumbnailSize
         let time = CMTime(seconds: 0, preferredTimescale: 600) // first frame
-        
+
         do {
             let cgImage = try imageGenerator.copyCGImage(at: time, actualTime: nil)
             let uiImage = UIImage(cgImage: cgImage)
@@ -218,9 +218,9 @@ final actor AssetExportService {
             }
         }
     }
-    
+
     // MARK: - Container
-    
+
     private func finalizeContainer(
         _ container: FileContainer,
         storeIn directory: URL,
@@ -233,13 +233,13 @@ final actor AssetExportService {
             keys = generatedKeys
             try newContainer.encrypt(with: generatedKeys)
         }
-        
+
         let filename = newContainer.uuid
         let fileURL = directory.appendingPathComponent(filename)
         guard let data = newContainer.toData() else {
             throw AssetExportError.codingError
         }
-        
+
         do {
             try data.write(to: fileURL)
             return FileContainerWrapper(container: newContainer, keys: keys)

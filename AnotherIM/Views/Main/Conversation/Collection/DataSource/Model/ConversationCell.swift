@@ -1,6 +1,6 @@
-import UIKit
 import another_xmpp_swift
 import DifferenceKit
+import UIKit
 
 // MARK: - Cell
 
@@ -20,11 +20,11 @@ enum ConversationCell: Hashable {
 }
 
 extension ConversationCell: Differentiable {
-    public var differenceIdentifier: Int {
+    var differenceIdentifier: Int {
         hashValue
     }
 
-    public func isContentEqual(to source: ConversationCell) -> Bool {
+    func isContentEqual(to source: ConversationCell) -> Bool {
         self == source
     }
 }

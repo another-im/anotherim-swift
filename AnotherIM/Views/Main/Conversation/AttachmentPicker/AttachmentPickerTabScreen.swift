@@ -7,9 +7,9 @@ struct AttachmentPickerTabScreen<Content: View>: View {
 
     init(
         selectedTab: Binding<AttachmentTab>,
-        @ViewBuilder rootView: @escaping (AttachmentTab) -> Content,
+        @ViewBuilder rootView: @escaping (AttachmentTab) -> Content
     ) {
-        self._selectedTab = selectedTab
+        _selectedTab = selectedTab
         self.rootView = rootView
     }
 

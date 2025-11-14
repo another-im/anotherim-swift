@@ -5,14 +5,14 @@ struct ConversationCollectionContainer: UIViewControllerRepresentable {
 
     @Binding var needScrollToBottom: (() -> Void)?
 
-    func makeUIViewController(context: Context) -> ConversationCollectionViewController {
+    func makeUIViewController(context _: Context) -> ConversationCollectionViewController {
         let viewController = ConversationCollectionViewController(
             needScrollToBottom: $needScrollToBottom
         )
         return viewController
     }
 
-    func updateUIViewController(_ viewController: ConversationCollectionViewController, context: Context) {
+    func updateUIViewController(_ viewController: ConversationCollectionViewController, context _: Context) {
         viewController.inputHeight = inputHeight
     }
 }

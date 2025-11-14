@@ -54,6 +54,7 @@ struct EditProfileScreen: View {
                 }
             }
 
+            // Quit actions
             Section {
                 SharedSettingsRow(
                     iconName: "figure.walk.departure",

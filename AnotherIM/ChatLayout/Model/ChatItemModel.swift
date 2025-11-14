@@ -6,6 +6,8 @@ struct ChatItemModel {
     struct Configuration {
         let alignment: ChatItemAlignment
 
+        let pinningType: ChatItemPinningType?
+
         let preferredSize: CGSize
 
         let calculatedSize: CGSize?
@@ -24,6 +26,8 @@ struct ChatItemModel {
     var calculatedOnce: Bool = false
 
     var alignment: ChatItemAlignment
+
+    var pinningType: ChatItemPinningType?
 
     var interItemSpacing: CGFloat
 
@@ -45,6 +49,7 @@ struct ChatItemModel {
         interItemSpacing = configuration.interItemSpacing
         calculatedSize = configuration.calculatedSize
         calculatedOnce = configuration.calculatedSize != nil
+        pinningType = configuration.pinningType
     }
 
     // MARK: - Methods

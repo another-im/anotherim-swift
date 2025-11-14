@@ -91,8 +91,10 @@ final class SetActor<Option: SetAlgebra, ReactionType> {
         let insertedOptions = options.subtracting(oldOptions)
         for option in [insertedOptions] {
             let onEmptyReactions = reactions.filter {
-                guard case let .onInsertion(newOption) = $0.action,
-                      newOption == option else {
+                guard
+                    case let .onInsertion(newOption) = $0.action,
+                    newOption == option
+                else {
                     return false
                 }
                 return true
@@ -108,8 +110,10 @@ final class SetActor<Option: SetAlgebra, ReactionType> {
         let removedOptions = oldOptions.subtracting(options)
         for option in [removedOptions] {
             let onEmptyReactions = reactions.filter {
-                guard case let .onRemoval(newOption) = $0.action,
-                      newOption == option else {
+                guard
+                    case let .onRemoval(newOption) = $0.action,
+                    newOption == option
+                else {
                     return false
                 }
                 return true

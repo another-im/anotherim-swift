@@ -12,8 +12,9 @@ struct ConversationScreen: View {
     @State private var currentUserJid: String?
     @State private var statusText: String = L10n.Chat.Status.LastSeen.recently
 
-    @State private var showErrorAlert = false
-    
+    @State private var inputHeight: CGFloat = 0
+    @State private var needScrollToBottom: (() -> Void)?
+
     private var isChatSecure: Bool {
         guard let conversation, let currentUserJid else { return true }
         let isChatUnsecured = UserData.Chats.List.unsecuredChats[currentUserJid]?.contains(conversation.participantJid) ?? false
@@ -37,7 +38,10 @@ struct ConversationScreen: View {
                     ConversationLoadingScreen()
 
                 default:
-                    ConversationCollectionContainer()
+                    ConversationCollectionContainer(
+                        inputHeight: $inputHeight,
+                        needScrollToBottom: $needScrollToBottom
+                    )
                 }
             }
             .ignoresSafeArea()
@@ -99,8 +103,11 @@ struct ConversationScreen: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             ConversationTextInput(
-                isChatSecure: isChatSecure
-            )
+                isChatSecure: isChatSecure,
+                needScrollToBottom: $needScrollToBottom
+            ) { newHeight in
+                inputHeight = newHeight
+            }
         }
         .task {
             for await state in await appStore.stateStream() {

@@ -3,7 +3,6 @@ import DifferenceKit
 
 struct ConversationSection: Hashable {    
     var id: Int
-    let date: Date
     var cells: [ConversationCell]
 }
 
@@ -21,6 +20,6 @@ extension ConversationSection: DifferentiableSection {
     }
 
     init<C: Swift.Collection>(source: ConversationSection, elements: C) where C.Element == ConversationCell {
-        self.init(id: source.id, date: source.date, cells: Array(elements))
+        self.init(id: source.id, cells: Array(elements))
     }
 }

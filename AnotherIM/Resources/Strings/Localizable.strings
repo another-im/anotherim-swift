@@ -295,6 +295,7 @@
 "AttachmentPicker.Kind.file" = "File";
 
 "MediaPicker.recents" = "Recents";
+"MediaPicker.send" = "Send Media";
 
 "MediaPicker.Access.limited" = "You have limited App from accessing your photos";
 
@@ -316,5 +317,5 @@
 "Camera.Error.Alert.unableToWriteData" = "Error writing data on disk. Please check if there is enough space and try again";
 "Camera.Error.Alert.unableToGetThumbnailData" = "Error getting thumbnail. Please try again";
 "Camera.Error.Alert.unableToGenerateThumbnail" = "Error generating thumbnail. Please try again";
-"Filepicker.Error.unableToCreateContainer" = "Error occured while exporting file";
-"Filepicker.Error.fileTooLarge" = "File too large. Maximum allowed size is %@.";
+"FilePicker.Error.unableToCreateContainer" = "Error occured while exporting file";
+"FilePicker.Error.fileTooLarge" = "File too large. Maximum allowed size is %@.";

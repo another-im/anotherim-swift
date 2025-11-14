@@ -13,11 +13,6 @@ enum ConversationReducer: Sendable {
             newState.conversation.loadingState = anchor == nil ? .loadingInitial : .loadingHistory
 
         case .conversation(.messagesFetched(_, let newMessages, let anchorType)):
-            guard !newMessages.isEmpty else {
-                newState.conversation.loadingState = .loaded
-                break
-            }
-
             switch anchorType {
             case .backward:
                 newState.conversation.messages.insert(contentsOf: newMessages, at: 0)
@@ -26,7 +21,7 @@ enum ConversationReducer: Sendable {
                 newState.conversation.messages.append(contentsOf: newMessages)
             }
 
-            newState.conversation.loadingState = .loaded
+            newState.conversation.loadingState = newState.conversation.messages.isEmpty ? .empty : .loaded
 
         case .conversation(.sendText), .conversation(.sendAttachment):
             newState.conversation.loadingState = .sending

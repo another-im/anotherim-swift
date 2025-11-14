@@ -6,11 +6,15 @@ import DifferenceKit
 
 enum ConversationCell: Hashable {
     case message(Message)
+    case dateHeader(Date)
 
     var alignment: ChatItemAlignment {
         switch self {
         case let .message(message):
             message.direction == .inbound ? .leading : .trailing
+
+        case .dateHeader:
+            .center
         }
     }
 }

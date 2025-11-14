@@ -5,6 +5,9 @@ final class ChatLayoutAttributes: UICollectionViewLayoutAttributes {
     /// Alignment of the current item. Can be changed within `UICollectionViewCell.preferredLayoutAttributesFitting(...)`
     var alignment: ChatItemAlignment = .fullWidth
 
+    /// Pinning behavour of the current item.
+    var pinningType: ChatItemPinningType?
+
     /// Inter item spacing. Can be changed within `UICollectionViewCell.preferredLayoutAttributesFitting(...)`
     var interItemSpacing: CGFloat = 0
 
@@ -71,6 +74,7 @@ final class ChatLayoutAttributes: UICollectionViewLayoutAttributes {
         copy.additionalInsets = additionalInsets
         copy.visibleBoundsSize = visibleBoundsSize
         copy.adjustedContentInsets = adjustedContentInsets
+        copy.pinningType = pinningType
 
         return copy
     }
@@ -85,6 +89,7 @@ final class ChatLayoutAttributes: UICollectionViewLayoutAttributes {
         // but as stated above, that would be unsafe, so it’s good to crash if that happens.)
         return MainActor.assumeIsolated {
             super.isEqual(chatLayoutAttributes)
+                && pinningType == chatLayoutAttributes?.pinningType
                 && alignment == chatLayoutAttributes?.alignment
                 && interItemSpacing == chatLayoutAttributes?.interItemSpacing
         }

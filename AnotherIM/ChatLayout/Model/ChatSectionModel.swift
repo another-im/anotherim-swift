@@ -12,6 +12,12 @@ struct ChatSectionModel<Layout: ChatLayoutRepresentation> {
 
     private(set) var items: ContiguousArray<ChatItemModel>
 
+    var hasPinnedItems: Bool {
+        !pinnedIndexes.isEmpty || header?.pinningType != nil || footer?.pinningType != nil
+    }
+
+    private(set) var pinnedIndexes = [ChatItemPinningType: ContiguousArray<Int>]()
+
     var offsetY: CGFloat = 0
 
     private unowned var collectionLayout: Layout
@@ -63,6 +69,8 @@ struct ChatSectionModel<Layout: ChatLayoutRepresentation> {
 
     mutating func assembleLayout() {
         var offsetY: CGFloat = 0
+        pinnedIndexes = [:]
+
         if header != nil {
             header?.offsetY = 0
             offsetY += header?.frame.height ?? 0
@@ -73,6 +81,9 @@ struct ChatSectionModel<Layout: ChatLayoutRepresentation> {
                 directlyMutableItems[rowIndex].offsetY = offsetY
                 let offset: CGFloat = rowIndex < directlyMutableItems.count - 1 ? directlyMutableItems[rowIndex].interItemSpacing : 0
                 offsetY += directlyMutableItems[rowIndex].size.height + offset
+                if let pinningType = directlyMutableItems[rowIndex].pinningType {
+                    pinnedIndexes[pinningType, default: ContiguousArray()].append(rowIndex)
+                }
             }
         }
 
@@ -131,6 +142,22 @@ struct ChatSectionModel<Layout: ChatLayoutRepresentation> {
         }
         let oldItem = items[index]
         items[index] = item
+
+        if let pinningType = item.pinningType {
+            if var pinnedBehavourIndexes = pinnedIndexes[pinningType] {
+                pinnedBehavourIndexes.append(index)
+                pinnedIndexes[pinningType] = ContiguousArray(pinnedBehavourIndexes.sorted())
+            }
+        } else {
+            let localPinnedIndexes = pinnedIndexes
+            localPinnedIndexes.forEach { key, value in
+                if let index = value.firstIndex(of: index) {
+                    var value = value
+                    value.remove(at: index)
+                    pinnedIndexes[key] = value
+                }
+            }
+        }
 
         let heightDiff = item.size.height - oldItem.size.height
         offsetEverything(below: index, by: heightDiff)

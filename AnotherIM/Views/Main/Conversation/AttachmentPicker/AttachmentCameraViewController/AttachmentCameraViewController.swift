@@ -274,8 +274,8 @@ final class AttachmentCameraViewController: UIViewController {
     private let currentUserJid: String
     
     /// Closure that will process fileURL from camera. It is set from outside and fileURL is processed somewhere outside of this controller. This controller just passes fileURL
-    private let onCaptureFinished: ([FileContainerWrapper]) -> Void
-    
+    private let completion: () -> Void
+
     // MARK: - Shutter inner circle constraints
     
     private var innerCircleWidthConstraint: NSLayoutConstraint?
@@ -289,7 +289,7 @@ final class AttachmentCameraViewController: UIViewController {
         currentUserJid: String,
         isEncrypted: Bool,
         maxSizeBytes: Int?,
-        onCaptureFinished: @escaping ([FileContainerWrapper]) -> Void
+        completion: @escaping () -> Void
     ) {
         self.fileManager = fileManager
         context.previewLayer.removeFromSuperlayer()
@@ -300,7 +300,7 @@ final class AttachmentCameraViewController: UIViewController {
         
         self.currentUserJid = currentUserJid
         
-        self.onCaptureFinished = onCaptureFinished
+        self.completion = completion
         self.isEncrypted = isEncrypted
         self.maxSizeBytes = maxSizeBytes
         
@@ -716,7 +716,7 @@ extension AttachmentCameraViewController: @preconcurrency AVCapturePhotoCaptureD
                     try container.file.write(to: outputURL)
                     let wrapper = FileContainerWrapper(container: container, keys: keys)
                     
-                    onCaptureFinished([wrapper])
+                    await appStore.send(.conversation(.sendAttachment(wrapper)))
                 } catch {
                     print("Failed to save photo: \(error)")
                     let captureError = CaptureError.unableToWriteData(underlying: error)
@@ -793,7 +793,7 @@ extension AttachmentCameraViewController: @preconcurrency AVCaptureFileOutputRec
                     try container.file.write(to: url)
                     let wrapper = FileContainerWrapper(container: container, keys: keys)
                     try await fileManager.removeItem(at: outputFileURL)
-                    onCaptureFinished([wrapper])
+                    await appStore.send(.conversation(.sendAttachment(wrapper)))
                 } catch {
                     if let captureError = error as? CaptureError {
                         showErrorAlert(error: captureError)

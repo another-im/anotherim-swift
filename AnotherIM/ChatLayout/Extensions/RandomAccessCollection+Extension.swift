@@ -47,4 +47,20 @@ extension RandomAccessCollection where Index == Int {
 
         return Array(self[start..<end])
     }
+
+    func lowerBound(_ predicate: (Element) throws -> Bool) rethrows -> Index? {
+        var lower = startIndex
+        var upper = endIndex
+
+        while lower < upper {
+            let mid = lower &+ (upper &- lower) / 2
+            if try predicate(self[mid]) {
+                upper = mid
+            } else {
+                lower = mid &+ 1
+            }
+        }
+
+        return lower < endIndex ? lower : nil
+    }
 }

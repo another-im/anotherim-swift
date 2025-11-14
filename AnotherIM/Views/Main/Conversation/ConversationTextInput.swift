@@ -6,62 +6,36 @@ struct ConversationTextInput: View {
 
     let isChatSecure: Bool
 
+    @Binding var needScrollToBottom: (() -> Void)?
+    var onHeightChange: ((CGFloat) -> Void)?
+
     @State private var messageStr: String = ""
     @FocusState private var isFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
             Divider()
-            
-            // if !state.replyText.isEmpty {
-            //     VStack(spacing: 0) {
-            //         HStack(alignment: .top) {
-            //             Text(state.replyText)
-            //                 .font(.body3)
-            //                 .foregroundStyle(Color.Material.Text.main)
-            //                 .multilineTextAlignment(.leading)
-            //                 .lineLimit(3)
-            //                 .padding(8)
-            //             Spacer()
-            //             Image(systemName: "xmark")
-            //                 .font(.title2)
-            //                 .foregroundStyle(Color.Material.Elements.active)
-            //                 .padding(.leading, 8)
-            //                 .tappablePadding(.symmetric(8)) {
-            //                     Task {
-            //                         await store.dispatch(action: .conversationAction(.setReplyText(nil)))
-            //                     }
-            //                 }
-            //                 .padding(8)
-            //         }
-            //         .frame(maxWidth: .infinity)
-            //         .background(RoundedRectangle(cornerRadius: 4)
-            //             .foregroundStyle(Color.Material.Background.light)
-            //             .shadow(radius: 0.5)
-            //         )
-            //         .padding(.bottom, 8)
-            //         .padding(.horizontal, 8)
-            //     }
-            //     .padding(.horizontal, 8)
-            // }
+
+            // Reply section
+
+            // Text field + actions
             HStack(alignment: .bottom) {
-                Button {
-                    router.showResizableSheet(
-                        sheetDetents: [.fraction(2/3)],
-                        selection: nil,
-                        showDragIndicator: false
-                    ) { _ in
-                        AttachmentPickerSheet(
-                            isChatSecure: isChatSecure
-                        )
+                Image(systemName: "paperclip")
+                    .font(.title2)
+                    .foregroundStyle(Color.Material.Elements.active)
+                    .frame(width: 24, height: 24)
+                    .padding(.bottom, 6)
+                    .tappablePadding(.symmetric(8)) {
+                        router.showResizableSheet(
+                            sheetDetents: [.fraction(2/3)],
+                            selection: nil,
+                            showDragIndicator: false
+                        ) { _ in
+                            AttachmentPickerSheet(
+                                isChatSecure: isChatSecure
+                            )
+                        }
                     }
-                } label: {
-                    Image(systemName: "paperclip")
-                        .font(.title2)
-                        .foregroundStyle(Color.Material.Elements.active)
-                        .frame(width: 24, height: 24)
-                        .padding(.bottom, 6)
-                }
 
                 TextField("", text: $messageStr, prompt: Text(L10n.Chat.textfieldPrompt).foregroundStyle(Color.Material.Shape.separator), axis: .vertical)
                     .font(.body1)
@@ -90,6 +64,16 @@ struct ConversationTextInput: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 12)
         }
+        .contentShape(Rectangle())
+        .measureHeight { height in
+            onHeightChange?(height)
+        }
+        .overlay(alignment: .topTrailing) {
+            ConversationFloatingButtonView(
+                needScrollToBottom: $needScrollToBottom
+            )
+            .offset(x: -UIConstants.defaultSpacing, y: -UIConstants.tabBarHeight)
+        }
         .background(.ultraThinMaterial)
         .frame(maxHeight: 300, alignment: .bottom)
         .ignoresSafeArea(.keyboard)
@@ -99,18 +83,10 @@ struct ConversationTextInput: View {
                 isFocused = true
             }
         }
-        // .onChange(of: state.replyText) { new in
-        //     if !new.isEmpty {
-        //         isFocused = true
-        //     }
-        // }
     }
 
     private func composed(msg: String) -> String {
         var result = ""
-        // if !state.replyText.isEmpty {
-        //     result += state.replyText.makeReply + "\n\n"
-        // }
         result += msg
         return result
     }

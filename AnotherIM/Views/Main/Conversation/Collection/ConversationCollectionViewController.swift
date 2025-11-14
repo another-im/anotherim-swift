@@ -38,9 +38,11 @@ final class ConversationCollectionViewController: UIViewController {
     private var currentInterfaceActions: SetActor<Set<InterfaceActions>, ReactionTypes> = SetActor()
     private var currentControllerActions: SetActor<Set<ControllerActions>, ReactionTypes> = SetActor()
 
-    // MARK: - Scroll
+    // MARK: - Swipe
 
     private let swipeNotifier = SwipeNotifier()
+
+    // MARK: - Scroll
 
     private let chatController = DefaultChatController()
     private var animator: ManualAnimator?
@@ -49,16 +51,35 @@ final class ConversationCollectionViewController: UIViewController {
         collectionView.isDragging || collectionView.isDecelerating
     }
 
-    private lazy var floatingButtonView: UIView = {
-        UIHostingController(
-            rootView: ConversationFloatingButtonView(
-                action: { [weak self] in
-                    self?.scrollToBottom()
-                }
-            )
-        ).view
+    var inputHeight: CGFloat = 0 {
+        didSet {
+            updateBottomInset(with: oldValue)
+        }
+    }
+
+    @Binding var needScrollToBottom: (() -> Void)?
+
+    // MARK: - Gestures
+
+    private lazy var tapToDismissKeyboardGesture: UITapGestureRecognizer = {
+        let tap = UITapGestureRecognizer(target: self, action: #selector(handleCollectionTap))
+        tap.cancelsTouchesInView = false
+        return tap
     }()
 
+    // MARK: - Initialization
+
+    init(
+        needScrollToBottom: Binding<(() -> Void)?>
+    ) {
+        self._needScrollToBottom = needScrollToBottom
+        super.init(nibName: nil, bundle: nil)
+    }
+    
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+    
     // MARK: - Life Cycle
 
     override func viewDidLoad() {
@@ -72,12 +93,12 @@ final class ConversationCollectionViewController: UIViewController {
         chatController.delegate = self
 
         createCollectionConstraints()
-        createFloatingButton()
 
         collectionDataSource.prepare(with: collectionView)
         currentControllerActions.options.insert(.loadingMessages)
 
         KeyboardListener.shared.add(delegate: self)
+        collectionView.addGestureRecognizer(tapToDismissKeyboardGesture)
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -94,6 +115,7 @@ final class ConversationCollectionViewController: UIViewController {
         collectionView.setNeedsLayout()
 
         coordinator.animate { _ in
+            self.collectionView.collectionViewLayout.invalidateLayout()
             self.collectionView.performBatchUpdates(nil)
         } completion: { _ in
             if let positionSnapshot, !self.isUserInitiatedScrolling {
@@ -111,9 +133,11 @@ final class ConversationCollectionViewController: UIViewController {
     private func createCollectionLayout() {
         chatLayout.settings.interItemSpacing = 8
         chatLayout.settings.interSectionSpacing = 12
+        chatLayout.settings.additionalInsets = .init(top: 0, left: 0, bottom: UIConstants.defaultPadding, right: 0)
+        chatLayout.settings.pinnableItems = .cells
 
         chatLayout.keepContentOffsetAtBottomOnBatchUpdates = true
-        chatLayout.processOnlyVisibleItemsOnAnimatedBatchUpdates = false
+        chatLayout.processOnlyVisibleItemsOnAnimatedBatchUpdates = true
         chatLayout.keepContentAtBottomOfVisibleArea = true
 
         chatLayout.delegate = collectionDataSource
@@ -147,22 +171,6 @@ final class ConversationCollectionViewController: UIViewController {
             collectionView.leadingAnchor.constraint(equalTo: view.leadingAnchor)
         ])
     }
-
-    private func createFloatingButton() {
-        view.addSubview(floatingButtonView)
-
-        floatingButtonView.backgroundColor = .clear
-        floatingButtonView.translatesAutoresizingMaskIntoConstraints = false
-
-        NSLayoutConstraint.activate([
-            floatingButtonView.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -ConversationFloatingButtonView.Size.padding),
-            floatingButtonView.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -ConversationFloatingButtonView.Size.padding),
-            floatingButtonView.widthAnchor.constraint(equalToConstant: ConversationFloatingButtonView.Size.size),
-            floatingButtonView.heightAnchor.constraint(equalToConstant: ConversationFloatingButtonView.Size.size)
-        ])
-
-        floatingButtonView.isHidden = true
-    }
 }
 
 // MARK: - Collection View Delegate
@@ -170,12 +178,14 @@ final class ConversationCollectionViewController: UIViewController {
 extension ConversationCollectionViewController: UICollectionViewDelegate {
     func collectionView(_ collectionView: UICollectionView, didEndDisplaying cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
         guard indexPath == getNewestMessageIndexPath() else { return }
-        floatingButtonView.isHidden = false
+        needScrollToBottom = { [weak self] in
+            self?.scrollToBottom()
+        }
     }
 
     func collectionView(_ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
         guard indexPath == getNewestMessageIndexPath() else { return }
-        floatingButtonView.isHidden = true
+        needScrollToBottom = nil
     }
 
     private func getNewestMessageIndexPath() -> IndexPath {
@@ -193,15 +203,18 @@ extension ConversationCollectionViewController: ChatControllerDelegate {
         // in isolation. Example: If you insert a cell animatingly and then reload some cell - the reload animation will appear on top of the insertion animation.
         // Basically everytime you see any animation glitches - process batch updates in isolation.
         let requiresIsolatedProcess = chatLayout.keepContentAtBottomOfVisibleArea == true && chatLayout.collectionViewContentSize.height < chatLayout.visibleBounds.height ? true : requiresIsolatedProcess
-        let animated = isInitial ? true : !isUserInitiatedScrolling
         processUpdates(
             with: sections,
-            animated: animated,
+            animated: isInitial ? true : !isUserInitiatedScrolling,
             requiresIsolatedProcess: requiresIsolatedProcess
         )
     }
 
-    private func processUpdates(with sections: [ConversationSection], animated: Bool = true, requiresIsolatedProcess: Bool) {
+    private func processUpdates(
+        with sections: [ConversationSection],
+        animated: Bool = true,
+        requiresIsolatedProcess: Bool
+    ) {
         guard isViewLoaded else {
             collectionDataSource.sections = sections
             return
@@ -235,10 +248,7 @@ extension ConversationCollectionViewController: ChatControllerDelegate {
             collectionView.reload(
                 using: changeSet,
                 interrupt: { changeSet in
-                    guard changeSet.sectionInserted.isEmpty else {
-                        return true
-                    }
-                    return false
+                    return !changeSet.sectionInserted.isEmpty
                 },
                 onInterruptedReload: {
                     guard let lastSection = sections.last else {
@@ -325,7 +335,7 @@ extension ConversationCollectionViewController: UIScrollViewDelegate {
             return
         }
 
-        if scrollView.contentOffset.y <= -scrollView.adjustedContentInset.top + scrollView.bounds.height {
+        if scrollView.contentOffset.y <= -scrollView.adjustedContentInset.top {
             loadPreviousMessages()
         }
     }
@@ -385,6 +395,14 @@ extension ConversationCollectionViewController: UIScrollViewDelegate {
             })
         }
     }
+
+    private func updateBottomInset(with oldInset: CGFloat) {
+        let difference: CGFloat = inputHeight - oldInset
+        let additionalInset: CGFloat = difference > 0 ? 0 : UIConstants.defaultPadding
+
+        collectionView.contentInset.bottom += difference
+        collectionView.contentOffset.y += difference + additionalInset
+    }
 }
 
 // MARK: - Keyboard Listener Delegate
@@ -403,7 +421,7 @@ extension ConversationCollectionViewController: @preconcurrency KeyboardListener
 
         guard keyboardFrame.minY >= 0 else { return }
         let overlap = max(0, collectionFrameInWindow.maxY - keyboardFrame.minY - collectionView.safeAreaInsets.bottom)
-        let newBottomInset = overlap
+        let newBottomInset = overlap + inputHeight
 
         guard collectionView.contentInset.bottom != newBottomInset else { return }
         currentInterfaceActions.options.insert(.changingKeyboardFrame)
@@ -427,5 +445,13 @@ extension ConversationCollectionViewController: @preconcurrency KeyboardListener
     func keyboardDidChangeFrame(info: KeyboardInfo) {
         guard currentInterfaceActions.options.contains(.changingKeyboardFrame) else { return }
         currentInterfaceActions.options.remove(.changingKeyboardFrame)
+    }
+}
+
+// MARK: - Gesture Recognizer
+
+extension ConversationCollectionViewController: UIGestureRecognizerDelegate {
+    @objc private func handleCollectionTap() {
+        UIApplication.shared.sendAction(#selector(UIApplication.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 }

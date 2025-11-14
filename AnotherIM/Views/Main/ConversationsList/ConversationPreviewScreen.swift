@@ -52,10 +52,13 @@ struct ConversationPreviewScreen: View {
                     ConversationLoadingScreen()
 
                 default:
-                    ConversationCollectionContainer()
-                        .ignoresSafeArea()
+                    ConversationCollectionContainer(
+                        inputHeight: .constant(.zero),
+                        needScrollToBottom: .constant(nil)
+                    )
                 }
             }
+            .ignoresSafeArea()
         }
         .background(
             Color.Material.Background.light

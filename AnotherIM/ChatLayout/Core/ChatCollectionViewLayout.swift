@@ -242,6 +242,11 @@ final class ChatCollectionViewLayout: UICollectionViewLayout {
         reconfigureItemsIndexPaths = indexPaths
     }
 
+    /// Returns index path of currently pinned item.
+    func indexPathForItePinnedAt(_ pinningType: ChatItemPinningType) -> IndexPath? {
+        controller.pinnedIndexPaths[pinningType]?.current
+    }
+
     // MARK: - Providing Layout Attributes
 
     /// Tells the layout object to update the current layout.
@@ -341,9 +346,11 @@ final class ChatCollectionViewLayout: UICollectionViewLayout {
             cachedCollectionViewSize = collectionView.bounds.size
         }
 
-        if prepareActions.contains(.updatePinnedInfo) ||
+        if
+            prepareActions.contains(.updatePinnedInfo) ||
             prepareActions.contains(.updateLayoutMetrics) ||
             prepareActions.contains(.recreateSectionModels) {
+            controller.updatePinnedInfo(at: state)
         }
 
         prepareActions = []
@@ -417,6 +424,7 @@ final class ChatCollectionViewLayout: UICollectionViewLayout {
         let newBounds = collectionView.bounds
         let heightDifference = oldBounds.height - newBounds.height
         controller.proposedCompensatingOffset += heightDifference + (oldBounds.origin.y - newBounds.origin.y)
+        controller.updatePinnedInfo(at: state)
     }
 
     /// Cleans up after any animated changes to the view’s bounds or after the insertion or deletion of items.
@@ -479,11 +487,13 @@ final class ChatCollectionViewLayout: UICollectionViewLayout {
         let newItemSize = itemSize(with: preferredMessageAttributes)
         let newItemAlignment = alignment(for: preferredMessageAttributes.kind, at: preferredMessageAttributes.indexPath)
         let newInterItemSpacing = interItemSpacing(for: preferredMessageAttributes.kind, at: preferredMessageAttributes.indexPath)
+        let newPinningType = pinningType(for: preferredMessageAttributes.kind, at: preferredMessageAttributes.indexPath)
 
         controller.update(
             preferredSize: newItemSize,
             alignment: newItemAlignment,
             interItemSpacing: newInterItemSpacing,
+            pinningType: newPinningType,
             for: preferredAttributesItemPath,
             kind: preferredMessageAttributes.kind,
             at: state
@@ -951,6 +961,32 @@ extension ChatCollectionViewLayout {
     }
 }
 
+// MARK: - Pinning
+
+extension ChatCollectionViewLayout {
+    private func pinningType(for kind: ChatItemKind, at indexPath: IndexPath) -> ChatItemPinningType? {
+        guard let delegate else { return nil }
+
+        let pinningType: ChatItemPinningType?
+
+        if kind == .cell, settings.pinnableItems == .cells {
+            pinningType = delegate.pinningTypeForItem(self, at: indexPath)
+        } else if settings.pinnableItems == .supplementaryViews {
+            if kind == .header, delegate.shouldPinHeaderToVisibleBounds(self, at: indexPath.section) {
+                pinningType = .top
+            } else if kind == .footer, delegate.shouldPinFooterToVisibleBounds(self, at: indexPath.section) {
+                pinningType = .bottom
+            } else {
+                pinningType = nil
+            }
+        } else {
+            pinningType = nil
+        }
+
+        return pinningType
+    }
+}
+
 // MARK: - Resetting
 
 extension ChatCollectionViewLayout {
@@ -982,6 +1018,7 @@ extension ChatCollectionViewLayout: ChatLayoutRepresentation {
 
         return ChatItemModel.Configuration(
             alignment: alignment(for: element, at: indexPath),
+            pinningType: pinningType(for: element, at: indexPath),
             preferredSize: itemSize.estimated,
             calculatedSize: itemSize.exact,
             interItemSpacing: interItemSpacing

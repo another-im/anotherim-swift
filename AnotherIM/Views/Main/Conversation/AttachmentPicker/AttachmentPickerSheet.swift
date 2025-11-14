@@ -5,22 +5,30 @@ import another_xmpp_swift
 struct AttachmentPickerSheet: View {
     @Environment(\.router) var router
 
-    let isChatSecure: Bool
+    @State private var selectedTab: AttachmentTab = .media
 
     @State private var currentUserJid: String?
+    @State private var currentDialogId: String = ""
+
+    let isChatSecure: Bool
+
     @State private var maxAttachmentSizeBytes: Int?
+    @State private var attachmentError: AttachmentError?
 
     @State private var exportService = AssetExportService()
     @State private var fileManager = AnotherFileManager()
 
     @State private var assetCollections: [PHAssetCollection] = []
     @State private var selectedCollection: PHAssetCollection?
+    @State private var selectedAssets: [PHAsset] = []
 
     @State private var photoAuthorizationStatus: PHAuthorizationStatus = PHPhotoLibrary.authorizationStatus(for: .readWrite)
 
     var body: some View {
         VStack {
-            AttachmentPickerTabScreen { tab in
+            AttachmentPickerTabScreen(
+                selectedTab: $selectedTab
+            ) { tab in
                 switch tab {
                 case .media:
                     VStack(alignment: .leading, spacing: UIConstants.defaultSpacing) {
@@ -33,13 +41,13 @@ struct AttachmentPickerSheet: View {
                             if let currentUserJid, let fileManager {
                                 MediaLibraryPickerContainer(
                                     selectedCollection: $selectedCollection,
+                                    selectedAssets: $selectedAssets,
                                     exportService: exportService,
                                     fileManager: fileManager,
                                     isEncrypted: isChatSecure,
                                     currentUserJid: currentUserJid,
                                     maxSizeBytes: maxAttachmentSizeBytes
-                                ) { attachmentURLType in
-                                    print(attachmentURLType)
+                                ) {
                                     router.dismissScreen()
                                 }
                             }
@@ -56,9 +64,33 @@ struct AttachmentPickerSheet: View {
                     }
 
                 case .file:
-                    EmptyView()
+                    FilePickerView(
+                        currentDialogId: currentDialogId,
+                        isChatSecure: isChatSecure,
+                        currentUserJid: currentUserJid,
+                        maxAttachmentSizeBytes: maxAttachmentSizeBytes,
+                        exportService: exportService,
+                        fileManager: fileManager
+                    )
                 }
             }
+            .overlay(alignment: .bottom) {
+                if !selectedAssets.isEmpty {
+                    MediaSendingBar {
+                        Task {
+                            guard
+                                let fileManager,
+                                let currentUserJid,
+                                let url = try? await fileManager.directoryForUser(withJid: currentUserJid)
+                            else { return }
+                            
+                            await exportService.exportAssets(selectedAssets, to: url, useEncryption: isChatSecure, attachmentTargetSizeBytes: maxAttachmentSizeBytes)
+                        }
+                    }
+                    .transition(.move(edge: .bottom))
+                }
+            }
+            .animation(.easeInOut, value: !selectedAssets.isEmpty)
         }
         .navigationBarBackButtonHidden()
         .navigationBarTitleDisplayMode(.inline)
@@ -74,11 +106,19 @@ struct AttachmentPickerSheet: View {
             }
 
             ToolbarItem(placement: .principal) {
-                SharedMenuPicker(
-                    options: assetCollections,
-                    selection: $selectedCollection,
-                    title: { $0?.localizedTitle ?? "Album" }
-                )
+                switch selectedTab {
+                case .media:
+                    SharedMenuPicker(
+                        options: assetCollections,
+                        selection: $selectedCollection,
+                        title: { $0?.localizedTitle ?? "Album" }
+                    )
+
+                case .file:
+                    Text(L10n.FilePicker.title)
+                        .font(.title2semibold)
+                        .foregroundStyle(Color.Material.Text.main)
+                }
             }
         }
         .toolbarBackground(.hidden, for: .navigationBar)
@@ -86,19 +126,25 @@ struct AttachmentPickerSheet: View {
             loadCollections()
 
             for await state in await appStore.stateStream() {
+                currentDialogId = state.conversation.current?.id ?? ""
                 currentUserJid = state.accounts.list.filter { $0.isSelected }.first?.bareJidStr
                 maxAttachmentSizeBytes = state.accounts.maxAttachmentSizeBytes
+                attachmentError = state.conversation.attachmentError
             }
         }
         .task {
             for await container in exportService.containers {
                 await appStore.send(.conversation(.sendAttachment(container)))
+                router.dismissScreen()
             }
         }
         .task {
             for await _ in exportService.errors {
                 showAttachmentErrorAlert()
             }
+        }
+        .onChange(of: attachmentError) { _, _ in
+            showAttachmentErrorAlert()
         }
     }
 
@@ -186,5 +232,35 @@ private struct LimitedPicker: UIViewControllerRepresentable {
 
     func updateUIViewController(_ uiViewController: UIViewController, context: Context) {
         PHPhotoLibrary.shared().presentLimitedLibraryPicker(from: uiViewController)
+    }
+}
+
+private struct MediaSendingBar: View {
+    let sendAction: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Divider()
+
+            HStack(spacing: 0) {
+                Spacer()
+
+                Image(systemName: "paperplane.fill")
+                    .font(.title2)
+                    .foregroundStyle(Color.Material.Elements.active)
+                    .frame(width: 24, height: 24)
+                    .tappablePadding(.symmetric(8)) {
+                        sendAction()
+                    }
+            }
+            .padding(UIConstants.defaultPadding)
+            .overlay {
+                Text(L10n.MediaPicker.send)
+                    .font(.body2)
+                    .foregroundStyle(Color.Material.Text.main)
+            }
+        }
+        .frame(height: UIConstants.tabBarHeight)
+        .background(.ultraThinMaterial)
     }
 }

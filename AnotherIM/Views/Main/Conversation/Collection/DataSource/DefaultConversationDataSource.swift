@@ -23,7 +23,7 @@ final class DefaultConversationDataSource: NSObject, ConversationCollectionDataS
 
     func prepare(with collectionView: UICollectionView) {
         collectionView.register(MessageCollectionCell.self, forCellWithReuseIdentifier: MessageCollectionCell.reuseIdentifier)
-        collectionView.register(DateMessageHeaderCell.self, forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader, withReuseIdentifier: DateMessageHeaderCell.reuseIdentifier)
+        collectionView.register(DateMessageHeaderCell.self, forCellWithReuseIdentifier: DateMessageHeaderCell.reuseIdentifier)
     }
 
     private func createMessageCell(
@@ -31,8 +31,10 @@ final class DefaultConversationDataSource: NSObject, ConversationCollectionDataS
         indexPath: IndexPath,
         message: Message
     ) -> UICollectionViewCell {
-        let dequeuedCell = collectionView.dequeueReusableCell(withReuseIdentifier: MessageCollectionCell.reuseIdentifier, for: indexPath)
-        guard let cell = dequeuedCell as? MessageCollectionCell else { return dequeuedCell }
+        guard let cell = collectionView.dequeueReusableCell(withReuseIdentifier: MessageCollectionCell.reuseIdentifier, for: indexPath) as? MessageCollectionCell
+        else {
+            return UICollectionViewCell()
+        }
 
         let messageView = ConversationMessageRow(message: message)
         cell.customView.configure(with: messageView)
@@ -43,16 +45,17 @@ final class DefaultConversationDataSource: NSObject, ConversationCollectionDataS
 
     private func createDateHeader(
         collectionView: UICollectionView,
-        kind: String,
-        indexPath: IndexPath
-    ) -> UICollectionReusableView {
-        let dequeuedView = collectionView.dequeueReusableSupplementaryView(ofKind: kind, withReuseIdentifier: DateMessageHeaderCell.reuseIdentifier, for: indexPath)
-        guard let cell = dequeuedView as? DateMessageHeaderCell else { return dequeuedView }
+        indexPath: IndexPath,
+        date: Date
+    ) -> UICollectionViewCell {
+        guard let cell = collectionView.dequeueReusableCell(withReuseIdentifier: DateMessageHeaderCell.reuseIdentifier, for: indexPath) as? DateMessageHeaderCell
+        else {
+            return UICollectionViewCell()
+        }
 
-        let section = sections[indexPath.section]
-        let dateHeader = ConversationSectionHeaderView(date: section.date)
+        let dateHeader = ConversationSectionHeaderView(date: date)
 
-        guard let hostedView = UIHostingController(rootView: dateHeader).view else { return UICollectionReusableView() }
+        guard let hostedView = UIHostingController(rootView: dateHeader).view else { return UICollectionViewCell() }
         hostedView.backgroundColor = .clear
 
         cell.configure(with: hostedView)
@@ -82,13 +85,11 @@ extension DefaultConversationDataSource: UICollectionViewDataSource {
 
         switch cell {
         case let .message(message):
-            let messageCell = createMessageCell(collectionView: collectionView, indexPath: indexPath, message: message)
-            return messageCell
-        }
-    }
+            return createMessageCell(collectionView: collectionView, indexPath: indexPath, message: message)
 
-    func collectionView(_ collectionView: UICollectionView, viewForSupplementaryElementOfKind kind: String, at indexPath: IndexPath) -> UICollectionReusableView {
-        createDateHeader(collectionView: collectionView, kind: kind, indexPath: indexPath)
+        case let .dateHeader(date):
+            return createDateHeader(collectionView: collectionView, indexPath: indexPath, date: date)
+        }
     }
 }
 
@@ -96,22 +97,27 @@ extension DefaultConversationDataSource: ChatLayoutDelegate {
     func sizeForItem(_ chatLayout: ChatCollectionViewLayout, of kind: ChatItemKind, at indexPath: IndexPath) -> ChatItemSize {
         switch kind {
         case .cell:
-            return .estimated(
-                CGSize(
-                    width: chatLayout.layoutFrame.width,
-                    height: 100
-                )
-            )
+            let item = sections[indexPath.section].cells[indexPath.item]
 
-        case .header:
-            return .exact(
-                CGSize(
-                    width: chatLayout.layoutFrame.width,
-                    height: ConversationSectionHeaderView.Size.height + ConversationSectionHeaderView.Size.padding * 2
+            switch item {
+            case .dateHeader:
+                return .exact(
+                    CGSize(
+                        width: chatLayout.layoutFrame.width,
+                        height: ConversationSectionHeaderView.Size.height + ConversationSectionHeaderView.Size.padding * 2
+                    )
                 )
-            )
 
-        case .footer:
+            case .message:
+                return .estimated(
+                    CGSize(
+                        width: chatLayout.layoutFrame.width,
+                        height: 100
+                    )
+                )
+            }
+
+        case .header, .footer:
             return .auto
         }
     }
@@ -127,6 +133,9 @@ extension DefaultConversationDataSource: ChatLayoutDelegate {
             switch item {
             case .message:
                 return .fullWidth
+
+            case .dateHeader:
+                return .center
             }
 
         case .footer:
@@ -135,18 +144,16 @@ extension DefaultConversationDataSource: ChatLayoutDelegate {
     }
 
     func interItemSpacing(_ chatLayout: ChatCollectionViewLayout, of kind: ChatItemKind, after indexPath: IndexPath) -> CGFloat? {
-        let item = sections[indexPath.section].cells[indexPath.item]
-        switch item {
-        case .message:
-            return 8
-        }
+        8
     }
 
     func interSectionSpacing(_ chatLayout: ChatCollectionViewLayout, after sectionIndex: Int) -> CGFloat? {
         12
     }
 
-    func shouldPresentHeader(_ chatLayout: ChatCollectionViewLayout, at sectionIndex: Int) -> Bool {
-        true
+    func pinningTypeForItem(_ chatLayout: ChatCollectionViewLayout, at indexPath: IndexPath) -> ChatItemPinningType? {
+        let cell = sections[indexPath.section].cells[indexPath.item]
+        guard case .dateHeader = cell else { return nil }
+        return .top
     }
 }

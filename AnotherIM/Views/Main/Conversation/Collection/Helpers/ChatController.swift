@@ -46,18 +46,17 @@ final class DefaultChatController: ChatController {
             for await state in await appStore.stateStream() {
                 conversationId = state.conversation.current?.id
                 messages = state.conversation.messages
+                loadingState = state.conversation.loadingState
 
-                if state.conversation.loadingState != loadingState {
-                    fetchLoadingState(newState: state.conversation.loadingState)
-                }
+                fetchLoadingState()
             }
         }
     }
 
-    private func fetchLoadingState(newState: ConversationState.LoadingState) {
-        switch newState {
+    private func fetchLoadingState() {
+        switch loadingState {
         case .loaded:
-            repopulateMessages(isInitial: loadingState == .loadingInitial)
+            repopulateMessages()
 
         case .sending:
             delegate?.prepareForSendingMessage()
@@ -65,8 +64,6 @@ final class DefaultChatController: ChatController {
         default:
             break
         }
-
-        loadingState = newState
     }
 
     // MARK: - Messages
@@ -84,11 +81,13 @@ final class DefaultChatController: ChatController {
 
         let sections: [ConversationSection] = sortedDates.enumerated().map { index, date in
             let msgsForDate = groupedMessages[date] ?? []
-            let cells: [ConversationCell] = msgsForDate.map { .message($0) }
+
+            var cells: [ConversationCell] = []
+            cells.append(.dateHeader(date))
+            cells.append(contentsOf: msgsForDate.map { .message($0) })
 
             return ConversationSection(
                 id: index,
-                date: date,
                 cells: cells
             )
         }
@@ -97,9 +96,9 @@ final class DefaultChatController: ChatController {
     }
 
     private func repopulateMessages(
-        isInitial: Bool,
         requiresIsolatedProcess: Bool = false
     ) {
+        let isInitial = messages.count <= Const.messagesLimitSize
         let sections = propagateLatestMessages()
         delegate?.update(
             with: sections,

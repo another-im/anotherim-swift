@@ -32,6 +32,42 @@ protocol ChatLayoutDelegate: AnyObject {
         at sectionIndex: Int
     ) -> Bool
 
+    /// `ChatCollectionViewLayout` will call this method to ask if it should pin (stick) the header to the visible bounds in the current layout.
+    /// - Parameters:
+    ///   - chatLayout: `ChatCollectionViewLayout` reference.
+    ///   - sectionIndex: Index of the section.
+    /// - Returns: `Bool`.
+    ///
+    /// **NB:** This method will be called only if the `ChatLayoutSettings.pinnableItems` is set to `.supplementaryViews`
+    func shouldPinHeaderToVisibleBounds(
+        _ chatLayout: ChatCollectionViewLayout,
+        at sectionIndex: Int
+    ) -> Bool
+
+    /// `ChatCollectionViewLayout` will call this method to ask if it should pin (stick) the footer to the visible bounds in the current layout.
+    /// - Parameters:
+    ///   - chatLayout: `ChatCollectionViewLayout` reference.
+    ///   - sectionIndex: Index of the section.
+    /// - Returns: `Bool`.
+    ///
+    /// **NB:** This method will be called only if the `ChatLayoutSettings.pinnableItems` is set to `.supplementaryViews`
+    func shouldPinFooterToVisibleBounds(
+        _ chatLayout: ChatCollectionViewLayout,
+        at sectionIndex: Int
+    ) -> Bool
+
+    /// `ChatCollectionViewLayout` will call this method to ask if it should pin (stick) the cell to the visible bounds in the current layout.
+    /// - Parameters:
+    ///   - chatLayout: `ChatCollectionViewLayout` reference.
+    ///   - indexPath: Index path of the cell.
+    /// - Returns: `ChatItemPinningType` to configure pinning behaviour or `nil` if pinning is not required.
+    ///
+    /// **NB:** This method will be called only if the `ChatLayoutSettings.pinnableItems` is set to `.cells`
+    func pinningTypeForItem(
+        _ chatLayout: ChatCollectionViewLayout,
+        at indexPath: IndexPath
+    ) -> ChatItemPinningType?
+
     /// `ChatCollectionViewLayout` will call this method to ask what size the item should have.
     ///
     /// **NB:**
@@ -136,6 +172,30 @@ extension ChatLayoutDelegate {
 
     /// Default implementation returns: `false`.
     func shouldPresentFooter(
+        _ chatLayout: ChatCollectionViewLayout,
+        at sectionIndex: Int
+    ) -> Bool {
+        false
+    }
+
+    /// Default implementation returns: `false`.
+    func shouldPinHeaderToVisibleBounds(
+        _ chatLayout: ChatCollectionViewLayout,
+        at sectionIndex: Int
+    ) -> Bool {
+        false
+    }
+
+    /// Default implementation returns: `nil`.
+    func pinningTypeForItem(
+        _ chatLayout: ChatCollectionViewLayout,
+        at indexPath: IndexPath
+    ) -> ChatItemPinningType? {
+        nil
+    }
+
+    /// Default implementation returns: `false`.
+    func shouldPinFooterToVisibleBounds(
         _ chatLayout: ChatCollectionViewLayout,
         at sectionIndex: Int
     ) -> Bool {

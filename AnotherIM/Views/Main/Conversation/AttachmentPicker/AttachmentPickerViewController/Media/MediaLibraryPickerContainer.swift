@@ -3,6 +3,8 @@ import Photos
 
 struct MediaLibraryPickerContainer: UIViewControllerRepresentable {
     @Binding var selectedCollection: PHAssetCollection?
+    
+    @Binding private var selectedAssets: [PHAsset]
 
     private let exportService: AssetExportService
 
@@ -14,18 +16,20 @@ struct MediaLibraryPickerContainer: UIViewControllerRepresentable {
 
     private let maxSizeBytes: Int?
 
-    private let onCaptureFinished: ([FileContainerWrapper]) -> Void
+    private let completion: () -> Void
 
     init(
         selectedCollection: Binding<PHAssetCollection?>,
+        selectedAssets: Binding<[PHAsset]>,
         exportService: AssetExportService,
         fileManager: AnotherFileManager,
         isEncrypted: Bool,
         currentUserJid: String,
         maxSizeBytes: Int?,
-        onCaptureFinished: @escaping ([FileContainerWrapper]) -> Void
+        completion: @escaping () -> Void
     ) {
         self._selectedCollection = selectedCollection
+        self._selectedAssets = selectedAssets
 
         self.exportService = exportService
         self.fileManager = fileManager
@@ -33,17 +37,18 @@ struct MediaLibraryPickerContainer: UIViewControllerRepresentable {
         self.currentUserJid = currentUserJid
         self.maxSizeBytes = maxSizeBytes
 
-        self.onCaptureFinished = onCaptureFinished
+        self.completion = completion
     }
 
     func makeUIViewController(context: Context) -> MediaLibraryPickerViewController {
         let viewController = MediaLibraryPickerViewController(
+            selectedAssets: $selectedAssets,
             exportService: exportService,
             fileManager: fileManager,
             currentUserJid: currentUserJid,
             isEncrypted: isEncrypted,
             maxSizeBytes: maxSizeBytes,
-            onCaptureFinished: onCaptureFinished
+            completion: completion
         )
         return viewController
     }

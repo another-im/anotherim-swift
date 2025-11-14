@@ -1,11 +1,15 @@
 import SwiftUI
 
 struct AttachmentPickerTabScreen<Content: View>: View {
-    @State private var selectedTab: AttachmentTab = .media
+    @Binding var selectedTab: AttachmentTab
 
     let rootView: (AttachmentTab) -> Content
 
-    init(@ViewBuilder rootView: @escaping (AttachmentTab) -> Content) {
+    init(
+        selectedTab: Binding<AttachmentTab>,
+        @ViewBuilder rootView: @escaping (AttachmentTab) -> Content,
+    ) {
+        self._selectedTab = selectedTab
         self.rootView = rootView
     }
 

@@ -8,7 +8,6 @@ enum ThumbnailError: Error {
 }
 
 final actor ThumbnailGenerator {
-    
     private let thumbnailWidth: CGFloat = 200
     
     func generateImageThumbnail(from data: Data) async throws -> Data {

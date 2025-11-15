@@ -31,27 +31,31 @@ private struct MessageBodyView: View {
 
     var body: some View {
         if message.isAttachment {
-            // image
-//            Color.Material.Shape.separator
-//                .aspectRatio(1, contentMode: .fill)
-//                .overlay(
-//                    Image(systemName: "photo")
-//                        .resizable()
-//                        .scaledToFill()
-//                )
-//                .clipped()
-//                .frame(maxWidth: 250)
-
-            // file
-            HStack(spacing: UIConstants.defaultSpacing) {
-                Image(systemName: "document")
-                    .font(.head1r)
-
-                Text("image.png")
-                    .font(.body2)
-            }
-            .foregroundStyle(Color.Material.Text.main)
-            .padding(UIConstants.defaultPadding)
+            AttachmentView(message: message)
+                .aspectRatio(1, contentMode: .fill)
+                .frame(maxWidth: 250)
+                .clipped()
+            // // image
+            // Color.Material.Shape.separator
+            //     .aspectRatio(1, contentMode: .fill)
+            //     .overlay(
+            //         Image(systemName: "photo")
+            //             .resizable()
+            //             .scaledToFill()
+            //     )
+            //     .clipped()
+            //     .frame(maxWidth: 250)
+            //
+            // // file
+            // HStack(spacing: UIConstants.defaultSpacing) {
+            //     Image(systemName: "document")
+            //         .font(.head1r)
+            //
+            //     Text("image.png")
+            //         .font(.body2)
+            // }
+            // .foregroundStyle(Color.Material.Text.main)
+            // .padding(UIConstants.defaultPadding)
         } else {
             Text(message.body ?? "...")
                 .font(.body2)
@@ -134,6 +138,123 @@ private struct InboundMessageStatusView: View {
     }
 }
 
+private struct AttachmentView: View {
+    let message: Message
+    @State private var attachment: FileContainer?
+
+    var body: some View {
+        if attachment == nil {
+            ProgressView()
+                .padding(.vertical, 16)
+                .task {
+                    // let fileManager = AnotherFileManager()
+                    // var path = try? await fileManager?.directoryForUser(withJid: "testman001@another.im")
+                    // path = path?.append(component: message.attachmentUuid)
+                    // let container = FileContainer.fromData()
+                }
+        } else {
+            Text("show here")
+        }
+        // if message.status == .error {
+        //     failed
+        // } else {
+        //     switch attachment.type {
+        //     case .image:
+        //         AsyncImage(url: attachment.thumbnailPath) { image in
+        //             image
+        //                 .resizable()
+        //                 .aspectRatio(contentMode: .fit)
+        //                 .frame(width: Const.attachmentPreviewSize, height: Const.attachmentPreviewSize)
+        //         } placeholder: {
+        //             placeholder
+        //         }
+        //         .frame(width: Const.attachmentPreviewSize, height: Const.attachmentPreviewSize)
+        //
+        //     case .video:
+        //         if let file = attachment.localPath {
+        //             VideoPlayerView(url: file)
+        //                 .frame(width: Const.attachmentPreviewSize, height: Const.attachmentPreviewSize)
+        //         } else {
+        //             placeholder
+        //         }
+        //
+        //     case .file:
+        //         if let file = attachment.localPath {
+        //             DocumentPreview(url: file)
+        //                 .frame(width: Const.attachmentPreviewSize, height: Const.attachmentPreviewSize)
+        //         } else {
+        //             placeholder
+        //         }
+        //
+        //     default:
+        //         placeholder
+        //     }
+        // }
+    }
+
+    // @ViewBuilder private var placeholder: some View {
+    //     Rectangle()
+    //         .foregroundStyle(Color.Material.Background.dark)
+    //         .frame(width: Const.attachmentPreviewSize, height: Const.attachmentPreviewSize)
+    //         .overlay {
+    //             ZStack {
+    //                 ProgressView()
+    //                     .scaleEffect(1.5)
+    //                     .progressViewStyle(CircularProgressViewStyle(tint: .Material.Elements.active))
+    //                 let imageName = progressImageName(attachment.type)
+    //                 Image(systemName: imageName)
+    //                     .font(.body1)
+    //                     .foregroundStyle(Color.Material.Elements.active)
+    //             }
+    //         }
+    // }
+    //
+    // @ViewBuilder private var failed: some View {
+    //     Rectangle()
+    //         .foregroundStyle(Color.Material.Background.dark)
+    //         .frame(width: Const.attachmentPreviewSize, height: Const.attachmentPreviewSize)
+    //         .overlay {
+    //             ZStack {
+    //                 VStack {
+    //                     Text(L10n.Attachment.Downloading.retry)
+    //                         .font(.body3)
+    //                         .foregroundStyle(Color.Rainbow.red500)
+    //                     Image(systemName: "exclamationmark.arrow.triangle.2.circlepath")
+    //                         .font(.body1)
+    //                         .foregroundStyle(Color.Rainbow.red500)
+    //                 }
+    //             }
+    //         }
+    //         .onTapGesture {
+    //             Task {
+    //                 try? await message.setStatus(.pending)
+    //             }
+    //         }
+    // }
+    //
+    // private func progressImageName(_ type: AttachmentType) -> String {
+    //     switch type {
+    //     case .image:
+    //         return "photo"
+    //
+    //     case .audio:
+    //         return "music.note"
+    //
+    //     case .video:
+    //         return "film"
+    //
+    //     case .file:
+    //         return "doc"
+    //     }
+    // }
+    //
+    // private func thumbnail() -> Image? {
+    //     guard let thumbnailPath = attachment.thumbnailPath else { return nil }
+    //     guard let uiImage = UIImage(contentsOfFile: thumbnailPath.path()) else { return nil }
+    //     return Image(uiImage: uiImage)
+    // }
+}
+
 // private struct EmbededMapView: View {
 //     let location: CLLocationCoordinate2D
 //
@@ -184,113 +305,6 @@ private struct InboundMessageStatusView: View {
 //     private var contactName: String {
 //         // message.body?.getContactJid ?? "?"
 //         "???"
-//     }
-// }
-
-// private struct AttachmentView: View {
-//     @EnvironmentObject var attachments: AttachmentsStore
-//
-//     let message: Message
-//     let attachment: Attachment
-//
-//     var body: some View {
-//         if message.status == .error {
-//             failed
-//         } else {
-//             switch attachment.type {
-//             case .image:
-//                 AsyncImage(url: attachment.thumbnailPath) { image in
-//                     image
-//                         .resizable()
-//                         .aspectRatio(contentMode: .fit)
-//                         .frame(width: Const.attachmentPreviewSize, height: Const.attachmentPreviewSize)
-//                 } placeholder: {
-//                     placeholder
-//                 }
-//                 .frame(width: Const.attachmentPreviewSize, height: Const.attachmentPreviewSize)
-//
-//             case .video:
-//                 if let file = attachment.localPath {
-//                     VideoPlayerView(url: file)
-//                         .frame(width: Const.attachmentPreviewSize, height: Const.attachmentPreviewSize)
-//                 } else {
-//                     placeholder
-//                 }
-//
-//             case .file:
-//                 if let file = attachment.localPath {
-//                     DocumentPreview(url: file)
-//                         .frame(width: Const.attachmentPreviewSize, height: Const.attachmentPreviewSize)
-//                 } else {
-//                     placeholder
-//                 }
-//
-//             default:
-//                 placeholder
-//             }
-//         }
-//     }
-//
-//     @ViewBuilder private var placeholder: some View {
-//         Rectangle()
-//             .foregroundStyle(Color.Material.Background.dark)
-//             .frame(width: Const.attachmentPreviewSize, height: Const.attachmentPreviewSize)
-//             .overlay {
-//                 ZStack {
-//                     ProgressView()
-//                         .scaleEffect(1.5)
-//                         .progressViewStyle(CircularProgressViewStyle(tint: .Material.Elements.active))
-//                     let imageName = progressImageName(attachment.type)
-//                     Image(systemName: imageName)
-//                         .font(.body1)
-//                         .foregroundStyle(Color.Material.Elements.active)
-//                 }
-//             }
-//     }
-//
-//     @ViewBuilder private var failed: some View {
-//         Rectangle()
-//             .foregroundStyle(Color.Material.Background.dark)
-//             .frame(width: Const.attachmentPreviewSize, height: Const.attachmentPreviewSize)
-//             .overlay {
-//                 ZStack {
-//                     VStack {
-//                         Text(L10n.Attachment.Downloading.retry)
-//                             .font(.body3)
-//                             .foregroundStyle(Color.Rainbow.red500)
-//                         Image(systemName: "exclamationmark.arrow.triangle.2.circlepath")
-//                             .font(.body1)
-//                             .foregroundStyle(Color.Rainbow.red500)
-//                     }
-//                 }
-//             }
-//             .onTapGesture {
-//                 Task {
-//                     try? await message.setStatus(.pending)
-//                 }
-//             }
-//     }
-//
-//     private func progressImageName(_ type: AttachmentType) -> String {
-//         switch type {
-//         case .image:
-//             return "photo"
-//
-//         case .audio:
-//             return "music.note"
-//
-//         case .video:
-//             return "film"
-//
-//         case .file:
-//             return "doc"
-//         }
-//     }
-//
-//     private func thumbnail() -> Image? {
-//         guard let thumbnailPath = attachment.thumbnailPath else { return nil }
-//         guard let uiImage = UIImage(contentsOfFile: thumbnailPath.path()) else { return nil }
-//         return Image(uiImage: uiImage)
 //     }
 // }
 

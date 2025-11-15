@@ -2,19 +2,19 @@ import Foundation
 
 final actor AnotherFileManager {
     private let fileManager: FileManager
-    
+
     let cachesDirectoryURL: URL
-    
+
     init?() {
         let fileManager = FileManager.default
         guard let caches = fileManager.urls(for: .cachesDirectory, in: .userDomainMask).first else { return nil }
         self.fileManager = fileManager
-        self.cachesDirectoryURL = caches
+        cachesDirectoryURL = caches
     }
-    
+
     func directoryForUser(withJid jid: String) throws -> URL {
         let userDirectory = cachesDirectoryURL.appending(path: jid)
-        
+
         let exists = fileManager.fileExists(atPath: userDirectory.absoluteString)
         if exists {
             return userDirectory
@@ -23,7 +23,7 @@ final actor AnotherFileManager {
             return userDirectory
         }
     }
-    
+
     func removeItem(at url: URL) throws {
         try fileManager.removeItem(at: url)
     }

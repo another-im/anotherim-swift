@@ -11,22 +11,22 @@ enum AttachmentError: Equatable, Sendable, LocalizedError {
 enum AttachmentReducer: Sendable {
     static func reduce(state: AppState, action: AppAction) -> AppState {
         var newState = state
-        
+
         switch action {
         case .conversation(.attachmentFailed(let dialogId, let error)):
             guard newState.conversation.current?.id == dialogId else {
                 break
             }
-            
+
             newState.conversation.attachmentError = error
-            
+
         default:
             break
         }
-        
+
         return newState
     }
-    
+
     static func middleware(state: AppState, action: AppAction, env: AppEnvironment) async -> AsyncStream<AppAction> {
         switch action {
         case .conversation(.sendAttachment(let fileContainerWrapper)):
@@ -36,10 +36,11 @@ enum AttachmentReducer: Sendable {
             else {
                 return .none
             }
-            
+
             return .just(.clients(.clientSend(
                 bareJid: bareJid,
-                action: .messages(.sendAttachment(dialogId: conversation.id, attachment: fileContainerWrapper.container, keys: fileContainerWrapper.keys))))
+                action: .messages(.sendAttachment(dialogId: conversation.id, attachment: fileContainerWrapper.container, keys: fileContainerWrapper.keys))
+            ))
             )
 
         case .clients(.clientEventReceived(_, let event)):
@@ -50,9 +51,9 @@ enum AttachmentReducer: Sendable {
                         let currentUserJid = state.accounts.list.first?.bareJidStr,
                         let fileManager = await env.fileManager
                     else {
-                        return  .none
+                        return .none
                     }
-                    
+
                     var newFileContainer = fileContainer
                     var keys: FileContainer.Keys?
                     switch newFileContainer.filetype {
@@ -95,52 +96,52 @@ enum AttachmentReducer: Sendable {
                                 newFileContainer = FileContainer(file: newFileContainer.file, thumbnail: thumbnailData, filetype: newFileContainer.filetype)
                             }
                         }
-                        
+
                     default:
                         return .none
                     }
-                    
+
                     let userDirectory = try await fileManager.directoryForUser(withJid: currentUserJid)
                     let filename = fileContainer.uuid
                     let url = userDirectory.appendingPathComponent(filename)
-                    
+
                     try fileContainer.file.write(to: url)
                     let wrapper = FileContainerWrapper(container: newFileContainer, keys: keys)
-                    
+
                     return .just(.conversation(.attachmentDownloaded(dialogId: dialogId, messageId: messageId, wrapper: wrapper)))
                 } catch {
                     return .just(.conversation(.attachmentFailed(dialogId: dialogId, error: .unableToWriteOnDisk)))
                 }
-                
+
             case .attachments(.error(let dialogId, let error)):
                 switch error {
                 case .fileTooLarge:
                     return .just(.conversation(.attachmentFailed(dialogId: dialogId, error: .fileTooLarge)))
-                    
+
                 case .forbidden:
                     return .just(.conversation(.attachmentFailed(dialogId: dialogId, error: .forbidden)))
-                    
+
                 default:
                     return .none
                 }
-                
+
             default:
                 return .none
             }
-            
+
         default:
             return .none
         }
     }
-    
+
     private static func isChatSecure(conversationId: String) -> Bool {
         let globalEncryptionOn = UserData.General.Security.encryptionEnabled
         guard let unsecureChats = UserData.Chats.List.unsecuredChats[conversationId] else {
             return globalEncryptionOn || true
         }
-        
+
         let isSecure = !unsecureChats.contains(conversationId)
-        
+
         return globalEncryptionOn || isSecure
     }
 }

@@ -23,7 +23,7 @@ enum Const {
     }
 
     static var appstoreReviewUrlString: String {
-        "https://apps.apple.com/app/id\(self.appstoreId)?action=write-review"
+        "https://apps.apple.com/app/id\(appstoreId)?action=write-review"
     }
 
     static var supportConversationId: String {
@@ -58,7 +58,7 @@ enum Const {
 
     // Chat list
     static let pinnedChatsLimit: Int = 3
-    
+
     // Attachments
     static let overheadSizeBytes: Int = 16 // overhead size for encrypting
 }

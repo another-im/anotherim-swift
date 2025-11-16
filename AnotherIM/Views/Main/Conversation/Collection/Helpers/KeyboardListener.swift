@@ -43,12 +43,12 @@ protocol KeyboardListenerDelegate: AnyObject {
 }
 
 extension KeyboardListenerDelegate {
-    func keyboardWillShow(info: KeyboardInfo) {}
-    func keyboardDidShow(info: KeyboardInfo) {}
-    func keyboardWillHide(info: KeyboardInfo) {}
-    func keyboardDidHide(info: KeyboardInfo) {}
-    func keyboardWillChangeFrame(info: KeyboardInfo) {}
-    func keyboardDidChangeFrame(info: KeyboardInfo) {}
+    func keyboardWillShow(info _: KeyboardInfo) {}
+    func keyboardDidShow(info _: KeyboardInfo) {}
+    func keyboardWillHide(info _: KeyboardInfo) {}
+    func keyboardDidHide(info _: KeyboardInfo) {}
+    func keyboardWillChangeFrame(info _: KeyboardInfo) {}
+    func keyboardDidChangeFrame(info _: KeyboardInfo) {}
 }
 
 // MARK: - Realisation
@@ -157,5 +157,9 @@ final class KeyboardListener {
             name: UIResponder.keyboardDidChangeFrameNotification,
             object: nil
         )
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
     }
 }

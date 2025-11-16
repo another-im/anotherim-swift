@@ -1,9 +1,9 @@
-import SwiftUI
 import Photos
+import SwiftUI
 
 struct MediaLibraryPickerContainer: UIViewControllerRepresentable {
     @Binding var selectedCollection: PHAssetCollection?
-    
+
     @Binding private var selectedAssets: [PHAsset]
 
     private let exportService: AssetExportService
@@ -28,8 +28,8 @@ struct MediaLibraryPickerContainer: UIViewControllerRepresentable {
         maxSizeBytes: Int?,
         completion: @escaping () -> Void
     ) {
-        self._selectedCollection = selectedCollection
-        self._selectedAssets = selectedAssets
+        _selectedCollection = selectedCollection
+        _selectedAssets = selectedAssets
 
         self.exportService = exportService
         self.fileManager = fileManager
@@ -40,7 +40,7 @@ struct MediaLibraryPickerContainer: UIViewControllerRepresentable {
         self.completion = completion
     }
 
-    func makeUIViewController(context: Context) -> MediaLibraryPickerViewController {
+    func makeUIViewController(context _: Context) -> MediaLibraryPickerViewController {
         let viewController = MediaLibraryPickerViewController(
             selectedAssets: $selectedAssets,
             exportService: exportService,
@@ -53,7 +53,7 @@ struct MediaLibraryPickerContainer: UIViewControllerRepresentable {
         return viewController
     }
 
-    func updateUIViewController(_ viewController: MediaLibraryPickerViewController, context: Context) {
+    func updateUIViewController(_ viewController: MediaLibraryPickerViewController, context _: Context) {
         viewController.updateSelectedCollection(selectedCollection)
     }
 }

@@ -4,6 +4,6 @@ struct FileContainerWrapper: Sendable {
     let container: FileContainer
     let keys: FileContainer.Keys?
     var isEncrypted: Bool {
-        return container.isEncrypted
+        container.isEncrypted
     }
 }

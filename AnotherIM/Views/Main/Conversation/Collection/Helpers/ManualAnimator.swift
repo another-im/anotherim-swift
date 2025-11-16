@@ -1,7 +1,7 @@
 import UIKit
 
 // Read why this class is needed here:
-// https://dasdom.dev/posts/scrolling-a-collection-view-with-custom-duration/
+// https://dasdom.dev/scrolling-a-collection-view-with-custom-duration/
 class ManualAnimator {
     enum AnimationCurve {
         case linear
@@ -97,7 +97,7 @@ private extension CGFloat {
     var quadraticEaseIn: CGFloat {
         guard self > 0.0 else { return 0.0 }
         guard self < 1.0 else { return 1.0 }
-        
+
         return self * self
     }
 }

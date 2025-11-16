@@ -1,18 +1,12 @@
-import SwiftUI
 import another_xmpp_swift
 import DifferenceKit
+import SwiftUI
 
 final class ConversationCollectionViewController: UIViewController {
     // MARK: - Collection View
 
-    private lazy var collectionView: UICollectionView = {
-        UICollectionView(frame: .zero, collectionViewLayout: chatLayout)
-    }()
-
-    private lazy var collectionDataSource: ConversationCollectionDataSource = {
-        DefaultConversationDataSource(swipeNotifier: swipeNotifier)
-    }()
-
+    private lazy var collectionView: UICollectionView = .init(frame: .zero, collectionViewLayout: chatLayout)
+    private lazy var collectionDataSource: ConversationCollectionDataSource = DefaultConversationDataSource(swipeNotifier: swipeNotifier)
     private let chatLayout = ChatCollectionViewLayout()
 
     // MARK: - Actions
@@ -72,14 +66,15 @@ final class ConversationCollectionViewController: UIViewController {
     init(
         needScrollToBottom: Binding<(() -> Void)?>
     ) {
-        self._needScrollToBottom = needScrollToBottom
+        _needScrollToBottom = needScrollToBottom
         super.init(nibName: nil, bundle: nil)
     }
-    
-    required init?(coder: NSCoder) {
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
-    
+
     // MARK: - Life Cycle
 
     override func viewDidLoad() {
@@ -176,14 +171,14 @@ final class ConversationCollectionViewController: UIViewController {
 // MARK: - Collection View Delegate
 
 extension ConversationCollectionViewController: UICollectionViewDelegate {
-    func collectionView(_ collectionView: UICollectionView, didEndDisplaying cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
+    func collectionView(_: UICollectionView, didEndDisplaying _: UICollectionViewCell, forItemAt indexPath: IndexPath) {
         guard indexPath == getNewestMessageIndexPath() else { return }
         needScrollToBottom = { [weak self] in
             self?.scrollToBottom()
         }
     }
 
-    func collectionView(_ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
+    func collectionView(_: UICollectionView, willDisplay _: UICollectionViewCell, forItemAt indexPath: IndexPath) {
         guard indexPath == getNewestMessageIndexPath() else { return }
         needScrollToBottom = nil
     }
@@ -248,7 +243,7 @@ extension ConversationCollectionViewController: ChatControllerDelegate {
             collectionView.reload(
                 using: changeSet,
                 interrupt: { changeSet in
-                    return !changeSet.sectionInserted.isEmpty
+                    !changeSet.sectionInserted.isEmpty
                 },
                 onInterruptedReload: {
                     guard let lastSection = sections.last else {
@@ -309,7 +304,7 @@ extension ConversationCollectionViewController: UIScrollViewDelegate {
         return true
     }
 
-    func scrollViewDidScrollToTop(_ scrollView: UIScrollView) {
+    func scrollViewDidScrollToTop(_: UIScrollView) {
         guard !currentControllerActions.options.contains(.loadingMessages) else { return }
         currentInterfaceActions.options.remove(.scrollingToTop)
         loadPreviousMessages()
@@ -442,7 +437,7 @@ extension ConversationCollectionViewController: @preconcurrency KeyboardListener
         })
     }
 
-    func keyboardDidChangeFrame(info: KeyboardInfo) {
+    func keyboardDidChangeFrame(info _: KeyboardInfo) {
         guard currentInterfaceActions.options.contains(.changingKeyboardFrame) else { return }
         currentInterfaceActions.options.remove(.changingKeyboardFrame)
     }

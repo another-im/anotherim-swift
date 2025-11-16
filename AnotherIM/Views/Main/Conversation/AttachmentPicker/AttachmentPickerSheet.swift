@@ -1,6 +1,6 @@
-import SwiftUI
-import Photos
 import another_xmpp_swift
+import Photos
+import SwiftUI
 
 struct AttachmentPickerSheet: View {
     @Environment(\.router) var router
@@ -83,7 +83,7 @@ struct AttachmentPickerSheet: View {
                                 let currentUserJid,
                                 let url = try? await fileManager.directoryForUser(withJid: currentUserJid)
                             else { return }
-                            
+
                             await exportService.exportAssets(selectedAssets, to: url, useEncryption: isChatSecure, attachmentTargetSizeBytes: maxAttachmentSizeBytes)
                         }
                     }
@@ -157,7 +157,7 @@ struct AttachmentPickerSheet: View {
         let userAlbums = PHAssetCollection.fetchAssetCollections(with: .album, subtype: .albumRegular, options: nil)
 
         var collections: [PHAssetCollection] = []
-        [smartAlbums, userAlbums].forEach { fetchResult in
+        for fetchResult in [smartAlbums, userAlbums] {
             fetchResult.enumerateObjects { collection, _, _ in
                 let assets = PHAsset.fetchAssets(in: collection, options: nil)
                 if assets.firstObject != nil {
@@ -190,7 +190,7 @@ struct AttachmentPickerSheet: View {
 
 private struct MediaAccessView: View {
     @Environment(\.router) var router
-    
+
     var body: some View {
         HStack(spacing: UIConstants.defaultSpacing) {
             Text(L10n.MediaPicker.Access.limited)
@@ -226,11 +226,11 @@ private struct MediaAccessView: View {
 }
 
 private struct LimitedPicker: UIViewControllerRepresentable {
-    func makeUIViewController(context: Context) -> UIViewController {
+    func makeUIViewController(context _: Context) -> UIViewController {
         UIViewController()
     }
 
-    func updateUIViewController(_ uiViewController: UIViewController, context: Context) {
+    func updateUIViewController(_ uiViewController: UIViewController, context _: Context) {
         PHPhotoLibrary.shared().presentLimitedLibraryPicker(from: uiViewController)
     }
 }

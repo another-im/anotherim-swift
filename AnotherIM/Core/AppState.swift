@@ -89,4 +89,6 @@ struct ConversationState: Equatable, Sendable {
     var messages: [Message] = []
     var loadingState: LoadingState = .idle
     var attachmentError: AttachmentError?
+
+    var attachments: [String: FileContainer] = [:]
 }

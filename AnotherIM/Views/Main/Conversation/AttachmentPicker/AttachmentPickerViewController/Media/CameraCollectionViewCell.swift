@@ -1,5 +1,5 @@
-import UIKit
 @preconcurrency import AVFoundation
+import UIKit
 
 struct CameraPresentationContext {
     let session: AVCaptureSession
@@ -9,24 +9,25 @@ struct CameraPresentationContext {
 
 final class CameraCollectionViewCell: UICollectionViewCell {
     private let placeholderView = UIVisualEffectView(effect: UIBlurEffect(style: .extraLight))
-    
+
     private let previewView = UIView()
-    
+
     private var previewLayer: AVCaptureVideoPreviewLayer?
     private var captureSession: AVCaptureSession?
     private var device: AVCaptureDevice?
 
     // MARK: - Init and life cycle
-    
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         setupPlaceholderViewConstraints()
     }
 
-    required init?(coder: NSCoder) {
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
-    
+
     override func layoutSubviews() {
         super.layoutSubviews()
         previewLayer?.frame = previewView.bounds
@@ -39,12 +40,12 @@ final class CameraCollectionViewCell: UICollectionViewCell {
         previewLayer?.removeFromSuperlayer()
         previewLayer = nil
     }
-    
+
     private func setupPlaceholderViewConstraints() {
         placeholderView.translatesAutoresizingMaskIntoConstraints = false
-        
+
         contentView.addSubview(placeholderView)
-        
+
         NSLayoutConstraint.activate([
             placeholderView.topAnchor.constraint(equalTo: contentView.topAnchor),
             placeholderView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
@@ -52,7 +53,7 @@ final class CameraCollectionViewCell: UICollectionViewCell {
             placeholderView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor)
         ])
     }
-    
+
     // MARK: - Helpers
 
     private func setupPreview() {
@@ -67,10 +68,10 @@ final class CameraCollectionViewCell: UICollectionViewCell {
         ])
 
         previewView.isUserInteractionEnabled = false
-        
+
         Task {
             let granted = await AVCaptureDevice.requestAccess(for: .video)
-            
+
             if granted {
                 let session = AVCaptureSession()
                 session.beginConfiguration()
@@ -85,7 +86,7 @@ final class CameraCollectionViewCell: UICollectionViewCell {
                     return
                 }
                 self.device = device
-                
+
                 session.addInput(input)
                 session.commitConfiguration()
 
@@ -96,12 +97,12 @@ final class CameraCollectionViewCell: UICollectionViewCell {
                 previewView.layer.addSublayer(previewLayer)
                 self.previewView.layoutIfNeeded()
                 previewLayer.frame = self.previewView.bounds
-                
+
                 self.previewLayer = previewLayer
                 self.captureSession = session
-                
+
                 try? device.setZoomFactor(2.0)
-                
+
                 DispatchQueue.global(qos: .userInitiated).async {
                     session.startRunning()
                 }
@@ -122,25 +123,25 @@ final class CameraCollectionViewCell: UICollectionViewCell {
 
     func stopPreview() {
         guard let session = captureSession else { return }
-        
+
         DispatchQueue.global(qos: .userInitiated).async {
             session.stopRunning()
         }
     }
-    
+
     func makePresentationContext() -> CameraPresentationContext? {
         guard let session = captureSession, let layer = previewLayer, let device else {
             return nil
         }
         return CameraPresentationContext(session: session, previewLayer: layer, device: device)
     }
-    
-    func setPreviewLayer( _ previewLayer: AVCaptureVideoPreviewLayer) {
+
+    func setPreviewLayer(_ previewLayer: AVCaptureVideoPreviewLayer) {
         previewLayer.removeFromSuperlayer()
         self.previewLayer = previewLayer
         previewView.layer.addSublayer(previewLayer)
         previewLayer.frame = previewView.bounds
-        
+
         let animation = CABasicAnimation(keyPath: "opacity")
         animation.fromValue = 0.0
         animation.toValue = 1.0

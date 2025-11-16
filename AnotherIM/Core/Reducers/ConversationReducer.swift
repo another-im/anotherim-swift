@@ -37,13 +37,16 @@ enum ConversationReducer: Sendable {
         case .conversation(.clearCurrent):
             newState.conversation = ConversationState()
 
+        case .conversation(.attachmentLoaded(_, let messageId, let container)):
+            newState.conversation.attachments[messageId] = container
+
         default:
             break
         }
         return newState
     }
 
-    static func middleware(state: AppState, action: AppAction, env _: AppEnvironment) async -> AsyncStream<AppAction> {
+    static func middleware(state: AppState, action: AppAction, env: AppEnvironment) async -> AsyncStream<AppAction> {
         switch action {
         case .clients(.clientAttached(let bareJid)):
             return .just(.clients(.clientSend(bareJid: bareJid, action: .conversations(.fetchAll))))
@@ -83,6 +86,23 @@ enum ConversationReducer: Sendable {
                     )
                 )
             )
+
+        case .conversation(.attachmentDownloaded(let dialogId, let messageId, let wrapper)):
+            return .just(.conversation(.attachmentLoaded(
+                dialogId: dialogId,
+                messageId: messageId,
+                container: wrapper.container
+            )))
+
+        case .conversation(.loadAttachment(let dialogId, let messageId, let uuid)):
+            // TODO: fix this with account selection
+            guard let jid = state.accounts.list.first?.bareJidStr else { return .none }
+            let fileManager = await env.fileManager
+            guard let userDirectory = try? await fileManager?.directoryForUser(withJid: jid) else { return .none }
+            let url = userDirectory.appendingPathComponent(uuid)
+            guard let data = try? Data(contentsOf: url) else { return .none }
+            guard let container = FileContainer.fromData(data) else { return .none }
+            return .just(.conversation(.attachmentLoaded(dialogId: dialogId, messageId: messageId, container: container)))
 
         default:
             return .none

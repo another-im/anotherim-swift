@@ -69,6 +69,8 @@ enum AppAction {
         case attachmentDownloaded(dialogId: String, messageId: String, wrapper: FileContainerWrapper)
         case attachmentFailed(dialogId: String, error: AttachmentError)
         case clearCurrent
+        case loadAttachment(dialogId: String, messageId: String, uuid: String)
+        case attachmentLoaded(dialogId: String, messageId: String, container: FileContainer)
     }
 
     case accounts(AccountsAction)

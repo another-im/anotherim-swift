@@ -31,31 +31,14 @@ private struct MessageBodyView: View {
 
     var body: some View {
         if message.isAttachment {
-            AttachmentView(message: message)
+            Color.Material.Shape.separator
                 .aspectRatio(1, contentMode: .fill)
-                .frame(maxWidth: 250)
+                .overlay(
+                    AttachmentView(message: message)
+                        .scaledToFill()
+                )
                 .clipped()
-            // // image
-            // Color.Material.Shape.separator
-            //     .aspectRatio(1, contentMode: .fill)
-            //     .overlay(
-            //         Image(systemName: "photo")
-            //             .resizable()
-            //             .scaledToFill()
-            //     )
-            //     .clipped()
-            //     .frame(maxWidth: 250)
-            //
-            // // file
-            // HStack(spacing: UIConstants.defaultSpacing) {
-            //     Image(systemName: "document")
-            //         .font(.head1r)
-            //
-            //     Text("image.png")
-            //         .font(.body2)
-            // }
-            // .foregroundStyle(Color.Material.Text.main)
-            // .padding(UIConstants.defaultPadding)
+                .frame(maxWidth: 150)
         } else {
             Text(message.body ?? "...")
                 .font(.body2)
@@ -143,17 +126,48 @@ private struct AttachmentView: View {
     @State private var attachment: FileContainer?
 
     var body: some View {
-        if attachment == nil {
+        if let attachment {
+            switch attachment.filetype {
+            case "jpg", "jpeg", "png":
+                Image(uiImage: UIImage(data: attachment.thumbnail ?? Data()) ?? UIImage())
+                    .resizable()
+                    .scaledToFill()
+
+            default:
+                HStack(spacing: UIConstants.defaultSpacing) {
+                    Image(systemName: "document")
+                        .font(.head1r)
+
+                    Text("image.png")
+                        .font(.body2)
+                }
+                .foregroundStyle(Color.Material.Text.main)
+                .padding(UIConstants.defaultPadding)
+            }
+        } else {
             ProgressView()
                 .padding(.vertical, 16)
-                .task {
-                    // let fileManager = AnotherFileManager()
-                    // var path = try? await fileManager?.directoryForUser(withJid: "testman001@another.im")
-                    // path = path?.append(component: message.attachmentUuid)
-                    // let container = FileContainer.fromData()
+                .onLoad {
+                    Task {
+                        await appStore.send(.conversation(.loadAttachment(dialogId: message.dialogId, messageId: message.id, uuid: message.attachmentUuid ?? "")))
+                    }
                 }
-        } else {
-            Text("show here")
+                .task {
+                    for await state in await appStore.stateStream() {
+                        if let attachment, !attachment.isEncrypted {
+                            continue
+                        }
+                        if let container = state.conversation.attachments[message.id] {
+                            if container.isEncrypted, let keys = message.attachmentKeys {
+                                var container = container
+                                try? container.decrypt(with: keys)
+                                attachment = container
+                            } else {
+                                attachment = container
+                            }
+                        }
+                    }
+                }
         }
         // if message.status == .error {
         //     failed

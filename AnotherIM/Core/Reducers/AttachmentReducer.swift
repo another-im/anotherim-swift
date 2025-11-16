@@ -104,8 +104,9 @@ enum AttachmentReducer: Sendable {
                     let userDirectory = try await fileManager.directoryForUser(withJid: currentUserJid)
                     let filename = fileContainer.uuid
                     let url = userDirectory.appendingPathComponent(filename)
+                    guard let data = newFileContainer.toData() else { throw AttachmentError.unableToWriteOnDisk }
+                    try data.write(to: url)
 
-                    try fileContainer.file.write(to: url)
                     let wrapper = FileContainerWrapper(container: newFileContainer, keys: keys)
 
                     return .just(.conversation(.attachmentDownloaded(dialogId: dialogId, messageId: messageId, wrapper: wrapper)))

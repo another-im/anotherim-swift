@@ -314,13 +314,16 @@ extension ConversationCollectionViewController: UIScrollViewDelegate {
         if currentControllerActions.options.contains(.updatingCollection), collectionView.isDragging {
             // Interrupting current update animation if user starts to scroll while batchUpdate is performed. It helps to
             // avoid presenting blank area if user scrolls out of the animation rendering area.
-            UIView.performWithoutAnimation {
-                self.collectionView.performBatchUpdates({}, completion: { _ in
-                    let context = ChatLayoutInvalidationContext()
-                    context.invalidateLayoutMetrics = false
-                    self.collectionView.collectionViewLayout.invalidateLayout(with: context)
-                })
-            }
+
+            // TODO: i commented code below because it's leading to crash in iOS18
+            // for some reason it works ok for now without it. Need investigate later
+            // UIView.performWithoutAnimation {
+            //     self.collectionView.performBatchUpdates({}, completion: { _ in
+            //         let context = ChatLayoutInvalidationContext()
+            //         context.invalidateLayoutMetrics = false
+            //         self.collectionView.collectionViewLayout.invalidateLayout(with: context)
+            //     })
+            // }
         }
         guard
             !currentControllerActions.options.contains(.loadingMessages),

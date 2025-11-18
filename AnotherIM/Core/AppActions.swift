@@ -1,5 +1,6 @@
 import another_logger_swift
 import another_xmpp_swift
+import Collections
 import Foundation
 
 enum AppAction {
@@ -62,8 +63,8 @@ enum AppAction {
 
     enum ConversationAction {
         case getMessages(dialogId: String, anchor: MessageAnchor?, anchorType: MessageAnchorType)
-        case messagesFetched(dialogId: String, messages: [Message], anchorType: MessageAnchorType)
-        case messageUpdated(dialog: String, messages: [Message])
+        case messagesFetched(dialogId: String, messages: OrderedSet<Message>, anchorType: MessageAnchorType)
+        case messageUpdated(dialog: String, messages: OrderedSet<Message>)
         case sendText(String)
         case sendAttachment(FileContainerWrapper)
         case attachmentDownloaded(dialogId: String, messageId: String, wrapper: FileContainerWrapper)

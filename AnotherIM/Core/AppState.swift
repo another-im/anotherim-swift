@@ -1,4 +1,5 @@
 import another_xmpp_swift
+import Collections
 import Foundation
 import Observation
 
@@ -86,7 +87,7 @@ struct ConversationState: Equatable, Sendable {
     }
 
     var current: another_xmpp_swift.Conversation?
-    var messages: [Message] = []
+    var messages: OrderedSet<Message> = .init()
     var loadingState: LoadingState = .idle
     var attachmentError: AttachmentError?
 

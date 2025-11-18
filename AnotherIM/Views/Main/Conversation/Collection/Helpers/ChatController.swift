@@ -1,4 +1,5 @@
 import another_xmpp_swift
+import Collections
 import Foundation
 
 // MARK: - Protocols
@@ -24,7 +25,7 @@ final class DefaultChatController: ChatController {
 
     private var conversationId: String?
     private var loadingState: ConversationState.LoadingState = .idle
-    private var messages: [Message] = []
+    private var messages: OrderedSet<Message> = .init()
 
     // MARK: - Initialization
 
@@ -44,8 +45,12 @@ final class DefaultChatController: ChatController {
         streamTask = Task { [weak self] in
             guard let self else { return }
             for await state in await appStore.stateStream() {
-                conversationId = state.conversation.current?.id
-                messages = state.conversation.messages
+                if conversationId != state.conversation.current?.id {
+                    conversationId = state.conversation.current?.id
+                }
+                if messages != state.conversation.messages {
+                    messages = state.conversation.messages
+                }
                 loadingState = state.conversation.loadingState
 
                 fetchLoadingState()

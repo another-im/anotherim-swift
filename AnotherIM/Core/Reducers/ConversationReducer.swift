@@ -1,5 +1,6 @@
 import another_tca_swift
 import another_xmpp_swift
+import Collections
 import Foundation
 
 enum ConversationReducer: Sendable {
@@ -12,15 +13,8 @@ enum ConversationReducer: Sendable {
         case .conversation(.getMessages(_, let anchor, _)):
             newState.conversation.loadingState = anchor == nil ? .loadingInitial : .loadingHistory
 
-        case .conversation(.messagesFetched(_, let newMessages, let anchorType)):
-            switch anchorType {
-            case .backward:
-                newState.conversation.messages.insert(contentsOf: newMessages, at: 0)
-
-            case .forward:
-                newState.conversation.messages.append(contentsOf: newMessages)
-            }
-
+        case .conversation(.messagesFetched(_, let messages, _)):
+            newState.conversation.messages = messages
             newState.conversation.loadingState = newState.conversation.messages.isEmpty ? .empty : .loaded
 
         case .conversation(.sendText), .conversation(.sendAttachment):
@@ -61,16 +55,19 @@ enum ConversationReducer: Sendable {
         case .clients(.clientEventReceived(_, let event)):
             switch event {
             case .messages(.messagesFetchedFromDb(let dialogId, let messages, let anchorType)):
-                return .just(.conversation(.messagesFetched(dialogId: dialogId, messages: messages.reversed(), anchorType: anchorType)))
+                var newMessagesSet = state.conversation.messages
+                messages.forEach { newMessagesSet.updateOrAppend($0) }
+                newMessagesSet.sort { $0.dt < $1.dt }
+                return .just(.conversation(.messagesFetched(dialogId: dialogId, messages: newMessagesSet, anchorType: anchorType)))
 
             case .messages(.messagesReceivedFromServer(let dialogId, let anchor, let anchorType)):
                 return .just(.conversation(.getMessages(dialogId: dialogId, anchor: anchor, anchorType: anchorType)))
 
             case .messages(.messageUpdated(let dialogId, let message)):
-                var allMessages = state.conversation.messages
-                guard let index = allMessages.firstIndex(where: { $0.id == message.id }) else { return .none }
-                allMessages[index] = message
-                return .just(.conversation(.messageUpdated(dialog: dialogId, messages: allMessages)))
+                var newMessagesSet = state.conversation.messages
+                newMessagesSet.updateOrAppend(message)
+                newMessagesSet.sort { $0.dt < $1.dt }
+                return .just(.conversation(.messageUpdated(dialog: dialogId, messages: newMessagesSet)))
 
             default:
                 return .none

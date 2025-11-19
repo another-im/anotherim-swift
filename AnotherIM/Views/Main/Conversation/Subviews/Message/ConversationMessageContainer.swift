@@ -12,7 +12,7 @@ struct ConversationMessageContainer: View {
             MessageBodyView(
                 message: message
             )
-            .padding(.bottom, 12)
+            .padding(.bottom, message.isAttachment ? 0 : 12)
             .frame(minWidth: 50, alignment: message.direction == .outbound ? .trailing : .leading)
 
             MessageAttr(
@@ -129,9 +129,11 @@ private struct AttachmentView: View {
         if let attachment {
             switch attachment.filetype {
             case "jpg", "jpeg", "png":
-                Image(uiImage: UIImage(data: attachment.thumbnail ?? Data()) ?? UIImage())
+                let data = attachment.thumbnail ?? Data()
+                let uiImage = UIImage(data: data) ?? UIImage()
+                Image(uiImage: uiImage)
                     .resizable()
-                    .scaledToFill()
+                    .aspectRatio(contentMode: .fill)
 
             default:
                 HStack(spacing: UIConstants.defaultSpacing) {

@@ -1,6 +1,5 @@
 import another_xmpp_swift
-import AVKit
-import MapKit
+import PDFKit
 import QuickLook
 import SwiftUI
 
@@ -31,14 +30,8 @@ private struct MessageBodyView: View {
 
     var body: some View {
         if message.isAttachment {
-            Color.Material.Shape.separator
-                .aspectRatio(1, contentMode: .fill)
-                .overlay(
-                    AttachmentView(message: message)
-                        .scaledToFill()
-                )
-                .clipped()
-                .frame(maxWidth: 150)
+            AttachmentView(message: message)
+                .frame(width: 150, height: 150)
         } else {
             Text(message.body ?? "...")
                 .font(.body2)
@@ -124,28 +117,17 @@ private struct InboundMessageStatusView: View {
 private struct AttachmentView: View {
     let message: Message
     @State private var attachment: FileContainer?
+    @State private var isPreviewPresented = false
 
     var body: some View {
         if let attachment {
-            switch attachment.filetype {
-            case "jpg", "jpeg", "png":
-                let data = attachment.thumbnail ?? Data()
-                let uiImage = UIImage(data: data) ?? UIImage()
-                Image(uiImage: uiImage)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-
-            default:
-                HStack(spacing: UIConstants.defaultSpacing) {
-                    Image(systemName: "document")
-                        .font(.head1r)
-
-                    Text("image.png")
-                        .font(.body2)
+            LoadedAttachmentView(attachment: attachment)
+                .onTapGesture {
+                    isPreviewPresented = true
                 }
-                .foregroundStyle(Color.Material.Text.main)
-                .padding(UIConstants.defaultPadding)
-            }
+                .fullScreenCover(isPresented: $isPreviewPresented) {
+                    AttachmentPreviewView(isPresented: $isPreviewPresented, container: attachment)
+                }
         } else {
             ProgressView()
                 .padding(.vertical, 16)
@@ -207,7 +189,172 @@ private struct AttachmentView: View {
         //     }
         // }
     }
+    
+    private struct LoadedAttachmentView: View {
+        let attachment: FileContainer
+        
+        var body: some View {
+            switch attachment.filetype {
+            case "jpg", "jpeg", "png":
+                let data = attachment.thumbnail ?? Data()
+                let uiImage = UIImage(data: data) ?? UIImage()
+                Image(uiImage: uiImage)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
 
+            default:
+                HStack(spacing: UIConstants.defaultSpacing) {
+                    Image(systemName: "document")
+                        .font(.head1r)
+
+                    Text("\(attachment.uuid).\(attachment.filetype)")
+                        .font(.body2)
+                        .minimumScaleFactor(0.6)
+                        .truncationMode(.tail)
+                }
+                .foregroundStyle(Color.Material.Text.main)
+                .padding(UIConstants.defaultPadding)
+            }
+        }
+    }
+    
+    private struct AttachmentPreviewView: View {
+        @Binding var isPresented: Bool
+        
+        let container: FileContainer
+        
+        var body: some View {
+            ZStack(alignment: .topTrailing) {
+                content
+
+                Button(
+                    action: {
+                        isPresented = false
+                    },
+                    label: {
+                        Image(systemName: "xmark")
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .foregroundStyle(Color.Material.Elements.active)
+                            .font(.head2semibold)
+                            .frame(width: 20, height: 20)
+                    }
+                )
+                .padding([.top, .trailing], 16)
+            }
+        }
+
+        @ViewBuilder
+        private var content: some View {
+            switch container.filetype {
+            case "jpg", "jpeg", "png":
+                ZoomableImageView(image: UIImage(data: container.file) ?? UIImage())
+                
+            case "mov", "mp4":
+                EmptyView()
+                
+            case "pdf":
+                PDFPreviewView(data: container.file)
+                
+            case "txt":
+                TextContentView(contentData: container.file)
+                
+            default:
+                ZStack(alignment: .center) {
+                    Color.Material.Shape.separator
+                    // TODO: add localizable string
+                    Text("Preview is unavailable for \(container.filetype) filetype")
+                }
+            }
+        }
+    }
+    
+    private struct ZoomableImageView: View {
+        let image: UIImage
+
+        @State private var scale: CGFloat = 1.0
+        @State private var offset: CGSize = .zero
+        @State private var lastScale: CGFloat = 1.0
+        @State private var lastOffset: CGSize = .zero
+
+        var body: some View {
+            GeometryReader { proxy in
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: proxy.size.width, height: proxy.size.height)
+                    .scaleEffect(scale)
+                    .offset(offset)
+                    .gesture(
+                        MagnificationGesture()
+                            .onChanged { value in
+                                scale = lastScale * value
+                            }
+                            .onEnded { _ in
+                                lastScale = max(scale, 1.0)
+                                if lastScale < 1.0 {
+                                    lastScale = 1.0
+                                    scale = 1.0
+                                    offset = .zero
+                                    lastOffset = .zero
+                                }
+                            }
+                    )
+                    .simultaneousGesture(
+                        DragGesture()
+                            .onChanged { value in
+                                offset = CGSize(
+                                    width: lastOffset.width + value.translation.width,
+                                    height: lastOffset.height + value.translation.height
+                                )
+                            }
+                            .onEnded { _ in
+                                lastOffset = offset
+                            }
+                    )
+                    .ignoresSafeArea()
+            }
+        }
+    }
+    
+    struct PDFPreviewView: UIViewRepresentable {
+        let data: Data
+
+        func makeUIView(context: Context) -> PDFView {
+            let pdfView = PDFView()
+            pdfView.autoScales = true
+            pdfView.displayMode = .singlePageContinuous
+            pdfView.displayDirection = .vertical
+            pdfView.backgroundColor = .black
+            pdfView.document = PDFDocument(data: data)
+            return pdfView
+        }
+
+        func updateUIView(_ uiView: PDFView, context: Context) {}
+    }
+    
+    struct TextContentView: View {
+        let contentData: Data
+        
+        var body: some View {
+            ScrollView {
+                Text(textContent(data: contentData))
+                    .font(.body2)
+                    .foregroundStyle(Color.Material.Text.main)
+                    .multilineTextAlignment(.leading)
+                    .padding()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .background(.black)
+        }
+        
+        private func textContent(data: Data) -> String {
+            let string = String(data: data, encoding: .utf8) ?? ""
+            
+            return string
+        }
+    }
+    
     // @ViewBuilder private var placeholder: some View {
     //     Rectangle()
     //         .foregroundStyle(Color.Material.Background.dark)

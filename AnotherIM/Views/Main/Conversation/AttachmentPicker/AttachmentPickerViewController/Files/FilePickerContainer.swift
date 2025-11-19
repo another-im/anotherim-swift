@@ -110,7 +110,9 @@ final class FilePickerHandler: NSObject, UIDocumentPickerDelegate {
                     let directory = try await fileManager.directoryForUser(withJid: currentUserJid)
                     let destinationURL = directory.appendingPathComponent(fileName)
 
-                    try wrapper.container.file.write(to: destinationURL)
+                    guard let data = wrapper.container.toData() else { throw AttachmentError.unableToWriteOnDisk }
+                    try data.write(to: destinationURL)
+
                     await appStore.send(.conversation(.sendAttachment(wrapper)))
                 } catch {
                     guard let pickerError = error as? FilePickerError else { continue }

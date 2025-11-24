@@ -1,147 +1,193 @@
 import UIKit
 
-actor UserData {
+enum UserData {
     // MARK: - Chats
 
-    actor Chats {
-        actor List {
-            @DefaultsStorage(key: "pinnedChats", defaultValue: [:])
-            static var pinnedChats: [String: Set<String>]
+    enum Chats {
+        enum List {
+            static var pinnedChats: [String: Set<String>] {
+                get { defaultsGet(key: "pinnedChats", defaultValue: [:]) }
+                set { defaultsSet(key: "pinnedChats", value: newValue) }
+            }
 
-            @DefaultsStorage(key: "mutedChats", defaultValue: [:])
-            static var mutedChats: [String: Set<String>]
+            static var mutedChats: [String: Set<String>] {
+                get { defaultsGet(key: "mutedChats", defaultValue: [:]) }
+                set { defaultsSet(key: "mutedChats", value: newValue) }
+            }
 
-            @DefaultsStorage(key: "unsecuredChats", defaultValue: [:])
-            static var unsecuredChats: [String: Set<String>]
+            static var unsecuredChats: [String: Set<String>] {
+                get { defaultsGet(key: "unsecuredChats", defaultValue: [:]) }
+                set { defaultsSet(key: "unsecuredChats", value: newValue) }
+            }
         }
     }
 
     // MARK: - Settings
 
-    actor General {
-        actor Security {
-            @DefaultsStorage(key: "encryptionEnabled", defaultValue: true)
-            static var encryptionEnabled: Bool
+    enum General {
+        enum Security {
+            static var encryptionEnabled: Bool {
+                get { defaultsGet(key: "encryptionEnabled", defaultValue: true) }
+                set { defaultsSet(key: "encryptionEnabled", value: newValue) }
+            }
 
-            @DefaultsStorage(key: "dnssecEnabled", defaultValue: false)
-            static var dnssecEnabled: Bool
+            static var dnssecEnabled: Bool {
+                get { defaultsGet(key: "dnssecEnabled", defaultValue: false) }
+                set { defaultsSet(key: "dnssecEnabled", value: newValue) }
+            }
 
-            @DefaultsStorage(key: "p2pEnabled", defaultValue: true)
-            static var p2pEnabled: Bool
+            static var p2pEnabled: Bool {
+                get { defaultsGet(key: "p2pEnabled", defaultValue: true) }
+                set { defaultsSet(key: "p2pEnabled", value: newValue) }
+            }
 
-            @DefaultsStorage(key: "messageRetractionEnabled", defaultValue: false)
-            static var messageRetractionEnabled: Bool
+            static var messageRetractionEnabled: Bool {
+                get { defaultsGet(key: "messageRetractionEnabled", defaultValue: false) }
+                set { defaultsSet(key: "messageRetractionEnabled", value: newValue) }
+            }
 
-            @DefaultsStorage(key: "messageRetractionTime", defaultValue: MessageRetraction._1day)
-            static var messageRetractionTime: MessageRetraction
+            static var messageRetractionTime: MessageRetraction {
+                get { defaultsGet(
+                    key: "messageRetractionTime",
+                    defaultValue: MessageRetraction._1day
+                ) }
+                set { defaultsSet(key: "messageRetractionTime", value: newValue) }
+            }
 
-            @DefaultsStorage(key: "screenshotProtectionEnabled", defaultValue: false)
-            static var screenshotProtectionEnabled: Bool
+            static var screenshotProtectionEnabled: Bool {
+                get { defaultsGet(key: "screenshotProtectionEnabled", defaultValue: false) }
+                set { defaultsSet(key: "screenshotProtectionEnabled", value: newValue) }
+            }
         }
 
-        actor Privacy {
-            @DefaultsStorage(key: "deliveryReceipts", defaultValue: true)
-            static var deliveryReceipts: Bool
+        enum Privacy {
+            static var deliveryReceipts: Bool {
+                get { defaultsGet(key: "deliveryReceipts", defaultValue: true) }
+                set { defaultsSet(key: "deliveryReceipts", value: newValue) }
+            }
 
-            @DefaultsStorage(key: "readReceipts", defaultValue: true)
-            static var readReceipts: Bool
+            static var readReceipts: Bool {
+                get { defaultsGet(key: "readReceipts", defaultValue: true) }
+                set { defaultsSet(key: "readReceipts", value: newValue) }
+            }
 
-            @DefaultsStorage(key: "typingStatus", defaultValue: true)
-            static var typingStatus: Bool
+            static var typingStatus: Bool {
+                get { defaultsGet(key: "typingStatus", defaultValue: true) }
+                set { defaultsSet(key: "typingStatus", value: newValue) }
+            }
 
-            @DefaultsStorage(key: "onlineStatus", defaultValue: true)
-            static var onlineStatus: Bool
+            static var onlineStatus: Bool {
+                get { defaultsGet(key: "onlineStatus", defaultValue: true) }
+                set { defaultsSet(key: "onlineStatus", value: newValue) }
+            }
 
-            @DefaultsStorage(key: "messagesFromUnknown", defaultValue: true)
-            static var messagesFromUnknown: Bool
+            static var messagesFromUnknown: Bool {
+                get { defaultsGet(key: "messagesFromUnknown", defaultValue: true) }
+                set { defaultsSet(key: "messagesFromUnknown", value: newValue) }
+            }
 
-            @DefaultsStorage(key: "callsFromUnknown", defaultValue: true)
-            static var callsFromUnknown: Bool
+            static var callsFromUnknown: Bool {
+                get { defaultsGet(key: "callsFromUnknown", defaultValue: true) }
+                set { defaultsSet(key: "callsFromUnknown", value: newValue) }
+            }
 
-            @DefaultsStorage(key: "shareSoftwareVersion", defaultValue: true)
-            static var shareSoftwareVersion: Bool
+            static var shareSoftwareVersion: Bool {
+                get { defaultsGet(key: "shareSoftwareVersion", defaultValue: true) }
+                set { defaultsSet(key: "shareSoftwareVersion", value: newValue) }
+            }
 
-            @DefaultsStorage(key: "useFallbackServers", defaultValue: true)
-            static var useFallbackServers: Bool
+            static var useFallbackServers: Bool {
+                get { defaultsGet(key: "useFallbackServers", defaultValue: true) }
+                set { defaultsSet(key: "useFallbackServers", value: newValue) }
+            }
         }
     }
 
-    actor Preferences {
-        actor Interface {
-            @DefaultsStorage(key: "linkPreviewAllowed", defaultValue: true)
-            static var linkPreviewAllowed: Bool
+    enum Preferences {
+        enum Interface {
+            static var linkPreviewAllowed: Bool {
+                get { defaultsGet(key: "linkPreviewAllowed", defaultValue: true) }
+                set { defaultsSet(key: "linkPreviewAllowed", value: newValue) }
+            }
 
-            @DefaultsStorage(key: "openLinkInSafari", defaultValue: false)
-            static var openLinkInSafari: Bool
+            static var openLinkInSafari: Bool {
+                get { defaultsGet(key: "openLinkInSafari", defaultValue: false) }
+                set { defaultsSet(key: "openLinkInSafari", value: newValue) }
+            }
 
-            @DefaultsStorage(key: "chatAutofocusAllowed", defaultValue: true)
-            static var chatAutofocusAllowed: Bool
+            static var chatAutofocusAllowed: Bool {
+                get { defaultsGet(key: "chatAutofocusAllowed", defaultValue: true) }
+                set { defaultsSet(key: "chatAutofocusAllowed", value: newValue) }
+            }
         }
 
-        actor Notifications {
-            @DefaultsStorage(key: "allowNotifications", defaultValue: false)
-            static var allowNotifications: Bool
+        enum Notifications {
+            static var allowNotifications: Bool {
+                get { defaultsGet(key: "allowNotifications", defaultValue: false) }
+                set { defaultsSet(key: "allowNotifications", value: newValue) }
+            }
 
-            @DefaultsStorage(key: "notificationPreview", defaultValue: .nameAndMessage)
-            static var notificationPreview: NotificationPreview
+            static var notificationPreview: NotificationPreview {
+                get { defaultsGet(key: "notificationPreview", defaultValue: .nameAndMessage) }
+                set { defaultsSet(key: "notificationPreview", value: newValue) }
+            }
         }
 
-        actor Attachments {
-            @DefaultsStorage(key: "mediaAutodownload", defaultValue: true)
-            static var mediaAutodownload: Bool
+        enum Attachments {
+            static var mediaAutodownload: Bool {
+                get { defaultsGet(key: "mediaAutodownload", defaultValue: true) }
+                set { defaultsSet(key: "mediaAutodownload", value: newValue) }
+            }
 
-            @DefaultsStorage(key: "accessMediaFromFiles", defaultValue: true)
-            static var accessMediaFromFiles: Bool
+            static var accessMediaFromFiles: Bool {
+                get { defaultsGet(key: "accessMediaFromFiles", defaultValue: true) }
+                set { defaultsSet(key: "accessMediaFromFiles", value: newValue) }
+            }
 
-            @DefaultsStorage(key: "fileLimitForWifi", defaultValue: 32)
-            static var fileLimitForWifi: Int
+            static var fileLimitForWifi: Int {
+                get { defaultsGet(key: "fileLimitForWifi", defaultValue: 32) }
+                set { defaultsSet(key: "fileLimitForWifi", value: newValue) }
+            }
 
-            @DefaultsStorage(key: "fileLimitForMobileData", defaultValue: 5)
-            static var fileLimitForMobileData: Int
+            static var fileLimitForMobileData: Int {
+                get { defaultsGet(key: "fileLimitForMobileData", defaultValue: 5) }
+                set { defaultsSet(key: "fileLimitForMobileData", value: newValue) }
+            }
 
-            @DefaultsStorage(key: "sendOriginalImages", defaultValue: false)
-            static var sendOriginalImages: Bool
+            static var sendOriginalImages: Bool {
+                get { defaultsGet(key: "sendOriginalImages", defaultValue: false) }
+                set { defaultsSet(key: "sendOriginalImages", value: newValue) }
+            }
 
-            @DefaultsStorage(key: "jpegQuality", defaultValue: 50)
-            static var jpegQuality: Int
+            static var jpegQuality: Int {
+                get { defaultsGet(key: "jpegQuality", defaultValue: 50) }
+                set { defaultsSet(key: "jpegQuality", value: newValue) }
+            }
         }
     }
 }
 
-// MARK: - Wrapper
+// MARK: - Defaults helpers
 
-@propertyWrapper
-struct DefaultsStorage<T: Codable> {
-    private let key: String
-    private let defaultValue: T
-
-    init(key: String, defaultValue: T) {
-        self.key = key
-        self.defaultValue = defaultValue
+private func defaultsGet<T: Codable>(key: String, defaultValue: T) -> T {
+    guard let data = UserDefaults.standard.object(forKey: key) as? Data else {
+        return UserDefaults.standard.object(forKey: key) as? T ?? defaultValue
     }
 
-    var wrappedValue: T {
-        get {
-            guard let data = UserDefaults.standard.object(forKey: key) as? Data else {
-                return UserDefaults.standard.object(forKey: key) as? T ?? defaultValue
-            }
+    let value = data.decode(as: T.self)
+    return value ?? defaultValue
+}
 
-            let value = data.decode(as: T.self)
-            return value ?? defaultValue
-        }
-        set {
-            if let data = newValue.encode() {
-                UserDefaults.standard.set(data, forKey: key)
-            } else {
-                if let value = newValue as? OptionalProtocol, value.isNil() {
-                    UserDefaults.standard.removeObject(forKey: key)
-                } else {
-                    UserDefaults.standard.set(newValue, forKey: key)
-                }
-            }
-            UserDefaults.standard.synchronize()
-        }
+private func defaultsSet<T: Codable>(key: String, value: T) {
+    if let data = value.encode() {
+        UserDefaults.standard.set(data, forKey: key)
+    } else if let optional = value as? OptionalProtocol, optional.isNil() {
+        UserDefaults.standard.removeObject(forKey: key)
+    } else {
+        UserDefaults.standard.set(value, forKey: key)
     }
+
+    UserDefaults.standard.synchronize()
 }
 
 private protocol OptionalProtocol {

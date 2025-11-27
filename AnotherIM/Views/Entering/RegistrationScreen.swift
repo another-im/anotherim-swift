@@ -240,12 +240,11 @@ struct RegistrationScreen: View {
         .navigationBarBackButtonHidden()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                SharedNavBarButton(
-                    image: Image(systemName: "chevron.left")
-                ) {
-                    router.dismissScreen()
-                }
+            SharedNavBarButton(
+                placement: .navigation,
+                image: Image(systemName: "chevron.left")
+            ) {
+                router.dismissScreen()
             }
         }
         .toolbarBackground(.hidden, for: .navigationBar)

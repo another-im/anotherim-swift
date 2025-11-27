@@ -44,15 +44,13 @@ struct ContactsScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             // potentially add sort
-            ToolbarItem(placement: .topBarTrailing) {
-                SharedNavBarButton(
-                    image: Image(systemName: "plus"),
-                    action: {
-                        router.showScreen(.fullScreenCover) { _ in
-                            AddContactOrChannelScreen()
-                        }
-                    }
-                )
+            SharedNavBarButton(
+                placement: .topBarTrailing,
+                image: Image(systemName: "plus"),
+            ) {
+                router.showScreen(.fullScreenCover) { _ in
+                    AddContactOrChannelScreen()
+                }
             }
         }
         .toolbarBackground(Material.ultraThin, for: .navigationBar)

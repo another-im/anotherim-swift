@@ -36,7 +36,7 @@ struct SharedStatusToast: View {
                 Color.Rainbow.red800
 
             case .normal:
-                Color.Material.Shape.black
+                Color.clear
             }
         }
 
@@ -46,7 +46,7 @@ struct SharedStatusToast: View {
                 Color.Material.Text.primaryButton
 
             case .normal:
-                Color.Material.Text.white
+                Color.Material.Text.main
             }
         }
 
@@ -58,6 +58,10 @@ struct SharedStatusToast: View {
             case .normal:
                 .success
             }
+        }
+
+        var cornerRadius: CGFloat {
+            32
         }
     }
 
@@ -71,12 +75,12 @@ struct SharedStatusToast: View {
         }
         .font(.body2)
         .foregroundStyle(type.foregroundColor)
-        .padding(UIConstants.defaultPadding)
+        .padding(24)
         .background(
-            RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius, style: .continuous)
+            RoundedRectangle(cornerRadius: type.cornerRadius, style: .continuous)
                 .fill(.ultraThinMaterial)
                 .overlay(
-                    RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius, style: .continuous)
+                    RoundedRectangle(cornerRadius: type.cornerRadius, style: .continuous)
                         .fill(type.fillColor.opacity(0.6))
                 )
         )
@@ -92,9 +96,9 @@ extension Router {
     ) {
         showModal(
             id: "statusToast",
-            transition: .move(edge: .bottom).combined(with: .opacity),
+            transition: .move(edge: .top).combined(with: .opacity),
             animation: .spring(response: 0.4, dampingFraction: 0.9, blendDuration: 0.0),
-            alignment: .bottom,
+            alignment: .top,
             backgroundColor: .clear,
             dismissOnBackgroundTap: true,
             ignoreSafeArea: false,

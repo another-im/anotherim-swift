@@ -26,36 +26,7 @@ final class ChatLayoutAttributes: UICollectionViewLayoutAttributes {
     /// `ChatCollectionViewLayout`s visible bounds size excluding `adjustedContentInsets` and `additionalInsets`. Added for convenience.
     var layoutFrame: CGRect = .zero
 
-    var kind: ChatItemKind {
-        switch (representedElementCategory, representedElementKind) {
-        case (.cell, nil):
-            .cell
-
-        case (.supplementaryView, .some(UICollectionView.elementKindSectionHeader)):
-            .header
-
-        case (.supplementaryView, .some(UICollectionView.elementKindSectionFooter)):
-            .footer
-
-        default:
-            preconditionFailure("Unsupported element kind.")
-        }
-    }
-
     // MARK: - Constructors
-
-    convenience init(kind: ChatItemKind, indexPath: IndexPath = IndexPath(item: 0, section: 0)) {
-        switch kind {
-        case .cell:
-            self.init(forCellWith: indexPath)
-
-        case .header:
-            self.init(forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader, with: indexPath)
-            
-        case .footer:
-            self.init(forSupplementaryViewOfKind: UICollectionView.elementKindSectionFooter, with: indexPath)
-        }
-    }
 
     convenience init(indexPath: IndexPath = IndexPath(item: 0, section: 0)) {
         self.init(forCellWith: indexPath)

@@ -27,11 +27,11 @@ struct ConversationAttachmentsScreen: View {
         .background(Color.Material.Background.light)
         .navigationBarBackButtonHidden()
         .toolbar {
-            ToolbarItem(placement: .navigation) {
-                SharedNavBarButton(
-                    image: Image(systemName: "chevron.left"),
-                    action: { router.dismissScreen() }
-                )
+            SharedNavBarButton(
+                placement: .navigation,
+                image: Image(systemName: "chevron.left"),
+            ) {
+                router.dismissScreen()
             }
 
             ToolbarItem(placement: .principal) {

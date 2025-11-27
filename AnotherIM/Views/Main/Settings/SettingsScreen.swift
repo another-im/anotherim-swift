@@ -231,11 +231,6 @@ private struct SettingsAccountView: View {
                     .font(.head2semibold)
                     .foregroundStyle(Color.Material.Text.main)
 
-                Text(account?.bareJidStr ?? "")
-                    .font(.body3)
-                    .foregroundStyle(Color.Material.Text.sub)
-            }
-            .contextMenu {
                 Button {
                     UIPasteboard.general.string = account?.bareJidStr
                     router.showStatusToast(
@@ -245,7 +240,14 @@ private struct SettingsAccountView: View {
                         )
                     )
                 } label: {
-                    Label(L10n.Settings.Profile.CopyJid.title, systemImage: "document.on.document")
+                    HStack(spacing: UIConstants.defaultSpacing) {
+                        Text(account?.bareJidStr ?? "")
+                            .foregroundStyle(Color.Material.Text.sub)
+
+                        Image(systemName: "document.on.document")
+                            .foregroundStyle(Color.Material.Elements.active)
+                    }
+                    .font(.body3)
                 }
             }
 

@@ -52,11 +52,11 @@ struct NotificationsSettingsScreen: View {
         .navigationTitle(L10n.Settings.Preferences.notifications)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .navigation) {
-                SharedNavBarButton(
-                    image: Image(systemName: "chevron.left"),
-                    action: { router.dismissScreen() }
-                )
+            SharedNavBarButton(
+                placement: .navigation,
+                image: Image(systemName: "chevron.left"),
+            ) {
+                router.dismissScreen()
             }
         }
         .toolbarBackground(Material.ultraThin, for: .navigationBar)

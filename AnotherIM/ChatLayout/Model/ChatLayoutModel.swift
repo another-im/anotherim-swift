@@ -2,18 +2,13 @@ import UIKit
 
 @MainActor
 final class ChatLayoutModel<Layout: ChatLayoutRepresentation> {
-    private struct ItemUUIDKey: Hashable {
-        let kind: ChatItemKind
-        let id: UUID
-    }
-
     private(set) var sections: ContiguousArray<ChatSectionModel<Layout>>
 
     private unowned var collectionLayout: Layout
 
     private var sectionIndexByIdentifierCache: [UUID: Int]?
 
-    private var itemPathByIdentifierCache: [ItemUUIDKey: ChatItemPath]?
+    private var itemPathByIdentifierCache: [UUID: ChatItemPath]?
 
     private(set) var hasPinnedItems: Bool = false
 
@@ -32,24 +27,16 @@ final class ChatLayoutModel<Layout: ChatLayoutRepresentation> {
 
         var sectionIndexByIdentifierCache = [UUID: Int](minimumCapacity: sections.count)
         let capacity = sections.reduce(into: 0) { $0 += $1.items.count }
-        var itemPathByIdentifierCache = [ItemUUIDKey: ChatItemPath](minimumCapacity: capacity)
+        var itemPathByIdentifierCache = [UUID: ChatItemPath](minimumCapacity: capacity)
 
         sections.withUnsafeMutableBufferPointer { directlyMutableSections in
             for sectionIndex in 0..<directlyMutableSections.count {
                 sectionIndexByIdentifierCache[directlyMutableSections[sectionIndex].id] = sectionIndex
                 directlyMutableSections[sectionIndex].offsetY = offsetY
                 offsetY += directlyMutableSections[sectionIndex].height + (sectionIndex < directlyMutableSections.count - 1 ? directlyMutableSections[sectionIndex].interSectionSpacing : 0)
-                if let header = directlyMutableSections[sectionIndex].header {
-                    let key = ItemUUIDKey(kind: .header, id: header.id)
-                    itemPathByIdentifierCache[key] = ChatItemPath(item: 0, section: sectionIndex)
-                }
                 for itemIndex in 0..<directlyMutableSections[sectionIndex].items.count {
-                    let key = ItemUUIDKey(kind: .cell, id: directlyMutableSections[sectionIndex].items[itemIndex].id)
+                    let key = directlyMutableSections[sectionIndex].items[itemIndex].id
                     itemPathByIdentifierCache[key] = ChatItemPath(item: itemIndex, section: sectionIndex)
-                }
-                if let footer = directlyMutableSections[sectionIndex].footer {
-                    let key = ItemUUIDKey(kind: .footer, id: footer.id)
-                    itemPathByIdentifierCache[key] = ChatItemPath(item: 0, section: sectionIndex)
                 }
                 if !hasPinnedItems, directlyMutableSections[sectionIndex].hasPinnedItems {
                     hasPinnedItems = true
@@ -63,23 +50,6 @@ final class ChatLayoutModel<Layout: ChatLayoutRepresentation> {
     }
 
     // MARK: - To use when its is important to make the correct insertion
-
-    func setAndAssemble(header: ChatItemModel, sectionIndex: Int) {
-        guard sectionIndex < sections.count else {
-            assertionFailure("Incorrect section index.")
-            return
-        }
-
-        let oldSection = sections[sectionIndex]
-        sections[sectionIndex].setAndAssemble(header: header)
-        let heightDiff = sections[sectionIndex].height - oldSection.height
-        offsetEverything(below: sectionIndex, by: heightDiff)
-
-        // We are only interested in switching to `hasPinnedItems`. When the layout will be assembled the true value will be calculated.
-        if !hasPinnedItems, sections[sectionIndex].hasPinnedItems {
-            hasPinnedItems = true
-        }
-    }
 
     func setAndAssemble(item: ChatItemModel, sectionIndex: Int, itemIndex: Int) {
         guard sectionIndex < sections.count else {
@@ -97,46 +67,17 @@ final class ChatLayoutModel<Layout: ChatLayoutRepresentation> {
         }
     }
 
-    func setAndAssemble(footer: ChatItemModel, sectionIndex: Int) {
-        guard sectionIndex < sections.count else {
-            assertionFailure("Incorrect section index.")
-            return
-        }
-
-        let oldSection = sections[sectionIndex]
-        sections[sectionIndex].setAndAssemble(footer: footer)
-        let heightDiff = sections[sectionIndex].height - oldSection.height
-        offsetEverything(below: sectionIndex, by: heightDiff)
-
-        if !hasPinnedItems, sections[sectionIndex].hasPinnedItems {
-            hasPinnedItems = true
-        }
-    }
-
-    func itemPath(by itemId: UUID, kind: ChatItemKind) -> ChatItemPath? {
+    func itemPath(by itemId: UUID) -> ChatItemPath? {
         guard let itemPathByIdentifierCache else {
             for (sectionIndex, section) in sections.enumerated() {
-                switch kind {
-                case .header:
-                    if itemId == section.header?.id {
-                        return ChatItemPath(item: 0, section: sectionIndex)
-                    }
-
-                case .footer:
-                    if itemId == section.footer?.id {
-                        return ChatItemPath(item: 0, section: sectionIndex)
-                    }
-
-                case .cell:
-                    if let itemIndex = section.items.firstIndex(where: { $0.id == itemId }) {
-                        return ChatItemPath(item: itemIndex, section: sectionIndex)
-                    }
+                if let itemIndex = section.items.firstIndex(where: { $0.id == itemId }) {
+                    return ChatItemPath(item: itemIndex, section: sectionIndex)
                 }
             }
 
             return nil
         }
-        return itemPathByIdentifierCache[ItemUUIDKey(kind: kind, id: itemId)]
+        return itemPathByIdentifierCache[itemId]
     }
 
     private func offsetEverything(below index: Int, by heightDiff: CGFloat) {
@@ -151,38 +92,6 @@ final class ChatLayoutModel<Layout: ChatLayoutRepresentation> {
                 }
             }
         }
-    }
-
-    func findPinnedSupplementaryItemIndexBefore(_ index: Int, kind: ChatItemKind) -> Int? {
-        guard index > 0 else { return nil }
-        let index = index - 1
-        for sectionIndex in (0...index).reversed() {
-            let section = sections[sectionIndex]
-            guard
-                let supplementaryItem = kind == .header ? section.header : section.footer,
-                supplementaryItem.pinningType != nil
-            else {
-                continue
-            }
-            return index
-        }
-        return nil
-    }
-
-    func findPinnedSupplementaryItemIndexAfter(_ index: Int, kind: ChatItemKind) -> Int? {
-        guard index < sections.count - 1 else { return nil }
-        let index = index + 1
-        for sectionIndex in index...sections.count - 1 {
-            let section = sections[sectionIndex]
-            guard
-                let supplementaryItem = kind == .header ? section.header : section.footer,
-                supplementaryItem.pinningType != nil
-            else {
-                continue
-            }
-            return index
-        }
-        return nil
     }
 
     func findPinnedItemBefore(_ indexPath: IndexPath, pinningType: ChatItemPinningType) -> IndexPath? {

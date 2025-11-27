@@ -50,16 +50,14 @@ struct ChatsListScreen: View {
         .navigationTitle(L10n.ChatsList.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                SharedNavBarButton(
-                    image: Image(systemName: "square.and.pencil"),
-                    action: {
-                        // TODO: Add correct implementation
-                        router.showScreen(.push) { _ in
-                            ConversationScreen()
-                        }
-                    }
-                )
+            SharedNavBarButton(
+                placement: .topBarTrailing,
+                image: Image(systemName: "square.and.pencil"),
+            ) {
+                // TODO: Add correct implementation
+                router.showScreen(.push) { _ in
+                    ConversationScreen()
+                }
             }
         }
         .toolbarBackground(Material.ultraThin, for: .navigationBar)

@@ -75,3 +75,33 @@ struct SharedAvatarView: View {
         }
     }
 }
+
+struct SharedToolbarAvatarView: ToolbarContent {
+    let iconType: SharedListRowIconType
+    let action: () -> Void
+
+    var body: some ToolbarContent {
+        if #available(iOS 26.0, *) {
+            ToolbarItem(placement: .topBarTrailing) {
+                avatarView
+            }
+            .sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: .topBarTrailing) {
+                avatarView
+            }
+        }
+    }
+
+    private var avatarView: some View {
+        Button {
+            action()
+        } label: {
+            SharedAvatarView(
+                iconType: iconType,
+                iconSize: .small
+            )
+        }
+        .buttonStyle(.plain)
+    }
+}

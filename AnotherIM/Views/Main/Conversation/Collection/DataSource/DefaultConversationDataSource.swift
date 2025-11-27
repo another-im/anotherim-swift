@@ -94,56 +94,41 @@ extension DefaultConversationDataSource: UICollectionViewDataSource {
 }
 
 extension DefaultConversationDataSource: ChatLayoutDelegate {
-    func sizeForItem(_ chatLayout: ChatCollectionViewLayout, of kind: ChatItemKind, at indexPath: IndexPath) -> ChatItemSize {
-        switch kind {
-        case .cell:
-            let item = sections[indexPath.section].cells[indexPath.item]
+    func sizeForItem(_ chatLayout: ChatCollectionViewLayout, at indexPath: IndexPath) -> ChatItemSize {
+        let item = sections[indexPath.section].cells[indexPath.item]
 
-            switch item {
-            case .dateHeader:
-                return .exact(
-                    CGSize(
-                        width: chatLayout.layoutFrame.width,
-                        height: ConversationSectionHeaderView.Size.height + ConversationSectionHeaderView.Size.padding * 2
-                    )
+        switch item {
+        case .dateHeader:
+            return .exact(
+                CGSize(
+                    width: chatLayout.layoutFrame.width,
+                    height: ConversationSectionHeaderView.Size.height + ConversationSectionHeaderView.Size.padding * 2
                 )
+            )
 
-            case .message:
-                return .estimated(
-                    CGSize(
-                        width: chatLayout.layoutFrame.width,
-                        height: 100
-                    )
+        case .message:
+            return .estimated(
+                CGSize(
+                    width: chatLayout.layoutFrame.width,
+                    height: 100
                 )
-            }
-
-        case .header, .footer:
-            return .auto
+            )
         }
     }
 
-    func alignmentForItem(_: ChatCollectionViewLayout, of kind: ChatItemKind, at indexPath: IndexPath) -> ChatItemAlignment {
-        switch kind {
-        case .header:
+    func alignmentForItem(_: ChatCollectionViewLayout, at indexPath: IndexPath) -> ChatItemAlignment {
+        let item = sections[indexPath.section].cells[indexPath.item]
+
+        switch item {
+        case .message:
+            return .fullWidth
+
+        case .dateHeader:
             return .center
-
-        case .cell:
-            let item = sections[indexPath.section].cells[indexPath.item]
-
-            switch item {
-            case .message:
-                return .fullWidth
-
-            case .dateHeader:
-                return .center
-            }
-
-        case .footer:
-            return .trailing
         }
     }
 
-    func interItemSpacing(_: ChatCollectionViewLayout, of _: ChatItemKind, after _: IndexPath) -> CGFloat? {
+    func interItemSpacing(_: ChatCollectionViewLayout, after _: IndexPath) -> CGFloat? {
         8
     }
 

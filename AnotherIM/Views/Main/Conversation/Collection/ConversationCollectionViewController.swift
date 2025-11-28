@@ -150,6 +150,7 @@ final class ConversationCollectionViewController: UIViewController {
         collectionView.contentInsetAdjustmentBehavior = .always
         collectionView.automaticallyAdjustsScrollIndicatorInsets = true
         collectionView.keyboardDismissMode = .onDrag
+        collectionView.contentAlignmentPoint = .init(x: 0, y: 1)
 
         collectionView.isPrefetchingEnabled = true
         collectionView.selfSizingInvalidation = .enabled
@@ -318,13 +319,14 @@ extension ConversationCollectionViewController: UIScrollViewDelegate {
         if currentControllerActions.options.contains(.updatingCollection), collectionView.isDragging {
             // Interrupting current update animation if user starts to scroll while batchUpdate is performed. It helps to
             // avoid presenting blank area if user scrolls out of the animation rendering area.
-            UIView.performWithoutAnimation {
-                self.collectionView.performBatchUpdates({}, completion: { _ in
-                    let context = ChatLayoutInvalidationContext()
-                    context.invalidateLayoutMetrics = false
-                    self.collectionView.collectionViewLayout.invalidateLayout(with: context)
-                })
-            }
+            // TODO: - Check this bug
+            // UIView.performWithoutAnimation {
+            //    self.collectionView.performBatchUpdates({}, completion: { _ in
+            //        let context = ChatLayoutInvalidationContext()
+            //        context.invalidateLayoutMetrics = false
+            //        self.collectionView.collectionViewLayout.invalidateLayout(with: context)
+            //    })
+            // }
         }
         guard
             !currentControllerActions.options.contains(.loadingMessages),

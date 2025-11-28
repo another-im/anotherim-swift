@@ -55,14 +55,13 @@ struct ConversationScreen: View {
         .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                SharedNavBarButton(
-                    image: Image(systemName: "chevron.left")
-                ) {
-                    router.dismissScreen()
-                    Task {
-                        await appStore.send(.conversation(.clearCurrent))
-                    }
+            SharedNavBarButton(
+                placement: .navigation,
+                image: Image(systemName: "chevron.left"),
+            ) {
+                router.dismissScreen()
+                Task {
+                    await appStore.send(.conversation(.clearCurrent))
                 }
             }
 
@@ -84,15 +83,11 @@ struct ConversationScreen: View {
                 }
             }
 
-            ToolbarItem(placement: .topBarTrailing) {
-                SharedAvatarView(
-                    iconType: .charCircle(conversation?.participantJid ?? ""),
-                    iconSize: .small
-                )
-                .onTapGesture {
-                    router.showScreen(.push) { _ in
-                        ConversationSettingsScreen()
-                    }
+            SharedToolbarAvatarView(
+                iconType: .charCircle(conversation?.participantJid ?? "")
+            ) {
+                router.showScreen(.push) { _ in
+                    ConversationSettingsScreen()
                 }
             }
         }

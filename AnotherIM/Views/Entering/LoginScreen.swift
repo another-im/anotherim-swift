@@ -106,12 +106,11 @@ struct LoginScreen: View {
         .navigationBarBackButtonHidden()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                SharedNavBarButton(
-                    image: Image(systemName: "chevron.left")
-                ) {
-                    router.dismissScreen()
-                }
+            SharedNavBarButton(
+                placement: .navigation,
+                image: Image(systemName: "chevron.left")
+            ) {
+                router.dismissScreen()
             }
         }
         .toolbarBackground(.hidden, for: .navigationBar)
@@ -119,13 +118,9 @@ struct LoginScreen: View {
             Color.Material.Background.light
                 .ignoresSafeArea()
         )
-        .overlay {
-            Color.clear
-                .contentShape(Rectangle())
-                .allowsHitTesting(focus != nil)
-                .onTapGesture {
-                    focus = nil
-                }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            focus = nil
         }
         .onChange(of: loginStep) { _, newStep in
             if newStep == .failure {

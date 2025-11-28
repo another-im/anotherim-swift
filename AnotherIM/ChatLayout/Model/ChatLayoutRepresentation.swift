@@ -21,11 +21,7 @@ protocol ChatLayoutRepresentation: AnyObject, Sendable {
 
     func numberOfItems(in section: Int) -> Int
 
-    func configuration(for element: ChatItemKind, at indexPath: IndexPath) -> ChatItemModel.Configuration
-
-    func shouldPresentHeader(at sectionIndex: Int) -> Bool
-
-    func shouldPresentFooter(at sectionIndex: Int) -> Bool
+    func configuration(at indexPath: IndexPath) -> ChatItemModel.Configuration
 
     func interSectionSpacing(at sectionIndex: Int) -> CGFloat
 }

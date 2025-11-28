@@ -28,7 +28,6 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
 
     private struct ItemToRestore {
         var globalIndex: Int
-        var kind: ChatItemKind
         var offset: CGFloat
     }
 
@@ -80,7 +79,7 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
 
     private var cachedAttributesState: (rect: CGRect, attributes: [ChatLayoutAttributes])?
 
-    private var cachedAttributeObjects = [ChatModelState: [ChatItemKind: [ChatItemPath: ChatLayoutAttributes]]]()
+    private var cachedAttributeObjects = [ChatModelState: [ChatItemPath: ChatLayoutAttributes]]()
 
     private var layoutBeforeUpdate: ChatLayoutModel<Layout>
 
@@ -117,10 +116,6 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
 
     private func resetCachedAttributeObjects(at state: ChatModelState) {
         cachedAttributeObjects[state] = [:]
-
-        for kind in ChatItemKind.allCases {
-            cachedAttributeObjects[state]?[kind] = [:]
-        }
     }
 
     // MARK: - Layout Helpers
@@ -220,38 +215,18 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
 
     // MARK: - Item Helpers
 
-    func item(for itemPath: ChatItemPath, kind: ChatItemKind, at state: ChatModelState) -> ChatItemModel? {
+    func item(for itemPath: ChatItemPath, at state: ChatModelState) -> ChatItemModel? {
         let layout = layout(at: state)
 
-        switch kind {
-        case .header:
-            guard itemPath.section < layout.sections.count, itemPath.item == 0 else {
-                // This occurs when getting layout attributes for initial / final animations
-                return nil
-            }
-            guard let header = layout.sections[itemPath.section].header else { return nil }
-            return header
-
-        case .footer:
-            guard itemPath.section < layout.sections.count, itemPath.item == 0 else {
-                // This occurs when getting layout attributes for initial / final animations
-                return nil
-            }
-            guard let footer = layout.sections[itemPath.section].footer else { return nil }
-            return footer
-
-        case .cell:
-            guard itemPath.section < layout.sections.count, itemPath.item < layout.sections[itemPath.section].items.count else {
-                // This occurs when getting layout attributes for initial / final animations
-                return nil
-            }
-            return layout.sections[itemPath.section].items[itemPath.item]
+        guard itemPath.section < layout.sections.count, itemPath.item < layout.sections[itemPath.section].items.count else {
+            // This occurs when getting layout attributes for initial / final animations
+            return nil
         }
+        return layout.sections[itemPath.section].items[itemPath.item]
     }
 
     func itemAttributes(
         for itemPath: ChatItemPath,
-        kind: ChatItemKind,
         predefinedFrame: CGRect? = nil,
         at state: ChatModelState,
         withPinnning: Bool = false,
@@ -263,98 +238,33 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
         let itemIndexPath = itemPath.indexPath
         let layout = layout(at: state)
 
-        switch kind {
-        case .header:
-            guard itemPath.section < layout.sections.count, itemPath.item == 0 else {
-                // This occurs when getting layout attributes for initial / final animations
-                return nil
-            }
-            guard
-                let headerFrame = predefinedFrame ?? itemFrame(
-                    for: itemPath,
-                    kind: kind,
-                    at: state,
-                    isFinal: true,
-                    withPinnning: withPinnning,
-                    additionalAttributes: additionalAttributes
-                ),
-                let item = item(for: itemPath, kind: kind, at: state) else {
-                return nil
-            }
-            if let cachedAttributes = cachedAttributeObjects[state]?[.header]?[itemPath] {
-                attributes = cachedAttributes
-            } else {
-                attributes = ChatLayoutAttributes(
-                    forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader,
-                    with: itemIndexPath
-                )
-                cachedAttributeObjects[state]?[.header]?[itemPath] = attributes
-            }
-            attributes.frame = headerFrame
-            attributes.indexPath = itemIndexPath
-            attributes.zIndex = 10
-            attributes.alignment = item.alignment
-            attributes.interItemSpacing = item.interItemSpacing
-
-        case .footer:
-            guard itemPath.section < layout.sections.count, itemPath.item == 0 else {
-                // This occurs when getting layout attributes for initial / final animations
-                return nil
-            }
-            guard
-                let footerFrame = predefinedFrame ?? itemFrame(
-                    for: itemPath,
-                    kind: kind,
-                    at: state,
-                    isFinal: true,
-                    withPinnning: withPinnning,
-                    additionalAttributes: additionalAttributes
-                ),
-                let item = item(for: itemPath, kind: kind, at: state) else {
-                return nil
-            }
-            if let cachedAttributes = cachedAttributeObjects[state]?[.footer]?[itemPath] {
-                attributes = cachedAttributes
-            } else {
-                attributes = ChatLayoutAttributes(forSupplementaryViewOfKind: UICollectionView.elementKindSectionFooter, with: itemIndexPath)
-                cachedAttributeObjects[state]?[.footer]?[itemPath] = attributes
-            }
-            attributes.frame = footerFrame
-            attributes.indexPath = itemIndexPath
-            attributes.zIndex = 10
-            attributes.alignment = item.alignment
-            attributes.interItemSpacing = item.interItemSpacing
-
-        case .cell:
-            guard itemPath.section < layout.sections.count, itemPath.item < layout.sections[itemPath.section].items.count else {
-                // This occurs when getting layout attributes for initial / final animations
-                return nil
-            }
-            guard
-                let itemFrame = predefinedFrame ?? itemFrame(
-                    for: itemPath,
-                    kind: .cell,
-                    at: state,
-                    isFinal: true,
-                    withPinnning: withPinnning,
-                    additionalAttributes: additionalAttributes
-                ),
-                let item = item(for: itemPath, kind: kind, at: state) else {
-                return nil
-            }
-            if let cachedAttributes = cachedAttributeObjects[state]?[.cell]?[itemPath] {
-                attributes = cachedAttributes
-            } else {
-                attributes = ChatLayoutAttributes(forCellWith: itemIndexPath)
-                cachedAttributeObjects[state]?[.cell]?[itemPath] = attributes
-            }
-            attributes.frame = itemFrame
-            attributes.indexPath = itemIndexPath
-            attributes.zIndex = 0
-            attributes.alignment = item.alignment
-            attributes.interItemSpacing = item.interItemSpacing
-            attributes.pinningType = item.pinningType
+        guard itemPath.section < layout.sections.count, itemPath.item < layout.sections[itemPath.section].items.count else {
+            // This occurs when getting layout attributes for initial / final animations
+            return nil
         }
+        guard
+            let itemFrame = predefinedFrame ?? itemFrame(
+                for: itemPath,
+                at: state,
+                isFinal: true,
+                withPinnning: withPinnning,
+                additionalAttributes: additionalAttributes
+            ),
+            let item = item(for: itemPath, at: state) else {
+            return nil
+        }
+        if let cachedAttributes = cachedAttributeObjects[state]?[itemPath] {
+            attributes = cachedAttributes
+        } else {
+            attributes = ChatLayoutAttributes(forCellWith: itemIndexPath)
+            cachedAttributeObjects[state]?[itemPath] = attributes
+        }
+        attributes.frame = itemFrame
+        attributes.indexPath = itemIndexPath
+        attributes.zIndex = 0
+        attributes.alignment = item.alignment
+        attributes.interItemSpacing = item.interItemSpacing
+        attributes.pinningType = item.pinningType
 
         attributes.viewSize = additionalAttributes.viewSize
         attributes.adjustedContentInsets = additionalAttributes.adjustedContentInsets
@@ -367,7 +277,6 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
 
     func itemFrame(
         for itemPath: ChatItemPath,
-        kind: ChatItemKind,
         at state: ChatModelState,
         isFinal: Bool = false,
         withPinnning: Bool = false,
@@ -377,7 +286,7 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
         let layout = layout(at: state)
 
         guard itemPath.section < layout.sections.count else { return nil }
-        guard let item = item(for: itemPath, kind: kind, at: state) else {
+        guard let item = item(for: itemPath, at: state) else {
             // This occurs when getting layout attributes for initial / final animations
             return nil
         }
@@ -412,8 +321,8 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
 
         if
             layoutRepresentation.keepContentAtBottomOfVisibleArea == true,
-            !(kind == .header && itemPath.section == 0),
-            !(withPinnning && isPinnedItem(indexPath: itemPath.indexPath, kind: kind)),
+            !(itemPath.section == 0),
+            !(withPinnning && isPinnedItem(indexPath: itemPath.indexPath)),
             !isLayoutBiggerThanVisibleBounds(at: state, withFullCompensation: false, visibleBounds: visibleBounds) {
             itemFrame.offsettingBy(diffX: 0, diffY: visibleBounds.height.rounded() - contentSize(for: state).height.rounded())
         }
@@ -421,15 +330,15 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
         return itemFrame
     }
 
-    func itemPath(by itemId: UUID, kind: ChatItemKind, at state: ChatModelState) -> ChatItemPath? {
-        layout(at: state).itemPath(by: itemId, kind: kind)
+    func itemPath(by itemId: UUID, at state: ChatModelState) -> ChatItemPath? {
+        layout(at: state).itemPath(by: itemId)
     }
 
     func section(at index: Int, at state: ChatModelState) -> ChatSectionModel<Layout> {
         return layout(at: state).sections[index]
     }
 
-    func itemIdentifier(for itemPath: ChatItemPath, kind: ChatItemKind, at state: ChatModelState) -> UUID? {
+    func itemIdentifier(for itemPath: ChatItemPath, at state: ChatModelState) -> UUID? {
         let layout = layout(at: state)
         guard itemPath.section < layout.sections.count else {
             // This occurs when getting layout attributes for initial / final animations
@@ -438,21 +347,12 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
 
         let sectionModel = layout.sections[itemPath.section]
 
-        switch kind {
-        case .cell:
-            guard itemPath.item < layout.sections[itemPath.section].items.count else {
-                // This occurs when getting layout attributes for initial / final animations
-                return nil
-            }
-            let rowModel = sectionModel.items[itemPath.item]
-            return rowModel.id
-
-        case .footer, .header:
-            guard let item = item(for: ChatItemPath(item: 0, section: itemPath.section), kind: kind, at: state) else {
-                return nil
-            }
-            return item.id
+        guard itemPath.item < layout.sections[itemPath.section].items.count else {
+            // This occurs when getting layout attributes for initial / final animations
+            return nil
         }
+        let rowModel = sectionModel.items[itemPath.item]
+        return rowModel.id
     }
 
     // MARK: - Processing
@@ -463,10 +363,9 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
         interItemSpacing: CGFloat,
         pinningType: ChatItemPinningType?,
         for itemPath: ChatItemPath,
-        kind: ChatItemKind,
         at state: ChatModelState
     ) {
-        guard var item = item(for: itemPath, kind: kind, at: state) else {
+        guard var item = item(for: itemPath, at: state) else {
             assertionFailure("Item at index path (\(itemPath.section) - \(itemPath.item)) does not exist.")
             return
         }
@@ -481,36 +380,18 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
 
         switch state {
         case .beforeUpdate:
-            switch kind {
-            case .header:
-                layoutBeforeUpdate.setAndAssemble(header: item, sectionIndex: itemPath.section)
-
-            case .footer:
-                layoutBeforeUpdate.setAndAssemble(footer: item, sectionIndex: itemPath.section)
-
-            case .cell:
-                layoutBeforeUpdate.setAndAssemble(
-                    item: item,
-                    sectionIndex: itemPath.section,
-                    itemIndex: itemPath.item
-                )
-            }
+            layoutBeforeUpdate.setAndAssemble(
+                item: item,
+                sectionIndex: itemPath.section,
+                itemIndex: itemPath.item
+            )
 
         case .afterUpdate:
-            switch kind {
-            case .header:
-                layoutAfterUpdate?.setAndAssemble(header: item, sectionIndex: itemPath.section)
-
-            case .footer:
-                layoutAfterUpdate?.setAndAssemble(footer: item, sectionIndex: itemPath.section)
-
-            case .cell:
-                layoutAfterUpdate?.setAndAssemble(
-                    item: item,
-                    sectionIndex: itemPath.section,
-                    itemIndex: itemPath.item
-                )
-            }
+            layoutAfterUpdate?.setAndAssemble(
+                item: item,
+                sectionIndex: itemPath.section,
+                itemIndex: itemPath.item
+            )
         }
 
         let isLastItemInSection = isLastItemInSection(itemPath, at: state)
@@ -521,7 +402,7 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
             newSpacing: isLastItemInSection ? 0 : interItemSpacing
         )
 
-        compensateOffsetIfNeeded(for: itemPath, kind: kind, action: frameUpdateAction)
+        compensateOffsetIfNeeded(for: itemPath, action: frameUpdateAction)
     }
 
     func process(changeItems: [ChatChangeItem]) {
@@ -530,10 +411,9 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
         if
             layoutRepresentation.keepContentOffsetAtBottomOnBatchUpdates,
             let lastVisibleAttribute = allAttributes(at: .beforeUpdate, visibleRect: layoutRepresentation.visibleBounds, withPining: false).last,
-            let itemFrame = itemFrame(for: lastVisibleAttribute.indexPath.itemPath, kind: lastVisibleAttribute.kind, at: .beforeUpdate) {
+            let itemFrame = itemFrame(for: lastVisibleAttribute.indexPath.itemPath, at: .beforeUpdate) {
             itemToRestore = ItemToRestore(
-                globalIndex: globalIndexFor(lastVisibleAttribute.indexPath.itemPath, kind: lastVisibleAttribute.kind, state: .beforeUpdate),
-                kind: lastVisibleAttribute.kind,
+                globalIndex: globalIndexFor(lastVisibleAttribute.indexPath.itemPath, state: .beforeUpdate),
                 offset: (itemFrame.maxY - layoutRepresentation.visibleBounds.maxY).rounded()
             )
         }
@@ -616,8 +496,8 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
         if
             layoutRepresentation.keepContentOffsetAtBottomOnBatchUpdates,
             let itemToRestore,
-            let itemPath = itemPathFor(itemToRestore.globalIndex, kind: itemToRestore.kind, state: .model(afterUpdateModel)),
-            let itemFrame = itemFrame(for: itemPath, kind: itemToRestore.kind, at: .afterUpdate),
+            let itemPath = itemPathFor(itemToRestore.globalIndex, state: .model(afterUpdateModel)),
+            let itemFrame = itemFrame(for: itemPath, at: .afterUpdate),
             isLayoutBiggerThanVisibleBounds(at: .afterUpdate, visibleBounds: layoutRepresentation.visibleBounds) {
             let newProposedCompensationOffset = (itemFrame.maxY - itemToRestore.offset) - layoutRepresentation.visibleBounds.maxY
             proposedCompensatingOffset = newProposedCompensationOffset
@@ -660,7 +540,7 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
         }
     }
 
-    private func globalIndexFor(_ itemPath: ChatItemPath, kind: ChatItemKind, state: GlobalIndexModel) -> Int {
+    private func globalIndexFor(_ itemPath: ChatItemPath, state: GlobalIndexModel) -> Int {
         func numberOfItemsBeforeSection(_ sectionIndex: Int, state: GlobalIndexModel) -> Int {
             let layout = state.layout ?? layout(at: .beforeUpdate)
             var total = 0
@@ -671,19 +551,10 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
             return total
         }
 
-        switch kind {
-        case .header:
-            return numberOfItemsBeforeSection(itemPath.section, state: state)
-
-        case .footer:
-            return numberOfItemsBeforeSection(itemPath.section, state: state)
-
-        case .cell:
-            return numberOfItemsBeforeSection(itemPath.section, state: state) + itemPath.item
-        }
+        return numberOfItemsBeforeSection(itemPath.section, state: state) + itemPath.item
     }
 
-    private func itemPathFor(_ globalIndex: Int, kind: ChatItemKind, state: GlobalIndexModel) -> ChatItemPath? {
+    private func itemPathFor(_ globalIndex: Int, state: GlobalIndexModel) -> ChatItemPath? {
         let layout = state.layout ?? layout(at: .beforeUpdate)
         var sectionIndex = 0
         var itemsCount = 0
@@ -698,32 +569,13 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
             assertionFailure("Internal inconsistency. Section index \(sectionIndex) is invalid. Amount of sections is \(layout.sections.count).")
             return nil
         }
-        switch kind {
-        case .header:
-            let section = layout.sections[sectionIndex]
-            guard section.header != nil else {
-                assertionFailure("Internal inconsistency. Section index \(sectionIndex) does not have header.")
-                return nil
-            }
-            return ChatItemPath(item: 0, section: sectionIndex)
-
-        case .footer:
-            let section = layout.sections[sectionIndex]
-            guard section.footer != nil else {
-                assertionFailure("Internal inconsistency. Section index \(sectionIndex) does not have footer.")
-                return nil
-            }
-            return ChatItemPath(item: 0, section: sectionIndex)
-
-        case .cell:
-            let itemIndex = globalIndex - itemsCount
-            let section = layout.sections[sectionIndex]
-            guard itemIndex >= 0, itemIndex < section.items.count else {
-                assertionFailure("Internal inconsistency. Item index \(itemIndex) is invalid. Amount of items is \(section.items.count).")
-                return nil
-            }
-            return ChatItemPath(item: itemIndex, section: sectionIndex)
+        let itemIndex = globalIndex - itemsCount
+        let section = layout.sections[sectionIndex]
+        guard itemIndex >= 0, itemIndex < section.items.count else {
+            assertionFailure("Internal inconsistency. Item index \(itemIndex) is invalid. Amount of items is \(section.items.count).")
+            return nil
         }
+        return ChatItemPath(item: itemIndex, section: sectionIndex)
     }
 
     private func updateReloadedSections(
@@ -733,46 +585,16 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
         for sectionIndex in indexesArray {
             var section = layoutBeforeUpdate.sections[sectionIndex]
 
-            var header: ChatItemModel?
-            if layoutRepresentation.shouldPresentHeader(at: sectionIndex) == true {
-                let headerIndexPath = IndexPath(item: 0, section: sectionIndex)
-                var newHeader = section.header ?? ChatItemModel(with: layoutRepresentation.configuration(
-                    for: .header,
-                    at: headerIndexPath
-                ))
-                let configuration = layoutRepresentation.configuration(for: .header, at: headerIndexPath)
-                applyConfiguration(configuration, to: &newHeader)
-                header = newHeader
-            } else {
-                header = nil
-            }
-            section.set(header: header)
-
-            var footer: ChatItemModel?
-            if layoutRepresentation.shouldPresentFooter(at: sectionIndex) == true {
-                let footerIndexPath = IndexPath(item: 0, section: sectionIndex)
-                var newFooter = section.footer ?? ChatItemModel(with: layoutRepresentation.configuration(
-                    for: .footer,
-                    at: footerIndexPath
-                ))
-                let configuration = layoutRepresentation.configuration(for: .footer, at: footerIndexPath)
-                applyConfiguration(configuration, to: &newFooter)
-                footer = newFooter
-            } else {
-                footer = nil
-            }
-            section.set(footer: footer)
-
             let oldItems = section.items
             let items: [ChatItemModel] = (0..<layoutRepresentation.numberOfItems(in: sectionIndex)).map { index in
                 var newItem: ChatItemModel
                 let itemIndexPath = IndexPath(item: index, section: sectionIndex)
                 if index < oldItems.count {
                     newItem = oldItems[index]
-                    let configuration = layoutRepresentation.configuration(for: .cell, at: itemIndexPath)
+                    let configuration = layoutRepresentation.configuration(at: itemIndexPath)
                     applyConfiguration(configuration, to: &newItem)
                 } else {
-                    newItem = ChatItemModel(with: layoutRepresentation.configuration(for: .cell, at: itemIndexPath))
+                    newItem = ChatItemModel(with: layoutRepresentation.configuration(at: itemIndexPath))
                 }
                 return newItem
             }
@@ -791,7 +613,7 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
             afterUpdateModel.removeSection(for: sectionIndex)
             if layoutRepresentation.keepContentOffsetAtBottomOnBatchUpdates {
                 if let localItemToRestore = itemToRestore {
-                    guard let originalIndexPath = itemPathFor(localItemToRestore.globalIndex, kind: localItemToRestore.kind, state: .beforeUpdate) else {
+                    guard let originalIndexPath = itemPathFor(localItemToRestore.globalIndex, state: .beforeUpdate) else {
                         continue
                     }
                     if originalIndexPath.section >= sectionIndex {
@@ -799,15 +621,8 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
                             if originalIndexPath.section == sectionIndex {
                                 let previousSectionIndex = sectionIndex - 1
                                 let previousSection = section(at: previousSectionIndex, at: .beforeUpdate)
-                                if previousSection.footer != nil {
-                                    itemToRestore?.kind = .footer
-                                    itemToRestore?.globalIndex = globalIndexFor(ChatItemPath(item: 0, section: previousSectionIndex), kind: .footer, state: .model(afterUpdateModel))
-                                } else if !previousSection.items.isEmpty {
-                                    itemToRestore?.kind = .cell
-                                    itemToRestore?.globalIndex = globalIndexFor(ChatItemPath(item: previousSection.items.count - 1, section: previousSectionIndex), kind: .cell, state: .model(afterUpdateModel))
-                                } else if previousSection.header != nil {
-                                    itemToRestore?.kind = .header
-                                    itemToRestore?.globalIndex = globalIndexFor(ChatItemPath(item: 0, section: previousSectionIndex), kind: .header, state: .model(afterUpdateModel))
+                                if !previousSection.items.isEmpty {
+                                    itemToRestore?.globalIndex = globalIndexFor(ChatItemPath(item: previousSection.items.count - 1, section: previousSectionIndex), state: .model(afterUpdateModel))
                                 } else {
                                     itemToRestore = nil
                                 }
@@ -837,29 +652,11 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
             } else {
                 let items = (0..<layoutRepresentation.numberOfItems(in: sectionIndex)).map { index -> ChatItemModel in
                     let itemIndexPath = IndexPath(item: index, section: sectionIndex)
-                    return ChatItemModel(with: layoutRepresentation.configuration(for: .cell, at: itemIndexPath))
-                }
-
-                let header: ChatItemModel?
-                if layoutRepresentation.shouldPresentHeader(at: sectionIndex) == true {
-                    let headerIndexPath = IndexPath(item: 0, section: sectionIndex)
-                    header = ChatItemModel(with: layoutRepresentation.configuration(for: .header, at: headerIndexPath))
-                } else {
-                    header = nil
-                }
-
-                let footer: ChatItemModel?
-                if layoutRepresentation.shouldPresentFooter(at: sectionIndex) == true {
-                    let footerIndexPath = IndexPath(item: 0, section: sectionIndex)
-                    footer = ChatItemModel(with: layoutRepresentation.configuration(for: .footer, at: footerIndexPath))
-                } else {
-                    footer = nil
+                    return ChatItemModel(with: layoutRepresentation.configuration(at: itemIndexPath))
                 }
 
                 let section = ChatSectionModel(
                     interSectionSpacing: layoutRepresentation.interSectionSpacing(at: sectionIndex),
-                    header: header,
-                    footer: footer,
                     items: ContiguousArray(items),
                     collectionLayout: layoutRepresentation
                 )
@@ -869,22 +666,15 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
             }
             if layoutRepresentation.keepContentOffsetAtBottomOnBatchUpdates {
                 if let localItemToRestore = itemToRestore {
-                    guard let originalIndexPath = itemPathFor(localItemToRestore.globalIndex, kind: localItemToRestore.kind, state: .model(afterUpdateModel)) else {
+                    guard let originalIndexPath = itemPathFor(localItemToRestore.globalIndex, state: .model(afterUpdateModel)) else {
                         continue
                     }
                     if localItemToRestore.globalIndex >= originalIndexPath.section {
                         itemToRestore?.globalIndex = localItemToRestore.globalIndex + insertedSection.items.count
                     }
                 } else {
-                    if insertedSection.footer != nil {
-                        itemToRestore?.kind = .footer
-                        itemToRestore?.globalIndex = globalIndexFor(ChatItemPath(item: 0, section: sectionIndex), kind: .footer, state: .model(afterUpdateModel))
-                    } else if !insertedSection.items.isEmpty {
-                        itemToRestore?.kind = .cell
-                        itemToRestore?.globalIndex = globalIndexFor(ChatItemPath(item: insertedSection.items.count - 1, section: sectionIndex), kind: .cell, state: .model(afterUpdateModel))
-                    } else if insertedSection.header != nil {
-                        itemToRestore?.kind = .header
-                        itemToRestore?.globalIndex = globalIndexFor(ChatItemPath(item: 0, section: sectionIndex), kind: .header, state: .model(afterUpdateModel))
+                    if !insertedSection.items.isEmpty {
+                        itemToRestore?.globalIndex = globalIndexFor(ChatItemPath(item: insertedSection.items.count - 1, section: sectionIndex), state: .model(afterUpdateModel))
                     } else {
                         itemToRestore = nil
                     }
@@ -899,7 +689,7 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
         itemToRestore: inout ItemToRestore?
     ) {
         for indexPath in indexesArray {
-            guard let itemId = itemIdentifier(for: indexPath.itemPath, kind: .cell, at: .beforeUpdate) else {
+            guard let itemId = itemIdentifier(for: indexPath.itemPath, at: .beforeUpdate) else {
                 assertionFailure("Item at index path (\(indexPath.section) - \(indexPath.item)) does not exist.")
                 continue
             }
@@ -907,10 +697,9 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
             afterUpdateModel.removeItem(by: itemId)
 
             if layoutRepresentation.keepContentOffsetAtBottomOnBatchUpdates {
-                let globalIndex = globalIndexFor(indexPath.itemPath, kind: .cell, state: .beforeUpdate)
+                let globalIndex = globalIndexFor(indexPath.itemPath, state: .beforeUpdate)
                 if
                     let localItemToRestore = itemToRestore,
-                    localItemToRestore.kind == .cell,
                     localItemToRestore.globalIndex >= globalIndex {
                     if localItemToRestore.globalIndex != 0 {
                         itemToRestore?.globalIndex = localItemToRestore.globalIndex - 1
@@ -933,21 +722,20 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
                 afterUpdateModel.insertItem(item, at: indexPath)
                 visibleBounds.offsettingBy(diffX: 0, diffY: item.frame.height)
             } else {
-                let item = ChatItemModel(with: layoutRepresentation.configuration(for: .cell, at: indexPath))
+                let item = ChatItemModel(with: layoutRepresentation.configuration(at: indexPath))
                 visibleBounds.offsettingBy(diffX: 0, diffY: item.frame.height)
                 afterUpdateModel.insertItem(item, at: indexPath)
             }
 
             if layoutRepresentation.keepContentOffsetAtBottomOnBatchUpdates {
-                let globalIndex = globalIndexFor(indexPath.itemPath, kind: .cell, state: .model(afterUpdateModel))
+                let globalIndex = globalIndexFor(indexPath.itemPath, state: .model(afterUpdateModel))
                 if
                     let localItemToRestore = itemToRestore {
-                    if localItemToRestore.kind == .cell,
-                    globalIndex <= localItemToRestore.globalIndex + 1 {
+                    if globalIndex <= localItemToRestore.globalIndex + 1 {
                         itemToRestore?.globalIndex = localItemToRestore.globalIndex + 1
                     }
                 } else {
-                    itemToRestore = ItemToRestore(globalIndex: globalIndex, kind: .cell, offset: 0)
+                    itemToRestore = ItemToRestore(globalIndex: globalIndex, offset: 0)
                 }
             }
         }
@@ -960,8 +748,8 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
     ) {
         for indexPath in indexesArray {
             guard
-                var item = item(for: indexPath.itemPath, kind: .cell, at: .beforeUpdate),
-                let indexPathAfterUpdate = afterUpdateModel.itemPath(by: item.id, kind: .cell)?.indexPath
+                var item = item(for: indexPath.itemPath, at: .beforeUpdate),
+                let indexPathAfterUpdate = afterUpdateModel.itemPath(by: item.id)?.indexPath
             else {
                 assertionFailure("Item at index path (\(indexPath.section) - \(indexPath.item)) does not exist.")
                 continue
@@ -969,7 +757,7 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
             reloadedIndexes.insert(indexPathAfterUpdate)
 
             let oldHeight = item.frame.height
-            let configuration = layoutRepresentation.configuration(for: .cell, at: indexPathAfterUpdate)
+            let configuration = layoutRepresentation.configuration(at: indexPathAfterUpdate)
 
             applyConfiguration(configuration, to: &item)
 
@@ -985,8 +773,8 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
     ) {
         for indexPath in indexesArray {
             guard
-                var item = item(for: indexPath.itemPath, kind: .cell, at: .beforeUpdate),
-                let indexPathAfterUpdate = afterUpdateModel.itemPath(by: item.id, kind: .cell)?.indexPath
+                var item = item(for: indexPath.itemPath, at: .beforeUpdate),
+                let indexPathAfterUpdate = afterUpdateModel.itemPath(by: item.id)?.indexPath
             else {
                 assertionFailure("Item at index path (\(indexPath.section) - \(indexPath.item)) does not exist.")
                 continue
@@ -994,7 +782,7 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
             reconfiguredIndexes.insert(indexPathAfterUpdate)
 
             let oldHeight = item.frame.height
-            let configuration = layoutRepresentation.configuration(for: .cell, at: indexPathAfterUpdate)
+            let configuration = layoutRepresentation.configuration(at: indexPathAfterUpdate)
             applyConfiguration(configuration, to: &item)
             afterUpdateModel.replaceItem(item, at: indexPathAfterUpdate)
             visibleBounds.offsettingBy(diffX: 0, diffY: item.frame.height - oldHeight)
@@ -1003,7 +791,6 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
 
     // MARK: - Pinning
 
-    // swiftlint:disable:next function_body_length
     func updatePinnedInfo(at state: ChatModelState) {
         let layout = layout(at: state)
         guard layout.hasPinnedItems else {
@@ -1012,254 +799,53 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
         }
         let visibleBounds = layoutRepresentation.visibleBounds.inset(by: layoutRepresentation.settings.additionalInsets)
 
-        switch layoutRepresentation.settings.pinnableItems {
-        case .cells:
-            // swiftlint:disable:next large_tuple
-            func getVisibleItems() throws -> [(indexPath: IndexPath, frame: CGRect, pinningType: ChatItemPinningType?)] {
-                let cumulativeCounts = layout.sections.reduce(into: [0]) { result, section in
-                    result.append((result.last ?? 0) + section.items.count)
+        // swiftlint:disable:next large_tuple
+        func getVisibleItems() throws -> [(indexPath: IndexPath, frame: CGRect, pinningType: ChatItemPinningType?)] {
+            let cumulativeCounts = layout.sections.reduce(into: [0]) { result, section in
+                result.append((result.last ?? 0) + section.items.count)
+            }
+
+            guard let totalItemCount = cumulativeCounts.last, totalItemCount > 0 else {
+                return []
+            }
+
+            func itemPath(for globalIndex: Int) throws -> ChatItemPath {
+                guard let section = cumulativeCounts.withUnsafeBufferPointer({ $0.lowerBound({ $0 > globalIndex }) }).map({ $0 - 1 }) else {
+                    assertionFailure("Internal inconsistency.")
+                    throw NSError(domain: "ie.ekazaev.error", code: 1, userInfo: [NSLocalizedDescriptionKey: "Internal inconsistency."])
                 }
 
-                guard let totalItemCount = cumulativeCounts.last, totalItemCount > 0 else {
-                    return []
+                let item = globalIndex - cumulativeCounts[section]
+                return ChatItemPath(item: item, section: section)
+            }
+
+            let visibleIndices = try (0..<totalItemCount).binarySearchRange { globalIndex in
+                let itemPath = try itemPath(for: globalIndex)
+                guard let frame = itemFrame(for: itemPath, at: state) else {
+                    assertionFailure("Internal inconsistency.")
+                    throw NSError(domain: "ie.ekazaev.error", code: 1, userInfo: [NSLocalizedDescriptionKey: "Internal inconsistency."])
                 }
-
-                func itemPath(for globalIndex: Int) throws -> ChatItemPath {
-                    guard let section = cumulativeCounts.withUnsafeBufferPointer({ $0.lowerBound({ $0 > globalIndex }) }).map({ $0 - 1 }) else {
-                        assertionFailure("Internal inconsistency.")
-                        throw NSError(domain: "ie.ekazaev.error", code: 1, userInfo: [NSLocalizedDescriptionKey: "Internal inconsistency."])
-                    }
-
-                    let item = globalIndex - cumulativeCounts[section]
-                    return ChatItemPath(item: item, section: section)
-                }
-
-                let visibleIndices = try (0..<totalItemCount).binarySearchRange { globalIndex in
-                    let itemPath = try itemPath(for: globalIndex)
-                    guard let frame = itemFrame(for: itemPath, kind: .cell, at: state) else {
-                        assertionFailure("Internal inconsistency.")
-                        throw NSError(domain: "ie.ekazaev.error", code: 1, userInfo: [NSLocalizedDescriptionKey: "Internal inconsistency."])
-                    }
-                    if frame.maxY < visibleBounds.minY {
-                        return .orderedAscending
-                    } else if frame.minY > visibleBounds.maxY {
-                        return .orderedDescending
-                    } else {
-                        return .orderedSame
-                    }
-                }
-
-                return try visibleIndices.map { globalIndex in
-                    let itemPath = try itemPath(for: globalIndex)
-                    guard let frame = itemFrame(for: itemPath, kind: .cell, at: state) else {
-                        assertionFailure("Internal inconsistency.")
-                        throw NSError(domain: "ie.ekazaev.error", code: 1, userInfo: [NSLocalizedDescriptionKey: "Internal inconsistency."])
-                    }
-                    return (
-                        indexPath: itemPath.indexPath,
-                        frame: frame,
-                        pinningType: layout.sections[itemPath.section].items[itemPath.item].pinningType
-                    )
+                if frame.maxY < visibleBounds.minY {
+                    return .orderedAscending
+                } else if frame.minY > visibleBounds.maxY {
+                    return .orderedDescending
+                } else {
+                    return .orderedSame
                 }
             }
 
-            guard let visibleItems = (try? getVisibleItems())
-            else {
-                pinnedIndexPaths = [:]
-                return
+            return try visibleIndices.map { globalIndex in
+                let itemPath = try itemPath(for: globalIndex)
+                guard let frame = itemFrame(for: itemPath, at: state) else {
+                    assertionFailure("Internal inconsistency.")
+                    throw NSError(domain: "ie.ekazaev.error", code: 1, userInfo: [NSLocalizedDescriptionKey: "Internal inconsistency."])
+                }
+                return (
+                    indexPath: itemPath.indexPath,
+                    frame: frame,
+                    pinningType: layout.sections[itemPath.section].items[itemPath.item].pinningType
+                )
             }
-
-            visibleItems.withUnsafeBufferPointer { visibleItems in
-                @MainActor
-                func checkExistingPinnedHeaderIndex() {
-                    if let pinnedIndexPaths = pinnedIndexPaths[.top] {
-                        guard let currentPinnedItem = visibleItems.binarySearch({ $0.indexPath.compare(pinnedIndexPaths.current) }).flatMap({ visibleItems[$0] }) else {
-                            self.pinnedIndexPaths[.top] = nil
-                            return
-                        }
-                        guard currentPinnedItem.frame.minY <= visibleBounds.minY else {
-                            self.pinnedIndexPaths[.top] = nil
-                            return
-                        }
-                    }
-                }
-
-                @MainActor
-                func findNewPinnedHeaderIndex() {
-                    if pinnedIndexPaths[.top] == nil {
-                        if let item = visibleItems.first(where: { $0.pinningType == .top && $0.frame.minY <= visibleBounds.minY }) {
-                            pinnedIndexPaths[.top] = PinnedIndexes(current: item.indexPath, next: nil)
-                            return
-                        }
-
-                        if
-                            let firstVisibleIndexPath = visibleItems.first?.indexPath,
-                            let firstPinnedIndex = layout.findPinnedItemBefore(firstVisibleIndexPath, pinningType: .top) {
-                            pinnedIndexPaths[.top] = PinnedIndexes(current: firstPinnedIndex, next: nil)
-                            return
-                        }
-                    }
-                }
-
-                @MainActor
-                func findNextPinnedHeaderIndex() {
-                    if
-                        let pinnedIndexPaths = pinnedIndexPaths[.top],
-                        pinnedIndexPaths.next == nil {
-                        if let nextPinnedIndex = layout.findPinnedItemAfter(pinnedIndexPaths.current, pinningType: .top) {
-                            self.pinnedIndexPaths[.top]?.next = nextPinnedIndex
-                        }
-                    }
-                }
-
-                @MainActor
-                func checkExistingPinnedFooterIndex() {
-                    if let pinnedIndexPaths = pinnedIndexPaths[.bottom] {
-                        guard let currentPinnedItem = visibleItems.binarySearch({ $0.indexPath.compare(pinnedIndexPaths.current) }).flatMap({ visibleItems[$0] }) else {
-                            self.pinnedIndexPaths[.bottom] = nil
-                            return
-                        }
-
-                        guard currentPinnedItem.frame.minY >= visibleBounds.maxY else {
-                            self.pinnedIndexPaths[.bottom] = nil
-                            return
-                        }
-                    }
-                }
-
-                @MainActor
-                func findNewPinnedFooterIndex() {
-                    if pinnedIndexPaths[.bottom] == nil {
-                        if let item = visibleItems.first(where: { $0.pinningType == .bottom && $0.frame.maxY >= visibleBounds.maxY }) {
-                            pinnedIndexPaths[.bottom] = PinnedIndexes(current: item.indexPath, next: nil)
-                            return
-                        }
-
-                        if
-                            let lastVisibleIndexPath = visibleItems.last?.indexPath,
-                            let firstPinnedIndex = layout.findPinnedItemAfter(lastVisibleIndexPath, pinningType: .bottom) {
-                            pinnedIndexPaths[.bottom] = PinnedIndexes(current: firstPinnedIndex, next: nil)
-                            return
-                        }
-                    }
-                }
-
-                @MainActor
-                func findNextPinnedFooterIndex() {
-                    if let pinnedIndexPaths = pinnedIndexPaths[.bottom], pinnedIndexPaths.next == nil {
-                        if let nextPinnedIndex = layout.findPinnedItemBefore(pinnedIndexPaths.current, pinningType: .bottom) {
-                            self.pinnedIndexPaths[.bottom]?.next = nextPinnedIndex
-                        }
-                    }
-                }
-
-                checkExistingPinnedHeaderIndex()
-                findNewPinnedHeaderIndex()
-                findNextPinnedHeaderIndex()
-
-                checkExistingPinnedFooterIndex()
-                findNewPinnedFooterIndex()
-                findNextPinnedFooterIndex()
-            }
-
-        case .supplementaryViews:
-            var visibleSections = [(index: Int, section: ChatSectionModel<Layout>, headerFrame: CGRect?, footerFrame: CGRect?)]()
-            for (sectionIndex, section) in layout.sections.enumerated() {
-                let sectionFrame = CGRect(origin: .init(x: 0, y: section.offsetY), size: CGSize(width: visibleBounds.width, height: section.height))
-                if visibleBounds.intersects(sectionFrame) {
-                    let itemPath = ChatItemPath(item: 0, section: sectionIndex)
-                    visibleSections.append(
-                        (
-                            index: sectionIndex,
-                            section,
-                            headerFrame: itemFrame(for: itemPath, kind: .header, at: state),
-                            footerFrame: itemFrame(for: itemPath, kind: .footer, at: state)
-                        )
-                    )
-                }
-            }
-
-            func checkExistingPinnedHeaderIndex() {
-                if let pinnedIndexPaths = pinnedIndexPaths[.top] {
-                    guard let headerFrame = visibleSections.first(where: { $0.index == pinnedIndexPaths.current.section })?.headerFrame else {
-                        self.pinnedIndexPaths[.top] = nil
-                        return
-                    }
-
-                    // If currently pinned identifier has unpinned (went below top).
-                    guard headerFrame.minY <= visibleBounds.minY else {
-                        self.pinnedIndexPaths[.top] = nil
-                        return
-                    }
-                }
-            }
-
-            func findNewPinnedHeaderIndex() {
-                if pinnedIndexPaths[.top] == nil {
-                    if let item = visibleSections.first(where: {
-                        guard let header = $0.section.header, let headerFrame = $0.headerFrame else {
-                            return false
-                        }
-                        return header.pinningType != nil && headerFrame.minY <= visibleBounds.minY
-                    }) {
-                        pinnedIndexPaths[.top] = PinnedIndexes(current: IndexPath(item: 0, section: item.index), next: nil)
-                        return
-                    }
-                }
-            }
-
-            func findNextPinnedHeaderIndex() {
-                if let pinnedIndexPaths = pinnedIndexPaths[.top], pinnedIndexPaths.next == nil {
-                    if let nextPinnedIndex = layout.findPinnedSupplementaryItemIndexAfter(pinnedIndexPaths.current.section, kind: .header) {
-                        self.pinnedIndexPaths[.top]?.next = IndexPath(item: 0, section: nextPinnedIndex)
-                    }
-                }
-            }
-
-            func checkExistingPinnedFooterIndex() {
-                if let pinnedIndexPaths = pinnedIndexPaths[.bottom] {
-                    guard let footerFrame = visibleSections.first(where: { $0.index == pinnedIndexPaths.current.section })?.footerFrame else {
-                        self.pinnedIndexPaths[.bottom] = nil
-                        return
-                    }
-
-                    // If currently pinned identifier has unpinned (went below top).
-                    guard footerFrame.maxY >= visibleBounds.maxY else {
-                        self.pinnedIndexPaths[.bottom] = nil
-                        return
-                    }
-                }
-            }
-
-            func findNewPinnedFooterIndex() {
-                if pinnedIndexPaths[.bottom] == nil {
-                    if let item = visibleSections.first(where: {
-                        guard let footer = $0.section.footer, let footerFrame = $0.footerFrame else {
-                            return false
-                        }
-                        return footer.pinningType != nil && footerFrame.maxY >= visibleBounds.maxY
-                    }) {
-                        pinnedIndexPaths[.bottom] = PinnedIndexes(current: IndexPath(item: 0, section: item.index), next: nil)
-                        return
-                    }
-                }
-            }
-
-            func findNextPinnedFooterIndex() {
-                if let pinnedIndexPaths = pinnedIndexPaths[.bottom], pinnedIndexPaths.next == nil {
-                    if let nextPinnedIndex = layout.findPinnedSupplementaryItemIndexBefore(pinnedIndexPaths.current.section, kind: .footer) {
-                        self.pinnedIndexPaths[.bottom]?.next = IndexPath(item: 0, section: nextPinnedIndex)
-                    }
-                }
-            }
-
-            checkExistingPinnedHeaderIndex()
-            findNewPinnedHeaderIndex()
-            findNextPinnedHeaderIndex()
-
-            checkExistingPinnedFooterIndex()
-            findNewPinnedFooterIndex()
-            findNextPinnedFooterIndex()
         }
     }
 
@@ -1310,29 +896,8 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
         return contentHeight(at: state).rounded() > visibleBoundsHeight.rounded()
     }
 
-    func isPinnedItem(indexPath: IndexPath, kind: ChatItemKind) -> Bool {
-        switch layoutRepresentation.settings.pinnableItems {
-        case .supplementaryViews:
-            switch kind {
-            case .header:
-                return indexPath == pinnedIndexPaths[.top]?.current
-
-            case .footer:
-                return indexPath == pinnedIndexPaths[.bottom]?.current
-
-            case .cell:
-                return false
-            }
-
-        case .cells:
-            switch kind {
-            case .footer, .header:
-                return false
-
-            case .cell:
-                return indexPath == pinnedIndexPaths[.top]?.current || indexPath == pinnedIndexPaths[.bottom]?.current
-            }
-        }
+    func isPinnedItem(indexPath: IndexPath) -> Bool {
+        return indexPath == pinnedIndexPaths[.top]?.current || indexPath == pinnedIndexPaths[.bottom]?.current
     }
 
     // MARK: - Private Methods
@@ -1355,7 +920,6 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
 
     private func compensateOffsetIfNeeded(
         for itemPath: ChatItemPath,
-        kind: ChatItemKind,
         action: CompensatingAction,
         visibleBounds: CGRect? = nil
     ) {
@@ -1368,7 +932,7 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
         case let .insert(interItemSpacing):
             guard
                 isLayoutBiggerThanVisibleBounds(at: .afterUpdate, visibleBounds: visibleBounds),
-                let itemFrame = itemFrame(for: itemPath, kind: kind, at: .afterUpdate)
+                let itemFrame = itemFrame(for: itemPath, at: .afterUpdate)
             else {
                 return
             }
@@ -1379,7 +943,7 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
         case let .frameUpdate(previousFrame, newFrame, oldInterItemSpacing, newInterItemSpacing):
             guard
                 isLayoutBiggerThanVisibleBounds(at: .afterUpdate, withFullCompensation: true, visibleBounds: visibleBounds),
-                !isPinnedItem(indexPath: itemPath.indexPath, kind: kind)
+                !isPinnedItem(indexPath: itemPath.indexPath)
             else {
                 return
             }
@@ -1390,7 +954,7 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
         case let .delete(interItemSpacing):
             guard
                 isLayoutBiggerThanVisibleBounds(at: .beforeUpdate, visibleBounds: visibleBounds),
-                let deletedFrame = itemFrame(for: itemPath, kind: kind, at: .beforeUpdate)
+                let deletedFrame = itemFrame(for: itemPath, at: .beforeUpdate)
             else {
                 return
             }
@@ -1427,10 +991,8 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
         }
 
         var traverseState: TraverseState = .notFound
-        let pinnableItems = layoutRepresentation.settings.pinnableItems
 
-        // swiftlint:disable:next large_tuple
-        var allRects = ContiguousArray<(frame: CGRect, indexPath: ChatItemPath, kind: ChatItemKind)>()
+        var allRects = ContiguousArray<(frame: CGRect, indexPath: ChatItemPath)>()
         // I dont think there can be more then a 200 elements on the screen simultaneously
         allRects.reserveCapacity(200)
 
@@ -1438,45 +1000,28 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
             let sectionPath = ChatItemPath(item: 0, section: sectionIndex)
             let section = layout.sections[sectionIndex]
 
-            if
-                let headerFrame = itemFrame(for: sectionPath, kind: .header, at: state, isFinal: true, additionalAttributes: additionalAttributes),
-                includeIfVisible(headerFrame, in: visibleRect, traverseState: &traverseState)
-                || (pinnableItems == .supplementaryViews && section.header?.pinningType != nil && section.frame.intersects(visibleRect)) {
-                allRects.append((frame: headerFrame, indexPath: sectionPath, kind: .header))
-            }
-
             guard traverseState != .done else { break }
 
             let startingIndex = firstCandidateItemIndex(
                 in: sectionIndex, section: section, state: state, withPining: withPining, additionalAttributes: additionalAttributes, visibleRect: visibleRect, traverseState: traverseState
             )
 
-            var addedPinnedHeaderCell = false
-            var addedPinnedFooterCell = false
-
             if startingIndex < section.items.count {
                 for itemIndex in startingIndex..<section.items.count {
                     let itemPath = ChatItemPath(item: itemIndex, section: sectionIndex)
                     guard
-                        let itemFrame = itemFrame(for: itemPath, kind: .cell, at: state, isFinal: true, withPinnning: withPining, additionalAttributes: additionalAttributes),
+                        let itemFrame = itemFrame(for: itemPath, at: state, isFinal: true, withPinnning: withPining, additionalAttributes: additionalAttributes),
                         includeIfVisible(itemFrame, in: visibleRect, traverseState: &traverseState)
-                        || (pinnableItems == .cells && (itemPath.indexPath == pinnedIndexPaths[.top]?.current || itemPath.indexPath == pinnedIndexPaths[.bottom]?.current))
+                        || itemPath.indexPath == pinnedIndexPaths[.bottom]?.current
                     else {
                         guard traverseState != .done else { break }
                         continue
                     }
 
-                    if !addedPinnedHeaderCell, itemPath.indexPath == pinnedIndexPaths[.top]?.current {
-                        addedPinnedHeaderCell = true
-                    }
-                    if !addedPinnedFooterCell, itemPath.indexPath == pinnedIndexPaths[.top]?.current {
-                        addedPinnedFooterCell = true
-                    }
-
                     if state == .beforeUpdate || isAnimatedBoundsChange || !layoutRepresentation.processOnlyVisibleItemsOnAnimatedBatchUpdates {
-                        allRects.append((frame: itemFrame, indexPath: itemPath, kind: .cell))
+                        allRects.append((frame: itemFrame, indexPath: itemPath))
                     } else if shouldIncludeItemDuringAnimatedUpdates(itemPath, state: state, additionalAttributes: additionalAttributes) {
-                        allRects.append((frame: itemFrame, indexPath: itemPath, kind: .cell))
+                        allRects.append((frame: itemFrame, indexPath: itemPath))
                     }
 
                     guard traverseState != .done else { break }
@@ -1484,32 +1029,19 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
             }
 
             if
-                !addedPinnedHeaderCell,
-                pinnableItems == .cells,
                 let pinnedHeaderIndexPath = pinnedIndexPaths[.top]?.current,
-                let itemFrame = itemFrame(for: pinnedHeaderIndexPath.itemPath, kind: .cell, at: state, isFinal: true, withPinnning: withPining, additionalAttributes: additionalAttributes) {
-                allRects.insert((frame: itemFrame, indexPath: pinnedHeaderIndexPath.itemPath, kind: .cell), at: 0)
+                let itemFrame = itemFrame(for: pinnedHeaderIndexPath.itemPath, at: state, isFinal: true, withPinnning: withPining, additionalAttributes: additionalAttributes) {
+                allRects.insert((frame: itemFrame, indexPath: pinnedHeaderIndexPath.itemPath), at: 0)
             }
             if
-                !addedPinnedFooterCell,
-                pinnableItems == .cells,
                 let pinnedFooterIndexPath = pinnedIndexPaths[.bottom]?.current,
-                let itemFrame = itemFrame(for: pinnedFooterIndexPath.itemPath, kind: .cell, at: state, isFinal: true, withPinnning: withPining, additionalAttributes: additionalAttributes) {
-                allRects.append((frame: itemFrame, indexPath: pinnedFooterIndexPath.itemPath, kind: .cell))
-            }
-
-            // When using pinned (sticky) footers, even if the cell does not intersect with the frame, the footer can intersect.
-            // Therefore, add the footer without considering the traverseState.
-            if
-                let footerFrame = itemFrame(for: sectionPath, kind: .footer, at: state, isFinal: true, withPinnning: withPining, additionalAttributes: additionalAttributes),
-                includeIfVisible(footerFrame, in: visibleRect, traverseState: &traverseState)
-                || (pinnableItems == .supplementaryViews && section.footer?.pinningType != nil && section.frame.intersects(visibleRect)) {
-                allRects.append((frame: footerFrame, indexPath: sectionPath, kind: .footer))
+                let itemFrame = itemFrame(for: pinnedFooterIndexPath.itemPath, at: state, isFinal: true, withPinnning: withPining, additionalAttributes: additionalAttributes) {
+                allRects.append((frame: itemFrame, indexPath: pinnedFooterIndexPath.itemPath))
             }
         }
 
-        return allRects.compactMap { frame, path, kind -> ChatLayoutAttributes? in
-            itemAttributes(for: path, kind: kind, predefinedFrame: frame, at: state, additionalAttributes: additionalAttributes)
+        return allRects.compactMap { frame, path -> ChatLayoutAttributes? in
+            itemAttributes(for: path, predefinedFrame: frame, at: state, additionalAttributes: additionalAttributes)
         }
     }
 
@@ -1525,15 +1057,9 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
         attributes.reserveCapacity(layout.sections.reduce(into: 0) { $0 += $1.items.count })
         for (sectionIndex, section) in layout.sections.enumerated() {
             let sectionPath = ChatItemPath(item: 0, section: sectionIndex)
-            if let headerAttributes = itemAttributes(for: sectionPath, kind: .header, at: state, additionalAttributes: additionalAttributes) {
-                attributes.append(headerAttributes)
-            }
-            if let footerAttributes = itemAttributes(for: sectionPath, kind: .footer, at: state, additionalAttributes: additionalAttributes) {
-                attributes.append(footerAttributes)
-            }
             for itemIndex in 0..<section.items.count {
                 let itemPath = ChatItemPath(item: itemIndex, section: sectionIndex)
-                if let itemAttributes = itemAttributes(for: itemPath, kind: .cell, at: state, additionalAttributes: additionalAttributes) {
+                if let itemAttributes = itemAttributes(for: itemPath, at: state, additionalAttributes: additionalAttributes) {
                     attributes.append(itemAttributes)
                 }
             }
@@ -1557,7 +1083,6 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
             let itemPath = ChatItemPath(item: itemIndex, section: sectionIndex)
             guard let itemFrame = itemFrame(
                 for: itemPath,
-                kind: .cell,
                 at: state,
                 isFinal: true,
                 withPinnning: withPining,
@@ -1585,7 +1110,7 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
         var startingIndex = firstMatchingIndex
         for itemIndex in (0 ..< firstMatchingIndex).reversed() {
             let itemPath = ChatItemPath(item: itemIndex, section: sectionIndex)
-            guard let itemFrame = itemFrame(for: itemPath, kind: .cell, at: state, isFinal: true, additionalAttributes: additionalAttributes) else { continue }
+            guard let itemFrame = itemFrame(for: itemPath, at: state, isFinal: true, additionalAttributes: additionalAttributes) else { continue }
             guard itemFrame.maxY >= visibleRect.minY else { break }
             startingIndex = itemIndex
         }
@@ -1628,11 +1153,11 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
     ) -> Bool {
         var itemWasVisibleBefore: Bool {
             guard
-                let itemIdentifier = itemIdentifier(for: itemPath, kind: .cell, at: .afterUpdate),
-                let initialIndexPath = self.itemPath(by: itemIdentifier, kind: .cell, at: .beforeUpdate),
-                let item = item(for: initialIndexPath, kind: .cell, at: .beforeUpdate),
+                let itemIdentifier = itemIdentifier(for: itemPath, at: .afterUpdate),
+                let initialIndexPath = self.itemPath(by: itemIdentifier,  at: .beforeUpdate),
+                let item = item(for: initialIndexPath, at: .beforeUpdate),
                 item.calculatedOnce == true,
-                let itemFrame = self.itemFrame(for: initialIndexPath, kind: .cell, at: .beforeUpdate, isFinal: false, additionalAttributes: additionalAttributes),
+                let itemFrame = self.itemFrame(for: initialIndexPath, at: .beforeUpdate, isFinal: false, additionalAttributes: additionalAttributes),
                 itemFrame.intersects(additionalAttributes.visibleBounds.offsetBy(dx: 0, dy: -totalProposedCompensatingOffset))
             else {
                 return false
@@ -1643,15 +1168,15 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
             let offsetVisibleBounds = additionalAttributes.visibleBounds.offsetBy(dx: 0, dy: proposedCompensatingOffset + batchUpdateCompensatingOffset)
             if
                 insertedIndexes.contains(itemPath.indexPath),
-                let itemFrame = self.itemFrame(for: itemPath, kind: .cell, at: state, isFinal: true, additionalAttributes: additionalAttributes),
+                let itemFrame = self.itemFrame(for: itemPath, at: state, isFinal: true, additionalAttributes: additionalAttributes),
                 itemFrame.intersects(offsetVisibleBounds) {
                 return true
             }
             if
-                let itemIdentifier = itemIdentifier(for: itemPath, kind: .cell, at: .afterUpdate),
-                let initialIndexPath = self.itemPath(by: itemIdentifier, kind: .cell, at: .beforeUpdate)?.indexPath,
+                let itemIdentifier = itemIdentifier(for: itemPath, at: .afterUpdate),
+                let initialIndexPath = self.itemPath(by: itemIdentifier, at: .beforeUpdate)?.indexPath,
                 reloadedIndexes.contains(initialIndexPath),
-                let itemFrame = self.itemFrame(for: itemPath, kind: .cell, at: state, isFinal: true, additionalAttributes: additionalAttributes),
+                let itemFrame = self.itemFrame(for: itemPath, at: state, isFinal: true, additionalAttributes: additionalAttributes),
                 itemFrame.intersects(offsetVisibleBounds) {
                 return true
             }

@@ -81,18 +81,18 @@ struct AddContactOrChannelScreen: View {
         .navigationTitle(L10n.Contacts.Add.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .navigation) {
-                SharedNavBarButton(
-                    image: Image(systemName: "xmark"),
-                    action: { router.dismissScreen() }
-                )
+            SharedNavBarButton(
+                placement: .navigation,
+                image: Image(systemName: "xmark"),
+            ) {
+                router.dismissScreen()
             }
-            
-            ToolbarItem(placement: .topBarTrailing) {
-                SharedNavBarButton(
-                    image: Image(systemName: "plus.viewfinder"),
-                    action: { print("Scan QR Code not implemented") }
-                )
+
+            SharedNavBarButton(
+                placement: .topBarTrailing,
+                image: Image(systemName: "plus.viewfinder"),
+            ) {
+                print("Scan QR Code not implemented")
             }
         }
         .toolbarBackground(Material.ultraThin, for: .navigationBar)

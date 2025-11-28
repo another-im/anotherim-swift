@@ -40,6 +40,7 @@ final class ConversationCollectionViewController: UIViewController {
 
     private let chatController = DefaultChatController()
     private var animator: ManualAnimator?
+    private var loadMessagesTask: Task<Void, Never>?
 
     private var isUserInitiatedScrolling: Bool {
         collectionView.isDragging || collectionView.isDecelerating
@@ -73,6 +74,10 @@ final class ConversationCollectionViewController: UIViewController {
     @available(*, unavailable)
     required init?(coder _: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+    
+    deinit {
+        loadMessagesTask?.cancel()
     }
 
     // MARK: - Life Cycle
@@ -129,7 +134,6 @@ final class ConversationCollectionViewController: UIViewController {
         chatLayout.settings.interItemSpacing = 8
         chatLayout.settings.interSectionSpacing = 12
         chatLayout.settings.additionalInsets = .init(top: 0, left: 0, bottom: UIConstants.defaultPadding, right: 0)
-        chatLayout.settings.pinnableItems = .cells
 
         chatLayout.keepContentOffsetAtBottomOnBatchUpdates = true
         chatLayout.processOnlyVisibleItemsOnAnimatedBatchUpdates = true
@@ -146,6 +150,7 @@ final class ConversationCollectionViewController: UIViewController {
         collectionView.contentInsetAdjustmentBehavior = .always
         collectionView.automaticallyAdjustsScrollIndicatorInsets = true
         collectionView.keyboardDismissMode = .onDrag
+        collectionView.contentAlignmentPoint = .init(x: 0, y: 1)
 
         collectionView.isPrefetchingEnabled = true
         collectionView.selfSizingInvalidation = .enabled
@@ -314,15 +319,13 @@ extension ConversationCollectionViewController: UIScrollViewDelegate {
         if currentControllerActions.options.contains(.updatingCollection), collectionView.isDragging {
             // Interrupting current update animation if user starts to scroll while batchUpdate is performed. It helps to
             // avoid presenting blank area if user scrolls out of the animation rendering area.
-
-            // TODO: i commented code below because it's leading to crash in iOS18
-            // for some reason it works ok for now without it. Need investigate later
+            // TODO: - Check this bug
             // UIView.performWithoutAnimation {
-            //     self.collectionView.performBatchUpdates({}, completion: { _ in
-            //         let context = ChatLayoutInvalidationContext()
-            //         context.invalidateLayoutMetrics = false
-            //         self.collectionView.collectionViewLayout.invalidateLayout(with: context)
-            //     })
+            //    self.collectionView.performBatchUpdates({}, completion: { _ in
+            //        let context = ChatLayoutInvalidationContext()
+            //        context.invalidateLayoutMetrics = false
+            //        self.collectionView.collectionViewLayout.invalidateLayout(with: context)
+            //    })
             // }
         }
         guard
@@ -339,10 +342,14 @@ extension ConversationCollectionViewController: UIScrollViewDelegate {
     }
 
     private func loadPreviousMessages() {
+        loadMessagesTask?.cancel()
+        
         // Blocking the potential multiple call of that function as during the content invalidation the contentOffset of the UICollectionView can change
         // in any way so it may trigger another call of that function and lead to unexpected behaviour/animation
         currentControllerActions.options.insert(.loadingMessages)
-        Task {
+        
+        loadMessagesTask = Task {
+            guard !Task.isCancelled else { return }
             await chatController.loadPreviousMessages()
         }
     }

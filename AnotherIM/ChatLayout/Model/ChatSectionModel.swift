@@ -6,14 +6,10 @@ struct ChatSectionModel<Layout: ChatLayoutRepresentation> {
 
     let interSectionSpacing: CGFloat
 
-    private(set) var header: ChatItemModel?
-
-    private(set) var footer: ChatItemModel?
-
     private(set) var items: ContiguousArray<ChatItemModel>
 
     var hasPinnedItems: Bool {
-        !pinnedIndexes.isEmpty || header?.pinningType != nil || footer?.pinningType != nil
+        !pinnedIndexes.isEmpty
     }
 
     private(set) var pinnedIndexes = [ChatItemPinningType: ContiguousArray<Int>]()
@@ -33,14 +29,8 @@ struct ChatSectionModel<Layout: ChatLayoutRepresentation> {
     }
 
     var height: CGFloat {
-        if let footer {
-            return footer.frame.maxY
-        } else {
-            guard let lastItem = items.last else {
-                return header?.frame.maxY ?? .zero
-            }
-            return lastItem.frame.maxY
-        }
+        guard let lastItem = items.last else { return .zero }
+        return lastItem.frame.maxY
     }
 
     var locationHeight: CGFloat {
@@ -52,8 +42,6 @@ struct ChatSectionModel<Layout: ChatLayoutRepresentation> {
     init(
         id: UUID = UUID(),
         interSectionSpacing: CGFloat,
-        header: ChatItemModel?,
-        footer: ChatItemModel?,
         items: ContiguousArray<ChatItemModel> = [],
         collectionLayout: Layout
     ) {
@@ -61,8 +49,6 @@ struct ChatSectionModel<Layout: ChatLayoutRepresentation> {
         self.interSectionSpacing = interSectionSpacing
         self.items = items
         self.collectionLayout = collectionLayout
-        self.header = header
-        self.footer = footer
     }
 
     // MARK: - Assemble Layout
@@ -70,11 +56,6 @@ struct ChatSectionModel<Layout: ChatLayoutRepresentation> {
     mutating func assembleLayout() {
         var offsetY: CGFloat = 0
         pinnedIndexes = [:]
-
-        if header != nil {
-            header?.offsetY = 0
-            offsetY += header?.frame.height ?? 0
-        }
 
         items.withUnsafeMutableBufferPointer { directlyMutableItems in
             for rowIndex in 0..<directlyMutableItems.count {
@@ -86,24 +67,12 @@ struct ChatSectionModel<Layout: ChatLayoutRepresentation> {
                 }
             }
         }
-
-        if footer != nil {
-            footer?.offsetY = offsetY
-        }
     }
 
     // MARK: - Updaters
 
-    mutating func set(header: ChatItemModel?) {
-        self.header = header
-    }
-
     mutating func set(items: ContiguousArray<ChatItemModel>) {
         self.items = items
-    }
-
-    mutating func set(footer: ChatItemModel?) {
-        self.footer = footer
     }
 
     private mutating func offsetEverything(below index: Int, by heightDiff: CGFloat) {
@@ -118,22 +87,9 @@ struct ChatSectionModel<Layout: ChatLayoutRepresentation> {
                 }
             }
         }
-        
-        footer?.offsetY += heightDiff
     }
 
     // MARK: To use when its is important to make the correct insertion
-
-    mutating func setAndAssemble(header: ChatItemModel) {
-        guard let oldHeader = self.header else {
-            self.header = header
-            offsetEverything(below: -1, by: header.size.height)
-            return
-        }
-        self.header = header
-        let heightDiff = header.size.height - oldHeader.size.height
-        offsetEverything(below: -1, by: heightDiff)
-    }
 
     mutating func setAndAssemble(item: ChatItemModel, at index: Int) {
         guard index < items.count else {
@@ -161,10 +117,6 @@ struct ChatSectionModel<Layout: ChatLayoutRepresentation> {
 
         let heightDiff = item.size.height - oldItem.size.height
         offsetEverything(below: index, by: heightDiff)
-    }
-
-    mutating func setAndAssemble(footer: ChatItemModel) {
-        self.footer = footer
     }
 
     // MARK: - To use only within process(updateItems:)

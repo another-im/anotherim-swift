@@ -13,12 +13,19 @@ struct ConversationTextInput: View {
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        VStack(spacing: 0) {
-            Divider()
-
+        VStack(spacing: 6) {
             // Reply section
 
-            // Text field + actions
+            // Text field
+            TextField("", text: $messageStr, prompt: Text(L10n.Chat.textfieldPrompt).foregroundStyle(Color.Material.Shape.separator), axis: .vertical)
+                .font(.body1)
+                .foregroundStyle(Color.Material.Text.main)
+                .accentColor(.Material.Shape.black)
+                .focused($isFocused)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+
+            // Actions
             HStack(alignment: .bottom) {
                 Image(systemName: "paperclip")
                     .font(.title2)
@@ -37,16 +44,7 @@ struct ConversationTextInput: View {
                         }
                     }
 
-                TextField("", text: $messageStr, prompt: Text(L10n.Chat.textfieldPrompt).foregroundStyle(Color.Material.Shape.separator), axis: .vertical)
-                    .font(.body1)
-                    .foregroundStyle(Color.Material.Text.main)
-                    .accentColor(.Material.Shape.black)
-                    .focused($isFocused)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(Color.Material.Background.light)
-                    .clipShape(RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius))
-                    .overlay(RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius).stroke(Color.Material.Background.dark, lineWidth: 1))
+                Spacer()
 
                 Image(systemName: messageStr.isEmpty ? "paperplane" : "paperplane.fill")
                     .font(.title2)
@@ -61,9 +59,8 @@ struct ConversationTextInput: View {
                         messageStr.removeAll()
                     }
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 12)
         }
+        .padding(8)
         .contentShape(Rectangle())
         .measureHeight { height in
             onHeightChange?(height)
@@ -74,8 +71,14 @@ struct ConversationTextInput: View {
             )
             .offset(x: -UIConstants.defaultSpacing, y: -UIConstants.tabBarHeight)
         }
-        .background(.ultraThinMaterial)
-        .frame(maxHeight: 300, alignment: .bottom)
+        .background {
+            RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius)
+                .fill(.ultraThinMaterial)
+                .stroke(Color.Material.Shape.separator, lineWidth: 1)
+                .shadow(color: Color.black.opacity(0.08), radius: 12, x: 0, y: 4)
+                .shadow(color: Color.black.opacity(0.04), radius: 4, x: 0, y: 2)
+        }
+        .padding(.horizontal, 12)
         .ignoresSafeArea(.keyboard)
         .onAppear {
             guard UserData.Preferences.Interface.chatAutofocusAllowed else { return }

@@ -20,7 +20,7 @@ struct AttachmentPickerTabScreen<Content: View>: View {
             VStack {
                 Spacer()
 
-                TabBar(selectedTab: $selectedTab)
+                SharedTabBar(selectedTab: $selectedTab)
             }
         }
     }
@@ -29,7 +29,7 @@ struct AttachmentPickerTabScreen<Content: View>: View {
 // MARK: - Model
 
 /// Represents tab in tab bar. To add new tab create new case, add all properties and place new case in desirable position in allCases array
-enum AttachmentTab: TabBarItem {
+enum AttachmentTab: SharedTabBarItem {
     case media
     case file
 
@@ -55,8 +55,7 @@ enum AttachmentTab: TabBarItem {
         }
     }
 
-    @ViewBuilder
-    func badge() -> some View {
-        EmptyView()
+    var badge: AnyView? {
+        nil
     }
 }

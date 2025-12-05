@@ -33,11 +33,19 @@ private struct MessageBodyView: View {
             AttachmentView(message: message)
                 .frame(width: 150, height: 150)
         } else {
-            Text(message.body ?? "...")
-                .font(.body2)
-                .foregroundStyle(Color.Material.Text.main)
-                .multilineTextAlignment(.leading)
-                .padding(10)
+            VStack(alignment: .leading, spacing: 2) {
+                if message.direction == .inbound {
+                    Text("username")
+                        .font(.title2semibold)
+                        .foregroundStyle(Color.Material.Text.main)
+                }
+
+                Text(message.body ?? "...")
+                    .font(.body2)
+                    .foregroundStyle(Color.Material.Text.main)
+                    .multilineTextAlignment(.leading)
+            }
+            .padding(10)
         }
     }
 }

@@ -25,13 +25,7 @@ struct SharedTabBar<Item: SharedTabBarItem>: View {
             }
         }
         .frame(height: UIConstants.tabBarHeight)
-        .background(
-            RoundedRectangle(cornerRadius: UIConstants.bigCornerRadius, style: .continuous)
-                .fill(.regularMaterial)
-                .stroke(Color.white.opacity(0.8), lineWidth: 1)
-                .shadow(color: Color.black.opacity(0.08), radius: 12, x: 0, y: 4)
-                .shadow(color: Color.black.opacity(0.04), radius: 4, x: 0, y: 2)
-        )
+        .materialBackground()
         .padding(.horizontal, UIConstants.defaultPadding)
     }
 }
@@ -62,15 +56,16 @@ private struct SharedTabBarButton<Item: SharedTabBarItem>: View {
                     .font(.sub1)
                     .foregroundStyle(item == selectedTab ? Color.Material.Text.main : .Material.Elements.inactive)
             }
+            .padding(.vertical, 4)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background {
                 if item == selectedTab {
-                    RoundedRectangle(cornerRadius: UIConstants.bigCornerRadius, style: .continuous)
-                        .fill(Color.Material.Background.light.opacity(0.85))
-                        .shadow(color: Color.Material.Shape.black.opacity(0.08), radius: 6, x: 0, y: 3)
+                    RoundedRectangle(cornerRadius: UIConstants.mediumCornerRadius, style: .continuous)
+                        .fill(Color.Material.Background.dark.opacity(0.8))
+                        .lightShadow()
                         .overlay(
-                            RoundedRectangle(cornerRadius: UIConstants.bigCornerRadius, style: .continuous)
-                                .stroke(Color.Material.Background.dark, lineWidth: 1)
+                            RoundedRectangle(cornerRadius: UIConstants.mediumCornerRadius, style: .continuous)
+                                .stroke(Color.Material.Shape.lightBorder.opacity(0.2), lineWidth: 1)
                         )
                         .matchedGeometryEffect(id: "tab", in: namespace)
                 }

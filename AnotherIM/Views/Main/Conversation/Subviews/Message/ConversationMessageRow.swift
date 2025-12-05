@@ -13,13 +13,17 @@ struct ConversationMessageRow: View, MessageRow {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: UIConstants.defaultSpacing) {
+            HStack(alignment: .bottom, spacing: UIConstants.defaultSpacing) {
                 if message.direction == .outbound {
                     Spacer()
                 }
 
+                if message.direction == .inbound {
+                    SharedAvatarView(iconType: .charCircle("T"), iconSize: .extraSmall)
+                }
+
                 ConversationMessageContainer(message: message)
-                    .background(message.direction == .outbound ? Color.Material.Shape.alternate : Color.Material.Shape.white)
+                    .background(message.direction == .outbound ? Color.Material.Chat.outbound : Color.Material.Chat.inbound)
                     .clipShape(ConversationMessageBubble(direction: message.direction))
                     .contentShape(ContentShapeKinds.contextMenuPreview, ConversationMessageBubble(direction: message.direction))
                     .contextMenu {
@@ -38,7 +42,7 @@ struct ConversationMessageRow: View, MessageRow {
                     Spacer()
                 }
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, UIConstants.smallPadding)
         }
     }
 }
@@ -50,7 +54,7 @@ struct ConversationMessageBubble: Shape {
         let path = UIBezierPath(
             roundedRect: rect,
             byRoundingCorners: direction == .outbound ? [.topRight, .topLeft, .bottomLeft] : [.topRight, .topLeft, .bottomRight],
-            cornerRadii: CGSize(width: 16, height: 16)
+            cornerRadii: CGSize(width: UIConstants.defaultCornerRadius, height: UIConstants.defaultCornerRadius)
         )
         return Path(path.cgPath)
     }

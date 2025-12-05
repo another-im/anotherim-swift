@@ -72,16 +72,7 @@ struct SharedStatusToast: View {
         .font(.body2)
         .foregroundStyle(type.foregroundColor)
         .padding(24)
-        .background(
-            RoundedRectangle(cornerRadius: UIConstants.bigCornerRadius, style: .continuous)
-                .fill(.ultraThinMaterial)
-                .overlay(
-                    RoundedRectangle(cornerRadius: UIConstants.bigCornerRadius, style: .continuous)
-                        .fill(type.fillColor.opacity(0.6))
-                )
-                .shadow(color: Color.black.opacity(0.08), radius: 12, x: 0, y: 4)
-                .shadow(color: Color.black.opacity(0.04), radius: 4, x: 0, y: 2)
-        )
+        .materialBackground()
     }
 }
 

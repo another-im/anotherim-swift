@@ -13,7 +13,7 @@ struct ConversationTextInput: View {
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: UIConstants.mediumSpacing) {
             // Reply section
 
             // Text field
@@ -22,8 +22,6 @@ struct ConversationTextInput: View {
                 .foregroundStyle(Color.Material.Text.main)
                 .accentColor(.Material.Shape.black)
                 .focused($isFocused)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
 
             // Actions
             HStack(alignment: .bottom) {
@@ -31,7 +29,6 @@ struct ConversationTextInput: View {
                     .font(.title2)
                     .foregroundStyle(Color.Material.Elements.active)
                     .frame(width: 24, height: 24)
-                    .padding(.bottom, 6)
                     .tappablePadding(.symmetric(8)) {
                         router.showResizableSheet(
                             sheetDetents: [.fraction(2/3)],
@@ -50,7 +47,6 @@ struct ConversationTextInput: View {
                     .font(.title2)
                     .foregroundStyle(messageStr.isEmpty ? Color.Material.Elements.inactive : .Material.Elements.active)
                     .frame(width: 24, height: 24)
-                    .padding(.bottom, 6)
                     .tappablePadding(.symmetric(8)) {
                         guard !messageStr.isEmpty else { return }
                         Task { [messageStr] in
@@ -60,7 +56,7 @@ struct ConversationTextInput: View {
                     }
             }
         }
-        .padding(8)
+        .padding(UIConstants.mediumPadding)
         .contentShape(Rectangle())
         .measureHeight { height in
             onHeightChange?(height)
@@ -69,16 +65,10 @@ struct ConversationTextInput: View {
             ConversationFloatingButtonView(
                 needScrollToBottom: $needScrollToBottom
             )
-            .offset(x: -UIConstants.defaultSpacing, y: -UIConstants.tabBarHeight)
+            .offset(x: 0, y: -UIConstants.tabBarHeight)
         }
-        .background {
-            RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius)
-                .fill(.ultraThinMaterial)
-                .stroke(Color.Material.Shape.separator, lineWidth: 1)
-                .shadow(color: Color.black.opacity(0.08), radius: 12, x: 0, y: 4)
-                .shadow(color: Color.black.opacity(0.04), radius: 4, x: 0, y: 2)
-        }
-        .padding(.horizontal, 12)
+        .materialBackground()
+        .padding(UIConstants.smallPadding)
         .ignoresSafeArea(.keyboard)
         .onAppear {
             guard UserData.Preferences.Interface.chatAutofocusAllowed else { return }

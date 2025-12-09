@@ -18,6 +18,8 @@ enum UIConstants {
     static let defaultSpacing: CGFloat = 12
     /// 6
     static let mediumSpacing: CGFloat = 6
+    /// 4
+    static let smallSpacing: CGFloat = 4
 
     // MARK: - Corner Radiuses
     /// 12

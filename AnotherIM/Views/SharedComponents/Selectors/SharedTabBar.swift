@@ -65,7 +65,7 @@ private struct SharedTabBarButton<Item: SharedTabBarItem>: View {
                         .lightShadow()
                         .overlay(
                             RoundedRectangle(cornerRadius: UIConstants.mediumCornerRadius, style: .continuous)
-                                .stroke(Color.Material.Shape.lightBorder.opacity(0.2), lineWidth: 1)
+                                .stroke(Color.Material.Shape.lightBorder.opacity(0.8), lineWidth: 1)
                         )
                         .matchedGeometryEffect(id: "tab", in: namespace)
                 }

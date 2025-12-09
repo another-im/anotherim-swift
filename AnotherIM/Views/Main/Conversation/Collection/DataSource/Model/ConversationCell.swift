@@ -6,12 +6,16 @@ import UIKit
 
 enum ConversationCell: Hashable {
     case message(Message)
+    case messageGroup([Message])
     case dateHeader(Date)
 
     var alignment: ChatItemAlignment {
         switch self {
         case let .message(message):
             message.direction == .inbound ? .leading : .trailing
+
+        case let .messageGroup(messages):
+            messages.first?.direction == .inbound ? .leading : .trailing
 
         case .dateHeader:
             .center

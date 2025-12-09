@@ -2,6 +2,7 @@ import another_xmpp_swift
 import SwiftUI
 
 typealias MessageCollectionCell = ContainerCollectionViewCell<MessageContainerView<ConversationMessageRow>>
+typealias MessageGroupCollectionCell = ContainerCollectionViewCell<MessageGroupContainerView<ConversationMessageGroup>>
 typealias DateMessageHeaderCell = ContainerCollectionViewCell<UIView>
 
 final class DefaultConversationDataSource: NSObject, ConversationCollectionDataSource {
@@ -23,6 +24,7 @@ final class DefaultConversationDataSource: NSObject, ConversationCollectionDataS
 
     func prepare(with collectionView: UICollectionView) {
         collectionView.register(MessageCollectionCell.self, forCellWithReuseIdentifier: MessageCollectionCell.reuseIdentifier)
+        collectionView.register(MessageGroupCollectionCell.self, forCellWithReuseIdentifier: MessageGroupCollectionCell.reuseIdentifier)
         collectionView.register(DateMessageHeaderCell.self, forCellWithReuseIdentifier: DateMessageHeaderCell.reuseIdentifier)
     }
 
@@ -39,6 +41,22 @@ final class DefaultConversationDataSource: NSObject, ConversationCollectionDataS
         let messageView = ConversationMessageRow(message: message)
         cell.customView.configure(with: messageView)
         setupSwipeHandling(cell.customView)
+
+        return cell
+    }
+
+    private func createMessageGroupCell(
+        collectionView: UICollectionView,
+        indexPath: IndexPath,
+        messageGroup: [Message]
+    ) -> UICollectionViewCell {
+        guard let cell = collectionView.dequeueReusableCell(withReuseIdentifier: MessageGroupCollectionCell.reuseIdentifier, for: indexPath) as? MessageGroupCollectionCell
+        else {
+            return UICollectionViewCell()
+        }
+
+        let groupView = ConversationMessageGroup(group: messageGroup)
+        cell.customView.configure(with: groupView)
 
         return cell
     }
@@ -87,6 +105,9 @@ extension DefaultConversationDataSource: UICollectionViewDataSource {
         case let .message(message):
             return createMessageCell(collectionView: collectionView, indexPath: indexPath, message: message)
 
+        case let .messageGroup(messages):
+            return createMessageGroupCell(collectionView: collectionView, indexPath: indexPath, messageGroup: messages)
+
         case let .dateHeader(date):
             return createDateHeader(collectionView: collectionView, indexPath: indexPath, date: date)
         }
@@ -106,7 +127,7 @@ extension DefaultConversationDataSource: ChatLayoutDelegate {
                 )
             )
 
-        case .message:
+        case .message, .messageGroup:
             return .estimated(
                 CGSize(
                     width: chatLayout.layoutFrame.width,
@@ -120,7 +141,7 @@ extension DefaultConversationDataSource: ChatLayoutDelegate {
         let item = sections[indexPath.section].cells[indexPath.item]
 
         switch item {
-        case .message:
+        case .message, .messageGroup:
             return .fullWidth
 
         case .dateHeader:

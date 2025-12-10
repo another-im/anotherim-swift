@@ -19,6 +19,7 @@ struct MaterialBackgroundView: ViewModifier {
                             endPoint: .bottomTrailing
                         )
                     )
+                    .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
                     .overlay(
                         RoundedRectangle(cornerRadius: cornerRadius)
                             .stroke(Color.Material.Shape.lightBorder.opacity(0.6), lineWidth: 1)

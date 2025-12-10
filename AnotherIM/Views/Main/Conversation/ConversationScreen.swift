@@ -46,10 +46,7 @@ struct ConversationScreen: View {
             }
             .ignoresSafeArea()
         }
-        .background(
-            Color.Material.Background.light
-                .ignoresSafeArea()
-        )
+        .gradientBackground()
         .navigationBarBackButtonHidden()
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.ultraThinMaterial, for: .navigationBar)

@@ -6,8 +6,6 @@ typealias MessageGroupCollectionCell = ContainerCollectionViewCell<MessageGroupC
 typealias DateMessageHeaderCell = ContainerCollectionViewCell<UIView>
 
 final class DefaultConversationDataSource: NSObject, ConversationCollectionDataSource {
-    private let swipeNotifier: SwipeNotifier
-
     var sections: [ConversationSection] = [] {
         didSet {
             oldSections = oldValue
@@ -15,12 +13,6 @@ final class DefaultConversationDataSource: NSObject, ConversationCollectionDataS
     }
 
     private var oldSections: [ConversationSection] = []
-
-    init(
-        swipeNotifier: SwipeNotifier
-    ) {
-        self.swipeNotifier = swipeNotifier
-    }
 
     func prepare(with collectionView: UICollectionView) {
         collectionView.register(MessageCollectionCell.self, forCellWithReuseIdentifier: MessageCollectionCell.reuseIdentifier)
@@ -40,7 +32,6 @@ final class DefaultConversationDataSource: NSObject, ConversationCollectionDataS
 
         let messageView = ConversationMessageRow(message: message)
         cell.customView.configure(with: messageView)
-        setupSwipeHandling(cell.customView)
 
         return cell
     }
@@ -79,13 +70,6 @@ final class DefaultConversationDataSource: NSObject, ConversationCollectionDataS
         cell.configure(with: hostedView)
 
         return cell
-    }
-
-    private func setupSwipeHandling(
-        _ cellView: MessageContainerView<ConversationMessageRow>
-    ) {
-        cellView.swipeCompletionRate = swipeNotifier.swipeCompletionRate
-        swipeNotifier.add(delegate: cellView)
     }
 }
 

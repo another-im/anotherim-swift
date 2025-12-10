@@ -53,7 +53,7 @@ private struct MessageBodyView: View {
 
                 if message.encryption == .omemoNotForThisDevice {
                     Label(message.body ?? "...", systemImage: "iphone.slash")
-                        .font(.body2.italic())
+                        .font(.body2)
                         .foregroundStyle(Color.Material.Text.sub)
                         .multilineTextAlignment(.leading)
                 } else {
@@ -71,20 +71,43 @@ private struct MessageBodyView: View {
 private struct MessageAttr: View {
     let message: Message
 
+    private var attribiteTextColor: Color {
+        if message.isAttachment {
+            Color.Material.Chat.attachmentAttr
+        } else {
+            switch message.direction {
+            case .outbound:
+                Color.Material.Chat.outboundAttr
+
+            case .inbound:
+                Color.Material.Chat.inboundAttr
+            }
+        }
+    }
+
     var body: some View {
         HStack(spacing: UIConstants.smallSpacing) {
             Text(message.dt, style: .time)
                 .font(.sub1)
-                .foregroundStyle(Color.Material.Shape.separator)
+                .foregroundStyle(attribiteTextColor)
 
             if message.direction == .outbound {
                 OutboundMessageStatusView(
-                    message: message
+                    message: message,
+                    attribiteTextColor: attribiteTextColor
                 )
             } else {
                 InboundMessageStatusView(
-                    message: message
+                    message: message,
+                    attribiteTextColor: attribiteTextColor
                 )
+            }
+        }
+        .padding(message.isAttachment ? 4 : 0)
+        .background {
+            if message.isAttachment {
+                Capsule()
+                    .fill(.ultraThinMaterial)
             }
         }
     }
@@ -92,6 +115,7 @@ private struct MessageAttr: View {
 
 private struct OutboundMessageStatusView: View {
     let message: Message
+    let attribiteTextColor: Color
 
     var body: some View {
         if message.status == .failed {
@@ -101,23 +125,23 @@ private struct OutboundMessageStatusView: View {
         } else if message.encryption == .omemoEncrypted || message.encryption == .omemoDecrypted || message.encryption == .omemoNotForThisDevice {
             Image(systemName: "lock")
                 .font(.body3)
-                .foregroundStyle(Color.Material.Shape.separator)
+                .foregroundStyle(attribiteTextColor)
         } else {
             switch message.status {
             case .sent:
                 Image(systemName: "checkmark")
                     .font(.body3)
-                    .foregroundStyle(Color.Material.Shape.separator)
+                    .foregroundStyle(attribiteTextColor)
 
             case .delivered:
                 Image(systemName: "checkmark.circle")
                     .font(.body3)
-                    .foregroundStyle(Color.Material.Shape.separator)
+                    .foregroundStyle(attribiteTextColor)
 
             case .pending:
                 Image(systemName: "clock")
                     .font(.body3)
-                    .foregroundStyle(Color.Material.Shape.separator)
+                    .foregroundStyle(attribiteTextColor)
 
             case .failed:
                 Image(systemName: "exclamationmark.circle")
@@ -130,12 +154,13 @@ private struct OutboundMessageStatusView: View {
 
 private struct InboundMessageStatusView: View {
     let message: Message
+    let attribiteTextColor: Color
 
     var body: some View {
         if message.encryption == .omemoEncrypted || message.encryption == .omemoDecrypted || message.encryption == .omemoNotForThisDevice {
             Image(systemName: "lock")
                 .font(.body3)
-                .foregroundStyle(Color.Material.Shape.separator)
+                .foregroundStyle(attribiteTextColor)
         }
     }
 }

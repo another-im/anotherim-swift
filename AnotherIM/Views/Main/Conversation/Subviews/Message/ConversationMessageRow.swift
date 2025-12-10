@@ -11,10 +11,6 @@ struct ConversationMessageRow: View, MessageRow {
     let message: Message
     let bubblePosition: MessageBubblePosition
 
-    private var bubbleBackground: Color {
-        message.direction == .outbound ? Color.Material.Chat.outbound : Color.Material.Chat.inbound
-    }
-
     init(
         message: Message,
         bubblePosition: MessageBubblePosition = .single
@@ -43,20 +39,12 @@ struct ConversationMessageRow: View, MessageRow {
                     message: message,
                     bubblePosition: bubblePosition
                 )
-                    .background(bubbleBackground)
-                    .clipShape(ConversationMessageBubble(direction: message.direction, position: bubblePosition))
-                    .contentShape(ContentShapeKinds.contextMenuPreview, ConversationMessageBubble(direction: message.direction, position: bubblePosition))
-                    .contextMenu {
-                        Button(L10n.Chat.Message.Actions.copy, systemImage: "document.on.document") {
-                            UIPasteboard.general.string = message.body
-                            router.showStatusToast(
-                                .normal(
-                                    iconName: "document.on.document",
-                                    title: L10n.Chat.Message.Status.copied
-                                )
-                            )
-                        }
-                    }
+                .background(bubbleBackground)
+                .clipShape(ConversationMessageBubble(direction: message.direction, position: bubblePosition))
+                .contentShape(ContentShapeKinds.contextMenuPreview, ConversationMessageBubble(direction: message.direction, position: bubblePosition))
+                .contextMenu {
+                    messageContextMenu()
+                }
 
                 if message.direction == .inbound {
                     Spacer()
@@ -64,6 +52,39 @@ struct ConversationMessageRow: View, MessageRow {
             }
             .padding(.horizontal, UIConstants.smallPadding)
             .padding(.bottom, bubblePosition == .last ? 4 : 0)
+        }
+    }
+
+    private var bubbleBackground: AnyShapeStyle {
+        switch message.direction {
+        case .inbound:
+            AnyShapeStyle(
+                Color.Material.Chat.inbound
+            )
+
+        case .outbound:
+            AnyShapeStyle(
+                LinearGradient(
+                    colors: [
+                        Color.Material.Chat.outboundStartGradient,
+                        Color.Material.Chat.outboundEndGradient
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+        }
+    }
+
+    private func messageContextMenu() -> some View {
+        Button(L10n.Chat.Message.Actions.copy, systemImage: "document.on.document") {
+            UIPasteboard.general.string = message.body
+            router.showStatusToast(
+                .normal(
+                    iconName: "document.on.document",
+                    title: L10n.Chat.Message.Status.copied
+                )
+            )
         }
     }
 }

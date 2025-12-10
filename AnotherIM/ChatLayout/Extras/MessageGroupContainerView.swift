@@ -1,11 +1,7 @@
 import SwiftUI
 
 /// A container view that helps to layout the message group view
-final class MessageGroupContainerView<CustomView: MessageGroupRow>: UIView, SwipeNotifierDelegate {
-    var swipeCompletionRate: CGFloat = 0 {
-        didSet { updateOffsets() }
-    }
-
+final class MessageGroupContainerView<CustomView: MessageGroupRow>: UIView {
     private var customView: CustomView?
     private var hostingController: UIHostingController<CustomView>?
 
@@ -46,21 +42,11 @@ final class MessageGroupContainerView<CustomView: MessageGroupRow>: UIView, Swip
                 hostedView.trailingAnchor.constraint(equalTo: layoutMarginsGuide.trailingAnchor)
             ])
         }
-
-        updateOffsets()
     }
 
     private func setupView() {
         insetsLayoutMarginsFromSafeArea = false
         layoutMargins = .zero
         clipsToBounds = false
-    }
-
-    private func updateOffsets() {
-        guard let hostedView = hostingController?.view else { return }
-        hostedView.transform = CGAffineTransform(
-            translationX: -(hostedView.frame.origin.x * swipeCompletionRate),
-            y: 0
-        )
     }
 }

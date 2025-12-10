@@ -1,13 +1,7 @@
 import SwiftUI
 
 /// A container view that helps to layout the message view and its accessory
-final class MessageContainerView<CustomView: MessageRow>: UIView, SwipeNotifierDelegate {
-    var swipeCompletionRate: CGFloat = 0 {
-        didSet {
-            updateOffsets()
-        }
-    }
-
+final class MessageContainerView<CustomView: MessageRow>: UIView {
     private var customView: CustomView?
 
     private var hostingController: UIHostingController<CustomView>?
@@ -55,8 +49,6 @@ final class MessageContainerView<CustomView: MessageRow>: UIView, SwipeNotifierD
                 hostedView.trailingAnchor.constraint(equalTo: layoutMarginsGuide.trailingAnchor)
             ])
         }
-
-        updateOffsets()
     }
 
     // MARK: - Private
@@ -65,18 +57,5 @@ final class MessageContainerView<CustomView: MessageRow>: UIView, SwipeNotifierD
         insetsLayoutMarginsFromSafeArea = false
         layoutMargins = .zero
         clipsToBounds = false
-    }
-
-    private func updateOffsets() {
-        guard let customView, let hostedView = hostingController?.view else { return }
-        switch customView.message.direction {
-        case .inbound:
-            hostedView.transform = .identity
-            hostedView.transform = CGAffineTransform(translationX: -(hostedView.frame.origin.x * swipeCompletionRate), y: 0)
-
-        case .outbound:
-            hostedView.transform = .identity
-            hostedView.transform = CGAffineTransform(translationX: -(frame.origin.x * swipeCompletionRate), y: 0)
-        }
     }
 }

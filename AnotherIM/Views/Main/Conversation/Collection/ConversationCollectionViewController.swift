@@ -6,7 +6,7 @@ final class ConversationCollectionViewController: UIViewController {
     // MARK: - Collection View
 
     private lazy var collectionView: UICollectionView = .init(frame: .zero, collectionViewLayout: chatLayout)
-    private lazy var collectionDataSource: ConversationCollectionDataSource = DefaultConversationDataSource(swipeNotifier: swipeNotifier)
+    private lazy var collectionDataSource: ConversationCollectionDataSource = DefaultConversationDataSource()
     private let chatLayout = ChatCollectionViewLayout()
 
     // MARK: - Actions
@@ -31,10 +31,6 @@ final class ConversationCollectionViewController: UIViewController {
 
     private var currentInterfaceActions: SetActor<Set<InterfaceActions>, ReactionTypes> = SetActor()
     private var currentControllerActions: SetActor<Set<ControllerActions>, ReactionTypes> = SetActor()
-
-    // MARK: - Swipe
-
-    private let swipeNotifier = SwipeNotifier()
 
     // MARK: - Scroll
 

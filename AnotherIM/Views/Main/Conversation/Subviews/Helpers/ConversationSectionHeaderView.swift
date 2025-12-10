@@ -17,10 +17,9 @@ struct ConversationSectionHeaderView: View {
                 .foregroundStyle(Color.Material.Text.main)
                 .padding(.vertical, 4)
                 .padding(.horizontal, 8)
-                .background {
-                    Capsule()
-                        .fill(.ultraThinMaterial)
-                }
+                .materialBackground(
+                    cornerRadius: UIConstants.bigCornerRadius
+                )
 
             Spacer()
         }

@@ -8,7 +8,7 @@ struct MainTabScreen: View {
         ZStack(alignment: .bottom) {
             selectedTab.rootView
 
-            TabBar(selectedTab: $selectedTab)
+            SharedTabBar(selectedTab: $selectedTab)
         }
         .ignoresSafeArea(.keyboard, edges: .bottom)
     }
@@ -17,7 +17,7 @@ struct MainTabScreen: View {
 // MARK: - Model
 
 /// Represents tab in tab bar. To add new tab create new case, add all properties and place new case in desirable position in allCases array
-enum Tab: TabBarItem {
+enum Tab: SharedTabBarItem {
     case chats
     case contacts
     case settings
@@ -50,14 +50,15 @@ enum Tab: TabBarItem {
         }
     }
 
-    @ViewBuilder
-    func badge() -> some View {
+    var badge: AnyView? {
         switch self {
         case .settings:
-            SettingsBadge()
+            AnyView(
+                SettingsBadge()
+            )
 
         default:
-            EmptyView()
+            nil
         }
     }
 

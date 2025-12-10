@@ -87,9 +87,15 @@ final class DefaultChatController: ChatController {
         let sections: [ConversationSection] = sortedDates.enumerated().map { index, date in
             let msgsForDate = groupedMessages[date] ?? []
 
-            var cells: [ConversationCell] = []
-            cells.append(.dateHeader(date))
-            cells.append(contentsOf: msgsForDate.map { .message($0) })
+            let messageGroups: [[Message]] = msgsForDate.reduce(into: [[Message]]()) { result, message in
+                if let lastGroup = result.last, lastGroup.last?.from == message.from {
+                    result[result.count - 1].append(message)
+                } else {
+                    result.append([message])
+                }
+            }
+
+            let cells: [ConversationCell] = [.dateHeader(date)] + messageGroups.map { .messageGroup($0) }
 
             return ConversationSection(
                 id: index,

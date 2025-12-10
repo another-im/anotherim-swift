@@ -37,7 +37,7 @@ struct LoginScreen: View {
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
 
-                HStack(spacing: 8) {
+                HStack(spacing: UIConstants.mediumSpacing) {
                     Text(L10n.Login.noAccount)
                         .font(.body2)
                         .foregroundStyle(Color.Material.Text.main)

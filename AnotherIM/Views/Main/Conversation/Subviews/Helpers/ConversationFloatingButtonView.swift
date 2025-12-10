@@ -12,15 +12,10 @@ struct ConversationFloatingButtonView: View {
             Button {
                 needScrollToBottom()
             } label: {
-                ZStack {
-                    Circle()
-                        .fill(.ultraThinMaterial)
-
-                    Image(systemName: "arrow.down")
-                        .foregroundStyle(Color.Material.Elements.active)
-                }
+                Image(systemName: "arrow.down")
+                .foregroundStyle(Color.Material.Elements.active)
                 .frame(width: Size.size, height: Size.size)
-                .shadow(color: .black.opacity(0.2), radius: 4)
+                .materialBackground(cornerRadius: UIConstants.bigCornerRadius)
             }
         }
     }

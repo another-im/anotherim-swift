@@ -1,5 +1,4 @@
 import another_xmpp_swift
-import Foundation
 import SwiftUI
 
 protocol MessageRow: View {
@@ -10,47 +9,123 @@ struct ConversationMessageRow: View, MessageRow {
     @Environment(\.router) var router
 
     let message: Message
+    let bubblePosition: MessageBubblePosition
+
+    init(
+        message: Message,
+        bubblePosition: MessageBubblePosition = .single
+    ) {
+        self.message = message
+        self.bubblePosition = bubblePosition
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: UIConstants.defaultSpacing) {
+            HStack(alignment: .bottom, spacing: UIConstants.smallSpacing) {
                 if message.direction == .outbound {
                     Spacer()
                 }
 
-                ConversationMessageContainer(message: message)
-                    .background(message.direction == .outbound ? Color.Material.Shape.alternate : Color.Material.Shape.white)
-                    .clipShape(ConversationMessageBubble(direction: message.direction))
-                    .contentShape(ContentShapeKinds.contextMenuPreview, ConversationMessageBubble(direction: message.direction))
-                    .contextMenu {
-                        Button(L10n.Chat.Message.Actions.copy, systemImage: "document.on.document") {
-                            UIPasteboard.general.string = message.body
-                            router.showStatusToast(
-                                .normal(
-                                    iconName: "document.on.document",
-                                    title: L10n.Chat.Message.Status.copied
-                                )
-                            )
-                        }
+                if message.direction == .inbound {
+                    if bubblePosition == .last {
+                        SharedAvatarView(iconType: .charCircle("T"), iconSize: .extraSmall)
+                    } else {
+                        Spacer()
+                            .frame(width: SharedListRowIconSize.extraSmall.size)
                     }
+                }
+
+                ConversationMessageContainer(
+                    message: message,
+                    bubblePosition: bubblePosition
+                )
+                .background(bubbleBackground)
+                .clipShape(ConversationMessageBubble(direction: message.direction, position: bubblePosition))
+                .contentShape(ContentShapeKinds.contextMenuPreview, ConversationMessageBubble(direction: message.direction, position: bubblePosition))
+                .contextMenu {
+                    messageContextMenu()
+                }
 
                 if message.direction == .inbound {
                     Spacer()
                 }
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, UIConstants.smallPadding)
+            .padding(.bottom, bubblePosition == .last ? 4 : 0)
+        }
+    }
+
+    private var bubbleBackground: AnyShapeStyle {
+        switch message.direction {
+        case .inbound:
+            AnyShapeStyle(
+                Color.Material.Chat.inbound
+            )
+
+        case .outbound:
+            AnyShapeStyle(
+                LinearGradient(
+                    colors: [
+                        Color.Material.Chat.outboundStartGradient,
+                        Color.Material.Chat.outboundEndGradient
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+        }
+    }
+
+    private func messageContextMenu() -> some View {
+        Button(L10n.Chat.Message.Actions.copy, systemImage: "document.on.document") {
+            UIPasteboard.general.string = message.body
+            router.showStatusToast(
+                .normal(
+                    iconName: "document.on.document",
+                    title: L10n.Chat.Message.Status.copied
+                )
+            )
         }
     }
 }
 
 struct ConversationMessageBubble: Shape {
     let direction: Message.Direction
+    let position: MessageBubblePosition
 
     func path(in rect: CGRect) -> Path {
+        let map: [Message.Direction: [MessageBubblePosition: UIRectCorner]] = [
+            .outbound: [
+                .single:
+                    [.topLeft, .topRight, .bottomLeft],
+                .first:
+                    [.topLeft, .topRight, .bottomLeft],
+                .middle:
+                    [.topLeft, .topRight, .bottomLeft],
+                .last:
+                    [.topLeft, .bottomLeft, .bottomRight]
+            ],
+            .inbound: [
+                .single:
+                    [.topLeft, .topRight, .bottomRight],
+                .first:
+                    [.topLeft, .topRight, .bottomRight],
+                .middle:
+                    [.topLeft, .topRight, .bottomRight],
+                .last:
+                    [.topRight, .bottomRight, .bottomLeft]
+            ]
+        ]
+
+        let corners = map[direction]?[position] ?? .allCorners
+
         let path = UIBezierPath(
             roundedRect: rect,
-            byRoundingCorners: direction == .outbound ? [.topRight, .topLeft, .bottomLeft] : [.topRight, .topLeft, .bottomRight],
-            cornerRadii: CGSize(width: 16, height: 16)
+            byRoundingCorners: corners,
+            cornerRadii: CGSize(
+                width: UIConstants.defaultCornerRadius,
+                height: UIConstants.defaultCornerRadius
+            )
         )
         return Path(path.cgPath)
     }

@@ -46,10 +46,7 @@ struct ConversationScreen: View {
             }
             .ignoresSafeArea()
         }
-        .background(
-            Color.Material.Background.light
-                .ignoresSafeArea()
-        )
+        .gradientBackground()
         .navigationBarBackButtonHidden()
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
@@ -96,7 +93,7 @@ struct ConversationScreen: View {
                 ConversationEncryptionWarningView()
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        .safeAreaInset(edge: .bottom, spacing: 12) {
             ConversationTextInput(
                 isChatSecure: isChatSecure,
                 needScrollToBottom: $needScrollToBottom

@@ -59,10 +59,6 @@ struct SharedStatusToast: View {
                 .success
             }
         }
-
-        var cornerRadius: CGFloat {
-            32
-        }
     }
 
     var body: some View {
@@ -76,14 +72,7 @@ struct SharedStatusToast: View {
         .font(.body2)
         .foregroundStyle(type.foregroundColor)
         .padding(24)
-        .background(
-            RoundedRectangle(cornerRadius: type.cornerRadius, style: .continuous)
-                .fill(.ultraThinMaterial)
-                .overlay(
-                    RoundedRectangle(cornerRadius: type.cornerRadius, style: .continuous)
-                        .fill(type.fillColor.opacity(0.6))
-                )
-        )
+        .materialBackground()
     }
 }
 

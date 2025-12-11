@@ -23,6 +23,7 @@ struct LoginState: Equatable, Sendable {
 
     var step: Step = .done
     var preparedAccount: Account?
+    var maxAttachmentSizeBytes: Int = 0
 }
 
 // MARK: - Registration

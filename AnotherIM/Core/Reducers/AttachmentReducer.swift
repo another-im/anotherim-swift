@@ -19,6 +19,9 @@ enum AttachmentReducer: Sendable {
             }
 
             newState.conversation.attachmentError = error
+            
+        case .clients(.clientEventReceived(_, event: .disco(.serverInfoUpdated(let info)))):
+            newState.login.maxAttachmentSizeBytes = info.maxUploadFileSize
 
         default:
             break

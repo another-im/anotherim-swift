@@ -6,6 +6,7 @@ struct ConversationTextInput: View {
     let isChatSecure: Bool
 
     @Binding var needScrollToBottom: (() -> Void)?
+    var maxAttachmentSizeBytes: Int?
     var onHeightChange: ((CGFloat) -> Void)?
 
     @State private var messageStr: String = ""
@@ -43,7 +44,8 @@ struct ConversationTextInput: View {
                                 showDragIndicator: false
                             ) { _ in
                                 AttachmentPickerSheet(
-                                    isChatSecure: isChatSecure
+                                    isChatSecure: isChatSecure,
+                                    maxAttachmentSizeBytes: maxAttachmentSizeBytes
                                 )
                             }
                         }

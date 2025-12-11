@@ -12,7 +12,7 @@ struct AttachmentPickerSheet: View {
 
     let isChatSecure: Bool
 
-    @State private var maxAttachmentSizeBytes: Int?
+    @State var maxAttachmentSizeBytes: Int?
     @State private var attachmentError: AttachmentError?
 
     @State private var exportService = AssetExportService()

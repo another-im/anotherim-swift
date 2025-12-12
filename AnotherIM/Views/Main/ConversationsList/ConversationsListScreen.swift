@@ -55,13 +55,8 @@ struct ChatsListScreen: View {
                 placement: .topBarLeading,
                 image: Image(systemName: "hand.raised.fill")
             ) {
-                router.showModal(
-                    transition: .opacity,
-                    animation: .easeInOut,
-                    backgroundColor: .clear,
-                    ignoreSafeArea: true
-                ) {
-                    PinCodeScreen()
+                router.showPinCodeScreen { pinCode in
+                    pinCode == "111111"
                 }
             }
 

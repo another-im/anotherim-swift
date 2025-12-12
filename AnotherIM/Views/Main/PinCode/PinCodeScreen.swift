@@ -6,14 +6,16 @@ struct PinCodeScreen: View {
     @State private var pinCode: String = ""
     @State private var isShaking = false
 
+    let pinCorrect: (String) -> Bool
+
     enum Const {
         static let pinCodeLength: Int = 6
     }
 
     enum Style {
-        static let buttonSize: CGFloat = 70
+        static let buttonSize: CGFloat = 80
         static let buttonSpacing: CGFloat = 24
-        static let buttonFont: Font = .system(size: 28, weight: .regular, design: .rounded)
+        static let buttonFont: Font = .system(size: 32, weight: .semibold, design: .rounded)
     }
 
     var body: some View {
@@ -83,7 +85,6 @@ struct PinCodeScreen: View {
             .padding(UIConstants.defaultPadding)
         }
         .navigationBarBackButtonHidden()
-        .environment(\.colorScheme, .dark)
     }
 
     private func addDigit(_ digit: String) {
@@ -94,7 +95,7 @@ struct PinCodeScreen: View {
         impactFeedback.impactOccurred()
 
         if pinCode.count == Const.pinCodeLength {
-            if pinCode == "111111" {
+            if pinCorrect(pinCode) {
                 pinSuccess()
             } else {
                 pinError()
@@ -132,21 +133,25 @@ struct PinCodeScreen: View {
     }
 }
 
+// MARK: - Dots
+
 private struct PinDotView: View {
     let isFilled: Bool
 
     var body: some View {
         Circle()
-            .fill(isFilled ? Color.Material.Shape.transparentLight : Color.Material.Shape.transparentLight.opacity(0.2))
+            .fill(isFilled ? Color.Material.Shape.transparentLight : Color.Material.Shape.transparentLight.opacity(0.3))
             .frame(width: 14, height: 14)
             .overlay(
                 Circle()
-                    .stroke(Color.Material.Shape.transparentLight.opacity(0.3), lineWidth: 1)
+                    .stroke(Color.Material.Shape.transparentLight.opacity(0.5), lineWidth: 1)
             )
             .scaleEffect(isFilled ? 1.0 : 0.9)
             .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isFilled)
     }
 }
+
+// MARK: - Number Buttons
 
 private struct PinNumberButton: View {
     let number: String
@@ -160,7 +165,7 @@ private struct PinNumberButton: View {
                 .frame(width: PinCodeScreen.Style.buttonSize, height: PinCodeScreen.Style.buttonSize)
                 .background {
                     Circle()
-                        .fill(Color.Material.Shape.transparentLight.opacity(0.15))
+                        .fill(Color.Material.Shape.transparentLight.opacity(0.2))
                 }
         }
         .buttonStyle(PressableButtonStyle())

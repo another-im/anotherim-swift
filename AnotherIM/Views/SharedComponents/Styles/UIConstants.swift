@@ -14,6 +14,8 @@ enum UIConstants {
     static let smallPadding: CGFloat = 8
 
     // MARK: - Spacings
+    /// 16
+    static let bigSpacing: CGFloat = 16
     /// 12
     static let defaultSpacing: CGFloat = 12
     /// 6

@@ -997,7 +997,6 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
         allRects.reserveCapacity(200)
 
         for sectionIndex in 0..<layout.sections.count {
-            let sectionPath = ChatItemPath(item: 0, section: sectionIndex)
             let section = layout.sections[sectionIndex]
 
             guard traverseState != .done else { break }
@@ -1056,7 +1055,6 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
         var attributes = [ChatLayoutAttributes]()
         attributes.reserveCapacity(layout.sections.reduce(into: 0) { $0 += $1.items.count })
         for (sectionIndex, section) in layout.sections.enumerated() {
-            let sectionPath = ChatItemPath(item: 0, section: sectionIndex)
             for itemIndex in 0..<section.items.count {
                 let itemPath = ChatItemPath(item: itemIndex, section: sectionIndex)
                 if let itemAttributes = itemAttributes(for: itemPath, at: state, additionalAttributes: additionalAttributes) {

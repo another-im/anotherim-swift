@@ -67,3 +67,14 @@ struct MicroButtonStyle: ButtonStyle {
             .animation(.easeInOut(duration: 0.1), value: configuration.isPressed)
     }
 }
+
+struct PressableButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration
+            .label
+            .contentShape(Rectangle())
+            .scaleEffect(configuration.isPressed ? ButtonSizes.scaleEffect : 1.0)
+            .opacity(configuration.isPressed ? ButtonSizes.opacity : 1.0)
+            .animation(.easeInOut(duration: 0.1), value: configuration.isPressed)
+    }
+}

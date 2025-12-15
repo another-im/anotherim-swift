@@ -319,3 +319,6 @@
 "Camera.Error.Alert.unableToGenerateThumbnail" = "Error generating thumbnail. Please try again";
 "FilePicker.Error.unableToCreateContainer" = "Error occured while exporting file";
 "FilePicker.Error.fileTooLarge" = "File too large. Maximum allowed size is %@.";
+
+// MARK: - Pin Code
+"PinCode.title" = "Enter Pin Code";

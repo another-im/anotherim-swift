@@ -1,5 +1,6 @@
 import another_xmpp_swift
 import SwiftUI
+import SwiftfulRouting
 
 struct ChatsListScreen: View {
     @Environment(\.router) var router
@@ -50,6 +51,15 @@ struct ChatsListScreen: View {
         .navigationTitle(L10n.ChatsList.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            SharedNavBarButton(
+                placement: .topBarLeading,
+                image: Image(systemName: "hand.raised.fill")
+            ) {
+                router.showPinCodeScreen { pinCode in
+                    pinCode == "111111"
+                }
+            }
+
             SharedNavBarButton(
                 placement: .topBarTrailing,
                 image: Image(systemName: "square.and.pencil"),

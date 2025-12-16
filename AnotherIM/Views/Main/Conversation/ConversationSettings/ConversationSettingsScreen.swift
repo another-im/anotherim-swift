@@ -153,7 +153,11 @@ private struct ConversationUserInfoView: View {
                         title: L10n.Global.sure,
                         subtitle: L10n.Conversation.Settings.Action.Call.question
                     ) {
-                        Button(L10n.Global.confirm) {}
+                        Button(L10n.Global.confirm) {
+                            router.showIncomingCall(
+                                type: .audio
+                            )
+                        }
 
                         Button(L10n.Global.cancel, role: .cancel) {}
                     }
@@ -172,7 +176,11 @@ private struct ConversationUserInfoView: View {
                         title: L10n.Global.sure,
                         subtitle: L10n.Conversation.Settings.Action.Video.question
                     ) {
-                        Button(L10n.Global.confirm) {}
+                        Button(L10n.Global.confirm) {
+                            router.showOutgoingCall(
+                                type: .video
+                            )
+                        }
 
                         Button(L10n.Global.cancel, role: .cancel) {}
                     }

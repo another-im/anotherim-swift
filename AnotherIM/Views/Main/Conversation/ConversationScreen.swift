@@ -27,7 +27,6 @@ struct ConversationScreen: View {
     var body: some View {
         // Content
         VStack(spacing: 0) {
-            // Msg list
             Group {
                 switch loadingState {
                 case .idle:

@@ -322,3 +322,14 @@
 
 // MARK: - Pin Code
 "PinCode.title" = "Enter Pin Code";
+
+// MARK: - Calling
+"call.status.audio.outgoing" = "Connecting Audio...";
+"call.status.audio.incoming" = "Incoming Audio Call...";
+"call.status.audio.active" = "Audio Call • %@";
+"call.status.audio.finished" = "Audio Call is finished";
+
+"call.status.video.outgoing" = "Connecting Video...";
+"call.status.video.incoming" = "Incoming Video Call...";
+"call.status.video.active" = "Video Call • %@";
+"call.status.video.finished" = "Video Call is finished";

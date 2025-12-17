@@ -26,7 +26,6 @@ final class MediaLibraryPickerViewController: UIViewController {
     private let cameraCellIdentifier = "CameraCollectionViewCell"
     private let mediaCellIdentifier = "MediaAssetCollectionViewCell"
 
-    private let exportService: AssetExportService
     private let fileManager: AnotherFileManager
 
     private var assets: [PHAsset] = []
@@ -57,7 +56,6 @@ final class MediaLibraryPickerViewController: UIViewController {
 
     init(
         selectedAssets: Binding<[PHAsset]>,
-        exportService: AssetExportService,
         fileManager: AnotherFileManager,
         currentUserJid: String,
         isEncrypted: Bool,
@@ -65,7 +63,6 @@ final class MediaLibraryPickerViewController: UIViewController {
         completion: @escaping () -> Void
     ) {
         _selectedAssets = selectedAssets
-        self.exportService = exportService
         self.fileManager = fileManager
         self.currentUserJid = currentUserJid
         self.isEncrypted = isEncrypted

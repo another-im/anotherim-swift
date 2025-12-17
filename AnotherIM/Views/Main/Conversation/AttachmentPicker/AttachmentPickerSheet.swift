@@ -42,7 +42,6 @@ struct AttachmentPickerSheet: View {
                                 MediaLibraryPickerContainer(
                                     selectedCollection: $selectedCollection,
                                     selectedAssets: $selectedAssets,
-                                    exportService: exportService,
                                     fileManager: fileManager,
                                     isEncrypted: isChatSecure,
                                     currentUserJid: currentUserJid,
@@ -69,7 +68,6 @@ struct AttachmentPickerSheet: View {
                         isChatSecure: isChatSecure,
                         currentUserJid: currentUserJid,
                         maxAttachmentSizeBytes: maxAttachmentSizeBytes,
-                        exportService: exportService,
                         fileManager: fileManager
                     )
                 }

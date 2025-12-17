@@ -6,8 +6,6 @@ struct MediaLibraryPickerContainer: UIViewControllerRepresentable {
 
     @Binding private var selectedAssets: [PHAsset]
 
-    private let exportService: AssetExportService
-
     private let fileManager: AnotherFileManager
 
     private let isEncrypted: Bool
@@ -21,7 +19,6 @@ struct MediaLibraryPickerContainer: UIViewControllerRepresentable {
     init(
         selectedCollection: Binding<PHAssetCollection?>,
         selectedAssets: Binding<[PHAsset]>,
-        exportService: AssetExportService,
         fileManager: AnotherFileManager,
         isEncrypted: Bool,
         currentUserJid: String,
@@ -31,7 +28,6 @@ struct MediaLibraryPickerContainer: UIViewControllerRepresentable {
         _selectedCollection = selectedCollection
         _selectedAssets = selectedAssets
 
-        self.exportService = exportService
         self.fileManager = fileManager
         self.isEncrypted = isEncrypted
         self.currentUserJid = currentUserJid
@@ -43,7 +39,6 @@ struct MediaLibraryPickerContainer: UIViewControllerRepresentable {
     func makeUIViewController(context _: Context) -> MediaLibraryPickerViewController {
         let viewController = MediaLibraryPickerViewController(
             selectedAssets: $selectedAssets,
-            exportService: exportService,
             fileManager: fileManager,
             currentUserJid: currentUserJid,
             isEncrypted: isEncrypted,

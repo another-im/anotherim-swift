@@ -26,7 +26,7 @@ final actor ThumbnailGenerator {
         let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp4")
         try data.write(to: tempURL)
         
-        let asset = AVAsset(url: tempURL)
+        let asset = AVURLAsset(url: tempURL)
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: thumbnailWidth, height: thumbnailWidth)

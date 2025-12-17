@@ -1152,7 +1152,7 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
         var itemWasVisibleBefore: Bool {
             guard
                 let itemIdentifier = itemIdentifier(for: itemPath, at: .afterUpdate),
-                let initialIndexPath = self.itemPath(by: itemIdentifier,  at: .beforeUpdate),
+                let initialIndexPath = self.itemPath(by: itemIdentifier, at: .beforeUpdate),
                 let item = item(for: initialIndexPath, at: .beforeUpdate),
                 item.calculatedOnce == true,
                 let itemFrame = self.itemFrame(for: initialIndexPath, at: .beforeUpdate, isFinal: false, additionalAttributes: additionalAttributes),

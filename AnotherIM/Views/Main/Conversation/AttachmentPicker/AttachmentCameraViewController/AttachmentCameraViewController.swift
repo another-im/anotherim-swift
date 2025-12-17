@@ -8,65 +8,6 @@ protocol AttachmentCameraViewControllerDelegate: AnyObject {
     func attachmentCameraViewControllerDidDismiss(_ controller: AttachmentCameraViewController)
 }
 
-enum CaptureError: LocalizedError {
-    case noOutput
-    case unableToCreateDirectory(underlying: Error)
-    case unableToSetZoomFactor(underlying: Error)
-    case unableToFlipCamera(underlying: Error)
-    case noDevice
-    case photoError(underlying: Error)
-    case noFileDataRepresentation
-    case unableToWriteData(underlying: Error)
-    case unableToGetThumbnailData
-    case unableToGenerateThumbnail(underlying: Error)
-
-    var errorDescription: String? {
-        switch self {
-        case .noOutput, .noDevice:
-            return L10n.Camera.Error.noOutput
-
-        case .unableToCreateDirectory:
-            return L10n.Camera.Error.unableToCreateDirectory
-
-        case .unableToSetZoomFactor:
-            return L10n.Camera.Error.unableToSetZoomFactor
-
-        case .unableToFlipCamera:
-            return L10n.Camera.Error.unableToFlipCamera
-
-        case .photoError:
-            return L10n.Camera.Error.Alert.photoError
-
-        case .noFileDataRepresentation:
-            return L10n.Camera.Error.Alert.noFileDataRepresentation
-
-        case .unableToWriteData:
-            return L10n.Camera.Error.Alert.unableToWriteData
-
-        case .unableToGetThumbnailData:
-            return L10n.Camera.Error.Alert.unableToGetThumbnailData
-
-        case .unableToGenerateThumbnail:
-            return L10n.Camera.Error.Alert.unableToGenerateThumbnail
-        }
-    }
-}
-
-enum CaptureMode: CaseIterable {
-    case video
-    case photo
-
-    var title: String {
-        switch self {
-        case .video:
-            return L10n.Camera.CaptureMode.video
-
-        case .photo:
-            return L10n.Camera.CaptureMode.photo
-        }
-    }
-}
-
 final class AttachmentCameraViewController: UIViewController {
     // MARK: - Subviews
 
@@ -333,9 +274,11 @@ final class AttachmentCameraViewController: UIViewController {
         super.viewDidLayoutSubviews()
         previewLayer.frame = previewContainerView.bounds
     }
+}
 
-    // MARK: - Constraints
+// MARK: - Extension: Constraints
 
+extension AttachmentCameraViewController {
     private func setupConstraints() {
         setupTopOverlayConstraints()
         setupFlashToggleButtonConstraints()
@@ -469,7 +412,7 @@ final class AttachmentCameraViewController: UIViewController {
     }
 }
 
-// MARK: - Camera related
+// MARK: - Extension: Camera related
 
 extension AttachmentCameraViewController {
     private func configureCaptureSession(for mode: CaptureMode) {
@@ -645,14 +588,11 @@ extension AttachmentCameraViewController {
             if let currentInput = captureSession.inputs.first {
                 captureSession.removeInput(currentInput)
             }
-            // swiftlint:disable indentation_width
-            if
-                let newInput = try? AVCaptureDeviceInput(device: newDevice),
-                captureSession.canAddInput(newInput)
-            {
+            
+            if let newInput = try? AVCaptureDeviceInput(device: newDevice), captureSession.canAddInput(newInput) {
                 captureSession.addInput(newInput)
             }
-            // swiftlint:enable indentation_width
+            
             captureSession.commitConfiguration()
 
             let zoomFactor: CGFloat = newPosition == .front ? 1.0 : lensSelector.selectedLens.factor
@@ -811,7 +751,7 @@ extension AttachmentCameraViewController: @preconcurrency AVCaptureFileOutputRec
     }
 
     private func generateVideoThumbnail(from url: URL, maxSize: CGFloat = 200) throws -> Data {
-        let asset = AVAsset(url: url)
+        let asset = AVURLAsset(url: url)
         let imageGenerator = AVAssetImageGenerator(asset: asset)
 
         imageGenerator.appliesPreferredTrackTransform = true // use video orientation

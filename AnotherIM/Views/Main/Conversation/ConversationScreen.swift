@@ -14,6 +14,8 @@ struct ConversationScreen: View {
 
     @State private var inputHeight: CGFloat = 0
     @State private var needScrollToBottom: (() -> Void)?
+    
+    @State private var maxAttachmentSizeBytes: Int?
 
     private var isChatSecure: Bool {
         guard let conversation, let currentUserJid else { return true }
@@ -96,7 +98,8 @@ struct ConversationScreen: View {
         .safeAreaInset(edge: .bottom, spacing: 12) {
             ConversationTextInput(
                 isChatSecure: isChatSecure,
-                needScrollToBottom: $needScrollToBottom
+                needScrollToBottom: $needScrollToBottom,
+                maxAttachmentSizeBytes: maxAttachmentSizeBytes
             ) { newHeight in
                 inputHeight = newHeight
             }
@@ -106,6 +109,7 @@ struct ConversationScreen: View {
                 currentUserJid = state.accounts.list.filter { $0.isSelected }.first?.bareJidStr
                 conversation = state.conversation.current
                 loadingState = state.conversation.loadingState
+                maxAttachmentSizeBytes = state.login.maxAttachmentSizeBytes
             }
         }
     }

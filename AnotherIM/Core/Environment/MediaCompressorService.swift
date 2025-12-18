@@ -91,30 +91,7 @@ final actor MediaCompressorService {
         exportSession.outputFileType = .mp4
         exportSession.shouldOptimizeForNetworkUse = true
         
-        if #available(iOS 18, *) {
-            try await exportSession.export(to: outputURL, as: .mov, isolation: self)
-        } else {
-            try await withCheckedThrowingContinuation { continuation in
-                nonisolated(unsafe) let session = exportSession
-                session.exportAsynchronously {
-                    switch session.status {
-                    case .completed:
-                        continuation.resume(returning: ())
-                        
-                    case .failed, .cancelled:
-                        continuation.resume(throwing: MediaCompressionError.compressionFailed)
-                        
-                    case .waiting, .exporting, .unknown:
-                        // exportSession should not end in these states
-                        // but if it somehow does, treat it as a failure to avoid hanging
-                        continuation.resume(throwing: MediaCompressionError.compressionHanging)
-                        
-                    @unknown default:
-                        continuation.resume(throwing: MediaCompressionError.unknown(underlyingError: nil))
-                    }
-                }
-            }
-        }
+        try await exportSession.export(to: outputURL, as: .mov, isolation: self)
         do {
             guard let finalSize = try outputURL.resourceValues(forKeys: [.fileSizeKey]).fileSize else {
                 throw MediaCompressionError.unableToGetFileSize

@@ -23,6 +23,7 @@ struct LoginState: Equatable, Sendable {
 
     var step: Step = .done
     var preparedAccount: Account?
+    var maxAttachmentSizeBytes: Int = 0
 }
 
 // MARK: - Registration
@@ -55,7 +56,6 @@ struct AccountsState: Equatable, Sendable {
 
     var list: [Account] = []
     var accountsAvailability: Availability = .fetching
-    var maxAttachmentSizeBytes: Int?
 }
 
 // MARK: - Roster

@@ -12,7 +12,7 @@ struct AttachmentPickerSheet: View {
 
     let isChatSecure: Bool
 
-    @State private var maxAttachmentSizeBytes: Int?
+    @State var maxAttachmentSizeBytes: Int?
     @State private var attachmentError: AttachmentError?
 
     @State private var exportService = AssetExportService()
@@ -42,7 +42,6 @@ struct AttachmentPickerSheet: View {
                                 MediaLibraryPickerContainer(
                                     selectedCollection: $selectedCollection,
                                     selectedAssets: $selectedAssets,
-                                    exportService: exportService,
                                     fileManager: fileManager,
                                     isEncrypted: isChatSecure,
                                     currentUserJid: currentUserJid,
@@ -69,7 +68,6 @@ struct AttachmentPickerSheet: View {
                         isChatSecure: isChatSecure,
                         currentUserJid: currentUserJid,
                         maxAttachmentSizeBytes: maxAttachmentSizeBytes,
-                        exportService: exportService,
                         fileManager: fileManager
                     )
                 }
@@ -128,7 +126,7 @@ struct AttachmentPickerSheet: View {
             for await state in await appStore.stateStream() {
                 currentDialogId = state.conversation.current?.id ?? ""
                 currentUserJid = state.accounts.list.filter { $0.isSelected }.first?.bareJidStr
-                maxAttachmentSizeBytes = state.accounts.maxAttachmentSizeBytes
+                maxAttachmentSizeBytes = state.login.maxAttachmentSizeBytes
                 attachmentError = state.conversation.attachmentError
             }
         }

@@ -197,26 +197,34 @@ final actor AssetExportService {
         }
     }
 
-    private func generateVideoThumbnail(_ asset: AVURLAsset) throws -> Data {
+    private func generateVideoThumbnail(_ asset: AVURLAsset) async throws -> Data {
         let imageGenerator = AVAssetImageGenerator(asset: asset)
         imageGenerator.appliesPreferredTrackTransform = true // use video orientation
         imageGenerator.maximumSize = thumbnailSize
         let time = CMTime(seconds: 0, preferredTimescale: 600) // first frame
 
-        do {
-            let cgImage = try imageGenerator.copyCGImage(at: time, actualTime: nil)
-            let uiImage = UIImage(cgImage: cgImage)
-            guard let data = uiImage.jpegData(compressionQuality: 1) else {
-                throw AssetExportError.noThumbnailData
-            }
-            return data
-        } catch {
-            if let exportError = error as? AssetExportError {
-                throw exportError
-            } else {
-                throw AssetExportError.unableToGetData(underlying: error)
+        let cgImage: CGImage = try await withCheckedThrowingContinuation { continuation in
+            imageGenerator.generateCGImageAsynchronously(for: time) { image, _, error in
+                if let error {
+                    continuation.resume(throwing: AssetExportError.unableToGetData(underlying: error))
+                    return
+                }
+
+                guard let image else {
+                    continuation.resume(throwing: AssetExportError.noThumbnailData)
+                    return
+                }
+
+                continuation.resume(returning: image)
             }
         }
+
+        let uiImage = UIImage(cgImage: cgImage)
+        guard let data = uiImage.jpegData(compressionQuality: 1) else {
+            throw AssetExportError.noThumbnailData
+        }
+
+        return data
     }
 
     // MARK: - Container

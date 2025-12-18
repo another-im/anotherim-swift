@@ -9,7 +9,6 @@ struct FilePickerView: View {
     var currentUserJid: String?
     var maxAttachmentSizeBytes: Int?
 
-    var exportService: AssetExportService
     var fileManager: AnotherFileManager?
 
     var body: some View {

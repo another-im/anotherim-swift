@@ -126,7 +126,7 @@ struct AttachmentPickerSheet: View {
             for await state in await appStore.stateStream() {
                 currentDialogId = state.conversation.current?.id ?? ""
                 currentUserJid = state.accounts.list.filter { $0.isSelected }.first?.bareJidStr
-                maxAttachmentSizeBytes = state.accounts.maxAttachmentSizeBytes
+                maxAttachmentSizeBytes = state.login.maxAttachmentSizeBytes
                 attachmentError = state.conversation.attachmentError
             }
         }

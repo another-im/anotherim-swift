@@ -32,7 +32,21 @@ final actor ThumbnailGenerator {
         generator.maximumSize = CGSize(width: thumbnailWidth, height: thumbnailWidth)
         
         let time = CMTime(seconds: 0.5, preferredTimescale: 600)
-        let cgImage = try generator.copyCGImage(at: time, actualTime: nil)
+        let cgImage: CGImage = try await withCheckedThrowingContinuation { continuation in
+            generator.generateCGImageAsynchronously(for: time) { image, _, error in
+                if let error {
+                    continuation.resume(throwing: AssetExportError.unableToGetData(underlying: error))
+                    return
+                }
+
+                guard let image else {
+                    continuation.resume(throwing: AssetExportError.noThumbnailData)
+                    return
+                }
+
+                continuation.resume(returning: image)
+            }
+        }
         
         let image = UIImage(cgImage: cgImage)
         guard let jpegData = image.jpegData(compressionQuality: 1) else {

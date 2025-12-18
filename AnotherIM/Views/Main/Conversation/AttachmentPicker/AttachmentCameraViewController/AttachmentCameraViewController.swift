@@ -714,7 +714,7 @@ extension AttachmentCameraViewController: @preconcurrency AVCaptureFileOutputRec
             Task {
                 do {
                     let data = try Data(contentsOf: outputFileURL)
-                    let thumbnailData = try generateVideoThumbnail(from: outputFileURL)
+                    let thumbnailData = try await generateVideoThumbnail(from: outputFileURL)
                     let filetype = "mov"
                     var container = FileContainer(file: data, thumbnail: thumbnailData, filetype: filetype)
                     if let maxSizeBytes {
@@ -750,7 +750,7 @@ extension AttachmentCameraViewController: @preconcurrency AVCaptureFileOutputRec
         }
     }
 
-    private func generateVideoThumbnail(from url: URL, maxSize: CGFloat = 200) throws -> Data {
+    private func generateVideoThumbnail(from url: URL, maxSize: CGFloat = 200) async throws -> Data {
         let asset = AVURLAsset(url: url)
         let imageGenerator = AVAssetImageGenerator(asset: asset)
 
@@ -761,7 +761,21 @@ extension AttachmentCameraViewController: @preconcurrency AVCaptureFileOutputRec
 
         let uiImage: UIImage
         do {
-            let cgImage = try imageGenerator.copyCGImage(at: time, actualTime: nil)
+            let cgImage: CGImage = try await withCheckedThrowingContinuation { continuation in
+                imageGenerator.generateCGImageAsynchronously(for: time) { image, _, error in
+                    if let error {
+                        continuation.resume(throwing: AssetExportError.unableToGetData(underlying: error))
+                        return
+                    }
+
+                    guard let image else {
+                        continuation.resume(throwing: AssetExportError.noThumbnailData)
+                        return
+                    }
+
+                    continuation.resume(returning: image)
+                }
+            }
             uiImage = UIImage(cgImage: cgImage)
             if let data = uiImage.jpegData(compressionQuality: 1) {
                 return data

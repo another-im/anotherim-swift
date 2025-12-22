@@ -16,7 +16,7 @@ struct ConversationTextInput: View {
         VStack(spacing: 0) {
             // Reply section
 
-            VStack(spacing: UIConstants.mediumSpacing) {
+            VStack(spacing: UIConstants.defaultSpacing) {
                 // Text field
                 TextField(
                     "",

@@ -1,35 +1,56 @@
 import SwiftUI
+import Combine
 
 struct ActiveCallScreen: View {
     @Environment(\.router) var router
 
     let type: CallType
 
+    @State private var status: CallStatus = .ringing
+
     @State private var callDuration: TimeInterval = 0
-    @State private var timer: Timer?
+    @State private var timerCancellable: AnyCancellable?
 
     var body: some View {
         VStack {
-            Group {
-                switch type {
-                case .audio:
-                    VoiceCallScreen(
-                        username: "username",
-                        durationString: type.activeTitle(
-                            duration: formatDuration(callDuration)
-                        )
-                    )
+            Spacer()
 
-                case .video:
-                    EmptyView()
-                }
-            }
+            CallUserView(
+                username: "username",
+                title: status.label
+            )
+
+            Spacer()
+
+            CallActionsView(
+                status: $status
+            )
         }
+        .padding(UIConstants.defaultPadding)
         .gradientBackground()
         .navigationBarBackButtonHidden()
-        .toolbar(.hidden)
-        .onAppear {
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbar {
+            SharedNavBarButton(
+                placement: .navigation,
+                image: Image(systemName: "chevron.left")
+            ) {
+                router.dismissScreen()
+            }
+
+            SharedNavBarButton(
+                placement: .topBarTrailing,
+                image: Image(systemName: "person.fill.badge.plus")
+            ) {}
+        }
+        .task {
+            try? await Task.sleep(for: .seconds(2))
+            status = .connecting
+
+            try? await Task.sleep(for: .seconds(2))
             startTimer()
+            status = .active(duration: formatDuration(callDuration))
         }
         .onDisappear {
             stopTimer()
@@ -39,16 +60,16 @@ struct ActiveCallScreen: View {
     // MARK: - Timer Logic
 
     private func startTimer() {
-        timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in
-            Task { @MainActor in
+        timerCancellable = Timer.publish(every: 1.0, on: .main, in: .common)
+            .autoconnect()
+            .sink { _ in
                 callDuration += 1
             }
-        }
     }
 
     private func stopTimer() {
-        timer?.invalidate()
-        timer = nil
+        timerCancellable?.cancel()
+        timerCancellable = nil
     }
 
     private func formatDuration(_ duration: TimeInterval) -> String {
@@ -65,33 +86,46 @@ struct ActiveCallScreen: View {
     }
 }
 
-private struct VoiceCallScreen: View {
+private struct CallActionsView: View {
     @Environment(\.router) var router
 
-    let username: String
-    let durationString: String
+    @Binding var status: CallStatus
 
     var body: some View {
-        VStack {
-            Spacer()
+        HStack(spacing: UIConstants.bigSpacing) {
+            SharedIconCircleButton(
+                icon: Image(systemName: "headphones"),
+                iconColor: Color.Material.Text.primaryButton,
+                backgroundColor: Color.Material.Text.primaryButton.opacity(0.3),
+                title: L10n.Call.Action.audio
+            ) {}
 
-            CallUserView(
-                username: username,
-                icon: CallType.audio.icon,
-                title: durationString
-            )
+            SharedIconCircleButton(
+                icon: Image(systemName: "video.fill"),
+                iconColor: Color.Material.Text.primaryButton,
+                backgroundColor: Color.Material.Text.primaryButton.opacity(0.3),
+                title: L10n.Call.Action.video
+            ) {}
+
+            SharedIconCircleButton(
+                icon: Image(systemName: "microphone.slash.fill"),
+                iconColor: Color.Material.Text.primaryButton,
+                backgroundColor: Color.Material.Text.primaryButton.opacity(0.3),
+                title: L10n.Call.Action.mute
+            ) {}
 
             SharedIconCircleButton(
                 icon: Image(systemName: "phone.down.fill"),
                 iconColor: Color.Material.Text.primaryButton,
-                backgroundColor: Color.Rainbow.red800
+                backgroundColor: Color.Rainbow.red800,
+                title: L10n.Call.Action.end
             ) {
-                router.dismissScreen()
+                Task { @MainActor in
+                    status = .finished
+                    try? await Task.sleep(for: .seconds(2))
+                    router.dismissScreen()
+                }
             }
-
-            Spacer()
         }
-        .frame(maxWidth: .infinity)
-        .padding(UIConstants.defaultPadding)
     }
 }

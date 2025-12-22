@@ -64,7 +64,7 @@ struct ConversationScreen: View {
             }
 
             ToolbarItem(placement: .principal) {
-                VStack(spacing: 2) {
+                VStack(spacing: 4) {
                     Text(conversation?.participantName ?? conversation?.participantJid ?? L10n.Conversation.title)
                         .font(.title2semibold)
                         .foregroundStyle(Color.Material.Text.main)

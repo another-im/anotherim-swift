@@ -154,9 +154,11 @@ private struct ConversationUserInfoView: View {
                         subtitle: L10n.Conversation.Settings.Action.Call.question
                     ) {
                         Button(L10n.Global.confirm) {
-                            router.showIncomingCall(
-                                type: .audio
-                            )
+                            router.showScreen(.push) { _ in
+                                ActiveCallScreen(
+                                    type: .audio
+                                )
+                            }
                         }
 
                         Button(L10n.Global.cancel, role: .cancel) {}
@@ -177,9 +179,11 @@ private struct ConversationUserInfoView: View {
                         subtitle: L10n.Conversation.Settings.Action.Video.question
                     ) {
                         Button(L10n.Global.confirm) {
-                            router.showOutgoingCall(
-                                type: .video
-                            )
+                            router.showScreen(.push) { _ in
+                                ActiveCallScreen(
+                                    type: .video
+                                )
+                            }
                         }
 
                         Button(L10n.Global.cancel, role: .cancel) {}
@@ -262,7 +266,7 @@ private struct ConversationUserInfoView: View {
         systemImage: String,
         label: String
     ) -> some View {
-        VStack(spacing: 8) {
+        VStack(spacing: UIConstants.mediumSpacing) {
             Image(systemName: systemImage)
                 .font(.system(size: 20))
                 .frame(width: 20, height: 20)

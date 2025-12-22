@@ -15,12 +15,11 @@ extension Router {
             alignment: .top,
             backgroundColor: .clear,
             dismissOnBackgroundTap: true,
-            ignoreSafeArea: false,
-            destination: {
-                SharedStatusToast(type: type)
-                    .padding(UIConstants.defaultPadding)
-            }
-        )
+            ignoreSafeArea: false
+        ) {
+            SharedStatusToast(type: type)
+                .padding(UIConstants.defaultPadding)
+        }
 
         let generator = UINotificationFeedbackGenerator()
         generator.prepare()
@@ -42,70 +41,16 @@ extension Router {
     ) {
         showModal(
             id: "pinCodeScreen",
-            transition: .opacity,
-            animation: .easeInOut,
-            alignment: .center,
-            backgroundColor: .clear,
-            dismissOnBackgroundTap: false,
-            ignoreSafeArea: true,
-            destination: {
-                PinCodeScreen(
-                    pinCorrect: pinCorrect
-                )
-            }
-        )
-    }
-}
-
-// MARK: - Calls
-
-enum CallModalConfiguration {
-    static let outgoingModalId = "outgoingCall"
-    static let incomingModalId = "incomingCall"
-}
-
-@MainActor
-extension Router {
-    func showOutgoingCall(
-        type: CallType
-    ) {
-        showModal(
-            id: CallModalConfiguration.outgoingModalId,
-            transition: .opacity,
-            animation: .easeInOut,
+            transition: .move(edge: .bottom),
+            animation: .smooth,
             alignment: .center,
             backgroundColor: .clear,
             dismissOnBackgroundTap: false,
             ignoreSafeArea: true
         ) {
-            OutgoingCallScreen(
-                type: type
+            PinCodeScreen(
+                pinCorrect: pinCorrect
             )
         }
-    }
-
-    func showIncomingCall(
-        type: CallType
-    ) {
-        showModal(
-            id: CallModalConfiguration.incomingModalId,
-            transition: .opacity,
-            animation: .easeInOut,
-            alignment: .center,
-            backgroundColor: .clear,
-            dismissOnBackgroundTap: false,
-            ignoreSafeArea: true
-        ) {
-            IncomingCallScreen(
-                type: type
-            )
-        }
-    }
-
-    func startCall(
-        type: CallType
-    ) {
-        dismissModal(id: CallModalConfiguration.incomingModalId)
-        dismissModal(id: CallModalConfiguration.outgoingModalId)
     }
 }

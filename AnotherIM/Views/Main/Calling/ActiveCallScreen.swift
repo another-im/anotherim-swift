@@ -9,6 +9,7 @@ struct ActiveCallScreen: View {
     @State private var status: CallStatus = .ringing
 
     @State private var callDuration: TimeInterval = 0
+    @State private var formattedDuration: String = "00:00"
     @State private var timerCancellable: AnyCancellable?
 
     var body: some View {
@@ -17,7 +18,8 @@ struct ActiveCallScreen: View {
 
             CallUserView(
                 username: "username",
-                title: status.label
+                title: status == .active ? formattedDuration : status.label,
+                isAnimating: status != .finished
             )
 
             Spacer()
@@ -50,7 +52,7 @@ struct ActiveCallScreen: View {
 
             try? await Task.sleep(for: .seconds(2))
             startTimer()
-            status = .active(duration: formatDuration(callDuration))
+            status = .active
         }
         .onDisappear {
             stopTimer()
@@ -64,6 +66,7 @@ struct ActiveCallScreen: View {
             .autoconnect()
             .sink { _ in
                 callDuration += 1
+                formattedDuration = formatDuration(callDuration)
             }
     }
 
@@ -97,28 +100,32 @@ private struct CallActionsView: View {
                 icon: Image(systemName: "headphones"),
                 iconColor: Color.Material.Text.primaryButton,
                 backgroundColor: Color.Material.Text.primaryButton.opacity(0.3),
-                title: L10n.Call.Action.audio
+                title: L10n.Call.Action.audio,
+                isEnabled: status != .finished
             ) {}
 
             SharedIconCircleButton(
                 icon: Image(systemName: "video.fill"),
                 iconColor: Color.Material.Text.primaryButton,
                 backgroundColor: Color.Material.Text.primaryButton.opacity(0.3),
-                title: L10n.Call.Action.video
+                title: L10n.Call.Action.video,
+                isEnabled: status != .finished
             ) {}
 
             SharedIconCircleButton(
                 icon: Image(systemName: "microphone.slash.fill"),
                 iconColor: Color.Material.Text.primaryButton,
                 backgroundColor: Color.Material.Text.primaryButton.opacity(0.3),
-                title: L10n.Call.Action.mute
+                title: L10n.Call.Action.mute,
+                isEnabled: status != .finished
             ) {}
 
             SharedIconCircleButton(
                 icon: Image(systemName: "phone.down.fill"),
                 iconColor: Color.Material.Text.primaryButton,
                 backgroundColor: Color.Rainbow.red800,
-                title: L10n.Call.Action.end
+                title: L10n.Call.Action.end,
+                isEnabled: status != .finished
             ) {
                 Task { @MainActor in
                     status = .finished

@@ -5,7 +5,7 @@ struct SharedIconCircleButton: View {
     let iconColor: Color
     let backgroundColor: Color
     let title: String
-    @Binding var isEnabled: Bool
+    var isEnabled: Bool
     let action: () -> Void
 
     init(
@@ -13,14 +13,14 @@ struct SharedIconCircleButton: View {
         iconColor: Color,
         backgroundColor: Color,
         title: String = "",
-        isEnabled: Binding<Bool> = .constant(true),
+        isEnabled: Bool = true,
         action: @escaping () -> Void
     ) {
         self.icon = icon
         self.iconColor = iconColor
         self.backgroundColor = backgroundColor
         self.title = title
-        self._isEnabled = isEnabled
+        self.isEnabled = isEnabled
         self.action = action
     }
 

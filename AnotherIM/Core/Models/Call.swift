@@ -9,11 +9,11 @@ enum CallType {
 
 // MARK: - Status of Call
 
-enum CallStatus {
+enum CallStatus: Equatable {
     case ringing
     case connecting
     case reconnecting
-    case active(duration: String)
+    case active
     case busy
     case hold
     case failed
@@ -33,8 +33,8 @@ extension CallStatus {
         case .reconnecting:
             L10n.Call.Status.reconnecting
 
-        case let .active(duration):
-            duration
+        case .active:
+            L10n.Call.Status.active
 
         case .busy:
             L10n.Call.Status.busy

@@ -3,8 +3,9 @@ import SwiftUI
 struct CallUserView: View {
     let username: String
     let title: String
+    let isAnimating: Bool
 
-    @State private var isPulsing = false
+    @State private var animate = false
 
     var body: some View {
         VStack(spacing: 32) {
@@ -16,22 +17,19 @@ struct CallUserView: View {
                 ZStack {
                     Circle()
                         .stroke(Color.Material.Text.main.opacity(0.3), lineWidth: 2)
-                        .scaleEffect(isPulsing ? 1.3 : 1.0)
-                        .opacity(isPulsing ? 0 : 0.6)
+                        .scaleEffect(animate ? 1.4 : 1.0)
+                        .opacity(animate ? 0 : 0.6)
 
                     Circle()
                         .stroke(Color.Material.Text.main.opacity(0.3), lineWidth: 2)
-                        .scaleEffect(isPulsing ? 1.15 : 1.0)
-                        .opacity(isPulsing ? 0 : 0.6)
+                        .scaleEffect(animate ? 1.2 : 1.0)
+                        .opacity(animate ? 0 : 0.6)
                 }
-                .onAppear {
-                    withAnimation(
-                        .easeInOut(duration: 1.5)
-                        .repeatForever(autoreverses: false)
-                    ) {
-                        isPulsing = true
-                    }
-                }
+                .animation(
+                    .easeInOut(duration: 1.5)
+                    .repeatForever(autoreverses: false),
+                    value: animate
+                )
             }
 
             VStack(spacing: UIConstants.mediumSpacing) {
@@ -43,6 +41,12 @@ struct CallUserView: View {
                     .font(.body2)
                     .foregroundStyle(Color.Material.Text.main)
             }
+        }
+        .onAppear {
+            animate = isAnimating
+        }
+        .onChange(of: isAnimating) { _, newValue in
+            animate = newValue
         }
     }
 }

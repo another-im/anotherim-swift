@@ -327,6 +327,7 @@
 "call.status.ringing" = "Ringing...";
 "call.status.connecting" = "Connecting...";
 "call.status.reconnecting" = "Reconnecting...";
+"call.status.active" = "Active Call";
 "call.status.busy" = "Busy";
 "call.status.hold" = "On Hold";
 "call.status.failed" = "Failed";

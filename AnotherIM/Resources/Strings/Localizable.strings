@@ -322,3 +322,18 @@
 
 // MARK: - Pin Code
 "PinCode.title" = "Enter Pin Code";
+
+// MARK: - Calling
+"call.status.ringing" = "Ringing...";
+"call.status.connecting" = "Connecting...";
+"call.status.reconnecting" = "Reconnecting...";
+"call.status.active" = "Active Call";
+"call.status.busy" = "Busy";
+"call.status.hold" = "On Hold";
+"call.status.failed" = "Failed";
+"call.status.finished" = "Finished";
+
+"call.action.audio" = "audio";
+"call.action.video" = "video";
+"call.action.mute" = "mute";
+"call.action.end" = "end";

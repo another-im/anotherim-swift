@@ -27,7 +27,6 @@ struct ConversationScreen: View {
     var body: some View {
         // Content
         VStack(spacing: 0) {
-            // Msg list
             Group {
                 switch loadingState {
                 case .idle:
@@ -65,7 +64,7 @@ struct ConversationScreen: View {
             }
 
             ToolbarItem(placement: .principal) {
-                VStack(spacing: 2) {
+                VStack(spacing: 4) {
                     Text(conversation?.participantName ?? conversation?.participantJid ?? L10n.Conversation.title)
                         .font(.title2semibold)
                         .foregroundStyle(Color.Material.Text.main)

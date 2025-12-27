@@ -18,7 +18,7 @@ struct PrivacySettingsScreen: View {
             Group {
                 // Messaging
                 Section {
-                    SharedSettingsRow(
+                    SharedListAttributedRow(
                         leadingItem: { SharedSettingsItemSystemIcon(iconName: "checkmark.bubble") },
                         title: L10n.Privacy.Messaging.delivery,
                         trailingItem: {
@@ -28,7 +28,7 @@ struct PrivacySettingsScreen: View {
                         UserData.General.Privacy.deliveryReceipts = newValue
                     }
 
-                    SharedSettingsRow(
+                    SharedListAttributedRow(
                         leadingItem: { SharedSettingsItemSystemIcon(iconName: "text.bubble") },
                         title: L10n.Privacy.Messaging.read,
                         trailingItem: {
@@ -38,7 +38,7 @@ struct PrivacySettingsScreen: View {
                         UserData.General.Privacy.readReceipts = newValue
                     }
 
-                    SharedSettingsRow(
+                    SharedListAttributedRow(
                         leadingItem: { SharedSettingsItemSystemIcon(iconName: "ellipsis.bubble") },
                         title: L10n.Privacy.Messaging.typing,
                         trailingItem: {
@@ -56,7 +56,7 @@ struct PrivacySettingsScreen: View {
 
             // Activity
             Section {
-                SharedSettingsRow(
+                SharedListAttributedRow(
                     leadingItem: { SharedSettingsItemSystemIcon(iconName: "eye") },
                     title: L10n.Privacy.Activity.online,
                     trailingItem: {
@@ -73,7 +73,7 @@ struct PrivacySettingsScreen: View {
 
             // Incoming
             Section {
-                SharedSettingsRow(
+                SharedListAttributedRow(
                     leadingItem: { SharedSettingsItemSystemIcon(iconName: "questionmark.bubble") },
                     title: L10n.Privacy.Incoming.messages,
                     trailingItem: {
@@ -83,7 +83,7 @@ struct PrivacySettingsScreen: View {
                     UserData.General.Privacy.messagesFromUnknown = newValue
                 }
 
-                SharedSettingsRow(
+                SharedListAttributedRow(
                     leadingItem: { SharedSettingsItemSystemIcon(iconName: "questionmark.video") },
                     title: L10n.Privacy.Incoming.calls,
                     trailingItem: {
@@ -100,7 +100,7 @@ struct PrivacySettingsScreen: View {
 
             // Software
             Section {
-                SharedSettingsRow(
+                SharedListAttributedRow(
                     leadingItem: { SharedSettingsItemSystemIcon(iconName: "iphone") },
                     title: L10n.Privacy.Software.version,
                     trailingItem: {
@@ -117,7 +117,7 @@ struct PrivacySettingsScreen: View {
 
             // Calls
             Section {
-                SharedSettingsRow(
+                SharedListAttributedRow(
                     leadingItem: { SharedSettingsItemSystemIcon(iconName: "phone.badge.waveform") },
                     title: L10n.Privacy.Calls.turn,
                     trailingItem: {

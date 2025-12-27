@@ -15,7 +15,7 @@ struct ManageAccountsScreen: View {
                             AccountRowView(account: account)
                         }
 
-                        SharedSettingsRow(
+                        SharedListAttributedRow(
                             iconName: "plus",
                             title: L10n.Settings.Accounts.new
                         ) {
@@ -72,7 +72,7 @@ private struct AccountRowView: View {
     @State private var showDisableAlert: Bool = false
 
     var body: some View {
-        SharedSettingsRow(
+        SharedListAttributedRow(
             leadingItem: {
                 SharedAvatarView(
                     iconType: .charCircle(account.bareJidStr),

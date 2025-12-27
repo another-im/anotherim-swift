@@ -16,7 +16,7 @@ struct SecuritySettingsScreen: View {
             Group {
                 // Encryption
                 Section {
-                    SharedSettingsRow(
+                    SharedListAttributedRow(
                         leadingItem: { SharedSettingsItemSystemIcon(iconName: "key") },
                         title: L10n.Security.EncryptionEnabled.header,
                         trailingItem: {
@@ -55,7 +55,7 @@ struct SecuritySettingsScreen: View {
 
                 // Security preferences
                 Section {
-                    SharedSettingsRow(
+                    SharedListAttributedRow(
                         leadingItem: { SharedSettingsItemSystemIcon(iconName: "wifi.router") },
                         title: L10n.Security.dnssecEnabled,
                         trailingItem: {
@@ -65,7 +65,7 @@ struct SecuritySettingsScreen: View {
                         UserData.General.Security.dnssecEnabled = newValue
                     }
 
-                    SharedSettingsRow(
+                    SharedListAttributedRow(
                         leadingItem: { SharedSettingsItemSystemIcon(iconName: "phone") },
                         title: L10n.Security.p2pEnabled,
                         trailingItem: {
@@ -80,7 +80,7 @@ struct SecuritySettingsScreen: View {
 
                 // Message retraction
                 Section {
-                    SharedSettingsRow(
+                    SharedListAttributedRow(
                         leadingItem: { SharedSettingsItemSystemIcon(iconName: "envelope.badge.shield.half.filled") },
                         title: L10n.Security.MessageRetraction.header,
                         trailingItem: {
@@ -102,7 +102,7 @@ struct SecuritySettingsScreen: View {
 
                 // Screenshots
                 Section {
-                    SharedSettingsRow(
+                    SharedListAttributedRow(
                         leadingItem: { SharedSettingsItemSystemIcon(iconName: "photo.badge.checkmark") },
                         title: L10n.Security.ScreenshotProtection.header,
                         trailingItem: {

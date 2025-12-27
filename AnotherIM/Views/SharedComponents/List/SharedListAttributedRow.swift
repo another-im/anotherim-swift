@@ -1,16 +1,16 @@
 import SwiftUI
 
-struct SharedSettingsRow<LeadingItem: View, TrailingItem: View>: View {
+struct SharedListAttributedRow<LeadingItem: View, TrailingItem: View>: View {
     let leadingItem: LeadingItem
     let title: String
-    let role: SharedSettingsRowRole
+    let role: SharedListAtributedRowRole
     let trailingItem: TrailingItem
     var action: (() -> Void)?
 
     init(
         @ViewBuilder leadingItem: () -> LeadingItem,
         title: String,
-        role: SharedSettingsRowRole = .normal,
+        role: SharedListAtributedRowRole = .normal,
         @ViewBuilder trailingItem: () -> TrailingItem,
         action: (() -> Void)? = nil
     ) {
@@ -63,6 +63,7 @@ struct SharedSettingsAccessoryItem: View {
         case outside
         case app
         case appWithWarning
+        case add
         case none
     }
 
@@ -83,6 +84,9 @@ struct SharedSettingsAccessoryItem: View {
                     Image(systemName: "chevron.right")
                 }
 
+            case .add:
+                Image(systemName: "plus")
+
             case .none:
                 EmptyView()
             }
@@ -92,11 +96,11 @@ struct SharedSettingsAccessoryItem: View {
     }
 }
 
-extension SharedSettingsRow where LeadingItem == SharedSettingsItemSystemIcon, TrailingItem == SharedSettingsAccessoryItem {
+extension SharedListAttributedRow where LeadingItem == SharedSettingsItemSystemIcon, TrailingItem == SharedSettingsAccessoryItem {
     init(
         iconName: String,
         title: String,
-        role: SharedSettingsRowRole = .normal,
+        role: SharedListAtributedRowRole = .normal,
         actionIconType: SharedSettingsAccessoryItem.ActionIconType = .none,
         action: (() -> Void)? = nil
     ) {
@@ -112,7 +116,7 @@ extension SharedSettingsRow where LeadingItem == SharedSettingsItemSystemIcon, T
 
 // MARK: - Role
 
-enum SharedSettingsRowRole {
+enum SharedListAtributedRowRole {
     case normal
     case destructive
 
@@ -138,11 +142,11 @@ enum SharedSettingsRowRole {
 }
 
 private struct SharedSettingsRowRoleKey: EnvironmentKey {
-    static let defaultValue: SharedSettingsRowRole = .normal
+    static let defaultValue: SharedListAtributedRowRole = .normal
 }
 
 extension EnvironmentValues {
-    var settingsRowRole: SharedSettingsRowRole {
+    var settingsRowRole: SharedListAtributedRowRole {
         get { self[SharedSettingsRowRoleKey.self] }
         set { self[SharedSettingsRowRoleKey.self] = newValue }
     }

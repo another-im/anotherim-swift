@@ -37,7 +37,7 @@ struct SettingsScreen: View {
 
                 // Manage accounts
                 Section {
-                    SharedSettingsRow(
+                    SharedListAttributedRow(
                         iconName: "pencil",
                         title: L10n.Settings.Profile.edit,
                         actionIconType: .app
@@ -47,7 +47,7 @@ struct SettingsScreen: View {
                         }
                     }
 
-                    SharedSettingsRow(
+                    SharedListAttributedRow(
                         iconName: "arrow.left.arrow.right",
                         title: L10n.Settings.Accounts.manage,
                         actionIconType: .app
@@ -66,7 +66,7 @@ struct SettingsScreen: View {
                 Section(
                     header: Text(L10n.Settings.General.header)
                 ) {
-                    SharedSettingsRow(
+                    SharedListAttributedRow(
                         iconName: "shield",
                         title: L10n.Settings.General.security,
                         actionIconType: UserData.General.Security.encryptionEnabled ? .app : .appWithWarning
@@ -76,7 +76,7 @@ struct SettingsScreen: View {
                         }
                     }
 
-                    SharedSettingsRow(
+                    SharedListAttributedRow(
                         iconName: "lock",
                         title: L10n.Settings.General.privacy,
                         actionIconType: .app
@@ -86,7 +86,7 @@ struct SettingsScreen: View {
                         }
                     }
 
-                    SharedSettingsRow(
+                    SharedListAttributedRow(
                         iconName: "apple.logo",
                         title: L10n.Settings.General.ios,
                         actionIconType: .outside
@@ -99,7 +99,7 @@ struct SettingsScreen: View {
                 Section(
                     header: Text(L10n.Settings.Preferences.header)
                 ) {
-                    SharedSettingsRow(
+                    SharedListAttributedRow(
                         iconName: "paintpalette",
                         title: L10n.Settings.Preferences.interface,
                         actionIconType: .app
@@ -109,7 +109,7 @@ struct SettingsScreen: View {
                         }
                     }
 
-                    SharedSettingsRow(
+                    SharedListAttributedRow(
                         iconName: "bell",
                         title: L10n.Settings.Preferences.notifications,
                         actionIconType: .app
@@ -119,7 +119,7 @@ struct SettingsScreen: View {
                         }
                     }
 
-                    SharedSettingsRow(
+                    SharedListAttributedRow(
                         iconName: "paperclip",
                         title: L10n.Settings.Preferences.attachments,
                         actionIconType: .app
@@ -134,7 +134,7 @@ struct SettingsScreen: View {
                 Section(
                     header: Text(L10n.Settings.Support.header)
                 ) {
-                    SharedSettingsRow(
+                    SharedListAttributedRow(
                         iconName: "lightbulb",
                         title: L10n.Settings.Support.help,
                         actionIconType: .app
@@ -147,7 +147,7 @@ struct SettingsScreen: View {
                         }
                     }
 
-                    SharedSettingsRow(
+                    SharedListAttributedRow(
                         iconName: "questionmark.circle",
                         title: L10n.Settings.Support.faq,
                         actionIconType: .outside
@@ -159,19 +159,19 @@ struct SettingsScreen: View {
                     header: Text(L10n.Settings.About.header),
                     footer: SettingsFooterView()
                 ) {
-                    SharedSettingsRow(
+                    SharedListAttributedRow(
                         iconName: "app.badge",
                         title: L10n.Settings.About.application,
                         actionIconType: .outside
                     ) {}
 
-                    SharedSettingsRow(
+                    SharedListAttributedRow(
                         iconName: "document",
                         title: L10n.Settings.About.privacy,
                         actionIconType: .outside
                     ) {}
 
-                    SharedSettingsRow(
+                    SharedListAttributedRow(
                         iconName: "ellipsis.curlybraces",
                         title: L10n.Settings.About.opensource,
                         actionIconType: .outside
@@ -179,7 +179,7 @@ struct SettingsScreen: View {
                         openUrl(urlString: Const.openSourceUrlString)
                     }
 
-                    SharedSettingsRow(
+                    SharedListAttributedRow(
                         iconName: "star",
                         title: L10n.Settings.About.rate,
                         actionIconType: .outside

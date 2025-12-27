@@ -12,7 +12,7 @@ struct NotificationsSettingsScreen: View {
             Group {
                 // Allow
                 Section {
-                    SharedSettingsRow(
+                    SharedListAttributedRow(
                         leadingItem: { SharedSettingsItemSystemIcon(iconName: "bell") },
                         title: L10n.Preferences.Notifications.allow,
                         trailingItem: {
@@ -34,7 +34,7 @@ struct NotificationsSettingsScreen: View {
                 Section(
                     isExpanded: $allowNotifications
                 ) {
-                    SharedSettingsRow(
+                    SharedListAttributedRow(
                         leadingItem: { SharedSettingsItemSystemIcon(iconName: "text.bubble") },
                         title: L10n.Preferences.Notifications.DisplayMode.header,
                         trailingItem: {

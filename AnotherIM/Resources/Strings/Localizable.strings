@@ -337,3 +337,12 @@
 "call.action.video" = "video";
 "call.action.mute" = "mute";
 "call.action.end" = "end";
+
+// MARK: - Group Creating
+"groupCreate.header" = "New Group Chat";
+"groupCreate.avatar.button" = "Set Group Photo";
+"groupCreate.name.title" = "Group Name";
+"groupCreate.name.placeholder" = "Set group name";
+"groupCreate.members.header" = "Members";
+"groupCreate.members.invite" = "Invite a Member";
+"groupCreate.create" = "Create";

@@ -20,7 +20,7 @@ struct AttachmentsSettingsScreen: View {
                 Section(
                     header: Text(L10n.Preferences.Attachments.Media.header)
                 ) {
-                    SharedSettingsRow(
+                    SharedListAttributedRow(
                         leadingItem: { SharedSettingsItemSystemIcon(iconName: "square.and.arrow.down.on.square") },
                         title: L10n.Preferences.Attachments.Media.autodownload,
                         trailingItem: {
@@ -30,7 +30,7 @@ struct AttachmentsSettingsScreen: View {
                         UserData.Preferences.Attachments.mediaAutodownload = newValue
                     }
 
-                    SharedSettingsRow(
+                    SharedListAttributedRow(
                         leadingItem: { SharedSettingsItemSystemIcon(iconName: "folder") },
                         title: L10n.Preferences.Attachments.Media.accessFromFiles,
                         trailingItem: {
@@ -76,7 +76,7 @@ struct AttachmentsSettingsScreen: View {
                 Section(
                     header: Text(L10n.Preferences.Attachments.Images.header)
                 ) {
-                    SharedSettingsRow(
+                    SharedListAttributedRow(
                         leadingItem: { SharedSettingsItemSystemIcon(iconName: "photo") },
                         title: L10n.Preferences.Attachments.Images.original,
                         trailingItem: {
@@ -127,7 +127,7 @@ struct AttachmentsSettingsScreen: View {
         maximumValue: String
     ) -> some View {
         VStack {
-            SharedSettingsRow(
+            SharedListAttributedRow(
                 leadingItem: { SharedSettingsItemSystemIcon(iconName: leadingIconName) },
                 title: title,
                 trailingItem: {

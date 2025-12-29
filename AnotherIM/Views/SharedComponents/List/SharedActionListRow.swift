@@ -1,14 +1,14 @@
 import SwiftUI
 
-enum SharedListRowControlType {
+enum SharedActionListRowControlType {
     case none
     case switcher(isOn: Binding<Bool>)
 }
 
-struct SharedListRow: View {
+struct SharedActionListRow: View {
     let iconType: SharedListRowIconType
     let text: String
-    let controlType: SharedListRowControlType
+    let controlType: SharedActionListRowControlType
 
     var body: some View {
         VStack(spacing: 0) {
@@ -47,7 +47,7 @@ struct SharedListRow: View {
 }
 
 private struct SharedControlView: View {
-    let controlType: SharedListRowControlType
+    let controlType: SharedActionListRowControlType
 
     var body: some View {
         switch controlType {

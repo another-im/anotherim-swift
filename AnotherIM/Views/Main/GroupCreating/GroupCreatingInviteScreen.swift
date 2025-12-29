@@ -1,0 +1,83 @@
+import SwiftUI
+import another_xmpp_swift
+
+struct GroupCreatingInviteScreen: View {
+    @Environment(\.router) var router
+
+    @State private var changingStep: RosterState.ChangingStep = .idle
+
+    @State private var contacts: [RosterItem] = []
+    // TODO: - Add Group Reducer Here
+    @Binding var chosenContacts: Set<RosterItem>
+
+    @State private var searchText = ""
+
+    private var filteredContacts: [RosterItem] {
+        if searchText.isEmpty {
+            return contacts
+        } else {
+            let lowercasedQuery = searchText.lowercased()
+
+            return contacts
+                .filter { item in
+                    let nameMatch = item.name?.lowercased().contains(lowercasedQuery) ?? false
+                    let jidMatch = item.jid.lowercased().contains(lowercasedQuery)
+                    return nameMatch || jidMatch
+                }
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .center, spacing: 0) {
+            if contacts.isEmpty {
+                Label(L10n.Contacts.Empty.title, systemImage: "person.crop.circle.badge.questionmark")
+            } else if filteredContacts.isEmpty {
+                emptySearchResultsView
+            } else {
+                contactsView
+            }
+        }
+        .background(Color.Material.Background.dark)
+        .navigationTitle(L10n.Contacts.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(L10n.Global.confirm) {
+                    router.dismissScreen()
+                }
+                .foregroundStyle(Color.Material.Elements.active)
+                .disabled(chosenContacts.isEmpty)
+            }
+        }
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .automatic))
+        .task {
+            for await state in await appStore.stateStream() {
+                contacts = state.roster.items.flatMap(\.value)
+                changingStep = state.roster.changeStep
+            }
+        }
+    }
+
+    private var contactsView: some View {
+        List(contacts, id: \.id, selection: $chosenContacts) { contact in
+            GroupContactView(
+                contact: contact
+            )
+            .tag(contact)
+        }
+        .listStyle(.plain)
+        .background(.clear)
+        .environment(\.editMode, .constant(.active))
+        .skeleton { changingStep == .inProgress }
+    }
+
+    private var emptySearchResultsView: some View {
+        ContentUnavailableView {
+            Label(L10n.Contacts.Search.emptyTitle, systemImage: "magnifyingglass")
+        } description: {
+            Text(L10n.Contacts.Search.emptySubtitle)
+        }
+        .containerRelativeFrame([.horizontal, .vertical])
+    }
+}

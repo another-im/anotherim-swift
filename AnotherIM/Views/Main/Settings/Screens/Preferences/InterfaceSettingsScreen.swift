@@ -15,7 +15,7 @@ struct InterfaceSettingsScreen: View {
             Form {
                 Group {
                     Section {
-                        SharedSettingsRow(
+                        SharedListAttributedRow(
                             leadingItem: { SharedSettingsItemSystemIcon(iconName: "swirl.circle.righthalf.filled") },
                             title: L10n.Preferences.Interface.Appearance.header,
                             trailingItem: {
@@ -24,7 +24,7 @@ struct InterfaceSettingsScreen: View {
                     }
 
                     Section {
-                        SharedSettingsRow(
+                        SharedListAttributedRow(
                             leadingItem: { SharedSettingsItemSystemIcon(iconName: "link") },
                             title: L10n.Preferences.Interface.linkPreview,
                             trailingItem: {
@@ -34,7 +34,7 @@ struct InterfaceSettingsScreen: View {
                             UserData.Preferences.Interface.linkPreviewAllowed = newValue
                         }
 
-                        SharedSettingsRow(
+                        SharedListAttributedRow(
                             leadingItem: { SharedSettingsItemSystemIcon(iconName: "safari") },
                             title: L10n.Preferences.Interface.useSafari,
                             trailingItem: {
@@ -46,7 +46,7 @@ struct InterfaceSettingsScreen: View {
                     }
 
                     Section {
-                        SharedSettingsRow(
+                        SharedListAttributedRow(
                             leadingItem: { SharedSettingsItemSystemIcon(iconName: "character.cursor.ibeam") },
                             title: L10n.Preferences.Interface.Autofocus.header,
                             trailingItem: {

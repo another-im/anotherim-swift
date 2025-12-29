@@ -138,7 +138,7 @@ private struct ContactsScreenRow: View {
     }
 
     var body: some View {
-        SharedListRow(
+        SharedActionListRow(
             iconType: .charCircle(name.firstLetter),
             text: name,
             controlType: .none

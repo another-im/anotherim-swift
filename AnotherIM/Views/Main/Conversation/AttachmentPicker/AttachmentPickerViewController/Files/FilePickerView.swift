@@ -15,7 +15,7 @@ struct FilePickerView: View {
         Form {
             Group {
                 Section {
-                    SharedSettingsRow(
+                    SharedListAttributedRow(
                         iconName: "document.badge.plus",
                         title: L10n.FilePicker.selectFromFiles
                     ) {

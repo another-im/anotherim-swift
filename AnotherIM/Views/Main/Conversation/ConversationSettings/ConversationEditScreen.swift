@@ -36,7 +36,7 @@ struct ConversationEditScreen: View {
                 }
 
                 Section {
-                    SharedSettingsRow(
+                    SharedListAttributedRow(
                         leadingItem: { SharedSettingsItemSystemIcon(iconName: "key") },
                         title: L10n.Conversation.Edit.Encryption.header,
                         trailingItem: {
@@ -77,7 +77,7 @@ struct ConversationEditScreen: View {
                 }
 
                 Section {
-                    SharedSettingsRow(
+                    SharedListAttributedRow(
                         iconName: "point.3.connected.trianglepath.dotted",
                         title: L10n.Conversation.Settings.Action.More.Omemo.title
                     ) {
@@ -92,7 +92,7 @@ struct ConversationEditScreen: View {
                         }
                     }
 
-                    SharedSettingsRow(
+                    SharedListAttributedRow(
                         iconName: "person.slash",
                         title: L10n.Conversation.Settings.Action.More.Remove.title,
                         role: .destructive

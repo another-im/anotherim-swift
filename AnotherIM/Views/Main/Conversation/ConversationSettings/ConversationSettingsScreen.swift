@@ -46,7 +46,7 @@ struct ConversationSettingsScreen: View {
                 }
 
                 Section {
-                    SharedSettingsRow(
+                    SharedListAttributedRow(
                         iconName: "photo.on.rectangle.angled",
                         title: L10n.Conversation.Attachments.button,
                         actionIconType: .app
@@ -58,7 +58,7 @@ struct ConversationSettingsScreen: View {
                 }
 
                 Section {
-                    SharedSettingsRow(
+                    SharedListAttributedRow(
                         iconName: "key",
                         title: L10n.Conversation.Security.EncryptionKeys.title,
                         actionIconType: .app
@@ -68,7 +68,7 @@ struct ConversationSettingsScreen: View {
                         }
                     }
 
-                    SharedSettingsRow(
+                    SharedListAttributedRow(
                         iconName: "iphone",
                         title: L10n.Conversation.Security.Resources.button,
                         actionIconType: .app

@@ -115,5 +115,10 @@ struct GroupCreatingScreen: View {
             }
         }
         .toolbarBackground(.hidden, for: .navigationBar)
+        .task {
+            for await state in await appStore.stateStream() {
+              // TODO: add loading, errors handling
+            }
+        }
     }
 }

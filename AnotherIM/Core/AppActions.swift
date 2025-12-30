@@ -73,6 +73,10 @@ enum AppAction {
         case loadAttachment(dialogId: String, messageId: String, uuid: String)
         case attachmentLoaded(dialogId: String, messageId: String, container: FileContainer)
     }
+    
+    enum MUCAction {
+        case createMUC(chatName: String, ownerJid: String, invitedJids: [String]?)
+    }
 
     enum Keys {
         case getKeysInfo(jid: String)
@@ -89,6 +93,7 @@ enum AppAction {
     case conversationsList(ConversationsListAction)
     case conversation(ConversationAction)
     case keys(Keys)
+    case muc(MUCAction)
 }
 
 extension AppAction {

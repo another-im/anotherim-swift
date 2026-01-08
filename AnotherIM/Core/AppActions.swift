@@ -75,7 +75,27 @@ enum AppAction {
     }
     
     enum MUCAction {
-        case createMUC(chatName: String, ownerJid: String, invitedJids: [String]?)
+        case createRoom(roomJid: String, ownerJid: String, ownerNickname: String, invitedJids: [String])
+        case createRoomFailed(reason: String)
+        case createRoomFinished // room created, invites send separately
+        
+        /*
+        case roomJoined(roomJid: String, fromJid: String, nick: String, source: RoomJoinSource)
+
+        enum RoomJoinSource: Equatable, Sendable {
+            case created
+            case invited
+        }
+        */
+        
+        case sendInvite(
+            roomJid: String,
+            fromJid: String,
+            toJid: String,
+            reason: String?,
+            password: String?
+        ) // consider flag for marking retry
+        case inviteSendFailed(roomJid: String, fromJid: String, toJid: String, reason: String)
     }
 
     enum Keys {

@@ -12,6 +12,8 @@ struct AppState: Equatable, Sendable {
     var conversationsList: ConversationsListState = .init()
     var conversation: ConversationState = .init()
     var keys: KeysState = .init()
+    var createMUC: CreateMUCState = .init()
+    var mucInvites: MUCInvitesState = .init()
 }
 
 // MARK: - Login
@@ -95,7 +97,49 @@ struct ConversationState: Equatable, Sendable {
     var attachments: [String: FileContainer] = [:]
 }
 
-struct KeysState: Equatable, Sendable {
-    var bareJid: String = ""
-    var keys: [KeyInfo] = []
+// MARK: - Multi-User Chats
+struct CreateMUCState: Equatable, Sendable {
+    enum State: Equatable {
+        case idle
+        case creatingRoom
+        case sendingInvites
+        case done
+        case failed(reason: String)
+    }
+    
+    struct RoomConfig: Equatable, Sendable {
+        let ownerJid: String
+        let ownerNickname: String
+        let roomJid: String
+        let invitedJids: [String]
+    }
+    
+    var loadingState: State = .idle
+    var roomConfig: RoomConfig?
+}
+
+// MARK: - Multi-User Chat Invites State
+struct MUCInvitesState: Equatable, Sendable {
+    struct Key: Hashable, Sendable {
+        let roomJid: String
+        let fromJid: String // we will need this field because of multiple accounts
+        let toJid: String
+    }
+
+    struct Failure: Equatable, Sendable {
+        let roomJid: String
+        let toJid: String
+        let fromJid: String
+        let reason: String
+    }
+
+    enum Status: Equatable, Sendable {
+        case idle
+        case sending
+        case failed(reason: String)
+    }
+
+    var statusByKey: [Key: Status] = [:]
+
+    var failures: [Failure] = []
 }

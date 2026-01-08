@@ -341,8 +341,24 @@
 // MARK: - Group Creating
 "groupCreate.header" = "New Group Chat";
 "groupCreate.avatar.button" = "Set Group Photo";
-"groupCreate.name.title" = "Group Name";
-"groupCreate.name.placeholder" = "Set group name";
+"groupCreate.groupName.title" = "Group Name";
+"groupCreate.groupName.placeholder" = "Set group name";
+"groupCreate.nickname.title" = "Your Nickname";
+"groupCreate.nickname.placeholder" = "Set Nickname";
+"groupCreate.nickname.info" = "Set a nickname for this group";
 "groupCreate.members.header" = "Members";
 "groupCreate.members.invite" = "Invite a Member";
 "groupCreate.create" = "Create";
+
+// MARK: - Group Invite
+"groupInvite.newInvites.title" = "You have new invites to group chats";
+"groupInvite.newInvites.button" = "Open Invites";
+"groupInvite.list.header" = "Invites to Groups";
+"groupInvite.list.invite.accept" = "Accept";
+"groupInvite.list.invite.decline" = "Decline";
+"groupInvite.list.invite.decline.confirmation" = "You will decline this invitation";
+"groupInvite.join.members" = "%@ members";
+"groupInvite.nickname.title" = "Your Nickname";
+"groupInvite.nickname.placeholder" = "Set Nickname";
+"groupInvite.nickname.info" = "Set a nickname for this group";
+"groupInvite.join.button" = "Join Group";

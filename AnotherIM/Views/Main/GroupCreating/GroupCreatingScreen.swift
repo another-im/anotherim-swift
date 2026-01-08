@@ -7,9 +7,11 @@ struct GroupCreatingScreen: View {
     @FocusState private var focus: Field?
 
     @State private var groupName: String = ""
+    @State private var userNickname: String = ""
 
     enum Field {
         case groupName
+        case userNickname
     }
 
     @State private var chosenContacts: Set<RosterItem> = []
@@ -26,17 +28,37 @@ struct GroupCreatingScreen: View {
 
             // Name
             SharedInputView(
-                header: L10n.GroupCreate.Name.title
+                header: L10n.GroupCreate.GroupName.title
             ) {
                 UniversalInputCollection.TextField(
-                    prompt: L10n.GroupCreate.Name.placeholder,
+                    prompt: L10n.GroupCreate.GroupName.placeholder,
                     text: $groupName,
                     focus: $focus,
                     fieldType: .groupName,
                     contentType: .username,
                     keyboardType: .default,
                     submitLabel: .done
-                ) {}
+                ) {
+                    focus = .userNickname
+                }
+            }
+
+            // Nickname
+            SharedInputView(
+                header: L10n.GroupCreate.Nickname.title,
+                info: L10n.GroupCreate.Nickname.info
+            ) {
+                UniversalInputCollection.TextField(
+                    prompt: L10n.GroupCreate.Nickname.placeholder,
+                    text: $userNickname,
+                    focus: $focus,
+                    fieldType: .userNickname,
+                    contentType: .username,
+                    keyboardType: .default,
+                    submitLabel: .done
+                ) {
+                    focus = nil
+                }
             }
 
             // Members

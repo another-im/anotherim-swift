@@ -60,6 +60,7 @@ struct MicroButtonStyle: ButtonStyle {
             .background {
                 RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius)
                     .fill(Color.Material.Background.light)
+                    .stroke(Color.Material.Shape.lightBorder, lineWidth: 1)
             }
             .contentShape(Rectangle())
             .scaleEffect(configuration.isPressed ? ButtonSizes.scaleEffect : 1.0)

@@ -10,6 +10,8 @@ struct ChatsListScreen: View {
 
     @State private var refresh = false
 
+    @State private var showGroupInvites: Bool = true
+
     private var sortedConversations: [another_xmpp_swift.Conversation] {
         let pinnedSet = UserData.Chats.List.pinnedChats[userJid] ?? []
 
@@ -27,9 +29,16 @@ struct ChatsListScreen: View {
     var body: some View {
         // Content
         VStack(spacing: 0) {
-            // Chats list
-            if !conversations.isEmpty {
-                List {
+            List {
+                // Group Invites
+                if showGroupInvites {
+                    ConversationListGroupInvitesView(
+                        showGroupInvites: $showGroupInvites
+                    )
+                }
+
+                // Chats list
+                if !conversations.isEmpty {
                     ForEach(sortedConversations, id: \.self) { conv in
                         ConversationsRow(
                             conversation: conv,
@@ -39,14 +48,10 @@ struct ChatsListScreen: View {
                         }
                     }
                 }
-                .id(refresh)
-                .listStyle(.plain)
-                .background(Color.Material.Background.light)
-            } else {
-                Rectangle()
-                    .foregroundStyle(.clear)
-                Spacer()
             }
+            .id(refresh)
+            .listStyle(.plain)
+            .background(Color.Material.Background.light)
         }
         .navigationTitle(L10n.ChatsList.title)
         .navigationBarTitleDisplayMode(.inline)

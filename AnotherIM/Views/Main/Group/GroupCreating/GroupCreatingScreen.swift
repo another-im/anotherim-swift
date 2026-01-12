@@ -5,9 +5,13 @@ struct GroupCreatingScreen: View {
     @Environment(\.router) var router
 
     @FocusState private var focus: Field?
+    
+    @State private var ownerJid: String?
 
     @State private var groupName: String = ""
     @State private var userNickname: String = ""
+    
+    @State private var createGroupState: CreateMUCState.State = .idle
 
     enum Field {
         case groupName
@@ -96,6 +100,7 @@ struct GroupCreatingScreen: View {
         }
         .background(Color.Material.Background.dark)
         .navigationTitle(L10n.Group.Create.header)
+        .skeleton { createGroupState == .creatingRoom }
         .navigationBarBackButtonHidden()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -105,10 +110,18 @@ struct GroupCreatingScreen: View {
                 }
                 .foregroundStyle(Color.Material.Elements.active)
             }
-
+            
             ToolbarItem(placement: .topBarTrailing) {
-                Button(L10n.Group.Create.create) {
-                    router.dismissScreen()
+                Button(L10n.GroupCreate.create) {
+                    Task {
+                        guard let ownerJid else { return }
+                        let invitedJids = chosenContacts.map { $0.jid }
+                        await appStore.send(
+                            .muc(
+                                .createRoom(roomJid: groupName, ownerJid: ownerJid, ownerNickname: userNickname, invitedJids: invitedJids)
+                            )
+                        )
+                    }
                 }
                 .foregroundStyle(Color.Material.Elements.active)
                 .disabled(groupName.isEmpty)
@@ -117,8 +130,25 @@ struct GroupCreatingScreen: View {
         .toolbarBackground(.hidden, for: .navigationBar)
         .task {
             for await state in await appStore.stateStream() {
-              // TODO: add loading, errors handling
+                ownerJid = state.accounts.list.filter { $0.isSelected }.first?.bareJidStr
+                createGroupState = state.createMUC.loadingState
             }
+        }
+        .onChange(of: createGroupState) { _, new in
+            if case .failed(let description) = new {
+                showErrorAlert(description: description)
+            }
+        }
+    }
+    
+    // TODO: finish with error description
+    private func showErrorAlert(description: String) {
+        router.showAlert(
+            .alert,
+            title: L10n.Global.Error.title,
+            subtitle: "NOT LOCALIZED: \n\(description)"
+        ) {
+            Button(L10n.Global.ok, role: .cancel) {}
         }
     }
 }

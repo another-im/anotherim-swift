@@ -63,12 +63,12 @@ enum MUCReducer: Sendable {
         switch action {
         case .muc(let mucAction):
             switch mucAction {
-            case .createRoom(let chatJid, let ownerJid, let ownerNickname, _):
+            case .createRoom(let roomJid, let ownerJid, let ownerNickname, _):
                 return .just(
                     .clients(
                         .clientSend(
                             bareJid: ownerJid,
-                            action: .muc(.createInstantRoom(roomJid: chatJid, nick: ownerNickname))
+                            action: .muc(.room(.createRoom(roomJid: roomJid, nick: ownerNickname)))
                         )))
                 
             case .sendInvite(let roomJid, let fromJid, let toJid, let reason, let password):

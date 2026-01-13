@@ -110,7 +110,7 @@ struct CreateMUCState: Equatable, Sendable {
     struct RoomConfig: Equatable, Sendable {
         let ownerJid: String
         let ownerNickname: String
-        let roomJid: String
+        let roomName: String
         let invitedJids: [String]
     }
     

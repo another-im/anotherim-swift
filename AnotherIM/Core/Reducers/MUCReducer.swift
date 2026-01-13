@@ -1,4 +1,5 @@
 import another_tca_swift
+import core_types
 
 enum MUCReducer: Sendable {
     static func reduce(state: AppState, action: AppAction) -> AppState {
@@ -11,7 +12,7 @@ enum MUCReducer: Sendable {
                 newState.createMUC.roomConfig = .init(
                     ownerJid: ownerJid,
                     ownerNickname: ownerNickName,
-                    roomJid: roomJid,
+                    roomName: roomJid,
                     invitedJids: invitedJids
                 )
                 newState.createMUC.loadingState = .creatingRoom
@@ -63,12 +64,12 @@ enum MUCReducer: Sendable {
         switch action {
         case .muc(let mucAction):
             switch mucAction {
-            case .createRoom(let roomJid, let ownerJid, let ownerNickname, _):
+            case .createRoom(let roomName, let ownerJid, let ownerNickname, _):
                 return .just(
                     .clients(
                         .clientSend(
                             bareJid: ownerJid,
-                            action: .muc(.room(.createRoom(roomJid: roomJid, nick: ownerNickname)))
+                            action: .muc(.room(.createRoom(nick: ownerNickname, config: RoomConfig(name: roomName))))
                         )))
                 
             case .sendInvite(let roomJid, let fromJid, let toJid, let reason, let password):
@@ -101,7 +102,7 @@ enum MUCReducer: Sendable {
                 case .joinedRoom(let roomJid, _):
                     // If we created the room, then we need to send invites
                     guard let config = state.createMUC.roomConfig,
-                        config.roomJid == roomJid,
+                        config.roomName == roomJid,
                         config.ownerJid == bareJid
                     else {
                         return .none
@@ -113,8 +114,8 @@ enum MUCReducer: Sendable {
                     
                     return .seq([.muc(.createRoomFinished)] + inviteActions)
                     
-                case .joinRoomFailed(roomJid: let roomJid, error: let error):
-                    guard let config = state.createMUC.roomConfig, config.roomJid == roomJid else {
+                case .joinRoomFailed(let roomName, let error):
+                    guard let config = state.createMUC.roomConfig, config.roomName == roomName else {
                         return .none
                     }
                     

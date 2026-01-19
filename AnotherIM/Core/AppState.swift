@@ -102,6 +102,7 @@ struct CreateMUCState: Equatable, Sendable {
     enum State: Equatable {
         case idle
         case creatingRoom
+        case configuringRoom
         case sendingInvites
         case done
         case failed(reason: String)

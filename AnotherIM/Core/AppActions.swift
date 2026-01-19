@@ -77,16 +77,8 @@ enum AppAction {
     enum MUCAction {
         case createRoom(roomJid: String, ownerJid: String, ownerNickname: String, invitedJids: [String])
         case createRoomFailed(reason: String)
-        case createRoomFinished // room created, invites send separately
-        
-        /*
-        case roomJoined(roomJid: String, fromJid: String, nick: String, source: RoomJoinSource)
-
-        enum RoomJoinSource: Equatable, Sendable {
-            case created
-            case invited
-        }
-        */
+        case roomCreatedAndLockedForConfig(roomJid: String, nick: String)
+        case applyDefaultRoomConfig(roomJid: String)
         
         case sendInvite(
             roomJid: String,

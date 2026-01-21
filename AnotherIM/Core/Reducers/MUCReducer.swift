@@ -10,12 +10,14 @@ enum MUCReducer: Sendable {
             // TODO: remove print statements
             print("check: muc action received: \(mucAction)")
             switch mucAction {
-            case .createRoom(let roomJid, let ownerJid, let ownerNickName, let invitedJids):
+            case .createRoom(let roomJid, let ownerJid, let ownerNickName, let invitedJids, let inviteReason, let roomPassword):
                 newState.createMUC.roomConfig = .init(
                     ownerJid: ownerJid,
                     ownerNickname: ownerNickName,
                     roomName: roomJid,
-                    invitedJids: invitedJids
+                    invitedJids: invitedJids,
+                    inviteReason: inviteReason,
+                    roomPassword: roomPassword
                 )
                 newState.createMUC.loadingState = .creatingRoom
                 
@@ -88,7 +90,7 @@ enum MUCReducer: Sendable {
         switch action {
         case .muc(let mucAction):
             switch mucAction {
-            case .createRoom(let roomName, let ownerJid, let ownerNickname, _):
+            case .createRoom(let roomName, let ownerJid, let ownerNickname, _, _, _):
                 return .just(
                     .clients(
                         .clientSend(
@@ -181,16 +183,24 @@ enum MUCReducer: Sendable {
                     }
                     
                     if roomConfig.invitedJids.isEmpty {
-                        // TODO: fix work with invites
+                        return .just(.muc(.roomCreatedAndConfigured(roomJid: roomJid)))
                     } else {
-                        // send Invites
+                        let inviteActions: [AppAction] = roomConfig.invitedJids.map { invitedJid in
+                                .muc(.sendInvite(
+                                    roomJid: roomJid,
+                                    fromJid: roomConfig.ownerJid,
+                                    toJid: invitedJid,
+                                    reason: roomConfig.inviteReason,
+                                    password: roomConfig.roomPassword
+                                ))
+                        }
+                        
+                        return .seq([.muc(.roomCreatedAndConfigured(roomJid: roomJid))] + inviteActions)
                     }
-                    
-                    return .just(.muc(.roomCreatedAndConfigured(roomJid: roomJid)))
                     
                 case .creationConfigurationFailed(let roomJid, let error):
                     guard let config = state.createMUC.roomConfig,
-                          config.roomJid == roomJid else {
+                        config.roomJid == roomJid else {
                         return .none
                     }
                     

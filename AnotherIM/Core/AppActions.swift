@@ -75,7 +75,14 @@ enum AppAction {
     }
     
     enum MUCAction {
-        case createRoom(roomJid: String, ownerJid: String, ownerNickname: String, invitedJids: [String])
+        case createRoom(
+            roomJid: String,
+            ownerJid: String,
+            ownerNickname: String,
+            invitedJids: [String],
+            inviteReason: String?,
+            roomPassword: String?
+        )
         case roomCreatedAndConfigured(roomJid: String)
         case createRoomFailed(reason: String)
         case roomCreatedAndLockedForConfig(roomJid: String, nick: String)

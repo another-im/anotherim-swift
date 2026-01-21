@@ -124,7 +124,14 @@ struct GroupCreatingScreen: View {
                         let invitedJids = chosenContacts.map { $0.jid }
                         await appStore.send(
                             .muc(
-                                .createRoom(roomJid: groupName, ownerJid: ownerJid, ownerNickname: userNickname, invitedJids: invitedJids)
+                                .createRoom(
+                                    roomJid: groupName,
+                                    ownerJid: ownerJid,
+                                    ownerNickname: userNickname,
+                                    invitedJids: invitedJids,
+                                    inviteReason: nil,
+                                    roomPassword: nil
+                                )
                             )
                         )
                     }

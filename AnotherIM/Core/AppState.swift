@@ -113,6 +113,8 @@ struct CreateMUCState: Equatable, Sendable {
         let ownerNickname: String
         let roomName: String
         let invitedJids: [String]
+        let inviteReason: String?
+        let roomPassword: String?
         var roomJid: String?
     }
     

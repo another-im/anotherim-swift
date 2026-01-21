@@ -85,7 +85,7 @@ enum AppAction {
         )
         case roomCreatedAndConfigured(roomJid: String)
         case createRoomFailed(reason: String)
-        case roomCreatedAndLockedForConfig(roomJid: String, nick: String)
+        case roomCreatedAndLockedForConfig(roomJid: String)
         case applyDefaultRoomConfig(roomJid: String)
         
         case sendInvite(
@@ -94,7 +94,12 @@ enum AppAction {
             toJid: String,
             reason: String?,
             password: String?
-        ) // consider flag for marking retry
+        )
+        case inviteSendSucceeded(
+            roomJid: String,
+            fromJid: String,
+            toJid: String
+        )
         case inviteSendFailed(roomJid: String, fromJid: String, toJid: String, reason: String)
     }
 

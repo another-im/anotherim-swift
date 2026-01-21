@@ -140,6 +140,7 @@ struct MUCInvitesState: Equatable, Sendable {
     enum Status: Equatable, Sendable {
         case idle
         case sending
+        case sent
         case failed(reason: String)
     }
 

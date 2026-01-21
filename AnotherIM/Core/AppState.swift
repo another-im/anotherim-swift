@@ -113,6 +113,7 @@ struct CreateMUCState: Equatable, Sendable {
         let ownerNickname: String
         let roomName: String
         let invitedJids: [String]
+        var roomJid: String?
     }
     
     var loadingState: State = .idle

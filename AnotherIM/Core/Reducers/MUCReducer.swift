@@ -7,6 +7,8 @@ enum MUCReducer: Sendable {
         
         switch action {
         case .muc(let mucAction):
+            // TODO: remove print statements
+            print("check: muc action received: \(mucAction)")
             switch mucAction {
             case .createRoom(let roomJid, let ownerJid, let ownerNickName, let invitedJids):
                 newState.createMUC.roomConfig = .init(
@@ -25,10 +27,28 @@ enum MUCReducer: Sendable {
                     failure.roomJid == roomJid && failure.fromJid == ownerJid
                 }
                 
-            case .roomCreatedAndLockedForConfig(let roomJid, let nick):
+            case .roomCreatedAndLockedForConfig(let roomJid, _):
+                guard let config = newState.createMUC.roomConfig,
+                    roomJid.hasPrefix("\(config.roomName)@") else {
+                    break
+                }
+                
+                newState.createMUC.roomConfig?.roomJid = roomJid
                 newState.createMUC.loadingState = .configuringRoom
                 
-            case .createRoomFailed(reason: let reason):
+            case .roomCreatedAndConfigured(let roomJid):
+                guard let roomConfig = newState.createMUC.roomConfig,
+                    roomConfig.roomJid == roomJid else {
+                    break
+                }
+                
+                if roomConfig.invitedJids.isEmpty {
+                    newState.createMUC.loadingState = .done
+                } else {
+                    newState.createMUC.loadingState = .sendingInvites
+                }
+                
+            case .createRoomFailed(let reason):
                 newState.createMUC.loadingState = .failed(reason: reason)
                 
             case .sendInvite(let roomJid, let fromJid, let toJid, _, _):
@@ -49,7 +69,12 @@ enum MUCReducer: Sendable {
                 )
                 
             case .applyDefaultRoomConfig(let roomJid):
-                break
+                guard let roomConfig = newState.createMUC.roomConfig,
+                    roomConfig.roomJid == roomJid else {
+                    break
+                }
+                
+                newState.createMUC.loadingState = .configuringRoom
             }
             
         default:
@@ -106,9 +131,13 @@ enum MUCReducer: Sendable {
         case .clients(.clientEventReceived(let bareJid, let event)):
             switch event {
             case .muc(let mucEvent):
+                print("check: muc client event received: \(event)")
                 switch mucEvent {
                 case .roomCreatedAndLockedForConfig(let roomJid, let nick):
-                    return .just(.muc(.applyDefaultRoomConfig(roomJid: roomJid)))
+                    return .seq([
+                        .muc(.roomCreatedAndLockedForConfig(roomJid: roomJid, nick: nick)),
+                        .muc(.applyDefaultRoomConfig(roomJid: roomJid))
+                    ])
                     
                 case .joinedRoom(let roomJid, _):
                     // If we created the room, then we need to send invites
@@ -133,64 +162,63 @@ enum MUCReducer: Sendable {
                     
                     return .just(.muc(.createRoomFailed(reason: error.localizedDescription)))
                         
-                        // disco related
-                        //                case .roomsDiscovered(let serviceJid, let rooms):
-                        //                    return .none
-                        //
-                        //                case .userRooms(let jid, let rooms):
-                        //                    return .none
-                        //
-                        //                case .roomInfo(let room):
-                        //                    return .none
-                        //
-                        //                    // room management
-                        //                case .roomDestroyed(let roomJid, let reason):
-                        //                    return .none
-                        //
-                        //                case .configurationForm(let roomJid, let form):
-                        //                    return .none
-                        //
-                        //                case .configurationUpdated(let roomJid):
-                        //                    return .none
-                        //
-                        //                case .configurationFailed(let roomJid, let error):
-                        //                    return .none
-                        //
-                        //                    // members management
-                        //                case .roleChanged(let roomJid, let nick, let newRole):
-                        //                    return .none
-                        //
-                        //                case .affiliationChanged(let roomJid, let jid, let newAffiliation):
-                        //                    return .none
-                        //
-                        //                case .adminActionFailed(let roomJid, let error):
-                        //                    return .none
-                        //
-                        //                case .occupantJoined(let roomJid, let occupant, let statusCodes):
-                        //                    return .none
-                        //
-                        //                case .occupantUpdated(let roomJid, let occupant, let statusCodes):
-                        //                    return .none
-                        //
-                        //                case .occupantLeft(let roomJid, let occupant, let actor, let reason, let statusCodes):
-                        //                    return .none
-                        //
-                        //                case .left(let roomJid, let actor, let reason, let statusCodes):
-                        //                    return .none
-                        
                         // invitation
                 case .invitationSendFailed(let roomJid, let toJid, let error):
-                    return .just(.muc(.inviteSendFailed(roomJid: roomJid, fromJid: bareJid, toJid: toJid, reason: error.localizedDescription)))
-                        
-//                                        case .invitationReceived(let invitation):
-//                                            return .none
-//                        
-//                                        case .invitationAccepted(let invitation):
-//                                            return .none
-                        //
-                        //                case .invitationDeclined(let invitation):
-                        //                    return .none
+                    return .just(
+                        .muc(
+                            .inviteSendFailed(
+                                roomJid: roomJid,
+                                fromJid: bareJid,
+                                toJid: toJid,
+                                reason: error.localizedDescription)
+                        )
+                    )
+                    
+                case .creationConfigurationApplied(let roomJid):
+                    guard let roomConfig = state.createMUC.roomConfig,
+                        roomConfig.roomJid == roomJid else {
+                        return .none
+                    }
+                    
+                    if roomConfig.invitedJids.isEmpty {
+                        // TODO: fix work with invites
+                    } else {
+                        // send Invites
+                    }
+                    
+                    return .just(.muc(.roomCreatedAndConfigured(roomJid: roomJid)))
+                    
+                case .creationConfigurationFailed(let roomJid, let error):
+                    guard let config = state.createMUC.roomConfig,
+                          config.roomJid == roomJid else {
+                        return .none
+                    }
+                    
+                    return .just(.muc(.createRoomFailed(reason: error.localizedDescription)))
+                    
+                case .configurationForm(let roomJid, let form):
+                    return .none
+                    
+                case .configurationUpdated(let roomJid):
+                    return .none
+                    
+                case .configurationFailed(let roomJid, let error):
+                    return .none
+                    
+                case .invitationReceived(_):
+                    return .none
+                    
+                case .invitationAccepted(_):
+                    return .none
+                    
+                case .invitationDeclined(_):
+                    return .none
+                    
+                case .roomDestroyed(let roomJid, let reason):
+                    return .none
+                    
                 default:
+                    print("check: client event received in default: \(event)")
                     return .none
                 }
                 

@@ -19,6 +19,12 @@ struct GroupCreatingScreen: View {
     }
 
     @State private var chosenContacts: Set<RosterItem> = []
+    
+    private var isLoading: Bool {
+        return createGroupState == .creatingRoom ||
+        createGroupState == .configuringRoom ||
+        createGroupState == .sendingInvites
+    }
 
     var body: some View {
         List {
@@ -99,8 +105,8 @@ struct GroupCreatingScreen: View {
             }
         }
         .background(Color.Material.Background.dark)
+        .skeleton { isLoading }
         .navigationTitle(L10n.Group.Create.header)
-        .skeleton { createGroupState == .creatingRoom }
         .navigationBarBackButtonHidden()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -132,11 +138,15 @@ struct GroupCreatingScreen: View {
             for await state in await appStore.stateStream() {
                 ownerJid = state.accounts.list.filter { $0.isSelected }.first?.bareJidStr
                 createGroupState = state.createMUC.loadingState
+                // TODO: remove print statements
+                print("\ncheck: state = \(state.createMUC.loadingState)\n")
             }
         }
         .onChange(of: createGroupState) { _, new in
             if case .failed(let description) = new {
                 showErrorAlert(description: description)
+            } else if case .done = createGroupState {
+                router.dismissScreen()
             }
         }
     }

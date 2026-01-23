@@ -26,7 +26,7 @@ struct GroupJoinSheet: View {
                         .foregroundStyle(Color.Material.Text.main)
                         .multilineTextAlignment(.center)
 
-                    Text(L10n.GroupInvite.Join.members(10))
+                    Text(L10n.Group.Invite.Join.members(10))
                         .font(.body3)
                         .foregroundStyle(Color.Material.Text.sub)
                 }
@@ -34,11 +34,11 @@ struct GroupJoinSheet: View {
 
             // Nickname
             SharedInputView(
-                header: L10n.GroupInvite.Nickname.title,
-                info: L10n.GroupInvite.Nickname.info
+                header: L10n.Group.Invite.Nickname.title,
+                info: L10n.Group.Invite.Nickname.info
             ) {
                 UniversalInputCollection.TextField(
-                    prompt: L10n.GroupInvite.Nickname.placeholder,
+                    prompt: L10n.Group.Invite.Nickname.placeholder,
                     text: $userNickname,
                     focus: $focus,
                     fieldType: .userNickname,
@@ -54,7 +54,7 @@ struct GroupJoinSheet: View {
             Button {
                 router.dismissScreen()
             } label: {
-                Text(L10n.GroupInvite.Join.button)
+                Text(L10n.Group.Invite.Join.button)
             }
             .buttonStyle(PrimaryButtonStyle())
             .disabled(userNickname.isEmpty)

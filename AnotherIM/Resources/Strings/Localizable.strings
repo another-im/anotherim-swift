@@ -251,10 +251,7 @@
 "Conversation.info.jid.copy" = "Copy this JID";
 "Conversation.info.jid.confirmation" = "JID copied to clipboard";
 "Conversation.info.status" = "status";
-"Conversation.attachments.button" = "Show Attachments";
-"Conversation.attachments.header" = "Attachments";
-"Conversation.attachments.options.media" = "Media";
-"Conversation.attachments.options.files" = "Files";
+"Conversation.attachments.button" = "Chat Attachments";
 "Conversation.security.resources.button" = "User Devices";
 "Conversation.security.resources.title" = "Resources";
 "Conversation.security.resources.fields.resource" = "Resource";
@@ -262,18 +259,23 @@
 "Conversation.security.resources.fields.clientVersion" = "Client Version";
 "Conversation.security.resources.fields.os" = "OS";
 "Conversation.security.resources.fields.lastInteraction" = "Last Interaction";
-"Conversation.security.encryptionKeys.title" = "Encryption Keys";
-"Conversation.security.encryptionKeys.deviceId" = "device ID";
-"Conversation.security.encryptionKeys.key" = "key";
-"Conversation.security.encryptionKeys.actions.copyKey" = "Copy Key";
-"Conversation.security.encryptionKeys.copied" = "Key was copied!";
-"Conversation.security.encryptionKeys.actions.showQR" = "Show QR";
 "Conversation.edit.header" = "User";
 "Conversation.edit.nickname.header" = "Set a display name";
 "Conversation.edit.nickname.prompt" = "Display name";
 "Conversation.edit.encryption.header" = "Encryption for Chat";
 "Conversation.edit.encryption.warning" = "This conversation will be unprotected";
 "Conversation.edit.encryption.toast" = "Encryption for contact disabled";
+
+// MARK: - Common Conversation Info
+"Conversation.attachments.header" = "Attachments";
+"Conversation.attachments.options.media" = "Media";
+"Conversation.attachments.options.files" = "Files";
+"Conversation.security.encryptionKeys.title" = "Encryption Keys";
+"Conversation.security.encryptionKeys.deviceId" = "device ID";
+"Conversation.security.encryptionKeys.key" = "key";
+"Conversation.security.encryptionKeys.actions.copyKey" = "Copy Key";
+"Conversation.security.encryptionKeys.copied" = "Key was copied!";
+"Conversation.security.encryptionKeys.actions.showQR" = "Show QR";
 
 // MARK: - Chat
 "Chat.textfieldPrompt" = "Type a message";
@@ -339,26 +341,46 @@
 "call.action.end" = "end";
 
 // MARK: - Group Creating
-"groupCreate.header" = "New Group Chat";
-"groupCreate.avatar.button" = "Set Group Photo";
-"groupCreate.groupName.title" = "Group Name";
-"groupCreate.groupName.placeholder" = "Set group name";
-"groupCreate.nickname.title" = "Your Nickname";
-"groupCreate.nickname.placeholder" = "Set Nickname";
-"groupCreate.nickname.info" = "Set a nickname for this group";
-"groupCreate.members.header" = "Members";
-"groupCreate.members.invite" = "Invite a Member";
-"groupCreate.create" = "Create";
+"group.create.header" = "New Group Chat";
+"group.create.avatar.button" = "Set Group Photo";
+"group.create.groupName.title" = "Group Name";
+"group.create.groupName.placeholder" = "Set group name";
+"group.create.nickname.title" = "Your Nickname";
+"group.create.nickname.placeholder" = "Set Nickname";
+"group.create.nickname.info" = "Set a nickname for this group";
+"group.create.members.header" = "Members";
+"group.create.members.invite" = "Invite a Member";
+"group.create.create" = "Create";
 
 // MARK: - Group Invite
-"groupInvite.newInvites.title" = "You have new invites to group chats";
-"groupInvite.newInvites.button" = "Open Invites";
-"groupInvite.list.header" = "Invites to Groups";
-"groupInvite.list.invite.accept" = "Accept";
-"groupInvite.list.invite.decline" = "Decline";
-"groupInvite.list.invite.decline.confirmation" = "You will decline this invitation";
-"groupInvite.join.members" = "%@ members";
-"groupInvite.nickname.title" = "Your Nickname";
-"groupInvite.nickname.placeholder" = "Set Nickname";
-"groupInvite.nickname.info" = "Set a nickname for this group";
-"groupInvite.join.button" = "Join Group";
+"group.invite.newInvites.title" = "You have new invites to group chats";
+"group.invite.newInvites.button" = "Open Invites";
+"group.invite.list.header" = "Invites to Groups";
+"group.invite.list.invite.accept" = "Accept";
+"group.invite.list.invite.decline" = "Decline";
+"group.invite.list.invite.decline.confirmation" = "You will decline this invitation";
+"group.invite.join.members" = "%@ members";
+"group.invite.nickname.title" = "Your Nickname";
+"group.invite.nickname.placeholder" = "Set Nickname";
+"group.invite.nickname.info" = "Set a nickname for this group";
+"group.invite.join.button" = "Join Group";
+
+// MARK: - Group Info
+"group.settings.info.members" = "%@ members";
+"group.settings.actions.notifications.mute" = "mute";
+"group.settings.actions.notifications.unmute" = "unmute";
+"group.settings.actions.edit.button" = "edit";
+"group.settings.actions.edit.options.avatar" = "Change Avatar";
+"group.settings.actions.edit.options.name" = "Edit Group Name";
+"group.settings.actions.leave.button" = "leave";
+"group.settings.actions.leave.confirm" = "Do you really want to leave this group chat?";
+"group.settings.actions.more.button" = "more";
+"group.settings.actions.more.options.clear" = "Clear Messages";
+"group.settings.actions.more.options.block" = "Block Group";
+"group.settings.actions.more.options.reset" = "Reset Encryption";
+"group.settings.attachments.button" = "Group Attachments";
+"group.settings.encryption.button" = "Group Encryption Keys";
+"group.settings.members.header" = "Members";
+"group.settings.members.invite" = "Invite a New Member";
+"group.settings.members.action.privateChat" = "Open Private Chat";
+"group.settings.members.action.keys" = "Show Encryption Keys";

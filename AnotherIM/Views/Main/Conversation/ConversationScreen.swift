@@ -85,7 +85,8 @@ struct ConversationScreen: View {
                 iconType: .charCircle(conversation?.participantJid ?? "")
             ) {
                 router.showScreen(.push) { _ in
-                    ConversationSettingsScreen()
+                    // ConversationSettingsScreen()
+                    GroupSettingsScreen()
                 }
             }
         }

@@ -103,6 +103,7 @@
 "Security.encryptionEnabled.disable" = "Disable Encryption";
 "Security.encryptionEnabled.warning" = "Conversation is unprotected";
 "Security.encryptionEnabled.toast" = "Encryption disabled";
+"Security.encryptionKeys.header" = "Encryption Keys";
 "Security.dnssecEnabled" = "DNSSEC";
 "Security.p2pEnabled" = "P2P Calls";
 "Security.networkBlock.footer" = "Depends on your network; auto fallback. P2P may expose your IP";
@@ -266,16 +267,18 @@
 "Conversation.edit.encryption.warning" = "This conversation will be unprotected";
 "Conversation.edit.encryption.toast" = "Encryption for contact disabled";
 
-// MARK: - Common Conversation Info
-"Conversation.attachments.header" = "Attachments";
-"Conversation.attachments.options.media" = "Media";
-"Conversation.attachments.options.files" = "Files";
-"Conversation.security.encryptionKeys.title" = "Encryption Keys";
-"Conversation.security.encryptionKeys.deviceId" = "device ID";
-"Conversation.security.encryptionKeys.key" = "key";
-"Conversation.security.encryptionKeys.actions.copyKey" = "Copy Key";
-"Conversation.security.encryptionKeys.copied" = "Key was copied!";
-"Conversation.security.encryptionKeys.actions.showQR" = "Show QR";
+// MARK: - Attachment List
+"attachmentList.header" = "Attachments";
+"attachmentList.options.media" = "Media";
+"attachmentList.options.files" = "Files";
+
+// MARK: - Encryption Keys
+"encryptionKeys.title" = "Encryption Keys";
+"encryptionKeys.deviceId" = "device ID";
+"encryptionKeys.key" = "key";
+"encryptionKeys.actions.copyKey" = "Copy Key";
+"encryptionKeys.copied" = "Key was copied!";
+"encryptionKeys.actions.showQR" = "Show QR";
 
 // MARK: - Chat
 "Chat.textfieldPrompt" = "Type a message";

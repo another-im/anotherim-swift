@@ -71,7 +71,7 @@ struct GroupCreatingScreen: View {
                     actionIconType: .add
                 ) {
                     router.showScreen(.sheet) { _ in
-                        GroupCreatingInviteScreen(
+                        MemberInviteScreen(
                             chosenContacts: $chosenContacts
                         )
                     }
@@ -82,8 +82,9 @@ struct GroupCreatingScreen: View {
                     chosenContacts.sorted(by: { $0.jid < $1.jid }),
                     id: \.id
                 ) { contact in
-                    GroupContactView(
-                        contact: contact
+                    GroupMemberRow(
+                        contact: contact,
+                        type: .invite
                     )
                 }
                 .onDelete { indexSet in

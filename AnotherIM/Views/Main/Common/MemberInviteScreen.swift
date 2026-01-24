@@ -1,13 +1,13 @@
 import SwiftUI
 import another_xmpp_swift
 
-struct GroupCreatingInviteScreen: View {
+struct MemberInviteScreen: View {
     @Environment(\.router) var router
 
     @State private var changingStep: RosterState.ChangingStep = .idle
 
     @State private var contacts: [RosterItem] = []
-    // TODO: - Add Group Reducer Here
+    // TODO: - GROUPS: Add Group Reducer Here
     @Binding var chosenContacts: Set<RosterItem>
 
     @State private var searchText = ""
@@ -61,8 +61,9 @@ struct GroupCreatingInviteScreen: View {
 
     private var contactsView: some View {
         List(contacts, id: \.id, selection: $chosenContacts) { contact in
-            GroupContactView(
-                contact: contact
+            GroupMemberRow(
+                contact: contact,
+                type: .invite
             )
             .tag(contact)
         }

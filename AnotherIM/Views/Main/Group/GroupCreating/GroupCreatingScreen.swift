@@ -21,17 +21,17 @@ struct GroupCreatingScreen: View {
             // Avatar
             Section {
                 SetPhotoView(
-                    buttonTitle: L10n.GroupCreate.Avatar.button
+                    buttonTitle: L10n.Group.Create.Avatar.button
                 )
             }
             .listRowBackground(Color.clear)
 
             // Name
             SharedInputView(
-                header: L10n.GroupCreate.GroupName.title
+                header: L10n.Group.Create.GroupName.title
             ) {
                 UniversalInputCollection.TextField(
-                    prompt: L10n.GroupCreate.GroupName.placeholder,
+                    prompt: L10n.Group.Create.GroupName.placeholder,
                     text: $groupName,
                     focus: $focus,
                     fieldType: .groupName,
@@ -45,11 +45,11 @@ struct GroupCreatingScreen: View {
 
             // Nickname
             SharedInputView(
-                header: L10n.GroupCreate.Nickname.title,
-                info: L10n.GroupCreate.Nickname.info
+                header: L10n.Group.Create.Nickname.title,
+                info: L10n.Group.Create.Nickname.info
             ) {
                 UniversalInputCollection.TextField(
-                    prompt: L10n.GroupCreate.Nickname.placeholder,
+                    prompt: L10n.Group.Create.Nickname.placeholder,
                     text: $userNickname,
                     focus: $focus,
                     fieldType: .userNickname,
@@ -63,14 +63,28 @@ struct GroupCreatingScreen: View {
 
             // Members
             Section(
-                header: Text(L10n.GroupCreate.Members.header)
+                header: Text(L10n.Group.Create.Members.header)
             ) {
+                SharedListAttributedRow(
+                    iconName: "person.2.badge.plus.fill",
+                    title: L10n.Group.Create.Members.invite,
+                    actionIconType: .add
+                ) {
+                    router.showScreen(.sheet) { _ in
+                        MemberInviteScreen(
+                            chosenContacts: $chosenContacts
+                        )
+                    }
+                }
+                .padding(4)
+
                 ForEach(
                     chosenContacts.sorted(by: { $0.jid < $1.jid }),
                     id: \.id
                 ) { contact in
-                    GroupContactView(
-                        contact: contact
+                    GroupMemberRow(
+                        contact: contact,
+                        type: .invite
                     )
                 }
                 .onDelete { indexSet in
@@ -78,22 +92,10 @@ struct GroupCreatingScreen: View {
                         .map { Array(chosenContacts)[$0] }
                         .forEach { chosenContacts.remove($0) }
                 }
-
-                SharedListAttributedRow(
-                    iconName: "person.2.badge.plus.fill",
-                    title: L10n.GroupCreate.Members.invite,
-                    actionIconType: .add
-                ) {
-                    router.showScreen(.sheet) { _ in
-                        GroupCreatingInviteScreen(
-                            chosenContacts: $chosenContacts
-                        )
-                    }
-                }
             }
         }
         .background(Color.Material.Background.dark)
-        .navigationTitle(L10n.GroupCreate.header)
+        .navigationTitle(L10n.Group.Create.header)
         .navigationBarBackButtonHidden()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -105,7 +107,7 @@ struct GroupCreatingScreen: View {
             }
 
             ToolbarItem(placement: .topBarTrailing) {
-                Button(L10n.GroupCreate.create) {
+                Button(L10n.Group.Create.create) {
                     router.dismissScreen()
                 }
                 .foregroundStyle(Color.Material.Elements.active)

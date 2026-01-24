@@ -49,6 +49,16 @@ struct SecuritySettingsScreen: View {
                             }
                         }
                     }
+
+                    SharedListAttributedRow(
+                        iconName: "key.shield",
+                        title: L10n.EncryptionKeys.title,
+                        actionIconType: .app
+                    ) {
+                        router.showScreen(.push) { _ in
+                            EncryptionKeysScreen()
+                        }
+                    }
                 } footer: {
                     Text(L10n.Security.EncryptionEnabled.footer)
                 }

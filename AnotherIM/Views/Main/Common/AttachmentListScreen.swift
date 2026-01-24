@@ -1,7 +1,7 @@
 import SwiftUI
 import another_xmpp_swift
 
-struct ConversationAttachmentsScreen: View {
+struct AttachmentListScreen: View {
     @Environment(\.router) var router
 
     @State private var conversation: Conversation?
@@ -9,12 +9,12 @@ struct ConversationAttachmentsScreen: View {
     private let items: [SharedTopBarItem] = [
         .init(
             iconName: "photo.on.rectangle.angled",
-            title: L10n.Conversation.Attachments.Options.media,
+            title: L10n.AttachmentList.Options.media,
             content: { ConversationMediaView() }
         ),
         .init(
             iconName: "folder",
-            title: L10n.Conversation.Attachments.Options.files,
+            title: L10n.AttachmentList.Options.files,
             content: { ConversationFilesView() }
         )
     ]
@@ -36,7 +36,7 @@ struct ConversationAttachmentsScreen: View {
 
             ToolbarItem(placement: .principal) {
                 VStack(spacing: 2) {
-                    Text(L10n.Conversation.Attachments.header)
+                    Text(L10n.AttachmentList.header)
                         .font(.title2semibold)
                         .foregroundStyle(Color.Material.Text.main)
 

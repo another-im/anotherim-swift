@@ -7,7 +7,7 @@ struct ConversationListGroupInvitesView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: UIConstants.defaultSpacing) {
-            Text(L10n.GroupInvite.NewInvites.title)
+            Text(L10n.Group.Invite.NewInvites.title)
                 .font(.body3semibold)
                 .foregroundStyle(Color.Material.Text.main)
                 .multilineTextAlignment(.leading)
@@ -17,7 +17,7 @@ struct ConversationListGroupInvitesView: View {
                     GroupInvitesListScreen()
                 }
             } label: {
-                Text(L10n.GroupInvite.NewInvites.button)
+                Text(L10n.Group.Invite.NewInvites.button)
             }
             .buttonStyle(MicroButtonStyle())
         }

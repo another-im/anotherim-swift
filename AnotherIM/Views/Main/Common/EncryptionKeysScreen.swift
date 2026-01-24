@@ -1,10 +1,13 @@
 import SwiftUI
 import another_xmpp_swift
 
-struct ConversationEncryptionKeysScreen: View {
+struct EncryptionKeysScreen: View {
     @Environment(\.router) var router
 
     @State private var conversation: Conversation?
+
+    // TODO: - KEYS: Fix with real booleans
+    @State private var isOn: Bool = true
 
     var body: some View {
         Form {
@@ -12,22 +15,26 @@ struct ConversationEncryptionKeysScreen: View {
                 ForEach(0 ..< 2, id: \.self) { _ in
                     Section {
                         SharedInfoRow(
-                            title: L10n.Conversation.Security.EncryptionKeys.deviceId,
+                            title: L10n.EncryptionKeys.deviceId,
                             value: "12345"
-                        )
+                        ) {
+                            SharedToggle(
+                                isOn: $isOn
+                            )
+                        }
 
                         Menu {
-                            Button(L10n.Conversation.Security.EncryptionKeys.Actions.copyKey, systemImage: "document.on.document") {
+                            Button(L10n.EncryptionKeys.Actions.copyKey, systemImage: "document.on.document") {
                                 UIPasteboard.general.string = "copied"
                                 router.showStatusToast(
                                     .normal(
                                         iconName: "document.on.document",
-                                        title: L10n.Conversation.Security.EncryptionKeys.copied
+                                        title: L10n.EncryptionKeys.copied
                                     )
                                 )
                             }
 
-                            Button(L10n.Conversation.Security.EncryptionKeys.Actions.showQR, systemImage: "qrcode") {
+                            Button(L10n.EncryptionKeys.Actions.showQR, systemImage: "qrcode") {
                                 router.showResizableSheet(
                                     sheetDetents: [.medium],
                                     selection: nil,
@@ -38,12 +45,13 @@ struct ConversationEncryptionKeysScreen: View {
                             }
                         } label: {
                             SharedInfoRow(
-                                title: L10n.Conversation.Security.EncryptionKeys.key,
+                                title: L10n.EncryptionKeys.key,
                                 value: "952A9836 1687A2A3 C52E4FEC B1320975 BBAAB8CC 710B2CA7 DF51103B A86E5372",
                                 iconName: "ellipsis"
                             )
                         }
                     }
+                    .opacity(isOn ? 1 : 0.6)
                 }
             }
         }
@@ -59,7 +67,7 @@ struct ConversationEncryptionKeysScreen: View {
 
             ToolbarItem(placement: .principal) {
                 VStack(spacing: 2) {
-                    Text(L10n.Conversation.Security.EncryptionKeys.title)
+                    Text(L10n.EncryptionKeys.title)
                         .font(.title2semibold)
                         .foregroundStyle(Color.Material.Text.main)
 

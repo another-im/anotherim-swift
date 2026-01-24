@@ -1,0 +1,79 @@
+import SwiftUI
+import another_xmpp_swift
+
+struct GroupSettingsScreen: View {
+    @Environment(\.router) var router
+
+    var body: some View {
+        Form {
+            Group {
+                // Main info
+                Section {
+                    GroupInfoView()
+                }
+                .listRowBackground(Color.clear)
+                .containerRelativeFrame(.horizontal, alignment: .center)
+
+                // Attachments and keys
+                Section {
+                    SharedListAttributedRow(
+                        iconName: "photo.on.rectangle.angled",
+                        title: L10n.Group.Settings.Attachments.button,
+                        actionIconType: .app
+                    ) {
+                        router.showScreen(.push) { _ in
+                            AttachmentListScreen()
+                        }
+                    }
+
+                    SharedListAttributedRow(
+                        iconName: "key.shield",
+                        title: L10n.Group.Settings.Encryption.button,
+                        actionIconType: .app
+                    ) {
+                        router.showScreen(.push) { _ in
+                            EncryptionKeysScreen()
+                        }
+                    }
+                }
+
+                // Members
+                Section(
+                    header: Text(L10n.Group.Settings.Members.header)
+                ) {
+                    SharedListAttributedRow(
+                        iconName: "person.2.badge.plus.fill",
+                        title: L10n.Group.Settings.Members.invite,
+                        actionIconType: .add
+                    ) {
+                        router.showScreen(.sheet) { _ in
+                            // TODO: - GROUPS: Make Invites
+                            MemberInviteScreen(
+                                chosenContacts: .constant([])
+                            )
+                        }
+                    }
+                    .padding(4)
+
+                    // TODO: - GROUPS: for each
+                    GroupMemberRow(
+                        contact: nil,
+                        type: .member
+                    )
+                }
+            }
+        }
+        .background(Color.Material.Background.light)
+        .navigationBarBackButtonHidden()
+        .toolbar {
+            SharedNavBarButton(
+                placement: .navigation,
+                image: Image(systemName: "chevron.left"),
+            ) {
+                router.dismissScreen()
+            }
+        }
+        .toolbarBackground(Material.ultraThin, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+    }
+}

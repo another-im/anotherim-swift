@@ -10,7 +10,7 @@ struct GroupInvitesListScreen: View {
             }
         }
         .background(Color.Material.Background.dark)
-        .navigationTitle(L10n.GroupInvite.List.header)
+        .navigationTitle(L10n.Group.Invite.List.header)
         .navigationBarBackButtonHidden()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -55,7 +55,7 @@ private struct GroupInviteItem: View {
                         GroupJoinSheet()
                     }
                 } label: {
-                    Text(L10n.GroupInvite.List.Invite.accept)
+                    Text(L10n.Group.Invite.List.Invite.accept)
                         .font(.body2semibold)
                         .foregroundStyle(Color.Material.Text.primaryButton)
                         .padding(UIConstants.smallPadding)
@@ -71,16 +71,16 @@ private struct GroupInviteItem: View {
                     router.showAlert(
                         .confirmationDialog,
                         title: L10n.Global.sure,
-                        subtitle: L10n.GroupInvite.List.Invite.Decline.confirmation
+                        subtitle: L10n.Group.Invite.List.Invite.Decline.confirmation
                     ) {
                         Button(role: .destructive) {
                             // decline
                         } label: {
-                            Text(L10n.GroupInvite.List.Invite.decline)
+                            Text(L10n.Group.Invite.List.Invite.decline)
                         }
                     }
                 } label: {
-                    Text(L10n.GroupInvite.List.Invite.decline)
+                    Text(L10n.Group.Invite.List.Invite.decline)
                         .font(.body2semibold)
                         .foregroundStyle(Color.Rainbow.red800)
                         .padding(UIConstants.smallPadding)

@@ -1,5 +1,5 @@
-import SwiftUI
 import another_xmpp_swift
+import SwiftUI
 
 struct ConversationSettingsScreen: View {
     @Environment(\.router) var router
@@ -64,7 +64,7 @@ struct ConversationSettingsScreen: View {
                         actionIconType: .app
                     ) {
                         router.showScreen(.push) { _ in
-                            EncryptionKeysScreen()
+                            EncryptionKeysScreen(jid: conversation?.participantJid ?? "")
                         }
                     }
 
@@ -85,7 +85,7 @@ struct ConversationSettingsScreen: View {
         .toolbar {
             SharedNavBarButton(
                 placement: .navigation,
-                image: Image(systemName: "chevron.left"),
+                image: Image(systemName: "chevron.left")
             ) {
                 router.dismissScreen()
             }

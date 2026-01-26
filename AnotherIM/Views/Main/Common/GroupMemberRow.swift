@@ -1,5 +1,5 @@
-import SwiftUI
 import another_xmpp_swift
+import SwiftUI
 
 struct GroupMemberRow: View {
     @Environment(\.router) var router
@@ -46,7 +46,7 @@ struct GroupMemberRow: View {
 
                     Button {
                         router.showScreen(.push) { _ in
-                            EncryptionKeysScreen()
+                            EncryptionKeysScreen(jid: "")
                         }
                     } label: {
                         Label(

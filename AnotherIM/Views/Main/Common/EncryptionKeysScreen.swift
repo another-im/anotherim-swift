@@ -1,57 +1,96 @@
-import SwiftUI
 import another_xmpp_swift
+import SwiftUI
 
 struct EncryptionKeysScreen: View {
     @Environment(\.router) var router
 
-    @State private var conversation: Conversation?
+    @State private var jid: String
+    @State private var keys: [KeyInfo]?
 
-    // TODO: - KEYS: Fix with real booleans
-    @State private var isOn: Bool = true
+    init(jid: String) {
+        _jid = State(initialValue: jid)
+    }
 
     var body: some View {
         Form {
             Group {
-                ForEach(0 ..< 2, id: \.self) { _ in
-                    Section {
-                        SharedInfoRow(
-                            title: L10n.EncryptionKeys.deviceId,
-                            value: "12345"
-                        ) {
-                            SharedToggle(
-                                isOn: $isOn
-                            )
-                        }
+                if let keys {
+                    if !keys.isEmpty {
+                        ForEach(keys, id: \.self) { keyInfo in
+                            Section {
+                                SharedInfoRow(
+                                    title: L10n.EncryptionKeys.deviceId,
+                                    value: "\(keyInfo.deviceId)"
+                                ) {
+                                    if keyInfo.currentDevice {
+                                        Image(systemName: "iphone.gen2")
+                                            .foregroundStyle(Color.Material.Elements.active)
+                                            .font(.system(size: 24, weight: .light))
+                                            .symbolRenderingMode(.hierarchical)
+                                    } else {
+                                        SharedToggle(
+                                            isOn: Binding(
+                                                get: { keyInfo.trusted },
+                                                set: { flag in
+                                                    Task {
+                                                        let new = KeyInfo(
+                                                            jid: keyInfo.jid,
+                                                            deviceId: keyInfo.deviceId,
+                                                            fingerprint: keyInfo.fingerprint,
+                                                            trusted: flag
+                                                        )
+                                                        await appStore.send(.keys(.setKeyTrust(new)))
+                                                    }
+                                                }
+                                            )
+                                        )
+                                    }
+                                }
 
-                        Menu {
-                            Button(L10n.EncryptionKeys.Actions.copyKey, systemImage: "document.on.document") {
-                                UIPasteboard.general.string = "copied"
-                                router.showStatusToast(
-                                    .normal(
-                                        iconName: "document.on.document",
-                                        title: L10n.EncryptionKeys.copied
+                                Menu {
+                                    Button(L10n.EncryptionKeys.Actions.copyKey, systemImage: "document.on.document") {
+                                        UIPasteboard.general.string = "copied"
+                                        router.showStatusToast(
+                                            .normal(
+                                                iconName: "document.on.document",
+                                                title: L10n.EncryptionKeys.copied
+                                            )
+                                        )
+                                    }
+
+                                    Button(L10n.EncryptionKeys.Actions.showQR, systemImage: "qrcode") {
+                                        router.showResizableSheet(
+                                            sheetDetents: [.medium],
+                                            selection: nil,
+                                            showDragIndicator: true
+                                        ) { _ in
+                                            ConversationDeviceQRCodeScreen()
+                                        }
+                                    }
+                                } label: {
+                                    SharedInfoRow(
+                                        title: L10n.EncryptionKeys.key,
+                                        value: keyInfo.fingerprint.uppercased(),
+                                        iconName: "ellipsis"
                                     )
-                                )
-                            }
-
-                            Button(L10n.EncryptionKeys.Actions.showQR, systemImage: "qrcode") {
-                                router.showResizableSheet(
-                                    sheetDetents: [.medium],
-                                    selection: nil,
-                                    showDragIndicator: true
-                                ) { _ in
-                                    ConversationDeviceQRCodeScreen()
                                 }
                             }
-                        } label: {
-                            SharedInfoRow(
-                                title: L10n.EncryptionKeys.key,
-                                value: "952A9836 1687A2A3 C52E4FEC B1320975 BBAAB8CC 710B2CA7 DF51103B A86E5372",
-                                iconName: "ellipsis"
-                            )
+                            .opacity(keyInfo.trusted ? 1 : 0.6)
+                        }
+                    } else {
+                        Text(L10n.EncryptionKeys.noKeys)
+                            .font(.body1)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                    }
+                } else {
+                    VStack {
+                        ForEach(0 ..< 2, id: \.self) { _ in
+                            Rectangle()
+                                .fill(.quaternary)
+                                .frame(height: 200)
                         }
                     }
-                    .opacity(isOn ? 1 : 0.6)
+                    .skeleton { jid.isEmpty || keys == nil }
                 }
             }
         }
@@ -60,8 +99,9 @@ struct EncryptionKeysScreen: View {
         .toolbar {
             SharedNavBarButton(
                 placement: .navigation,
-                image: Image(systemName: "chevron.left"),
+                image: Image(systemName: "chevron.left")
             ) {
+                Task { await appStore.send(.keys(.clear)) }
                 router.dismissScreen()
             }
 
@@ -71,7 +111,7 @@ struct EncryptionKeysScreen: View {
                         .font(.title2semibold)
                         .foregroundStyle(Color.Material.Text.main)
 
-                    Text(conversation?.participantJid ?? "")
+                    Text(jid)
                         .font(.body3)
                         .foregroundStyle(Color.Material.Text.sub)
                 }
@@ -80,8 +120,16 @@ struct EncryptionKeysScreen: View {
         .toolbarBackground(Material.ultraThin, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .task {
-            for await state in await appStore.stateStream() {
-                conversation = state.conversation.current
+            let stream = await appStore.stateStream()
+            if !jid.isEmpty {
+                await appStore.send(.keys(.getKeysInfo(jid: jid)))
+            }
+            for await state in stream {
+                if state.keys.bareJid == jid, !jid.isEmpty {
+                    if state.keys.keys != keys {
+                        keys = state.keys.keys
+                    }
+                }
             }
         }
     }

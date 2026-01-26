@@ -279,6 +279,7 @@
 "encryptionKeys.actions.copyKey" = "Copy Key";
 "encryptionKeys.copied" = "Key was copied!";
 "encryptionKeys.actions.showQR" = "Show QR";
+"encryptionKeys.noKeys" = "No OMEMO keys found";
 
 // MARK: - Chat
 "Chat.textfieldPrompt" = "Type a message";

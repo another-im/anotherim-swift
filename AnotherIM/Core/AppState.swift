@@ -11,6 +11,7 @@ struct AppState: Equatable, Sendable {
     var login: LoginState = .init()
     var conversationsList: ConversationsListState = .init()
     var conversation: ConversationState = .init()
+    var keys: KeysState = .init()
 }
 
 // MARK: - Login
@@ -92,4 +93,9 @@ struct ConversationState: Equatable, Sendable {
     var attachmentError: AttachmentError?
 
     var attachments: [String: FileContainer] = [:]
+}
+
+struct KeysState: Equatable, Sendable {
+    var bareJid: String = ""
+    var keys: [KeyInfo] = []
 }

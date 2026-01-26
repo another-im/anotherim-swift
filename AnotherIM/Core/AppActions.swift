@@ -74,6 +74,13 @@ enum AppAction {
         case attachmentLoaded(dialogId: String, messageId: String, container: FileContainer)
     }
 
+    enum Keys {
+        case getKeysInfo(jid: String)
+        case gotKeysInfo(info: [KeyInfo])
+        case setKeyTrust(KeyInfo)
+        case clear
+    }
+
     case accounts(AccountsAction)
     case clients(ClientsAction)
     case roster(RosterAction)
@@ -81,6 +88,7 @@ enum AppAction {
     case login(LoginAction)
     case conversationsList(ConversationsListAction)
     case conversation(ConversationAction)
+    case keys(Keys)
 }
 
 extension AppAction {

@@ -21,7 +21,8 @@ func makeStore() -> another_tca_swift.Store<AppState, AppAction, AppEnvironment>
             RosterReducer.reduce,
             ConversationsListReducer.reduce,
             ConversationReducer.reduce,
-            AttachmentReducer.reduce
+            AttachmentReducer.reduce,
+            KeysReducer.reduce
         ],
         middlewares: [
             RegistrationReducer.middleware,
@@ -31,7 +32,8 @@ func makeStore() -> another_tca_swift.Store<AppState, AppAction, AppEnvironment>
             RosterReducer.middleware,
             ConversationsListReducer.middleware,
             ConversationReducer.middleware,
-            AttachmentReducer.middleware
+            AttachmentReducer.middleware,
+            KeysReducer.middleware
         ],
         env: env,
         logger: (
@@ -59,7 +61,7 @@ private func makeLogger() -> another_logger_swift.LogSink {
 
                 "app.db.account.trace",
                 "app.xmpp.db.trace",
-                "app.xmpp.omemo.db.trace",
+                // "app.xmpp.omemo.db.trace",
                 //
                 "app.xmpp.tca.action.xml",
                 "app.xmpp.tca.action.socket",

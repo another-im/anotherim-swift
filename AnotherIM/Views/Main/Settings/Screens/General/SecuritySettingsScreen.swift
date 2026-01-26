@@ -10,6 +10,8 @@ struct SecuritySettingsScreen: View {
     @State private var messageRetractionTime: MessageRetraction = UserData.General.Security.messageRetractionTime
     @State private var screenshotProtectionEnabled: Bool = UserData.General.Security.screenshotProtectionEnabled
 
+    @State private var currentUserJid: String = ""
+
     var body: some View {
         // Content
         Form {
@@ -29,7 +31,8 @@ struct SecuritySettingsScreen: View {
 
                                 SharedToggle(isOn: $encryptionEnabled)
                             }
-                    })
+                        }
+                    )
                     .onChange(of: encryptionEnabled) { _, newValue in
                         UserData.General.Security.encryptionEnabled = newValue
                         guard !newValue else { return }
@@ -56,7 +59,7 @@ struct SecuritySettingsScreen: View {
                         actionIconType: .app
                     ) {
                         router.showScreen(.push) { _ in
-                            EncryptionKeysScreen()
+                            EncryptionKeysScreen(jid: currentUserJid)
                         }
                     }
                 } footer: {
@@ -70,7 +73,8 @@ struct SecuritySettingsScreen: View {
                         title: L10n.Security.dnssecEnabled,
                         trailingItem: {
                             SharedToggle(isOn: $dnssecEnabled)
-                    })
+                        }
+                    )
                     .onChange(of: dnssecEnabled) { _, newValue in
                         UserData.General.Security.dnssecEnabled = newValue
                     }
@@ -80,7 +84,8 @@ struct SecuritySettingsScreen: View {
                         title: L10n.Security.p2pEnabled,
                         trailingItem: {
                             SharedToggle(isOn: $p2pEnabled)
-                    })
+                        }
+                    )
                     .onChange(of: p2pEnabled) { _, newValue in
                         UserData.General.Security.p2pEnabled = newValue
                     }
@@ -95,7 +100,8 @@ struct SecuritySettingsScreen: View {
                         title: L10n.Security.MessageRetraction.header,
                         trailingItem: {
                             SharedToggle(isOn: $messageRetractionEnabled)
-                    })
+                        }
+                    )
                     .onChange(of: messageRetractionEnabled) { _, newValue in
                         UserData.General.Security.messageRetractionEnabled = newValue
                     }
@@ -117,7 +123,8 @@ struct SecuritySettingsScreen: View {
                         title: L10n.Security.ScreenshotProtection.header,
                         trailingItem: {
                             SharedToggle(isOn: $screenshotProtectionEnabled)
-                    })
+                        }
+                    )
                     .onChange(of: screenshotProtectionEnabled) { _, newValue in
                         UserData.General.Security.screenshotProtectionEnabled = newValue
                     }
@@ -132,12 +139,19 @@ struct SecuritySettingsScreen: View {
         .toolbar {
             SharedNavBarButton(
                 placement: .navigation,
-                image: Image(systemName: "chevron.left"),
+                image: Image(systemName: "chevron.left")
             ) {
                 router.dismissScreen()
             }
         }
         .toolbarBackground(Material.ultraThin, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
+        .task {
+            for await state in await appStore.stateStream() {
+                if let acc = state.accounts.list.first?.bareJidStr, acc != currentUserJid {
+                    currentUserJid = acc
+                }
+            }
+        }
     }
 }

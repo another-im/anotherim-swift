@@ -1,57 +1,74 @@
-import SwiftUI
 import another_xmpp_swift
+import SwiftUI
 
 struct EncryptionKeysScreen: View {
     @Environment(\.router) var router
 
-    @State private var conversation: Conversation?
+    let jid: String
 
     // TODO: - KEYS: Fix with real booleans
     @State private var isOn: Bool = true
 
+    @State private var keys: [KeyInfo]?
+
     var body: some View {
         Form {
             Group {
-                ForEach(0 ..< 2, id: \.self) { _ in
-                    Section {
-                        SharedInfoRow(
-                            title: L10n.EncryptionKeys.deviceId,
-                            value: "12345"
-                        ) {
-                            SharedToggle(
-                                isOn: $isOn
-                            )
-                        }
-
-                        Menu {
-                            Button(L10n.EncryptionKeys.Actions.copyKey, systemImage: "document.on.document") {
-                                UIPasteboard.general.string = "copied"
-                                router.showStatusToast(
-                                    .normal(
-                                        iconName: "document.on.document",
-                                        title: L10n.EncryptionKeys.copied
+                if let keys {
+                    if !keys.isEmpty {
+                        ForEach(keys, id: \.self) { keyInfo in
+                            Section {
+                                SharedInfoRow(
+                                    title: L10n.EncryptionKeys.deviceId,
+                                    value: "\(keyInfo.deviceId)"
+                                ) {
+                                    SharedToggle(
+                                        isOn: $isOn
                                     )
-                                )
-                            }
+                                }
 
-                            Button(L10n.EncryptionKeys.Actions.showQR, systemImage: "qrcode") {
-                                router.showResizableSheet(
-                                    sheetDetents: [.medium],
-                                    selection: nil,
-                                    showDragIndicator: true
-                                ) { _ in
-                                    ConversationDeviceQRCodeScreen()
+                                Menu {
+                                    Button(L10n.EncryptionKeys.Actions.copyKey, systemImage: "document.on.document") {
+                                        UIPasteboard.general.string = "copied"
+                                        router.showStatusToast(
+                                            .normal(
+                                                iconName: "document.on.document",
+                                                title: L10n.EncryptionKeys.copied
+                                            )
+                                        )
+                                    }
+
+                                    Button(L10n.EncryptionKeys.Actions.showQR, systemImage: "qrcode") {
+                                        router.showResizableSheet(
+                                            sheetDetents: [.medium],
+                                            selection: nil,
+                                            showDragIndicator: true
+                                        ) { _ in
+                                            ConversationDeviceQRCodeScreen()
+                                        }
+                                    }
+                                } label: {
+                                    SharedInfoRow(
+                                        title: L10n.EncryptionKeys.key,
+                                        value: keyInfo.fingerprint.uppercased(),
+                                        iconName: "ellipsis"
+                                    )
                                 }
                             }
-                        } label: {
-                            SharedInfoRow(
-                                title: L10n.EncryptionKeys.key,
-                                value: "952A9836 1687A2A3 C52E4FEC B1320975 BBAAB8CC 710B2CA7 DF51103B A86E5372",
-                                iconName: "ellipsis"
-                            )
+                            .opacity(isOn ? 1 : 0.6)
+                        }
+                    } else {
+                        Text(L10n.EncryptionKeys.noKeys)
+                    }
+                } else {
+                    VStack {
+                        ForEach(0 ..< 2, id: \.self) { _ in
+                            Rectangle()
+                                .fill(.quaternary)
+                                .frame(height: 200)
                         }
                     }
-                    .opacity(isOn ? 1 : 0.6)
+                    .skeleton { jid.isEmpty || keys == nil }
                 }
             }
         }
@@ -60,7 +77,7 @@ struct EncryptionKeysScreen: View {
         .toolbar {
             SharedNavBarButton(
                 placement: .navigation,
-                image: Image(systemName: "chevron.left"),
+                image: Image(systemName: "chevron.left")
             ) {
                 router.dismissScreen()
             }
@@ -71,7 +88,7 @@ struct EncryptionKeysScreen: View {
                         .font(.title2semibold)
                         .foregroundStyle(Color.Material.Text.main)
 
-                    Text(conversation?.participantJid ?? "")
+                    Text(jid)
                         .font(.body3)
                         .foregroundStyle(Color.Material.Text.sub)
                 }
@@ -80,8 +97,16 @@ struct EncryptionKeysScreen: View {
         .toolbarBackground(Material.ultraThin, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .task {
-            for await state in await appStore.stateStream() {
-                conversation = state.conversation.current
+            let stream = await appStore.stateStream()
+            if !jid.isEmpty {
+                await appStore.send(.keys(.getKeysInfo(jid: jid)))
+            }
+            for await state in stream {
+                if state.keys.bareJid == jid, !jid.isEmpty {
+                    if state.keys.keys != keys {
+                        keys = state.keys.keys
+                    }
+                }
             }
         }
     }

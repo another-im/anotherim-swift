@@ -97,6 +97,11 @@ struct ConversationState: Equatable, Sendable {
     var attachments: [String: FileContainer] = [:]
 }
 
+struct KeysState: Equatable, Sendable {
+    var bareJid: String = ""
+    var keys: [KeyInfo] = []
+}
+
 // MARK: - Multi-User Chats
 struct CreateMUCState: Equatable, Sendable {
     enum State: Equatable {

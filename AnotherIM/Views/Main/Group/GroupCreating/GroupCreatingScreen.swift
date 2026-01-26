@@ -118,7 +118,7 @@ struct GroupCreatingScreen: View {
             }
             
             ToolbarItem(placement: .topBarTrailing) {
-                Button(L10n.GroupCreate.create) {
+                Button(L10n.Group.Create.create) {
                     Task {
                         guard let ownerJid else { return }
                         let invitedJids = chosenContacts.map { $0.jid }

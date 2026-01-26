@@ -61,7 +61,7 @@ private func makeLogger() -> another_logger_swift.LogSink {
 
                 "app.db.account.trace",
                 "app.xmpp.db.trace",
-                "app.xmpp.omemo.db.trace",
+                // "app.xmpp.omemo.db.trace",
                 //
                 "app.xmpp.tca.action.xml",
                 "app.xmpp.tca.action.socket",

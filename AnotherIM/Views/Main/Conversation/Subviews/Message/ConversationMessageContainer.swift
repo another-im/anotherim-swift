@@ -240,10 +240,10 @@ private struct AttachmentView: View {
         //     }
         // }
     }
-    
+
     private struct LoadedAttachmentView: View {
         let attachment: FileContainer
-        
+
         var body: some View {
             switch attachment.filetype {
             case "jpg", "jpeg", "png":
@@ -268,12 +268,12 @@ private struct AttachmentView: View {
             }
         }
     }
-    
+
     private struct AttachmentPreviewView: View {
         @Binding var isPresented: Bool
-        
+
         let container: FileContainer
-        
+
         var body: some View {
             ZStack(alignment: .topTrailing) {
                 content
@@ -300,16 +300,16 @@ private struct AttachmentView: View {
             switch container.filetype {
             case "jpg", "jpeg", "png":
                 ZoomableImageView(image: UIImage(data: container.file) ?? UIImage())
-                
+
             case "mov", "mp4":
                 EmptyView()
-                
+
             case "pdf":
                 PDFPreviewView(data: container.file)
-                
+
             case "txt":
                 TextContentView(contentData: container.file)
-                
+
             default:
                 ZStack(alignment: .center) {
                     Color.Material.Shape.separator
@@ -319,7 +319,7 @@ private struct AttachmentView: View {
             }
         }
     }
-    
+
     private struct ZoomableImageView: View {
         let image: UIImage
 
@@ -367,11 +367,11 @@ private struct AttachmentView: View {
             }
         }
     }
-    
+
     struct PDFPreviewView: UIViewRepresentable {
         let data: Data
 
-        func makeUIView(context: Context) -> PDFView {
+        func makeUIView(context _: Context) -> PDFView {
             let pdfView = PDFView()
             pdfView.autoScales = true
             pdfView.displayMode = .singlePageContinuous
@@ -381,12 +381,12 @@ private struct AttachmentView: View {
             return pdfView
         }
 
-        func updateUIView(_ uiView: PDFView, context: Context) {}
+        func updateUIView(_: PDFView, context _: Context) {}
     }
-    
+
     struct TextContentView: View {
         let contentData: Data
-        
+
         var body: some View {
             ScrollView {
                 Text(textContent(data: contentData))
@@ -398,14 +398,14 @@ private struct AttachmentView: View {
             }
             .background(.black)
         }
-        
+
         private func textContent(data: Data) -> String {
             let string = String(data: data, encoding: .utf8) ?? ""
-            
+
             return string
         }
     }
-    
+
     // @ViewBuilder private var placeholder: some View {
     //     Rectangle()
     //         .foregroundStyle(Color.Material.Background.dark)

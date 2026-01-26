@@ -4,12 +4,12 @@ import SwiftUI
 struct EncryptionKeysScreen: View {
     @Environment(\.router) var router
 
-    let jid: String
-
-    // TODO: - KEYS: Fix with real booleans
-    @State private var isOn: Bool = true
-
+    @State private var jid: String
     @State private var keys: [KeyInfo]?
+
+    init(jid: String) {
+        _jid = State(initialValue: jid)
+    }
 
     var body: some View {
         Form {
@@ -22,9 +22,29 @@ struct EncryptionKeysScreen: View {
                                     title: L10n.EncryptionKeys.deviceId,
                                     value: "\(keyInfo.deviceId)"
                                 ) {
-                                    SharedToggle(
-                                        isOn: $isOn
-                                    )
+                                    if keyInfo.currentDevice {
+                                        Image(systemName: "iphone.gen2")
+                                            .foregroundStyle(Color.Material.Elements.active)
+                                            .font(.system(size: 24, weight: .light))
+                                            .symbolRenderingMode(.hierarchical)
+                                    } else {
+                                        SharedToggle(
+                                            isOn: Binding(
+                                                get: { keyInfo.trusted },
+                                                set: { flag in
+                                                    Task {
+                                                        let new = KeyInfo(
+                                                            jid: keyInfo.jid,
+                                                            deviceId: keyInfo.deviceId,
+                                                            fingerprint: keyInfo.fingerprint,
+                                                            trusted: flag
+                                                        )
+                                                        await appStore.send(.keys(.setKeyTrust(new)))
+                                                    }
+                                                }
+                                            )
+                                        )
+                                    }
                                 }
 
                                 Menu {
@@ -55,10 +75,12 @@ struct EncryptionKeysScreen: View {
                                     )
                                 }
                             }
-                            .opacity(isOn ? 1 : 0.6)
+                            .opacity(keyInfo.trusted ? 1 : 0.6)
                         }
                     } else {
                         Text(L10n.EncryptionKeys.noKeys)
+                            .font(.body1)
+                            .frame(maxWidth: .infinity, alignment: .center)
                     }
                 } else {
                     VStack {
@@ -79,6 +101,7 @@ struct EncryptionKeysScreen: View {
                 placement: .navigation,
                 image: Image(systemName: "chevron.left")
             ) {
+                Task { await appStore.send(.keys(.clear)) }
                 router.dismissScreen()
             }
 

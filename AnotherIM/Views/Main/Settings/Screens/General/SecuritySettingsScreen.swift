@@ -148,7 +148,9 @@ struct SecuritySettingsScreen: View {
         .toolbarBackground(.visible, for: .navigationBar)
         .task {
             for await state in await appStore.stateStream() {
-                currentUserJid = state.accounts.list.filter { $0.isSelected }.first?.bareJidStr ?? ""
+                if let acc = state.accounts.list.first?.bareJidStr, acc != currentUserJid {
+                    currentUserJid = acc
+                }
             }
         }
     }

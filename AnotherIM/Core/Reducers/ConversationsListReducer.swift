@@ -49,7 +49,8 @@ enum ConversationsListReducer: Sendable {
                     participantName: nil,
                     lastMessageId: "",
                     lastMessageDt: Date(),
-                    lastMessageBody: ""
+                    lastMessageBody: "",
+                    type: .chat
                 )
                 return .just(.conversationsList(.conversationCreated(conversation)))
             }

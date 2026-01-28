@@ -58,8 +58,9 @@ struct SecuritySettingsScreen: View {
                         title: L10n.EncryptionKeys.title,
                         actionIconType: .app
                     ) {
+                        Task { await appStore.send(.keys(.getKeysInfo(jid: currentUserJid))) }
                         router.showScreen(.push) { _ in
-                            EncryptionKeysScreen(jid: currentUserJid)
+                            EncryptionKeysScreen()
                         }
                     }
                 } footer: {

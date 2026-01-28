@@ -32,7 +32,7 @@ struct GroupSettingsScreen: View {
                         actionIconType: .app
                     ) {
                         router.showScreen(.push) { _ in
-                            EncryptionKeysScreen(jid: "")
+                            EncryptionKeysScreen()
                         }
                     }
                 }

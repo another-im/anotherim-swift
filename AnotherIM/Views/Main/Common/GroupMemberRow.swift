@@ -46,7 +46,7 @@ struct GroupMemberRow: View {
 
                     Button {
                         router.showScreen(.push) { _ in
-                            EncryptionKeysScreen(jid: "")
+                            EncryptionKeysScreen()
                         }
                     } label: {
                         Label(

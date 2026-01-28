@@ -4,12 +4,8 @@ import SwiftUI
 struct EncryptionKeysScreen: View {
     @Environment(\.router) var router
 
-    @State private var jid: String
+    @State private var jid: String = ""
     @State private var keys: [KeyInfo]?
-
-    init(jid: String) {
-        _jid = State(initialValue: jid)
-    }
 
     var body: some View {
         Form {
@@ -120,17 +116,26 @@ struct EncryptionKeysScreen: View {
         .toolbarBackground(Material.ultraThin, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .task {
-            let stream = await appStore.stateStream()
-            if !jid.isEmpty {
-                await appStore.send(.keys(.getKeysInfo(jid: jid)))
-            }
-            for await state in stream {
-                if state.keys.bareJid == jid, !jid.isEmpty {
+            for await state in await appStore.stateStream() {
+                if !state.keys.bareJid.isEmpty {
+                    jid = state.keys.bareJid
                     if state.keys.keys != keys {
                         keys = state.keys.keys
                     }
                 }
             }
+
+            // let stream = await appStore.stateStream()
+            // if !jid.isEmpty {
+            //     await appStore.send(.keys(.getKeysInfo(jid: jid)))
+            // }
+            // for await state in stream {
+            //     if state.keys.bareJid == jid, !jid.isEmpty {
+            //         if state.keys.keys != keys {
+            //             keys = state.keys.keys
+            //         }
+            //     }
+            // }
         }
     }
 }

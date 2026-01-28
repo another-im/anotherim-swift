@@ -63,8 +63,10 @@ struct ConversationSettingsScreen: View {
                         title: L10n.EncryptionKeys.title,
                         actionIconType: .app
                     ) {
+                        let jid = conversation?.participantJid ?? ""
+                        Task { await appStore.send(.keys(.getKeysInfo(jid: jid))) }
                         router.showScreen(.push) { _ in
-                            EncryptionKeysScreen(jid: conversation?.participantJid ?? "")
+                            EncryptionKeysScreen()
                         }
                     }
 

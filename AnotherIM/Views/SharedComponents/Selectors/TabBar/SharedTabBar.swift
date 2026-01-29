@@ -61,6 +61,18 @@ private struct SharedTabBarButton<Item: SharedTabBarItem>: View {
             }
             .padding(.vertical, 4)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background {
+                if item == selectedTab {
+                    if #available(iOS 26, *) {
+                        Capsule()
+                            .fill(Color.Material.Background.light)
+                    } else {
+                        Capsule()
+                            .fill(Color.Material.Background.light)
+                            .lightShadow()
+                    }
+                }
+            }
             .padding(4)
             .sensoryFeedback(.selection, trigger: selectedTab)
         }

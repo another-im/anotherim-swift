@@ -2,13 +2,13 @@ import SwiftUI
 
 struct SharedInfoRow<TrailingItem: View>: View {
     let title: String
-    let value: String
+    let value: AttributedString
     let trailingItem: TrailingItem
     var action: (() -> Void)?
 
     init(
         title: String,
-        value: String,
+        value: AttributedString,
         @ViewBuilder trailingItem: () -> TrailingItem,
         action: (() -> Void)? = nil
     ) {
@@ -62,7 +62,7 @@ struct SharedInfoItemSystemIcon: View {
 extension SharedInfoRow where TrailingItem == SharedInfoItemSystemIcon {
     init(
         title: String,
-        value: String,
+        value: AttributedString,
         iconName: String? = nil,
         action: (() -> Void)? = nil
     ) {

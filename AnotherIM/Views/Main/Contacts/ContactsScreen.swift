@@ -184,7 +184,11 @@ private struct ContactsScreenRow: View {
     }
 
     private func showDeleteAlert() {
-        router.showAlert(.alert, title: L10n.Contacts.deleteContact, subtitle: L10n.Contacts.Delete.message, alert: {
+        router.showAlert(
+            .alert,
+            title: L10n.Contacts.deleteContact,
+            subtitle: L10n.Contacts.Delete.message
+        ) {
             Button(role: .cancel) {} label: {
                 Text(L10n.Global.cancel)
             }
@@ -195,7 +199,7 @@ private struct ContactsScreenRow: View {
             } label: {
                 Text(L10n.Global.ok)
             }
-        })
+        }
     }
 
     private func startChat() {

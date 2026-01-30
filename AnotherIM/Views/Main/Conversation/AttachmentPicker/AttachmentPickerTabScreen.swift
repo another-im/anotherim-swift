@@ -14,14 +14,8 @@ struct AttachmentPickerTabScreen<Content: View>: View {
     }
 
     var body: some View {
-        ZStack(alignment: .bottom) {
+        SharedTabBar(selectedTab: $selectedTab) {
             rootView(selectedTab)
-
-            VStack {
-                Spacer()
-
-                SharedTabBar(selectedTab: $selectedTab)
-            }
         }
     }
 }

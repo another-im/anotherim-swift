@@ -5,12 +5,9 @@ struct MainTabScreen: View {
     @State private var selectedTab: Tab = .chats
 
     var body: some View {
-        ZStack(alignment: .bottom) {
+        SharedTabBar(selectedTab: $selectedTab) {
             selectedTab.rootView
-
-            SharedTabBar(selectedTab: $selectedTab)
         }
-        .ignoresSafeArea(.keyboard, edges: .bottom)
     }
 }
 

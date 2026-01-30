@@ -34,7 +34,7 @@ struct ConversationSettingsScreen: View {
                     } label: {
                         SharedInfoRow(
                             title: L10n.Conversation.Info.Jid.title,
-                            value: conversation?.participantJid ?? "",
+                            value: .init(conversation?.participantJid ?? ""),
                             iconName: "document.on.document"
                         )
                     }

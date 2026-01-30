@@ -16,7 +16,7 @@ struct EncryptionKeysScreen: View {
                             Section {
                                 SharedInfoRow(
                                     title: L10n.EncryptionKeys.deviceId,
-                                    value: "\(keyInfo.deviceId)"
+                                    value: .init("\(keyInfo.deviceId)")
                                 ) {
                                     if keyInfo.currentDevice {
                                         Image(systemName: "iphone.gen2")
@@ -45,7 +45,7 @@ struct EncryptionKeysScreen: View {
 
                                 Menu {
                                     Button(L10n.EncryptionKeys.Actions.copyKey, systemImage: "document.on.document") {
-                                        UIPasteboard.general.string = "copied"
+                                        UIPasteboard.general.string = keyInfo.fingerprint.uppercased()
                                         router.showStatusToast(
                                             .normal(
                                                 iconName: "document.on.document",
@@ -66,7 +66,7 @@ struct EncryptionKeysScreen: View {
                                 } label: {
                                     SharedInfoRow(
                                         title: L10n.EncryptionKeys.key,
-                                        value: keyInfo.fingerprint.uppercased(),
+                                        value: keyInfo.fingerprint.encryptionKeyString,
                                         iconName: "ellipsis"
                                     )
                                 }

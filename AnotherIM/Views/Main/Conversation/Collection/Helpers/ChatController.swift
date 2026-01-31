@@ -79,27 +79,35 @@ final class DefaultChatController: ChatController {
     }
 
     private func propagateLatestMessages() -> [ConversationSection] {
-        let groupedMessages = Dictionary(grouping: messages) { message in
-            Calendar.current.startOfDay(for: message.dt)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .autoupdatingCurrent
+
+        let messagesByDayStart: [Date: [Message]] = Dictionary(grouping: messages) { message in
+            calendar.startOfDay(for: message.dt)
         }
-        let sortedDates = groupedMessages.keys.sorted()
 
-        let sections: [ConversationSection] = sortedDates.enumerated().map { index, date in
-            let msgsForDate = groupedMessages[date] ?? []
+        let sortedDayStarts: [Date] = messagesByDayStart.keys.sorted()
 
-            let messageGroups: [[Message]] = msgsForDate.reduce(into: [[Message]]()) { result, message in
-                if let lastGroup = result.last, lastGroup.last?.from == message.from {
-                    result[result.count - 1].append(message)
+        let sections: [ConversationSection] = sortedDayStarts.map { dayStart in
+            let messagesForDay = messagesByDayStart[dayStart, default: []]
+
+            let groupedBySender: [[Message]] = messagesForDay.reduce(into: []) { messageGroups, message in
+                if
+                    let lastGroup = messageGroups.last,
+                    let lastMessage = lastGroup.last,
+                    lastMessage.from == message.from {
+                    messageGroups[messageGroups.count - 1].append(message)
                 } else {
-                    result.append([message])
+                    messageGroups.append([message])
                 }
             }
 
-            let cells: [ConversationCell] = [.dateHeader(date)] + messageGroups.map { .messageGroup($0) }
+            let sectionCells: [ConversationCell] = [.dateHeader(dayStart)] + groupedBySender.map { .messageGroup($0) }
+            let sectionId = Int64(dayStart.timeIntervalSince1970)
 
             return ConversationSection(
-                id: index,
-                cells: cells
+                id: sectionId,
+                cells: sectionCells
             )
         }
 

@@ -11,7 +11,7 @@ protocol ChatController {
 
 @MainActor
 protocol ChatControllerDelegate: AnyObject {
-    func update(with sections: [ConversationSection], isInitial: Bool, requiresIsolatedProcess: Bool)
+    func update(with cells: [ConversationCell], isInitial: Bool, requiresIsolatedProcess: Bool)
     func prepareForSendingMessage()
 }
 
@@ -78,7 +78,7 @@ final class DefaultChatController: ChatController {
         await appStore.send(.conversation(.getMessages(dialogId: conversationId, anchor: messages.first?.anchor, anchorType: .backward)))
     }
 
-    private func propagateLatestMessages() -> [ConversationSection] {
+    private func propagateLatestMessages() -> [ConversationCell] {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .autoupdatingCurrent
 
@@ -88,7 +88,7 @@ final class DefaultChatController: ChatController {
 
         let sortedDayStarts: [Date] = messagesByDayStart.keys.sorted()
 
-        let sections: [ConversationSection] = sortedDayStarts.map { dayStart in
+        let cells: [ConversationCell] = sortedDayStarts.flatMap { dayStart in
             let messagesForDay = messagesByDayStart[dayStart, default: []]
 
             let groupedBySender: [[Message]] = messagesForDay.reduce(into: []) { messageGroups, message in
@@ -102,27 +102,16 @@ final class DefaultChatController: ChatController {
                 }
             }
 
-            let sectionCells: [ConversationCell] = [.dateHeader(dayStart)] + groupedBySender.map { .messageGroup($0) }
-            let sectionId = Int64(dayStart.timeIntervalSince1970)
-
-            return ConversationSection(
-                id: sectionId,
-                cells: sectionCells
-            )
+            let cells: [ConversationCell] = [.dateHeader(dayStart)] + groupedBySender.map { .messageGroup($0) }
+            return cells
         }
 
-        return sections
+        return cells
     }
 
-    private func repopulateMessages(
-        requiresIsolatedProcess: Bool = false
-    ) {
+    private func repopulateMessages(requiresIsolatedProcess: Bool = false) {
         let isInitial = messages.count <= Const.messagesLimitSize
-        let sections = propagateLatestMessages()
-        delegate?.update(
-            with: sections,
-            isInitial: isInitial,
-            requiresIsolatedProcess: requiresIsolatedProcess
-        )
+        let cells = propagateLatestMessages()
+        delegate?.update(with: cells, isInitial: isInitial, requiresIsolatedProcess: requiresIsolatedProcess)
     }
 }

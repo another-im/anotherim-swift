@@ -6,13 +6,7 @@ typealias MessageGroupCollectionCell = ContainerCollectionViewCell<MessageGroupC
 typealias DateMessageHeaderCell = ContainerCollectionViewCell<UIView>
 
 final class DefaultConversationDataSource: NSObject, ConversationCollectionDataSource {
-    var sections: [ConversationSection] = [] {
-        didSet {
-            oldSections = oldValue
-        }
-    }
-
-    private var oldSections: [ConversationSection] = []
+    var cells: [ConversationCell] = []
 
     func prepare(with collectionView: UICollectionView) {
         collectionView.register(MessageCollectionCell.self, forCellWithReuseIdentifier: MessageCollectionCell.reuseIdentifier)
@@ -74,16 +68,14 @@ final class DefaultConversationDataSource: NSObject, ConversationCollectionDataS
 }
 
 extension DefaultConversationDataSource: UICollectionViewDataSource {
-    func numberOfSections(in _: UICollectionView) -> Int {
-        sections.count
-    }
+    func numberOfSections(in _: UICollectionView) -> Int { 1 }
 
-    func collectionView(_: UICollectionView, numberOfItemsInSection section: Int) -> Int {
-        sections[section].cells.count
+    func collectionView(_: UICollectionView, numberOfItemsInSection _: Int) -> Int {
+        cells.count
     }
 
     func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
-        let cell = sections[indexPath.section].cells[indexPath.item]
+        let cell = cells[indexPath.item]
 
         switch cell {
         case let .message(message):
@@ -100,9 +92,9 @@ extension DefaultConversationDataSource: UICollectionViewDataSource {
 
 extension DefaultConversationDataSource: ChatLayoutDelegate {
     func sizeForItem(_ chatLayout: ChatCollectionViewLayout, at indexPath: IndexPath) -> ChatItemSize {
-        let item = sections[indexPath.section].cells[indexPath.item]
+        let cell = cells[indexPath.item]
 
-        switch item {
+        switch cell {
         case .dateHeader:
             return .exact(
                 CGSize(
@@ -122,9 +114,9 @@ extension DefaultConversationDataSource: ChatLayoutDelegate {
     }
 
     func alignmentForItem(_: ChatCollectionViewLayout, at indexPath: IndexPath) -> ChatItemAlignment {
-        let item = sections[indexPath.section].cells[indexPath.item]
+        let cell = cells[indexPath.item]
 
-        switch item {
+        switch cell {
         case .message, .messageGroup:
             return .fullWidth
 
@@ -142,7 +134,7 @@ extension DefaultConversationDataSource: ChatLayoutDelegate {
     }
 
     func pinningTypeForItem(_: ChatCollectionViewLayout, at indexPath: IndexPath) -> ChatItemPinningType? {
-        let cell = sections[indexPath.section].cells[indexPath.item]
+        let cell = cells[indexPath.item]
         guard case .dateHeader = cell else { return nil }
         return .top
     }

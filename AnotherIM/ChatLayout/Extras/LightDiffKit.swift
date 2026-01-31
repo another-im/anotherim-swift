@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - Minimal diff protocols
 
-protocol DiffableModel {
+protocol DiffableModel: Equatable {
     associatedtype DiffID: Hashable
     var diffID: DiffID { get }
     func isContentEqual(to other: Self) -> Bool
@@ -98,66 +98,76 @@ struct StagedChangeset<C>: RandomAccessCollection, ExpressibleByArrayLiteral {
 // MARK: - Diff calculation for [Section]
 
 extension StagedChangeset {
-    init<Section>(source: [Section], target: [Section])
-    where C == [Section], Section: DiffableSectionModel {
-        self.init(Self.makeChangesets(source: source, target: target))
+    init<Element>(source: [Element], target: [Element])
+    where C == [Element], Element: DiffableModel {
+        let changesets = Self.makeSingleSectionChangesets(source: source, target: target)
+        self.init(changesets)
     }
 
-    private static func makeChangesets<Section>(source: [Section], target: [Section]) -> [Changeset<[Section]>]
-    where C == [Section], Section: DiffableSectionModel {
-        guard !(source.isEmpty && target.isEmpty) else { return [] }
-        if source.isEmpty { return [Changeset(data: target, sectionInserted: Array(target.indices))] }
-        if target.isEmpty { return [Changeset(data: [], sectionDeleted: Array(source.indices))] }
+    private static func makeSingleSectionChangesets<Element>(
+        source: [Element],
+        target: [Element]
+    ) -> [Changeset<[Element]>]
+    where C == [Element], Element: DiffableModel {
+        guard source != target else { return [] }
 
-        let sourceSectionIndexByID = indexByID(for: source)
-        let targetSectionIndexByID = indexByID(for: target)
-
-        let sectionDiff = computeSectionDiff(
-            source: source,
-            target: target,
-            sourceSectionIndexByID: sourceSectionIndexByID,
-            targetSectionIndexByID: targetSectionIndexByID
+        let sourceIndexByID: [Element.DiffID: Int] = Dictionary(
+            uniqueKeysWithValues: source.enumerated().map { ($0.element.diffID, $0.offset) }
+        )
+        let targetIndexByID: [Element.DiffID: Int] = Dictionary(
+            uniqueKeysWithValues: target.enumerated().map { ($0.element.diffID, $0.offset) }
         )
 
-        let elementDiff = computeElementDiff(
-            source: source,
-            target: target,
-            sourceSectionIndexByID: sourceSectionIndexByID,
-            sectionDiff: sectionDiff
-        )
+        var deletedPaths: [ElementPath] = []
+        for (sourceIndex, sourceElement) in source.enumerated()
+        where targetIndexByID[sourceElement.diffID] == nil {
+            deletedPaths.append(ElementPath(section: 0, element: sourceIndex))
+        }
 
-        var stagedChanges: [Changeset<[Section]>] = []
-        if needsDeletionStage(sectionDiff: sectionDiff, elementDiff: elementDiff) {
-            let dataAfterDeletions = applyDeletions(
-                source: source,
-                sectionDeletedIndices: sectionDiff.deleted,
-                elementDeletedPaths: elementDiff.deleted
-            )
+        var insertedPaths: [ElementPath] = []
+        var updatedPaths: [ElementPath] = []
 
-            stagedChanges.append(
+        for (targetIndex, targetElement) in target.enumerated() {
+            guard let sourceIndex = sourceIndexByID[targetElement.diffID] else {
+                insertedPaths.append(ElementPath(section: 0, element: targetIndex))
+                continue
+            }
+
+            let sourceElement = source[sourceIndex]
+            if !targetElement.isContentEqual(to: sourceElement) {
+                updatedPaths.append(ElementPath(section: 0, element: targetIndex))
+            }
+        }
+
+        // Stage 1: deletions
+        var stages: [Changeset<[Element]>] = []
+        if !deletedPaths.isEmpty {
+            var dataAfterDeletes = source
+            for deleted in deletedPaths.map(\.element).sorted(by: >)
+            where dataAfterDeletes.indices.contains(deleted) {
+                dataAfterDeletes.remove(at: deleted)
+            }
+
+            stages.append(
                 Changeset(
-                    data: dataAfterDeletions,
-                    sectionDeleted: sectionDiff.deleted,
-                    elementDeleted: elementDiff.deleted
+                    data: dataAfterDeletes,
+                    elementDeleted: deletedPaths
                 )
             )
         }
 
-        if hasSecondStageWork(sectionDiff: sectionDiff, elementDiff: elementDiff) {
-            stagedChanges.append(
+        // Stage 2: insert + update
+        if !insertedPaths.isEmpty || !updatedPaths.isEmpty {
+            stages.append(
                 Changeset(
                     data: target,
-                    sectionInserted: sectionDiff.inserted,
-                    sectionUpdated: sectionDiff.updated,
-                    sectionMoved: sectionDiff.moved,
-                    elementInserted: elementDiff.inserted,
-                    elementUpdated: elementDiff.updated,
-                    elementMoved: elementDiff.moved
+                    elementInserted: insertedPaths,
+                    elementUpdated: updatedPaths
                 )
             )
         }
 
-        return stagedChanges
+        return stages
     }
 }
 

@@ -184,34 +184,34 @@ extension ConversationCollectionViewController: UICollectionViewDelegate {
     }
 
     private func getNewestMessageIndexPath() -> IndexPath {
-        let newestSection = collectionView.numberOfSections - 1
-        let newestCell = collectionView.numberOfItems(inSection: newestSection) - 1
-        return IndexPath(row: newestCell, section: newestSection)
+        let lastItem = max(0, collectionView.numberOfItems(inSection: 0) - 1)
+        return IndexPath(item: lastItem, section: 0)
     }
 }
 
 // MARK: - Chat Controller Delegate
 
 extension ConversationCollectionViewController: ChatControllerDelegate {
-    func update(with sections: [ConversationSection], isInitial: Bool, requiresIsolatedProcess: Bool) {
-        // if `chatLayout.keepContentAtBottomOfVisibleArea` is enabled and content size is actually smaller than the visible size - it is better to process each batch update
-        // in isolation. Example: If you insert a cell animatingly and then reload some cell - the reload animation will appear on top of the insertion animation.
-        // Basically everytime you see any animation glitches - process batch updates in isolation.
-        let requiresIsolatedProcess = chatLayout.keepContentAtBottomOfVisibleArea == true && chatLayout.collectionViewContentSize.height < chatLayout.visibleBounds.height ? true : requiresIsolatedProcess
+    func update(with cells: [ConversationCell], isInitial: Bool, requiresIsolatedProcess: Bool) {
+        let requiresIsolatedProcess = chatLayout.keepContentAtBottomOfVisibleArea == true &&
+            chatLayout.collectionViewContentSize.height < chatLayout.visibleBounds.height
+            ? true
+            : requiresIsolatedProcess
+
         processUpdates(
-            with: sections,
+            with: cells,
             animated: isInitial ? true : !isUserInitiatedScrolling,
             requiresIsolatedProcess: requiresIsolatedProcess
         )
     }
 
     private func processUpdates(
-        with sections: [ConversationSection],
+        with cells: [ConversationCell],
         animated: Bool = true,
         requiresIsolatedProcess: Bool
     ) {
         guard isViewLoaded else {
-            collectionDataSource.sections = sections
+            collectionDataSource.cells = cells
             return
         }
 
@@ -222,7 +222,7 @@ extension ConversationCollectionViewController: ChatControllerDelegate {
                 executionType: .once,
                 actionBlock: { [weak self] in
                     guard let self else { return }
-                    processUpdates(with: sections, animated: animated, requiresIsolatedProcess: requiresIsolatedProcess)
+                    processUpdates(with: cells, animated: animated, requiresIsolatedProcess: requiresIsolatedProcess)
                 }
             )
             currentInterfaceActions.add(reaction: reaction)
@@ -230,30 +230,22 @@ extension ConversationCollectionViewController: ChatControllerDelegate {
         }
 
         func process() {
-            // If there is a big amount of changes, it is better to move that calculation out of the main thread.
-            // Here is on the main thread for the simplicity.
-            let changeSet = StagedChangeset(source: collectionDataSource.sections, target: sections).flattenIfPossible()
+            let changeSet = StagedChangeset(source: collectionDataSource.cells, target: cells).flattenIfPossible()
             guard !changeSet.isEmpty else { return }
 
             if requiresIsolatedProcess {
                 chatLayout.processOnlyVisibleItemsOnAnimatedBatchUpdates = true
                 currentInterfaceActions.options.insert(.updatingCollectionInIsolation)
             }
+
             currentControllerActions.options.insert(.updatingCollection)
+
             collectionView.reload(
                 using: changeSet,
-                interrupt: { changeSet in
-                    changeSet.sectionChangeCount > 0
-                },
+                interrupt: { _ in false }, // секций больше нет, проще
                 onInterruptedReload: {
-                    guard let lastSection = sections.last else {
-                        self.collectionView.reloadData()
-                        return
-                    }
-                    let positionSnapshot = ChatLayoutPositionSnapshot(indexPath: IndexPath(item: lastSection.cells.count - 1, section: sections.count - 1), edge: .bottom)
                     self.collectionView.reloadData()
-                    // We want so that user on reload appeared at the very bottom of the layout
-                    self.chatLayout.restoreContentOffset(with: positionSnapshot)
+                    self.scrollToBottom()
                 },
                 completion: { [weak self] _ in
                     guard let self else { return }
@@ -267,7 +259,7 @@ extension ConversationCollectionViewController: ChatControllerDelegate {
                     }
                 },
                 setData: { data in
-                    self.collectionDataSource.sections = data
+                    self.collectionDataSource.cells = data
                 }
             )
         }
@@ -311,17 +303,6 @@ extension ConversationCollectionViewController: UIScrollViewDelegate {
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        if currentControllerActions.options.contains(.updatingCollection), collectionView.isDragging {
-            // Interrupting current update animation if user starts to scroll while batchUpdate is performed. It helps to
-            // avoid presenting blank area if user scrolls out of the animation rendering area.
-             UIView.performWithoutAnimation {
-                self.collectionView.performBatchUpdates({}, completion: { _ in
-                    let context = ChatLayoutInvalidationContext()
-                    context.invalidateLayoutMetrics = false
-                    self.collectionView.collectionViewLayout.invalidateLayout(with: context)
-                })
-             }
-        }
         guard
             !currentControllerActions.options.contains(.loadingMessages),
             !currentInterfaceActions.options.contains(.scrollingToTop),
@@ -349,50 +330,63 @@ extension ConversationCollectionViewController: UIScrollViewDelegate {
     }
 
     func scrollToBottom(completion: (() -> Void)? = nil) {
-        let contentOffsetAtBottom = CGPoint(
-            x: collectionView.contentOffset.x,
-            y: chatLayout.collectionViewContentSize.height - collectionView.frame.height + collectionView.adjustedContentInset.bottom
-        )
-
-        guard contentOffsetAtBottom.y > collectionView.contentOffset.y else {
+        guard collectionView.numberOfItems(inSection: 0) > 0 else {
             completion?()
             return
         }
+        collectionView.layoutIfNeeded()
 
-        let initialOffset = collectionView.contentOffset.y
-        let delta = contentOffsetAtBottom.y - initialOffset
-        if abs(delta) > chatLayout.visibleBounds.height {
-            // See: https://dasdom.dev/posts/scrolling-a-collection-view-with-custom-duration/
+        let lastItemIndex = max(0, collectionView.numberOfItems(inSection: 0) - 1)
+        let lastIndexPath = IndexPath(item: lastItemIndex, section: 0)
+        let bottomSnapshot = ChatLayoutPositionSnapshot(indexPath: lastIndexPath, edge: .bottom)
+
+        if isNearBottom(threshold: 8) {
+            completion?()
+            return
+        }
+        currentInterfaceActions.options.insert(.scrollingToBottom)
+
+        let initialOffsetY = collectionView.contentOffset.y
+        let targetOffsetY = maxContentOffsetY(for: collectionView)
+        let deltaY = targetOffsetY - initialOffsetY
+
+        if abs(deltaY) > chatLayout.visibleBounds.height {
             animator = ManualAnimator()
-            animator?.animate(duration: TimeInterval(0.25), curve: .easeInOut) { [weak self] percentage in
+            animator?.animate(duration: 0.25, curve: .easeInOut) { [weak self] progress in
                 guard let self else { return }
-                collectionView.contentOffset = CGPoint(x: collectionView.contentOffset.x, y: initialOffset + (delta * percentage))
-                if percentage == 1.0 {
+
+                let newOffsetY = initialOffsetY + (deltaY * progress)
+                collectionView.contentOffset = CGPoint(x: collectionView.contentOffset.x, y: newOffsetY)
+
+                if progress >= 1.0 {
                     animator = nil
-                    guard let lastSection = collectionDataSource.sections.last else {
-                        collectionView.reloadData()
-                        return
-                    }
-
-                    let positionSnapshot = ChatLayoutPositionSnapshot(
-                        indexPath: IndexPath(item: lastSection.cells.count - 1, section: collectionDataSource.sections.count - 1),
-                        edge: .bottom
-                    )
-                    chatLayout.restoreContentOffset(with: positionSnapshot)
-
-                    self.currentInterfaceActions.options.remove(.scrollingToBottom)
+                    collectionView.layoutIfNeeded()
+                    chatLayout.restoreContentOffset(with: bottomSnapshot)
+                    currentInterfaceActions.options.remove(.scrollingToBottom)
                     completion?()
                 }
             }
         } else {
-            currentInterfaceActions.options.insert(.scrollingToBottom)
             UIView.animate(withDuration: 0.25, animations: { [weak self] in
-                self?.collectionView.setContentOffset(contentOffsetAtBottom, animated: true)
+                guard let self else { return }
+                collectionView.layoutIfNeeded()
+                chatLayout.restoreContentOffset(with: bottomSnapshot)
             }, completion: { [weak self] _ in
                 self?.currentInterfaceActions.options.remove(.scrollingToBottom)
                 completion?()
             })
         }
+    }
+
+    private func maxContentOffsetY(for scrollView: UIScrollView) -> CGFloat {
+        let minOffsetY = -scrollView.adjustedContentInset.top
+        let maxOffsetY = scrollView.contentSize.height - scrollView.bounds.height + scrollView.adjustedContentInset.bottom
+        return max(minOffsetY, maxOffsetY)
+    }
+
+    private func isNearBottom(threshold: CGFloat) -> Bool {
+        let maxOffsetY = maxContentOffsetY(for: collectionView)
+        return (maxOffsetY - collectionView.contentOffset.y) <= threshold
     }
 
     private func updateBottomInset(with oldInset: CGFloat) {

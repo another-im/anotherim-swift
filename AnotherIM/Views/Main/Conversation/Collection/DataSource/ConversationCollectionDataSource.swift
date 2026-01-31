@@ -1,7 +1,6 @@
 import UIKit
 
 protocol ConversationCollectionDataSource: UICollectionViewDataSource, ChatLayoutDelegate {
-    var sections: [ConversationSection] { get set }
-
+    var cells: [ConversationCell] { get set }
     func prepare(with collectionView: UICollectionView)
 }

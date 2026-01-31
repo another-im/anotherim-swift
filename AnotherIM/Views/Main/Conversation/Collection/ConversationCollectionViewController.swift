@@ -1,5 +1,4 @@
 import another_xmpp_swift
-import DifferenceKit
 import SwiftUI
 
 final class ConversationCollectionViewController: UIViewController {
@@ -244,7 +243,7 @@ extension ConversationCollectionViewController: ChatControllerDelegate {
             collectionView.reload(
                 using: changeSet,
                 interrupt: { changeSet in
-                    !changeSet.sectionInserted.isEmpty
+                    changeSet.sectionChangeCount > 0
                 },
                 onInterruptedReload: {
                     guard let lastSection = sections.last else {
@@ -315,14 +314,13 @@ extension ConversationCollectionViewController: UIScrollViewDelegate {
         if currentControllerActions.options.contains(.updatingCollection), collectionView.isDragging {
             // Interrupting current update animation if user starts to scroll while batchUpdate is performed. It helps to
             // avoid presenting blank area if user scrolls out of the animation rendering area.
-            // TODO: - Check this bug
-            // UIView.performWithoutAnimation {
-            //    self.collectionView.performBatchUpdates({}, completion: { _ in
-            //        let context = ChatLayoutInvalidationContext()
-            //        context.invalidateLayoutMetrics = false
-            //        self.collectionView.collectionViewLayout.invalidateLayout(with: context)
-            //    })
-            // }
+             UIView.performWithoutAnimation {
+                self.collectionView.performBatchUpdates({}, completion: { _ in
+                    let context = ChatLayoutInvalidationContext()
+                    context.invalidateLayoutMetrics = false
+                    self.collectionView.collectionViewLayout.invalidateLayout(with: context)
+                })
+             }
         }
         guard
             !currentControllerActions.options.contains(.loadingMessages),

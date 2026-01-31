@@ -1,4 +1,3 @@
-import DifferenceKit
 import UIKit
 
 struct ConversationSection: Hashable {
@@ -6,20 +5,23 @@ struct ConversationSection: Hashable {
     var cells: [ConversationCell]
 }
 
-extension ConversationSection: DifferentiableSection {
-    var differenceIdentifier: Int {
-        id
-    }
+// MARK: - DiffableSectionModel
 
-    func isContentEqual(to source: ConversationSection) -> Bool {
-        id == source.id
+extension ConversationSection: DiffableSectionModel {
+    typealias DiffID = Int
+    typealias Element = ConversationCell
+
+    var diffID: Int { id }
+
+    func isContentEqual(to other: ConversationSection) -> Bool {
+        id == other.id
     }
 
     var elements: [ConversationCell] {
         cells
     }
 
-    init<C: Swift.Collection>(source: ConversationSection, elements: C) where C.Element == ConversationCell {
-        self.init(id: source.id, cells: Array(elements))
+    init(source: ConversationSection, elements: [ConversationCell]) {
+        self.init(id: source.id, cells: elements)
     }
 }

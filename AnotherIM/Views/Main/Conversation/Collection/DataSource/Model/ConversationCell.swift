@@ -1,8 +1,5 @@
 import another_xmpp_swift
-import DifferenceKit
 import UIKit
-
-// MARK: - Cell
 
 enum ConversationCell: Hashable {
     case message(Message)
@@ -23,12 +20,31 @@ enum ConversationCell: Hashable {
     }
 }
 
-extension ConversationCell: Differentiable {
-    var differenceIdentifier: Int {
-        hashValue
+// MARK: - DiffableModel
+
+extension ConversationCell: DiffableModel {
+    typealias DiffID = AnyHashable
+
+    var diffID: AnyHashable {
+        switch self {
+        case let .message(message):
+            return AnyHashable(message.id)
+
+        case let .messageGroup(messages):
+            guard
+                let firstId = messages.first?.id,
+                let lastId = messages.last?.id
+            else {
+                return AnyHashable([messages.hashValue])
+            }
+            return AnyHashable([firstId, lastId])
+
+        case let .dateHeader(date):
+            return AnyHashable(date.timeIntervalSince1970)
+        }
     }
 
-    func isContentEqual(to source: ConversationCell) -> Bool {
-        self == source
+    func isContentEqual(to other: ConversationCell) -> Bool {
+        self == other
     }
 }

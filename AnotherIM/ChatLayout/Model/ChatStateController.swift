@@ -261,7 +261,7 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
         }
         attributes.frame = itemFrame
         attributes.indexPath = itemIndexPath
-        attributes.zIndex = 0
+        attributes.zIndex = (withPinnning && item.pinningType != nil) ? 10_000 : 0
         attributes.alignment = item.alignment
         attributes.interItemSpacing = item.interItemSpacing
         attributes.pinningType = item.pinningType
@@ -292,7 +292,7 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
         }
 
         let section = layout.sections[itemPath.section]
-        var itemFrame = item.frame
+        var frame = item.frame
         let diffX: CGFloat
         let visibleBounds = additionalAttributes.visibleBounds
         let additionalInsets = additionalAttributes.additionalInsets
@@ -302,32 +302,75 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
             diffX = additionalInsets.left
 
         case .trailing:
-            diffX = visibleBounds.size.width - itemFrame.width - additionalInsets.right
+            diffX = visibleBounds.size.width - frame.width - additionalInsets.right
 
         case .center:
             let availableWidth = visibleBounds.size.width - additionalInsets.right - additionalInsets.left
-            diffX = additionalInsets.left + availableWidth / 2 - itemFrame.width / 2
+            diffX = additionalInsets.left + availableWidth / 2 - frame.width / 2
 
         case .fullWidth:
             diffX = additionalInsets.left
-            itemFrame.size.width = additionalAttributes.layoutFrame.size.width
+            frame.size.width = additionalAttributes.layoutFrame.size.width
         }
 
-        itemFrame.offsettingBy(diffX: diffX, diffY: section.offsetY)
+        frame.offsettingBy(diffX: diffX, diffY: section.offsetY)
 
         if isFinal {
-            offsetByCompensation(frame: &itemFrame, at: itemPath, for: state, backward: true)
+            offsetByCompensation(frame: &frame, at: itemPath, for: state, backward: true)
         }
 
         if
             layoutRepresentation.keepContentAtBottomOfVisibleArea == true,
-            !(itemPath.section == 0),
+            itemPath.section != 0,
             !(withPinnning && isPinnedItem(indexPath: itemPath.indexPath)),
             !isLayoutBiggerThanVisibleBounds(at: state, withFullCompensation: false, visibleBounds: visibleBounds) {
-            itemFrame.offsettingBy(diffX: 0, diffY: visibleBounds.height.rounded() - contentSize(for: state).height.rounded())
+            frame.offsettingBy(diffX: 0, diffY: visibleBounds.height.rounded() - contentSize(for: state).height.rounded())
         }
 
-        return itemFrame
+        if
+            withPinnning,
+            layoutRepresentation.settings.pinnableItems == .cells,
+            let pin = item.pinningType {
+            let visible = additionalAttributes.visibleBounds
+            let topLimit = visible.minY + additionalAttributes.additionalInsets.top
+            let bottomLimit = visible.maxY - additionalAttributes.additionalInsets.bottom
+
+            switch pin {
+            case .top:
+                frame.origin.y = max(frame.origin.y, topLimit)
+
+                if
+                    let next = pinnedIndexPaths[.top]?.next,
+                    next != itemPath.indexPath,
+                    let nextFrame = itemFrame(
+                        for: next.itemPath,
+                        at: state,
+                        isFinal: isFinal,
+                        withPinnning: false,
+                        additionalAttributes: additionalAttributes
+                    ) {
+                    frame.origin.y = min(frame.origin.y, nextFrame.minY - frame.height)
+                }
+
+            case .bottom:
+                frame.origin.y = min(frame.origin.y, bottomLimit - frame.height)
+
+                if
+                    let next = pinnedIndexPaths[.bottom]?.next,
+                    next != itemPath.indexPath,
+                    let nextFrame = itemFrame(
+                        for: next.itemPath,
+                        at: state,
+                        isFinal: isFinal,
+                        withPinnning: false,
+                        additionalAttributes: additionalAttributes
+                    ) {
+                    frame.origin.y = max(frame.origin.y, nextFrame.maxY)
+                }
+            }
+        }
+
+        return frame
     }
 
     func itemPath(by itemId: UUID, at state: ChatModelState) -> ChatItemPath? {
@@ -793,60 +836,38 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
 
     func updatePinnedInfo(at state: ChatModelState) {
         let layout = layout(at: state)
-        guard layout.hasPinnedItems else {
+
+        guard layout.hasPinnedItems, layoutRepresentation.settings.pinnableItems == .cells else {
             pinnedIndexPaths = [:]
             return
         }
-        let visibleBounds = layoutRepresentation.visibleBounds.inset(by: layoutRepresentation.settings.additionalInsets)
 
-        // swiftlint:disable:next large_tuple
-        func getVisibleItems() throws -> [(indexPath: IndexPath, frame: CGRect, pinningType: ChatItemPinningType?)] {
-            let cumulativeCounts = layout.sections.reduce(into: [0]) { result, section in
-                result.append((result.last ?? 0) + section.items.count)
-            }
+        let visible = layoutRepresentation.visibleBounds
+        let visibleAttributes = layoutAttributesForElements(in: visible, state: state, ignoreCache: true)
+            .sorted { $0.frame.minY < $1.frame.minY }
 
-            guard let totalItemCount = cumulativeCounts.last, totalItemCount > 0 else {
-                return []
-            }
-
-            func itemPath(for globalIndex: Int) throws -> ChatItemPath {
-                guard let section = cumulativeCounts.withUnsafeBufferPointer({ $0.lowerBound({ $0 > globalIndex }) }).map({ $0 - 1 }) else {
-                    assertionFailure("Internal inconsistency.")
-                    throw NSError(domain: "ie.ekazaev.error", code: 1, userInfo: [NSLocalizedDescriptionKey: "Internal inconsistency."])
-                }
-
-                let item = globalIndex - cumulativeCounts[section]
-                return ChatItemPath(item: item, section: section)
-            }
-
-            let visibleIndices = try (0..<totalItemCount).binarySearchRange { globalIndex in
-                let itemPath = try itemPath(for: globalIndex)
-                guard let frame = itemFrame(for: itemPath, at: state) else {
-                    assertionFailure("Internal inconsistency.")
-                    throw NSError(domain: "ie.ekazaev.error", code: 1, userInfo: [NSLocalizedDescriptionKey: "Internal inconsistency."])
-                }
-                if frame.maxY < visibleBounds.minY {
-                    return .orderedAscending
-                } else if frame.minY > visibleBounds.maxY {
-                    return .orderedDescending
-                } else {
-                    return .orderedSame
-                }
-            }
-
-            return try visibleIndices.map { globalIndex in
-                let itemPath = try itemPath(for: globalIndex)
-                guard let frame = itemFrame(for: itemPath, at: state) else {
-                    assertionFailure("Internal inconsistency.")
-                    throw NSError(domain: "ie.ekazaev.error", code: 1, userInfo: [NSLocalizedDescriptionKey: "Internal inconsistency."])
-                }
-                return (
-                    indexPath: itemPath.indexPath,
-                    frame: frame,
-                    pinningType: layout.sections[itemPath.section].items[itemPath.item].pinningType
-                )
-            }
+        guard !visibleAttributes.isEmpty else {
+            pinnedIndexPaths = [:]
+            return
         }
+
+        var result: [ChatItemPinningType: PinnedIndexes] = [:]
+
+        if
+            let topAnchor = visibleAttributes.first?.indexPath,
+            let currentTop = layout.findPinnedItemBefore(topAnchor, pinningType: .top) {
+            let nextTop = layout.findPinnedItemAfter(currentTop, pinningType: .top)
+            result[.top] = PinnedIndexes(current: currentTop, next: nextTop)
+        }
+
+        if
+            let bottomAnchor = visibleAttributes.last?.indexPath,
+            let currentBottom = layout.findPinnedItemAfter(bottomAnchor, pinningType: .bottom) {
+            let nextBottom = layout.findPinnedItemBefore(currentBottom, pinningType: .bottom)
+            result[.bottom] = PinnedIndexes(current: currentBottom, next: nextBottom)
+        }
+
+        pinnedIndexPaths = result
     }
 
     // MARK: - State Helpers
@@ -1092,7 +1113,7 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
                 return .orderedSame
             } else if itemFrame.minY >= visibleRect.maxY {
                 return .orderedDescending
-            } else if itemFrame.maxX <= visibleRect.minY {
+            } else if itemFrame.maxY <= visibleRect.minY {
                 return .orderedAscending
             }
             return .orderedSame

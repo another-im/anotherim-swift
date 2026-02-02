@@ -8,34 +8,26 @@ final class ConversationCollectionViewController: UIViewController {
     private lazy var collectionDataSource: ConversationCollectionDataSource = DefaultConversationDataSource()
     private let chatLayout = ChatCollectionViewLayout()
 
-    // MARK: - Actions
-
-    private enum InterfaceActions {
-        case changingKeyboardFrame
-        case changingContentInsets
-        case changingFrameSize
-        case scrollingToTop
-        case scrollingToBottom
-        case updatingCollectionInIsolation
-    }
-
-    private enum ControllerActions {
-        case loadingMessages
-        case updatingCollection
-    }
-
-    private enum ReactionTypes {
-        case delayedUpdate
-    }
-
-    private var currentInterfaceActions: SetActor<Set<InterfaceActions>, ReactionTypes> = SetActor()
-    private var currentControllerActions: SetActor<Set<ControllerActions>, ReactionTypes> = SetActor()
-
-    // MARK: - Scroll
+    // MARK: - Dependencies
 
     private let chatController = DefaultChatController()
-    private var animator: ManualAnimator?
+
+    // MARK: - State
+
+    private var pendingCells: [ConversationCell]?
+    private var isApplyingInterfaceChange = false
+    private var isPerformingBatchUpdate = false
+    private var isLoadingPrevious = false
+    private var didInitialScrollToBottom = false
+
+    private var keyboardTask: Task<Void, Never>?
     private var loadMessagesTask: Task<Void, Never>?
+
+    private var keyboardOverlap: CGFloat = 0
+    private var keyboardSnapshot: ChatLayoutPositionSnapshot?
+    private var prependSnapshot: ChatLayoutPositionSnapshot?
+
+    @Binding var needScrollToBottom: (() -> Void)?
 
     private var isUserInitiatedScrolling: Bool {
         collectionView.isDragging || collectionView.isDecelerating
@@ -43,11 +35,9 @@ final class ConversationCollectionViewController: UIViewController {
 
     var inputHeight: CGFloat = 0 {
         didSet {
-            updateBottomInset(with: oldValue)
+            applyContentInsets(animated: false)
         }
     }
-
-    @Binding var needScrollToBottom: (() -> Void)?
 
     // MARK: - Gestures
 
@@ -73,6 +63,7 @@ final class ConversationCollectionViewController: UIViewController {
     
     deinit {
         loadMessagesTask?.cancel()
+        keyboardTask?.cancel()
     }
 
     // MARK: - Life Cycle
@@ -87,13 +78,19 @@ final class ConversationCollectionViewController: UIViewController {
         collectionView.delegate = self
         chatController.delegate = self
 
-        createCollectionConstraints()
+        view.addSubview(collectionView)
+        collectionView.translatesAutoresizingMaskIntoConstraints = false
+
+        NSLayoutConstraint.activate([
+            collectionView.topAnchor.constraint(equalTo: view.topAnchor),
+            collectionView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            collectionView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            collectionView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
+        ])
 
         collectionDataSource.prepare(with: collectionView)
-        currentControllerActions.options.insert(.loadingMessages)
 
-        KeyboardListener.shared.add(delegate: self)
-        collectionView.addGestureRecognizer(tapToDismissKeyboardGesture)
+        startKeyboardObserver()
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -104,20 +101,18 @@ final class ConversationCollectionViewController: UIViewController {
     override func viewWillTransition(to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator) {
         guard isViewLoaded else { return }
 
-        currentInterfaceActions.options.insert(.changingFrameSize)
-        let positionSnapshot = chatLayout.getContentOffsetSnapshot(from: .bottom)
-        collectionView.collectionViewLayout.invalidateLayout()
-        collectionView.setNeedsLayout()
+        isApplyingInterfaceChange = true
+        let snapshot = chatLayout.getContentOffsetSnapshot(from: .bottom)
 
         coordinator.animate { _ in
             self.collectionView.collectionViewLayout.invalidateLayout()
             self.collectionView.performBatchUpdates(nil)
         } completion: { _ in
-            if let positionSnapshot, !self.isUserInitiatedScrolling {
-                self.chatLayout.restoreContentOffset(with: positionSnapshot)
+            if let snapshot, !self.isUserInitiatedScrolling {
+                self.chatLayout.restoreContentOffset(with: snapshot)
             }
-            self.collectionView.collectionViewLayout.invalidateLayout()
-            self.currentInterfaceActions.options.remove(.changingFrameSize)
+            self.isApplyingInterfaceChange = false
+            self.flushPendingCellsIfNeeded()
         }
 
         super.viewWillTransition(to: size, with: coordinator)
@@ -128,7 +123,9 @@ final class ConversationCollectionViewController: UIViewController {
     private func createCollectionLayout() {
         chatLayout.settings.interItemSpacing = 8
         chatLayout.settings.interSectionSpacing = 12
-        chatLayout.settings.additionalInsets = .init(top: 0, left: 0, bottom: UIConstants.defaultPadding, right: 0)
+        chatLayout.settings.additionalInsets = .init(top: 0, left: 0, bottom: 0, right: 0)
+
+        chatLayout.settings.pinnableItems = .cells
 
         chatLayout.keepContentOffsetAtBottomOnBatchUpdates = true
         chatLayout.processOnlyVisibleItemsOnAnimatedBatchUpdates = true
@@ -140,8 +137,8 @@ final class ConversationCollectionViewController: UIViewController {
     private func createCollectionAppearance() {
         collectionView.backgroundColor = .clear
         collectionView.showsHorizontalScrollIndicator = false
-
         collectionView.alwaysBounceVertical = true
+
         collectionView.contentInsetAdjustmentBehavior = .always
         collectionView.automaticallyAdjustsScrollIndicatorInsets = true
         collectionView.keyboardDismissMode = .onDrag
@@ -193,70 +190,58 @@ extension ConversationCollectionViewController: UICollectionViewDelegate {
 
 extension ConversationCollectionViewController: ChatControllerDelegate {
     func update(with cells: [ConversationCell], isInitial: Bool, requiresIsolatedProcess: Bool) {
-        let requiresIsolatedProcess = chatLayout.keepContentAtBottomOfVisibleArea == true &&
-            chatLayout.collectionViewContentSize.height < chatLayout.visibleBounds.height
+        let needsIsolation = (chatLayout.keepContentAtBottomOfVisibleArea == true
+            && chatLayout.collectionViewContentSize.height < chatLayout.visibleBounds.height)
             ? true
             : requiresIsolatedProcess
 
-        processUpdates(
-            with: cells,
-            animated: isInitial ? true : !isUserInitiatedScrolling,
-            requiresIsolatedProcess: requiresIsolatedProcess
-        )
+        if isApplyingInterfaceChange || isPerformingBatchUpdate {
+            pendingCells = cells
+            return
+        }
+
+        applyCells(cells, animated: isInitial ? false : !isUserInitiatedScrolling, requiresIsolatedProcess: needsIsolation)
     }
 
-    private func processUpdates(
-        with cells: [ConversationCell],
-        animated: Bool = true,
-        requiresIsolatedProcess: Bool
-    ) {
+    private func applyCells(_ cells: [ConversationCell], animated: Bool, requiresIsolatedProcess: Bool) {
         guard isViewLoaded else {
             collectionDataSource.cells = cells
             return
         }
 
-        guard currentInterfaceActions.options.isEmpty else {
-            let reaction = SetActor<Set<InterfaceActions>, ReactionTypes>.Reaction(
-                type: .delayedUpdate,
-                action: .onEmpty,
-                executionType: .once,
-                actionBlock: { [weak self] in
-                    guard let self else { return }
-                    processUpdates(with: cells, animated: animated, requiresIsolatedProcess: requiresIsolatedProcess)
-                }
-            )
-            currentInterfaceActions.add(reaction: reaction)
+        let changeSet = StagedChangeset(source: collectionDataSource.cells, target: cells).flattenIfPossible()
+        guard !changeSet.isEmpty else {
+            ensureInitialBottom()
             return
         }
 
-        func process() {
-            let changeSet = StagedChangeset(source: collectionDataSource.cells, target: cells).flattenIfPossible()
-            guard !changeSet.isEmpty else { return }
+        isPerformingBatchUpdate = true
 
-            if requiresIsolatedProcess {
-                chatLayout.processOnlyVisibleItemsOnAnimatedBatchUpdates = true
-                currentInterfaceActions.options.insert(.updatingCollectionInIsolation)
-            }
+        if requiresIsolatedProcess {
+            chatLayout.processOnlyVisibleItemsOnAnimatedBatchUpdates = true
+        }
 
-            currentControllerActions.options.insert(.updatingCollection)
-
-            collectionView.reload(
+        let perform = {
+            self.collectionView.reload(
                 using: changeSet,
-                interrupt: { _ in false }, // секций больше нет, проще
+                interrupt: { _ in false },
                 onInterruptedReload: {
                     self.collectionView.reloadData()
                     self.scrollToBottom()
                 },
                 completion: { [weak self] _ in
                     guard let self else { return }
-                    Task { @MainActor in
-                        chatLayout.processOnlyVisibleItemsOnAnimatedBatchUpdates = false
-                        if requiresIsolatedProcess {
-                            currentInterfaceActions.options.remove(.updatingCollectionInIsolation)
-                        }
-                        currentControllerActions.options.remove(.updatingCollection)
-                        currentControllerActions.options.remove(.loadingMessages)
+
+                    self.chatLayout.processOnlyVisibleItemsOnAnimatedBatchUpdates = false
+                    self.isPerformingBatchUpdate = false
+
+                    if let snapshot = self.prependSnapshot, !self.isUserInitiatedScrolling {
+                        self.prependSnapshot = nil
+                        self.chatLayout.restoreContentOffset(with: snapshot)
                     }
+
+                    self.ensureInitialBottom()
+                    self.flushPendingCellsIfNeeded()
                 },
                 setData: { data in
                     self.collectionDataSource.cells = data
@@ -265,11 +250,9 @@ extension ConversationCollectionViewController: ChatControllerDelegate {
         }
 
         if animated {
-            process()
+            perform()
         } else {
-            UIView.performWithoutAnimation {
-                process()
-            }
+            UIView.performWithoutAnimation(perform)
         }
     }
 
@@ -281,51 +264,34 @@ extension ConversationCollectionViewController: ChatControllerDelegate {
 // MARK: - Scroll View Delegate
 
 extension ConversationCollectionViewController: UIScrollViewDelegate {
-    func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
-        guard
-            scrollView.contentSize.height > 0,
-            !currentInterfaceActions.options.contains(.scrollingToTop),
-            !currentInterfaceActions.options.contains(.scrollingToBottom)
-        else {
-            return false
-        }
-        // Blocking the call of loadPreviousMessages() as UIScrollView behaves the way that it will scroll to the top even if we keep adding
-        // content there and keep changing the content offset until it actually reaches the top. So instead we wait until it reaches the top and initiate
-        // the loading after.
-        currentInterfaceActions.options.insert(.scrollingToTop)
-        return true
-    }
-
-    func scrollViewDidScrollToTop(_: UIScrollView) {
-        guard !currentControllerActions.options.contains(.loadingMessages) else { return }
-        currentInterfaceActions.options.remove(.scrollingToTop)
-        loadPreviousMessages()
+    func scrollViewDidChangeAdjustedContentInset(_ scrollView: UIScrollView) {
+        guard !isUserInitiatedScrolling, let snapshot = keyboardSnapshot else { return }
+        keyboardSnapshot = nil
+        isApplyingInterfaceChange = false
+        chatLayout.restoreContentOffset(with: snapshot)
+        flushPendingCellsIfNeeded()
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        guard
-            !currentControllerActions.options.contains(.loadingMessages),
-            !currentInterfaceActions.options.contains(.scrollingToTop),
-            !currentInterfaceActions.options.contains(.scrollingToBottom)
-        else {
-            return
-        }
+        guard !isLoadingPrevious, !isUserInitiatedScrolling || scrollView.isDragging else { return }
 
-        if scrollView.contentOffset.y <= -scrollView.adjustedContentInset.top {
+        if scrollView.contentOffset.y <= -scrollView.adjustedContentInset.top + scrollView.bounds.height {
             loadPreviousMessages()
         }
     }
 
     private func loadPreviousMessages() {
+        guard !isLoadingPrevious else { return }
+
+        isLoadingPrevious = true
         loadMessagesTask?.cancel()
-        
-        // Blocking the potential multiple call of that function as during the content invalidation the contentOffset of the UICollectionView can change
-        // in any way so it may trigger another call of that function and lead to unexpected behaviour/animation
-        currentControllerActions.options.insert(.loadingMessages)
-        
-        loadMessagesTask = Task {
-            guard !Task.isCancelled else { return }
+
+        prependSnapshot = chatLayout.getContentOffsetSnapshot(from: .top)
+
+        loadMessagesTask = Task { [weak self] in
+            guard let self else { return }
             await chatController.loadPreviousMessages()
+            self.isLoadingPrevious = false
         }
     }
 
@@ -334,110 +300,133 @@ extension ConversationCollectionViewController: UIScrollViewDelegate {
             completion?()
             return
         }
+
         collectionView.layoutIfNeeded()
 
         let lastItemIndex = max(0, collectionView.numberOfItems(inSection: 0) - 1)
         let lastIndexPath = IndexPath(item: lastItemIndex, section: 0)
-        let bottomSnapshot = ChatLayoutPositionSnapshot(indexPath: lastIndexPath, edge: .bottom)
+        let snapshot = ChatLayoutPositionSnapshot(indexPath: lastIndexPath, edge: .bottom)
 
-        if isNearBottom(threshold: 8) {
+        UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseInOut]) {
+            self.chatLayout.restoreContentOffset(with: snapshot)
+            self.collectionView.layoutIfNeeded()
+        } completion: { _ in
             completion?()
-            return
         }
-        currentInterfaceActions.options.insert(.scrollingToBottom)
+    }
 
-        let initialOffsetY = collectionView.contentOffset.y
-        let targetOffsetY = maxContentOffsetY(for: collectionView)
-        let deltaY = targetOffsetY - initialOffsetY
+    private func applyContentInsets(
+        animated: Bool,
+        duration: TimeInterval = 0.25,
+        curve: UIView.AnimationCurve = .easeInOut
+    ) {
+        let targetBottomInset = keyboardOverlap + inputHeight + UIConstants.defaultPadding
 
-        if abs(deltaY) > chatLayout.visibleBounds.height {
-            animator = ManualAnimator()
-            animator?.animate(duration: 0.25, curve: .easeInOut) { [weak self] progress in
-                guard let self else { return }
+        guard collectionView.contentInset.bottom != targetBottomInset else { return }
 
-                let newOffsetY = initialOffsetY + (deltaY * progress)
-                collectionView.contentOffset = CGPoint(x: collectionView.contentOffset.x, y: newOffsetY)
+        let snapshot = chatLayout.getContentOffsetSnapshot(from: .bottom)
 
-                if progress >= 1.0 {
-                    animator = nil
-                    collectionView.layoutIfNeeded()
-                    chatLayout.restoreContentOffset(with: bottomSnapshot)
-                    currentInterfaceActions.options.remove(.scrollingToBottom)
-                    completion?()
-                }
+        isApplyingInterfaceChange = true
+
+        let changes = {
+            self.collectionView.contentInset.bottom = targetBottomInset
+            self.collectionView.verticalScrollIndicatorInsets.bottom = targetBottomInset
+            self.collectionView.performBatchUpdates(nil)
+            self.collectionView.layoutIfNeeded()
+        }
+
+        let finish = {
+            if let snapshot, !self.isUserInitiatedScrolling {
+                self.chatLayout.restoreContentOffset(with: snapshot)
             }
+            self.isApplyingInterfaceChange = false
+            self.flushPendingCellsIfNeeded()
+        }
+
+        if animated {
+            UIView.animate(
+                withDuration: duration,
+                delay: 0,
+                options: animationOptions(for: curve),
+                animations: changes,
+                completion: { _ in finish() }
+            )
         } else {
-            UIView.animate(withDuration: 0.25, animations: { [weak self] in
-                guard let self else { return }
-                collectionView.layoutIfNeeded()
-                chatLayout.restoreContentOffset(with: bottomSnapshot)
-            }, completion: { [weak self] _ in
-                self?.currentInterfaceActions.options.remove(.scrollingToBottom)
-                completion?()
-            })
+            UIView.performWithoutAnimation {
+                changes()
+            }
+            finish()
         }
     }
 
-    private func maxContentOffsetY(for scrollView: UIScrollView) -> CGFloat {
-        let minOffsetY = -scrollView.adjustedContentInset.top
-        let maxOffsetY = scrollView.contentSize.height - scrollView.bounds.height + scrollView.adjustedContentInset.bottom
-        return max(minOffsetY, maxOffsetY)
-    }
-
-    private func isNearBottom(threshold: CGFloat) -> Bool {
-        let maxOffsetY = maxContentOffsetY(for: collectionView)
-        return (maxOffsetY - collectionView.contentOffset.y) <= threshold
-    }
-
-    private func updateBottomInset(with oldInset: CGFloat) {
-        let difference: CGFloat = inputHeight - oldInset
-        let additionalInset: CGFloat = difference > 0 ? 0 : UIConstants.defaultPadding
-
-        collectionView.contentInset.bottom += difference
-        collectionView.contentOffset.y += difference + additionalInset
+    private func animationOptions(for curve: UIView.AnimationCurve) -> UIView.AnimationOptions {
+        switch curve {
+        case .easeInOut: return [.curveEaseInOut]
+        case .easeIn: return [.curveEaseIn]
+        case .easeOut: return [.curveEaseOut]
+        case .linear: return [.curveLinear]
+        @unknown default: return [.curveEaseInOut]
+        }
     }
 }
 
-// MARK: - Keyboard Listener Delegate
+// MARK: - Pending updates
 
-extension ConversationCollectionViewController: @preconcurrency KeyboardListenerDelegate {
-    func keyboardWillChangeFrame(info: KeyboardInfo) {
+extension ConversationCollectionViewController {
+    private func flushPendingCellsIfNeeded() {
         guard
-            !currentInterfaceActions.options.contains(.changingFrameSize),
-            let window = collectionView.window
-        else {
-            return
-        }
+            !isApplyingInterfaceChange,
+            !isPerformingBatchUpdate,
+            let pendingCells
+        else { return }
 
-        let keyboardFrame = window.convert(info.frameEnd, to: view)
-        let collectionFrameInWindow = collectionView.convert(collectionView.bounds, to: window)
-
-        guard keyboardFrame.minY >= 0 else { return }
-        let overlap = max(0, collectionFrameInWindow.maxY - keyboardFrame.minY - collectionView.safeAreaInsets.bottom)
-        let newBottomInset = overlap + inputHeight
-
-        guard collectionView.contentInset.bottom != newBottomInset else { return }
-        currentInterfaceActions.options.insert(.changingKeyboardFrame)
-        let positionSnapshot = chatLayout.getContentOffsetSnapshot(from: .bottom)
-        currentInterfaceActions.options.insert(.changingContentInsets)
-
-        UIView.animate(withDuration: info.animationDuration, animations: {
-            self.collectionView.performBatchUpdates({
-                self.collectionView.contentInset.bottom = newBottomInset
-                self.collectionView.verticalScrollIndicatorInsets.bottom = newBottomInset
-            }, completion: nil)
-
-            if let positionSnapshot, !self.isUserInitiatedScrolling {
-                self.chatLayout.restoreContentOffset(with: positionSnapshot)
-            }
-        }, completion: { _ in
-            self.currentInterfaceActions.options.remove(.changingContentInsets)
-        })
+        self.pendingCells = nil
+        applyCells(pendingCells, animated: !isUserInitiatedScrolling, requiresIsolatedProcess: false)
     }
 
-    func keyboardDidChangeFrame(info _: KeyboardInfo) {
-        guard currentInterfaceActions.options.contains(.changingKeyboardFrame) else { return }
-        currentInterfaceActions.options.remove(.changingKeyboardFrame)
+    private func ensureInitialBottom() {
+        guard !didInitialScrollToBottom else { return }
+        guard collectionView.numberOfItems(inSection: 0) > 0 else { return }
+
+        collectionView.layoutIfNeeded()
+
+        let lastItemIndex = max(0, collectionView.numberOfItems(inSection: 0) - 1)
+        let lastIndexPath = IndexPath(item: lastItemIndex, section: 0)
+        let snapshot = ChatLayoutPositionSnapshot(indexPath: lastIndexPath, edge: .bottom)
+
+        chatLayout.restoreContentOffset(with: snapshot)
+        didInitialScrollToBottom = true
+    }
+}
+
+// MARK: - Keyboard Listener
+
+extension ConversationCollectionViewController {
+    private func startKeyboardObserver() {
+        let observer = KeyboardListener()
+
+        keyboardTask = Task { [weak self] in
+            guard let self else { return }
+            for await event in observer.events() {
+                guard let window = self.collectionView.window else { continue }
+                let keyboardFrame = window.convert(event.endFrame, to: self.view)
+                let collectionFrameInWindow = self.collectionView.convert(self.collectionView.bounds, to: window)
+
+                let overlap = max(
+                    0,
+                    collectionFrameInWindow.maxY
+                    - keyboardFrame.minY
+                    - self.collectionView.safeAreaInsets.bottom
+                )
+
+                self.keyboardOverlap = overlap
+                self.applyContentInsets(
+                    animated: true,
+                    duration: event.duration,
+                    curve: event.curve
+                )
+            }
+        }
     }
 }
 

@@ -57,13 +57,16 @@ struct ChatSectionModel<Layout: ChatLayoutRepresentation> {
         var offsetY: CGFloat = 0
         pinnedIndexes = [:]
 
-        items.withUnsafeMutableBufferPointer { directlyMutableItems in
-            for rowIndex in 0..<directlyMutableItems.count {
-                directlyMutableItems[rowIndex].offsetY = offsetY
-                let offset: CGFloat = rowIndex < directlyMutableItems.count - 1 ? directlyMutableItems[rowIndex].interItemSpacing : 0
-                offsetY += directlyMutableItems[rowIndex].size.height + offset
-                if let pinningType = directlyMutableItems[rowIndex].pinningType {
-                    pinnedIndexes[pinningType, default: ContiguousArray()].append(rowIndex)
+        let shouldCollectPinned = collectionLayout.settings.pinnableItems == .cells
+
+        items.withUnsafeMutableBufferPointer { buffer in
+            for index in 0..<buffer.count {
+                buffer[index].offsetY = offsetY
+                let spacing = (index < buffer.count - 1) ? buffer[index].interItemSpacing : 0
+                offsetY += buffer[index].size.height + spacing
+
+                if shouldCollectPinned, let pinningType = buffer[index].pinningType {
+                    pinnedIndexes[pinningType, default: ContiguousArray()].append(index)
                 }
             }
         }
@@ -77,15 +80,11 @@ struct ChatSectionModel<Layout: ChatLayoutRepresentation> {
 
     private mutating func offsetEverything(below index: Int, by heightDiff: CGFloat) {
         guard heightDiff != 0 else { return }
+        let nextIndex = index + 1
+        guard nextIndex < items.count else { return }
 
-        if index < items.count &- 1 {
-            let nextIndex = index &+ 1
-            items.withUnsafeMutableBufferPointer { directlyMutableItems in
-                nonisolated(unsafe) let directlyMutableItems = directlyMutableItems
-                DispatchQueue.concurrentPerform(iterations: directlyMutableItems.count &- nextIndex) { internalIndex in
-                    directlyMutableItems[internalIndex &+ nextIndex].offsetY += heightDiff
-                }
-            }
+        for idx in nextIndex..<items.count {
+            items[idx].offsetY += heightDiff
         }
     }
 

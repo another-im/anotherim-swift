@@ -153,6 +153,7 @@ final class ChatCollectionViewLayout: UICollectionViewLayout {
     /// Default constructor.
     override init() {
         super.init()
+        dontReturnAttributes = false
         resetAttributesForPendingAnimations()
         resetInvalidatedAttributes()
     }
@@ -160,6 +161,7 @@ final class ChatCollectionViewLayout: UICollectionViewLayout {
     /// Returns an object initialized from data in a given unarchiver.
     required init?(coder: NSCoder) {
         super.init(coder: coder)
+        dontReturnAttributes = false
         resetAttributesForPendingAnimations()
         resetInvalidatedAttributes()
     }
@@ -283,23 +285,20 @@ final class ChatCollectionViewLayout: UICollectionViewLayout {
 
         if prepareActions.contains(.updateLayoutMetrics), !prepareActions.contains(.recreateSectionModels) {
             var sections: ContiguousArray<ChatSectionModel> = controller.layout(at: state).sections
-            sections.withUnsafeMutableBufferPointer { directlyMutableSections in
-                for sectionIndex in 0..<directlyMutableSections.count {
-                    var section = directlyMutableSections[sectionIndex]
 
-                    var items: ContiguousArray<ChatItemModel> = section.items
-                    items.withUnsafeMutableBufferPointer { directlyMutableItems in
-                        nonisolated(unsafe) let directlyMutableItems = directlyMutableItems
-                        DispatchQueue.concurrentPerform(iterations: directlyMutableItems.count) { rowIndex in
-                            directlyMutableItems[rowIndex].resetSize()
-                        }
-                    }
-                    section.set(items: items)
+            for sectionIndex in sections.indices {
+                var section = sections[sectionIndex]
+                var items = section.items
 
-                    section.assembleLayout()
-                    directlyMutableSections[sectionIndex] = section
+                for itemIndex in items.indices {
+                    items[itemIndex].resetSize()
                 }
+
+                section.set(items: items)
+                section.assembleLayout()
+                sections[sectionIndex] = section
             }
+
             controller.set(sections, at: state)
         }
 
@@ -499,14 +498,27 @@ final class ChatCollectionViewLayout: UICollectionViewLayout {
 
     /// Asks the layout object if the new bounds require a layout update.
     override func shouldInvalidateLayout(forBoundsChange newBounds: CGRect) -> Bool {
-        let shouldInvalidateLayout = cachedCollectionViewSize != .some(newBounds.size) ||
-            cachedCollectionViewInset != .some(adjustedContentInset) ||
-            invalidationActions.contains(.shouldInvalidateOnBoundsChange)
+        let sizeChanged = cachedCollectionViewSize != .some(newBounds.size)
+        let insetChanged = cachedCollectionViewInset != .some(adjustedContentInset)
+
+        let originChanged: Bool
+        if let collectionView {
+            originChanged = collectionView.bounds.origin.y != newBounds.origin.y
+        } else {
+            originChanged = false
+        }
+
+        let hasPinned = !(controller.pinnedIndexPaths.isEmpty)
+
+        let shouldInvalidate = sizeChanged
+            || insetChanged
+            || invalidationActions.contains(.shouldInvalidateOnBoundsChange)
+            || (hasPinned && originChanged)
             || (isUserInitiatedScrolling && state == .beforeUpdate)
 
         invalidationActions.remove(.shouldInvalidateOnBoundsChange)
         prepareActions.insert(.updatePinnedInfo)
-        return shouldInvalidateLayout
+        return shouldInvalidate
     }
 
     /// Retrieves a context object that defines the portions of the layout that should change when a bounds change occurs.
@@ -822,14 +834,21 @@ extension ChatCollectionViewLayout {
 extension ChatCollectionViewLayout: ChatLayoutRepresentation {
     func configuration(at indexPath: IndexPath) -> ChatItemModel.Configuration {
         let itemSize = estimatedSize(at: indexPath)
-        let interItemSpacing: CGFloat = self.interItemSpacing(at: indexPath)
+        let spacing = interItemSpacing(at: indexPath)
+
+        let pinning: ChatItemPinningType?
+        if settings.pinnableItems == .cells {
+            pinning = delegate?.pinningTypeForItem(self, at: indexPath)
+        } else {
+            pinning = nil
+        }
 
         return ChatItemModel.Configuration(
             alignment: alignment(at: indexPath),
-            pinningType: delegate?.pinningTypeForItem(self, at: indexPath),
+            pinningType: pinning,
             preferredSize: itemSize.estimated,
             calculatedSize: itemSize.exact,
-            interItemSpacing: interItemSpacing
+            interItemSpacing: spacing
         )
     }
 

@@ -101,8 +101,8 @@ final class DefaultChatController: ChatController {
                     messageGroups.append([message])
                 }
             }
-
             let cells: [ConversationCell] = [.dateHeader(dayStart)] + groupedBySender.map { .messageGroup($0) }
+
             return cells
         }
 

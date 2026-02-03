@@ -243,6 +243,7 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
         let attributes: ChatLayoutAttributes
         let itemIndexPath = itemPath.indexPath
         let layout = layout(at: state)
+
         let isPinnedNow = withPinning && (itemIndexPath == pinnedIndexPaths[.top]?.current || itemIndexPath == pinnedIndexPaths[.bottom]?.current)
 
         guard itemPath.section < layout.sections.count, itemPath.item < layout.sections[itemPath.section].items.count else {
@@ -260,6 +261,7 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
             let item = item(for: itemPath, at: state) else {
             return nil
         }
+        let baseZ: Int = (item.pinningType != nil) ? 100 : 0
         if let cachedAttributes = cachedAttributeObjects[state]?[itemPath] {
             attributes = cachedAttributes
         } else {
@@ -268,7 +270,7 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
         }
         attributes.frame = itemFrame
         attributes.indexPath = itemIndexPath
-        attributes.zIndex = isPinnedNow ? 10_000 : 0
+        attributes.zIndex = isPinnedNow ? 10_000 : baseZ
         attributes.alignment = item.alignment
         attributes.interItemSpacing = item.interItemSpacing
         attributes.pinningType = item.pinningType
@@ -860,14 +862,14 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
             return
         }
 
-        let topLimit = visible.minY + layoutRepresentation.settings.additionalInsets.top
-        let bottomLimit = visible.maxY - layoutRepresentation.settings.additionalInsets.bottom
+        let topLimit = (visible.minY + layoutRepresentation.settings.additionalInsets.top).rounded()
+        let bottomLimit = (visible.maxY - layoutRepresentation.settings.additionalInsets.bottom).rounded()
 
         var result: [ChatItemPinningType: PinnedIndexes] = [:]
 
         let topReached = visibleAttributes
             .filter { $0.pinningType == .top }
-            .last { $0.frame.minY <= topLimit + 0.5 }?.indexPath
+            .last { $0.frame.minY.rounded() <= topLimit }?.indexPath
         if
             let topAnchor = visibleAttributes.first?.indexPath,
             let currentTop = topReached ?? layout.findPinnedItemBefore(topAnchor, pinningType: .top) {
@@ -877,7 +879,7 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
 
         let bottomReached = visibleAttributes
             .filter { $0.pinningType == .bottom }
-            .first { $0.frame.maxY >= bottomLimit - 0.5 }?.indexPath
+            .first { $0.frame.maxY.rounded() >= bottomLimit }?.indexPath
         if
             let bottomAnchor = visibleAttributes.last?.indexPath,
             let currentBottom = bottomReached ?? layout.findPinnedItemAfter(bottomAnchor, pinningType: .bottom) {

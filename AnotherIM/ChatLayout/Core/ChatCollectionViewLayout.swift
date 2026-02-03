@@ -498,27 +498,13 @@ final class ChatCollectionViewLayout: UICollectionViewLayout {
 
     /// Asks the layout object if the new bounds require a layout update.
     override func shouldInvalidateLayout(forBoundsChange newBounds: CGRect) -> Bool {
-        let sizeChanged = cachedCollectionViewSize != .some(newBounds.size)
-        let insetChanged = cachedCollectionViewInset != .some(adjustedContentInset)
+        guard let collectionView else { return false }
 
-        let originChanged: Bool
-        if let collectionView {
-            originChanged = collectionView.bounds.origin.y != newBounds.origin.y
-        } else {
-            originChanged = false
-        }
+        let oldBounds = collectionView.bounds
+        if newBounds.origin != oldBounds.origin { return true }
+        if newBounds.size != oldBounds.size { return true }
 
-        let hasPinned = !(controller.pinnedIndexPaths.isEmpty)
-
-        let shouldInvalidate = sizeChanged
-            || insetChanged
-            || invalidationActions.contains(.shouldInvalidateOnBoundsChange)
-            || (hasPinned && originChanged)
-            || (isUserInitiatedScrolling && state == .beforeUpdate)
-
-        invalidationActions.remove(.shouldInvalidateOnBoundsChange)
-        prepareActions.insert(.updatePinnedInfo)
-        return shouldInvalidate
+        return false
     }
 
     /// Retrieves a context object that defines the portions of the layout that should change when a bounds change occurs.
@@ -529,6 +515,7 @@ final class ChatCollectionViewLayout: UICollectionViewLayout {
         }
 
         invalidationContext.invalidateLayoutMetrics = false
+        invalidationContext.invalidatePinning = true
         return invalidationContext
     }
 
@@ -545,6 +532,10 @@ final class ChatCollectionViewLayout: UICollectionViewLayout {
         }
 
         controller.resetCachedAttributes()
+
+        if context.invalidatePinning {
+            prepareActions.formUnion([.updatePinnedInfo])
+        }
 
         dontReturnAttributes = context.invalidateDataSourceCounts && !context.invalidateEverything
 

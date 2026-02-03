@@ -131,6 +131,10 @@ enum AppAction {
         case clear
     }
 
+    enum Call {
+        case startCall(String, CallMedium)
+    }
+
     case accounts(AccountsAction)
     case clients(ClientsAction)
     case roster(RosterAction)
@@ -140,6 +144,7 @@ enum AppAction {
     case conversation(ConversationAction)
     case keys(Keys)
     case muc(MUCAction)
+    case call(Call)
 }
 
 extension AppAction {

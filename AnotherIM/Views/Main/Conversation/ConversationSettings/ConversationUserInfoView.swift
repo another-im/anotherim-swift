@@ -1,5 +1,5 @@
-import SwiftUI
 import another_xmpp_swift
+import SwiftUI
 
 struct ConversationUserInfoView: View {
     @Environment(\.router) var router
@@ -44,11 +44,12 @@ struct ConversationUserInfoView: View {
                         subtitle: L10n.Conversation.Settings.Action.Call.question
                     ) {
                         Button(L10n.Global.confirm) {
-                            router.showScreen(.push) { _ in
-                                ActiveCallScreen(
-                                    type: .audio
-                                )
-                            }
+//                            Task { await appStore.send(.call(.startCall(conversation?.participantJid ?? "", .audio))) }
+//                            router.showScreen(.push) { _ in
+//                                ActiveCallScreen(
+//                                    type: .audio
+//                                )
+//                            }
                         }
 
                         Button(L10n.Global.cancel, role: .cancel) {}
@@ -69,11 +70,11 @@ struct ConversationUserInfoView: View {
                         subtitle: L10n.Conversation.Settings.Action.Video.question
                     ) {
                         Button(L10n.Global.confirm) {
-                            router.showScreen(.push) { _ in
-                                ActiveCallScreen(
-                                    type: .video
-                                )
-                            }
+//                            router.showScreen(.push) { _ in
+//                                ActiveCallScreen(
+//                                    type: .video
+//                                )
+//                            }
                         }
 
                         Button(L10n.Global.cancel, role: .cancel) {}

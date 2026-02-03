@@ -106,6 +106,12 @@ enum MUCReducer: Sendable {
                 }
                 
                 newState.createMUC.loadingState = .configuringRoom
+                
+            case .inviteReceived(let invitation):
+                newState.receivedMucInvites.append(invitation)
+                
+            default:
+                break
             }
             
         default:
@@ -182,6 +188,14 @@ enum MUCReducer: Sendable {
                     )
                 )
                 
+            case .declineInvite(let invitation, let reason):
+                return .just(.clients(
+                    .clientSend(
+                        bareJid: invitation.to,
+                        action:
+                            .muc(.invitation(.declineInvitation(invitation: invitation, reason: reason)))
+                    )))
+                
             default:
                 return .none
             }
@@ -223,7 +237,7 @@ enum MUCReducer: Sendable {
                 case .invitationAccepted:
                     return .none
                     
-                case .invitationDeclined:
+                case .outgoingInvitationDeclined(let invitation, let reason):
                     return .none
                     
                 case .invitationSendFailed(let roomJid, let toJid, let error):
@@ -279,6 +293,9 @@ enum MUCReducer: Sendable {
                     
                 case .roomDestroyed:
                     return .none
+                    
+                case .invitationReceived(let invitation):
+                    return .just(.muc(.inviteReceived(invitation: invitation)))
                     
                 default:
                     print("check: client event received in default: \(event)")

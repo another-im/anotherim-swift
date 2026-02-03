@@ -101,6 +101,9 @@ enum AppAction {
             toJid: String
         )
         case inviteSendFailed(roomJid: String, fromJid: String, toJid: String, reason: String)
+        
+        case inviteReceived(invitation: MUCInvitation)
+        case declineInvite(invitation: MUCInvitation, reason: String?)
     }
 
     enum Keys {

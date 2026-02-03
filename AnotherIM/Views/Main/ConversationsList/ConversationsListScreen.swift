@@ -78,7 +78,6 @@ struct ChatsListScreen: View {
                 placement: .topBarTrailing,
                 image: Image(systemName: "square.and.pencil"),
             ) {
-                // TODO: Add correct implementation
                 router.showScreen(.sheet) { _ in
                     GroupCreatingScreen()
                 }

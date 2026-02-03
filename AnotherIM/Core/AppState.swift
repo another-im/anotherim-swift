@@ -14,6 +14,7 @@ struct AppState: Equatable, Sendable {
     var keys: KeysState = .init()
     var createMUC: CreateMUCState = .init()
     var mucInvites: MUCInvitesState = .init()
+    var receivedMucInvites: [MUCInvitation] = []
 }
 
 // MARK: - Login

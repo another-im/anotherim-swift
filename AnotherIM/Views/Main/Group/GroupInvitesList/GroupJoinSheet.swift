@@ -1,8 +1,11 @@
 import SwiftUI
+import core_types
 
 struct GroupJoinSheet: View {
     @Environment(\.router) var router
 
+    @State var invite: MUCInvitation
+    
     @State private var userNickname: String = ""
 
     @FocusState private var focus: Field?

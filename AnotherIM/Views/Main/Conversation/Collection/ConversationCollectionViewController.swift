@@ -118,6 +118,11 @@ final class ConversationCollectionViewController: UIViewController {
         super.viewWillTransition(to: size, with: coordinator)
     }
 
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        applyContentInsets(animated: false)
+    }
+
     // MARK: - Setup Collection
 
     private func createCollectionLayout() {
@@ -349,7 +354,9 @@ extension ConversationCollectionViewController: UIScrollViewDelegate {
                 delay: 0,
                 options: animationOptions(for: curve),
                 animations: changes,
-                completion: { _ in finish() }
+                completion: { _ in
+                    finish()
+                }
             )
         } else {
             UIView.performWithoutAnimation {
@@ -407,20 +414,34 @@ extension ConversationCollectionViewController {
 
         keyboardTask = Task { [weak self] in
             guard let self else { return }
+
             for await event in observer.events() {
-                guard let window = self.collectionView.window else { continue }
-                let keyboardFrame = window.convert(event.endFrame, to: self.view)
-                let collectionFrameInWindow = self.collectionView.convert(self.collectionView.bounds, to: window)
+                guard let window = view.window else { continue }
 
-                let overlap = max(
-                    0,
-                    collectionFrameInWindow.maxY
-                    - keyboardFrame.minY
-                    - self.collectionView.safeAreaInsets.bottom
-                )
+                let keyboardInWindow = window.convert(event.endFrame, from: nil)
+                let keyboardInCollection = collectionView.convert(keyboardInWindow, from: window)
 
-                self.keyboardOverlap = overlap
-                self.applyContentInsets(
+                let intersection = collectionView.bounds.intersection(keyboardInCollection)
+                let rawOverlap = max(0, intersection.height)
+
+                let behavior = collectionView.contentInsetAdjustmentBehavior
+                let safeBottom = collectionView.safeAreaInsets.bottom
+
+                let effectiveOverlap: CGFloat
+                switch behavior {
+                case .automatic, .always:
+                    effectiveOverlap = max(0, rawOverlap - safeBottom)
+
+                case .never, .scrollableAxes:
+                    effectiveOverlap = rawOverlap
+
+                @unknown default:
+                    effectiveOverlap = max(0, rawOverlap - safeBottom)
+                }
+
+                keyboardOverlap = effectiveOverlap
+
+                applyContentInsets(
                     animated: true,
                     duration: event.duration,
                     curve: event.curve

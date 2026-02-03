@@ -167,36 +167,42 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
             return .orderedSame
         }
 
-        if !ignoreCache, let cachedAttributesState, cachedAttributesState.rect.contains(rect) {
-            return !pinnedIndexPaths.isEmpty
-                ? cachedAttributesState.attributes.withUnsafeBufferPointer { $0.filter { $0.frame.intersects(rect) } }
-                : cachedAttributesState.attributes.withUnsafeBufferPointer { $0.binarySearchRange(predicate) }
-        } else {
-            let totalRect: CGRect
-
-            switch state {
-            case .beforeUpdate:
-                totalRect = rect.inset(by: UIEdgeInsets(top: -rect.height / 2, left: -rect.width / 2, bottom: -rect.height / 2, right: -rect.width / 2))
-
-            case .afterUpdate:
-                totalRect = rect
-            }
-
-            let attributes = allAttributes(at: state, visibleRect: totalRect, withPining: !ignoreCache)
-            if !ignoreCache {
-                cachedAttributesState = (rect: totalRect, attributes: attributes)
-            }
-
-            let visibleAttributes: [ChatLayoutAttributes]
-            if rect == totalRect {
-                visibleAttributes = attributes
-            } else if !pinnedIndexPaths.isEmpty {
-                visibleAttributes = attributes.withUnsafeBufferPointer { $0.filter { $0.frame.intersects(rect) } }
-            } else {
-                visibleAttributes = attributes.withUnsafeBufferPointer { $0.binarySearchRange(predicate) }
-            }
-            return visibleAttributes
+        if !ignoreCache, let cached = cachedAttributesState, cached.rect.contains(rect) {
+            return cached.attributes.withUnsafeBufferPointer { $0.binarySearchRange(predicate) }
         }
+
+        let totalRect: CGRect
+        switch state {
+        case .beforeUpdate:
+            totalRect = rect.inset(
+                by: UIEdgeInsets(
+                    top: -rect.height / 2,
+                    left: -rect.width / 2,
+                    bottom: -rect.height / 2,
+                    right: -rect.width / 2
+                )
+            )
+
+        case .afterUpdate:
+            totalRect = rect
+        }
+
+        let shouldPin = (layoutRepresentation.settings.pinnableItems == .cells) && !ignoreCache
+        let attributes = allAttributes(
+            at: state,
+            visibleRect: totalRect,
+            withPinning: shouldPin
+        )
+
+        if !ignoreCache {
+            cachedAttributesState = (rect: totalRect, attributes: attributes)
+        }
+
+        if rect == totalRect {
+            return attributes
+        }
+
+        return attributes.withUnsafeBufferPointer { $0.binarySearchRange(predicate) }
     }
 
     func layout(at state: ChatModelState) -> ChatLayoutModel<Layout> {
@@ -229,7 +235,7 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
         for itemPath: ChatItemPath,
         predefinedFrame: CGRect? = nil,
         at state: ChatModelState,
-        withPinnning: Bool = false,
+        withPinning: Bool = false,
         additionalAttributes: AdditionalLayoutAttributes? = nil
     ) -> ChatLayoutAttributes? {
         let additionalAttributes = additionalAttributes ?? AdditionalLayoutAttributes(layoutRepresentation)
@@ -237,6 +243,7 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
         let attributes: ChatLayoutAttributes
         let itemIndexPath = itemPath.indexPath
         let layout = layout(at: state)
+        let isPinnedNow = withPinning && (itemIndexPath == pinnedIndexPaths[.top]?.current || itemIndexPath == pinnedIndexPaths[.bottom]?.current)
 
         guard itemPath.section < layout.sections.count, itemPath.item < layout.sections[itemPath.section].items.count else {
             // This occurs when getting layout attributes for initial / final animations
@@ -247,7 +254,7 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
                 for: itemPath,
                 at: state,
                 isFinal: true,
-                withPinnning: withPinnning,
+                withPinning: withPinning,
                 additionalAttributes: additionalAttributes
             ),
             let item = item(for: itemPath, at: state) else {
@@ -261,7 +268,7 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
         }
         attributes.frame = itemFrame
         attributes.indexPath = itemIndexPath
-        attributes.zIndex = (withPinnning && item.pinningType != nil) ? 10_000 : 0
+        attributes.zIndex = isPinnedNow ? 10_000 : 0
         attributes.alignment = item.alignment
         attributes.interItemSpacing = item.interItemSpacing
         attributes.pinningType = item.pinningType
@@ -279,7 +286,7 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
         for itemPath: ChatItemPath,
         at state: ChatModelState,
         isFinal: Bool = false,
-        withPinnning: Bool = false,
+        withPinning: Bool = false,
         additionalAttributes: AdditionalLayoutAttributes? = nil
     ) -> CGRect? {
         let additionalAttributes = additionalAttributes ?? AdditionalLayoutAttributes(layoutRepresentation)
@@ -321,14 +328,16 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
 
         if
             layoutRepresentation.keepContentAtBottomOfVisibleArea == true,
-            itemPath.section != 0,
-            !(withPinnning && isPinnedItem(indexPath: itemPath.indexPath)),
+            !(withPinning && isPinnedItem(indexPath: itemPath.indexPath)),
             !isLayoutBiggerThanVisibleBounds(at: state, withFullCompensation: false, visibleBounds: visibleBounds) {
-            frame.offsettingBy(diffX: 0, diffY: visibleBounds.height.rounded() - contentSize(for: state).height.rounded())
+            frame.offsettingBy(
+                diffX: 0,
+                diffY: visibleBounds.height.rounded() - contentSize(for: state).height.rounded()
+            )
         }
 
         if
-            withPinnning,
+            withPinning,
             layoutRepresentation.settings.pinnableItems == .cells,
             let pin = item.pinningType {
             let visible = additionalAttributes.visibleBounds
@@ -346,7 +355,7 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
                         for: next.itemPath,
                         at: state,
                         isFinal: isFinal,
-                        withPinnning: false,
+                        withPinning: false,
                         additionalAttributes: additionalAttributes
                     ) {
                     frame.origin.y = min(frame.origin.y, nextFrame.minY - frame.height)
@@ -362,7 +371,7 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
                         for: next.itemPath,
                         at: state,
                         isFinal: isFinal,
-                        withPinnning: false,
+                        withPinning: false,
                         additionalAttributes: additionalAttributes
                     ) {
                     frame.origin.y = max(frame.origin.y, nextFrame.maxY)
@@ -453,7 +462,7 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
 
         if
             layoutRepresentation.keepContentOffsetAtBottomOnBatchUpdates,
-            let lastVisibleAttribute = allAttributes(at: .beforeUpdate, visibleRect: layoutRepresentation.visibleBounds, withPining: false).last,
+            let lastVisibleAttribute = allAttributes(at: .beforeUpdate, visibleRect: layoutRepresentation.visibleBounds, withPinning: false).last,
             let itemFrame = itemFrame(for: lastVisibleAttribute.indexPath.itemPath, at: .beforeUpdate) {
             itemToRestore = ItemToRestore(
                 globalIndex: globalIndexFor(lastVisibleAttribute.indexPath.itemPath, state: .beforeUpdate),
@@ -851,18 +860,27 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
             return
         }
 
+        let topLimit = visible.minY + layoutRepresentation.settings.additionalInsets.top
+        let bottomLimit = visible.maxY - layoutRepresentation.settings.additionalInsets.bottom
+
         var result: [ChatItemPinningType: PinnedIndexes] = [:]
 
+        let topReached = visibleAttributes
+            .filter { $0.pinningType == .top }
+            .last { $0.frame.minY <= topLimit + 0.5 }?.indexPath
         if
             let topAnchor = visibleAttributes.first?.indexPath,
-            let currentTop = layout.findPinnedItemBefore(topAnchor, pinningType: .top) {
+            let currentTop = topReached ?? layout.findPinnedItemBefore(topAnchor, pinningType: .top) {
             let nextTop = layout.findPinnedItemAfter(currentTop, pinningType: .top)
             result[.top] = PinnedIndexes(current: currentTop, next: nextTop)
         }
 
+        let bottomReached = visibleAttributes
+            .filter { $0.pinningType == .bottom }
+            .first { $0.frame.maxY >= bottomLimit - 0.5 }?.indexPath
         if
             let bottomAnchor = visibleAttributes.last?.indexPath,
-            let currentBottom = layout.findPinnedItemAfter(bottomAnchor, pinningType: .bottom) {
+            let currentBottom = bottomReached ?? layout.findPinnedItemAfter(bottomAnchor, pinningType: .bottom) {
             let nextBottom = layout.findPinnedItemBefore(currentBottom, pinningType: .bottom)
             result[.bottom] = PinnedIndexes(current: currentBottom, next: nextBottom)
         }
@@ -1002,19 +1020,22 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
     private func allAttributes(
         at state: ChatModelState,
         visibleRect: CGRect? = nil,
-        withPining: Bool = false
+        withPinning: Bool = false
     ) -> [ChatLayoutAttributes] {
         let layout = layout(at: state)
         let additionalAttributes = AdditionalLayoutAttributes(layoutRepresentation)
 
         guard let visibleRect else {
-            return allAttributesForDebug(layout: layout, state: state, additionalAttributes: additionalAttributes)
+            return allAttributesForDebug(
+                layout: layout,
+                state: state,
+                additionalAttributes: additionalAttributes
+            )
         }
 
         var traverseState: TraverseState = .notFound
 
         var allRects = ContiguousArray<(frame: CGRect, indexPath: ChatItemPath)>()
-        // I dont think there can be more then a 200 elements on the screen simultaneously
         allRects.reserveCapacity(200)
 
         for sectionIndex in 0..<layout.sections.count {
@@ -1023,45 +1044,84 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
             guard traverseState != .done else { break }
 
             let startingIndex = firstCandidateItemIndex(
-                in: sectionIndex, section: section, state: state, withPining: withPining, additionalAttributes: additionalAttributes, visibleRect: visibleRect, traverseState: traverseState
+                in: sectionIndex,
+                section: section,
+                state: state,
+                withPinning: withPinning,
+                additionalAttributes: additionalAttributes,
+                visibleRect: visibleRect,
+                traverseState: traverseState
             )
 
             if startingIndex < section.items.count {
                 for itemIndex in startingIndex..<section.items.count {
                     let itemPath = ChatItemPath(item: itemIndex, section: sectionIndex)
+
                     guard
-                        let itemFrame = itemFrame(for: itemPath, at: state, isFinal: true, withPinnning: withPining, additionalAttributes: additionalAttributes),
-                        includeIfVisible(itemFrame, in: visibleRect, traverseState: &traverseState)
-                        || itemPath.indexPath == pinnedIndexPaths[.bottom]?.current
+                        let frame = itemFrame(
+                            for: itemPath,
+                            at: state,
+                            isFinal: true,
+                            withPinning: withPinning,
+                            additionalAttributes: additionalAttributes
+                        )
                     else {
-                        guard traverseState != .done else { break }
                         continue
                     }
 
+                    let isVisible = includeIfVisible(frame, in: visibleRect, traverseState: &traverseState)
+                    if !isVisible, traverseState == .done { break }
+                    if !isVisible { continue }
+
                     if state == .beforeUpdate || isAnimatedBoundsChange || !layoutRepresentation.processOnlyVisibleItemsOnAnimatedBatchUpdates {
-                        allRects.append((frame: itemFrame, indexPath: itemPath))
+                        allRects.append((frame: frame, indexPath: itemPath))
                     } else if shouldIncludeItemDuringAnimatedUpdates(itemPath, state: state, additionalAttributes: additionalAttributes) {
-                        allRects.append((frame: itemFrame, indexPath: itemPath))
+                        allRects.append((frame: frame, indexPath: itemPath))
                     }
 
-                    guard traverseState != .done else { break }
+                    if traverseState == .done { break }
+                }
+            }
+        }
+
+        if withPinning {
+            func hasIndexPath(_ indexPath: IndexPath) -> Bool {
+                allRects.contains(where: { $0.indexPath.indexPath == indexPath })
+            }
+
+            if let pinnedHeader = pinnedIndexPaths[.top]?.current, hasIndexPath(pinnedHeader) == false {
+                if let pinnedFrame = itemFrame(
+                    for: pinnedHeader.itemPath,
+                    at: state,
+                    isFinal: true,
+                    withPinning: true,
+                    additionalAttributes: additionalAttributes
+                ) {
+                    allRects.insert((frame: pinnedFrame, indexPath: pinnedHeader.itemPath), at: 0)
                 }
             }
 
-            if
-                let pinnedHeaderIndexPath = pinnedIndexPaths[.top]?.current,
-                let itemFrame = itemFrame(for: pinnedHeaderIndexPath.itemPath, at: state, isFinal: true, withPinnning: withPining, additionalAttributes: additionalAttributes) {
-                allRects.insert((frame: itemFrame, indexPath: pinnedHeaderIndexPath.itemPath), at: 0)
-            }
-            if
-                let pinnedFooterIndexPath = pinnedIndexPaths[.bottom]?.current,
-                let itemFrame = itemFrame(for: pinnedFooterIndexPath.itemPath, at: state, isFinal: true, withPinnning: withPining, additionalAttributes: additionalAttributes) {
-                allRects.append((frame: itemFrame, indexPath: pinnedFooterIndexPath.itemPath))
+            if let pinnedFooter = pinnedIndexPaths[.bottom]?.current, hasIndexPath(pinnedFooter) == false {
+                if let pinnedFrame = itemFrame(
+                    for: pinnedFooter.itemPath,
+                    at: state,
+                    isFinal: true,
+                    withPinning: true,
+                    additionalAttributes: additionalAttributes
+                ) {
+                    allRects.append((frame: pinnedFrame, indexPath: pinnedFooter.itemPath))
+                }
             }
         }
 
         return allRects.compactMap { frame, path -> ChatLayoutAttributes? in
-            itemAttributes(for: path, predefinedFrame: frame, at: state, additionalAttributes: additionalAttributes)
+            itemAttributes(
+                for: path,
+                predefinedFrame: frame,
+                at: state,
+                withPinning: withPinning,
+                additionalAttributes: additionalAttributes
+            )
         }
     }
 
@@ -1091,7 +1151,7 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
         in sectionIndex: Int,
         section: ChatSectionModel<Layout>,
         state: ChatModelState,
-        withPining: Bool,
+        withPinning: Bool,
         additionalAttributes: AdditionalLayoutAttributes,
         visibleRect: CGRect,
         traverseState: TraverseState
@@ -1104,7 +1164,7 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
                 for: itemPath,
                 at: state,
                 isFinal: true,
-                withPinnning: withPining,
+                withPinning: withPinning,
                 additionalAttributes: additionalAttributes
             ) else {
                 return .orderedDescending

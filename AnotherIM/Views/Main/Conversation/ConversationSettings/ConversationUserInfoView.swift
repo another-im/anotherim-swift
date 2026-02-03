@@ -49,11 +49,12 @@ struct ConversationUserInfoView: View {
                                 .audio,
                                 conversation?.participantName
                             ))) }
-//                            router.showScreen(.push) { _ in
-//                                ActiveCallScreen(
-//                                    type: .audio
-//                                )
-//                            }
+                            router.showScreen(.push) { _ in
+                                ActiveCallScreen(
+                                    callType: .init(direction: .outgoing, medium: .audio),
+                                    participant: conversation?.participantJid ?? ""
+                                )
+                            }
                         }
 
                         Button(L10n.Global.cancel, role: .cancel) {}
@@ -74,11 +75,17 @@ struct ConversationUserInfoView: View {
                         subtitle: L10n.Conversation.Settings.Action.Video.question
                     ) {
                         Button(L10n.Global.confirm) {
-//                            router.showScreen(.push) { _ in
-//                                ActiveCallScreen(
-//                                    type: .video
-//                                )
-//                            }
+                            Task { await appStore.send(.call(.startCall(
+                                conversation?.participantJid ?? "",
+                                .video,
+                                conversation?.participantName
+                            ))) }
+                            router.showScreen(.push) { _ in
+                                ActiveCallScreen(
+                                    callType: .init(direction: .outgoing, medium: .video),
+                                    participant: conversation?.participantJid ?? ""
+                                )
+                            }
                         }
 
                         Button(L10n.Global.cancel, role: .cancel) {}

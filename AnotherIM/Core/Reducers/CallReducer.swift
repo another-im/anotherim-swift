@@ -2,14 +2,23 @@ import another_tca_swift
 import Foundation
 
 enum CallReducer: Sendable {
-    static func reduce(state: AppState, action _: AppAction) -> AppState {
-        state
+    static func reduce(state: AppState, action: AppAction) -> AppState {
+        var newState = state
+        switch action {
+        case .call(.startCall(let jid, _, _)):
+            newState.call.praticipantJid = jid
+            newState.call.status = .connecting
+
+        default:
+            break
+        }
+        return newState
     }
 
     static func middleware(state: AppState, action: AppAction, env: AppEnvironment) async -> AsyncStream<AppAction> {
-        guard let owner = state.accounts.list.first?.bareJidStr else { return .none }
         switch action {
         case .call(.startCall(let jid, let medium, let name)):
+            guard let owner = state.accounts.list.first?.bareJidStr else { return .none }
             await env.callManager.reportOutgoingCall(jid: jid, medium: medium, nickname: name)
             return .just(.clients(.clientSend(bareJid: owner, action: .call(.startCall(jid, medium)))))
 
@@ -24,7 +33,7 @@ enum CallReducer: Sendable {
                     var cameraGranted = false
                     if needCamera { cameraGranted = await CallPermissions.isCameraGranted }
 
-                    return .just(.clients(.clientSend(bareJid: owner, action: .call(.updatePermissions(mic: micGranted, camera: cameraGranted)))))
+                    return .just(.clients(.clientSend(bareJid: bareJid, action: .call(.updatePermissions(mic: micGranted, camera: cameraGranted)))))
                 }
 
             default:

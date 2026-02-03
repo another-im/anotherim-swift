@@ -19,6 +19,7 @@ struct AppState: Equatable, Sendable {
     var mucRoomDestroy: MUCRoomDestroyState = .init()
     var mucRoomConfigPayloadByRoomJid: [String: MUCRoomConfigPayload] = [:]
     var receivedMucInvites: [MUCInvitation] = []
+    var call: CallState = .init()
 }
 
 // MARK: - Login
@@ -227,4 +228,12 @@ struct MUCRoomDestroyState: Equatable, Sendable {
     }
     
     var statusByKey: [Key: Status] = [:]
+struct CallState: Equatable, Sendable {
+    enum Status {
+        case connecting
+        case active
+    }
+
+    var praticipantJid: String = ""
+    var status: Status = .connecting
 }

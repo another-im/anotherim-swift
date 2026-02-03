@@ -15,9 +15,6 @@ struct CallType {
 struct ActiveCallScreen: View {
     @Environment(\.router) var router
 
-    // let type: CallType
-    // @State private var status: CallStatus = .ringing
-
     @State var callType: CallType
     @State var participant: String
 

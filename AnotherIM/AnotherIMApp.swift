@@ -9,6 +9,7 @@ struct AnotherIMApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     @AppStorage("AppAppearance") var appAppearance: AppAppearance = .system
+    @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
     init() {
         // There's a bug on iOS 17 where sheet may not load with large title, even if modifiers are set, which causes some tests to fail
@@ -35,5 +36,12 @@ struct AnotherIMApp: App {
                 }
                 .preferredColorScheme(appAppearance.colorScheme)
         }
+    }
+}
+
+// Adapter
+class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_: UIApplication, didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        true
     }
 }

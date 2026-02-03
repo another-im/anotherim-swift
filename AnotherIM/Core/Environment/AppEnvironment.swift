@@ -6,14 +6,12 @@ final actor AppEnvironment {
     private(set) var accountsDB: AccountsDB?
     private(set) var clients: [String: another_xmpp_swift.ClientProto] = [:]
     private(set) var logger: another_logger_swift.LogSink
-    
-    private(set) lazy var fileManager: AnotherFileManager? = {
-        return AnotherFileManager()
-    }()
-    
-    private(set) lazy var thumbnailGenerator: ThumbnailGenerator = {
-        return ThumbnailGenerator()
-    }()
+
+    private(set) lazy var fileManager: AnotherFileManager? = AnotherFileManager()
+
+    private(set) lazy var thumbnailGenerator: ThumbnailGenerator = .init()
+
+    private(set) lazy var callManager: CallManager = .init()
 
     init(logger: LogSink) {
         // TODO: HIGHLY UNSECURE! Change this with proper key management

@@ -35,7 +35,7 @@ struct ConversationSettingsScreen: View {
                         SharedInfoRow(
                             title: L10n.Conversation.Info.Jid.title,
                             value: .init(conversation?.participantJid ?? ""),
-                            iconName: "document.on.document"
+                            trailingIconName: "document.on.document"
                         )
                     }
 

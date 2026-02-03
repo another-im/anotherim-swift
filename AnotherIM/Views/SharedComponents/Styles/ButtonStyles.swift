@@ -58,11 +58,11 @@ struct MicroButtonStyle: ButtonStyle {
             .padding(.vertical, 8)
             .padding(.horizontal, 12)
             .background {
-                RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius)
+                Capsule()
                     .fill(Color.Material.Background.light)
                     .stroke(Color.Material.Shape.lightBorder, lineWidth: 1)
             }
-            .contentShape(Rectangle())
+            .contentShape(Capsule())
             .scaleEffect(configuration.isPressed ? ButtonSizes.scaleEffect : 1.0)
             .opacity(configuration.isPressed ? ButtonSizes.opacity : 1.0)
             .animation(.easeInOut(duration: 0.1), value: configuration.isPressed)

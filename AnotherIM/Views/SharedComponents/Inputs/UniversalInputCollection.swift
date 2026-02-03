@@ -179,7 +179,7 @@ private struct UniversalInputModifier<T: Hashable>: ViewModifier {
                 HStack {
                     Text(isActive ? "" : prompt)
                         .font(.body2)
-                        .foregroundStyle(Color.Material.Shape.separator)
+                        .foregroundStyle(Color.Material.Text.sub)
                         .padding(UIConstants.inputPadding)
                     Spacer()
                 }
@@ -190,9 +190,9 @@ private struct UniversalInputModifier<T: Hashable>: ViewModifier {
             .background {
                 ZStack {
                     RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius)
-                        .foregroundStyle(Color.Material.Shape.white)
+                        .foregroundStyle(Color.Material.Background.dark)
                     RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius)
-                        .stroke(error?.wrappedValue != nil ? Color.Rainbow.red800 : Color.Material.Shape.separator)
+                        .stroke(error?.wrappedValue != nil ? Color.Rainbow.red800 : Color.Material.Shape.lightBorder)
                 }
             }
             .contentShape(Rectangle())

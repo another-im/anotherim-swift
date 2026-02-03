@@ -7,7 +7,8 @@ enum Const {
         let info = Bundle.main.infoDictionary
         let appVersion = info?["CFBundleShortVersionString"] as? String ?? "Unknown"
         let appBuild = info?[kCFBundleVersionKey as String] as? String ?? "Unknown"
-        return "v \(appVersion) (\(appBuild))"
+        let gitInfo = BuildGitInfo.displayString
+        return "v \(appVersion) build \(appBuild) (\(gitInfo))"
     }
 
     static var appName: String {
@@ -74,5 +75,19 @@ final actor FolderWrapper {
             try? FileManager.default.createDirectory(at: subdirectoryURL, withIntermediateDirectories: true, attributes: nil)
         }
         fileFolder = subdirectoryURL
+    }
+}
+
+enum BuildGitInfo {
+    static var branch: String {
+        Bundle.main.object(forInfoDictionaryKey: "GIT_BRANCH") as? String ?? "unknown"
+    }
+
+    static var hash: String {
+        Bundle.main.object(forInfoDictionaryKey: "GIT_HASH") as? String ?? "unknown"
+    }
+
+    static var displayString: String {
+        "\(branch)@\(hash)"
     }
 }

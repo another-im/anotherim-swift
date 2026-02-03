@@ -119,6 +119,37 @@ targets:
       - script: ./.swiftgen/bin/swiftgen
         name: SwiftGen
         basedOnDependencyAnalysis: false
+
+    # insert git branch name and commit hash
+    postBuildScripts:
+      - name: Inject Git info
+        shell: /bin/sh
+        script: |
+          set -eu
+
+          plistPath="${TARGET_BUILD_DIR}/${INFOPLIST_PATH}"
+          if [ ! -f "${plistPath}" ]; then
+            echo "warning: Info.plist not found at ${plistPath}"
+            exit 0
+          fi
+
+          gitBranch="$(git -C "${SRCROOT}" rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)"
+          if [ "${gitBranch}" = "HEAD" ]; then
+            gitBranch="detached"
+          fi
+
+          gitHash="$(git -C "${SRCROOT}" rev-parse --short=8 HEAD 2>/dev/null || echo unknown)"
+
+          /usr/libexec/PlistBuddy -c "Set :GIT_BRANCH ${gitBranch}" "${plistPath}" 2>/dev/null \
+            || /usr/libexec/PlistBuddy -c "Add :GIT_BRANCH string ${gitBranch}" "${plistPath}"
+
+          /usr/libexec/PlistBuddy -c "Set :GIT_HASH ${gitHash}" "${plistPath}" 2>/dev/null \
+            || /usr/libexec/PlistBuddy -c "Add :GIT_HASH string ${gitHash}" "${plistPath}"
+
+          touch "${DERIVED_FILE_DIR}/gitinfo.stamp"
+        outputFiles:
+          - $(DERIVED_FILE_DIR)/gitinfo.stamp
+
     capabilities:
       associatedDomains:
         domains:

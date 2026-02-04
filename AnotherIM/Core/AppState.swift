@@ -230,10 +230,8 @@ struct MUCRoomDestroyState: Equatable, Sendable {
     var statusByKey: [Key: Status] = [:]
 struct CallState: Equatable, Sendable {
     enum Status {
-        case connecting
-        case active
+        case test
     }
 
-    var praticipantJid: String = ""
-    var status: Status = .connecting
+    var status: Status = .test
 }

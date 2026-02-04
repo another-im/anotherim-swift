@@ -45,6 +45,9 @@ packages:
   another-xmpp-swift:
     url: https://dev.narayana.im/anotherim/another-xmpp-swift.git
     branch: fmodf-calls
+  another-call-swift:
+    url: https://dev.narayana.im/anotherim/another-call-swift.git
+    branch: develop
   DifferenceKit:
     url: https://github.com/ra1028/DifferenceKit
     branch: master
@@ -97,7 +100,6 @@ targets:
     dependencies:
       # - sdk: Security.framework
       # - sdk: CryptoKit.framework
-      - sdk: CallKit.framework
       - package: SwiftfulRouting
         link: true
       - package: SQLiteDB
@@ -109,6 +111,10 @@ targets:
       - package: another-logger-swift
         link: true
       - package: another-xmpp-swift
+        link: true
+      - package: another-call-swift
+        link: true
+      - package: DifferenceKit
         link: true
       - package: Collections
         link: true

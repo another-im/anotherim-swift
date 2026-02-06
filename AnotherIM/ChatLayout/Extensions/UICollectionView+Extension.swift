@@ -1,5 +1,4 @@
 import UIKit
-import DifferenceKit
 
 extension UICollectionView {
     // MARK: - Wrapper

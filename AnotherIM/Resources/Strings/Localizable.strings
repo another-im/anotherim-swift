@@ -360,9 +360,10 @@
 "group.invite.newInvites.title" = "You have new invites to group chats";
 "group.invite.newInvites.button" = "Open Invites";
 "group.invite.list.header" = "Invites to Groups";
-"group.invite.list.invite.accept" = "Accept";
-"group.invite.list.invite.decline" = "Decline";
-"group.invite.list.invite.decline.confirmation" = "You will decline this invitation";
+"group.invite.list.info.invitedBy" = "Invited by %@";
+"group.invite.list.action.accept" = "Accept";
+"group.invite.list.action.decline" = "Decline";
+"group.invite.list.action.decline.confirmation" = "You will decline this invitation";
 "group.invite.join.members" = "%@ members";
 "group.invite.nickname.title" = "Your Nickname";
 "group.invite.nickname.placeholder" = "Set Nickname";

@@ -11,7 +11,7 @@ protocol ChatController {
 
 @MainActor
 protocol ChatControllerDelegate: AnyObject {
-    func update(with sections: [ConversationSection], isInitial: Bool, requiresIsolatedProcess: Bool)
+    func update(with cells: [ConversationCell], isInitial: Bool, requiresIsolatedProcess: Bool)
     func prepareForSendingMessage()
 }
 
@@ -78,43 +78,40 @@ final class DefaultChatController: ChatController {
         await appStore.send(.conversation(.getMessages(dialogId: conversationId, anchor: messages.first?.anchor, anchorType: .backward)))
     }
 
-    private func propagateLatestMessages() -> [ConversationSection] {
-        let groupedMessages = Dictionary(grouping: messages) { message in
-            Calendar.current.startOfDay(for: message.dt)
+    private func propagateLatestMessages() -> [ConversationCell] {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .autoupdatingCurrent
+
+        let messagesByDayStart: [Date: [Message]] = Dictionary(grouping: messages) { message in
+            calendar.startOfDay(for: message.dt)
         }
-        let sortedDates = groupedMessages.keys.sorted()
 
-        let sections: [ConversationSection] = sortedDates.enumerated().map { index, date in
-            let msgsForDate = groupedMessages[date] ?? []
+        let sortedDayStarts: [Date] = messagesByDayStart.keys.sorted()
 
-            let messageGroups: [[Message]] = msgsForDate.reduce(into: [[Message]]()) { result, message in
-                if let lastGroup = result.last, lastGroup.last?.from == message.from {
-                    result[result.count - 1].append(message)
+        let cells: [ConversationCell] = sortedDayStarts.flatMap { dayStart in
+            let messagesForDay = messagesByDayStart[dayStart, default: []]
+
+            let groupedBySender: [[Message]] = messagesForDay.reduce(into: []) { messageGroups, message in
+                if
+                    let lastGroup = messageGroups.last,
+                    let lastMessage = lastGroup.last,
+                    lastMessage.from == message.from {
+                    messageGroups[messageGroups.count - 1].append(message)
                 } else {
-                    result.append([message])
+                    messageGroups.append([message])
                 }
             }
+            let cells: [ConversationCell] = [.dateHeader(dayStart)] + groupedBySender.map { .messageGroup($0) }
 
-            let cells: [ConversationCell] = [.dateHeader(date)] + messageGroups.map { .messageGroup($0) }
-
-            return ConversationSection(
-                id: index,
-                cells: cells
-            )
+            return cells
         }
 
-        return sections
+        return cells
     }
 
-    private func repopulateMessages(
-        requiresIsolatedProcess: Bool = false
-    ) {
+    private func repopulateMessages(requiresIsolatedProcess: Bool = false) {
         let isInitial = messages.count <= Const.messagesLimitSize
-        let sections = propagateLatestMessages()
-        delegate?.update(
-            with: sections,
-            isInitial: isInitial,
-            requiresIsolatedProcess: requiresIsolatedProcess
-        )
+        let cells = propagateLatestMessages()
+        delegate?.update(with: cells, isInitial: isInitial, requiresIsolatedProcess: requiresIsolatedProcess)
     }
 }

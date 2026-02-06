@@ -16,32 +16,11 @@ struct EncryptionKeysScreen: View {
                             Section {
                                 SharedInfoRow(
                                     title: L10n.EncryptionKeys.deviceId,
-                                    value: .init("\(keyInfo.deviceId)")
-                                ) {
-                                    if keyInfo.currentDevice {
-                                        Image(systemName: "iphone.gen2")
-                                            .foregroundStyle(Color.Material.Elements.active)
-                                            .font(.system(size: 24, weight: .light))
-                                            .symbolRenderingMode(.hierarchical)
-                                    } else {
-                                        SharedToggle(
-                                            isOn: Binding(
-                                                get: { keyInfo.trusted },
-                                                set: { flag in
-                                                    Task {
-                                                        let new = KeyInfo(
-                                                            jid: keyInfo.jid,
-                                                            deviceId: keyInfo.deviceId,
-                                                            fingerprint: keyInfo.fingerprint,
-                                                            trusted: flag
-                                                        )
-                                                        await appStore.send(.keys(.setKeyTrust(new)))
-                                                    }
-                                                }
-                                            )
-                                        )
+                                    value: .init("\(keyInfo.deviceId)"),
+                                    trailingItem: {
+                                        keyTrailingItem(keyInfo: keyInfo)
                                     }
-                                }
+                                )
 
                                 Menu {
                                     Button(L10n.EncryptionKeys.Actions.copyKey, systemImage: "document.on.document") {
@@ -66,8 +45,8 @@ struct EncryptionKeysScreen: View {
                                 } label: {
                                     SharedInfoRow(
                                         title: L10n.EncryptionKeys.key,
-                                        value: keyInfo.fingerprint.encryptionKeyString,
-                                        iconName: "ellipsis"
+                                        titleIconName: "ellipsis",
+                                        value: keyInfo.fingerprint.encryptionKeyString
                                     )
                                 }
                             }
@@ -136,6 +115,33 @@ struct EncryptionKeysScreen: View {
             //         }
             //     }
             // }
+        }
+    }
+
+    @ViewBuilder
+    private func keyTrailingItem(keyInfo: KeyInfo) -> some View {
+        if keyInfo.currentDevice {
+            Image(systemName: "iphone.gen2")
+                .foregroundStyle(Color.Material.Elements.active)
+                .font(.system(size: 24, weight: .light))
+                .symbolRenderingMode(.hierarchical)
+        } else {
+            SharedToggle(
+                isOn: Binding(
+                    get: { keyInfo.trusted },
+                    set: { flag in
+                        Task {
+                            let new = KeyInfo(
+                                jid: keyInfo.jid,
+                                deviceId: keyInfo.deviceId,
+                                fingerprint: keyInfo.fingerprint,
+                                trusted: flag
+                            )
+                            await appStore.send(.keys(.setKeyTrust(new)))
+                        }
+                    }
+                )
+            )
         }
     }
 }

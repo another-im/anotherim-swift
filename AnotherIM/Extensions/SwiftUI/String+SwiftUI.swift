@@ -59,7 +59,7 @@ extension String {
             case 3: Color.Rainbow.greenLight800
             case 4: Color.Rainbow.blueLight300
             case 5: Color.Rainbow.blueDark300
-            case 6: Color.Rainbow.magentaDark500
+            case 6: Color.Rainbow.magentaDark300
             case 7: Color.Rainbow.pink300
             default: Color.Rainbow.brown800
             }
@@ -70,11 +70,7 @@ extension String {
             result.append(part)
 
             if index + 1 < groups.count {
-                if !index.isMultiple(of: 2) {
-                    result.append(AttributedString("\n"))
-                } else {
-                    result.append(AttributedString(" "))
-                }
+                result.append(AttributedString(" "))
             }
         }
 

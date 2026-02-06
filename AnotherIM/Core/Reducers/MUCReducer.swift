@@ -302,6 +302,9 @@ enum MUCReducer: Sendable {
                 return .none
             }
             
+        case .clients(.clientAttached(let bareJid)):
+            return .just(.clients(.clientSend(bareJid: bareJid, action: .muc(.invitation(.fetchStoredInvitations)))))
+            
         case .clients(.clientEventReceived(let bareJid, let event)):
             switch event {
             case .muc(let mucEvent):
@@ -416,6 +419,14 @@ enum MUCReducer: Sendable {
                     
                 case .invitationReceived(let invitation):
                     return .just(.muc(.inviteReceived(invitation: invitation)))
+
+                case .storedInvitationsFetched(let invitations):
+                    if invitations.isEmpty {
+                        return .none
+                    } else {
+                        let actions: [AppAction] = invitations.map { .muc(.inviteReceived(invitation: $0)) }
+                        return .seq(actions)
+                    }
                     
                 case .adminActionFailed(let roomJid, let error):
                     return .just(.muc(.roomDestroyFailed(roomJid: roomJid, jid: bareJid, reason: error.localizedDescription)))
@@ -452,3 +463,6 @@ enum MUCReducer: Sendable {
         return bare.isEmpty ? roomJid : bare
     }
 }
+/*
+ .clients(.clientSend(bareJid: $0.key, action: .muc(.invitation(.fetchStoredInvitations))))
+ */

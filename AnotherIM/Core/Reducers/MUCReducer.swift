@@ -142,6 +142,22 @@ enum MUCReducer: Sendable {
             case .roomLeft(let roomJid, let jid, _):
                 let key = MUCRoomLeaveState.Key(roomJid: stripRoomJid(roomJid), jid: jid)
                 newState.mucRoomLeave.statusByKey.removeValue(forKey: key)
+                
+            case .destroyRoom(let roomJid, _):
+                guard let selectedAccount = newState.accounts.list.first(where: { $0.isSelected }) else {
+                    break
+                }
+                
+                let key = MUCRoomDestroyState.Key(roomJid: stripRoomJid(roomJid), jid: selectedAccount.bareJidStr)
+                newState.mucRoomDestroy.statusByKey[key] = .destroying
+                
+            case .roomDestroyed(let roomJid, let jid, _):
+                let key = MUCRoomDestroyState.Key(roomJid: stripRoomJid(roomJid), jid: jid)
+                newState.mucRoomDestroy.statusByKey.removeValue(forKey: key)
+                
+            case .roomDestroyFailed(let roomJid, let jid, let reason):
+                let key = MUCRoomDestroyState.Key(roomJid: stripRoomJid(roomJid), jid: jid)
+                newState.mucRoomDestroy.statusByKey[key] = .failed(reason: reason)
 
             case .roomJoined(let roomJid, let toJid, _):
                 let invitesToRemove = newState.receivedMucInvites.filter { invite in
@@ -270,6 +286,18 @@ enum MUCReducer: Sendable {
                     )
                 ))
                 
+            case .destroyRoom(let roomJid, let reason):
+                guard let selectedAccount = state.accounts.list.first(where: { $0.isSelected }) else {
+                    return .none
+                }
+                
+                return .just(.clients(
+                    .clientSend(
+                        bareJid: selectedAccount.bareJidStr,
+                        action: .muc(.destroyRoom(roomJid: roomJid, reason: reason))
+                    )
+                ))
+                
             default:
                 return .none
             }
@@ -383,11 +411,14 @@ enum MUCReducer: Sendable {
                 case .configurationFailed:
                     return .none
                     
-                case .roomDestroyed:
-                    return .none
+                case .roomDestroyed(let roomJid, let reason):
+                    return .just(.muc(.roomDestroyed(roomJid: roomJid, jid: bareJid, reason: reason)))
                     
                 case .invitationReceived(let invitation):
                     return .just(.muc(.inviteReceived(invitation: invitation)))
+                    
+                case .adminActionFailed(let roomJid, let error):
+                    return .just(.muc(.roomDestroyFailed(roomJid: roomJid, jid: bareJid, reason: error.localizedDescription)))
                     
                 default:
                     print("check: client event received in default: \(event)")

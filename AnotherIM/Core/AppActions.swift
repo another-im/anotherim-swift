@@ -111,6 +111,10 @@ enum AppAction {
         
         case leaveRoom(roomJid: String, reason: String?)
         case roomLeft(roomJid: String, jid: String, leaveReason: MUCLeaveReason)
+        
+        case destroyRoom(roomJid: String, reason: String?)
+        case roomDestroyed(roomJid: String, jid: String, reason: String?)
+        case roomDestroyFailed(roomJid: String, jid: String, reason: String)
     }
 
     enum Keys {

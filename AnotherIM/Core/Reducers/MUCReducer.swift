@@ -121,6 +121,16 @@ enum MUCReducer: Sendable {
                 let key = MUCIncomingInvitesState.Key(invitation: invitation)
                 newState.mucIncomingInvites.statusByKey[key] = .accepting
 
+            case .declineInvite(let invitation, _):
+                let key = MUCIncomingInvitesState.Key(invitation: invitation)
+                newState.receivedMucInvites.removeAll { invite in
+                    invite.roomJid == invitation.roomJid
+                        && invite.from == invitation.from
+                        && invite.to == invitation.to
+                        && invite.kind == invitation.kind
+                }
+                newState.mucIncomingInvites.statusByKey.removeValue(forKey: key)
+
             case .roomJoined(let roomJid, let toJid, _):
                 let invitesToRemove = newState.receivedMucInvites.filter { invite in
                     invite.roomJid == roomJid && invite.to == toJid

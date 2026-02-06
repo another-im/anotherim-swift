@@ -15,6 +15,7 @@ struct AppState: Equatable, Sendable {
     var createMUC: CreateMUCState = .init()
     var mucInvites: MUCInvitesOutgoingState = .init()
     var mucIncomingInvites: MUCIncomingInvitesState = .init()
+    var mucRoomLeave: MUCRoomLeaveState = .init()
     var receivedMucInvites: [MUCInvitation] = []
 }
 
@@ -192,5 +193,20 @@ struct MUCIncomingInvitesState: Equatable, Sendable {
         case failed(reason: String)
     }
 
+    var statusByKey: [Key: Status] = [:]
+}
+
+// MARK: - MUC room leave state
+struct MUCRoomLeaveState: Equatable, Sendable {
+    struct Key: Hashable, Sendable {
+        let roomJid: String
+        let jid: String
+    }
+    
+    enum Status: Equatable, Sendable {
+        case leaving
+        case failed(reason: String)
+    }
+    
     var statusByKey: [Key: Status] = [:]
 }

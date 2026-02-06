@@ -108,6 +108,9 @@ enum AppAction {
 
         case roomJoined(roomJid: String, toJid: String, nick: String)
         case roomJoinFailed(roomJid: String, toJid: String, reason: String)
+        
+        case leaveRoom(roomJid: String, reason: String?)
+        case roomLeft(roomJid: String, jid: String, leaveReason: MUCLeaveReason)
     }
 
     enum Keys {

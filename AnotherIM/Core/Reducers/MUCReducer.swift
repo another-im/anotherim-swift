@@ -130,6 +130,18 @@ enum MUCReducer: Sendable {
                         && invite.kind == invitation.kind
                 }
                 newState.mucIncomingInvites.statusByKey.removeValue(forKey: key)
+                
+            case .leaveRoom(let roomJid, _):
+                guard let selectedAccount = newState.accounts.list.first(where: { $0.isSelected }) else {
+                    break
+                }
+                
+                let key = MUCRoomLeaveState.Key(roomJid: stripRoomJid(roomJid), jid: selectedAccount.bareJidStr)
+                newState.mucRoomLeave.statusByKey[key] = .leaving
+                
+            case .roomLeft(let roomJid, let jid, _):
+                let key = MUCRoomLeaveState.Key(roomJid: stripRoomJid(roomJid), jid: jid)
+                newState.mucRoomLeave.statusByKey.removeValue(forKey: key)
 
             case .roomJoined(let roomJid, let toJid, _):
                 let invitesToRemove = newState.receivedMucInvites.filter { invite in
@@ -246,6 +258,18 @@ enum MUCReducer: Sendable {
                             .muc(.invitation(.acceptInvitation(invitation: invitation, nick: nick)))
                     )))
                 
+            case .leaveRoom(let roomJid, let reason):
+                guard let selectedAccount = state.accounts.list.first(where: { $0.isSelected }) else {
+                    return .none
+                }
+                
+                return .just(.clients(
+                    .clientSend(
+                        bareJid: selectedAccount.bareJidStr,
+                        action: .muc(.room(.leave(roomJid: roomJid, reason: reason)))
+                    )
+                ))
+                
             default:
                 return .none
             }
@@ -286,6 +310,10 @@ enum MUCReducer: Sendable {
                     return actions.count == 1 ? .just(actions[0]) : .seq(actions)
                         
                     // MARK: - Invitation
+                case .occupantLeft(let roomJid, let occupant, _, _, let leaveReason):
+                    guard occupant.isSelf else { return .none }
+                    return .just(.muc(.roomLeft(roomJid: roomJid, jid: bareJid, leaveReason: leaveReason)))
+                    
                 case .invitationSent(let roomJid, let toJid):
                     let fromJid = determineFromJid(state: state, roomJid: roomJid, bareJid: bareJid)
                     return .just(
@@ -385,5 +413,11 @@ enum MUCReducer: Sendable {
         }
         
         return fromJid
+    }
+    
+    private static func stripRoomJid(_ roomJid: String) -> String {
+        guard let slashIndex = roomJid.firstIndex(of: "/") else { return roomJid }
+        let bare = String(roomJid[..<slashIndex])
+        return bare.isEmpty ? roomJid : bare
     }
 }

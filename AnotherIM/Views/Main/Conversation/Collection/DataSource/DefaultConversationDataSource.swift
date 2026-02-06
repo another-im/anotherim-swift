@@ -73,8 +73,7 @@ extension DefaultConversationDataSource: ChatLayoutDelegate {
     }
 
     func pinningTypeForItem(_: ChatCollectionViewLayout, at indexPath: IndexPath) -> ChatItemPinningType? {
-        guard case .dateHeader = cells[indexPath.item] else { return nil }
-        return .top
+        nil
     }
 
     func interItemSpacing(_: ChatCollectionViewLayout, after _: IndexPath) -> CGFloat? {

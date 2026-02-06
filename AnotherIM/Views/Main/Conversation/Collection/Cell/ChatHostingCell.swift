@@ -37,24 +37,28 @@ final class ChatHostingCell: UICollectionViewCell {
             return super.preferredLayoutAttributesFitting(layoutAttributes)
         }
 
-        let attrsCopy = chatAttrs.typedCopy()
-        let fitted = super.preferredLayoutAttributesFitting(attrsCopy)
-
-        if let fittedChat = fitted as? ChatLayoutAttributes {
-            fittedChat.alignment = chatAttrs.alignment
-            fittedChat.pinningType = chatAttrs.pinningType
-            fittedChat.interItemSpacing = chatAttrs.interItemSpacing
-            fittedChat.additionalInsets = chatAttrs.additionalInsets
-            fittedChat.viewSize = chatAttrs.viewSize
-            fittedChat.adjustedContentInsets = chatAttrs.adjustedContentInsets
-            fittedChat.visibleBoundsSize = chatAttrs.visibleBoundsSize
-            fittedChat.layoutFrame = chatAttrs.layoutFrame
-            return fittedChat
-        }
-
         let out = chatAttrs.typedCopy()
-        out.size = fitted.size
-        
+        let targetWidth = chatAttrs.size.width > 0 ? chatAttrs.size.width : chatAttrs.layoutFrame.width
+        out.size.width = targetWidth
+
+        let targetSize = CGSize(width: targetWidth, height: UIView.layoutFittingCompressedSize.height)
+        let fittedSize = contentView.systemLayoutSizeFitting(
+            targetSize,
+            withHorizontalFittingPriority: .required,
+            verticalFittingPriority: .fittingSizeLevel
+        )
+
+        out.size.height = ceil(fittedSize.height)
+
+        out.alignment = chatAttrs.alignment
+        out.pinningType = chatAttrs.pinningType
+        out.interItemSpacing = chatAttrs.interItemSpacing
+        out.additionalInsets = chatAttrs.additionalInsets
+        out.viewSize = chatAttrs.viewSize
+        out.adjustedContentInsets = chatAttrs.adjustedContentInsets
+        out.visibleBoundsSize = chatAttrs.visibleBoundsSize
+        out.layoutFrame = chatAttrs.layoutFrame
+
         return out
     }
 }

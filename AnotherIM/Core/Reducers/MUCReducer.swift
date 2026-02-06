@@ -179,7 +179,7 @@ enum MUCReducer: Sendable {
         
         return newState
     }
-        
+        // swiftlint: disable function_body_length
     static func middleware(state: AppState, action: AppAction, env: AppEnvironment) async -> AsyncStream<AppAction> {
         switch action {
         case .muc(let mucAction):
@@ -266,8 +266,8 @@ enum MUCReducer: Sendable {
                     ]
 
                     if let config = state.createMUC.roomConfig,
-                       state.createMUC.loadingState == .creatingRoom,
-                       config.ownerJid == bareJid {
+                        state.createMUC.loadingState == .creatingRoom,
+                        config.ownerJid == bareJid {
                         if roomName == config.roomName || roomName.hasPrefix("\(config.roomName)@") {
                             actions.append(.muc(.createRoomFailed(reason: error.localizedDescription)))
                         }
@@ -364,6 +364,7 @@ enum MUCReducer: Sendable {
             return .none
         }
     }
+    // swiftlint: enable function_body_length
     
     private static func determineFromJid(state: AppState, roomJid: String, bareJid: String) -> String {
         let fromJid: String

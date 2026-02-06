@@ -55,7 +55,9 @@ struct GroupJoinSheet: View {
 
             // Join Button
             Button {
-                router.dismissScreen()
+                Task {
+                    await appStore.send(.muc(.acceptInvite(invitation: invite, nick: userNickname)))
+                }
             } label: {
                 Text(L10n.Group.Invite.Join.button)
             }

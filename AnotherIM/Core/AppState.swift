@@ -13,7 +13,8 @@ struct AppState: Equatable, Sendable {
     var conversation: ConversationState = .init()
     var keys: KeysState = .init()
     var createMUC: CreateMUCState = .init()
-    var mucInvites: MUCInvitesState = .init()
+    var mucInvites: MUCInvitesOutgoingState = .init()
+    var mucIncomingInvites: MUCIncomingInvitesState = .init()
     var receivedMucInvites: [MUCInvitation] = []
 }
 
@@ -128,8 +129,8 @@ struct CreateMUCState: Equatable, Sendable {
     var roomConfig: RoomConfig?
 }
 
-// MARK: - Multi-User Chat Invites State
-struct MUCInvitesState: Equatable, Sendable {
+// MARK: - MUC outgoing invites state
+struct MUCInvitesOutgoingState: Equatable, Sendable {
     struct Key: Hashable, Sendable {
         let roomJid: String
         let fromJid: String // we will need this field because of multiple accounts
@@ -153,4 +154,43 @@ struct MUCInvitesState: Equatable, Sendable {
     var statusByKey: [Key: Status] = [:]
 
     var failures: [Failure] = []
+}
+
+// MARK: - MUC incoming invites state
+struct MUCIncomingInvitesState: Equatable, Sendable {
+    enum InviteKind: Int, Hashable, Sendable, Equatable {
+        case mediated = 0
+        case direct = 1
+
+        init(_ kind: MUCInvitation.Kind) {
+            switch kind {
+            case .mediated:
+                self = .mediated
+            case .direct:
+                self = .direct
+            }
+        }
+    }
+
+    struct Key: Hashable, Sendable {
+        let roomJid: String
+        let fromJid: String
+        let toJid: String
+        let kind: InviteKind
+
+        init(invitation: MUCInvitation) {
+            roomJid = invitation.roomJid
+            fromJid = invitation.from
+            toJid = invitation.to
+            kind = InviteKind(invitation.kind)
+        }
+    }
+
+    enum Status: Equatable, Sendable {
+        case idle
+        case accepting
+        case failed(reason: String)
+    }
+
+    var statusByKey: [Key: Status] = [:]
 }

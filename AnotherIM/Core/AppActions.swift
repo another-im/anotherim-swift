@@ -104,6 +104,10 @@ enum AppAction {
         
         case inviteReceived(invitation: MUCInvitation)
         case declineInvite(invitation: MUCInvitation, reason: String?)
+        case acceptInvite(invitation: MUCInvitation, nick: String)
+
+        case roomJoined(roomJid: String, toJid: String, nick: String)
+        case roomJoinFailed(roomJid: String, toJid: String, reason: String)
     }
 
     enum Keys {

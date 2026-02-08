@@ -48,9 +48,6 @@ packages:
   another-call-swift:
     url: https://dev.narayana.im/anotherim/another-call-swift.git
     branch: develop
-  DifferenceKit:
-    url: https://github.com/ra1028/DifferenceKit
-    branch: master
   Collections:
     url: "https://github.com/apple/swift-collections.git"
     majorVersion: 1.3.0
@@ -113,8 +110,6 @@ targets:
       - package: another-xmpp-swift
         link: true
       - package: another-call-swift
-        link: true
-      - package: DifferenceKit
         link: true
       - package: Collections
         link: true

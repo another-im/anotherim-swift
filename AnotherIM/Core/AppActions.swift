@@ -2,7 +2,6 @@ import another_logger_swift
 import another_xmpp_swift
 import Collections
 import Foundation
-import another_call_swift
 
 enum AppAction {
     enum RegistrationAction {

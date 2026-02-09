@@ -10,7 +10,7 @@ struct RootView: View {
             case .someEnabled:
                 RouterView { _ in
                     MainTabScreen()
-                }       
+                }
 
             case .allDisabled, .noAccounts:
                 RouterView { _ in
@@ -21,6 +21,11 @@ struct RootView: View {
                 StartScreen()
             }
         }
+        // .if(true) { view in
+        //     view.overlay {
+        //         Text("CALL ME")
+        //     }
+        // }
         .task {
             await appStore.send(.accounts(.loadFromStorage))
             for await state in await appStore.stateStream() {

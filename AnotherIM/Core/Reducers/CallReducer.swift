@@ -28,11 +28,10 @@ enum CallReducer: Sendable {
                 return AppAction.call(.temp)
             }
 
-        // case .call(.startCall(let jid, let medium, let name)):
-        //     guard let owner = state.accounts.list.first?.bareJidStr else { return .none }
-        //     await env.callManager.reportOutgoingCall(jid: jid, medium: medium, nickname: name)
-        //     return .just(.clients(.clientSend(bareJid: owner, action: .call(.startCall(jid, medium)))))
-        //
+        case .call(.startCall(let jid, let medium, let name)):
+            await env.callService.startOutgoing(peer: jid, media: medium, name: name)
+            return .none
+
         // case .clients(.clientEventReceived(let bareJid, let event)):
         //     switch event {
         //     case .call(let callEvent):

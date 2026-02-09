@@ -13,4 +13,8 @@ final actor CallService {
     func engage() {
         print("here call service is really started")
     }
+
+    func startOutgoing(peer: String, media: CallMedia, name: String?) {
+        print(peer, media, name)
+    }
 }

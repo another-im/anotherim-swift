@@ -132,6 +132,10 @@ enum AppAction {
     }
 
     enum Call {
+        case temp
+
+        case initService
+        case serviceInitialized
         case startCall(String, CallMedia, String?)
     }
 

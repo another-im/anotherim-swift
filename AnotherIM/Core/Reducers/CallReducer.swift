@@ -5,9 +5,8 @@ enum CallReducer: Sendable {
     static func reduce(state: AppState, action: AppAction) -> AppState {
         var newState = state
         switch action {
-        // case .call(.startCall(let jid, _, _)):
-        //     newState.call.praticipantJid = jid
-        //     newState.call.status = .connecting
+        case .call(.serviceInitialized):
+            newState.call.isServiceInitialized = true
 
         default:
             break
@@ -15,8 +14,20 @@ enum CallReducer: Sendable {
         return newState
     }
 
-    static func middleware(state _: AppState, action: AppAction, env _: AppEnvironment) async -> AsyncStream<AppAction> {
+    static func middleware(state: AppState, action: AppAction, env: AppEnvironment) async -> AsyncStream<AppAction> {
         switch action {
+        case .call(.initService):
+            guard !state.call.isServiceInitialized else { return .none }
+            await env.callService.engage()
+
+            return .just(.call(.serviceInitialized))
+
+        case .call(.serviceInitialized):
+            return await env.callService.events.map { callEvent in
+                print(callEvent)
+                return AppAction.call(.temp)
+            }
+
         // case .call(.startCall(let jid, let medium, let name)):
         //     guard let owner = state.accounts.list.first?.bareJidStr else { return .none }
         //     await env.callManager.reportOutgoingCall(jid: jid, medium: medium, nickname: name)

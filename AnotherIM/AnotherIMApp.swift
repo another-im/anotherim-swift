@@ -42,6 +42,9 @@ struct AnotherIMApp: App {
 // Adapter
 class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_: UIApplication, didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
-        true
+        Task {
+            await appStore.send(.call(.initService))
+        }
+        return true
     }
 }

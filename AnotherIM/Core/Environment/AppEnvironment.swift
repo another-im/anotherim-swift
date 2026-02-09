@@ -11,6 +11,8 @@ final actor AppEnvironment {
 
     private(set) lazy var thumbnailGenerator: ThumbnailGenerator = .init()
 
+    private(set) var callService = CallService()
+
     init(logger: LogSink) {
         // TODO: HIGHLY UNSECURE! Change this with proper key management
         accountsDB = try? AccountsDB(key: "12345", logger: logger.scoped("db.accounts", nil))

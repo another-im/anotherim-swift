@@ -233,5 +233,6 @@ struct CallState: Equatable, Sendable {
         case test
     }
 
+    var isServiceInitialized = false
     var status: Status = .test
 }

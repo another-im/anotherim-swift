@@ -50,10 +50,10 @@ struct ConversationUserInfoView: View {
                                 conversation?.participantName
                             ))) }
                             router.showScreen(.push) { _ in
-                                ActiveCallScreen(
-                                    callType: .init(direction: .outgoing, medium: .audio),
-                                    participant: conversation?.participantJid ?? ""
-                                )
+//                                ActiveCallScreen(
+//                                    callType: .init(direction: .outgoing, medium: .audio),
+//                                    participant: conversation?.participantJid ?? ""
+//                                )
                             }
                         }
 
@@ -81,10 +81,10 @@ struct ConversationUserInfoView: View {
                                 conversation?.participantName
                             ))) }
                             router.showScreen(.push) { _ in
-                                ActiveCallScreen(
-                                    callType: .init(direction: .outgoing, medium: .video),
-                                    participant: conversation?.participantJid ?? ""
-                                )
+//                                ActiveCallScreen(
+//                                    callType: .init(direction: .outgoing, medium: .video),
+//                                    participant: conversation?.participantJid ?? ""
+//                                )
                             }
                         }
 

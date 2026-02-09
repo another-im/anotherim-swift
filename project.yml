@@ -45,12 +45,12 @@ packages:
   another-xmpp-swift:
     url: https://dev.narayana.im/anotherim/another-xmpp-swift.git
     branch: fmodf-calls
-  another-call-swift:
-    url: https://dev.narayana.im/anotherim/another-call-swift.git
-    branch: develop
   Collections:
     url: "https://github.com/apple/swift-collections.git"
     majorVersion: 1.3.0
+  another-call-swift:
+    url: https://dev.narayana.im/anotherim/another-call-swift.git
+    branch: develop
 
 settings:
   DEVELOPMENT_TEAM: K78H7BT98L
@@ -109,9 +109,9 @@ targets:
         link: true
       - package: another-xmpp-swift
         link: true
-      - package: another-call-swift
-        link: true
       - package: Collections
+        link: true
+      - package: another-call-swift
         link: true
     preBuildScripts:
       - script: swiftlint

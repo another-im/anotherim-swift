@@ -2,30 +2,14 @@ import another_xmpp_swift
 import Combine
 import SwiftUI
 
-struct CallType {
-    enum CallDirection {
-        case outgoing
-        case incoming
-    }
-
-    let direction: CallDirection
-    let medium: CallMedium
-}
-
 struct ActiveCallScreen: View {
     @Environment(\.router) var router
 
-    @State var callType: CallType
     @State var participant: String
 
     @State private var callDuration: TimeInterval = 0
     @State private var formattedDuration: String = "00:00"
     @State private var timerCancellable: AnyCancellable?
-
-    init(callType: CallType, participant: String) {
-        _callType = State(initialValue: callType)
-        _participant = State(initialValue: participant)
-    }
 
     var body: some View {
         VStack {

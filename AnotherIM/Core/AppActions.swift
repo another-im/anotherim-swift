@@ -2,6 +2,7 @@ import another_logger_swift
 import another_xmpp_swift
 import Collections
 import Foundation
+import another_call_swift
 
 enum AppAction {
     enum RegistrationAction {
@@ -132,7 +133,7 @@ enum AppAction {
     }
 
     enum Call {
-        case startCall(String, CallMedium, String?)
+        case startCall(String, CallMedia, String?)
     }
 
     case accounts(AccountsAction)

@@ -4,6 +4,8 @@ import Foundation
 
 enum CallEvent: Sendable {
     case startCallReported(CallID)
+    case localSdpGenerated(SdpDTO)
+    case localIceGenerated(IceCandidateDTO)
 }
 
 final actor CallService {
@@ -37,6 +39,9 @@ final actor CallService {
     func engage() {
         providerDelegate.service = self
         provider.setDelegate(providerDelegate, queue: nil)
+        Task {
+            await webrtc.setService(service: self)
+        }
     }
 
     func startOutgoing(call: Call) {
@@ -52,7 +57,10 @@ final actor CallService {
         eventContinuation.yield(.startCallReported(callId))
     }
 
-    func webRtcPrepare() {
-        print("implement here")
+    func webRtcBeginOutgoing(callId: CallID, video: Bool) {
+        Task {
+            try? await webrtc.startOutgoing(video: video)
+        }
+        print(callId, video)
     }
 }

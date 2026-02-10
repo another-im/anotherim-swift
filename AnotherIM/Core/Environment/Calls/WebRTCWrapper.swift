@@ -2,46 +2,134 @@ import Foundation
 import WebRTC
 
 final actor WebRTCWrapper {
-    private let some = ""
+    private weak var service: CallService?
+    private lazy var connDelegate: PeerConnectionDelegateProxy = .init(box: self)
+    private let factory: RTCPeerConnectionFactory
+
+    private var peerConnection: RTCPeerConnection?
+    private var audioTrack: RTCAudioTrack?
+    private var videoTrack: RTCVideoTrack?
+    private var videoSource: RTCVideoSource?
+    private var capturer: RTCCameraVideoCapturer?
+
+    private var defaultConfig: RTCConfiguration {
+        let config = RTCConfiguration()
+        config.sdpSemantics = .unifiedPlan
+        config.continualGatheringPolicy = .gatherContinually
+        let stun = RTCIceServer(urlStrings: [
+            "stun:stun.l.google.com:19302",
+            "stun:stun.l.google.com:5349",
+            "stun:stun1.l.google.com:3478",
+            "stun:stun1.l.google.com:5349",
+            "stun:stun2.l.google.com:19302",
+            "stun:stun2.l.google.com:5349",
+            "stun:stun3.l.google.com:3478",
+            "stun:stun3.l.google.com:5349",
+            "stun:stun4.l.google.com:19302",
+            "stun:stun4.l.google.com:5349"
+        ])
+        config.iceServers = [stun]
+        return config
+    }
+
+    init() {
+        let encoderFactory = RTCDefaultVideoEncoderFactory()
+        let decoderFactory = RTCDefaultVideoDecoderFactory()
+        let rtcFactory = RTCPeerConnectionFactory(encoderFactory: encoderFactory, decoderFactory: decoderFactory)
+        factory = rtcFactory
+    }
+
+    func setService(service: CallService) {
+        self.service = service
+    }
+
+    func startOutgoing(video: Bool) throws {
+        peerConnection = factory.peerConnection(
+            with: defaultConfig,
+            constraints: RTCMediaConstraints(
+                mandatoryConstraints: nil,
+                optionalConstraints: nil
+            ),
+            delegate: connDelegate
+        )
+        guard let peerConnection else { throw WebRTCAsyncError.connectionCreateError }
+
+        let audioSource = factory.audioSource(with: RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil))
+        let audioTrack = factory.audioTrack(with: audioSource, trackId: "audio0")
+        _ = peerConnection.add(audioTrack, streamIds: ["stream0"])
+        self.audioTrack = audioTrack
+
+        if video {
+            let videoSource = factory.videoSource()
+            let videoTrack = factory.videoTrack(with: videoSource, trackId: "video0")
+            _ = peerConnection.add(videoTrack, streamIds: ["stream0"])
+            self.videoSource = videoSource
+            self.videoTrack = videoTrack
+
+            let capturer = RTCCameraVideoCapturer(delegate: videoSource)
+            self.capturer = capturer
+            // try await startCapture(capturer: capturer)
+        }
+    }
+
+    fileprivate func peerConnectionStateChanged(_ rawState: Int) {
+        print("WebRTC peer connection state changed", rawState)
+    }
+
+    fileprivate func peerConnectionShouldNegotiate() {
+        print("WebRTC peer connection should negotiate")
+    }
+
+    fileprivate func peerConnectionGeneratedCandidate(_ candidate: IceCandidateDTO) {
+        print("WebRTC peer connection should negotiate", candidate)
+    }
 }
 
-// @MainActor
-// final class PeerConnectionDelegateProxy: NSObject {
-//     weak var box: WebRTCBox?
-//
-//     init(box: WebRTCBox) {
-//         self.box = box
-//         super.init()
-//     }
-// }
-//
-// @MainActor
-// extension PeerConnectionDelegateProxy: @preconcurrency RTCPeerConnectionDelegate {
-//     func peerConnection(_: RTCPeerConnection, didChange newState: RTCIceConnectionState) {
-//         guard let box else { return }
-//         // box.startAudioRouteMonitoring()
-//         box.handleIceConnectionStateChanged(newState)
-//     }
-//
-//     func peerConnection(_: RTCPeerConnection, didGenerate candidate: RTCIceCandidate) {
-//         guard let box else { return }
-//         // box.stopAudioRouteMonitoring()
-//         box.handleLocalIceCandidate(candidate)
-//     }
-//
-//     func peerConnection(_: RTCPeerConnection, didAdd stream: RTCMediaStream) {
-//         guard let box else { return }
-//         box.handleRemoteMediaStream(stream)
-//     }
-//
-//     // Keep empty stubs for the rest (WebRTC requires them).
-//     func peerConnection(_: RTCPeerConnection, didChange _: RTCSignalingState) {}
-//     func peerConnection(_: RTCPeerConnection, didRemove _: RTCMediaStream) {}
-//     func peerConnectionShouldNegotiate(_: RTCPeerConnection) {}
-//     func peerConnection(_: RTCPeerConnection, didChange _: RTCIceGatheringState) {}
-//     func peerConnection(_: RTCPeerConnection, didRemove _: [RTCIceCandidate]) {}
-//     func peerConnection(_: RTCPeerConnection, didOpen _: RTCDataChannel) {}
-// }
+// MARK: - Peer connection delegate
+final class PeerConnectionDelegateProxy: NSObject, RTCPeerConnectionDelegate {
+    weak var box: WebRTCWrapper?
+
+    init(box: WebRTCWrapper) {
+        self.box = box
+        super.init()
+    }
+
+    func peerConnection(_: RTCPeerConnection, didChange state: RTCIceConnectionState) {
+        guard let box else { return }
+        let rawValue = state.rawValue
+        Task {
+            await box.peerConnectionStateChanged(rawValue)
+        }
+    }
+
+    func peerConnection(_: RTCPeerConnection, didGenerate candidate: RTCIceCandidate) {
+        let dto = IceCandidateDTO.fromRTC(candidate)
+        guard let box else { return }
+        Task {
+            await box.peerConnectionGeneratedCandidate(dto)
+        }
+    }
+
+    func peerConnection(_: RTCPeerConnection, didAdd stream: RTCMediaStream) {
+        print(stream)
+        // guard let box else { return }
+        // box.handleRemoteMediaStream(stream)
+    }
+
+    func peerConnectionShouldNegotiate(_: RTCPeerConnection) {
+        guard let box else { return }
+        Task {
+            await box.peerConnectionShouldNegotiate()
+        }
+    }
+
+    // Keep empty stubs for the rest (WebRTC requires them).
+    func peerConnection(_: RTCPeerConnection, didChange _: RTCSignalingState) {}
+    func peerConnection(_: RTCPeerConnection, didRemove _: RTCMediaStream) {}
+    func peerConnection(_: RTCPeerConnection, didChange _: RTCIceGatheringState) {}
+    func peerConnection(_: RTCPeerConnection, didRemove _: [RTCIceCandidate]) {}
+    func peerConnection(_: RTCPeerConnection, didOpen _: RTCDataChannel) {}
+}
 
 // @MainActor
 // final class WebRTCBox: NSObject {

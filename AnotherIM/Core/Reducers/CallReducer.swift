@@ -33,6 +33,14 @@ enum CallReducer: Sendable {
                 switch callEvent {
                 case .startCallReported(let callId):
                     return .call(.outgoingReported(callId))
+
+                case .localSdpGenerated(let sdp):
+                    print(sdp)
+                    return .call(.temp)
+
+                case .localIceGenerated(let ice):
+                    print(ice)
+                    return .call(.temp)
                 }
             }
 
@@ -51,6 +59,11 @@ enum CallReducer: Sendable {
             return .none
 
         case .call(.outgoingReported(let callId)):
+            guard let call = state.call.activeCall, call.callId == callId else {
+                // TODO: check here
+                return .none
+            }
+            await env.callService.webRtcBeginOutgoing(callId: call.callId, video: call.media == .video)
             return .none
 
         // case .clients(.clientEventReceived(let bareJid, let event)):

@@ -132,6 +132,8 @@ enum AppAction {
     }
 
     enum CallAction {
+        case temp
+
         case initService
         case serviceInitialized
 

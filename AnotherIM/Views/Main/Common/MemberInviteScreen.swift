@@ -7,7 +7,6 @@ struct MemberInviteScreen: View {
     @State private var changingStep: RosterState.ChangingStep = .idle
 
     @State private var contacts: [RosterItem] = []
-    // TODO: - GROUPS: Add Group Reducer Here
     @Binding var chosenContacts: Set<RosterItem>
 
     @State private var searchText = ""

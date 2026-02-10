@@ -2,7 +2,7 @@ import another_xmpp_swift
 import UIKit
 
 enum ConversationCell: Hashable {
-    case messageGroup([Message])
+    case messages(type: ConversationType, [Message])
     case dateHeader(Date)
 }
 
@@ -13,7 +13,7 @@ extension ConversationCell: DiffableModel {
 
     var diffID: AnyHashable {
         switch self {
-        case let .messageGroup(messages):
+        case let .messages(_, messages):
             guard
                 let firstId = messages.first?.id,
                 let lastId = messages.last?.id

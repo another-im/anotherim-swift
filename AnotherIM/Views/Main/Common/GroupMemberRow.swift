@@ -33,10 +33,7 @@ struct GroupMemberRow: View {
             if type == .member {
                 Menu {
                     Button {
-                        // TODO: - GROUPS: open private chat
-                        router.showScreen(.push) { _ in
-                            ConversationScreen()
-                        }
+                        startChat()
                     } label: {
                         Label(
                             L10n.Group.Settings.Members.Action.privateChat,
@@ -61,6 +58,16 @@ struct GroupMemberRow: View {
                         .frame(width: 20, height: 20)
                 }
             }
+        }
+    }
+
+    private func startChat() {
+        guard let contactJid = contact?.jid else { return }
+        Task {
+            await appStore.send(.conversationsList(.makeAndOpenConversation(with: contactJid)))
+        }
+        router.showScreen(.push) { _ in
+            ConversationScreen()
         }
     }
 }

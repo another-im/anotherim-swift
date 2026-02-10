@@ -207,10 +207,11 @@ private struct UniversalInputModifier<T: Hashable>: ViewModifier {
             }
 
             if let error = error?.wrappedValue, !error.isEmpty {
-                HStack(spacing: 6) {
+                HStack(alignment: .top, spacing: 6) {
                     Image(systemName: "exclamationmark.circle.fill")
                         .imageScale(.small)
                         .foregroundStyle(Color.Rainbow.red800)
+
                     Text(error)
                         .font(.body3)
                         .foregroundStyle(Color.Rainbow.red800)

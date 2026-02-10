@@ -30,8 +30,13 @@ extension DefaultConversationDataSource: UICollectionViewDataSource {
         ) as? ChatHostingCell else { return UICollectionViewCell() }
 
         switch cells[indexPath.item] {
-        case let .messageGroup(group):
-            cell.host { ConversationMessageGroup(group: group) }
+        case let .messages(type, messages):
+            cell.host {
+                ConversationMessageGroup(
+                    conversationType: type,
+                    messages: messages
+                )
+            }
 
         case let .dateHeader(date):
             cell.host { ConversationSectionHeaderView(date: date) }
@@ -55,7 +60,7 @@ extension DefaultConversationDataSource: ChatLayoutDelegate {
                 )
             )
 
-        case .messageGroup:
+        case .messages:
             return .estimated(
                 CGSize(
                     width: chatLayout.layoutFrame.width,
@@ -67,7 +72,7 @@ extension DefaultConversationDataSource: ChatLayoutDelegate {
 
     func alignmentForItem(_: ChatCollectionViewLayout, at indexPath: IndexPath) -> ChatItemAlignment {
         switch cells[indexPath.item] {
-        case .messageGroup: return .fullWidth
+        case .messages: return .fullWidth
         case .dateHeader: return .center
         }
     }

@@ -9,6 +9,7 @@ struct ConversationEmptyScreen: View {
         } description: {
             Text(L10n.Conversation.Empty.subtitle)
         }
+        .containerRelativeFrame([.horizontal, .vertical])
     }
 }
 

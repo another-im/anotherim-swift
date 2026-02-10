@@ -37,7 +37,12 @@
 "Registration.password.label" = "Password";
 "Registration.password.hint" = "Your password";
 "Registration.password.requirements" = "Password must include:\n- 8+ characters\n- A number\n- An uppercase letter\n- A lowercase letter\n- A special character";
-"Registration.password.error.notMet" = "Password does not meet the requirements";
+"Registration.password.error.validation.title" = "Password does not meet the requirements:";
+"Registration.password.error.validation.characters" = "\n- 8+ characters";
+"Registration.password.error.validation.number" = "\n- A number";
+"Registration.password.error.validation.uppercase" = "\n- An uppercase letter";
+"Registration.password.error.validation.lowercase" = "\n- A lowercase letter";
+"Registration.password.error.validation.specialChar" = "\n- A special character";
 "Registration.confirmPassword.label" = "Confirm password";
 "Registration.confirmPassword.hint" = "Repeat your password";
 "Registration.confirmPassword.error" = "Passwords do not match";
@@ -212,6 +217,8 @@
 
 // MARK: - Chats list screen
 "ChatsList.title" = "Chats";
+"ChatList.empty.title" = "No Chats Yet";
+"ChatList.empty.subtitle" = "Start a conversation with someone";
 "ChatsList.actions.pin" = "Pin";
 "ChatsList.actions.unpin" = "Unpin";
 "ChatsList.actions.mute" = "Mute";
@@ -295,6 +302,7 @@
 "Chat.status.lastSeen.recently" = "last seen recently";
 "Conversation.Attachment.errorTitle" = "Error occured while sending media";
 "Conversation.Attachment.errorMessage" = "Please check your internet connection, available disk space and try again";
+"Conversation.Attachment.previewErrorText" = "Preview is unavailable for %@ filetype";
 
 // MARK: - Attachments
 "AttachmentPicker.Kind.media" = "Media";

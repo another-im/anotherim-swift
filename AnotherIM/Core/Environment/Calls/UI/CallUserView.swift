@@ -27,7 +27,7 @@ struct CallUserView: View {
                 }
                 .animation(
                     .easeInOut(duration: 1.5)
-                    .repeatForever(autoreverses: false),
+                        .repeatForever(autoreverses: false),
                     value: animate
                 )
             }

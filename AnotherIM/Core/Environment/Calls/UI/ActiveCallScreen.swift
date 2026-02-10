@@ -5,7 +5,7 @@ import SwiftUI
 struct ActiveCallScreen: View {
     @Environment(\.router) var router
 
-    @State var participant: String
+    @State var participant: String = ""
 
     @State private var callDuration: TimeInterval = 0
     @State private var formattedDuration: String = "00:00"

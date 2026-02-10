@@ -3,6 +3,7 @@ import SwiftUI
 
 struct RootView: View {
     @State private var availability = AccountsState.Availability.fetching
+    @State private var isCalling = false
 
     var body: some View {
         Group {
@@ -21,15 +22,16 @@ struct RootView: View {
                 StartScreen()
             }
         }
-        // .if(true) { view in
-        //     view.overlay {
-        //         Text("CALL ME")
-        //     }
-        // }
+        .if(isCalling) { view in
+            view.overlay {
+                ActiveCallScreen()
+            }
+        }
         .task {
             await appStore.send(.accounts(.loadFromStorage))
             for await state in await appStore.stateStream() {
                 availability = state.accounts.accountsAvailability
+                isCalling = state.call.activeCall != nil
             }
         }
     }

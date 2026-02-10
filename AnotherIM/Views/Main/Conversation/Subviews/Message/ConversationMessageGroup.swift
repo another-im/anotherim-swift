@@ -1,26 +1,23 @@
 import SwiftUI
 import another_xmpp_swift
 
-protocol MessageGroupRow: View {
-    var group: [Message] { get }
-}
-
 enum MessageBubblePosition {
-    case first
-    case middle
-    case last
+    case firstInGroup
+    case middleInGroup
+    case lastInGroup
     case single
 }
 
-struct ConversationMessageGroup: View, MessageGroupRow {
+struct ConversationMessageGroup: View {
     @Environment(\.router) var router
 
-    let group: [Message]
+    let conversationType: ConversationType
+    let messages: [Message]
 
     var body: some View {
         VStack(spacing: UIConstants.smallSpacing) {
             Group {
-                ForEach(Array(group.enumerated()), id: \.element.id) { index, message in
+                ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
                     ConversationMessageRow(
                         message: message,
                         bubblePosition: bubblePosition(at: index)
@@ -31,23 +28,24 @@ struct ConversationMessageGroup: View, MessageGroupRow {
     }
 
     private func bubblePosition(at index: Int) -> MessageBubblePosition {
-        let currentMessage = group[index]
+        guard conversationType == .group else { return .single }
+        let currentMessage = messages[index]
 
-        let isSameSenderAsPrevious = index > 0 && group[index - 1].direction == currentMessage.direction
-        let isSameSenderAsNext = index < group.count - 1 && group[index + 1].direction == currentMessage.direction
+        let isSameSenderAsPrevious = index > 0 && messages[index - 1].direction == currentMessage.direction
+        let isSameSenderAsNext = index < messages.count - 1 && messages[index + 1].direction == currentMessage.direction
 
         switch (isSameSenderAsPrevious, isSameSenderAsNext) {
         case (false, false):
             return .single
 
         case (false, true):
-            return .first
+            return .firstInGroup
 
         case (true, true):
-            return .middle
+            return .middleInGroup
 
         case (true, false):
-            return .last
+            return .lastInGroup
         }
     }
 }

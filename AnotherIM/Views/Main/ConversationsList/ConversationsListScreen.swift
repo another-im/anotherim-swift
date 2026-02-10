@@ -52,6 +52,15 @@ struct ChatsListScreen: View {
             .id(refresh)
             .listStyle(.plain)
             .background(Color.Material.Background.light)
+            .overlay {
+                if conversations.isEmpty {
+                    ContentUnavailableView {
+                        Label(L10n.ChatList.Empty.title, systemImage: "bubble.left.and.bubble.right")
+                    } description: {
+                        Text(L10n.ChatList.Empty.subtitle)
+                    }
+                }
+            }
         }
         .navigationTitle(L10n.ChatsList.title)
         .navigationBarTitleDisplayMode(.inline)

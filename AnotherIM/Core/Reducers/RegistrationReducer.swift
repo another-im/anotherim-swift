@@ -166,13 +166,53 @@ private enum LocalValidators {
         return nil
     }
 
+    enum PasswordValidationError {
+        case count
+        case number
+        case uppercase
+        case lowercase
+        case specialCharacter
+
+        var errorMessage: String {
+            switch self {
+            case .count: L10n.Registration.Password.Error.Validation.characters
+            case .number: L10n.Registration.Password.Error.Validation.number
+            case .uppercase: L10n.Registration.Password.Error.Validation.uppercase
+            case .lowercase: L10n.Registration.Password.Error.Validation.lowercase
+            case .specialCharacter: L10n.Registration.Password.Error.Validation.specialChar
+            }
+        }
+    }
+
     static func password(_ password: String) -> String? {
-        let isValid = password.count >= 8 &&
-            password.range(of: #"\d"#, options: .regularExpression) != nil &&
-            password.range(of: #"[A-Z]"#, options: .regularExpression) != nil &&
-            password.range(of: #"[a-z]"#, options: .regularExpression) != nil &&
-            password.range(of: #"[^\w\s]"#, options: .regularExpression) != nil
-        return isValid ? nil : L10n.Registration.Password.Error.notMet
+        var errors: [String] = []
+
+        if password.count < 8 {
+            errors.append(PasswordValidationError.count.errorMessage)
+        }
+
+        if password.range(of: #"\d"#, options: .regularExpression) == nil {
+            errors.append(PasswordValidationError.number.errorMessage)
+        }
+
+        if password.range(of: #"[A-Z]"#, options: .regularExpression) == nil {
+            errors.append(PasswordValidationError.uppercase.errorMessage)
+        }
+
+        if password.range(of: #"[a-z]"#, options: .regularExpression) == nil {
+            errors.append(PasswordValidationError.lowercase.errorMessage)
+        }
+
+        if password.range(of: #"[^\w\s]"#, options: .regularExpression) == nil {
+            errors.append(PasswordValidationError.specialCharacter.errorMessage)
+        }
+
+        if errors.isEmpty {
+            return nil
+        } else {
+            errors.insert(L10n.Registration.Password.Error.Validation.title, at: 0)
+            return errors.joined()
+        }
     }
 
     static func confirm(_ password: String, _ confirm: String) -> String? {

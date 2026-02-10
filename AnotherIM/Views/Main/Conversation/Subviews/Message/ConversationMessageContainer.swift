@@ -45,7 +45,7 @@ private struct MessageBodyView: View {
                 .frame(width: 150, height: 150)
         } else {
             VStack(alignment: .leading, spacing: 2) {
-                if message.direction == .inbound, bubblePosition == .first {
+                if message.direction == .inbound, bubblePosition == .firstInGroup {
                     Text(message.from)
                         .font(.title2semibold)
                         .foregroundStyle(Color.Material.Text.main)
@@ -313,8 +313,7 @@ private struct AttachmentView: View {
             default:
                 ZStack(alignment: .center) {
                     Color.Material.Shape.separator
-                    // TODO: add localizable string
-                    Text("Preview is unavailable for \(container.filetype) filetype")
+                    Text(L10n.Conversation.Attachment.previewErrorText(container.filetype))
                 }
             }
         }

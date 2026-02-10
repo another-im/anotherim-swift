@@ -24,6 +24,7 @@ final class DefaultChatController: ChatController {
     weak var delegate: ChatControllerDelegate?
 
     private var conversationId: String?
+    private var conversationType: ConversationType = .chat
     private var loadingState: ConversationState.LoadingState = .idle
     private var messages: OrderedSet<Message> = .init()
 
@@ -47,6 +48,7 @@ final class DefaultChatController: ChatController {
             for await state in await appStore.stateStream() {
                 if conversationId != state.conversation.current?.id {
                     conversationId = state.conversation.current?.id
+                    conversationType = state.conversation.current?.type ?? .chat
                 }
                 if messages != state.conversation.messages {
                     messages = state.conversation.messages
@@ -101,7 +103,7 @@ final class DefaultChatController: ChatController {
                     messageGroups.append([message])
                 }
             }
-            let cells: [ConversationCell] = [.dateHeader(dayStart)] + groupedBySender.map { .messageGroup($0) }
+            let cells: [ConversationCell] = [.dateHeader(dayStart)] + groupedBySender.map { .messages(type: conversationType, $0) }
 
             return cells
         }

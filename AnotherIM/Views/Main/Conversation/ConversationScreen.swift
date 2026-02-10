@@ -85,9 +85,11 @@ struct ConversationScreen: View {
                 iconType: .charCircle(conversation?.participantJid ?? "")
             ) {
                 router.showScreen(.push) { _ in
-                    // TODO: - GROUPS: Different Settings for one-to-one and groups
-                    // ConversationSettingsScreen()
-                    GroupSettingsScreen()
+                    if let conversation, conversation.type == .group {
+                        GroupSettingsScreen()
+                    } else {
+                        ConversationSettingsScreen()
+                    }
                 }
             }
         }

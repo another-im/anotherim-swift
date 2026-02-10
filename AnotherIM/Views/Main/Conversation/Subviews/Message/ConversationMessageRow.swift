@@ -27,11 +27,16 @@ struct ConversationMessageRow: View, MessageRow {
                 }
 
                 if message.direction == .inbound {
-                    if bubblePosition == .last {
-                        SharedAvatarView(iconType: .charCircle("T"), iconSize: .extraSmall)
-                    } else {
+                    switch bubblePosition {
+                    case .firstInGroup, .middleInGroup:
                         Spacer()
                             .frame(width: SharedListRowIconSize.extraSmall.size)
+
+                    case .lastInGroup:
+                        SharedAvatarView(iconType: .charCircle("T"), iconSize: .extraSmall)
+
+                    case .single:
+                        EmptyView()
                     }
                 }
 
@@ -51,7 +56,7 @@ struct ConversationMessageRow: View, MessageRow {
                 }
             }
             .padding(.horizontal, UIConstants.smallPadding)
-            .padding(.bottom, bubblePosition == .last ? 4 : 0)
+            .padding(.bottom, bubblePosition == .lastInGroup ? 4 : 0)
         }
     }
 
@@ -98,21 +103,21 @@ struct ConversationMessageBubble: Shape {
             .outbound: [
                 .single:
                     [.topLeft, .topRight, .bottomLeft],
-                .first:
+                .firstInGroup:
                     [.topLeft, .topRight, .bottomLeft],
-                .middle:
+                .middleInGroup:
                     [.topLeft, .topRight, .bottomLeft],
-                .last:
+                .lastInGroup:
                     [.topLeft, .bottomLeft, .bottomRight]
             ],
             .inbound: [
                 .single:
                     [.topLeft, .topRight, .bottomRight],
-                .first:
+                .firstInGroup:
                     [.topLeft, .topRight, .bottomRight],
-                .middle:
+                .middleInGroup:
                     [.topLeft, .topRight, .bottomRight],
-                .last:
+                .lastInGroup:
                     [.topRight, .bottomRight, .bottomLeft]
             ]
         ]

@@ -44,11 +44,13 @@ struct ConversationUserInfoView: View {
                         subtitle: L10n.Conversation.Settings.Action.Call.question
                     ) {
                         Button(L10n.Global.confirm) {
-                            Task { await appStore.send(.call(.startCall(
-                                conversation?.participantJid ?? "",
-                                .audio,
-                                conversation?.participantName
-                            ))) }
+                            Task {
+                                await appStore.send(.call(.prepareOutgoingCall(
+                                    conversation?.participantJid ?? "",
+                                    .audio,
+                                    conversation?.participantName
+                                )))
+                            }
                             router.showScreen(.push) { _ in
 //                                ActiveCallScreen(
 //                                    callType: .init(direction: .outgoing, medium: .audio),
@@ -75,7 +77,7 @@ struct ConversationUserInfoView: View {
                         subtitle: L10n.Conversation.Settings.Action.Video.question
                     ) {
                         Button(L10n.Global.confirm) {
-                            Task { await appStore.send(.call(.startCall(
+                            Task { await appStore.send(.call(.prepareOutgoingCall(
                                 conversation?.participantJid ?? "",
                                 .video,
                                 conversation?.participantName

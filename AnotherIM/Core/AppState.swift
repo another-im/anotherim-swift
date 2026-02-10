@@ -228,11 +228,8 @@ struct MUCRoomDestroyState: Equatable, Sendable {
     }
     
     var statusByKey: [Key: Status] = [:]
+// MARK: Call
 struct CallState: Equatable, Sendable {
-    enum Status {
-        case test
-    }
-
     var isServiceInitialized = false
-    var status: Status = .test
+    var activeCall: Call?
 }

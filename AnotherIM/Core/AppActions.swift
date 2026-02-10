@@ -131,12 +131,13 @@ enum AppAction {
         case clear
     }
 
-    enum Call {
-        case temp
-
+    enum CallAction {
         case initService
         case serviceInitialized
-        case startCall(String, CallMedia, String?)
+
+        case prepareOutgoingCall(String, Call.Media, String?)
+        case outgoingCallPrepared(Call)
+        case outgoingReported(CallID)
     }
 
     case accounts(AccountsAction)

@@ -8,6 +8,12 @@ enum CallReducer: Sendable {
         case .call(.serviceInitialized):
             newState.call.isServiceInitialized = true
 
+        case .call(.outgoingCallPrepared(let call)):
+            newState.call.activeCall = call
+
+        case .call(.outgoingReported):
+            newState.call.activeCall?.status = .connecting
+
         default:
             break
         }
@@ -24,12 +30,27 @@ enum CallReducer: Sendable {
 
         case .call(.serviceInitialized):
             return await env.callService.events.map { callEvent in
-                print(callEvent)
-                return AppAction.call(.temp)
+                switch callEvent {
+                case .startCallReported(let callId):
+                    return .call(.outgoingReported(callId))
+                }
             }
 
-        case .call(.startCall(let jid, let medium, let name)):
-            await env.callService.startOutgoing(peer: jid, media: medium, name: name)
+        case .call(.prepareOutgoingCall(let jid, let media, let name)):
+            let call = Call(
+                callId: CallID(),
+                peer: jid,
+                name: name ?? jid,
+                media: media,
+                status: .prepared
+            )
+            return .just(.call(.outgoingCallPrepared(call)))
+
+        case .call(.outgoingCallPrepared(let call)):
+            await env.callService.startOutgoing(call: call)
+            return .none
+
+        case .call(.outgoingReported(let callId)):
             return .none
 
         // case .clients(.clientEventReceived(let bareJid, let event)):

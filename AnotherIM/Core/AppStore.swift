@@ -22,7 +22,8 @@ func makeStore() -> another_tca_swift.Store<AppState, AppAction, AppEnvironment>
             ConversationsListReducer.reduce,
             ConversationReducer.reduce,
             AttachmentReducer.reduce,
-            KeysReducer.reduce
+            KeysReducer.reduce,
+            MUCReducer.reduce
         ],
         middlewares: [
             RegistrationReducer.middleware,
@@ -33,7 +34,8 @@ func makeStore() -> another_tca_swift.Store<AppState, AppAction, AppEnvironment>
             ConversationsListReducer.middleware,
             ConversationReducer.middleware,
             AttachmentReducer.middleware,
-            KeysReducer.middleware
+            KeysReducer.middleware,
+            MUCReducer.middleware
         ],
         env: env,
         logger: (

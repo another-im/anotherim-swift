@@ -5,9 +5,13 @@ struct GroupCreatingScreen: View {
     @Environment(\.router) var router
 
     @FocusState private var focus: Field?
+    
+    @State private var ownerJid: String?
 
     @State private var groupName: String = ""
     @State private var userNickname: String = ""
+    
+    @State private var createGroupState: CreateMUCState.State = .idle
 
     enum Field {
         case groupName
@@ -15,6 +19,12 @@ struct GroupCreatingScreen: View {
     }
 
     @State private var chosenContacts: Set<RosterItem> = []
+    
+    private var isLoading: Bool {
+        return createGroupState == .creatingRoom ||
+        createGroupState == .configuringRoom ||
+        createGroupState == .sendingInvites
+    }
 
     var body: some View {
         List {
@@ -95,6 +105,7 @@ struct GroupCreatingScreen: View {
             }
         }
         .background(Color.Material.Background.dark)
+        .skeleton { isLoading }
         .navigationTitle(L10n.Group.Create.header)
         .navigationBarBackButtonHidden()
         .navigationBarTitleDisplayMode(.inline)
@@ -105,15 +116,56 @@ struct GroupCreatingScreen: View {
                 }
                 .foregroundStyle(Color.Material.Elements.active)
             }
-
+            
             ToolbarItem(placement: .topBarTrailing) {
                 Button(L10n.Group.Create.create) {
-                    router.dismissScreen()
+                    Task {
+                        guard let ownerJid else { return }
+                        let invitedJids = chosenContacts.map { $0.jid }
+                        await appStore.send(
+                            .muc(
+                                .createRoom(
+                                    roomJid: groupName,
+                                    ownerJid: ownerJid,
+                                    ownerNickname: userNickname,
+                                    invitedJids: invitedJids,
+                                    inviteReason: nil,
+                                    roomPassword: nil
+                                )
+                            )
+                        )
+                    }
                 }
                 .foregroundStyle(Color.Material.Elements.active)
                 .disabled(groupName.isEmpty)
             }
         }
         .toolbarBackground(.hidden, for: .navigationBar)
+        .task {
+            for await state in await appStore.stateStream() {
+                ownerJid = state.accounts.list.filter { $0.isSelected }.first?.bareJidStr
+                createGroupState = state.createMUC.loadingState
+                // TODO: remove print statements
+                print("\ncheck: state = \(state.createMUC.loadingState)\n")
+            }
+        }
+        .onChange(of: createGroupState) { _, new in
+            if case .failed(let description) = new {
+                showErrorAlert(description: description)
+            } else if case .done = createGroupState {
+                router.dismissScreen()
+            }
+        }
+    }
+    
+    // TODO: finish with error description
+    private func showErrorAlert(description: String) {
+        router.showAlert(
+            .alert,
+            title: L10n.Global.Error.title,
+            subtitle: "NOT LOCALIZED: \n\(description)"
+        ) {
+            Button(L10n.Global.ok, role: .cancel) {}
+        }
     }
 }

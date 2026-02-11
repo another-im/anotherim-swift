@@ -73,6 +73,53 @@ enum AppAction {
         case loadAttachment(dialogId: String, messageId: String, uuid: String)
         case attachmentLoaded(dialogId: String, messageId: String, container: FileContainer)
     }
+    
+    enum MUCAction {
+        case createRoom(
+            roomJid: String,
+            ownerJid: String,
+            ownerNickname: String,
+            invitedJids: [String],
+            inviteReason: String?,
+            roomPassword: String?
+        )
+        case roomCreatedAndConfigured(roomJid: String)
+        case createRoomFailed(reason: String)
+        case roomCreatedAndLockedForConfig(roomJid: String)
+        case applyDefaultRoomConfig(roomJid: String)
+        case requestRoomConfig(roomJid: String)
+        case roomConfigFetched(roomJid: String, payload: MUCRoomConfigPayload)
+        case submitRoomConfig(roomJid: String, payload: MUCRoomConfigPayload)
+        case cancelRoomConfig(roomJid: String)
+        
+        case sendInvite(
+            roomJid: String,
+            fromJid: String,
+            toJid: String,
+            reason: String?,
+            password: String?
+        )
+        case inviteSendSucceeded(
+            roomJid: String,
+            fromJid: String,
+            toJid: String
+        )
+        case inviteSendFailed(roomJid: String, fromJid: String, toJid: String, reason: String)
+        
+        case inviteReceived(invitation: MUCInvitation)
+        case declineInvite(invitation: MUCInvitation, reason: String?)
+        case acceptInvite(invitation: MUCInvitation, nick: String)
+
+        case roomJoined(roomJid: String, toJid: String, nick: String)
+        case roomJoinFailed(roomJid: String, toJid: String, reason: String)
+        
+        case leaveRoom(roomJid: String, reason: String?)
+        case roomLeft(roomJid: String, jid: String, leaveReason: MUCLeaveReason)
+        
+        case destroyRoom(roomJid: String, reason: String?)
+        case roomDestroyed(roomJid: String, jid: String, reason: String?)
+        case roomDestroyFailed(roomJid: String, jid: String, reason: String)
+    }
 
     enum Keys {
         case getKeysInfo(jid: String)
@@ -89,6 +136,7 @@ enum AppAction {
     case conversationsList(ConversationsListAction)
     case conversation(ConversationAction)
     case keys(Keys)
+    case muc(MUCAction)
 }
 
 extension AppAction {

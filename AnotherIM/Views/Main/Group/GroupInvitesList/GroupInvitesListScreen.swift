@@ -1,12 +1,15 @@
 import SwiftUI
+import core_types
 
 struct GroupInvitesListScreen: View {
     @Environment(\.router) var router
+    
+    @State private var invites: [MUCInvitation] = []
 
     var body: some View {
         List {
-            ForEach(0..<5) { _ in
-                GroupInviteItem()
+            ForEach(invites, id: \.roomJid) { invite in
+                GroupInviteItem(invite: invite)
                     .swipeActions(edge: .leading, allowsFullSwipe: true) {
                         Button {
                             router.showResizableSheet(
@@ -14,7 +17,7 @@ struct GroupInvitesListScreen: View {
                                 selection: nil,
                                 showDragIndicator: false
                             ) { _ in
-                                GroupJoinSheet()
+                                GroupJoinSheet(invite: invite)
                             }
                         } label: {
                             Label(
@@ -53,32 +56,84 @@ struct GroupInvitesListScreen: View {
             }
         }
         .toolbarBackground(.hidden, for: .navigationBar)
+        .task {
+            for await state in await appStore.stateStream() {
+                invites = state.receivedMucInvites
+            }
+        }
     }
 }
 
 private struct GroupInviteItem: View {
     @Environment(\.router) var router
-
+    
+    @State var invite: MUCInvitation
+    
     var body: some View {
         HStack(alignment: .center, spacing: UIConstants.defaultSpacing) {
             SharedAvatarView(
                 iconType: .charCircle("G"),
                 iconSize: .medium
             )
-
+            
             VStack(alignment: .leading, spacing: UIConstants.smallSpacing) {
-                Text("Group Name")
+                Text(invite.roomJid)
                     .font(.title2semibold)
                     .foregroundStyle(Color.Material.Text.main)
                     .multilineTextAlignment(.leading)
-
-                Text(L10n.Group.Invite.List.Info.invitedBy("testman@another.im"))
+                
+                Text(L10n.Group.Invite.List.Info.invitedBy(invite.from))
                     .font(.body2)
                     .foregroundStyle(Color.Material.Text.sub)
+                HStack(spacing: UIConstants.defaultSpacing) {
+                    Button {
+                        router.showResizableSheet(
+                            sheetDetents: [.fraction(1/2)],
+                            selection: nil,
+                            showDragIndicator: false
+                        ) { _ in
+                            GroupJoinSheet(invite: invite)
+                        }
+                    } label: {
+                        Text(L10n.Group.Invite.List.Action.accept)
+                            .font(.body2semibold)
+                            .foregroundStyle(Color.Material.Text.primaryButton)
+                            .padding(UIConstants.smallPadding)
+                            .frame(maxWidth: .infinity)
+                            .background {
+                                RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius)
+                                    .fill(Color.Material.Elements.active)
+                            }
+                    }
+                    .buttonStyle(PressableButtonStyle())
+                    
+                    Button {
+                        router.showAlert(
+                            .confirmationDialog,
+                            title: L10n.Global.sure,
+                            subtitle: L10n.Group.Invite.List.Action.Decline.confirmation
+                        ) {
+                            Button(role: .destructive) {
+                                Task {
+                                    await appStore.send(.muc(.declineInvite(invitation: invite, reason: nil)))
+                                }
+                            } label: {
+                                Text(L10n.Group.Invite.List.Action.decline)
+                            }
+                        }
+                    } label: {
+                        Text(L10n.Group.Invite.List.Action.decline)
+                            .font(.body2semibold)
+                            .foregroundStyle(Color.Rainbow.red800)
+                            .padding(UIConstants.smallPadding)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(PressableButtonStyle())
+                }
             }
+            .aspectRatio(1, contentMode: .fill)
+            .padding(.horizontal, UIConstants.mediumPadding)
+            .padding(.vertical, UIConstants.smallPadding)
         }
-        .aspectRatio(1, contentMode: .fill)
-        .padding(.horizontal, UIConstants.mediumPadding)
-        .padding(.vertical, UIConstants.smallPadding)
     }
 }

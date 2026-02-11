@@ -12,6 +12,13 @@ struct AppState: Equatable, Sendable {
     var conversationsList: ConversationsListState = .init()
     var conversation: ConversationState = .init()
     var keys: KeysState = .init()
+    var createMUC: CreateMUCState = .init()
+    var mucInvites: MUCInvitesOutgoingState = .init()
+    var mucIncomingInvites: MUCIncomingInvitesState = .init()
+    var mucRoomLeave: MUCRoomLeaveState = .init()
+    var mucRoomDestroy: MUCRoomDestroyState = .init()
+    var mucRoomConfigPayloadByRoomJid: [String: MUCRoomConfigPayload] = [:]
+    var receivedMucInvites: [MUCInvitation] = []
 }
 
 // MARK: - Login
@@ -98,4 +105,126 @@ struct ConversationState: Equatable, Sendable {
 struct KeysState: Equatable, Sendable {
     var bareJid: String = ""
     var keys: [KeyInfo] = []
+}
+
+// MARK: - Multi-User Chats
+struct CreateMUCState: Equatable, Sendable {
+    enum State: Equatable {
+        case idle
+        case creatingRoom
+        case configuringRoom
+        case sendingInvites
+        case done
+        case failed(reason: String)
+    }
+    
+    struct RoomConfig: Equatable, Sendable {
+        let ownerJid: String
+        let ownerNickname: String
+        let roomName: String
+        let invitedJids: [String]
+        let inviteReason: String?
+        let roomPassword: String?
+        var roomJid: String?
+    }
+    
+    var loadingState: State = .idle
+    var roomConfig: RoomConfig?
+}
+
+// MARK: - MUC outgoing invites state
+struct MUCInvitesOutgoingState: Equatable, Sendable {
+    struct Key: Hashable, Sendable {
+        let roomJid: String
+        let fromJid: String // we will need this field because of multiple accounts
+        let toJid: String
+    }
+
+    struct Failure: Equatable, Sendable {
+        let roomJid: String
+        let toJid: String
+        let fromJid: String
+        let reason: String
+    }
+
+    enum Status: Equatable, Sendable {
+        case idle
+        case sending
+        case sent
+        case failed(reason: String)
+    }
+
+    var statusByKey: [Key: Status] = [:]
+
+    var failures: [Failure] = []
+}
+
+// MARK: - MUC incoming invites state
+struct MUCIncomingInvitesState: Equatable, Sendable {
+    enum InviteKind: Int, Hashable, Sendable, Equatable {
+        case mediated = 0
+        case direct = 1
+
+        init(_ kind: MUCInvitation.Kind) {
+            switch kind {
+            case .mediated:
+                self = .mediated
+                
+            case .direct:
+                self = .direct
+            }
+        }
+    }
+
+    struct Key: Hashable, Sendable {
+        let roomJid: String
+        let fromJid: String
+        let toJid: String
+        let kind: InviteKind
+
+        init(invitation: MUCInvitation) {
+            roomJid = invitation.roomJid
+            fromJid = invitation.from
+            toJid = invitation.to
+            kind = InviteKind(invitation.kind)
+        }
+    }
+
+    enum Status: Equatable, Sendable {
+        case idle
+        case accepting
+        case failed(reason: String)
+    }
+
+    var statusByKey: [Key: Status] = [:]
+}
+
+// MARK: - MUC room leave state
+struct MUCRoomLeaveState: Equatable, Sendable {
+    struct Key: Hashable, Sendable {
+        let roomJid: String
+        let jid: String
+    }
+    
+    enum Status: Equatable, Sendable {
+        case leaving
+        case failed(reason: String)
+    }
+    
+    var statusByKey: [Key: Status] = [:]
+}
+
+// MARK: - MUC room destroy state
+struct MUCRoomDestroyState: Equatable, Sendable {
+    struct Key: Hashable, Sendable {
+        let roomJid: String
+        let jid: String
+    }
+    
+    enum Status: Equatable, Sendable {
+        case destroying
+        case failed(reason: String)
+    }
+    
+    var statusByKey: [Key: Status] = [:]
 }

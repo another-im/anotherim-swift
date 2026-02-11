@@ -1,8 +1,11 @@
 import SwiftUI
+import core_types
 
 struct GroupJoinSheet: View {
     @Environment(\.router) var router
 
+    @State var invite: MUCInvitation
+    
     @State private var userNickname: String = ""
 
     @FocusState private var focus: Field?
@@ -52,7 +55,9 @@ struct GroupJoinSheet: View {
 
             // Join Button
             Button {
-                router.dismissScreen()
+                Task {
+                    await appStore.send(.muc(.acceptInvite(invitation: invite, nick: userNickname)))
+                }
             } label: {
                 Text(L10n.Group.Invite.Join.button)
             }

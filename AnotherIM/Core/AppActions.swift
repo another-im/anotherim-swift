@@ -87,6 +87,10 @@ enum AppAction {
         case createRoomFailed(reason: String)
         case roomCreatedAndLockedForConfig(roomJid: String)
         case applyDefaultRoomConfig(roomJid: String)
+        case requestRoomConfig(roomJid: String)
+        case roomConfigFetched(roomJid: String, payload: MUCRoomConfigPayload)
+        case submitRoomConfig(roomJid: String, payload: MUCRoomConfigPayload)
+        case cancelRoomConfig(roomJid: String)
         
         case sendInvite(
             roomJid: String,

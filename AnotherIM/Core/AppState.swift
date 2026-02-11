@@ -17,6 +17,7 @@ struct AppState: Equatable, Sendable {
     var mucIncomingInvites: MUCIncomingInvitesState = .init()
     var mucRoomLeave: MUCRoomLeaveState = .init()
     var mucRoomDestroy: MUCRoomDestroyState = .init()
+    var mucRoomConfigPayloadByRoomJid: [String: MUCRoomConfigPayload] = [:]
     var receivedMucInvites: [MUCInvitation] = []
 }
 
@@ -168,6 +169,7 @@ struct MUCIncomingInvitesState: Equatable, Sendable {
             switch kind {
             case .mediated:
                 self = .mediated
+                
             case .direct:
                 self = .direct
             }

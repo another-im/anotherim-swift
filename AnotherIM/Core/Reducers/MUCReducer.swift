@@ -2,13 +2,12 @@ import another_tca_swift
 import core_types
 
 enum MUCReducer: Sendable {
+    // swiftlint: disable function_body_length
     static func reduce(state: AppState, action: AppAction) -> AppState {
         var newState = state
         
         switch action {
         case .muc(let mucAction):
-            // TODO: remove print statements
-            print("check: muc action received: \(mucAction)")
             switch mucAction {
             case .createRoom(let roomJid, let ownerJid, let ownerNickName, let invitedJids, let inviteReason, let roomPassword):
                 newState.createMUC.roomConfig = .init(
@@ -106,6 +105,9 @@ enum MUCReducer: Sendable {
                 }
                 
                 newState.createMUC.loadingState = .configuringRoom
+
+            case .roomConfigFetched(let roomJid, let payload):
+                newState.mucRoomConfigPayloadByRoomJid[roomJid] = payload
                 
             case .inviteReceived(let invitation):
                 if !newState.receivedMucInvites.contains(invitation) {
@@ -154,6 +156,7 @@ enum MUCReducer: Sendable {
             case .roomDestroyed(let roomJid, let jid, _):
                 let key = MUCRoomDestroyState.Key(roomJid: stripRoomJid(roomJid), jid: jid)
                 newState.mucRoomDestroy.statusByKey.removeValue(forKey: key)
+                newState.mucRoomConfigPayloadByRoomJid.removeValue(forKey: stripRoomJid(roomJid))
                 
             case .roomDestroyFailed(let roomJid, let jid, let reason):
                 let key = MUCRoomDestroyState.Key(roomJid: stripRoomJid(roomJid), jid: jid)
@@ -190,6 +193,7 @@ enum MUCReducer: Sendable {
         
         return newState
     }
+    // swiftlint: enable function_body_length
     
     private static func handleInvitesIfFinishedSending(state: AppState, roomJid: String) -> AppState {
         var newState = state
@@ -236,6 +240,42 @@ enum MUCReducer: Sendable {
                     .clientSend(
                         bareJid: selectedAccount.bareJidStr,
                         action: .muc(.room(.acceptDefaultConfig(roomJid: roomJid)))
+                    )
+                ))
+
+            case .requestRoomConfig(let roomJid):
+                guard let selectedAccount = state.accounts.list.first(where: { $0.isSelected }) else {
+                    return .none
+                }
+
+                return .just(.clients(
+                    .clientSend(
+                        bareJid: selectedAccount.bareJidStr,
+                        action: .muc(.room(.requestConfiguration(roomJid: roomJid)))
+                    )
+                ))
+
+            case .submitRoomConfig(let roomJid, let payload):
+                guard let selectedAccount = state.accounts.list.first(where: { $0.isSelected }) else {
+                    return .none
+                }
+
+                return .just(.clients(
+                    .clientSend(
+                        bareJid: selectedAccount.bareJidStr,
+                        action: .muc(.room(.submitConfiguration(roomJid: roomJid, payload: payload)))
+                    )
+                ))
+
+            case .cancelRoomConfig(let roomJid):
+                guard let selectedAccount = state.accounts.list.first(where: { $0.isSelected }) else {
+                    return .none
+                }
+
+                return .just(.clients(
+                    .clientSend(
+                        bareJid: selectedAccount.bareJidStr,
+                        action: .muc(.room(.cancelConfiguration(roomJid: roomJid)))
                     )
                 ))
                 
@@ -308,7 +348,6 @@ enum MUCReducer: Sendable {
         case .clients(.clientEventReceived(let bareJid, let event)):
             switch event {
             case .muc(let mucEvent):
-                print("check: muc client event received: \(event)")
                 switch mucEvent {
                 case .roomCreatedAndLockedForConfig(let roomJid):
                     return .seq([
@@ -405,8 +444,8 @@ enum MUCReducer: Sendable {
                     
                     return .just(.muc(.createRoomFailed(reason: error.localizedDescription)))
                     
-                case .configurationForm:
-                    return .none
+                case .configurationFetched(let roomJid, let payload):
+                    return .just(.muc(.roomConfigFetched(roomJid: roomJid, payload: payload)))
                     
                 case .configurationUpdated:
                     return .none
@@ -432,7 +471,6 @@ enum MUCReducer: Sendable {
                     return .just(.muc(.roomDestroyFailed(roomJid: roomJid, jid: bareJid, reason: error.localizedDescription)))
                     
                 default:
-                    print("check: client event received in default: \(event)")
                     return .none
                 }
                 
@@ -463,6 +501,3 @@ enum MUCReducer: Sendable {
         return bare.isEmpty ? roomJid : bare
     }
 }
-/*
- .clients(.clientSend(bareJid: $0.key, action: .muc(.invitation(.fetchStoredInvitations))))
- */

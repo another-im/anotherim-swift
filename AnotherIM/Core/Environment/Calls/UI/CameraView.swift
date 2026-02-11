@@ -2,52 +2,51 @@ import SwiftUI
 import WebRTC
 
 struct CameraView: View {
-    // @StateObject var webRTCViewModel = WebRTCViewModel()
+    @StateObject var webRTCViewModel = WebRTCViewModel()
 
     var body: some View {
-        Text("TODO")
-        // VStack {
-        //     WebRTCView(viewModel: webRTCViewModel)
-        // }
+        VStack {
+            WebRTCView(viewModel: webRTCViewModel)
+        }
     }
 }
 
-// class WebRTCViewModel: NSObject, ObservableObject {
-//     let rtcClient = RTCClient()
-//
-//     @Published var rtcVideoTrack: RTCVideoTrack?
-//
-//     override init() {
-//         super.init()
-//
-//         rtcClient.delegate = self
-//         rtcClient.startCapture()
-//     }
-// }
-//
-// extension WebRTCViewModel: RTCClientDelegate {
-//     func rtcClient(_: RTCClient, didReceiveVideoTrack videoTrack: RTCVideoTrack) {
-//         DispatchQueue.main.async {
-//             self.rtcVideoTrack = videoTrack
-//         }
-//     }
-// }
-//
-// struct WebRTCView: UIViewRepresentable {
-//     @ObservedObject var viewModel: WebRTCViewModel
-//
-//     func makeUIView(context _: Context) -> RTCVideoRenderer {
-//         let videoView = RTCVideoRenderer(frame: .zero)
-//         videoView.contentMode = .scaleAspectFit
-//         viewModel.rtcVideoTrack?.add(videoView)
-//         return videoView
-//     }
-//
-//     func updateUIView(_ uiView: RTCVideoRenderer, context _: Context) {
-//         // Update track if it has changed
-//         viewModel.rtcVideoTrack?.add(uiView)
-//     }
-// }
+class WebRTCViewModel: NSObject, ObservableObject {
+    let rtcClient = RTCClient()
+
+    @Published var rtcVideoTrack: RTCVideoTrack?
+
+    override init() {
+        super.init()
+
+        rtcClient.delegate = self
+        rtcClient.startCapture()
+    }
+}
+
+extension WebRTCViewModel: RTCClientDelegate {
+    func rtcClient(_: RTCClient, didReceiveVideoTrack videoTrack: RTCVideoTrack) {
+        DispatchQueue.main.async {
+            self.rtcVideoTrack = videoTrack
+        }
+    }
+}
+
+struct WebRTCView: UIViewRepresentable {
+    @ObservedObject var viewModel: WebRTCViewModel
+
+    func makeUIView(context _: Context) -> RTCVideoRenderer {
+        let videoView = RTCVideoRenderer(frame: .zero)
+        videoView.contentMode = .scaleAspectFit
+        viewModel.rtcVideoTrack?.add(videoView)
+        return videoView
+    }
+
+    func updateUIView(_ uiView: RTCVideoRenderer, context _: Context) {
+        // Update track if it has changed
+        viewModel.rtcVideoTrack?.add(uiView)
+    }
+}
 
 // ============================================================================
 // ============================================================================

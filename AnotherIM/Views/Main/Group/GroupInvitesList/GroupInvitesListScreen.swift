@@ -95,7 +95,7 @@ private struct GroupInviteItem: View {
                             GroupJoinSheet(invite: invite)
                         }
                     } label: {
-                        Text(L10n.Group.Invite.List.Invite.accept)
+                        Text(L10n.Group.Invite.List.Action.accept)
                             .font(.body2semibold)
                             .foregroundStyle(Color.Material.Text.primaryButton)
                             .padding(UIConstants.smallPadding)
@@ -111,18 +111,18 @@ private struct GroupInviteItem: View {
                         router.showAlert(
                             .confirmationDialog,
                             title: L10n.Global.sure,
-                            subtitle: L10n.Group.Invite.List.Invite.Decline.confirmation
+                            subtitle: L10n.Group.Invite.List.Action.Decline.confirmation
                         ) {
                             Button(role: .destructive) {
                                 Task {
                                     await appStore.send(.muc(.declineInvite(invitation: invite, reason: nil)))
                                 }
                             } label: {
-                                Text(L10n.Group.Invite.List.Invite.decline)
+                                Text(L10n.Group.Invite.List.Action.decline)
                             }
                         }
                     } label: {
-                        Text(L10n.Group.Invite.List.Invite.decline)
+                        Text(L10n.Group.Invite.List.Action.decline)
                             .font(.body2semibold)
                             .foregroundStyle(Color.Rainbow.red800)
                             .padding(UIConstants.smallPadding)

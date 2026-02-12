@@ -5,6 +5,8 @@ struct RootView: View {
     @State private var availability = AccountsState.Availability.fetching
     @State private var isCalling = false
 
+    @StateObject var videoBridge = CallVideoBridge()
+
     var body: some View {
         Group {
             switch availability {
@@ -34,5 +36,6 @@ struct RootView: View {
                 isCalling = state.call.activeCall != nil
             }
         }
+        .environmentObject(videoBridge)
     }
 }

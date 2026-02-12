@@ -1,43 +1,43 @@
 import Foundation
 import WebRTC
 
-@MainActor
-final class VideoUIBridge {
-    private weak var localRenderer: RTCVideoRenderer?
-    private weak var remoteRenderer: RTCVideoRenderer?
-
-    private let callService: CallService
-
-    init(callService: CallService) {
-        self.callService = callService
-    }
-
-    func attachLocal(renderer: RTCVideoRenderer) {
-        localRenderer = renderer
-        // Task {
-        //     await callService.bindLocalRenderer(renderer)
-        // }
-    }
-
-    func attachRemote(renderer: RTCVideoRenderer) {
-        remoteRenderer = renderer
-        // Task {
-        //     await callService.bindRemoteRenderer(renderer)
-        // }
-    }
-
-    func detachAll() {
-        let localRenderer = self.localRenderer
-        let remoteRenderer = self.remoteRenderer
-        self.localRenderer = nil
-        self.remoteRenderer = nil
-
-        // Task {
-        //     await callService.unbindLocalRenderer(localRenderer)
-        //     await callService.unbindRemoteRenderer(remoteRenderer)
-        // }
-    }
-}
+// @MainActor
+// final class VideoUIBridge {
+//     private weak var localRenderer: RTCVideoRenderer?
+//     private weak var remoteRenderer: RTCVideoRenderer?
+//
+//     private let callService: CallService
+//
+//     init(callService: CallService) {
+//         self.callService = callService
+//     }
+//
+//     func attachLocal(renderer: RTCVideoRenderer) {
+//         localRenderer = renderer
+//         // Task {
+//         //     await callService.bindLocalRenderer(renderer)
+//         // }
+//     }
+//
+//     func attachRemote(renderer: RTCVideoRenderer) {
+//         remoteRenderer = renderer
+//         // Task {
+//         //     await callService.bindRemoteRenderer(renderer)
+//         // }
+//     }
+//
+//     func detachAll() {
+//         let localRenderer = self.localRenderer
+//         let remoteRenderer = self.remoteRenderer
+//         self.localRenderer = nil
+//         self.remoteRenderer = nil
+//
+//         // Task {
+//         //     await callService.unbindLocalRenderer(localRenderer)
+//         //     await callService.unbindRemoteRenderer(remoteRenderer)
+//         // }
+//     }
+// }
 
 // @MainActor
 // final class VideoBridge {

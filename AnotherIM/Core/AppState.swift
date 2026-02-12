@@ -118,7 +118,7 @@ struct CreateMUCState: Equatable, Sendable {
         case done
         case failed(reason: String)
     }
-    
+
     struct RoomConfig: Equatable, Sendable {
         let ownerJid: String
         let ownerNickname: String
@@ -128,7 +128,7 @@ struct CreateMUCState: Equatable, Sendable {
         let roomPassword: String?
         var roomJid: String?
     }
-    
+
     var loadingState: State = .idle
     var roomConfig: RoomConfig?
 }
@@ -170,7 +170,7 @@ struct MUCIncomingInvitesState: Equatable, Sendable {
             switch kind {
             case .mediated:
                 self = .mediated
-                
+
             case .direct:
                 self = .direct
             }
@@ -206,12 +206,12 @@ struct MUCRoomLeaveState: Equatable, Sendable {
         let roomJid: String
         let jid: String
     }
-    
+
     enum Status: Equatable, Sendable {
         case leaving
         case failed(reason: String)
     }
-    
+
     var statusByKey: [Key: Status] = [:]
 }
 
@@ -221,13 +221,15 @@ struct MUCRoomDestroyState: Equatable, Sendable {
         let roomJid: String
         let jid: String
     }
-    
+
     enum Status: Equatable, Sendable {
         case destroying
         case failed(reason: String)
     }
-    
+
     var statusByKey: [Key: Status] = [:]
+}
+
 // MARK: Call
 struct CallState: Equatable, Sendable {
     var isServiceInitialized = false

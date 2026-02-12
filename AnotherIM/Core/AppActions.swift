@@ -75,7 +75,7 @@ enum AppAction {
         case loadAttachment(dialogId: String, messageId: String, uuid: String)
         case attachmentLoaded(dialogId: String, messageId: String, container: FileContainer)
     }
-    
+
     enum MUCAction {
         case createRoom(
             roomJid: String,
@@ -94,7 +94,7 @@ enum AppAction {
         case roomConfigFetched(roomJid: String, payload: MUCRoomConfigPayload)
         case submitRoomConfig(roomJid: String, payload: MUCRoomConfigPayload)
         case cancelRoomConfig(roomJid: String)
-        
+
         case sendInvite(
             roomJid: String,
             fromJid: String,
@@ -108,17 +108,17 @@ enum AppAction {
             toJid: String
         )
         case inviteSendFailed(roomJid: String, fromJid: String, toJid: String, reason: String)
-        
+
         case inviteReceived(invitation: MUCInvitation)
         case declineInvite(invitation: MUCInvitation, reason: String?)
         case acceptInvite(invitation: MUCInvitation, nick: String)
 
         case roomJoined(roomJid: String, toJid: String, nick: String)
         case roomJoinFailed(roomJid: String, toJid: String, reason: String)
-        
+
         case leaveRoom(roomJid: String, reason: String?)
         case roomLeft(roomJid: String, jid: String, leaveReason: MUCLeaveReason)
-        
+
         case destroyRoom(roomJid: String, reason: String?)
         case roomDestroyed(roomJid: String, jid: String, reason: String?)
         case roomDestroyFailed(roomJid: String, jid: String, reason: String)
@@ -151,7 +151,7 @@ enum AppAction {
     case conversation(ConversationAction)
     case keys(Keys)
     case muc(MUCAction)
-    case call(Call)
+    case call(CallAction)
 }
 
 extension AppAction {

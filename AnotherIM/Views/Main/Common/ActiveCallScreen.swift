@@ -88,6 +88,24 @@ struct ActiveCallScreen: View {
     }
 }
 
+// ========================================================================
+// ZStack {
+//             if state.kind == .video {
+//                 WebRTCMetalVideoView(kind: .remote, bridge: videoBridge)
+//                     .ignoresSafeArea()
+//
+//                 WebRTCMetalVideoView(kind: .local, bridge: videoBridge, isMirrored: true)
+//                     .frame(width: 120, height: 160)
+//                     .clipShape(RoundedRectangle(cornerRadius: 12))
+//                     .padding()
+//                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+//             } else {
+//                 AudioOnlyPlaceholderView()
+//             }
+//         }
+// ====
+// ========================================================================
+
 // private struct CallActionsView: View {
 //     @Environment(\.router) var router
 //

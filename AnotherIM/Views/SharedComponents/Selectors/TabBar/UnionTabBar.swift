@@ -78,23 +78,7 @@ struct UnionTabView<Tab: Hashable, Content: View, TabItemContent: View>: View {
                     .frame(height: 58)
             }
         }
-        .allowsHitTesting(false)
-        .background {
-            GeometryReader { geometry in
-                InteractiveSegmentedControl(
-                    size: geometry.size,
-                    selectedIndex: Binding(
-                        get: { selectedIndex },
-                        set: { newIndex in
-                            if newIndex < tabs.count {
-                                selection = tabs[newIndex]
-                            }
-                        }
-                    ),
-                    itemCount: tabs.count
-                )
-            }
-        }
+        .background(Color.Material.Background.dark)
         .clipShape(Capsule())
         .padding(2)
     }

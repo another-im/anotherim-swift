@@ -88,7 +88,8 @@ struct AttachmentPickerSheet: View {
                     .transition(.move(edge: .bottom))
                 }
             }
-            .animation(.easeInOut, value: !selectedAssets.isEmpty)
+            // TODO: consider changes for animation
+//            .animation(.easeInOut, value: !selectedAssets.isEmpty)
         }
         .navigationBarBackButtonHidden()
         .navigationBarTitleDisplayMode(.inline)

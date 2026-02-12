@@ -77,6 +77,41 @@ final class AttachmentCameraViewController: UIViewController {
         return view
     }()
 
+    private lazy var processingOverlayView: UIView = {
+        let view = UIView()
+        view.backgroundColor = UIColor.black.withAlphaComponent(0.45)
+        view.isHidden = true
+        
+        return view
+    }()
+
+    private lazy var processingActivityIndicator: UIActivityIndicatorView = {
+        let indicator = UIActivityIndicatorView(style: .large)
+        indicator.color = .white
+        indicator.hidesWhenStopped = true
+        
+        return indicator
+    }()
+
+    private lazy var processingLabel: UILabel = {
+        let label = UILabel()
+        label.text = L10n.Chat.Status.loading
+        label.textColor = .white
+        label.font = UIFont.systemFont(ofSize: 16, weight: .medium)
+        label.textAlignment = .center
+        
+        return label
+    }()
+
+    private lazy var processingStackView: UIStackView = {
+        let stack = UIStackView(arrangedSubviews: [processingActivityIndicator, processingLabel])
+        stack.axis = .vertical
+        stack.spacing = 12
+        stack.alignment = .center
+        
+        return stack
+    }()
+
     private lazy var captureModeSegmentedControl: UISegmentedControl = {
         let segments = CaptureMode.allCases.map(\.title)
 
@@ -116,6 +151,7 @@ final class AttachmentCameraViewController: UIViewController {
 
         let action = UIAction { [weak self] _ in
             guard let self else { return }
+            guard !self.isProcessingCapture else { return }
             self.previewLayer.opacity = 0
             self.dismiss(animated: true) {
                 self.delegate?.attachmentCameraViewControllerDidDismiss(self)
@@ -132,6 +168,13 @@ final class AttachmentCameraViewController: UIViewController {
 
         let action = UIAction { [weak self] _ in
             guard let self else { return }
+            guard !self.isProcessingCapture else { return }
+
+            let isVideoRecordingInProgress = self.captureSession.outputs
+                .compactMap { $0 as? AVCaptureMovieFileOutput }
+                .first?
+                .isRecording == true
+            guard !self.isCapturing || isVideoRecordingInProgress else { return }
 
             do {
                 try handleCapture()
@@ -203,6 +246,7 @@ final class AttachmentCameraViewController: UIViewController {
     }
 
     private var isCapturing: Bool = false
+    private var isProcessingCapture: Bool = false
 
     private let buttonBackgroundColor = UIColor(Color.Material.Elements.active)
 
@@ -289,6 +333,7 @@ extension AttachmentCameraViewController {
         setupShutterButtonConstraints()
         setupLensSelectorConstraints()
         setupFlipCameraButtonConstraints()
+        setupProcessingOverlayConstraints()
     }
 
     private func setupTopOverlayConstraints() {
@@ -410,11 +455,70 @@ extension AttachmentCameraViewController {
             flipCameraButton.centerYAnchor.constraint(equalTo: bottomOverlayView.centerYAnchor)
         ])
     }
+
+    private func setupProcessingOverlayConstraints() {
+        processingOverlayView.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(processingOverlayView)
+
+        NSLayoutConstraint.activate([
+            processingOverlayView.topAnchor.constraint(equalTo: view.topAnchor),
+            processingOverlayView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            processingOverlayView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            processingOverlayView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
+        ])
+
+        processingStackView.translatesAutoresizingMaskIntoConstraints = false
+        processingOverlayView.addSubview(processingStackView)
+
+        NSLayoutConstraint.activate([
+            processingStackView.centerXAnchor.constraint(equalTo: processingOverlayView.centerXAnchor),
+            processingStackView.centerYAnchor.constraint(equalTo: processingOverlayView.centerYAnchor)
+        ])
+    }
 }
 
 // MARK: - Extension: Camera related
 
 extension AttachmentCameraViewController {
+    private func setProcessing(_ isProcessing: Bool) {
+        isProcessingCapture = isProcessing
+        processingOverlayView.isHidden = !isProcessing
+
+        if isProcessing {
+            view.bringSubviewToFront(processingOverlayView)
+            processingActivityIndicator.startAnimating()
+        } else {
+            processingActivityIndicator.stopAnimating()
+        }
+
+        let controlsEnabled = !isProcessing
+        shutterButton.isEnabled = controlsEnabled
+        closeButton.isEnabled = controlsEnabled
+        flipCameraButton.isEnabled = controlsEnabled
+        flashButton.isEnabled = controlsEnabled
+        lensSelector.isUserInteractionEnabled = controlsEnabled
+        lensSelector.alpha = controlsEnabled ? 1 : 0.5
+        captureModeSegmentedControl.isEnabled = controlsEnabled && !isCapturing
+    }
+
+    private func handleProcessingFailure(_ captureError: CaptureError) {
+        isCapturing = false
+        setProcessing(false)
+        animateShutterButton(isRecording: false)
+        showErrorAlert(error: captureError)
+    }
+
+    private func finishAfterSuccessfulSend() {
+        isCapturing = false
+        setProcessing(false)
+        animateShutterButton(isRecording: false)
+        previewLayer.opacity = 0
+        dismiss(animated: true) {
+            self.delegate?.attachmentCameraViewControllerDidDismiss(self)
+            self.completion()
+        }
+    }
+
     private func configureCaptureSession(for mode: CaptureMode) {
         stopCurrentOutputIfNeeded()
 
@@ -618,54 +722,63 @@ extension AttachmentCameraViewController {
 
 extension AttachmentCameraViewController: @preconcurrency AVCapturePhotoCaptureDelegate {
     func photoOutput(_: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
-        isCapturing = false
-        captureModeSegmentedControl.isEnabled = true
-
         if let error {
-            print("Error capturing photo: \(error)")
-            showErrorAlert(error: CaptureError.photoError(underlying: error))
+            DispatchQueue.main.async {
+                self.handleProcessingFailure(CaptureError.photoError(underlying: error))
+            }
+            return
+        }
+
+        guard let photoData = photo.fileDataRepresentation() else {
+            DispatchQueue.main.async {
+                self.handleProcessingFailure(.noFileDataRepresentation)
+            }
+            return
+        }
+
+        let thumbnailData: Data?
+        if let pixelBuffer = photo.previewPixelBuffer {
+            thumbnailData = pixelBuffer.jpegData(context: context)
         } else {
-            guard let photoData = photo.fileDataRepresentation() else {
-                showErrorAlert(error: CaptureError.noFileDataRepresentation)
-                return
-            }
+            thumbnailData = generateThumbnail(from: photoData, maxDimension: 200)
+        }
 
-            var thumbnailData: Data?
-            if let pixelBuffer = photo.previewPixelBuffer {
-                thumbnailData = pixelBuffer.jpegData(context: context)
-            } else {
-                thumbnailData = generateThumbnail(from: photoData, maxDimension: 200)
-            }
+        DispatchQueue.main.async {
+            self.setProcessing(true)
+        }
 
-            Task {
-                do {
-                    let filetype = "jpeg"
-                    var container = FileContainer(file: photoData, thumbnail: thumbnailData, filetype: filetype) // format was selected when we created AVCapturePhotoSettings
-                    if let maxSizeBytes {
-                        if photoData.count + Const.overheadSizeBytes > maxSizeBytes {
-                            let compressedData = try await compressService.compressPhoto(container: container, targetSizeBytes: maxSizeBytes)
-                            container = FileContainer(file: compressedData, thumbnail: thumbnailData, filetype: filetype)
-                        }
+        Task {
+            do {
+                let filetype = "jpeg"
+                var container = FileContainer(file: photoData, thumbnail: thumbnailData, filetype: filetype) // format was selected when we created AVCapturePhotoSettings
+                if let maxSizeBytes {
+                    if photoData.count + Const.overheadSizeBytes > maxSizeBytes {
+                        let compressedData = try await compressService.compressPhoto(container: container, targetSizeBytes: maxSizeBytes)
+                        container = FileContainer(file: compressedData, thumbnail: thumbnailData, filetype: filetype)
                     }
+                }
 
-                    let filename = container.uuid
-                    let outputURL = try await fileManager.directoryForUser(withJid: currentUserJid).appendingPathComponent(filename)
+                let filename = container.uuid
+                let outputURL = try await fileManager.directoryForUser(withJid: currentUserJid).appendingPathComponent(filename)
 
-                    var keys: FileContainer.Keys?
-                    if isEncrypted {
-                        let generatedKeys = try FileContainer.generateKeys()
-                        try container.encrypt(with: generatedKeys)
-                        keys = generatedKeys
-                    }
+                var keys: FileContainer.Keys?
+                if isEncrypted {
+                    let generatedKeys = try FileContainer.generateKeys()
+                    try container.encrypt(with: generatedKeys)
+                    keys = generatedKeys
+                }
 
-                    try container.file.write(to: outputURL)
-                    let wrapper = FileContainerWrapper(container: container, keys: keys)
+                try container.file.write(to: outputURL)
+                let wrapper = FileContainerWrapper(container: container, keys: keys)
 
-                    await appStore.send(.conversation(.sendAttachment(wrapper)))
-                } catch {
-                    print("Failed to save photo: \(error)")
-                    let captureError = CaptureError.unableToWriteData(underlying: error)
-                    showErrorAlert(error: captureError)
+                await appStore.send(.conversation(.sendAttachment(wrapper)))
+                await MainActor.run {
+                    self.finishAfterSuccessfulSend()
+                }
+            } catch {
+                let captureError = CaptureError.unableToWriteData(underlying: error)
+                await MainActor.run {
+                    self.handleProcessingFailure(captureError)
                 }
             }
         }
@@ -703,14 +816,16 @@ extension AttachmentCameraViewController: @preconcurrency AVCapturePhotoCaptureD
 
 extension AttachmentCameraViewController: @preconcurrency AVCaptureFileOutputRecordingDelegate {
     func fileOutput(_: AVCaptureFileOutput, didFinishRecordingTo outputFileURL: URL, from _: [AVCaptureConnection], error: Error?) {
-        isCapturing = false
-        captureModeSegmentedControl.isEnabled = true
-        animateShutterButton(isRecording: false)
-
         if let error {
-            let captureError = CaptureError.unableToWriteData(underlying: error)
-            showErrorAlert(error: captureError)
+            DispatchQueue.main.async {
+                let captureError = CaptureError.unableToWriteData(underlying: error)
+                self.handleProcessingFailure(captureError)
+            }
         } else {
+            DispatchQueue.main.async {
+                self.setProcessing(true)
+            }
+
             Task {
                 do {
                     let data = try Data(contentsOf: outputFileURL)
@@ -739,11 +854,18 @@ extension AttachmentCameraViewController: @preconcurrency AVCaptureFileOutputRec
                     let wrapper = FileContainerWrapper(container: container, keys: keys)
                     try await fileManager.removeItem(at: outputFileURL)
                     await appStore.send(.conversation(.sendAttachment(wrapper)))
+                    await MainActor.run {
+                        self.finishAfterSuccessfulSend()
+                    }
                 } catch {
-                    if let captureError = error as? CaptureError {
-                        showErrorAlert(error: captureError)
+                    let captureError: CaptureError
+                    if let typedError = error as? CaptureError {
+                        captureError = typedError
                     } else {
-                        print("unable to process video file: \(error)")
+                        captureError = CaptureError.unableToWriteData(underlying: error)
+                    }
+                    await MainActor.run {
+                        self.handleProcessingFailure(captureError)
                     }
                 }
             }

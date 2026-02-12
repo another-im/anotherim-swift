@@ -5,14 +5,14 @@ enum CallReducer: Sendable {
     static func reduce(state: AppState, action: AppAction) -> AppState {
         var newState = state
         switch action {
-        case .call(.serviceInitialized):
-            newState.call.isServiceInitialized = true
-
-        case .call(.outgoingCallPrepared(let call)):
-            newState.call.activeCall = call
-
-        case .call(.outgoingReported):
-            newState.call.activeCall?.status = .connecting
+        // case .call(.serviceInitialized):
+        //     newState.call.isServiceInitialized = true
+        //
+        // case .call(.outgoingCallPrepared(let call)):
+        //     newState.call.activeCall = call
+        //
+        // case .call(.outgoingReported):
+        //     newState.call.activeCall?.status = .connecting
 
         default:
             break
@@ -20,59 +20,59 @@ enum CallReducer: Sendable {
         return newState
     }
 
-    static func middleware(state: AppState, action: AppAction, env: AppEnvironment) async -> AsyncStream<AppAction> {
+    static func middleware(state _: AppState, action: AppAction, env _: AppEnvironment) async -> AsyncStream<AppAction> {
         switch action {
-        case .call(.initService):
-            guard !state.call.isServiceInitialized else { return .none }
-            await env.callService.engage()
-
-            return .just(.call(.serviceInitialized))
-
-        case .call(.registerVideoHandle(let handle)):
-            await env.callService.setCallVideoHandle(handle)
-            return .none
-
-        case .call(.serviceInitialized):
-            return await env.callService.events.map { callEvent in
-                switch callEvent {
-                case .startCallReported(let callId):
-                    return .call(.outgoingReported(callId))
-
-                case .localSdpGenerated(let sdp):
-                    print(sdp)
-                    return .call(.temp)
-
-                case .localIceGenerated(let ice):
-                    print(ice)
-                    return .call(.temp)
-                }
-            }
-
-        case .call(.prepareOutgoingCall(let jid, let media, let name)):
-            let call = Call(
-                callId: CallID(),
-                peer: jid,
-                name: name ?? jid,
-                media: media,
-                status: .prepared
-            )
-            return .just(.call(.outgoingCallPrepared(call)))
-
-        case .call(.outgoingCallPrepared(let call)):
-            if call.media == .video {
-                // TODO: add unbind call when call is ended
-                await env.callService.bindVideoBridge()
-            }
-            await env.callService.startOutgoing(call: call)
-            return .none
-
-        case .call(.outgoingReported(let callId)):
-            guard let call = state.call.activeCall, call.callId == callId else {
-                // TODO: check here
-                return .none
-            }
-            await env.callService.webRtcBeginOutgoing(callId: call.callId, video: call.media == .video)
-            return .none
+        // case .call(.initService):
+        //     guard !state.call.isServiceInitialized else { return .none }
+        //     await env.callService.engage()
+        //
+        //     return .just(.call(.serviceInitialized))
+        //
+        // case .call(.registerVideoHandle(let handle)):
+        //     await env.callService.setCallVideoHandle(handle)
+        //     return .none
+        //
+        // case .call(.serviceInitialized):
+        //     return await env.callService.events.map { callEvent in
+        //         switch callEvent {
+        //         case .startCallReported(let callId):
+        //             return .call(.outgoingReported(callId))
+        //
+        //         case .localSdpGenerated(let sdp):
+        //             print(sdp)
+        //             return .call(.temp)
+        //
+        //         case .localIceGenerated(let ice):
+        //             print(ice)
+        //             return .call(.temp)
+        //         }
+        //     }
+        //
+        // case .call(.prepareOutgoingCall(let jid, let media, let name)):
+        //     let call = Call(
+        //         callId: CallID(),
+        //         peer: jid,
+        //         name: name ?? jid,
+        //         media: media,
+        //         status: .prepared
+        //     )
+        //     return .just(.call(.outgoingCallPrepared(call)))
+        //
+        // case .call(.outgoingCallPrepared(let call)):
+        //     if call.media == .video {
+        //         // TODO: add unbind call when call is ended
+        //         await env.callService.bindVideoBridge()
+        //     }
+        //     await env.callService.startOutgoing(call: call)
+        //     return .none
+        //
+        // case .call(.outgoingReported(let callId)):
+        //     guard let call = state.call.activeCall, call.callId == callId else {
+        //         // TODO: check here
+        //         return .none
+        //     }
+        //     await env.callService.webRtcBeginOutgoing(callId: call.callId, video: call.media == .video)
+        //     return .none
 
         // case .clients(.clientEventReceived(let bareJid, let event)):
         //     switch event {

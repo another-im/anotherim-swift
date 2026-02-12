@@ -10,6 +10,7 @@ final actor AppEnvironment {
     private(set) lazy var fileManager: AnotherFileManager? = AnotherFileManager()
 
     private(set) lazy var thumbnailGenerator: ThumbnailGenerator = .init()
+    private(set) lazy var webrtc: WebRTCWrapper = .init(logger: logger.scoped("webrtc", nil))
 
     init(logger: LogSink) {
         // TODO: HIGHLY UNSECURE! Change this with proper key management

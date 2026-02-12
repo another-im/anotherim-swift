@@ -1,6 +1,7 @@
 import AVFoundation
 import CallKit
 import Foundation
+import WebRTC
 
 enum CallEvent: Sendable {
     case startCallReported(CallID)
@@ -16,6 +17,8 @@ final actor CallService {
     private let providerDelegate: ProviderDelegateWrapper
     private let callController: CXCallController
     private let webrtc: WebRTCWrapper
+
+    private var callVideoHandle: CallVideoHandle?
 
     init() {
         let providerConfig = CXProviderConfiguration()
@@ -34,6 +37,14 @@ final actor CallService {
         // pushRegistry = PKPushRegistry(queue: .main)
         // pushRegistry.delegate = self
         // pushRegistry.desiredPushTypes = [.voIP]
+    }
+
+    func setCallVideoHandle(_ handle: CallVideoHandle) {
+        callVideoHandle = handle
+    }
+
+    func getCallVideoHandle() -> CallVideoHandle? {
+        callVideoHandle
     }
 
     func engage() {
@@ -62,5 +73,37 @@ final actor CallService {
             try? await webrtc.startOutgoing(video: video)
         }
         print(callId, video)
+    }
+
+    func webRtcTracksReady(withVideo: Bool) {
+        print(withVideo)
+    }
+
+    func bindVideoBridge() async {
+        guard let handle = callVideoHandle else { return }
+
+        await handle.bind(
+            { [weak self] kind, view in
+                guard let self else { return }
+                Task { await self.webrtcAttach(kind: kind, view: view) }
+            },
+            { [weak self] kind, view in
+                guard let self else { return }
+                Task { await self.webrtcDetach(kind: kind, view: view) }
+            }
+        )
+    }
+
+    func unbindVideoBridge() async {
+        guard let handle = callVideoHandle else { return }
+        await handle.unbind()
+    }
+
+    func webrtcAttach(kind: CallVideoKind, view: RTCMTLVideoView) async {
+        await webrtc.attachRenderer(kind: kind, view: view)
+    }
+
+    func webrtcDetach(kind: CallVideoKind, view: RTCMTLVideoView) async {
+        await webrtc.detachRenderer(kind: kind, view: view)
     }
 }

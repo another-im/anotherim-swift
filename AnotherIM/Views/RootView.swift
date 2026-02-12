@@ -30,6 +30,9 @@ struct RootView: View {
             }
         }
         .task {
+            let handle = videoBridge.makeHandle()
+            await appStore.send(.call(.registerVideoHandle(handle)))
+
             await appStore.send(.accounts(.loadFromStorage))
             for await state in await appStore.stateStream() {
                 availability = state.accounts.accountsAvailability

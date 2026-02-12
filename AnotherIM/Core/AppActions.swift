@@ -137,6 +137,8 @@ enum AppAction {
         case initService
         case serviceInitialized
 
+        case registerVideoHandle(CallVideoHandle)
+
         case prepareOutgoingCall(String, Call.Media, String?)
         case outgoingCallPrepared(Call)
         case outgoingReported(CallID)

@@ -6,17 +6,24 @@ enum CallVideoKind {
     case remote
 }
 
+struct CallVideoHandle: Sendable {
+    var bind: @Sendable @MainActor (
+        _ attach: @escaping (CallVideoKind, RTCMTLVideoView) -> Void,
+        _ detach: @escaping (CallVideoKind, RTCMTLVideoView) -> Void
+    ) -> Void
+
+    var unbind: @Sendable @MainActor () -> Void
+}
+
 @MainActor
 final class CallVideoBridge: ObservableObject {
-    typealias Attach = (_ kind: CallVideoKind, _ view: RTCMTLVideoView) -> Void
-    typealias Detach = (_ kind: CallVideoKind, _ view: RTCMTLVideoView) -> Void
+    private var attachImpl: ((CallVideoKind, RTCMTLVideoView) -> Void)?
+    private var detachImpl: ((CallVideoKind, RTCMTLVideoView) -> Void)?
 
-    private var attachImpl: Attach?
-    private var detachImpl: Detach?
-
-    init() {}
-
-    func bind(attach: @escaping Attach, detach: @escaping Detach) {
+    func bind(
+        attach: @escaping (CallVideoKind, RTCMTLVideoView) -> Void,
+        detach: @escaping (CallVideoKind, RTCMTLVideoView) -> Void
+    ) {
         attachImpl = attach
         detachImpl = detach
     }
@@ -24,6 +31,17 @@ final class CallVideoBridge: ObservableObject {
     func unbind() {
         attachImpl = nil
         detachImpl = nil
+    }
+
+    func makeHandle() -> CallVideoHandle {
+        CallVideoHandle(
+            bind: { [weak self] attach, detach in
+                self?.bind(attach: attach, detach: detach)
+            },
+            unbind: { [weak self] in
+                self?.unbind()
+            }
+        )
     }
 
     func attach(_ kind: CallVideoKind, to view: RTCMTLVideoView) {

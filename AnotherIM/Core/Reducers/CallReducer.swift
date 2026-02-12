@@ -28,6 +28,10 @@ enum CallReducer: Sendable {
 
             return .just(.call(.serviceInitialized))
 
+        case .call(.registerVideoHandle(let handle)):
+            await env.callService.setCallVideoHandle(handle)
+            return .none
+
         case .call(.serviceInitialized):
             return await env.callService.events.map { callEvent in
                 switch callEvent {
@@ -55,6 +59,10 @@ enum CallReducer: Sendable {
             return .just(.call(.outgoingCallPrepared(call)))
 
         case .call(.outgoingCallPrepared(let call)):
+            if call.media == .video {
+                // TODO: add unbind call when call is ended
+                await env.callService.bindVideoBridge()
+            }
             await env.callService.startOutgoing(call: call)
             return .none
 

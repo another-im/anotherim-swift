@@ -1,3 +1,5 @@
+import AVFoundation
+import CoreVideo
 import Foundation
 import WebRTC
 
@@ -8,9 +10,13 @@ final actor WebRTCWrapper {
 
     private var peerConnection: RTCPeerConnection?
     private var audioTrack: RTCAudioTrack?
-    private var videoTrack: RTCVideoTrack?
     private var videoSource: RTCVideoSource?
     private var capturer: RTCCameraVideoCapturer?
+
+    private var localVideoTrack: RTCVideoTrack?
+    private var remoteVideoTrack: RTCVideoTrack?
+    private var pendingLocalViews: [ObjectIdentifier: RTCMTLVideoView] = [:]
+    private var pendingRemoteViews: [ObjectIdentifier: RTCMTLVideoView] = [:]
 
     private var defaultConfig: RTCConfiguration {
         let config = RTCConfiguration()
@@ -61,14 +67,41 @@ final actor WebRTCWrapper {
 
         if video {
             let videoSource = factory.videoSource()
-            let videoTrack = factory.videoTrack(with: videoSource, trackId: "video0")
-            _ = peerConnection.add(videoTrack, streamIds: ["stream0"])
+            let localVideoTrack = factory.videoTrack(with: videoSource, trackId: "video0")
+            _ = peerConnection.add(localVideoTrack, streamIds: ["stream0"])
             self.videoSource = videoSource
-            self.videoTrack = videoTrack
+            self.localVideoTrack = localVideoTrack
 
             let capturer = RTCCameraVideoCapturer(delegate: videoSource)
             self.capturer = capturer
-            // try await startCapture(capturer: capturer)
+
+            let preferredPixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
+
+            if
+                let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front),
+                let format = RTCCameraVideoCapturer.format(
+                    for: device,
+                    preferredWidth: 1280,
+                    preferredHeight: 720,
+                    preferredOutputPixelFormat: preferredPixelFormat
+                )
+            {
+                let fps = RTCCameraVideoCapturer.fps(for: format)
+                capturer.startCapture(with: device, format: format, fps: fps) { error in
+                    if let error {
+                        print("RTCCameraVideoCapturer startCapture error:", error)
+                    }
+                }
+            } else {
+                print("RTCCameraVideoCapturer: no suitable camera device/format")
+            }
+
+            flushPendingLocalIfNeeded()
+        }
+
+        let service = self.service
+        Task {
+            await service?.webRtcTracksReady(withVideo: video)
         }
     }
 
@@ -82,6 +115,46 @@ final actor WebRTCWrapper {
 
     fileprivate func peerConnectionGeneratedCandidate(_ candidate: IceCandidateDTO) {
         print("WebRTC peer connection should negotiate", candidate)
+    }
+
+    func attachRenderer(kind: CallVideoKind, view: RTCMTLVideoView) {
+        let key = ObjectIdentifier(view)
+        switch kind {
+        case .local:
+            if let localVideoTrack {
+                localVideoTrack.add(view)
+            } else {
+                pendingLocalViews[key] = view
+            }
+
+        case .remote:
+            if let remoteVideoTrack {
+                remoteVideoTrack.add(view)
+            } else {
+                pendingRemoteViews[key] = view
+            }
+        }
+    }
+
+    func detachRenderer(kind: CallVideoKind, view: RTCMTLVideoView) {
+        let key = ObjectIdentifier(view)
+        switch kind {
+        case .local:
+            pendingLocalViews.removeValue(forKey: key)
+            localVideoTrack?.remove(view)
+
+        case .remote:
+            pendingRemoteViews.removeValue(forKey: key)
+            remoteVideoTrack?.remove(view)
+        }
+    }
+
+    private func flushPendingLocalIfNeeded() {
+        guard let localVideoTrack else { return }
+        for view in pendingLocalViews.values {
+            localVideoTrack.add(view)
+        }
+        pendingLocalViews.removeAll()
     }
 }
 

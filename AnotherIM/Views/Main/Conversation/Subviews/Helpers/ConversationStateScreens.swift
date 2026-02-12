@@ -9,7 +9,6 @@ struct ConversationEmptyScreen: View {
         } description: {
             Text(L10n.Conversation.Empty.subtitle)
         }
-        .containerRelativeFrame([.horizontal, .vertical])
     }
 }
 
@@ -45,11 +44,13 @@ struct ConversationEncryptionWarningView: View {
                 Text(L10n.Security.EncryptionEnabled.warning)
             }
             .font(.body2semibold)
-            .foregroundStyle(Color.Material.Text.primaryButton)
+            .foregroundStyle(Color.Rainbow.red800)
 
             Spacer()
         }
-        .padding(UIConstants.defaultSpacing)
-        .background(Color.Rainbow.red800)
+        .padding(UIConstants.mediumPadding)
+        .materialBackground()
+        .padding(.top, UIConstants.mediumPadding)
+        .padding(.horizontal, UIConstants.defaultPadding)
     }
 }

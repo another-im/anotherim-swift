@@ -62,7 +62,7 @@ extension WebRTCWrapper {
             fatalError("Could not create new RTCPeerConnection")
         }
         self.peerConnection = peerConnection
-        // createMediaSenders(audioOnly: !hasVideo)
+        createMediaSenders(hasVideo: hasVideo)
 
         self.peerConnection?.delegate = peerConnectionDelegate
         if hasVideo {
@@ -76,6 +76,8 @@ extension WebRTCWrapper {
                 kRTCMediaConstraintsOfferToReceiveVideo: kRTCMediaConstraintsValueFalse
             ]
         }
+
+        eventContinuation.yield(.hasStarted)
     }
 
     // TODO: fill it properly
@@ -99,6 +101,8 @@ extension WebRTCWrapper {
         // pendingRemoteIce.removeAll()
         //
         // activeAudioSession = nil
+
+        eventContinuation.yield(.hasStopped)
     }
 }
 
@@ -265,6 +269,11 @@ extension WebRTCWrapper {
             self.eventContinuation.yield(.remoteIceApplied(result))
         }
     }
+
+    //
+    func localCandidateGenerated(candidate: IceCandidateDTO) {
+        eventContinuation.yield(.generatedLocalCandidate(candidate))
+    }
 }
 
 // MARK: - Media
@@ -335,18 +344,22 @@ extension WebRTCWrapper {
 extension WebRTCWrapper {
     func hideVideo() {
         setVideoEnabled(false)
+        eventContinuation.yield(.videoStateChanged(enabled: false))
     }
 
     func showVideo() {
         setVideoEnabled(true)
+        eventContinuation.yield(.videoStateChanged(enabled: true))
     }
 
     func muteAudio() {
         setAudioEnabled(false)
+        eventContinuation.yield(.audioStateChanged(enabled: false))
     }
 
     func unmuteAudio() {
         setAudioEnabled(true)
+        eventContinuation.yield(.audioStateChanged(enabled: true))
     }
 
     // Fallback to the default playing device: headphones/bluetooth/ear speaker
@@ -360,6 +373,7 @@ extension WebRTCWrapper {
                 logger.log("media", .debug, "Error setting AVAudioSession category: \(error)", nil, nil)
             }
             self.rtcAudioSession.unlockForConfiguration()
+            eventContinuation.yield(.speakerStateChanged(enabled: false))
         }
     }
 
@@ -375,6 +389,7 @@ extension WebRTCWrapper {
                 logger.log("media", .debug, "Couldn't force audio to speaker: \(error)", nil, nil)
             }
             self.rtcAudioSession.unlockForConfiguration()
+            eventContinuation.yield(.speakerStateChanged(enabled: true))
         }
     }
 
@@ -421,11 +436,12 @@ final class PeerConnectionDelegate: NSObject, RTCPeerConnectionDelegate {
             logger.log("", .debug, "peer connection delegate not found!", nil, nil)
             return
         }
-        // box.stopAudioRouteMonitoring()
-        // box.handleLocalIceCandidate(candidate)
+        let dto = WebRTCWrapper.IceCandidateDTO.fromRTC(candidate)
+        Task {
+            await wrapper.localCandidateGenerated(candidate: dto)
+        }
     }
 
-    // Keep empty stubs for the rest (WebRTC requires them).
     func peerConnection(_: RTCPeerConnection, didChange state: RTCSignalingState) {
         logger.log("", .debug, "peer signaling state changed", ["state": "\(state)"], nil)
         guard let wrapper else {
@@ -554,13 +570,65 @@ extension WebRTCWrapper {
     }
 
     enum Event: Sendable {
+        case hasStarted
+        case hasStopped
         case generatedOffer(WebRTCWrapper.SdpDTO)
         case generatedAnswer(WebRTCWrapper.SdpDTO)
         case remoteSdpApplied(SignalingResult)
         case remoteIceApplied(SignalingResult)
+        case generatedLocalCandidate(WebRTCWrapper.IceCandidateDTO)
+        case videoStateChanged(enabled: Bool)
+        case audioStateChanged(enabled: Bool)
+        case speakerStateChanged(enabled: Bool)
         // case localSdp(uuid: UUID, type: String, sdp: String)
         // case localIce(uuid: UUID, sdpMid: String, mLine: Int32, candidate: String)
         // case iceState(uuid: UUID, state: String)
         // case connectionState(uuid: UUID, state: String)
     }
 }
+
+// /** Represents the signaling state of the peer connection. */
+// typedef NS_ENUM(NSInteger, RTCSignalingState) {
+//   RTCSignalingStateStable,
+//   RTCSignalingStateHaveLocalOffer,
+//   RTCSignalingStateHaveLocalPrAnswer,
+//   RTCSignalingStateHaveRemoteOffer,
+//   RTCSignalingStateHaveRemotePrAnswer,
+//   // Not an actual state, represents the total number of states.
+//   RTCSignalingStateClosed,
+// };
+//
+// /** Represents the ice connection state of the peer connection. */
+// typedef NS_ENUM(NSInteger, RTCIceConnectionState) {
+//   RTCIceConnectionStateNew,
+//   RTCIceConnectionStateChecking,
+//   RTCIceConnectionStateConnected,
+//   RTCIceConnectionStateCompleted,
+//   RTCIceConnectionStateFailed,
+//   RTCIceConnectionStateDisconnected,
+//   RTCIceConnectionStateClosed,
+//   RTCIceConnectionStateCount,
+// };
+//
+// /** Represents the combined ice+dtls connection state of the peer connection. */
+// typedef NS_ENUM(NSInteger, RTCPeerConnectionState) {
+//   RTCPeerConnectionStateNew,
+//   RTCPeerConnectionStateConnecting,
+//   RTCPeerConnectionStateConnected,
+//   RTCPeerConnectionStateDisconnected,
+//   RTCPeerConnectionStateFailed,
+//   RTCPeerConnectionStateClosed,
+// };
+//
+// /** Represents the ice gathering state of the peer connection. */
+// typedef NS_ENUM(NSInteger, RTCIceGatheringState) {
+//   RTCIceGatheringStateNew,
+//   RTCIceGatheringStateGathering,
+//   RTCIceGatheringStateComplete,
+// };
+//
+// /** Represents the stats output level. */
+// typedef NS_ENUM(NSInteger, RTCStatsOutputLevel) {
+//   RTCStatsOutputLevelStandard,
+//   RTCStatsOutputLevelDebug,
+// };

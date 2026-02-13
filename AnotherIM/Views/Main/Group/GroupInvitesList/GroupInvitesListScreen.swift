@@ -9,34 +9,32 @@ struct GroupInvitesListScreen: View {
     var body: some View {
         List {
             ForEach(invites, id: \.roomJid) { invite in
-                GroupInviteItem(invite: invite)
-                    .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                        Button {
-                            router.showResizableSheet(
-                                sheetDetents: [.fraction(1/2)],
-                                selection: nil,
-                                showDragIndicator: false
-                            ) { _ in
-                                GroupJoinSheet(invite: invite)
-                            }
-                        } label: {
-                            Label(
-                                L10n.Group.Invite.List.Action.accept,
-                                systemImage: "checkmark.circle.fill"
-                            )
-                        }
-                        .tint(Color.Rainbow.greenDark800)
+                GroupInviteItem(
+                    invite: invite,
+                    onAccept: { showAcceptSheet(for: invite) },
+                    onDecline: { showDeclineConfirmation(for: invite) }
+                )
+                .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                    Button {
+                        showAcceptSheet(for: invite)
+                    } label: {
+                        Label(
+                            L10n.Group.Invite.List.Action.accept,
+                            systemImage: "checkmark.circle.fill"
+                        )
                     }
-                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                        Button(role: .destructive) {
-                            // decline
-                        } label: {
-                            Label(
-                                L10n.Group.Invite.List.Action.decline,
-                                systemImage: "xmark.circle.fill"
-                            )
-                        }
+                    .tint(Color.Rainbow.greenDark800)
+                }
+                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                    Button(role: .destructive) {
+                        showDeclineConfirmation(for: invite)
+                    } label: {
+                        Label(
+                            L10n.Group.Invite.List.Action.decline,
+                            systemImage: "xmark.circle.fill"
+                        )
                     }
+                }
             }
             .listStyle(.plain)
         }
@@ -62,12 +60,38 @@ struct GroupInvitesListScreen: View {
             }
         }
     }
+    
+    private func showAcceptSheet(for invite: MUCInvitation) {
+        router.showResizableSheet(
+            sheetDetents: [.fraction(0.5)],
+            selection: nil,
+            showDragIndicator: false
+        ) { _ in
+            GroupJoinSheet(invite: invite)
+        }
+    }
+    
+    private func showDeclineConfirmation(for invite: MUCInvitation) {
+        router.showAlert(
+            .confirmationDialog,
+            title: L10n.Global.sure,
+            subtitle: L10n.Group.Invite.List.Action.Decline.confirmation
+        ) {
+            Button(role: .destructive) {
+                Task {
+                    await appStore.send(.muc(.declineInvite(invitation: invite, reason: nil)))
+                }
+            } label: {
+                Text(L10n.Group.Invite.List.Action.decline)
+            }
+        }
+    }
 }
 
 private struct GroupInviteItem: View {
-    @Environment(\.router) var router
-    
-    @State var invite: MUCInvitation
+    let invite: MUCInvitation
+    let onAccept: () -> Void
+    let onDecline: () -> Void
     
     var body: some View {
         HStack(alignment: .center, spacing: UIConstants.defaultSpacing) {
@@ -86,48 +110,31 @@ private struct GroupInviteItem: View {
                     .font(.body2)
                     .foregroundStyle(Color.Material.Text.sub)
                 HStack(spacing: UIConstants.defaultSpacing) {
-                    Button {
-                        router.showResizableSheet(
-                            sheetDetents: [.fraction(1/2)],
-                            selection: nil,
-                            showDragIndicator: false
-                        ) { _ in
-                            GroupJoinSheet(invite: invite)
-                        }
-                    } label: {
-                        Text(L10n.Group.Invite.List.Action.accept)
-                            .font(.body2semibold)
-                            .foregroundStyle(Color.Material.Text.primaryButton)
-                            .padding(UIConstants.smallPadding)
-                            .frame(maxWidth: .infinity)
-                            .background {
-                                RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius)
-                                    .fill(Color.Material.Elements.active)
-                            }
-                    }
+                    Button(
+                        action: onAccept,
+                        label: {
+                            Text(L10n.Group.Invite.List.Action.accept)
+                                .font(.body2semibold)
+                                .foregroundStyle(Color.Material.Text.primaryButton)
+                                .padding(UIConstants.smallPadding)
+                                .frame(maxWidth: .infinity)
+                                .background {
+                                    RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius)
+                                        .fill(Color.Material.Elements.active)
+                                }
+                        })
                     .buttonStyle(PressableButtonStyle())
                     
-                    Button {
-                        router.showAlert(
-                            .confirmationDialog,
-                            title: L10n.Global.sure,
-                            subtitle: L10n.Group.Invite.List.Action.Decline.confirmation
-                        ) {
-                            Button(role: .destructive) {
-                                Task {
-                                    await appStore.send(.muc(.declineInvite(invitation: invite, reason: nil)))
-                                }
-                            } label: {
-                                Text(L10n.Group.Invite.List.Action.decline)
-                            }
+                    Button(
+                        action: onDecline,
+                        label: {
+                            Text(L10n.Group.Invite.List.Action.decline)
+                                .font(.body2semibold)
+                                .foregroundStyle(Color.Rainbow.red800)
+                                .padding(UIConstants.smallPadding)
+                                .frame(maxWidth: .infinity)
                         }
-                    } label: {
-                        Text(L10n.Group.Invite.List.Action.decline)
-                            .font(.body2semibold)
-                            .foregroundStyle(Color.Rainbow.red800)
-                            .padding(UIConstants.smallPadding)
-                            .frame(maxWidth: .infinity)
-                    }
+                    )
                     .buttonStyle(PressableButtonStyle())
                 }
             }

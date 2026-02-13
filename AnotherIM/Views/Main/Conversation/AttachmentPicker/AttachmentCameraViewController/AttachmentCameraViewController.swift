@@ -519,6 +519,19 @@ extension AttachmentCameraViewController {
         }
     }
 
+    private func serializedContainerData(_ container: FileContainer) throws -> Data {
+        guard let data = container.toData() else {
+            throw CaptureError.unableToWriteData(
+                underlying: NSError(
+                    domain: "AttachmentCameraViewController",
+                    code: -1,
+                    userInfo: [NSLocalizedDescriptionKey: "Unable to serialize file container"]
+                )
+            )
+        }
+        return data
+    }
+
     private func configureCaptureSession(for mode: CaptureMode) {
         stopCurrentOutputIfNeeded()
 
@@ -768,7 +781,8 @@ extension AttachmentCameraViewController: @preconcurrency AVCapturePhotoCaptureD
                     keys = generatedKeys
                 }
 
-                try container.file.write(to: outputURL)
+                let containerData = try serializedContainerData(container)
+                try containerData.write(to: outputURL)
                 let wrapper = FileContainerWrapper(container: container, keys: keys)
 
                 await appStore.send(.conversation(.sendAttachment(wrapper)))

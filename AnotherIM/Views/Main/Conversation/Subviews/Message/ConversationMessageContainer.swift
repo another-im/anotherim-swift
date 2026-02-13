@@ -322,6 +322,9 @@ private struct AttachmentView: View {
     private struct ZoomableImageView: View {
         let image: UIImage
 
+        private let minScale: CGFloat = 1.0
+        private let maxScale: CGFloat = 4.0
+
         @State private var scale: CGFloat = 1.0
         @State private var offset: CGSize = .zero
         @State private var lastScale: CGFloat = 1.0
@@ -338,32 +341,97 @@ private struct AttachmentView: View {
                     .gesture(
                         MagnificationGesture()
                             .onChanged { value in
-                                scale = lastScale * value
+                                let clampedScale = clampScale(lastScale * value)
+                                scale = clampedScale
+                                offset = clampOffset(offset, in: proxy.size, at: clampedScale)
                             }
                             .onEnded { _ in
-                                lastScale = max(scale, 1.0)
-                                if lastScale < 1.0 {
-                                    lastScale = 1.0
-                                    scale = 1.0
-                                    offset = .zero
-                                    lastOffset = .zero
+                                scale = clampScale(scale)
+                                lastScale = scale
+                                offset = clampOffset(offset, in: proxy.size, at: scale)
+                                lastOffset = offset
+
+                                if scale <= minScale + 0.001 {
+                                    withAnimation(.easeOut(duration: 0.2)) {
+                                        resetTransform()
+                                    }
                                 }
                             }
                     )
                     .simultaneousGesture(
                         DragGesture()
                             .onChanged { value in
-                                offset = CGSize(
+                                let nextOffset = CGSize(
                                     width: lastOffset.width + value.translation.width,
                                     height: lastOffset.height + value.translation.height
                                 )
+                                offset = clampOffset(nextOffset, in: proxy.size, at: scale)
                             }
                             .onEnded { _ in
+                                offset = clampOffset(offset, in: proxy.size, at: scale)
                                 lastOffset = offset
+                            }
+                    )
+                    .simultaneousGesture(
+                        TapGesture(count: 2)
+                            .onEnded {
+                                withAnimation(.easeOut(duration: 0.2)) {
+                                    resetTransform()
+                                }
                             }
                     )
                     .ignoresSafeArea()
             }
+        }
+
+        private func clampScale(_ candidate: CGFloat) -> CGFloat {
+            min(max(candidate, minScale), maxScale)
+        }
+
+        private func clampOffset(_ candidate: CGSize, in containerSize: CGSize, at scale: CGFloat) -> CGSize {
+            let maxOffset = maxOffset(in: containerSize, at: scale)
+
+            return CGSize(
+                width: min(max(candidate.width, -maxOffset.width), maxOffset.width),
+                height: min(max(candidate.height, -maxOffset.height), maxOffset.height)
+            )
+        }
+
+        private func maxOffset(in containerSize: CGSize, at scale: CGFloat) -> CGSize {
+            let fittedSize = fittedImageSize(in: containerSize)
+            let scaledWidth = fittedSize.width * scale
+            let scaledHeight = fittedSize.height * scale
+
+            let horizontalOffset = max((scaledWidth - containerSize.width) / 2, 0)
+            let verticalOffset = max((scaledHeight - containerSize.height) / 2, 0)
+
+            return CGSize(width: horizontalOffset, height: verticalOffset)
+        }
+
+        private func fittedImageSize(in containerSize: CGSize) -> CGSize {
+            guard image.size.width > 0, image.size.height > 0, containerSize.width > 0, containerSize.height > 0 else {
+                return containerSize
+            }
+
+            let imageAspectRatio = image.size.width / image.size.height
+            let containerAspectRatio = containerSize.width / containerSize.height
+
+            if imageAspectRatio > containerAspectRatio {
+                let width = containerSize.width
+                let height = width / imageAspectRatio
+                return CGSize(width: width, height: height)
+            } else {
+                let height = containerSize.height
+                let width = height * imageAspectRatio
+                return CGSize(width: width, height: height)
+            }
+        }
+
+        private func resetTransform() {
+            scale = minScale
+            lastScale = minScale
+            offset = .zero
+            lastOffset = .zero
         }
     }
 

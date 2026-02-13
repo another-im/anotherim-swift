@@ -131,18 +131,18 @@ enum AppAction {
         case clear
     }
 
-    // enum CallAction {
-    //     case temp
-    //
-    //     case initService
-    //     case serviceInitialized
-    //
-    //     case registerVideoHandle(CallVideoHandle)
-    //
-    //     case prepareOutgoingCall(String, Call.Media, String?)
-    //     case outgoingCallPrepared(Call)
-    //     case outgoingReported(CallID)
-    // }
+    enum CallAction {
+        case temp
+
+        // case initService
+        // case serviceInitialized
+        //
+        // case registerVideoHandle(CallVideoHandle)
+        //
+        // case prepareOutgoingCall(String, Call.Media, String?)
+        // case outgoingCallPrepared(Call)
+        // case outgoingReported(CallID)
+    }
 
     case accounts(AccountsAction)
     case clients(ClientsAction)
@@ -153,7 +153,7 @@ enum AppAction {
     case conversation(ConversationAction)
     case keys(Keys)
     case muc(MUCAction)
-    // case call(CallAction)
+    case call(CallAction)
 }
 
 extension AppAction {

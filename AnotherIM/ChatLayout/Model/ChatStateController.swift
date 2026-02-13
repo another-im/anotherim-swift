@@ -167,7 +167,14 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
             return .orderedSame
         }
 
-        if !ignoreCache, let cached = cachedAttributesState, cached.rect.contains(rect) {
+        let shouldApplyPinning = (layoutRepresentation.settings.pinnableItems == .cells) && !ignoreCache
+
+        if
+            !ignoreCache,
+            !shouldApplyPinning,
+            let cached = cachedAttributesState,
+            cached.rect.contains(rect)
+        {
             return cached.attributes.withUnsafeBufferPointer { $0.binarySearchRange(predicate) }
         }
 
@@ -187,14 +194,13 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
             totalRect = rect
         }
 
-        let shouldPin = (layoutRepresentation.settings.pinnableItems == .cells) && !ignoreCache
         let attributes = allAttributes(
             at: state,
             visibleRect: totalRect,
-            withPinning: shouldPin
+            withPinning: shouldApplyPinning
         )
 
-        if !ignoreCache {
+        if !ignoreCache, !shouldApplyPinning {
             cachedAttributesState = (rect: totalRect, attributes: attributes)
         }
 

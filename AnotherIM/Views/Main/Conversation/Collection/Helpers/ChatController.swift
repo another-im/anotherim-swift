@@ -77,43 +77,75 @@ final class DefaultChatController: ChatController {
 
     func loadPreviousMessages() async {
         guard let conversationId else { return }
-        await appStore.send(.conversation(.getMessages(dialogId: conversationId, anchor: messages.first?.anchor, anchorType: .backward)))
-    }
 
-    private func propagateLatestMessages() -> [ConversationCell] {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .autoupdatingCurrent
+        let oldestAnchor = messages
+            .lazy
+            .map(\.anchor)
+            .min()
 
-        let messagesByDayStart: [Date: [Message]] = Dictionary(grouping: messages) { message in
-            calendar.startOfDay(for: message.dt)
-        }
-
-        let sortedDayStarts: [Date] = messagesByDayStart.keys.sorted()
-
-        let cells: [ConversationCell] = sortedDayStarts.flatMap { dayStart in
-            let messagesForDay = messagesByDayStart[dayStart, default: []]
-
-            let groupedBySender: [[Message]] = messagesForDay.reduce(into: []) { messageGroups, message in
-                if
-                    let lastGroup = messageGroups.last,
-                    let lastMessage = lastGroup.last,
-                    lastMessage.from == message.from {
-                    messageGroups[messageGroups.count - 1].append(message)
-                } else {
-                    messageGroups.append([message])
-                }
-            }
-            let cells: [ConversationCell] = [.dateHeader(dayStart)] + groupedBySender.map { .messages(type: conversationType, $0) }
-
-            return cells
-        }
-
-        return cells
+        await appStore.send(
+            .conversation(
+                .getMessages(
+                    dialogId: conversationId,
+                    anchor: oldestAnchor,
+                    anchorType: .backward
+                )
+            )
+        )
     }
 
     private func repopulateMessages(requiresIsolatedProcess: Bool = false) {
         let isInitial = messages.count <= Const.messagesLimitSize
         let cells = propagateLatestMessages()
         delegate?.update(with: cells, isInitial: isInitial, requiresIsolatedProcess: requiresIsolatedProcess)
+    }
+
+    private func propagateLatestMessages() -> [ConversationCell] {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .autoupdatingCurrent
+
+        let sorted = messages.sorted { $0.anchor < $1.anchor }
+
+        var result: [ConversationCell] = []
+        result.reserveCapacity(sorted.count)
+
+        var currentDay: Date?
+        var currentSender: String?
+        var bufferedGroup: [Message] = []
+
+        func flushGroupIfNeeded() {
+            guard !bufferedGroup.isEmpty else { return }
+            result.append(.messages(type: conversationType, bufferedGroup))
+            bufferedGroup.removeAll(keepingCapacity: true)
+            currentSender = nil
+        }
+
+        for message in sorted {
+            let day = calendar.startOfDay(for: dateFromServerTimestamp(message.ts))
+
+            if currentDay != day {
+                flushGroupIfNeeded()
+                result.append(.dateHeader(day))
+                currentDay = day
+            }
+
+            if currentSender == message.from {
+                bufferedGroup.append(message)
+            } else {
+                flushGroupIfNeeded()
+                currentSender = message.from
+                bufferedGroup = [message]
+            }
+        }
+        flushGroupIfNeeded()
+        
+        return result
+    }
+
+    private func dateFromServerTimestamp(_ timestamp: Int64) -> Date {
+        let seconds: TimeInterval = timestamp > 50_000_000_000
+            ? TimeInterval(timestamp) / 1000.0
+            : TimeInterval(timestamp)
+        return Date(timeIntervalSince1970: seconds)
     }
 }

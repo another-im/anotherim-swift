@@ -12,7 +12,7 @@ struct ConversationSectionHeaderView: View {
         HStack {
             Spacer()
 
-            Text(date.chatDateString())
+            Text(date.chatHeaderDateString())
                 .font(.body3semibold)
                 .foregroundStyle(Color.Material.Text.main)
                 .padding(.vertical, 4)

@@ -11,6 +11,7 @@ final actor AppEnvironment {
 
     private(set) lazy var thumbnailGenerator: ThumbnailGenerator = .init()
     private(set) lazy var webrtc: WebRTCWrapper = .init(logger: logger.scoped("webrtc", nil))
+    private(set) lazy var callSystem: SystemCallWrapper = .init(logger: logger.scoped("callkit", nil))
 
     init(logger: LogSink) {
         // TODO: HIGHLY UNSECURE! Change this with proper key management

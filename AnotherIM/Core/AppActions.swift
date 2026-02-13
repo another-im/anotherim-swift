@@ -132,9 +132,21 @@ enum AppAction {
     }
 
     enum CallAction {
-        case temp
+        enum Outgoing {
+            case start(String, Call.Media, String?) // jid, media, name
+            case prepared(Call)
+            case report
+        }
 
-        // case initService
+        enum Wrappers {
+            case initWebRtc
+            case initSystem
+        }
+
+        case wrappers(Wrappers)
+        case outgoing(Outgoing)
+
+        case temp
         // case serviceInitialized
         //
         // case registerVideoHandle(CallVideoHandle)

@@ -5,14 +5,8 @@ enum CallReducer: Sendable {
     static func reduce(state: AppState, action: AppAction) -> AppState {
         var newState = state
         switch action {
-        // case .call(.serviceInitialized):
-        //     newState.call.isServiceInitialized = true
-        //
-        // case .call(.outgoingCallPrepared(let call)):
-        //     newState.call.activeCall = call
-        //
-        // case .call(.outgoingReported):
-        //     newState.call.activeCall?.status = .connecting
+        case .call(.outgoing(.prepared(let call))):
+            newState.callState.activeCall = call
 
         default:
             break
@@ -20,8 +14,38 @@ enum CallReducer: Sendable {
         return newState
     }
 
-    static func middleware(state _: AppState, action: AppAction, env _: AppEnvironment) async -> AsyncStream<AppAction> {
+    static func middleware(state _: AppState, action: AppAction, env: AppEnvironment) async -> AsyncStream<AppAction> {
         switch action {
+        case .call(.wrappers(let action)):
+            switch action {
+            case .initSystem:
+                return await env.callSystem.events.map {
+                    print($0)
+                    return AppAction.call(.temp)
+                }
+
+            case .initWebRtc:
+                return await env.webrtc.events.map {
+                    print($0)
+                    return AppAction.call(.temp)
+                }
+            }
+
+        case .call(.outgoing(.start(let jid, let media, let name))):
+            let call = Call(
+                callId: UUID(),
+                peer: jid,
+                name: name ?? jid,
+                media: media,
+                status: .prepared
+            )
+            return .just(.call(.outgoing(.prepared(call))))
+
+        case .call(.outgoing(.prepared(let call))):
+            await env.callSystem.reportOutgoing(call: call)
+            // await env.webrtc.start(hasVideo: call.media == .video)
+            return .none
+
         // case .call(.initService):
         //     guard !state.call.isServiceInitialized else { return .none }
         //     await env.callService.engage()

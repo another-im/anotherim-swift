@@ -6,8 +6,8 @@ import Foundation
 final actor SystemCallWrapper {
     private let logger: LogSink
 
-    // var events: AsyncStream<WebRTCWrapper.Event> { eventStream }
-    // private let (eventStream, eventContinuation) = AsyncStream.makeStream(of: WebRTCWrapper.Event.self, bufferingPolicy: .unbounded)
+    var events: AsyncStream<SystemCallWrapper.Event> { eventStream }
+    private let (eventStream, eventContinuation) = AsyncStream.makeStream(of: SystemCallWrapper.Event.self, bufferingPolicy: .unbounded)
 
     private lazy var callKitDelegate: CallKitProviderDelegate = .init(
         wrapper: self,
@@ -36,6 +36,27 @@ final actor SystemCallWrapper {
 
     init(logger: LogSink) {
         self.logger = logger
+    }
+}
+
+// MARK: - Public
+extension SystemCallWrapper {
+    func reportOutgoing(call: Call) {
+        let startCallAction = CXStartCallAction(
+            call: call.callId,
+            handle: .init(type: .generic, value: call.name)
+        )
+        startCallAction.isVideo = call.media == .video
+        startCallAction.contactIdentifier = call.peer
+        let transaction = CXTransaction(action: startCallAction)
+        logger.log("", .debug, "prepare outgoing call transaction for \(call.callId)", nil, nil)
+        Task { @MainActor in
+            do {
+                try await callController.request(transaction)
+            } catch {
+                logger.log("", .error, "outgoing call transaction failed", ["error": "\(error)"], nil)
+            }
+        }
     }
 }
 
@@ -136,6 +157,16 @@ final class CallKitProviderDelegate: NSObject, CXProviderDelegate {
         //         // Intentionally ignore; CallKit will still proceed.
         //     }
         // }
+    }
+}
+
+// MARK: - Events
+extension SystemCallWrapper {
+    enum Event: Sendable {
+        case temp
+        // case startCallReported(CallID)
+        // case localSdpGenerated(SdpDTO)
+        // case localIceGenerated(IceCandidateDTO)
     }
 }
 

@@ -79,6 +79,8 @@ targets:
         # UIStatusBarStyle: UIStatusBarStyleLightContent
         # NSFaceIDUsageDescription: Required for accessing to account info
         # UIUserInterfaceStyle: Light
+        UIBackroundModes:
+          - voip
         CFBundleDisplayName: another.im
         CFBundleShortVersionString: "0.1.0"
         CFBundleVersion: "27"

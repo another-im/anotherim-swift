@@ -24,21 +24,21 @@ struct RootView: View {
                 StartScreen()
             }
         }
-        .if(isCalling) { view in
-            view.overlay {
-                ActiveCallScreen()
-            }
-        }
-        // .task {
-        //     let handle = videoBridge.makeHandle()
-        //     await appStore.send(.call(.registerVideoHandle(handle)))
-        //
-        //     await appStore.send(.accounts(.loadFromStorage))
-        //     for await state in await appStore.stateStream() {
-        //         availability = state.accounts.accountsAvailability
-        //         isCalling = state.call.activeCall != nil
+        // .if(isCalling) { view in
+        //     view.overlay {
+        //         ActiveCallScreen()
         //     }
         // }
+        .task {
+            // let handle = videoBridge.makeHandle()
+            // await appStore.send(.call(.registerVideoHandle(handle)))
+
+            await appStore.send(.accounts(.loadFromStorage))
+            for await state in await appStore.stateStream() {
+                availability = state.accounts.accountsAvailability
+                // isCalling = state.call.activeCall != nil
+            }
+        }
         // .environmentObject(videoBridge)
     }
 }

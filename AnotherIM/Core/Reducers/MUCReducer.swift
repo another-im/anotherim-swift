@@ -373,7 +373,7 @@ enum MUCReducer: Sendable {
                         state.createMUC.loadingState == .creatingRoom,
                         config.ownerJid == bareJid {
                         if roomName == config.roomName || roomName.hasPrefix("\(config.roomName)@") {
-                            actions.append(.muc(.createRoomFailed(reason: error.localizedDescription)))
+                            actions.append(.muc(.createRoomFailed(reason: "\(error.localizedDescription)\n\(String(describing: error))")))
                         }
                     }
 

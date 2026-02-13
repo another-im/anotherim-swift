@@ -11,6 +11,7 @@ struct ChatsListScreen: View {
     @State private var refresh = false
 
     @State private var showGroupInvites: Bool = true
+    @State private var pendingConfiguredRoomJid: String?
 
     private var sortedConversations: [another_xmpp_swift.Conversation] {
         let pinnedSet = UserData.Chats.List.pinnedChats[userJid] ?? []
@@ -78,9 +79,27 @@ struct ChatsListScreen: View {
                 placement: .topBarTrailing,
                 image: Image(systemName: "square.and.pencil"),
             ) {
-                router.showScreen(.sheet) { _ in
-                    GroupCreatingScreen()
-                }
+                pendingConfiguredRoomJid = nil
+                
+                router.showScreen(
+                    .sheet,
+                    onDismiss: {
+                        guard let roomJid = pendingConfiguredRoomJid else { return }
+                        
+                        pendingConfiguredRoomJid = nil
+                        
+                        Task {
+                            await appStore.send(.conversationsList(.makeAndOpenGroupConversation(with: roomJid)))
+                        }
+                        router.showScreen(.push) { _ in
+                            ConversationScreen()
+                        }
+                    },
+                    destination: { _ in
+                        GroupCreatingScreen { roomJid in
+                            pendingConfiguredRoomJid = roomJid
+                        }
+                    })
             }
         }
         .toolbarBackground(Material.ultraThin, for: .navigationBar)

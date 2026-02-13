@@ -54,6 +54,22 @@ enum ConversationsListReducer: Sendable {
                 )
                 return .just(.conversationsList(.conversationCreated(conversation)))
             }
+            
+        case .conversationsList(.makeAndOpenGroupConversation(let roomJid)):
+            if state.conversationsList.list.contains(where: { $0.participantJid == roomJid }) {
+                // conversation already exists
+                return .just(.conversationsList(.openConversation(id: roomJid)))
+            } else {
+                let conversation = another_xmpp_swift.Conversation(
+                    participantJid: roomJid,
+                    participantName: nil,
+                    lastMessageId: "",
+                    lastMessageDt: Date(),
+                    lastMessageBody: "",
+                    type: .group
+                )
+                return .just(.conversationsList(.conversationCreated(conversation)))
+            }
 
         case .conversationsList(.conversationCreated(let conversation)):
             return .just(.conversationsList(.openConversation(id: conversation.id)))

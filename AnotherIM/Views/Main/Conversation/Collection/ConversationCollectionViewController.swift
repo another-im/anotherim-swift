@@ -1,7 +1,7 @@
 import another_xmpp_swift
 import SwiftUI
 
-final class ConversationCollectionViewController: UIViewController {
+final class ConversationCollectionViewController: UIViewController, UICollectionViewDelegate {
     // MARK: - Collection View
 
     private lazy var collectionView: UICollectionView = .init(frame: .zero, collectionViewLayout: chatLayout)
@@ -28,6 +28,7 @@ final class ConversationCollectionViewController: UIViewController {
     private var prependSnapshot: ChatLayoutPositionSnapshot?
 
     @Binding var needScrollToBottom: (() -> Void)?
+    private var isScrollToBottomButtonVisible = false
 
     private var isUserInitiatedScrolling: Bool {
         collectionView.isDragging || collectionView.isDecelerating
@@ -168,26 +169,27 @@ final class ConversationCollectionViewController: UIViewController {
             collectionView.leadingAnchor.constraint(equalTo: view.leadingAnchor)
         ])
     }
-}
 
-// MARK: - Collection View Delegate
+    // MARK: - Scroll to bottom
 
-extension ConversationCollectionViewController: UICollectionViewDelegate {
-    func collectionView(_: UICollectionView, didEndDisplaying _: UICollectionViewCell, forItemAt indexPath: IndexPath) {
-        guard indexPath == getNewestMessageIndexPath() else { return }
-        needScrollToBottom = { [weak self] in
-            self?.scrollToBottom()
+    private func isNearBottom(tolerance: CGFloat = 24) -> Bool {
+        let bottomVisibleY = collectionView.contentOffset.y + collectionView.bounds.height - collectionView.adjustedContentInset.bottom
+        let contentBottomY = collectionView.contentSize.height
+
+        if contentBottomY <= collectionView.bounds.height - collectionView.adjustedContentInset.top - collectionView.adjustedContentInset.bottom {
+            return true
         }
+        return (contentBottomY - bottomVisibleY) <= tolerance
     }
 
-    func collectionView(_: UICollectionView, willDisplay _: UICollectionViewCell, forItemAt indexPath: IndexPath) {
-        guard indexPath == getNewestMessageIndexPath() else { return }
-        needScrollToBottom = nil
-    }
+    private func updateNeedScrollToBottomVisibility() {
+        let shouldShow = !isNearBottom()
+        guard shouldShow != isScrollToBottomButtonVisible else { return }
+        isScrollToBottomButtonVisible = shouldShow
 
-    private func getNewestMessageIndexPath() -> IndexPath {
-        let lastItem = max(0, collectionView.numberOfItems(inSection: 0) - 1)
-        return IndexPath(item: lastItem, section: 0)
+        Task { @MainActor in
+            self.needScrollToBottom = shouldShow ? { [weak self] in self?.scrollToBottom() } : nil
+        }
     }
 }
 
@@ -269,16 +271,10 @@ extension ConversationCollectionViewController: ChatControllerDelegate {
 // MARK: - Scroll View Delegate
 
 extension ConversationCollectionViewController: UIScrollViewDelegate {
-    func scrollViewDidChangeAdjustedContentInset(_ scrollView: UIScrollView) {
-        guard !isUserInitiatedScrolling, let snapshot = keyboardSnapshot else { return }
-        keyboardSnapshot = nil
-        isApplyingInterfaceChange = false
-        chatLayout.restoreContentOffset(with: snapshot)
-        flushPendingCellsIfNeeded()
-    }
-
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         guard !isLoadingPrevious, !isUserInitiatedScrolling || scrollView.isDragging else { return }
+
+        updateNeedScrollToBottomVisibility()
 
         if scrollView.contentOffset.y <= -scrollView.adjustedContentInset.top + scrollView.bounds.height {
             loadPreviousMessages()
@@ -296,7 +292,10 @@ extension ConversationCollectionViewController: UIScrollViewDelegate {
         loadMessagesTask = Task { [weak self] in
             guard let self else { return }
             await chatController.loadPreviousMessages()
-            self.isLoadingPrevious = false
+
+            await MainActor.run {
+                isLoadingPrevious = false
+            }
         }
     }
 
@@ -329,23 +328,22 @@ extension ConversationCollectionViewController: UIScrollViewDelegate {
 
         guard collectionView.contentInset.bottom != targetBottomInset else { return }
 
-        let snapshot = chatLayout.getContentOffsetSnapshot(from: .bottom)
-
+        let snapshot = (!isUserInitiatedScrolling) ? chatLayout.getContentOffsetSnapshot(from: .bottom) : nil
         isApplyingInterfaceChange = true
 
         let changes = {
             self.collectionView.contentInset.bottom = targetBottomInset
             self.collectionView.verticalScrollIndicatorInsets.bottom = targetBottomInset
-            self.collectionView.performBatchUpdates(nil)
-            self.collectionView.layoutIfNeeded()
-        }
 
-        let finish = {
             if let snapshot, !self.isUserInitiatedScrolling {
                 self.chatLayout.restoreContentOffset(with: snapshot)
             }
+        }
+
+        let finish = {
             self.isApplyingInterfaceChange = false
             self.flushPendingCellsIfNeeded()
+            self.updateNeedScrollToBottomVisibility()
         }
 
         if animated {
@@ -364,6 +362,8 @@ extension ConversationCollectionViewController: UIScrollViewDelegate {
             }
             finish()
         }
+
+        collectionView.collectionViewLayout.invalidateLayout()
     }
 
     private func animationOptions(for curve: UIView.AnimationCurve) -> UIView.AnimationOptions {
@@ -443,7 +443,6 @@ extension ConversationCollectionViewController {
 
                 applyContentInsets(
                     animated: true,
-                    duration: event.duration,
                     curve: event.curve
                 )
             }

@@ -82,14 +82,13 @@ final class ChatLayoutModel<Layout: ChatLayoutRepresentation> {
 
     private func offsetEverything(below index: Int, by heightDiff: CGFloat) {
         guard heightDiff != 0 else { return }
-        
-        if index < sections.count &- 1 {
-            let nextIndex = index &+ 1
-            sections.withUnsafeMutableBufferPointer { directlyMutableSections in
-                nonisolated(unsafe) let directlyMutableSections = directlyMutableSections
-                DispatchQueue.concurrentPerform(iterations: directlyMutableSections.count &- nextIndex) { internalIndex in
-                    directlyMutableSections[internalIndex &+ nextIndex].offsetY += heightDiff
-                }
+
+        let nextIndex = index + 1
+        guard nextIndex < sections.count else { return }
+
+        sections.withUnsafeMutableBufferPointer { buffer in
+            for sectionIndex in nextIndex..<buffer.count {
+                buffer[sectionIndex].offsetY += heightDiff
             }
         }
     }

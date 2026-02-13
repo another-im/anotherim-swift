@@ -95,27 +95,33 @@ struct ChatSectionModel<Layout: ChatLayoutRepresentation> {
             assertionFailure("Incorrect item index.")
             return
         }
+
         let oldItem = items[index]
         items[index] = item
 
-        if let pinningType = item.pinningType {
-            if var pinnedBehavourIndexes = pinnedIndexes[pinningType] {
-                pinnedBehavourIndexes.append(index)
-                pinnedIndexes[pinningType] = ContiguousArray(pinnedBehavourIndexes.sorted())
-            }
-        } else {
-            let localPinnedIndexes = pinnedIndexes
-            localPinnedIndexes.forEach { key, value in
-                if let index = value.firstIndex(of: index) {
-                    var value = value
-                    value.remove(at: index)
-                    pinnedIndexes[key] = value
+        let oldPinningType = oldItem.pinningType
+        let newPinningType = item.pinningType
+
+        if let oldPinningType, oldPinningType != newPinningType {
+            if var oldPinnedIndexes = pinnedIndexes[oldPinningType] {
+                if let position = oldPinnedIndexes.firstIndex(of: index) {
+                    oldPinnedIndexes.remove(at: position)
                 }
+                pinnedIndexes[oldPinningType] = oldPinnedIndexes.isEmpty ? nil : oldPinnedIndexes
             }
         }
 
-        let heightDiff = item.size.height - oldItem.size.height
-        offsetEverything(below: index, by: heightDiff)
+        if let newPinningType {
+            var newPinnedIndexes = pinnedIndexes[newPinningType] ?? ContiguousArray<Int>()
+            if newPinnedIndexes.contains(index) == false {
+                newPinnedIndexes.append(index)
+            }
+            newPinnedIndexes.sort()
+            pinnedIndexes[newPinningType] = newPinnedIndexes
+        }
+
+        let heightDifference = item.size.height - oldItem.size.height
+        offsetEverything(below: index, by: heightDifference)
     }
 
     // MARK: - To use only within process(updateItems:)

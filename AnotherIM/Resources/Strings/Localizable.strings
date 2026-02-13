@@ -312,6 +312,7 @@
 "MediaPicker.send" = "Send Media";
 
 "MediaPicker.Access.limited" = "You have limited App from accessing your photos";
+"MediaPicker.Access.denied" = "Allow access to photos in Settings to attach media";
 
 "MediaPicker.ManageSheet.selectMorePhotos" = "Select More Photos...";
 "MediaPicker.ManageSheet.changeSettings" = "Change Settings";

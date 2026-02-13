@@ -57,7 +57,10 @@ struct AttachmentPickerSheet: View {
                                     await requestPhotoAccess()
                                 }
 
-                        default:
+                        case .denied, .restricted:
+                            MediaPermissionDeniedView()
+
+                        @unknown default:
                             EmptyView()
                         }
                     }
@@ -145,6 +148,12 @@ struct AttachmentPickerSheet: View {
         .onChange(of: attachmentError) { _, _ in
             showAttachmentErrorAlert()
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+            photoAuthorizationStatus = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+            if photoAuthorizationStatus == .authorized || photoAuthorizationStatus == .limited {
+                loadCollections()
+            }
+        }
     }
 
     private func requestPhotoAccess() async {
@@ -220,6 +229,25 @@ private struct MediaAccessView: View {
             }
             .buttonStyle(MicroButtonStyle())
         }
+        .padding(UIConstants.defaultPadding)
+    }
+}
+
+private struct MediaPermissionDeniedView: View {
+    var body: some View {
+        VStack(spacing: UIConstants.defaultSpacing) {
+            Text(L10n.MediaPicker.Access.denied)
+                .font(.body2semibold)
+                .foregroundStyle(Color.Material.Text.main)
+                .multilineTextAlignment(.center)
+
+            Button(L10n.MediaPicker.ManageSheet.changeSettings) {
+                guard let url = URL(string: UIApplication.openSettingsURLString), UIApplication.shared.canOpenURL(url) else { return }
+                UIApplication.shared.open(url, options: [:], completionHandler: nil)
+            }
+            .buttonStyle(MicroButtonStyle())
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(UIConstants.defaultPadding)
     }
 }

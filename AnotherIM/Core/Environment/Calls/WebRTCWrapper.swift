@@ -325,7 +325,7 @@ extension WebRTCWrapper {
         remoteVideoTrack?.add(renderer)
     }
 
-    func configureAudioSession() {
+    func configureAudioSession(enabled _: Bool) {
         logger.log("media", .debug, "Configuring shared rtcAudioSession...", nil, nil)
         rtcAudioSession.lockForConfiguration()
         do {
@@ -337,6 +337,7 @@ extension WebRTCWrapper {
         rtcAudioSession.useManualAudio = true
         rtcAudioSession.isAudioEnabled = false
         rtcAudioSession.unlockForConfiguration()
+        eventContinuation.yield(.audioSessionConfigured)
     }
 }
 
@@ -572,6 +573,7 @@ extension WebRTCWrapper {
     enum Event: Sendable {
         case hasStarted
         case hasStopped
+        case audioSessionConfigured
         case generatedOffer(WebRTCWrapper.SdpDTO)
         case generatedAnswer(WebRTCWrapper.SdpDTO)
         case remoteSdpApplied(SignalingResult)

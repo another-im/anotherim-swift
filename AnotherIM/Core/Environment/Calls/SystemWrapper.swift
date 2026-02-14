@@ -25,7 +25,7 @@ final actor SystemCallWrapper {
 
     private lazy var callKitDelegate: CallKitProviderDelegate = .init(
         wrapper: self,
-        logger: logger.scoped("callkitProviderDelegate", nil)
+        logger: logger.scoped("providerDelegate", nil)
     )
 
     private var providerConfig: CXProviderConfiguration = {
@@ -75,11 +75,22 @@ extension SystemCallWrapper {
             }
         }
     }
+}
 
+// MARK: - Private
+private extension SystemCallWrapper {
     func startCallReported(_ callId: UUID, _ success: Bool) {
         logger.log("provider", .debug, "reported start call with success: \(success)", nil, nil)
         if success {
             eventContinuation.yield(.startCallReported(callId))
+        }
+    }
+
+    func audioSessionStateChanged(isActive: Bool) {
+        if isActive {
+            eventContinuation.yield(.audioSessionActivated)
+        } else {
+            eventContinuation.yield(.audioSessionDeactivated)
         }
     }
 }
@@ -97,7 +108,7 @@ final class CallKitProviderDelegate: NSObject, CXProviderDelegate {
 
     func provider(_: CXProvider, perform action: CXStartCallAction) {
         let callId = action.callUUID
-        logger.log("provider", .debug, "perform start call action for \(callId)", nil, nil)
+        logger.log("", .debug, "perform start call action for \(callId)", nil, nil)
         action.fulfill()
 
         guard let wrapper else { return }
@@ -133,14 +144,20 @@ final class CallKitProviderDelegate: NSObject, CXProviderDelegate {
         // ackAndComplete(action, dto: .end(callId), needsAudioSession: false)
     }
 
-    func provider(_: CXProvider, didActivate audioSession: AVAudioSession) {
-        print(audioSession)
-        // webRtc?.didActivateCallKitAudioSession(audioSession)
+    func provider(_: CXProvider, didActivate _: AVAudioSession) {
+        logger.log("", .debug, "audio session activated", nil, nil)
+        guard let wrapper else { return }
+        Task {
+            await wrapper.audioSessionStateChanged(isActive: true)
+        }
     }
 
-    func provider(_: CXProvider, didDeactivate audioSession: AVAudioSession) {
-        print(audioSession)
-        // webRtc?.didDeactivateCallKitAudioSession(audioSession)
+    func provider(_: CXProvider, didDeactivate _: AVAudioSession) {
+        logger.log("", .debug, "audio session deactivated", nil, nil)
+        guard let wrapper else { return }
+        Task {
+            await wrapper.audioSessionStateChanged(isActive: false)
+        }
     }
 
     func providerDidReset(_: CXProvider) {
@@ -170,8 +187,9 @@ final class CallKitProviderDelegate: NSObject, CXProviderDelegate {
 // MARK: - Events
 extension SystemCallWrapper {
     enum Event: Sendable {
-        case temp
         case startCallReported(UUID)
+        case audioSessionActivated
+        case audioSessionDeactivated
         // case localSdpGenerated(SdpDTO)
         // case localIceGenerated(IceCandidateDTO)
     }

@@ -141,12 +141,13 @@ enum AppAction {
         enum Wrappers {
             case initWebRtc
             case initSystem
+            case audioSession(enabled: Bool)
         }
 
         case wrappers(Wrappers)
         case outgoing(Outgoing)
 
-        case temp
+        case empty
         // case serviceInitialized
         //
         // case registerVideoHandle(CallVideoHandle)

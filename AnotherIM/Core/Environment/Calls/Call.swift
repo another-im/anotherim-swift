@@ -28,6 +28,7 @@ struct Call: Sendable, Equatable {
     let peer: String
     let name: String
     let media: Media
+    let direction: Direction
     var status: Status
 
     var isMuted: Bool = false

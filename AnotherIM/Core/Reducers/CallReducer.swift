@@ -27,16 +27,36 @@ enum CallReducer: Sendable {
                     case .startCallReported(let callId):
                         AppAction.call(.outgoing(.reported(callId)))
 
-                    default:
-                        AppAction.call(.temp)
+                    case .audioSessionActivated:
+                        AppAction.call(.wrappers(.audioSession(enabled: true)))
+
+                    case .audioSessionDeactivated:
+                        AppAction.call(.wrappers(.audioSession(enabled: false)))
                     }
                 }
 
             case .initWebRtc:
                 return await env.webrtc.events.map {
-                    print("TTT webrtc action", $0)
-                    return AppAction.call(.temp)
+                    switch $0 {
+                    case .audioSessionConfigured:
+                        if let call = state.callState.activeCall, call.direction == .outgoing {
+                            await env.webrtc.generateOffer()
+                        }
+                        return AppAction.call(.empty)
+
+                    case .generatedOffer(let offer):
+                        // send offer sdp here
+                        return AppAction.call(.empty)
+
+                    default:
+                        print("wrapper->reducer webrtc action", $0)
+                        return AppAction.call(.empty)
+                    }
                 }
+
+            case .audioSession(let enabled):
+                await env.webrtc.configureAudioSession(enabled: enabled)
+                return .none
             }
 
         case .call(.outgoing(.start(let jid, let media, let name))):
@@ -45,6 +65,7 @@ enum CallReducer: Sendable {
                 peer: jid,
                 name: name ?? jid,
                 media: media,
+                direction: .outgoing,
                 status: .prepared
             )
             return .just(.call(.outgoing(.prepared(call))))

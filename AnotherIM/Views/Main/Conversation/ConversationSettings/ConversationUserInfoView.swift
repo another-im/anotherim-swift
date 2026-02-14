@@ -44,19 +44,6 @@ struct ConversationUserInfoView: View {
                         subtitle: L10n.Conversation.Settings.Action.Call.question
                     ) {
                         Button(L10n.Global.confirm) {
-                            // Task {
-                            //     await appStore.send(.call(.prepareOutgoingCall(
-                            //         conversation?.participantJid ?? "",
-                            //         .audio,
-                            //         conversation?.participantName
-                            //     )))
-                            // }
-                            // router.showScreen(.push) { _ in
-                            //    ActiveCallScreen(
-                            //        callType: .init(direction: .outgoing, medium: .audio),
-                            //        participant: conversation?.participantJid ?? ""
-                            //    )
-                            // }
                             if let conversation {
                                 Task {
                                     if await CallPermissions.isMicrophoneGranted {
@@ -90,18 +77,6 @@ struct ConversationUserInfoView: View {
                         subtitle: L10n.Conversation.Settings.Action.Video.question
                     ) {
                         Button(L10n.Global.confirm) {
-                            // Task { await appStore.send(.call(.prepareOutgoingCall(
-                            //     conversation?.participantJid ?? "",
-                            //     .video,
-                            //     conversation?.participantName
-                            // ))) }
-                            // router.showScreen(.push) { _ in
-                            //    ActiveCallScreen(
-                            //        callType: .init(direction: .outgoing, medium: .video),
-                            //        participant: conversation?.participantJid ?? ""
-                            //    )
-                            // }
-
                             if let conversation {
                                 Task {
                                     let micGranted = await CallPermissions.isMicrophoneGranted
@@ -229,17 +204,5 @@ struct ConversationUserInfoView: View {
         UserData.Chats.List.mutedChats = map
 
         notificationsIsMuted = mute
-    }
-
-    private func showSettingsAlert(isVideo: Bool) {
-        print(isVideo)
-        router.showAlert(
-            .alert,
-            title: "fofof",
-            subtitle: "dsfsdfsdf"
-        ) {
-            Button(L10n.Global.confirm) {}
-            Button(L10n.Global.confirm) {}
-        }
     }
 }

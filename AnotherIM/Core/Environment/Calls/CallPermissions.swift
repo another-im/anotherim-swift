@@ -1,5 +1,6 @@
 import AVFoundation
 import SwiftfulRouting
+import SwiftUI
 
 enum CallPermissions {
     // MARK: - Microphone
@@ -55,7 +56,28 @@ enum CallPermissions {
     }
 
     static func showSettingsAlert(router: AnyRouter, isVideo: Bool) {
-        print(isVideo)
-        router.dismissAlert()
+        let title = isVideo ?
+            L10n.Call.Permissions.Video.title :
+            L10n.Call.Permissions.Audio.title
+
+        let sub = isVideo ?
+            L10n.Call.Permissions.Video.sub :
+            L10n.Call.Permissions.Audio.sub
+
+        router.showAlert(
+            .alert,
+            title: title,
+            subtitle: sub
+        ) {
+            Button(L10n.Call.Permissions.button) {
+                Task {
+                    guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+                    await UIApplication.shared.open(url)
+                }
+            }
+            Button(L10n.Global.cancel) {
+                // just cancel
+            }
+        }
     }
 }

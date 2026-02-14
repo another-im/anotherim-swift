@@ -13,7 +13,7 @@ struct Call: Sendable, Equatable {
         case outgoing
     }
 
-    enum Media {
+    enum Media: String {
         case audio
         case video
     }

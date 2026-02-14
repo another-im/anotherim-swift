@@ -136,6 +136,7 @@ enum AppAction {
             case start(String, Call.Media, String?) // jid, media, name
             case prepared(Call)
             case reported(UUID)
+            case sendPropose
         }
 
         enum Wrappers {

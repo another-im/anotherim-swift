@@ -39,10 +39,7 @@ enum CallReducer: Sendable {
                 return await env.webrtc.events.map {
                     switch $0 {
                     case .audioSessionConfigured:
-                        if let call = state.callState.activeCall, call.direction == .outgoing {
-                            await env.webrtc.generateOffer()
-                        }
-                        return AppAction.call(.empty)
+                        return AppAction.call(.outgoing(.sendPropose))
 
                     case .generatedOffer(let offer):
                         // send offer sdp here
@@ -76,82 +73,42 @@ enum CallReducer: Sendable {
 
         case .call(.outgoing(.reported(let callId))):
             guard let call = state.callState.activeCall, call.callId == callId else {
-                await env.logger.log("call reducer", .error, "call id missmatch or not found", nil, nil)
+                await env.logger.log("call.reducer", .error, "call id missmatch or not found", nil, nil)
                 return .none
             }
-            await env.logger.log("call reducer", .debug, "engage webrtc", nil, nil)
+            await env.logger.log("call.reducer", .debug, "engage webrtc", nil, nil)
             await env.webrtc.start(hasVideo: call.media == .video)
             return .none
 
-        // case .call(.initService):
-        //     guard !state.call.isServiceInitialized else { return .none }
-        //     await env.callService.engage()
-        //
-        //     return .just(.call(.serviceInitialized))
-        //
-        // case .call(.registerVideoHandle(let handle)):
-        //     await env.callService.setCallVideoHandle(handle)
-        //     return .none
-        //
-        // case .call(.serviceInitialized):
-        //     return await env.callService.events.map { callEvent in
-        //         switch callEvent {
-        //         case .startCallReported(let callId):
-        //             return .call(.outgoingReported(callId))
-        //
-        //         case .localSdpGenerated(let sdp):
-        //             print(sdp)
-        //             return .call(.temp)
-        //
-        //         case .localIceGenerated(let ice):
-        //             print(ice)
-        //             return .call(.temp)
-        //         }
-        //     }
-        //
-        // case .call(.prepareOutgoingCall(let jid, let media, let name)):
-        //     let call = Call(
-        //         callId: CallID(),
-        //         peer: jid,
-        //         name: name ?? jid,
-        //         media: media,
-        //         status: .prepared
-        //     )
-        //     return .just(.call(.outgoingCallPrepared(call)))
-        //
-        // case .call(.outgoingCallPrepared(let call)):
-        //     if call.media == .video {
-        //         // TODO: add unbind call when call is ended
-        //         await env.callService.bindVideoBridge()
-        //     }
-        //     await env.callService.startOutgoing(call: call)
-        //     return .none
-        //
-        // case .call(.outgoingReported(let callId)):
-        //     guard let call = state.call.activeCall, call.callId == callId else {
-        //         // TODO: check here
-        //         return .none
-        //     }
-        //     await env.callService.webRtcBeginOutgoing(callId: call.callId, video: call.media == .video)
-        //     return .none
+        case .call(.outgoing(.sendPropose)):
+            await env.logger.log("call.reducer", .debug, "prepare send propose", nil, nil)
+            guard let owner = state.accounts.list.first?.bareJidStr, let call = state.callState.activeCall else {
+                await env.logger.log("call.reducer", .error, "unknown client", nil, nil)
+                return .none
+            }
+            guard call.direction == .outgoing else {
+                await env.logger.log("call.reducer", .error, "something wrong! proposing is only for outgoing calls", nil, nil)
+                return .none
+            }
+            return .just(.clients(.clientSend(bareJid: owner, action: .jingle(.sendPropose(to: call.peer, media: call.media.rawValue)))))
 
-        // case .clients(.clientEventReceived(let bareJid, let event)):
-        //     switch event {
-        //     case .call(let callEvent):
-        //         switch callEvent {
-        //         case .permissionRequest(let needMic, let needCamera):
-        //             var micGranted = false
-        //             if needMic { micGranted = await CallPermissions.isMicrophoneGranted }
-        //
-        //             var cameraGranted = false
-        //             if needCamera { cameraGranted = await CallPermissions.isCameraGranted }
-        //
-        //             return .just(.clients(.clientSend(bareJid: bareJid, action: .call(.updatePermissions(mic: micGranted, camera: cameraGranted)))))
-        //         }
-        //
-        //     default:
-        //         return .none
-        //     }
+        case .clients(.clientEventReceived(let bareJid, let event)):
+            switch event {
+            // case .call(let callEvent):
+            //     switch callEvent {
+            //     case .permissionRequest(let needMic, let needCamera):
+            //         var micGranted = false
+            //         if needMic { micGranted = await CallPermissions.isMicrophoneGranted }
+            //
+            //         var cameraGranted = false
+            //         if needCamera { cameraGranted = await CallPermissions.isCameraGranted }
+            //
+            //         return .just(.clients(.clientSend(bareJid: bareJid, action: .call(.updatePermissions(mic: micGranted, camera: cameraGranted)))))
+            //     }
+
+            default:
+                return .none
+            }
 
         default:
             return .none

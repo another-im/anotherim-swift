@@ -1,10 +1,11 @@
 import Foundation
 
 struct Call: Sendable, Equatable {
-    enum Status: Equatable, Sendable {
-        case prepared
-        case connecting
-        case connected
+    enum Status: Int, Equatable, Sendable {
+        case prepared = 0
+        case reported = 1
+        case connecting = 2
+        case connected = 3
     }
 
     enum Direction: Equatable, Sendable {

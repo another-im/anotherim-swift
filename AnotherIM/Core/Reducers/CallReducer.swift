@@ -8,25 +8,33 @@ enum CallReducer: Sendable {
         case .call(.outgoing(.prepared(let call))):
             newState.callState.activeCall = call
 
+        case .call(.outgoing(.reported)):
+            newState.callState.activeCall?.status = .reported
+
         default:
             break
         }
         return newState
     }
 
-    static func middleware(state _: AppState, action: AppAction, env: AppEnvironment) async -> AsyncStream<AppAction> {
+    static func middleware(state: AppState, action: AppAction, env: AppEnvironment) async -> AsyncStream<AppAction> {
         switch action {
         case .call(.wrappers(let action)):
             switch action {
             case .initSystem:
                 return await env.callSystem.events.map {
-                    print($0)
-                    return AppAction.call(.temp)
+                    switch $0 {
+                    case .startCallReported(let callId):
+                        AppAction.call(.outgoing(.reported(callId)))
+
+                    default:
+                        AppAction.call(.temp)
+                    }
                 }
 
             case .initWebRtc:
                 return await env.webrtc.events.map {
-                    print($0)
+                    print("TTT webrtc action", $0)
                     return AppAction.call(.temp)
                 }
             }
@@ -43,7 +51,15 @@ enum CallReducer: Sendable {
 
         case .call(.outgoing(.prepared(let call))):
             await env.callSystem.reportOutgoing(call: call)
-            // await env.webrtc.start(hasVideo: call.media == .video)
+            return .none
+
+        case .call(.outgoing(.reported(let callId))):
+            guard let call = state.callState.activeCall, call.callId == callId else {
+                await env.logger.log("call reducer", .error, "call id missmatch or not found", nil, nil)
+                return .none
+            }
+            await env.logger.log("call reducer", .debug, "engage webrtc", nil, nil)
+            await env.webrtc.start(hasVideo: call.media == .video)
             return .none
 
         // case .call(.initService):

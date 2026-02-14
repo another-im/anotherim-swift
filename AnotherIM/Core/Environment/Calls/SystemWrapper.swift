@@ -3,6 +3,20 @@ import AVFoundation
 import CallKit
 import Foundation
 
+/// CallKit transaction errors (CXCallController.requestTransaction):
+/// NSError domain: CXErrorDomainRequestTransaction
+/// (often logged as "com.apple.CallKit.error.requesttransaction").
+/// Codes = CXErrorCodeRequestTransactionError:
+/// 0   Unknown
+/// 1   Unentitled (missing entitlement)
+/// 2   UnknownCallProvider (provider not found/invalidated)
+/// 3   EmptyTransaction (no actions in CXTransaction)
+/// 4   UnknownCallUuid (UUID not known to CallKit)
+/// 5   CallUuidAlreadyExists (duplicate UUID)
+/// 6   InvalidAction (action invalid for current call state)
+/// 7   MaximumCallGroupsReached (call group limit)
+/// 8   CallIsProtected (restricted/protected call)
+
 final actor SystemCallWrapper {
     private let logger: LogSink
 
@@ -14,7 +28,6 @@ final actor SystemCallWrapper {
         logger: logger.scoped("callkitProviderDelegate", nil)
     )
 
-    // private let provider: CXProvider
     private var providerConfig: CXProviderConfiguration = {
         let conf = CXProviderConfiguration()
         conf.includesCallsInRecents = false
@@ -27,7 +40,6 @@ final actor SystemCallWrapper {
 
     private lazy var provider: CXProvider = {
         let provider = CXProvider(configuration: providerConfig)
-        provider.setDelegate(callKitDelegate, queue: nil)
         return provider
     }()
 
@@ -36,6 +48,11 @@ final actor SystemCallWrapper {
 
     init(logger: LogSink) {
         self.logger = logger
+        Task { await engage() }
+    }
+
+    private func engage() {
+        provider.setDelegate(callKitDelegate, queue: nil)
     }
 }
 
@@ -49,13 +66,20 @@ extension SystemCallWrapper {
         startCallAction.isVideo = call.media == .video
         startCallAction.contactIdentifier = call.peer
         let transaction = CXTransaction(action: startCallAction)
-        logger.log("", .debug, "prepare outgoing call transaction for \(call.callId)", nil, nil)
+        logger.log("provider", .debug, "prepare outgoing call transaction for \(call.callId)", nil, nil)
         Task { @MainActor in
             do {
                 try await callController.request(transaction)
             } catch {
-                logger.log("", .error, "outgoing call transaction failed", ["error": "\(error)"], nil)
+                logger.log("provider", .error, "outgoing call transaction failed", ["error": "\(error)"], nil)
             }
+        }
+    }
+
+    func startCallReported(_ callId: UUID, _ success: Bool) {
+        logger.log("provider", .debug, "reported start call with success: \(success)", nil, nil)
+        if success {
+            eventContinuation.yield(.startCallReported(callId))
         }
     }
 }
@@ -73,30 +97,13 @@ final class CallKitProviderDelegate: NSObject, CXProviderDelegate {
 
     func provider(_: CXProvider, perform action: CXStartCallAction) {
         let callId = action.callUUID
+        logger.log("provider", .debug, "perform start call action for \(callId)", nil, nil)
+        action.fulfill()
 
-        // Task { @MainActor in
-        //     let ack = await core.ackForCallKitAction(.start(callId))
-        //
-        //     switch ack {
-        //     case .fulfill:
-        //         await webRtc?.startOutgoing(callId: callId)
-        //
-        //         guard let offer = await webRtc?.createLocalOffer(callId: callId) else {
-        //             await core.notifyTransportState(callId: callId, state: .failed)
-        //             action.fail()
-        //             return
-        //         }
-        //
-        //         Task {
-        //             await core.emit(.signallingLocalSdp(callId, offer))
-        //         }
-        //
-        //         action.fulfill()
-        //
-        //     case .fail:
-        //         action.fail()
-        //     }
-        // }
+        guard let wrapper else { return }
+        Task {
+            await wrapper.startCallReported(callId, true)
+        }
     }
 
     func provider(_: CXProvider, perform action: CXAnswerCallAction) {
@@ -164,7 +171,7 @@ final class CallKitProviderDelegate: NSObject, CXProviderDelegate {
 extension SystemCallWrapper {
     enum Event: Sendable {
         case temp
-        // case startCallReported(CallID)
+        case startCallReported(UUID)
         // case localSdpGenerated(SdpDTO)
         // case localIceGenerated(IceCandidateDTO)
     }

@@ -1,4 +1,5 @@
 import AVFoundation
+import SwiftfulRouting
 
 enum CallPermissions {
     // MARK: - Microphone
@@ -51,5 +52,10 @@ enum CallPermissions {
                 }
             }
         }
+    }
+
+    static func showSettingsAlert(router: AnyRouter, isVideo: Bool) {
+        print(isVideo)
+        router.dismissAlert()
     }
 }

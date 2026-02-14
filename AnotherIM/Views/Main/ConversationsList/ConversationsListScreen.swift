@@ -10,7 +10,7 @@ struct ChatsListScreen: View {
 
     @State private var refresh = false
 
-    @State private var showGroupInvites: Bool = true
+    @State private var showGroupInvites: Bool = false
     @State private var pendingConfiguredRoomJid: String?
 
     private var sortedConversations: [another_xmpp_swift.Conversation] {
@@ -109,6 +109,7 @@ struct ChatsListScreen: View {
             for await state in await appStore.stateStream() {
                 conversations = state.conversationsList.list
                 userJid = state.accounts.list.first(where: \.isSelected)?.bareJidStr ?? ""
+                showGroupInvites = !state.receivedMucInvites.isEmpty
             }
         }
         .onAppear {

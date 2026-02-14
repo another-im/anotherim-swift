@@ -4,8 +4,9 @@ struct Call: Sendable, Equatable {
     enum Status: Int, Equatable, Sendable {
         case prepared = 0
         case reported = 1
-        case connecting = 2
-        case connected = 3
+        case ringing = 2
+        case connecting = 3
+        case connected = 4
     }
 
     enum Direction: Equatable, Sendable {

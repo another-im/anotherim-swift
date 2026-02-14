@@ -11,6 +11,9 @@ enum CallReducer: Sendable {
         case .call(.outgoing(.reported)):
             newState.callState.activeCall?.status = .reported
 
+        case .call(.outgoing(.sendPropose)):
+            newState.callState.activeCall?.status = .reported
+
         default:
             break
         }

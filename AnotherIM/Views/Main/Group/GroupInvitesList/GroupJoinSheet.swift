@@ -2,18 +2,43 @@ import SwiftUI
 import core_types
 
 struct GroupJoinSheet: View {
-    @Environment(\.router) var router
-
-    @State var invite: MUCInvitation
-    
-    @State private var userNickname: String = ""
-
-    @FocusState private var focus: Field?
-
-    enum Field {
+    private enum Field {
         case userNickname
     }
+    
+    private enum JoinPhase: Equatable {
+        case idle
+        case submitting
+        case awaitingResult
+        case failed(lastError: String)
+        case succeeded
+        
+        var hasStarted: Bool {
+            self != .idle
+        }
+        
+        var isSubmitting: Bool {
+            if case .submitting = self {
+                return true
+            } else {
+                return false
+            }
+        }
+    }
+    
+    @Environment(\.router) var router
 
+    let invite: MUCInvitation
+    
+    @State private var userNickname: String = ""
+    @State private var phase: JoinPhase = .idle
+
+    @FocusState private var focus: Field?
+    
+    private var inviteKey: MUCIncomingInvitesState.Key {
+        MUCIncomingInvitesState.Key(invitation: invite)
+    }
+    
     var body: some View {
         VStack(spacing: UIConstants.bigSpacing) {
             // Group Info
@@ -52,17 +77,30 @@ struct GroupJoinSheet: View {
                     focus = nil
                 }
             }
+            .disabled(phase.isSubmitting)
 
             // Join Button
             Button {
+                guard !phase.isSubmitting else { return }
+                
+                phase = .submitting
+                focus = nil
+                
                 Task {
                     await appStore.send(.muc(.acceptInvite(invitation: invite, nick: userNickname)))
                 }
             } label: {
-                Text(L10n.Group.Invite.Join.button)
+                HStack(spacing: UIConstants.smallSpacing) {
+                    if phase.isSubmitting {
+                        ProgressView()
+                            .tint(Color.Material.Text.primaryButton)
+                    }
+                    
+                    Text(L10n.Group.Invite.Join.button)
+                }
             }
             .buttonStyle(PrimaryButtonStyle())
-            .disabled(userNickname.isEmpty)
+            .disabled(userNickname.isEmpty || phase.isSubmitting)
         }
         .padding(UIConstants.defaultPadding)
         .background(Color.Material.Background.dark)
@@ -77,8 +115,72 @@ struct GroupJoinSheet: View {
                         .font(.title2semibold)
                         .foregroundStyle(Color.Material.Elements.active)
                 }
+                .disabled(phase.isSubmitting)
             }
         }
         .toolbarBackground(.hidden, for: .navigationBar)
+        .task {
+            for await state in await appStore.stateStream() {
+                let status = state.mucIncomingInvites.statusByKey[inviteKey]
+                let inviteStillExists = state.receivedMucInvites.contains { currentInvite in
+                    MUCIncomingInvitesState.Key(invitation: currentInvite) == inviteKey
+                }
+                
+                handleIncomingInviteState(status: status, inviteStillExists: inviteStillExists)
+            }
+        }
+    }
+    
+    private func handleIncomingInviteState(
+        status: MUCIncomingInvitesState.Status?,
+        inviteStillExists: Bool
+    ) {
+        switch status {
+        case .accepting:
+            guard phase.hasStarted else { return }
+            phase = .submitting
+            
+        case .failed(let reason):
+            guard phase.hasStarted else { return }
+            
+            if case .failed(let lastError) = phase, lastError == reason {
+                return
+            }
+            
+            phase = .failed(lastError: reason)
+            showErrorAlert(description: reason)
+            
+        case .idle:
+            guard phase.hasStarted else { return }
+            
+            if phase.isSubmitting {
+                phase = .awaitingResult
+            }
+            
+        case nil:
+            guard phase.hasStarted else { return }
+            
+            if !inviteStillExists {
+                guard phase != .succeeded else { return }
+                phase = .succeeded
+                // TODO: fix navigation, should close all modals -> open conversation
+                router.dismissScreen()
+                return
+            }
+            
+            if phase.isSubmitting {
+                phase = .awaitingResult
+            }
+        }
+    }
+    
+    private func showErrorAlert(description: String) {
+        router.showAlert(
+            .alert,
+            title: L10n.Global.Error.title,
+            subtitle: description
+        ) {
+            Button(L10n.Global.ok, role: .cancel) {}
+        }
     }
 }

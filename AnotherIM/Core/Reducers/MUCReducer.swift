@@ -163,11 +163,12 @@ enum MUCReducer: Sendable {
                 newState.mucRoomDestroy.statusByKey[key] = .failed(reason: reason)
 
             case .roomJoined(let roomJid, let toJid, _):
+                let bareRoomJid = stripRoomJid(roomJid)
                 let invitesToRemove = newState.receivedMucInvites.filter { invite in
-                    invite.roomJid == roomJid && invite.to == toJid
+                    stripRoomJid(invite.roomJid) == bareRoomJid && invite.to == toJid
                 }
                 newState.receivedMucInvites.removeAll { invite in
-                    invite.roomJid == roomJid && invite.to == toJid
+                    stripRoomJid(invite.roomJid) == bareRoomJid && invite.to == toJid
                 }
                 for invitation in invitesToRemove {
                     let key = MUCIncomingInvitesState.Key(invitation: invitation)
@@ -175,8 +176,9 @@ enum MUCReducer: Sendable {
                 }
 
             case .roomJoinFailed(let roomJid, let toJid, let reason):
+                let bareRoomJid = stripRoomJid(roomJid)
                 let invites = newState.receivedMucInvites.filter { invite in
-                    invite.roomJid == roomJid && invite.to == toJid
+                    stripRoomJid(invite.roomJid) == bareRoomJid && invite.to == toJid
                 }
                 for invitation in invites {
                     let key = MUCIncomingInvitesState.Key(invitation: invitation)
@@ -221,7 +223,7 @@ enum MUCReducer: Sendable {
         
         return newState
     }
-        // swiftlint: disable function_body_length
+        // swiftlint: disable function_body_length cyclomatic_complexity
     static func middleware(state: AppState, action: AppAction, env: AppEnvironment) async -> AsyncStream<AppAction> {
         switch action {
         case .muc(let mucAction):
@@ -356,7 +358,26 @@ enum MUCReducer: Sendable {
                     ])
                     
                 case .joinedRoom(let roomJid, let nick):
-                    return .just(.muc(.roomJoined(roomJid: roomJid, toJid: bareJid, nick: nick)))
+                    let joinedFromAcceptedInvite = state.receivedMucInvites.contains { invite in
+                        guard invite.roomJid == roomJid, invite.to == bareJid else {
+                            return false
+                        }
+                        let key = MUCIncomingInvitesState.Key(invitation: invite)
+                        guard let status = state.mucIncomingInvites.statusByKey[key] else { return false }
+                        if case .accepting = status {
+                            return true
+                        }
+                        return false
+                    }
+
+                    if joinedFromAcceptedInvite {
+                        return .seq([
+                            .muc(.roomJoined(roomJid: roomJid, toJid: bareJid, nick: nick)),
+                            .conversationsList(.makeAndOpenGroupConversation(with: roomJid))
+                        ])
+                    } else {
+                        return .just(.muc(.roomJoined(roomJid: roomJid, toJid: bareJid, nick: nick)))
+                    }
                     
                 case .joinRoomFailed(let roomName, let error):
                     var actions: [AppAction] = [
@@ -373,7 +394,7 @@ enum MUCReducer: Sendable {
                         state.createMUC.loadingState == .creatingRoom,
                         config.ownerJid == bareJid {
                         if roomName == config.roomName || roomName.hasPrefix("\(config.roomName)@") {
-                            actions.append(.muc(.createRoomFailed(reason: error.localizedDescription)))
+                            actions.append(.muc(.createRoomFailed(reason: "\(error.localizedDescription)\n\(String(describing: error))")))
                         }
                     }
 
@@ -482,7 +503,7 @@ enum MUCReducer: Sendable {
             return .none
         }
     }
-    // swiftlint: enable function_body_length
+    // swiftlint: enable function_body_length cyclomatic_complexity
     
     private static func determineFromJid(state: AppState, roomJid: String, bareJid: String) -> String {
         let fromJid: String

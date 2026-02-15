@@ -2,6 +2,11 @@ import SwiftUI
 import another_xmpp_swift
 
 struct GroupCreatingScreen: View {
+    enum Field {
+        case groupName
+        case userNickname
+    }
+    
     @Environment(\.router) var router
 
     @FocusState private var focus: Field?
@@ -12,18 +17,23 @@ struct GroupCreatingScreen: View {
     @State private var userNickname: String = ""
     
     @State private var createGroupState: CreateMUCState.State = .idle
-
-    enum Field {
-        case groupName
-        case userNickname
-    }
+    @State private var roomJidFromFlow: String?
+    
+    @State private var hasSubmittedCreate: Bool = false
+    @State private var didEmitConfiguredCallback: Bool = false
 
     @State private var chosenContacts: Set<RosterItem> = []
+    
+    let onRoomConfigured: ((String) -> Void)?
     
     private var isLoading: Bool {
         return createGroupState == .creatingRoom ||
         createGroupState == .configuringRoom ||
         createGroupState == .sendingInvites
+    }
+    
+    init(onRoomConfigured: ((String) -> Void)? = nil) {
+        self.onRoomConfigured = onRoomConfigured
     }
 
     var body: some View {
@@ -119,8 +129,12 @@ struct GroupCreatingScreen: View {
             
             ToolbarItem(placement: .topBarTrailing) {
                 Button(L10n.Group.Create.create) {
+                    guard let ownerJid else { return }
+                    hasSubmittedCreate = true
+                    didEmitConfiguredCallback = false
+                    roomJidFromFlow = nil
+                    
                     Task {
-                        guard let ownerJid else { return }
                         let invitedJids = chosenContacts.map { $0.jid }
                         await appStore.send(
                             .muc(
@@ -144,17 +158,34 @@ struct GroupCreatingScreen: View {
         .task {
             for await state in await appStore.stateStream() {
                 ownerJid = state.accounts.list.filter { $0.isSelected }.first?.bareJidStr
+                roomJidFromFlow = state.createMUC.roomConfig?.roomJid
                 createGroupState = state.createMUC.loadingState
-                // TODO: remove print statements
-                print("\ncheck: state = \(state.createMUC.loadingState)\n")
             }
         }
-        .onChange(of: createGroupState) { _, new in
+        .onChange(of: createGroupState) { old, new in
+            guard hasSubmittedCreate else { return }
+            
             if case .failed(let description) = new {
                 showErrorAlert(description: description)
-            } else if case .done = createGroupState {
-                router.dismissScreen()
+                hasSubmittedCreate = false
+                didEmitConfiguredCallback = false
+                return
             }
+            
+            let reachedConfiguredRoomState = old == .configuringRoom &&
+                (new == .sendingInvites || new == .done)
+            guard reachedConfiguredRoomState, !didEmitConfiguredCallback else { return }
+            
+            guard let roomJid = roomJidFromFlow else {
+                showErrorAlert(description: "Failed to determine room JID after configuration")
+                hasSubmittedCreate = false
+                return
+            }
+            
+            didEmitConfiguredCallback = true
+            hasSubmittedCreate = false
+            onRoomConfigured?(roomJid)
+            router.dismissScreen()
         }
     }
     

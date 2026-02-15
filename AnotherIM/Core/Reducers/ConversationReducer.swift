@@ -51,22 +51,18 @@ enum ConversationReducer: Sendable {
         case .conversation(.getMessages(let dialogId, let anchor, let anchorType)):
             // TODO: fix this with account selection
             return .just(.clients(.clientSend(bareJid: state.accounts.list.first?.bareJidStr ?? "", action: .messages(.getMessages(dialogId: dialogId, anchor: anchor, type: anchorType, limit: Const.messagesLimitSize)))))
-
+            
         case .clients(.clientEventReceived(_, let event)):
             switch event {
             case .messages(.messagesFetchedFromDb(let dialogId, let messages, let anchorType)):
-                var newMessagesSet = state.conversation.messages
-                messages.forEach { newMessagesSet.updateOrAppend($0) }
-                newMessagesSet.sort { $0.dt < $1.dt }
+                let newMessagesSet = mergeMessages(existing: state.conversation.messages, incoming: messages)
                 return .just(.conversation(.messagesFetched(dialogId: dialogId, messages: newMessagesSet, anchorType: anchorType)))
 
             case .messages(.messagesReceivedFromServer(let dialogId, let anchor, let anchorType)):
                 return .just(.conversation(.getMessages(dialogId: dialogId, anchor: anchor, anchorType: anchorType)))
 
             case .messages(.messageUpdated(let dialogId, let message)):
-                var newMessagesSet = state.conversation.messages
-                newMessagesSet.updateOrAppend(message)
-                newMessagesSet.sort { $0.dt < $1.dt }
+                let newMessagesSet = mergeMessages(existing: state.conversation.messages, incoming: [message])
                 return .just(.conversation(.messageUpdated(dialog: dialogId, messages: newMessagesSet)))
 
             default:
@@ -104,5 +100,39 @@ enum ConversationReducer: Sendable {
         default:
             return .none
         }
+    }
+
+    private static func mergeMessages(existing: OrderedSet<Message>, incoming: [Message]) -> OrderedSet<Message> {
+        var messageByIdDict: [String: Message] = [:]
+        messageByIdDict.reserveCapacity(existing.count + incoming.count)
+
+        for message in existing {
+            messageByIdDict[message.id] = choosePreferred(messageByIdDict[message.id], message)
+        }
+        for message in incoming {
+            messageByIdDict[message.id] = choosePreferred(messageByIdDict[message.id], message)
+        }
+
+        let merged = messageByIdDict.values.sorted { $0.anchor < $1.anchor }
+        return OrderedSet(merged)
+    }
+
+    private static func choosePreferred(_ lhs: Message?, _ rhs: Message) -> Message {
+        guard let lhs else { return rhs }
+
+        let lhsIsServerBacked = lhs.archiveId != nil || lhs.serverTs != nil
+        let rhsIsServerBacked = rhs.archiveId != nil || rhs.serverTs != nil
+        if lhsIsServerBacked != rhsIsServerBacked {
+            return rhsIsServerBacked ? rhs : lhs
+        }
+
+        if lhs.ts != rhs.ts {
+            return lhs.ts < rhs.ts ? rhs : lhs
+        }
+        if lhs.clientTs != rhs.clientTs {
+            return lhs.clientTs < rhs.clientTs ? rhs : lhs
+        }
+
+        return lhs.rawXml.count <= rhs.rawXml.count ? rhs : lhs
     }
 }

@@ -45,8 +45,7 @@ enum CallReducer: Sendable {
                         return AppAction.call(.outgoing(.sendPropose))
 
                     case .generatedOffer(let offer):
-                        // send offer sdp here
-                        return AppAction.call(.empty)
+                        return AppAction.call(.outgoing(.sendOffer(offer.sdp)))
 
                     default:
                         print("wrapper->reducer webrtc action", $0)
@@ -95,19 +94,29 @@ enum CallReducer: Sendable {
             }
             return .just(.clients(.clientSend(bareJid: owner, action: .jingle(.sendPropose(to: call.peer, media: call.media.rawValue)))))
 
+        case .call(.outgoing(.prepareOffer)):
+            await env.webrtc.generateOffer()
+            return .none
+
+        case .call(.outgoing(.sendOffer(let offer))):
+            await env.logger.log("call.reducer", .debug, "prepare send offer", nil, nil)
+            guard let owner = state.accounts.list.first?.bareJidStr, let call = state.callState.activeCall else {
+                await env.logger.log("call.reducer", .error, "unknown client", nil, nil)
+                return .none
+            }
+            guard call.direction == .outgoing else {
+                await env.logger.log("call.reducer", .error, "something wrong! proposing is only for outgoing calls", nil, nil)
+                return .none
+            }
+            return .just(.clients(.clientSend(bareJid: owner, action: .jingle(.sendOffer(offer)))))
+
         case .clients(.clientEventReceived(let bareJid, let event)):
             switch event {
-            // case .call(let callEvent):
-            //     switch callEvent {
-            //     case .permissionRequest(let needMic, let needCamera):
-            //         var micGranted = false
-            //         if needMic { micGranted = await CallPermissions.isMicrophoneGranted }
-            //
-            //         var cameraGranted = false
-            //         if needCamera { cameraGranted = await CallPermissions.isCameraGranted }
-            //
-            //         return .just(.clients(.clientSend(bareJid: bareJid, action: .call(.updatePermissions(mic: micGranted, camera: cameraGranted)))))
-            //     }
+            case .jingle(let event):
+                switch event {
+                case .proceed:
+                    return .just(.call(.outgoing(.prepareOffer)))
+                }
 
             default:
                 return .none

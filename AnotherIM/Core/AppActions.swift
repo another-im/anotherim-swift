@@ -137,6 +137,8 @@ enum AppAction {
             case prepared(Call)
             case reported(UUID)
             case sendPropose
+            case prepareOffer
+            case sendOffer(String)
         }
 
         enum Wrappers {

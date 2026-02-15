@@ -163,6 +163,7 @@ struct GroupJoinSheet: View {
             if !inviteStillExists {
                 guard phase != .succeeded else { return }
                 phase = .succeeded
+                // TODO: fix navigation, should close all modals -> open conversation
                 router.dismissScreen()
                 return
             }

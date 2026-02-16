@@ -51,10 +51,22 @@ enum ChatDateFormatting {
         formatter.dateFormat = "MMMM d, yyyy"
         return formatter
     }()
+
+    static func dateFromServerTimestamp(_ timestamp: Int64) -> Date {
+        let seconds: TimeInterval = timestamp > 50_000_000_000
+            ? TimeInterval(timestamp) / 1000.0
+            : TimeInterval(timestamp)
+        return Date(timeIntervalSince1970: seconds)
+    }
+
+    static func chatBubbleTimeString(for timestamp: Int64) -> String {
+        let time = ChatDateFormatting.dateFromServerTimestamp(timestamp)
+        return ChatDateFormatting.timeOfDayFormatter.string(from: time)
+    }
 }
 
+@MainActor
 extension Date {
-    @MainActor
     func chatHeaderDateString(referenceDate: Date = .now) -> String {
         let calendar = ChatDateFormatting.autoupdatingCalendar
 
@@ -73,7 +85,6 @@ extension Date {
         return ChatDateFormatting.headerDifferentYearFormatter.string(from: self)
     }
 
-    @MainActor
     func chatListDateString(referenceDate: Date = .now) -> String {
         let calendar = ChatDateFormatting.autoupdatingCalendar
 

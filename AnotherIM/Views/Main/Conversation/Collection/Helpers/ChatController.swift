@@ -121,7 +121,7 @@ final class DefaultChatController: ChatController {
         }
 
         for message in sorted {
-            let day = calendar.startOfDay(for: dateFromServerTimestamp(message.ts))
+            let day = calendar.startOfDay(for: ChatDateFormatting.dateFromServerTimestamp(message.ts))
 
             if currentDay != day {
                 flushGroupIfNeeded()
@@ -140,12 +140,5 @@ final class DefaultChatController: ChatController {
         flushGroupIfNeeded()
         
         return result
-    }
-
-    private func dateFromServerTimestamp(_ timestamp: Int64) -> Date {
-        let seconds: TimeInterval = timestamp > 50_000_000_000
-            ? TimeInterval(timestamp) / 1000.0
-            : TimeInterval(timestamp)
-        return Date(timeIntervalSince1970: seconds)
     }
 }

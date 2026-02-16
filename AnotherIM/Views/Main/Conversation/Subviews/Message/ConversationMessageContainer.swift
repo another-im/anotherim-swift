@@ -87,7 +87,7 @@ private struct MessageAttr: View {
 
     var body: some View {
         HStack(spacing: UIConstants.smallSpacing) {
-            Text(message.dt, style: .time)
+            Text(ChatDateFormatting.chatBubbleTimeString(for: message.ts))
                 .font(.sub1)
                 .foregroundStyle(attribiteTextColor)
 

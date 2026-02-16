@@ -47,6 +47,13 @@ enum CallReducer: Sendable {
                     case .generatedOffer(let offer):
                         return AppAction.call(.outgoing(.sendOffer(offer.sdp)))
 
+                    case .generatedLocalCandidate(let candidate):
+                        return AppAction.call(.outgoing(.sendLocalCandidate(
+                            candidate.sdp,
+                            candidate.sdpMid,
+                            candidate.sdpMLineIndex
+                        )))
+
                     default:
                         print("wrapper->reducer webrtc action", $0)
                         return AppAction.call(.empty)
@@ -109,6 +116,9 @@ enum CallReducer: Sendable {
                 return .none
             }
             return .just(.clients(.clientSend(bareJid: owner, action: .jingle(.sendOffer(offer)))))
+
+        case .call(.outgoing(.sendLocalCandidate(let sdp, let sdpMid, let sdpMLineIndex))):
+            return .none
 
         case .clients(.clientEventReceived(let bareJid, let event)):
             switch event {

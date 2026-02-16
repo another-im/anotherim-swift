@@ -109,34 +109,6 @@ private struct GroupInviteItem: View {
                 Text(L10n.Group.Invite.List.Info.invitedBy(invite.from))
                     .font(.body2)
                     .foregroundStyle(Color.Material.Text.sub)
-                HStack(spacing: UIConstants.defaultSpacing) {
-                    Button(
-                        action: onAccept,
-                        label: {
-                            Text(L10n.Group.Invite.List.Action.accept)
-                                .font(.body2semibold)
-                                .foregroundStyle(Color.Material.Text.primaryButton)
-                                .padding(UIConstants.smallPadding)
-                                .frame(maxWidth: .infinity)
-                                .background {
-                                    RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius)
-                                        .fill(Color.Material.Elements.active)
-                                }
-                        })
-                    .buttonStyle(PressableButtonStyle())
-                    
-                    Button(
-                        action: onDecline,
-                        label: {
-                            Text(L10n.Group.Invite.List.Action.decline)
-                                .font(.body2semibold)
-                                .foregroundStyle(Color.Rainbow.red800)
-                                .padding(UIConstants.smallPadding)
-                                .frame(maxWidth: .infinity)
-                        }
-                    )
-                    .buttonStyle(PressableButtonStyle())
-                }
             }
             .aspectRatio(1, contentMode: .fill)
             .padding(.horizontal, UIConstants.mediumPadding)

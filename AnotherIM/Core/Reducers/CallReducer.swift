@@ -47,6 +47,14 @@ enum CallReducer: Sendable {
                     case .generatedOffer(let offer):
                         return AppAction.call(.outgoing(.sendOffer(offer.sdp)))
 
+                    case .remoteSdpApplied(let result):
+                        if result == .failed {
+                            await env.logger.log("call.reducer", .error, "call id missmatch or not found", nil, nil)
+                            return AppAction.call(.empty)
+                        } else {
+                            return AppAction.call(.empty)
+                        }
+
                     case .generatedLocalCandidate(let candidate):
                         return AppAction.call(.outgoing(.sendLocalCandidate(
                             candidate.sdp,
@@ -55,7 +63,7 @@ enum CallReducer: Sendable {
                         )))
 
                     default:
-                        print("wrapper->reducer webrtc action", $0)
+                        await env.logger.log("call.reducer", .error, "wrapper->reducer webrtc action", ["unhandled action": "\($0)"], nil)
                         return AppAction.call(.empty)
                     }
                 }
@@ -117,15 +125,24 @@ enum CallReducer: Sendable {
             }
             return .just(.clients(.clientSend(bareJid: owner, action: .jingle(.sendOffer(offer)))))
 
+        case .call(.outgoing(.gotAnswer(let sdpAnswer))):
+            await env.logger.log("call.reducer", .debug, "trying to apply remote answer to webrtc", nil, nil)
+            await env.webrtc.setRemoteSdp(.init(kind: .answer, sdp: sdpAnswer))
+            return .none
+
         case .call(.outgoing(.sendLocalCandidate(let sdp, let sdpMid, let sdpMLineIndex))):
             return .none
 
+        // MARK: - Lib answers
         case .clients(.clientEventReceived(let bareJid, let event)):
             switch event {
             case .jingle(let event):
                 switch event {
                 case .proceed:
                     return .just(.call(.outgoing(.prepareOffer)))
+
+                case .gotSdpAnswer(let sdpAnswer):
+                    return .just(.call(.outgoing(.gotAnswer(sdpAnswer))))
                 }
 
             default:

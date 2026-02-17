@@ -139,6 +139,7 @@ enum AppAction {
             case sendPropose
             case prepareOffer
             case sendOffer(String)
+            case gotAnswer(String)
             case sendLocalCandidate(String, String?, Int32)
         }
 

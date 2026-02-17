@@ -542,25 +542,6 @@ extension WebRTCWrapper {
             RTCIceCandidate(sdp: sdp, sdpMLineIndex: sdpMLineIndex, sdpMid: sdpMid)
         }
     }
-
-    struct IceServerDTO: Codable, Hashable, Sendable {
-        var urls: [String]
-        var username: String?
-        var credential: String?
-
-        init(urls: [String], username: String? = nil, credential: String? = nil) {
-            self.urls = urls
-            self.username = username
-            self.credential = credential
-        }
-
-        func toRTC() -> RTCIceServer {
-            if let username, let credential {
-                return RTCIceServer(urlStrings: urls, username: username, credential: credential)
-            }
-            return RTCIceServer(urlStrings: urls)
-        }
-    }
 }
 
 // MARK: - Events

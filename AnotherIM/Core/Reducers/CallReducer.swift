@@ -49,7 +49,7 @@ enum CallReducer: Sendable {
 
                     case .remoteSdpApplied(let result):
                         if result == .failed {
-                            await env.logger.log("call.reducer", .error, "call id missmatch or not found", nil, nil)
+                            await env.logger.log("call.reducer", .error, "remote sdp applying error", nil, nil)
                             return AppAction.call(.empty)
                         } else {
                             return AppAction.call(.empty)
@@ -131,7 +131,15 @@ enum CallReducer: Sendable {
             return .none
 
         case .call(.outgoing(.sendLocalCandidate(let sdp, let sdpMid, let sdpMLineIndex))):
-            return .none
+            guard let owner = state.accounts.list.first?.bareJidStr, let call = state.callState.activeCall else {
+                await env.logger.log("call.reducer", .error, "unknown client", nil, nil)
+                return .none
+            }
+            guard call.direction == .outgoing else {
+                await env.logger.log("call.reducer", .error, "something wrong! proposing is only for outgoing calls", nil, nil)
+                return .none
+            }
+            return .just(.clients(.clientSend(bareJid: owner, action: .jingle(.sendIceCandidate(sdp, sdpMid, sdpMLineIndex)))))
 
         // MARK: - Lib answers
         case .clients(.clientEventReceived(let bareJid, let event)):

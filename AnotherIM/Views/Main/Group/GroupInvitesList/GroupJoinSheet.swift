@@ -27,16 +27,36 @@ struct GroupJoinSheet: View {
     }
     
     @Environment(\.router) var router
-
-    let invite: MUCInvitation
+    
+    @FocusState private var focus: Field?
     
     @State private var userNickname: String = ""
+    @State private var canShowEmptyFieldError: Bool = false
+    
     @State private var phase: JoinPhase = .idle
-
-    @FocusState private var focus: Field?
+    
+    let invite: MUCInvitation
     
     private var inviteKey: MUCIncomingInvitesState.Key {
         MUCIncomingInvitesState.Key(invitation: invite)
+    }
+
+    private var nicknameValidationError: MUCTextInputValidationError? {
+        guard !userNickname.isEmpty else {
+            return canShowEmptyFieldError ? MUCTextInputValidationError.required : nil
+        }
+        return MUCTextInputValidator.validateNickname(userNickname)
+    }
+
+    private var nicknameError: String? {
+        guard let error = nicknameValidationError else {
+            return nil
+        }
+        return MUCTextInputValidator.message(for: error, field: .nickname)
+    }
+
+    private var canJoinGroup: Bool {
+        return !userNickname.isEmpty && nicknameValidationError == nil && !phase.isSubmitting
     }
     
     var body: some View {
@@ -72,7 +92,8 @@ struct GroupJoinSheet: View {
                     fieldType: .userNickname,
                     contentType: .username,
                     keyboardType: .default,
-                    submitLabel: .done
+                    submitLabel: .done,
+                    error: .constant(nicknameError)
                 ) {
                     focus = nil
                 }
@@ -82,6 +103,8 @@ struct GroupJoinSheet: View {
             // Join Button
             Button {
                 guard !phase.isSubmitting else { return }
+                canShowEmptyFieldError = true
+                guard canJoinGroup else { return }
                 
                 phase = .submitting
                 focus = nil
@@ -100,7 +123,7 @@ struct GroupJoinSheet: View {
                 }
             }
             .buttonStyle(PrimaryButtonStyle())
-            .disabled(userNickname.isEmpty || phase.isSubmitting)
+            .disabled(phase.isSubmitting)
         }
         .padding(UIConstants.defaultPadding)
         .background(Color.Material.Background.dark)

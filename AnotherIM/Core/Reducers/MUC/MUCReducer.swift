@@ -170,7 +170,7 @@ enum MUCReducer: Sendable {
                 newState.mucRoomConfigPayloadByRoomJid.removeValue(forKey: stripRoomJid(roomJid))
                 
             case .roomDestroyFailed(let roomJid, let jid, let reason):
-                let key = MUCRoomDestroyState.Key(roomJid: stripRoomJid(roomJid), jid: jid)
+                let key = MUCRoomDestroyState.Key(roomJid: roomJid, jid: jid)
                 newState.mucRoomDestroy.statusByKey[key] = .failed(reason: reason)
 
             case .roomJoined(let roomJid, let toJid, _):

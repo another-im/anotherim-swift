@@ -86,6 +86,7 @@ enum AppAction {
         )
         case roomCreatedAndConfigured(roomJid: String)
         case createRoomFailed(reason: String)
+        case createFlowResolvedAsExistingRoom(roomJid: String, ownerJid: String)
         case roomCreatedAndLockedForConfig(roomJid: String)
         case applyDefaultRoomConfig(roomJid: String)
         case requestRoomConfig(roomJid: String)

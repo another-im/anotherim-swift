@@ -213,7 +213,11 @@ struct GroupCreatingScreen: View {
             
             let reachedConfiguredRoomState = old == .configuringRoom &&
                 (new == .sendingInvites || new == .done)
-            guard reachedConfiguredRoomState, !didEmitConfiguredCallback else { return }
+            let reachedExistingRoomFallbackState = old == .creatingRoom && new == .done
+            guard reachedConfiguredRoomState || reachedExistingRoomFallbackState,
+                !didEmitConfiguredCallback else {
+                return
+            }
             
             guard let roomJid = roomJidFromFlow else {
                 showErrorAlert(description: "Failed to determine room JID after configuration")

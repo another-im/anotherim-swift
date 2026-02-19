@@ -82,6 +82,16 @@ struct ChatsListScreen: View {
         .navigationTitle(L10n.ChatsList.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            // TODO: hide/remove when testing is over
+            SharedNavBarButton(
+                placement: .topBarLeading,
+                image: Image(systemName: "doc.text")
+            ) {
+                router.showScreen(.push) { _ in
+                    LogActionsScreen()
+                }
+            }
+
             SharedNavBarButton(
                 placement: .topBarTrailing,
                 image: Image(systemName: "person.2.badge.plus.fill"),

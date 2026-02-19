@@ -78,10 +78,32 @@ private func makeLogger() -> another_logger_swift.LogSink {
                 "app.xmpp.tca.action.messagesPages.setVisibleRange"
             ],
             trim: ["*"],
-            untrim: []
+            untrim: [],
+            enabledBackends: [.os]
         )
     #else
-        let config = another_logger_swift.LoggerConfig(levelMap: [:], allow: [], deny: [], trim: [], untrim: [])
+        let config = another_logger_swift.LoggerConfig(
+            levelMap: ["*": .debug],
+            allow: [],
+            deny: [
+                "app.db.account.trace",
+                "app.tca.action.clients.clientEventReceived.messages.pageFetched",
+                "app.tca.action.clients.clientSend.messages.setVisibleRange",
+                "app.tca.state",
+                "app.xmpp.tca.state",
+                "app.xmpp.db.trace",
+//                "app.xmpp.omemo.db.trace",
+                "app.xmpp.tca.action.xml",
+                "app.xmpp.tca.action.socket",
+                "app.xmpp.tca.action.presence",
+                "app.xmpp.tca.action.caps",
+                "app.xmpp.tca.action.messagesPages.pageFetched",
+                "app.xmpp.tca.action.messagesPages.setVisibleRange"
+            ],
+            trim: ["*"],
+            untrim: [],
+            enabledBackends: [.file]
+        )
     #endif
 
     return another_logger_swift.makeLogger(prefix: "app", config: config)

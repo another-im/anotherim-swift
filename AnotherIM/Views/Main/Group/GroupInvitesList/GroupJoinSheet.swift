@@ -40,7 +40,7 @@ struct GroupJoinSheet: View {
     }
     
     var body: some View {
-        VStack(spacing: UIConstants.bigSpacing) {
+        VStack(spacing: 24) {
             // Group Info
             VStack(spacing: UIConstants.defaultSpacing) {
                 SharedAvatarView(

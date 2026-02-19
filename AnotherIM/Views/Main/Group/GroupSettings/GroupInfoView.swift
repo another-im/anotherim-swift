@@ -67,30 +67,30 @@ struct GroupInfoView: View {
                 .contentShape(Rectangle())
 
                 // for moderators
-                Menu {
-                    Button {
-                        // edit avatar
-                    } label: {
-                        Label(
-                            L10n.Group.Settings.Actions.Edit.Options.avatar,
-                            systemImage: "photo.fill"
-                        )
-                    }
-
-                    Button {
-                        // edit name
-                    } label: {
-                        Label(
-                            L10n.Group.Settings.Actions.Edit.Options.name,
-                            systemImage: "rectangle.and.pencil.and.ellipsis"
-                        )
-                    }
-                } label: {
-                    actionButton(
-                        systemImage: "paintbrush.pointed.fill",
-                        label: L10n.Group.Settings.Actions.Edit.button
-                    )
-                }
+//                Menu {
+//                    Button {
+//                        // edit avatar
+//                    } label: {
+//                        Label(
+//                            L10n.Group.Settings.Actions.Edit.Options.avatar,
+//                            systemImage: "photo.fill"
+//                        )
+//                    }
+//
+//                    Button {
+//                        // edit name
+//                    } label: {
+//                        Label(
+//                            L10n.Group.Settings.Actions.Edit.Options.name,
+//                            systemImage: "rectangle.and.pencil.and.ellipsis"
+//                        )
+//                    }
+//                } label: {
+//                    actionButton(
+//                        systemImage: "paintbrush.pointed.fill",
+//                        label: L10n.Group.Settings.Actions.Edit.button
+//                    )
+//                }
 
                 Menu {
                     Button {

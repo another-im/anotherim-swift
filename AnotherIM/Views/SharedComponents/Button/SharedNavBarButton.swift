@@ -19,15 +19,8 @@ struct SharedNavBarButton: ToolbarContent {
     }
 
     var body: some ToolbarContent {
-        if #available(iOS 26.0, *) {
-            ToolbarItem(placement: placement) {
-                buttonBody
-            }
-            .sharedBackgroundVisibility(.hidden)
-        } else {
-            ToolbarItem(placement: placement) {
-                buttonBody
-            }
+        ToolbarItem(placement: placement) {
+            buttonBody
         }
     }
 

@@ -76,7 +76,11 @@ struct ConversationScreen: View {
                 }
                 .onTapGesture {
                     router.showScreen(.push) { _ in
-                        ConversationSettingsScreen()
+                        if let conversation, conversation.type == .group {
+                            GroupSettingsScreen()
+                        } else {
+                            ConversationSettingsScreen()
+                        }
                     }
                 }
             }

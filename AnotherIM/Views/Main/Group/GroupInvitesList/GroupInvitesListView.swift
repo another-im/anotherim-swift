@@ -1,13 +1,13 @@
 import SwiftUI
 import core_types
 
-struct GroupInvitesListScreen: View {
+struct GroupInvitesListView: View {
     @Environment(\.router) var router
     
-    @State private var invites: [MUCInvitation] = []
+    let invites: [MUCInvitation]
 
     var body: some View {
-        List {
+        Group {
             ForEach(invites, id: \.roomJid) { invite in
                 GroupInviteItem(
                     invite: invite,
@@ -35,28 +35,6 @@ struct GroupInvitesListScreen: View {
                         )
                     }
                 }
-            }
-            .listStyle(.plain)
-        }
-        .background(Color.Material.Background.dark)
-        .navigationTitle(L10n.Group.Invite.List.header)
-        .navigationBarBackButtonHidden()
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .navigation) {
-                Button {
-                    router.dismissScreen()
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.title2semibold)
-                        .foregroundStyle(Color.Material.Elements.active)
-                }
-            }
-        }
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .task {
-            for await state in await appStore.stateStream() {
-                invites = state.receivedMucInvites
             }
         }
     }
@@ -94,25 +72,73 @@ private struct GroupInviteItem: View {
     let onDecline: () -> Void
     
     var body: some View {
-        HStack(alignment: .center, spacing: UIConstants.defaultSpacing) {
+        HStack(alignment: .top, spacing: UIConstants.defaultSpacing) {
             SharedAvatarView(
                 iconType: .charCircle("G"),
                 iconSize: .medium
             )
-            
-            VStack(alignment: .leading, spacing: UIConstants.smallSpacing) {
-                Text(invite.roomJid)
-                    .font(.title2semibold)
-                    .foregroundStyle(Color.Material.Text.main)
-                    .multilineTextAlignment(.leading)
-                
-                Text(L10n.Group.Invite.List.Info.invitedBy(invite.from))
-                    .font(.body2)
-                    .foregroundStyle(Color.Material.Text.sub)
+
+            VStack(spacing: UIConstants.defaultSpacing) {
+                VStack(alignment: .leading, spacing: UIConstants.smallSpacing) {
+                    Text(invite.roomJid)
+                        .font(.title2semibold)
+                        .foregroundStyle(Color.Material.Text.main)
+                        .lineLimit(1)
+
+                    Text(L10n.Group.Invite.List.Info.invitedBy(invite.from))
+                        .font(.body2)
+                        .foregroundStyle(Color.Material.Text.sub)
+                        .multilineTextAlignment(.leading)
+                }
+
+                HStack(spacing: UIConstants.defaultSpacing) {
+                    Button {
+                        onAccept()
+                    } label: {
+                        actionButtonLabel(
+                            title: L10n.Group.Invite.List.Action.accept,
+                            iconName: "checkmark.circle.fill",
+                            iconColor: Color.Rainbow.greenLight800
+                        )
+                    }
+                    .buttonStyle(PressableButtonStyle())
+
+                    Button {
+                        onDecline()
+                    } label: {
+                        actionButtonLabel(
+                            title: L10n.Group.Invite.List.Action.decline,
+                            iconName: "xmark.circle.fill",
+                            iconColor: Color.Rainbow.red800
+                        )
+                    }
+                    .buttonStyle(PressableButtonStyle())
+                }
             }
-            .aspectRatio(1, contentMode: .fill)
-            .padding(.horizontal, UIConstants.mediumPadding)
-            .padding(.vertical, UIConstants.smallPadding)
         }
+    }
+
+    private func actionButtonLabel(
+        title: String,
+        iconName: String,
+        iconColor: Color
+    ) -> some View {
+        HStack(spacing: UIConstants.mediumSpacing) {
+            Image(systemName: iconName)
+                .foregroundStyle(iconColor)
+
+            Text(title)
+                .foregroundStyle(Color.Material.Text.main)
+        }
+        .font(.body2semibold)
+        .padding(.vertical, 8)
+        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity)
+        .background {
+            Capsule()
+                .fill(Color.Material.Background.light)
+                .stroke(Color.Material.Shape.lightBorder, lineWidth: 1)
+        }
+        .contentShape(Capsule())
     }
 }

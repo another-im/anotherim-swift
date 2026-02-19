@@ -11,6 +11,7 @@ struct ChatsListScreen: View {
     @State private var refresh = false
 
     @State private var showGroupInvites: Bool = false
+    @State private var invites: [MUCInvitation] = []
     @State private var pendingConfiguredRoomJid: String?
 
     private var sortedConversations: [another_xmpp_swift.Conversation] {
@@ -27,31 +28,45 @@ struct ChatsListScreen: View {
         return pinned + regular
     }
 
+    @State private var selectedTab: ConversationListTab = .chats
+
     var body: some View {
         // Content
         VStack(spacing: 0) {
             List {
-                // Group Invites
-                if showGroupInvites {
-                    ConversationListGroupInvitesView(
-                        showGroupInvites: $showGroupInvites
-                    )
-                }
-
-                // Chats list
                 if !conversations.isEmpty {
-                    ForEach(sortedConversations, id: \.self) { conv in
-                        ConversationsRow(
-                            conversation: conv,
-                            userJid: userJid
-                        ) {
-                            refresh.toggle()
+                    Section {
+                        switch selectedTab {
+                        // Chats list
+                        case .chats:
+                            ForEach(sortedConversations, id: \.self) { conv in
+                                ConversationsRow(
+                                    conversation: conv,
+                                    userJid: userJid
+                                ) {
+                                    refresh.toggle()
+                                }
+                            }
+
+                        // Group Invites
+                        case .invites:
+                            GroupInvitesListView(
+                                invites: invites
+                            )
                         }
+                    } header: {
+                        // if showGroupInvites {}
+                        ConversationListHeaderView(
+                            selectedTab: $selectedTab
+                        )
+                        .textCase(nil)
+                        .padding(.top, -UIConstants.defaultPadding)
                     }
                 }
             }
             .id(refresh)
             .listStyle(.plain)
+            .headerProminence(.increased)
             .background(Color.Material.Background.light)
             .overlay {
                 if conversations.isEmpty {
@@ -67,17 +82,8 @@ struct ChatsListScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             SharedNavBarButton(
-                placement: .topBarLeading,
-                image: Image(systemName: "hand.raised.fill")
-            ) {
-                router.showPinCodeScreen { pinCode in
-                    pinCode == "111111"
-                }
-            }
-
-            SharedNavBarButton(
                 placement: .topBarTrailing,
-                image: Image(systemName: "square.and.pencil"),
+                image: Image(systemName: "person.2.badge.plus.fill"),
             ) {
                 pendingConfiguredRoomJid = nil
                 
@@ -109,6 +115,7 @@ struct ChatsListScreen: View {
             for await state in await appStore.stateStream() {
                 conversations = state.conversationsList.list
                 userJid = state.accounts.list.first(where: \.isSelected)?.bareJidStr ?? ""
+                invites = state.receivedMucInvites
                 showGroupInvites = !state.receivedMucInvites.isEmpty
             }
         }

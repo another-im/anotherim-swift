@@ -107,8 +107,8 @@ struct InteractiveSegmentedControl: UIViewRepresentable {
             }
         }
 
-        control.selectedSegmentTintColor = UIColor(Color.Material.Background.light)
-        control.backgroundColor = UIColor(Color.Material.Background.dark)
+        control.selectedSegmentTintColor = UIColor(Color.Material.Shape.white)
+        control.backgroundColor = UIColor(Color.Material.Background.light)
 
         control.addTarget(
             context.coordinator,

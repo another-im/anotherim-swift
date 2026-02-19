@@ -85,11 +85,11 @@ struct ConversationScreen: View {
                 iconType: .charCircle(conversation?.participantJid ?? "")
             ) {
                 router.showScreen(.push) { _ in
-                    if let conversation, conversation.type == .group {
+                    // if let conversation, conversation.type == .group {
                         GroupSettingsScreen()
-                    } else {
-                        ConversationSettingsScreen()
-                    }
+//                    } else {
+//                        ConversationSettingsScreen()
+//                    }
                 }
             }
         }

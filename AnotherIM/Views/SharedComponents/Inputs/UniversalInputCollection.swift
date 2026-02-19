@@ -179,7 +179,7 @@ private struct UniversalInputModifier<T: Hashable>: ViewModifier {
                 HStack {
                     Text(isActive ? "" : prompt)
                         .font(.body2)
-                        .foregroundStyle(Color.Material.Text.sub)
+                        .foregroundStyle(Color.Material.Text.placeholder)
                         .padding(UIConstants.inputPadding)
                     Spacer()
                 }

@@ -37,6 +37,26 @@ struct GroupSettingsScreen: View {
                     }
                 }
 
+                // TODO: - Groups
+                // Owner actions
+                Section {
+                    SharedListAttributedRow(
+                        iconName: "xmark.circle.fill",
+                        title: L10n.Group.Settings.Actions.Owner.Destroy.button,
+                        role: .destructive
+                    ) {
+                        router.showAlert(
+                            .confirmationDialog,
+                            title: L10n.Global.sure,
+                            subtitle: L10n.Group.Settings.Actions.Owner.Destroy.confirmation
+                        ) {
+                            Button(L10n.Global.confirm) {}
+
+                            Button(L10n.Global.cancel, role: .cancel) {}
+                        }
+                    }
+                }
+
                 // Members
                 Section(
                     header: Text(L10n.Group.Settings.Members.header)

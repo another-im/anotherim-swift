@@ -227,6 +227,8 @@
 "ChatsList.alert.pinWarning" = "You can pin only 3 chats";
 "ChatsList.toast.pinned" = "Chat is pinned";
 "ChatsList.toast.unpinned" = "Chat is upinned";
+"ChatList.tab.chats" = "Chats";
+"ChatList.tab.invites" = "Invites";
 "Chats.Create.Main.title" = "Create";
 
 // MARK: - Conversation
@@ -367,9 +369,6 @@
 "group.create.create" = "Create";
 
 // MARK: - Group Invite
-"group.invite.newInvites.title" = "You have new invites to group chats";
-"group.invite.newInvites.button" = "Open Invites";
-"group.invite.list.header" = "Invites to Groups";
 "group.invite.list.info.invitedBy" = "Invited by %@";
 "group.invite.list.action.accept" = "Accept";
 "group.invite.list.action.decline" = "Decline";
@@ -393,6 +392,8 @@
 "group.settings.actions.more.options.clear" = "Clear Messages";
 "group.settings.actions.more.options.block" = "Block Group";
 "group.settings.actions.more.options.reset" = "Reset Encryption";
+"group.settings.actions.owner.destroy.button" = "Destroy Group Chat";
+"group.settings.actions.owner.destroy.confirmation" = "Do you really want to destroy this group chat?";
 "group.settings.attachments.button" = "Group Attachments";
 "group.settings.encryption.button" = "Group Encryption Keys";
 "group.settings.members.header" = "Members";

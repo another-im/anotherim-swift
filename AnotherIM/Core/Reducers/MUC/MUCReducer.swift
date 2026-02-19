@@ -68,6 +68,17 @@ enum MUCReducer: Sendable {
                 
             case .createRoomFailed(let reason):
                 newState.createMUC.loadingState = .failed(reason: reason)
+
+            case .createFlowResolvedAsExistingRoom(let roomJid, let ownerJid):
+                guard case .creatingRoom = newState.createMUC.loadingState,
+                    let roomConfig = newState.createMUC.roomConfig,
+                    roomConfig.ownerJid == ownerJid,
+                    roomNameMatchesConfigured(roomName: roomJid, configuredRoomName: roomConfig.roomName) else {
+                    break
+                }
+                
+                newState.createMUC.roomConfig?.roomJid = roomJid
+                newState.createMUC.loadingState = .done
                 
             case .sendInvite(let roomJid, let fromJid, let toJid, _, _):
                 let key = MUCInvitesOutgoingState.Key(roomJid: roomJid, fromJid: fromJid, toJid: toJid)
@@ -159,16 +170,15 @@ enum MUCReducer: Sendable {
                 newState.mucRoomConfigPayloadByRoomJid.removeValue(forKey: stripRoomJid(roomJid))
                 
             case .roomDestroyFailed(let roomJid, let jid, let reason):
-                let key = MUCRoomDestroyState.Key(roomJid: stripRoomJid(roomJid), jid: jid)
+                let key = MUCRoomDestroyState.Key(roomJid: roomJid, jid: jid)
                 newState.mucRoomDestroy.statusByKey[key] = .failed(reason: reason)
 
             case .roomJoined(let roomJid, let toJid, _):
-                let bareRoomJid = stripRoomJid(roomJid)
                 let invitesToRemove = newState.receivedMucInvites.filter { invite in
-                    stripRoomJid(invite.roomJid) == bareRoomJid && invite.to == toJid
+                    invite.roomJid == roomJid && invite.to == toJid
                 }
                 newState.receivedMucInvites.removeAll { invite in
-                    stripRoomJid(invite.roomJid) == bareRoomJid && invite.to == toJid
+                    invite.roomJid == roomJid && invite.to == toJid
                 }
                 for invitation in invitesToRemove {
                     let key = MUCIncomingInvitesState.Key(invitation: invitation)
@@ -378,6 +388,20 @@ enum MUCReducer: Sendable {
                     } else {
                         return .just(.muc(.roomJoined(roomJid: roomJid, toJid: bareJid, nick: nick)))
                     }
+
+                case .roomJoinResolved(let roomName, _, let resolution):
+                    guard resolution == .joinedExistingRoom else {
+                        return .none
+                    }
+                    
+                    guard case .creatingRoom = state.createMUC.loadingState,
+                        let config = state.createMUC.roomConfig,
+                        config.ownerJid == bareJid,
+                        roomNameMatchesConfigured(roomName: roomName, configuredRoomName: config.roomName) else {
+                        return .none
+                    }
+                    
+                    return .just(.muc(.createFlowResolvedAsExistingRoom(roomJid: roomName, ownerJid: bareJid)))
                     
                 case .joinRoomFailed(let roomName, let error):
                     var actions: [AppAction] = [
@@ -393,7 +417,7 @@ enum MUCReducer: Sendable {
                     if let config = state.createMUC.roomConfig,
                         state.createMUC.loadingState == .creatingRoom,
                         config.ownerJid == bareJid {
-                        if roomName == config.roomName || roomName.hasPrefix("\(config.roomName)@") {
+                        if roomNameMatchesConfigured(roomName: roomName, configuredRoomName: config.roomName) {
                             actions.append(.muc(.createRoomFailed(reason: "\(error.localizedDescription)\n\(String(describing: error))")))
                         }
                     }
@@ -520,5 +544,9 @@ enum MUCReducer: Sendable {
         guard let slashIndex = roomJid.firstIndex(of: "/") else { return roomJid }
         let bare = String(roomJid[..<slashIndex])
         return bare.isEmpty ? roomJid : bare
+    }
+
+    private static func roomNameMatchesConfigured(roomName: String, configuredRoomName: String) -> Bool {
+        return roomName == configuredRoomName || roomName.hasPrefix("\(configuredRoomName)@")
     }
 }

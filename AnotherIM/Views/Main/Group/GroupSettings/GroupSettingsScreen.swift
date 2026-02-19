@@ -3,6 +3,8 @@ import SwiftUI
 
 struct GroupSettingsScreen: View {
     @Environment(\.router) var router
+    
+    let roomJid: String
 
     var body: some View {
         Form {
@@ -50,7 +52,12 @@ struct GroupSettingsScreen: View {
                             title: L10n.Global.sure,
                             subtitle: L10n.Group.Settings.Actions.Owner.Destroy.confirmation
                         ) {
-                            Button(L10n.Global.confirm) {}
+                            Button(L10n.Global.confirm) {
+                                Task {
+                                    // TODO: add reason if needed
+                                    await appStore.send(.muc(.destroyRoom(roomJid: roomJid, reason: nil)))
+                                }
+                            }
 
                             Button(L10n.Global.cancel, role: .cancel) {}
                         }

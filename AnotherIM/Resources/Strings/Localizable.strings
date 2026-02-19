@@ -400,3 +400,15 @@
 "group.settings.members.invite" = "Invite a New Member";
 "group.settings.members.action.privateChat" = "Open Private Chat";
 "group.settings.members.action.keys" = "Show Encryption Keys";
+
+// MARK: - Group Validation
+"group.validation.field.roomId" = "Room ID";
+"group.validation.field.nickname" = "Nickname";
+"group.validation.field.roomName" = "Room name";
+
+"group.validation.error.required" = "Field \"%1$@\" is required.";
+"group.validation.error.onlyWhitespaces" = "Field \"%1$@\" cannot contain only spaces.";
+"group.validation.error.multiline" = "Field \"%1$@\" must be single-line.";
+"group.validation.error.forbiddenCharacters" = "Field \"%1$@\" cannot contain spaces or \" & ' / : < > @.";
+"group.validation.error.tooLongBytes" = "Field \"%1$@\" must be at most %2$d bytes.";
+"group.validation.error.tooLongCharacters" = "Field \"%1$@\" must be at most %2$d characters.";

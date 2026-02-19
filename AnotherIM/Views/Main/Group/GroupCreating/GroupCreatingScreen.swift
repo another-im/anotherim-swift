@@ -21,6 +21,8 @@ struct GroupCreatingScreen: View {
     
     @State private var hasSubmittedCreate: Bool = false
     @State private var didEmitConfiguredCallback: Bool = false
+    
+    @State private var canShowEmptyFieldError: Bool = false
 
     @State private var chosenContacts: Set<RosterItem> = []
     
@@ -30,6 +32,37 @@ struct GroupCreatingScreen: View {
         return createGroupState == .creatingRoom ||
         createGroupState == .configuringRoom ||
         createGroupState == .sendingInvites
+    }
+
+    private var roomIdValidationError: MUCTextInputValidationError? {
+        guard !groupName.isEmpty else {
+            return canShowEmptyFieldError ? MUCTextInputValidationError.required : nil
+        }
+        return MUCTextInputValidator.validateRoomId(groupName)
+    }
+
+    private var nicknameValidationError: MUCTextInputValidationError? {
+        guard !userNickname.isEmpty else {
+            return canShowEmptyFieldError ? MUCTextInputValidationError.required : nil
+        }
+        return MUCTextInputValidator.validateNickname(userNickname)
+    }
+
+    private var roomIdError: String? {
+        guard let error = roomIdValidationError else { return nil }
+        return MUCTextInputValidator.message(for: error, field: .roomId)
+    }
+
+    private var nicknameError: String? {
+        guard let error = nicknameValidationError else { return nil }
+        return MUCTextInputValidator.message(for: error, field: .nickname)
+    }
+
+    private var canCreateGroup: Bool {
+        ownerJid != nil &&
+        roomIdValidationError == nil &&
+        nicknameValidationError == nil &&
+        !isLoading
     }
     
     init(onRoomConfigured: ((String) -> Void)? = nil) {
@@ -57,7 +90,8 @@ struct GroupCreatingScreen: View {
                     fieldType: .groupName,
                     contentType: .username,
                     keyboardType: .default,
-                    submitLabel: .done
+                    submitLabel: .done,
+                    error: .constant(roomIdError)
                 ) {
                     focus = .userNickname
                 }
@@ -75,7 +109,8 @@ struct GroupCreatingScreen: View {
                     fieldType: .userNickname,
                     contentType: .username,
                     keyboardType: .default,
-                    submitLabel: .done
+                    submitLabel: .done,
+                    error: .constant(nicknameError)
                 ) {
                     focus = nil
                 }
@@ -130,9 +165,13 @@ struct GroupCreatingScreen: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Button(L10n.Group.Create.create) {
                     guard let ownerJid else { return }
+                    canShowEmptyFieldError = true
+                    guard canCreateGroup else { return }
+
                     hasSubmittedCreate = true
                     didEmitConfiguredCallback = false
                     roomJidFromFlow = nil
+                    focus = nil
                     
                     Task {
                         let invitedJids = chosenContacts.map { $0.jid }
@@ -151,7 +190,7 @@ struct GroupCreatingScreen: View {
                     }
                 }
                 .foregroundStyle(Color.Material.Elements.active)
-                .disabled(groupName.isEmpty)
+                .disabled(!canCreateGroup)
             }
         }
         .toolbarBackground(.hidden, for: .navigationBar)
@@ -174,7 +213,11 @@ struct GroupCreatingScreen: View {
             
             let reachedConfiguredRoomState = old == .configuringRoom &&
                 (new == .sendingInvites || new == .done)
-            guard reachedConfiguredRoomState, !didEmitConfiguredCallback else { return }
+            let reachedExistingRoomFallbackState = old == .creatingRoom && new == .done
+            guard reachedConfiguredRoomState || reachedExistingRoomFallbackState,
+                !didEmitConfiguredCallback else {
+                return
+            }
             
             guard let roomJid = roomJidFromFlow else {
                 showErrorAlert(description: "Failed to determine room JID after configuration")
@@ -189,12 +232,12 @@ struct GroupCreatingScreen: View {
         }
     }
     
-    // TODO: finish with error description
+    // TODO: Localize description
     private func showErrorAlert(description: String) {
         router.showAlert(
             .alert,
             title: L10n.Global.Error.title,
-            subtitle: "NOT LOCALIZED: \n\(description)"
+            subtitle: "\(description)"
         ) {
             Button(L10n.Global.ok, role: .cancel) {}
         }

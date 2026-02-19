@@ -55,12 +55,13 @@ struct ChatsListScreen: View {
                             )
                         }
                     } header: {
-                        // if showGroupInvites {}
-                        ConversationListHeaderView(
-                            selectedTab: $selectedTab
-                        )
-                        .textCase(nil)
-                        .padding(.top, -UIConstants.defaultPadding)
+                        if showGroupInvites {
+                            ConversationListHeaderView(
+                                selectedTab: $selectedTab
+                            )
+                            .textCase(nil)
+                            .padding(.top, -UIConstants.defaultPadding)
+                        }
                     }
                 }
             }

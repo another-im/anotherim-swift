@@ -90,9 +90,8 @@ struct AttachmentPickerSheet: View {
                     .transition(.move(edge: .bottom))
                 }
             }
-            // TODO: consider changes for animation
-            // .animation(.easeInOut, value: !selectedAssets.isEmpty)
         }
+        .ignoresSafeArea(edges: .bottom)
         .navigationBarBackButtonHidden()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -282,7 +281,7 @@ private struct MediaSendingBar: View {
                     .foregroundStyle(Color.Material.Text.main)
             }
         }
-        .frame(height: UIConstants.tabBarHeight)
+        .frame(height: UIConstants.tabBarHeight + UIConstants.mediumPadding)
         .background(.ultraThinMaterial)
     }
 }

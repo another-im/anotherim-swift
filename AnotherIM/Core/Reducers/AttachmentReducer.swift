@@ -5,6 +5,7 @@ import Foundation
 enum AttachmentError: Equatable, Sendable, LocalizedError {
     case fileTooLarge
     case forbidden
+    case uploadFailed
     case unableToWriteOnDisk
 }
 
@@ -19,6 +20,9 @@ enum AttachmentReducer: Sendable {
             }
 
             newState.conversation.attachmentError = error
+
+        case .conversation(.clearAttachmentError):
+            newState.conversation.attachmentError = nil
             
         case .clients(.clientEventReceived(_, event: .disco(.serverInfoUpdated(let info)))):
             newState.login.maxAttachmentSizeBytes = info.maxUploadFileSize
@@ -125,8 +129,11 @@ enum AttachmentReducer: Sendable {
                 case .forbidden:
                     return .just(.conversation(.attachmentFailed(dialogId: dialogId, error: .forbidden)))
 
-                default:
-                    return .none
+                case .uploadFailed, .wrongRequest, .noSupport, .downloadFailed:
+                    return .just(.conversation(.attachmentFailed(dialogId: dialogId, error: .uploadFailed)))
+
+                @unknown default:
+                    return .just(.conversation(.attachmentFailed(dialogId: dialogId, error: .uploadFailed)))
                 }
 
             default:

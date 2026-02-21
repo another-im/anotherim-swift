@@ -10,22 +10,23 @@ enum MUCReducer: Sendable {
         case .muc(let mucAction):
             switch mucAction {
             case .createRoom(let roomJid, let ownerJid, let ownerNickName, let invitedJids, let inviteReason, let roomPassword):
+                let normalizedRoomId = roomJid.lowercased()
                 newState.createMUC.roomConfig = .init(
                     ownerJid: ownerJid,
                     ownerNickname: ownerNickName,
-                    roomName: roomJid,
+                    roomName: normalizedRoomId,
                     invitedJids: invitedJids,
                     inviteReason: inviteReason,
                     roomPassword: roomPassword
                 )
                 newState.createMUC.loadingState = .creatingRoom
                 
-                let keysToReset = invitedJids.map { MUCInvitesOutgoingState.Key(roomJid: roomJid, fromJid: ownerJid, toJid: $0) }
+                let keysToReset = invitedJids.map { MUCInvitesOutgoingState.Key(roomJid: normalizedRoomId, fromJid: ownerJid, toJid: $0) }
                 for key in keysToReset {
                     newState.mucInvites.statusByKey[key] = .idle
                 }
                 newState.mucInvites.failures.removeAll { failure in
-                    failure.roomJid == roomJid && failure.fromJid == ownerJid
+                    failure.roomJid == normalizedRoomId && failure.fromJid == ownerJid
                 }
                 
             case .roomCreatedAndLockedForConfig(let roomJid):

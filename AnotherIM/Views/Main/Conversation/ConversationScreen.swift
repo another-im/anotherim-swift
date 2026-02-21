@@ -16,6 +16,8 @@ struct ConversationScreen: View {
     @State private var needScrollToBottom: (() -> Void)?
     
     @State private var maxAttachmentSizeBytes: Int?
+    @State private var attachmentError: AttachmentError?
+    @State private var isAttachmentErrorAlertPresented = false
 
     private var isChatSecure: Bool {
         guard let conversation, let currentUserJid else { return true }
@@ -117,7 +119,39 @@ struct ConversationScreen: View {
                 conversation = state.conversation.current
                 loadingState = state.conversation.loadingState
                 maxAttachmentSizeBytes = state.login.maxAttachmentSizeBytes
+                attachmentError = state.conversation.attachmentError
             }
         }
+        .onChange(of: attachmentError) { _, newValue in
+            guard newValue != nil else {
+                isAttachmentErrorAlertPresented = false
+                return
+            }
+            guard !isAttachmentErrorAlertPresented else { return }
+            showAttachmentErrorAlert()
+        }
+    }
+
+    private func showAttachmentErrorAlert() {
+        isAttachmentErrorAlertPresented = true
+        router.showAlert(
+            .alert,
+            title: L10n.Conversation.Attachment.errorTitle,
+            subtitle: L10n.Conversation.Attachment.errorMessage,
+            alert: {
+                Button(
+                    role: .cancel,
+                    action: {
+                        isAttachmentErrorAlertPresented = false
+                        Task {
+                            await appStore.send(.conversation(.clearAttachmentError))
+                        }
+                    },
+                    label: {
+                        Text(L10n.Global.cancel)
+                    }
+                )
+            }
+        )
     }
 }

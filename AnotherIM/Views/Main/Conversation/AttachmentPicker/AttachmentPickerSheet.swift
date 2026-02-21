@@ -13,7 +13,6 @@ struct AttachmentPickerSheet: View {
     let isChatSecure: Bool
 
     @State var maxAttachmentSizeBytes: Int?
-    @State private var attachmentError: AttachmentError?
 
     @State private var exportService = AssetExportService()
     @State private var fileManager = AnotherFileManager()
@@ -92,7 +91,7 @@ struct AttachmentPickerSheet: View {
                 }
             }
             // TODO: consider changes for animation
-//            .animation(.easeInOut, value: !selectedAssets.isEmpty)
+            // .animation(.easeInOut, value: !selectedAssets.isEmpty)
         }
         .navigationBarBackButtonHidden()
         .navigationBarTitleDisplayMode(.inline)
@@ -131,7 +130,6 @@ struct AttachmentPickerSheet: View {
                 currentDialogId = state.conversation.current?.id ?? ""
                 currentUserJid = state.accounts.list.filter { $0.isSelected }.first?.bareJidStr
                 maxAttachmentSizeBytes = state.login.maxAttachmentSizeBytes
-                attachmentError = state.conversation.attachmentError
             }
         }
         .task {
@@ -144,9 +142,6 @@ struct AttachmentPickerSheet: View {
             for await _ in exportService.errors {
                 showAttachmentErrorAlert()
             }
-        }
-        .onChange(of: attachmentError) { _, _ in
-            showAttachmentErrorAlert()
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
             photoAuthorizationStatus = PHPhotoLibrary.authorizationStatus(for: .readWrite)

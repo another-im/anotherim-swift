@@ -62,6 +62,10 @@ enum CallReducer: Sendable {
                             candidate.sdpMLineIndex
                         )))
 
+                    case .remoteIceApplied(let result):
+                        await env.logger.log("call.reducer", .debug, "wrapper->reducer remote ICE applied with result: \(result)", nil, nil)
+                        return AppAction.call(.empty)
+
                     default:
                         await env.logger.log("call.reducer", .error, "wrapper->reducer webrtc action", ["unhandled action": "\($0)"], nil)
                         return AppAction.call(.empty)
@@ -70,6 +74,7 @@ enum CallReducer: Sendable {
 
             case .audioSession(let enabled):
                 await env.webrtc.configureAudioSession(enabled: enabled)
+                await env.logger.log("call.reducer", .debug, "activate audio session (isActive: \(enabled))", nil, nil)
                 return .none
             }
 
@@ -141,6 +146,11 @@ enum CallReducer: Sendable {
             }
             return .just(.clients(.clientSend(bareJid: owner, action: .jingle(.sendIceCandidate(sdp, sdpMid, sdpMLineIndex)))))
 
+        case .call(.outgoing(.gotRemoteIce(let sdp, let sdpMid, let sdpMLineIndex))):
+            await env.logger.log("call.reducer", .debug, "trying to apply remote ICE candidate to webrtc", nil, nil)
+            await env.webrtc.setRemoteCandidate(.init(sdp: sdp, sdpMid: sdpMid, sdpMLineIndex: sdpMLineIndex))
+            return .none
+
         // MARK: - Lib answers
         case .clients(.clientEventReceived(let bareJid, let event)):
             switch event {
@@ -151,6 +161,9 @@ enum CallReducer: Sendable {
 
                 case .gotSdpAnswer(let sdpAnswer):
                     return .just(.call(.outgoing(.gotAnswer(sdpAnswer))))
+
+                case .gotRemoteCandidate(let sdp, let sdpMid, let sdpMLineIndex):
+                    return .just(.call(.outgoing(.gotRemoteIce(sdp, sdpMid, sdpMLineIndex))))
                 }
 
             default:

@@ -141,6 +141,7 @@ enum AppAction {
             case sendOffer(String)
             case gotAnswer(String)
             case sendLocalCandidate(String, String?, Int32)
+            case gotRemoteIce(String, String?, Int32)
         }
 
         enum Wrappers {

@@ -40,6 +40,9 @@ final actor WebRTCWrapper {
 
     private let rtcAudioSession = RTCAudioSession.sharedInstance()
 
+    private var isRemoteSessionApplied = false
+    private var remoteCandidates: [IceCandidateDTO] = []
+
     init(logger: LogSink) {
         self.logger = logger
 
@@ -260,13 +263,23 @@ extension WebRTCWrapper {
             let result: SignalingResult = error == nil ? .applied : .failed
             self.eventContinuation.yield(.remoteSdpApplied(result))
         }
+        isRemoteSessionApplied = true
+        drainRemoteIce()
     }
 
     func setRemoteCandidate(_ remoteCandidate: IceCandidateDTO) {
-        let candidate = remoteCandidate.toRTC()
-        peerConnection?.add(candidate) { error in
-            let result: SignalingResult = error == nil ? .applied : .failed
-            self.eventContinuation.yield(.remoteIceApplied(result))
+        remoteCandidates.append(remoteCandidate)
+        drainRemoteIce()
+    }
+
+    private func drainRemoteIce() {
+        let candidates = remoteCandidates.map { $0.toRTC() }
+        remoteCandidates = []
+        for candidate in candidates {
+            peerConnection?.add(candidate) { error in
+                let result: SignalingResult = error == nil ? .applied : .failed
+                self.eventContinuation.yield(.remoteIceApplied(result))
+            }
         }
     }
 
@@ -325,18 +338,24 @@ extension WebRTCWrapper {
         remoteVideoTrack?.add(renderer)
     }
 
-    func configureAudioSession(enabled _: Bool) {
+    func configureAudioSession(enabled: Bool) {
         logger.log("media", .debug, "Configuring shared rtcAudioSession...", nil, nil)
         rtcAudioSession.lockForConfiguration()
+        defer {
+            rtcAudioSession.unlockForConfiguration()
+        }
+
         do {
             try rtcAudioSession.setCategory(AVAudioSession.Category.playAndRecord)
             try rtcAudioSession.setMode(AVAudioSession.Mode.voiceChat)
+            try rtcAudioSession.setActive(enabled)
         } catch {
             logger.log("media", .debug, "Error changeing AVAudioSession category: \(error)", nil, nil)
         }
-        rtcAudioSession.useManualAudio = true
-        rtcAudioSession.isAudioEnabled = false
-        rtcAudioSession.unlockForConfiguration()
+
+        // TODO: manual needs for mic on/off?
+        rtcAudioSession.useManualAudio = false // true
+        rtcAudioSession.isAudioEnabled = enabled
         eventContinuation.yield(.audioSessionConfigured)
     }
 }

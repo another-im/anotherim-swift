@@ -199,7 +199,7 @@ private extension WebRTCWrapper {
 
             localVideoTrack = videoTrack
             peerConnection?.add(videoTrack, streamIds: ["-"])
-            remoteVideoTrack = peerConnection?.transceivers.first { $0.mediaType == .video }?.receiver.track as? RTCVideoTrack
+            eventContinuation.yield(.localVideoTrackReady)
         }
     }
 
@@ -292,7 +292,7 @@ extension WebRTCWrapper {
 
 // MARK: - Media
 extension WebRTCWrapper {
-    func startCaptureLocalVideo(renderer: RTCVideoRenderer, andCameraPosition position: AVCaptureDevice.Position) {
+    func startCaptureLocalVideo(renderer _: RTCVideoRenderer, andCameraPosition position: AVCaptureDevice.Position) {
         guard let capturer = videoCapturer as? RTCCameraVideoCapturer else {
             logger.log("media", .debug, "Start capture local: video capturer broken or not ready", nil, nil)
             return
@@ -321,7 +321,6 @@ extension WebRTCWrapper {
             fps: Int(fps.maxFrameRate)
         )
 
-        localVideoTrack?.add(renderer)
         logger.log("media", .debug, "Start capture local video", nil, nil)
     }
 
@@ -332,11 +331,6 @@ extension WebRTCWrapper {
         }
         capturer.stopCapture()
         logger.log("media", .debug, "Stop capture local video", nil, nil)
-    }
-
-    func renderRemoteVideo(to renderer: RTCVideoRenderer) {
-        logger.log("media", .debug, "Start rendering remote video", nil, nil)
-        remoteVideoTrack?.add(renderer)
     }
 
     func configureAudioSession(enabled: Bool) {
@@ -357,6 +351,41 @@ extension WebRTCWrapper {
         rtcAudioSession.useManualAudio = false // true here later, for better control
         rtcAudioSession.isAudioEnabled = enabled
         eventContinuation.yield(.audioSessionConfigured)
+    }
+
+    func attachLocalVideoRenderer(_ renderer: RTCVideoRenderer) {
+        logger.log("media", .debug, "Start rendering local video", nil, nil)
+        localVideoTrack?.add(renderer)
+    }
+
+    func detachLocalVideoRenderer(_ renderer: RTCVideoRenderer) {
+        logger.log("media", .debug, "Stop rendering local video", nil, nil)
+        localVideoTrack?.remove(renderer)
+    }
+
+    func attachRemoteVideoRenderer(_ renderer: RTCVideoRenderer) {
+        logger.log("media", .debug, "Start rendering remote video", nil, nil)
+        remoteVideoTrack?.add(renderer)
+    }
+
+    func detachRemoteVideoRenderer(_ renderer: RTCVideoRenderer) {
+        logger.log("media", .debug, "Stop rendering remote video", nil, nil)
+        remoteVideoTrack?.remove(renderer)
+    }
+
+    func refreshRemoteMedia() {
+        guard let peerConnection else { return }
+
+        let newTrack = peerConnection.transceivers
+            .first { $0.mediaType == .video }?
+            .receiver
+            .track as? RTCVideoTrack
+
+        guard let newTrack else { return }
+        guard newTrack !== remoteVideoTrack else { return }
+
+        remoteVideoTrack = newTrack
+        eventContinuation.yield(.remoteVideoTrackReady)
     }
 }
 
@@ -472,11 +501,10 @@ final class PeerConnectionDelegate: NSObject, RTCPeerConnectionDelegate {
 
     func peerConnection(_: RTCPeerConnection, didAdd stream: RTCMediaStream) {
         logger.log("", .debug, "peer connection did add stream", ["stream": "\(stream)"], nil)
-        guard let wrapper else {
-            logger.log("", .debug, "peer connection delegate not found!", nil, nil)
-            return
+        guard let wrapper else { return }
+        Task { @MainActor in
+            await wrapper.refreshRemoteMedia()
         }
-        // box.handleRemoteMediaStream(stream)
     }
 
     func peerConnection(_: RTCPeerConnection, didRemove stream: RTCMediaStream) {
@@ -484,6 +512,9 @@ final class PeerConnectionDelegate: NSObject, RTCPeerConnectionDelegate {
         guard let wrapper else {
             logger.log("", .debug, "peer connection delegate not found!", nil, nil)
             return
+        }
+        Task { @MainActor in
+            await wrapper.refreshRemoteMedia()
         }
     }
 

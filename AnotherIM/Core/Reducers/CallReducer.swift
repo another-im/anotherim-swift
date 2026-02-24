@@ -14,6 +14,12 @@ enum CallReducer: Sendable {
         case .call(.outgoing(.sendPropose)):
             newState.callState.activeCall?.status = .reported
 
+        case .call(.localVideoReady):
+            newState.callState.activeCall?.isLocalVideoAvailable = true
+
+        case .call(.remoteVideoReady):
+            newState.callState.activeCall?.isRemoteVideoAvailable = true
+
         default:
             break
         }
@@ -65,6 +71,14 @@ enum CallReducer: Sendable {
                     case .remoteIceApplied(let result):
                         await env.logger.log("call.reducer", .debug, "wrapper->reducer remote ICE applied with result: \(result)", nil, nil)
                         return AppAction.call(.empty)
+
+                    case .localVideoTrackReady:
+                        await env.logger.log("call.reducer", .debug, "wrapper->reducer local video track ready", nil, nil)
+                        return AppAction.call(.localVideoReady)
+
+                    case .remoteVideoTrackReady:
+                        await env.logger.log("call.reducer", .debug, "wrapper->reducer remote video track ready", nil, nil)
+                        return AppAction.call(.remoteVideoReady)
 
                     default:
                         await env.logger.log("call.reducer", .error, "wrapper->reducer webrtc action", ["unhandled action": "\($0)"], nil)

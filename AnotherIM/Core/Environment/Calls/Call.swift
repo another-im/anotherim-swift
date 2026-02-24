@@ -36,5 +36,5 @@ struct Call: Sendable, Equatable {
     var audioRoute: AudioRoute = .speaker
 
     var isRemoteVideoAvailable: Bool = false
-    var isLocalVideoEnabled: Bool = true
+    var isLocalVideoAvailable: Bool = false
 }

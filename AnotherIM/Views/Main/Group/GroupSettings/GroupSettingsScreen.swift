@@ -3,7 +3,9 @@ import SwiftUI
 
 struct GroupSettingsScreen: View {
     @Environment(\.router) var router
+    @State private var chosenInviteContacts: Set<RosterItem> = []
     
+    let currentUserJid: String
     let roomJid: String
 
     var body: some View {
@@ -39,7 +41,6 @@ struct GroupSettingsScreen: View {
                     }
                 }
 
-                // TODO: - Groups
                 // Owner actions
                 Section {
                     SharedListAttributedRow(
@@ -73,10 +74,13 @@ struct GroupSettingsScreen: View {
                         title: L10n.Group.Settings.Members.invite,
                         actionIconType: .add
                     ) {
+                        chosenInviteContacts = []
                         router.showScreen(.sheet) { _ in
-                            // TODO: - GROUPS: Make Invites
                             MemberInviteScreen(
-                                chosenContacts: .constant([])
+                                chosenContacts: $chosenInviteContacts,
+                                onConfirmSelection: { selected in
+                                    handleInviteConfirm(selected)
+                                }
                             )
                         }
                     }
@@ -102,5 +106,26 @@ struct GroupSettingsScreen: View {
         }
         .toolbarBackground(Material.ultraThin, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
+    }
+
+    private func handleInviteConfirm(_ selected: Set<RosterItem>) {
+        guard !selected.isEmpty else { return }
+        let toJids = selected.map(\.jid)
+
+        Task {
+            for toJid in toJids {
+                await appStore.send(
+                    .muc(
+                        .sendInvite(
+                            roomJid: roomJid,
+                            fromJid: currentUserJid,
+                            toJid: toJid,
+                            reason: nil,
+                            password: nil
+                        )
+                    )
+                )
+            }
+        }
     }
 }

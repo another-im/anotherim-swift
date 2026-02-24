@@ -78,8 +78,9 @@ struct ConversationScreen: View {
                 }
                 .onTapGesture {
                     router.showScreen(.push) { _ in
-                        if let conversation, conversation.type == .group {
-                            GroupSettingsScreen(roomJid: conversation.id)
+                        if let conversation, conversation.type == .group,
+                        let currentUserJid {
+                            GroupSettingsScreen(currentUserJid: currentUserJid, roomJid: conversation.id)
                         } else {
                             ConversationSettingsScreen()
                         }
@@ -91,8 +92,9 @@ struct ConversationScreen: View {
                 iconType: .charCircle(conversation?.participantJid ?? "")
             ) {
                 router.showScreen(.push) { _ in
-                    if let conversation, conversation.type == .group {
-                        GroupSettingsScreen(roomJid: conversation.id)
+                    if let conversation, conversation.type == .group,
+                    let currentUserJid {
+                        GroupSettingsScreen(currentUserJid: currentUserJid, roomJid: conversation.id)
                     } else {
                         ConversationSettingsScreen()
                     }

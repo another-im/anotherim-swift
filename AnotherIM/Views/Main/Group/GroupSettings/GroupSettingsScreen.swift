@@ -4,6 +4,7 @@ import SwiftUI
 struct GroupSettingsScreen: View {
     @Environment(\.router) var router
     @State private var chosenInviteContacts: Set<RosterItem> = []
+    @State private var didShowInviteErrorAlert = false
     
     let currentUserJid: String
     let roomJid: String
@@ -95,6 +96,11 @@ struct GroupSettingsScreen: View {
             }
         }
         .background(Color.Material.Background.light)
+        .task {
+            for await state in await appStore.stateStream() {
+                handleInviteFailuresStateUpdate(state)
+            }
+        }
         .navigationBarBackButtonHidden()
         .toolbar {
             SharedNavBarButton(
@@ -111,6 +117,7 @@ struct GroupSettingsScreen: View {
     private func handleInviteConfirm(_ selected: Set<RosterItem>) {
         guard !selected.isEmpty else { return }
         let toJids = selected.map(\.jid)
+        didShowInviteErrorAlert = false
 
         Task {
             for toJid in toJids {
@@ -126,6 +133,34 @@ struct GroupSettingsScreen: View {
                     )
                 )
             }
+        }
+    }
+
+    private func handleInviteFailuresStateUpdate(_ state: AppState) {
+        guard !didShowInviteErrorAlert else { return }
+
+        let selectedJids = chosenInviteContacts.map(\.jid)
+        guard !selectedJids.isEmpty else { return }
+
+        let inviteFailure = state.mucInvites.failures.last(where: { failure in
+            failure.roomJid == roomJid &&
+                failure.fromJid == currentUserJid &&
+                selectedJids.contains(failure.toJid)
+        })
+
+        guard let inviteFailure else { return }
+        print("check: \(inviteFailure)")
+        showInviteErrorAlert(reason: inviteFailure.reason)
+        didShowInviteErrorAlert = true
+    }
+
+    private func showInviteErrorAlert(reason: String) {
+        router.showAlert(
+            .alert,
+            title: L10n.Global.Error.title,
+            subtitle: reason
+        ) {
+            Button(L10n.Global.ok, role: .cancel) {}
         }
     }
 }

@@ -1,10 +1,13 @@
 import UIKit
+import Photos
 
 final class MediaAssetCollectionViewCell: UICollectionViewCell {
     private let selectionIndicator = UIView()
     private let selectionLabel = UILabel()
 
     private let imageView = UIImageView()
+
+    var imageRequestIdentifier: PHImageRequestID?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -30,6 +33,9 @@ final class MediaAssetCollectionViewCell: UICollectionViewCell {
 
     override func prepareForReuse() {
         super.prepareForReuse()
+
+        imageRequestIdentifier = nil
+        configure(with: nil)
         configureSelectionIndicator(isSelected: false, index: nil)
     }
 

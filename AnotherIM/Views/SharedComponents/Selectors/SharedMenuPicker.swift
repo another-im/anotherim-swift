@@ -23,16 +23,14 @@ struct SharedMenuPicker<Selection: Hashable>: View {
                 }
             }
         } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: UIConstants.smallSpacing) {
                 Text(title(selection))
                     .font(.body2)
-                    .foregroundStyle(Color.Material.Text.sub)
 
                 Image(systemName: "chevron.down")
                     .imageScale(.small)
-                    .foregroundStyle(Color.Material.Text.sub)
             }
-            .contentShape(Rectangle())
+            .foregroundStyle(Color.Material.Text.sub)
         }
     }
 }

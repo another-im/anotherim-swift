@@ -8,27 +8,35 @@ final class MediaLibraryPickerViewController: UIViewController {
 
     private lazy var collectionView: UICollectionView = {
         let layout = UICollectionViewFlowLayout()
-        layout.minimumInteritemSpacing = collectionSpacing
-        layout.minimumLineSpacing = collectionSpacing
+        layout.minimumInteritemSpacing = collectionViewItemSpacing
+        layout.minimumLineSpacing = collectionViewItemSpacing
 
         let collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
         collectionView.backgroundColor = UIColor(.Material.Background.dark)
         collectionView.isScrollEnabled = true
 
-        collectionView.register(MediaAssetCollectionViewCell.self, forCellWithReuseIdentifier: mediaCellIdentifier)
-        collectionView.register(CameraCollectionViewCell.self, forCellWithReuseIdentifier: cameraCellIdentifier)
+        collectionView.register(
+            MediaAssetCollectionViewCell.self,
+            forCellWithReuseIdentifier: mediaCellReuseIdentifier
+        )
+        collectionView.register(
+            CameraCollectionViewCell.self,
+            forCellWithReuseIdentifier: cameraCellReuseIdentifier
+        )
 
         return collectionView
     }()
 
     // MARK: - Other stored properties
 
-    private let cameraCellIdentifier = "CameraCollectionViewCell"
-    private let mediaCellIdentifier = "MediaAssetCollectionViewCell"
+    private let cameraCellReuseIdentifier = "CameraCollectionViewCell"
+    private let mediaCellReuseIdentifier = "MediaAssetCollectionViewCell"
 
     private let fileManager: AnotherFileManager
 
-    private var assets: [PHAsset] = []
+    private var assetsFetchResult: PHFetchResult<PHAsset>?
+    private var selectedAssetIdentifiers: Set<String> = []
+
     @Binding private var selectedAssets: [PHAsset]
 
     private let imageManager = PHCachingImageManager()
@@ -36,20 +44,28 @@ final class MediaLibraryPickerViewController: UIViewController {
     private var assetCollections: [PHAssetCollection] = []
     private var selectedCollection: PHAssetCollection?
 
-    private let collectionSpacing: CGFloat = 1
+    private let collectionViewItemSpacing: CGFloat = 1
+    private let collectionViewColumnsCount: CGFloat = 3
 
     private let currentUserJid: String
-
     private let maxSizeBytes: Int?
 
-    /// Closure that will process fileURL from camera. It is set from outside and fileURL is processed somewhere outside of this controller. This controller just passes it to camera screen
     private let completion: () -> Void
     private let isEncrypted: Bool
 
+    private lazy var imageRequestOptions: PHImageRequestOptions = {
+        let requestOptions = PHImageRequestOptions()
+        requestOptions.isSynchronous = false
+        requestOptions.deliveryMode = .opportunistic
+        requestOptions.resizeMode = .fast
+        requestOptions.isNetworkAccessAllowed = false
+        return requestOptions
+    }()
+
     private var showsCameraCell: Bool {
         guard let selectedCollection else { return true }
-
-        return selectedCollection.assetCollectionType == .smartAlbum && selectedCollection.assetCollectionSubtype == .smartAlbumUserLibrary
+        return selectedCollection.assetCollectionType == .smartAlbum
+            && selectedCollection.assetCollectionSubtype == .smartAlbumUserLibrary
     }
 
     // MARK: - Init/deinit
@@ -69,6 +85,8 @@ final class MediaLibraryPickerViewController: UIViewController {
         self.maxSizeBytes = maxSizeBytes
         self.completion = completion
         super.init(nibName: nil, bundle: nil)
+
+        selectedAssetIdentifiers = Set(selectedAssets.wrappedValue.map(\.localIdentifier))
     }
 
     @available(*, unavailable)
@@ -88,6 +106,7 @@ final class MediaLibraryPickerViewController: UIViewController {
 
         collectionView.dataSource = self
         collectionView.delegate = self
+        collectionView.prefetchDataSource = self
 
         setupConstraints()
 
@@ -97,7 +116,7 @@ final class MediaLibraryPickerViewController: UIViewController {
         // TODO: fix issue
         // PHPhotoLibrary.shared().register(self)
 
-        loadAllAssets()
+        loadAssetsForCurrentSelection()
     }
 
     private func setupConstraints() {
@@ -115,57 +134,86 @@ final class MediaLibraryPickerViewController: UIViewController {
     func updateSelectedCollection(_ collection: PHAssetCollection?) {
         guard selectedCollection != collection else { return }
         selectedCollection = collection
-        if let collection {
-            loadAssets(from: collection)
-        } else {
-            loadAllAssets()
-        }
+
+        imageManager.stopCachingImagesForAllAssets()
+        loadAssetsForCurrentSelection()
     }
 }
 
-// MARK: - Extension: UICollectionViewDataSource
+// MARK: - UICollectionViewDataSource
 
 extension MediaLibraryPickerViewController: UICollectionViewDataSource {
     func collectionView(_: UICollectionView, numberOfItemsInSection _: Int) -> Int {
-        let addend = showsCameraCell ? 1 : 0
-        return addend + assets.count
+        let cameraCellAddend = showsCameraCell ? 1 : 0
+        return cameraCellAddend + (assetsFetchResult?.count ?? 0)
     }
 
-    func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
+    func collectionView(
+        _ collectionView: UICollectionView,
+        cellForItemAt indexPath: IndexPath
+    ) -> UICollectionViewCell {
         if showsCameraCell, indexPath.item == 0 {
-            guard let cell = collectionView.dequeueReusableCell(withReuseIdentifier: cameraCellIdentifier, for: indexPath) as? CameraCollectionViewCell else {
+            guard
+                let cell = collectionView.dequeueReusableCell(
+                    withReuseIdentifier: cameraCellReuseIdentifier,
+                    for: indexPath
+                ) as? CameraCollectionViewCell
+            else {
                 return UICollectionViewCell()
             }
             return cell
         }
 
-        let assetIndex = showsCameraCell ? indexPath.item - 1 : indexPath.item
-        guard let cell = collectionView.dequeueReusableCell(withReuseIdentifier: mediaCellIdentifier, for: indexPath) as? MediaAssetCollectionViewCell else {
+        guard
+            let cell = collectionView.dequeueReusableCell(
+                withReuseIdentifier: mediaCellReuseIdentifier,
+                for: indexPath
+            ) as? MediaAssetCollectionViewCell,
+            let asset = asset(for: indexPath)
+        else {
             return UICollectionViewCell()
         }
 
-        let asset = assets[assetIndex]
-        let targetSize = CGSize(width: 200, height: 200)
+        if let existingRequestIdentifier = cell.imageRequestIdentifier {
+            imageManager.cancelImageRequest(existingRequestIdentifier)
+        }
 
-        imageManager.requestImage(for: asset, targetSize: targetSize, contentMode: .aspectFill, options: nil) { image, _ in
+        let targetSize = thumbnailTargetSize(for: collectionView)
+
+        let newRequestIdentifier = imageManager.requestImage(
+            for: asset,
+            targetSize: targetSize,
+            contentMode: .aspectFill,
+            options: imageRequestOptions
+        ) { image, _ in
             cell.configure(with: image)
         }
 
-        let isSelected = selectedAssets.contains(asset)
-        let selectedIndex = selectedAssets.firstIndex(of: asset).map { $0 + 1 }
+        cell.imageRequestIdentifier = newRequestIdentifier
+
+        let assetIdentifier = asset.localIdentifier
+        let isSelected = selectedAssetIdentifiers.contains(assetIdentifier)
+        let selectedIndex = selectedIndexForAssetIdentifier(assetIdentifier)
+
         cell.configureSelectionIndicator(isSelected: isSelected, index: selectedIndex)
 
         return cell
     }
 }
 
-// MARK: - Working with assets
+// MARK: - Asset loading
 
 extension MediaLibraryPickerViewController {
+    private func loadAssetsForCurrentSelection() {
+        if let selectedCollection {
+            loadAssets(from: selectedCollection)
+        } else {
+            loadAllAssets()
+        }
+    }
+
     private func loadAllAssets() {
         Task.detached(priority: .userInitiated) {
-            var loadedAssets: [PHAsset] = []
-
             let fetchOptions = PHFetchOptions()
             fetchOptions.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
             fetchOptions.predicate = NSPredicate(
@@ -174,13 +222,10 @@ extension MediaLibraryPickerViewController {
                 PHAssetMediaType.video.rawValue
             )
 
-            let result = PHAsset.fetchAssets(with: fetchOptions)
-            result.enumerateObjects { asset, _, _ in
-                loadedAssets.append(asset)
-            }
+            let fetchResult = PHAsset.fetchAssets(with: fetchOptions)
 
-            Task { @MainActor in
-                self.assets = loadedAssets
+            await MainActor.run {
+                self.assetsFetchResult = fetchResult
                 self.collectionView.reloadData()
             }
         }
@@ -188,7 +233,6 @@ extension MediaLibraryPickerViewController {
 
     private func loadAssets(from collection: PHAssetCollection) {
         Task.detached(priority: .userInitiated) {
-            var loadedAssets: [PHAsset] = []
             let fetchOptions = PHFetchOptions()
             fetchOptions.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
             fetchOptions.predicate = NSPredicate(
@@ -196,20 +240,51 @@ extension MediaLibraryPickerViewController {
                 PHAssetMediaType.image.rawValue,
                 PHAssetMediaType.video.rawValue
             )
-            let result = PHAsset.fetchAssets(in: collection, options: fetchOptions)
-            result.enumerateObjects { asset, _, _ in
-                loadedAssets.append(asset)
-            }
 
-            Task { @MainActor in
-                self.assets = loadedAssets
+            let fetchResult = PHAsset.fetchAssets(in: collection, options: fetchOptions)
+
+            await MainActor.run {
+                self.assetsFetchResult = fetchResult
                 self.collectionView.reloadData()
             }
         }
     }
+
+    private func asset(for indexPath: IndexPath) -> PHAsset? {
+        guard let assetsFetchResult else { return nil }
+
+        let assetIndexInFetchResult: Int
+        if showsCameraCell {
+            assetIndexInFetchResult = indexPath.item - 1
+        } else {
+            assetIndexInFetchResult = indexPath.item
+        }
+
+        guard assetIndexInFetchResult >= 0, assetIndexInFetchResult < assetsFetchResult.count else {
+            return nil
+        }
+
+        return assetsFetchResult.object(at: assetIndexInFetchResult)
+    }
+
+    private func thumbnailTargetSize(for collectionView: UICollectionView) -> CGSize {
+        let itemWidth = itemWidthForCollectionView(collectionView)
+        let screenScale = UIScreen.main.scale
+        return CGSize(width: itemWidth * screenScale, height: itemWidth * screenScale)
+    }
+
+    private func itemWidthForCollectionView(_ collectionView: UICollectionView) -> CGFloat {
+        let totalInterItemSpacing = (collectionViewColumnsCount - 1) * collectionViewItemSpacing
+        return (collectionView.bounds.width - totalInterItemSpacing) / collectionViewColumnsCount
+    }
+
+    private func selectedIndexForAssetIdentifier(_ assetIdentifier: String) -> Int? {
+        guard selectedAssetIdentifiers.contains(assetIdentifier) else { return nil }
+        return selectedAssets.firstIndex(where: { $0.localIdentifier == assetIdentifier }).map { $0 + 1 }
+    }
 }
 
-// MARK: - Extension: UICollectionViewDelegate
+// MARK: - UICollectionViewDelegate
 
 extension MediaLibraryPickerViewController: UICollectionViewDelegate {
     func collectionView(_: UICollectionView, didSelectItemAt indexPath: IndexPath) {
@@ -243,62 +318,54 @@ extension MediaLibraryPickerViewController: UICollectionViewDelegate {
     }
 
     private func toggleAsset(at indexPath: IndexPath) {
-        guard let cell = collectionView.cellForItem(at: indexPath) as? MediaAssetCollectionViewCell else { return }
-        let assetIndex = showsCameraCell ? indexPath.item - 1 : indexPath.item
-        let asset = assets[assetIndex]
-
-        if let index = selectedAssets.firstIndex(of: asset) {
-            selectedAssets.remove(at: index)
-        } else {
-            selectedAssets.append(asset)
+        guard
+            let asset = asset(for: indexPath)
+        else {
+            return
         }
 
-        let indexMap: [String: Int] = Dictionary(
-            uniqueKeysWithValues: selectedAssets
-                .enumerated()
-                .map { ($0.element.localIdentifier, $0.offset + 1) }
-        )
+        let assetIdentifier = asset.localIdentifier
 
-        let selectedIndex = indexMap[asset.localIdentifier]
-        let isSelected = selectedIndex != nil
-        cell.configureSelectionIndicator(isSelected: isSelected, index: selectedIndex)
+        if let existingIndex = selectedAssets.firstIndex(where: { $0.localIdentifier == assetIdentifier }) {
+            selectedAssets.remove(at: existingIndex)
+            selectedAssetIdentifiers.remove(assetIdentifier)
+        } else {
+            selectedAssets.append(asset)
+            selectedAssetIdentifiers.insert(assetIdentifier)
+        }
+
+        updateVisibleCellsSelectionIndicators()
+    }
+
+    private func updateVisibleCellsSelectionIndicators() {
+        let selectedIndexMap: [String: Int] = Dictionary(
+            uniqueKeysWithValues: selectedAssets.enumerated().map { selectedOffset, selectedAsset in
+                (selectedAsset.localIdentifier, selectedOffset + 1)
+            }
+        )
 
         for visibleCell in collectionView.visibleCells {
             guard
-                let visibleIndexPath = collectionView.indexPath(for: visibleCell),
+                let visibleIndexPath = collectionView.indexPath(for: visibleCell)
+            else {
+                continue
+            }
+
+            if showsCameraCell, visibleIndexPath.item == 0 {
+                continue
+            }
+
+            guard
+                let asset = asset(for: visibleIndexPath),
                 let mediaCell = visibleCell as? MediaAssetCollectionViewCell
-            else { continue }
+            else {
+                continue
+            }
 
-            let visibleAssetIndex = showsCameraCell ? visibleIndexPath.item - 1 : visibleIndexPath.item
-            guard assets.indices.contains(visibleAssetIndex) else { continue }
-
-            let visibleAsset = assets[visibleAssetIndex]
-            let visibleSelectedIndex = indexMap[visibleAsset.localIdentifier]
-            let visibleIsSelected = visibleSelectedIndex != nil
-            mediaCell.configureSelectionIndicator(isSelected: visibleIsSelected, index: visibleSelectedIndex)
-        }
-    }
-
-    private func updateVisibleCells() {
-        let indexMap: [String: Int] = Dictionary(
-            uniqueKeysWithValues: selectedAssets
-                .enumerated()
-                .map { ($0.element.localIdentifier, $0.offset + 1) }
-        )
-
-        for cell in collectionView.visibleCells {
-            guard let indexPath = collectionView.indexPath(for: cell) else { continue }
-
-            let assetIndex = showsCameraCell ? indexPath.item - 1 : indexPath.item
-            guard assets.indices.contains(assetIndex) else { continue }
-
-            let asset = assets[assetIndex]
-
-            guard let assetCell = cell as? MediaAssetCollectionViewCell else { continue }
-
-            let selectedIndex = indexMap[asset.localIdentifier]
+            let assetIdentifier = asset.localIdentifier
+            let selectedIndex = selectedIndexMap[assetIdentifier]
             let isSelected = selectedIndex != nil
-            assetCell.configureSelectionIndicator(isSelected: isSelected, index: selectedIndex)
+            mediaCell.configureSelectionIndicator(isSelected: isSelected, index: selectedIndex)
         }
     }
 
@@ -312,10 +379,16 @@ extension MediaLibraryPickerViewController: UICollectionViewDelegate {
         if showsCameraCell, let cameraCell = cell as? CameraCollectionViewCell {
             cameraCell.stopPreview()
         }
+
+        if let mediaCell = cell as? MediaAssetCollectionViewCell,
+           let existingRequestIdentifier = mediaCell.imageRequestIdentifier {
+            imageManager.cancelImageRequest(existingRequestIdentifier)
+            mediaCell.imageRequestIdentifier = nil
+        }
     }
 }
 
-// MARK: - Extension: UICollectionViewDelegateFlowLayout
+// MARK: - UICollectionViewDelegateFlowLayout
 
 extension MediaLibraryPickerViewController: UICollectionViewDelegateFlowLayout {
     func collectionView(
@@ -323,23 +396,52 @@ extension MediaLibraryPickerViewController: UICollectionViewDelegateFlowLayout {
         layout _: UICollectionViewLayout,
         sizeForItemAt _: IndexPath
     ) -> CGSize {
-        let spacing: CGFloat = collectionSpacing
-        let columns: CGFloat = 3
-        let totalSpacing = (columns - 1) * spacing
-        let itemWidth = (collectionView.bounds.width - totalSpacing) / columns
-
+        let itemWidth = itemWidthForCollectionView(collectionView)
         return CGSize(width: itemWidth, height: itemWidth)
     }
 }
 
-// MARK: - Extension: AttachmentCameraViewControllerDelegate
+// MARK: - UICollectionViewDataSourcePrefetching (caching)
+
+extension MediaLibraryPickerViewController: UICollectionViewDataSourcePrefetching {
+    func collectionView(_ collectionView: UICollectionView, prefetchItemsAt indexPaths: [IndexPath]) {
+        let targetSize = thumbnailTargetSize(for: collectionView)
+        let assetsToCache = indexPaths.compactMap { asset(for: $0) }
+
+        guard !assetsToCache.isEmpty else { return }
+
+        imageManager.startCachingImages(
+            for: assetsToCache,
+            targetSize: targetSize,
+            contentMode: .aspectFill,
+            options: imageRequestOptions
+        )
+    }
+
+    func collectionView(_ collectionView: UICollectionView, cancelPrefetchingForItemsAt indexPaths: [IndexPath]) {
+        let targetSize = thumbnailTargetSize(for: collectionView)
+        let assetsToStopCaching = indexPaths.compactMap { asset(for: $0) }
+
+        guard !assetsToStopCaching.isEmpty else { return }
+
+        imageManager.stopCachingImages(
+            for: assetsToStopCaching,
+            targetSize: targetSize,
+            contentMode: .aspectFill,
+            options: imageRequestOptions
+        )
+    }
+}
+
+// MARK: - AttachmentCameraViewControllerDelegate
 
 extension MediaLibraryPickerViewController: AttachmentCameraViewControllerDelegate {
     func attachmentCameraViewControllerDidDismiss(_ controller: AttachmentCameraViewController) {
-        let indexPath = IndexPath(item: 0, section: 0)
+        let cameraIndexPath = IndexPath(item: 0, section: 0)
+
         guard
             showsCameraCell,
-            let cell = collectionView.cellForItem(at: indexPath) as? CameraCollectionViewCell
+            let cell = collectionView.cellForItem(at: cameraIndexPath) as? CameraCollectionViewCell
         else {
             return
         }
@@ -358,43 +460,49 @@ extension MediaLibraryPickerViewController: @preconcurrency PHPhotoLibraryChange
                 return
             }
 
-            var shouldReload = false
+            var shouldReloadAll = false
 
             if let albumChanges = changeInstance.changeDetails(for: selectedCollection) {
                 self.selectedCollection = albumChanges.objectAfterChanges
-                shouldReload = true
+                shouldReloadAll = true
             }
 
-            let currentAssetsFetchResult = PHAsset.fetchAssets(in: selectedCollection, options: nil)
-            if let changes = changeInstance.changeDetails(for: currentAssetsFetchResult) {
+            guard let assetsFetchResult = self.assetsFetchResult else {
+                self.loadAssets(from: selectedCollection)
+                return
+            }
+
+            if let changes = changeInstance.changeDetails(for: assetsFetchResult) {
                 if changes.hasIncrementalChanges {
-                    self.assets = (0 ..< changes.fetchResultAfterChanges.count).map {
-                        changes.fetchResultAfterChanges.object(at: $0)
-                    }
+                    self.assetsFetchResult = changes.fetchResultAfterChanges
 
                     self.collectionView.performBatchUpdates {
-                        if let removed = changes.removedIndexes, !removed.isEmpty {
-                            self.collectionView.deleteItems(at: removed.map { IndexPath(item: $0, section: 0) })
+                        if let removedIndexes = changes.removedIndexes, !removedIndexes.isEmpty {
+                            self.collectionView.deleteItems(at: removedIndexes.map { removedIndex in
+                                IndexPath(item: self.showsCameraCell ? removedIndex + 1 : removedIndex, section: 0)
+                            })
                         }
 
-                        if let inserted = changes.insertedIndexes, !inserted.isEmpty {
-                            self.collectionView.insertItems(at: inserted.map { IndexPath(item: $0, section: 0) })
+                        if let insertedIndexes = changes.insertedIndexes, !insertedIndexes.isEmpty {
+                            self.collectionView.insertItems(at: insertedIndexes.map { insertedIndex in
+                                IndexPath(item: self.showsCameraCell ? insertedIndex + 1 : insertedIndex, section: 0)
+                            })
                         }
 
                         changes.enumerateMoves { fromIndex, toIndex in
                             self.collectionView.moveItem(
-                                at: IndexPath(item: fromIndex, section: 0),
-                                to: IndexPath(item: toIndex, section: 0)
+                                at: IndexPath(item: self.showsCameraCell ? fromIndex + 1 : fromIndex, section: 0),
+                                to: IndexPath(item: self.showsCameraCell ? toIndex + 1 : toIndex, section: 0)
                             )
                         }
                     }
                 } else {
-                    shouldReload = true
+                    shouldReloadAll = true
                 }
             }
 
-            if shouldReload {
-                self.loadAllAssets()
+            if shouldReloadAll {
+                self.loadAssets(from: selectedCollection)
             }
         }
     }

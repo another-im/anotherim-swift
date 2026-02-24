@@ -74,22 +74,6 @@ struct AttachmentPickerSheet: View {
                     )
                 }
             }
-            .overlay(alignment: .bottom) {
-                if !selectedAssets.isEmpty {
-                    MediaSendingBar {
-                        Task {
-                            guard
-                                let fileManager,
-                                let currentUserJid,
-                                let url = try? await fileManager.directoryForUser(withJid: currentUserJid)
-                            else { return }
-
-                            await exportService.exportAssets(selectedAssets, to: url, useEncryption: isChatSecure, attachmentTargetSizeBytes: maxAttachmentSizeBytes)
-                        }
-                    }
-                    .transition(.move(edge: .bottom))
-                }
-            }
         }
         .ignoresSafeArea(edges: .bottom)
         .navigationBarBackButtonHidden()
@@ -122,6 +106,23 @@ struct AttachmentPickerSheet: View {
             }
         }
         .toolbarBackground(.hidden, for: .navigationBar)
+        .safeAreaInset(edge: .bottom) {
+            if !selectedAssets.isEmpty {
+                MediaSendingBar {
+                    Task {
+                        guard
+                            let fileManager,
+                            let currentUserJid,
+                            let url = try? await fileManager.directoryForUser(withJid: currentUserJid)
+                        else { return }
+
+                        await exportService.exportAssets(selectedAssets, to: url, useEncryption: isChatSecure, attachmentTargetSizeBytes: maxAttachmentSizeBytes)
+                    }
+                }
+                .transition(.move(edge: .bottom))
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: !selectedAssets.isEmpty)
         .task {
             loadCollections()
 
@@ -260,28 +261,23 @@ private struct MediaSendingBar: View {
     let sendAction: () -> Void
 
     var body: some View {
-        VStack(spacing: 0) {
-            Divider()
+        HStack(spacing: 0) {
+            Spacer()
 
-            HStack(spacing: 0) {
-                Spacer()
-
-                Image(systemName: "paperplane.fill")
-                    .font(.title2)
-                    .foregroundStyle(Color.Material.Elements.active)
-                    .frame(width: 24, height: 24)
-                    .tappablePadding(.symmetric(8)) {
-                        sendAction()
-                    }
-            }
-            .padding(UIConstants.defaultPadding)
-            .overlay {
-                Text(L10n.MediaPicker.send)
-                    .font(.body2)
-                    .foregroundStyle(Color.Material.Text.main)
-            }
+            Image(systemName: "paperplane.fill")
+                .font(.title2)
+                .foregroundStyle(Color.Material.Elements.active)
+                .frame(width: 24, height: 24)
+                .tappablePadding(.symmetric(8)) {
+                    sendAction()
+                }
         }
-        .frame(height: UIConstants.tabBarHeight + UIConstants.mediumPadding)
+        .padding(UIConstants.defaultPadding)
+        .overlay {
+            Text(L10n.MediaPicker.send)
+                .font(.body2)
+                .foregroundStyle(Color.Material.Text.main)
+        }
         .background(.ultraThinMaterial)
     }
 }

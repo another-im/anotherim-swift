@@ -37,6 +37,7 @@ final actor WebRTCWrapper {
     private var videoCapturer: RTCVideoCapturer?
     private var localVideoTrack: RTCVideoTrack?
     private var remoteVideoTrack: RTCVideoTrack?
+    private let videoRotationMocker = VideoRotationMocker()
 
     private let rtcAudioSession = RTCAudioSession.sharedInstance()
 
@@ -184,7 +185,7 @@ private extension WebRTCWrapper {
             // swiftlint:disable:next implicitly_unwrapped_optional
             let aClass: AnyClass! = object_getClass(videoCapturer)
             // swiftlint:disable:next implicitly_unwrapped_optional
-            let bClass: AnyClass! = object_getClass(self)
+            let bClass: AnyClass! = object_getClass(videoRotationMocker)
             if videoCapturer.responds(to: NSSelectorFromString("updateOrientation")) {
                 logger.log("media", .debug, "Swizzling method 'updateOrientation' of video capturer...", nil, nil)
                 let swizzledMethod = class_getInstanceMethod(aClass, NSSelectorFromString("updateOrientation"))
@@ -200,11 +201,11 @@ private extension WebRTCWrapper {
             peerConnection?.add(videoTrack, streamIds: ["-"])
             remoteVideoTrack = peerConnection?.transceivers.first { $0.mediaType == .video }?.receiver.track as? RTCVideoTrack
         }
+    }
 
-        // will it crash?
-        func dummyUpdateOrientation() {
-            logger.log("media", .debug, "Ignoring device orientation change in webrtc...", nil, nil)
-        }
+    // special objc class for swizzle camera rotation method
+    private final class VideoRotationMocker: NSObject {
+        @objc func dummyUpdateOrientation() {}
     }
 }
 
@@ -353,8 +354,7 @@ extension WebRTCWrapper {
             logger.log("media", .debug, "Error changeing AVAudioSession category: \(error)", nil, nil)
         }
 
-        // TODO: manual needs for mic on/off?
-        rtcAudioSession.useManualAudio = false // true
+        rtcAudioSession.useManualAudio = false // true here later, for better control
         rtcAudioSession.isAudioEnabled = enabled
         eventContinuation.yield(.audioSessionConfigured)
     }
@@ -582,55 +582,8 @@ extension WebRTCWrapper {
         case videoStateChanged(enabled: Bool)
         case audioStateChanged(enabled: Bool)
         case speakerStateChanged(enabled: Bool)
-        // case localSdp(uuid: UUID, type: String, sdp: String)
-        // case localIce(uuid: UUID, sdpMid: String, mLine: Int32, candidate: String)
-        // case iceState(uuid: UUID, state: String)
-        // case connectionState(uuid: UUID, state: String)
+
+        case localVideoTrackReady
+        case remoteVideoTrackReady
     }
 }
-
-// /** Represents the signaling state of the peer connection. */
-// typedef NS_ENUM(NSInteger, RTCSignalingState) {
-//   RTCSignalingStateStable,
-//   RTCSignalingStateHaveLocalOffer,
-//   RTCSignalingStateHaveLocalPrAnswer,
-//   RTCSignalingStateHaveRemoteOffer,
-//   RTCSignalingStateHaveRemotePrAnswer,
-//   // Not an actual state, represents the total number of states.
-//   RTCSignalingStateClosed,
-// };
-//
-// /** Represents the ice connection state of the peer connection. */
-// typedef NS_ENUM(NSInteger, RTCIceConnectionState) {
-//   RTCIceConnectionStateNew,
-//   RTCIceConnectionStateChecking,
-//   RTCIceConnectionStateConnected,
-//   RTCIceConnectionStateCompleted,
-//   RTCIceConnectionStateFailed,
-//   RTCIceConnectionStateDisconnected,
-//   RTCIceConnectionStateClosed,
-//   RTCIceConnectionStateCount,
-// };
-//
-// /** Represents the combined ice+dtls connection state of the peer connection. */
-// typedef NS_ENUM(NSInteger, RTCPeerConnectionState) {
-//   RTCPeerConnectionStateNew,
-//   RTCPeerConnectionStateConnecting,
-//   RTCPeerConnectionStateConnected,
-//   RTCPeerConnectionStateDisconnected,
-//   RTCPeerConnectionStateFailed,
-//   RTCPeerConnectionStateClosed,
-// };
-//
-// /** Represents the ice gathering state of the peer connection. */
-// typedef NS_ENUM(NSInteger, RTCIceGatheringState) {
-//   RTCIceGatheringStateNew,
-//   RTCIceGatheringStateGathering,
-//   RTCIceGatheringStateComplete,
-// };
-//
-// /** Represents the stats output level. */
-// typedef NS_ENUM(NSInteger, RTCStatsOutputLevel) {
-//   RTCStatsOutputLevelStandard,
-//   RTCStatsOutputLevelDebug,
-// };

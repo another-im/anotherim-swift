@@ -2,6 +2,8 @@ import SwiftUI
 import WebRTC
 
 struct WebRTCRenderView: UIViewRepresentable {
+    let isLocal: Bool
+
     final class Coordinator {
         var onDismantle: ((RTCMTLVideoView) -> Void)?
     }

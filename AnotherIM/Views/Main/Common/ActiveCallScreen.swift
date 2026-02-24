@@ -23,6 +23,16 @@ struct ActiveCallScreen: View {
 
             Spacer()
 
+            WebRTCRenderView(
+                onMake: { _ in },
+                onDismantle: { _ in }
+            )
+
+            WebRTCRenderView(
+                onMake: { _ in },
+                onDismantle: { _ in }
+            )
+
             // CallActionsView(
             //     status: $status
             // )

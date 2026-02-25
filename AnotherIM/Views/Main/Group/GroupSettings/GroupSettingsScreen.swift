@@ -6,6 +6,9 @@ struct GroupSettingsScreen: View {
     @State private var chosenInviteContacts: Set<RosterItem> = []
     @State private var didShowInviteErrorAlert = false
     
+    // TODO: add separate UI event for destroying particular room
+    @State private var isWaitingDestroyCompletion = false
+    
     let currentUserJid: String
     let roomJid: String
 
@@ -55,6 +58,7 @@ struct GroupSettingsScreen: View {
                             subtitle: L10n.Group.Settings.Actions.Owner.Destroy.confirmation
                         ) {
                             Button(L10n.Global.confirm) {
+                                isWaitingDestroyCompletion = true
                                 Task {
                                     // TODO: add reason if needed
                                     await appStore.send(.muc(.destroyRoom(roomJid: roomJid, reason: nil)))
@@ -99,6 +103,7 @@ struct GroupSettingsScreen: View {
         .task {
             for await state in await appStore.stateStream() {
                 handleInviteFailuresStateUpdate(state)
+                handleDestroyStateUpdate(state)
             }
         }
         .navigationBarBackButtonHidden()
@@ -149,12 +154,30 @@ struct GroupSettingsScreen: View {
         })
 
         guard let inviteFailure else { return }
-        print("check: \(inviteFailure)")
-        showInviteErrorAlert(reason: inviteFailure.reason)
+        showErrorAlert(reason: inviteFailure.reason)
         didShowInviteErrorAlert = true
     }
 
-    private func showInviteErrorAlert(reason: String) {
+    private func handleDestroyStateUpdate(_ state: AppState) {
+        guard isWaitingDestroyCompletion else { return }
+
+        let key = MUCRoomDestroyState.Key(roomJid: roomJid, jid: currentUserJid)
+        if case .failed(let reason)? = state.mucRoomDestroy.statusByKey[key] {
+            showErrorAlert(reason: reason)
+            isWaitingDestroyCompletion = false
+            return
+        }
+
+        let roomStillExists = state.conversationsList.list.contains { conversation in
+            conversation.participantJid == roomJid
+        }
+        guard !roomStillExists else { return }
+
+        isWaitingDestroyCompletion = false
+        router.dismissScreenStack()
+    }
+
+    private func showErrorAlert(reason: String) {
         router.showAlert(
             .alert,
             title: L10n.Global.Error.title,

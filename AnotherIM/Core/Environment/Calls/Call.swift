@@ -7,6 +7,7 @@ struct Call: Sendable, Equatable {
         case ringing = 2
         case connecting = 3
         case connected = 4
+        case finished = 20
     }
 
     enum Direction: Equatable, Sendable {
@@ -34,6 +35,8 @@ struct Call: Sendable, Equatable {
 
     var isMuted: Bool = false
     var audioRoute: AudioRoute = .speaker
+
+    var isVideoEnabled: Bool = false
 
     var isRemoteVideoAvailable: Bool = false
     var isLocalVideoAvailable: Bool = false

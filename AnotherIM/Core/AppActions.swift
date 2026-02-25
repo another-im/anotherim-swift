@@ -161,10 +161,21 @@ enum AppAction {
             case attachRemoteRenderer
         }
 
+        enum Control {
+            case mute
+            case unmute
+            case switchCamera
+            case switchSpeaker
+            case enableVideo
+            case disableVideo
+            case endCall
+        }
+
         case wrappers(Wrappers)
         case outgoing(Outgoing)
         case incoming(Incoming)
         case video(Video)
+        case control(Control)
 
         case empty // in case when we don't need process wrappers events
     }

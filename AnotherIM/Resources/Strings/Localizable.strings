@@ -357,6 +357,7 @@
 "call.action.video" = "video";
 "call.action.mute" = "mute";
 "call.action.end" = "end";
+"call.action.flip" = "flip";
 
 "call.permissions.button" = "Settings";
 "call.permissions.audio.title" = "Microphone required";

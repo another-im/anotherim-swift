@@ -26,6 +26,7 @@ enum CallReducer: Sendable {
         return newState
     }
 
+    // swiftlint:disable:next function_body_length
     static func middleware(state: AppState, action: AppAction, env: AppEnvironment) async -> AsyncStream<AppAction> {
         switch action {
         case .call(.wrappers(let action)):
@@ -184,6 +185,18 @@ enum CallReducer: Sendable {
                 return .none
             }
 
+        // MARK: rendering
+        case .call(.attachLocalRenderer):
+            await env.logger.log("call.reducer", .debug, "trying attach local renderer", nil, nil)
+            await env.webrtc.tryAttachLocalRenderer()
+            return .none
+
+        case .call(.attachRemoteRenderer):
+            await env.logger.log("call.reducer", .debug, "trying attach remote renderer", nil, nil)
+            await env.webrtc.tryAttachRemoteRenderer()
+            return .none
+
+        // MARK: Skip others
         default:
             return .none
         }

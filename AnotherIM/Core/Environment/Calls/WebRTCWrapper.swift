@@ -353,26 +353,6 @@ extension WebRTCWrapper {
         eventContinuation.yield(.audioSessionConfigured)
     }
 
-    func attachLocalVideoRenderer(_ renderer: RTCVideoRenderer) {
-        logger.log("media", .debug, "Start rendering local video", nil, nil)
-        localVideoTrack?.add(renderer)
-    }
-
-    func detachLocalVideoRenderer(_ renderer: RTCVideoRenderer) {
-        logger.log("media", .debug, "Stop rendering local video", nil, nil)
-        localVideoTrack?.remove(renderer)
-    }
-
-    func attachRemoteVideoRenderer(_ renderer: RTCVideoRenderer) {
-        logger.log("media", .debug, "Start rendering remote video", nil, nil)
-        remoteVideoTrack?.add(renderer)
-    }
-
-    func detachRemoteVideoRenderer(_ renderer: RTCVideoRenderer) {
-        logger.log("media", .debug, "Stop rendering remote video", nil, nil)
-        remoteVideoTrack?.remove(renderer)
-    }
-
     func refreshRemoteMedia() {
         guard let peerConnection else { return }
 
@@ -386,6 +366,31 @@ extension WebRTCWrapper {
 
         remoteVideoTrack = newTrack
         eventContinuation.yield(.remoteVideoTrackReady)
+    }
+}
+
+// MARK: Attach renderers
+extension WebRTCWrapper {
+    final class UncheckedSendableBox<T>: @unchecked Sendable {
+        let value: T
+
+        init(_ value: T) {
+            self.value = value
+        }
+    }
+
+    func tryAttachLocalRenderer() {
+        guard let track = localVideoTrack else { return }
+        let boxedTrack = UncheckedSendableBox(track)
+
+        Task { @MainActor in
+            guard let view = VideoRenderRegistry.local else { return }
+            boxedTrack.value.add(view)
+        }
+    }
+
+    func tryAttachRemoteRenderer() {
+        // not implemented yet, first fix local renderer
     }
 }
 

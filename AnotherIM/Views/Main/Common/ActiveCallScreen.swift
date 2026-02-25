@@ -11,6 +11,9 @@ struct ActiveCallScreen: View {
     @State private var formattedDuration: String = "00:00"
     @State private var timerCancellable: AnyCancellable?
 
+    @State private var isLocalVideoAvailable = false
+    @State private var isRemoteVideoAvailable = false
+
     var body: some View {
         VStack {
             Spacer()
@@ -23,15 +26,11 @@ struct ActiveCallScreen: View {
 
             Spacer()
 
-            WebRTCRenderView(
-                onMake: { _ in },
-                onDismantle: { _ in }
-            )
+            RTCMTLRendererView(kind: .local)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            WebRTCRenderView(
-                onMake: { _ in },
-                onDismantle: { _ in }
-            )
+            RTCMTLRendererView(kind: .remote)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             // CallActionsView(
             //     status: $status
@@ -62,6 +61,21 @@ struct ActiveCallScreen: View {
             // try? await Task.sleep(for: .seconds(2))
             // startTimer()
             // status = .active
+            for await state in await appStore.stateStream() {
+                guard let call = state.callState.activeCall else { continue }
+
+                // for local video rendering
+                if isLocalVideoAvailable != call.isLocalVideoAvailable {
+                    isLocalVideoAvailable = call.isLocalVideoAvailable
+                    await appStore.send(.call(.attachLocalRenderer))
+                }
+
+                // for remote video rendering
+                if isRemoteVideoAvailable != call.isRemoteVideoAvailable {
+                    isRemoteVideoAvailable = call.isRemoteVideoAvailable
+                    await appStore.send(.call(.attachRemoteRenderer))
+                }
+            }
         }
         .onDisappear {
             stopTimer()
@@ -97,24 +111,6 @@ struct ActiveCallScreen: View {
         }
     }
 }
-
-// ========================================================================
-// ZStack {
-//             if state.kind == .video {
-//                 WebRTCMetalVideoView(kind: .remote, bridge: videoBridge)
-//                     .ignoresSafeArea()
-//
-//                 WebRTCMetalVideoView(kind: .local, bridge: videoBridge, isMirrored: true)
-//                     .frame(width: 120, height: 160)
-//                     .clipShape(RoundedRectangle(cornerRadius: 12))
-//                     .padding()
-//                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-//             } else {
-//                 AudioOnlyPlaceholderView()
-//             }
-//         }
-// ====
-// ========================================================================
 
 // private struct CallActionsView: View {
 //     @Environment(\.router) var router

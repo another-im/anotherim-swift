@@ -155,8 +155,12 @@ enum AppAction {
 
         case empty
 
+        // rendering?
         case localVideoReady
         case remoteVideoReady
+        case attachLocalRenderer
+        case attachRemoteRenderer
+
         // case serviceInitialized
         //
         // case registerVideoHandle(CallVideoHandle)

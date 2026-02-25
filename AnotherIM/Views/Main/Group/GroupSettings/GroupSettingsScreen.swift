@@ -91,7 +91,7 @@ struct GroupSettingsScreen: View {
                     }
                     .padding(4)
 
-                    // TODO: - GROUPS: for each
+                    // TODO: - GROUPS: for each. We need to send occupants from xmpp library.
                     GroupMemberRow(
                         contact: nil,
                         type: .member

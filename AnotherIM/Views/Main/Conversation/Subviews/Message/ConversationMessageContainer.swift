@@ -24,8 +24,7 @@ struct ConversationMessageContainer: View {
             )
             .padding(message.isAttachment ? 4 : 0)
         }
-        .padding(.trailing, message.isAttachment ? 0 : 6)
-        .padding(.bottom, message.isAttachment ? 0 : 4)
+        .padding([.horizontal, .bottom], message.isAttachment ? 0 : 4)
         .fixedSize(horizontal: false, vertical: true)
     }
 }

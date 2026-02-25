@@ -104,10 +104,11 @@ struct ConversationScreen: View {
                 ConversationEncryptionWarningView()
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 12) {
+        .safeAreaInset(edge: .bottom, spacing: UIConstants.defaultSpacing) {
             ConversationTextInput(
-                isChatSecure: isChatSecure,
+                loadingState: $loadingState,
                 needScrollToBottom: $needScrollToBottom,
+                isChatSecure: isChatSecure,
                 maxAttachmentSizeBytes: maxAttachmentSizeBytes
             ) { newHeight in
                 inputHeight = newHeight

@@ -299,6 +299,7 @@
 "Chat.message.actions.delete" = "Delete";
 "Chat.message.actions.retry" = "Retry Sending";
 "Chat.message.status.copied" = "Text of message is copied";
+"Chat.message.status.sending" = "Sending...";
 "Chat.date.today" = "Today";
 "Chat.date.yesterday" = "Yesterday";
 "Chat.status.loading" = "loading...";

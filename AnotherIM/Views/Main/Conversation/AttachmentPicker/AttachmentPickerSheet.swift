@@ -51,7 +51,7 @@ struct AttachmentPickerSheet: View {
                             }
 
                         case .notDetermined:
-                            ProgressView()
+                            Spacer()
                                 .task {
                                     await requestPhotoAccess()
                                 }
@@ -60,7 +60,7 @@ struct AttachmentPickerSheet: View {
                             MediaPermissionDeniedView()
 
                         @unknown default:
-                            EmptyView()
+                            Spacer()
                         }
                     }
 

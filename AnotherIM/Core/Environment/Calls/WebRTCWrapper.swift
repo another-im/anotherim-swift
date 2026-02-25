@@ -44,6 +44,8 @@ final actor WebRTCWrapper {
     private var isRemoteSessionApplied = false
     private var remoteCandidates: [IceCandidateDTO] = []
 
+    private var localVideoSource: RTCVideoSource?
+
     init(logger: LogSink) {
         self.logger = logger
 
@@ -168,6 +170,7 @@ private extension WebRTCWrapper {
         if hasVideo {
             // see https://stackoverflow.com/a/43765394
             let videoSource = factory.videoSource()
+            localVideoSource = videoSource
 
             #if targetEnvironment(simulator)
                 // videoCapturer = RTCFileVideoCapturer(delegate: videoSource)
@@ -199,6 +202,7 @@ private extension WebRTCWrapper {
 
             localVideoTrack = videoTrack
             peerConnection?.add(videoTrack, streamIds: ["-"])
+            startCaptureLocalVideo(cameraPosition: .front)
             eventContinuation.yield(.localVideoTrackReady)
         }
     }
@@ -292,7 +296,7 @@ extension WebRTCWrapper {
 
 // MARK: - Media
 extension WebRTCWrapper {
-    func startCaptureLocalVideo(renderer _: RTCVideoRenderer, andCameraPosition position: AVCaptureDevice.Position) {
+    func startCaptureLocalVideo(cameraPosition position: AVCaptureDevice.Position) {
         guard let capturer = videoCapturer as? RTCCameraVideoCapturer else {
             logger.log("media", .debug, "Start capture local: video capturer broken or not ready", nil, nil)
             return
@@ -390,7 +394,13 @@ extension WebRTCWrapper {
     }
 
     func tryAttachRemoteRenderer() {
-        // not implemented yet, first fix local renderer
+        guard let track = remoteVideoTrack else { return }
+        let boxedTrack = UncheckedSendableBox(track)
+
+        Task { @MainActor in
+            guard let view = VideoRenderRegistry.remote else { return }
+            boxedTrack.value.add(view)
+        }
     }
 }
 

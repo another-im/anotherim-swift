@@ -20,15 +20,14 @@ struct RTCMTLRendererView: UIViewRepresentable {
         let view = RTCMTLVideoView(frame: .zero)
         view.videoContentMode = .scaleAspectFill
 
-        Task { @MainActor in
-            switch kind {
-            case .local:
-                VideoRenderRegistry.local = view
+        switch kind {
+        case .local:
+            VideoRenderRegistry.local = view
 
-            case .remote:
-                VideoRenderRegistry.remote = view
-            }
+        case .remote:
+            VideoRenderRegistry.remote = view
         }
+
         return view
     }
 

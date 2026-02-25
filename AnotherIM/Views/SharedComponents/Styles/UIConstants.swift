@@ -2,8 +2,10 @@ import Foundation
 
 enum UIConstants {
     // MARK: - Common
-    /// 55
+    /// 60
     static let tabBarHeight: CGFloat = 60
+    /// 60
+    static let chatInputBottomPadding: CGFloat = 60
 
     // MARK: - Paddings
     /// 16

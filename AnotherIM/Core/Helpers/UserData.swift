@@ -116,7 +116,7 @@ enum UserData {
             }
 
             static var chatAutofocusAllowed: Bool {
-                get { defaultsGet(key: "chatAutofocusAllowed", defaultValue: true) }
+                get { defaultsGet(key: "chatAutofocusAllowed", defaultValue: false) }
                 set { defaultsSet(key: "chatAutofocusAllowed", value: newValue) }
             }
         }

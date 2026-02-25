@@ -48,6 +48,7 @@ struct SharedChatRow: View {
 
                 VStack(alignment: .trailing) {
                     Text(lastMessageDateString)
+                        .opacity(0.6)
 
                     Spacer()
 
@@ -55,7 +56,7 @@ struct SharedChatRow: View {
                         Image(systemName: "pin.fill")
                     }
                 }
-                .font(.sub1)
+                .font(.body4)
                 .foregroundStyle(Color.Material.Text.sub)
             }
             .padding(.horizontal, UIConstants.defaultPadding)

@@ -23,7 +23,9 @@ struct ActiveCallScreen: View {
         .task {
             for await state in await appStore.stateStream() {
                 guard let stateCall = state.callState.activeCall else { continue }
-                call = stateCall
+                if call != stateCall {
+                    call = stateCall
+                }
             }
         }
     }
@@ -54,10 +56,124 @@ private struct AudioCallView: View {
 
 // MARK: Video call layout
 private struct VideoCallView: View {
+    private enum FullscreenRenderer: Equatable {
+        case local
+        case remote
+    }
+
     @Binding var call: Call
 
+    @State private var localVideo = makeLocal()
+    @State private var remoteVideo = makeRemote()
+
+    @State private var isLocalVideoAvailable = false
+    @State private var isRemoteVideoAvailable = false
+
+    @State private var fullscreened: FullscreenRenderer = .local
+    @State private var isControlsVisible = true
+
+    let pipSize = CGSize(width: 120, height: 180)
+
     var body: some View {
-        Text("Im a video call")
+        ZStack(alignment: .bottomTrailing) {
+            localVideo
+                .ignoresSafeArea()
+                .frame(
+                    width: fullscreened == .remote ? pipSize.width : nil,
+                    height: fullscreened == .remote ? pipSize.height : nil
+                )
+                .clipShape(
+                    fullscreened == .remote
+                        ? AnyShape(RoundedRectangle(cornerRadius: 12))
+                        : AnyShape(Rectangle())
+                )
+                .opacity(1)
+                .padding(fullscreened == .remote ? 16 : 0)
+                .contentShape(fullscreened == .remote ? RoundedRectangle(cornerRadius: 12) : RoundedRectangle(cornerRadius: 1))
+                .onTapGesture {
+                    print("TAP ON LOCAL")
+                    doTap(isOnLocal: true)
+                }
+                .frame(
+                    maxWidth: .infinity,
+                    maxHeight: .infinity,
+                    alignment: fullscreened == .remote ? .bottomTrailing : .center
+                )
+                .zIndex(fullscreened == .remote ? 3 : 2)
+
+            remoteVideo
+                .ignoresSafeArea()
+                .frame(
+                    width: fullscreened == .remote ? nil : pipSize.width,
+                    height: fullscreened == .remote ? nil : pipSize.height
+                )
+                .clipShape(
+                    fullscreened == .remote
+                        ? AnyShape(Rectangle())
+                        : AnyShape(RoundedRectangle(cornerRadius: 12))
+                )
+                .opacity(isRemoteVideoAvailable ? 1 : 0)
+                .allowsHitTesting(isRemoteVideoAvailable)
+                .padding(fullscreened == .remote ? 0 : 16)
+                .contentShape(fullscreened == .remote ? RoundedRectangle(cornerRadius: 1) : RoundedRectangle(cornerRadius: 12))
+                .onTapGesture {
+                    print("TAP ON REMOTE")
+                    doTap(isOnLocal: false)
+                }
+                .frame(
+                    maxWidth: .infinity,
+                    maxHeight: .infinity,
+                    alignment: fullscreened == .remote ? .center : .bottomTrailing
+                )
+                .zIndex(fullscreened == .remote ? 2 : 3)
+
+            if isControlsVisible {
+                CallActionsView(call: $call)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .zIndex(10)
+            }
+        }
+        .background(.black)
+        .task {
+            for await state in await appStore.stateStream() {
+                guard let activeCall = state.callState.activeCall else { continue }
+
+                if isLocalVideoAvailable != activeCall.isLocalVideoAvailable {
+                    isLocalVideoAvailable = activeCall.isLocalVideoAvailable
+                    await appStore.send(.call(.video(.attachLocalRenderer)))
+                }
+
+                if isRemoteVideoAvailable != activeCall.isRemoteVideoAvailable {
+                    isRemoteVideoAvailable = activeCall.isRemoteVideoAvailable
+                    await appStore.send(.call(.video(.attachRemoteRenderer)))
+                }
+            }
+        }
+        .onChange(of: isRemoteVideoAvailable) { old, new in
+            if old == false, new == true {
+                fullscreened = .remote
+                isControlsVisible = false
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: isControlsVisible)
+        .animation(.easeInOut(duration: 0.2), value: fullscreened)
+    }
+
+    private func doTap(isOnLocal: Bool) {
+        let tappedOn: FullscreenRenderer = isOnLocal ? .local : .remote
+        if fullscreened == tappedOn {
+            isControlsVisible.toggle()
+        } else {
+            fullscreened = tappedOn
+        }
+    }
+
+    @ViewBuilder private static func makeLocal() -> RTCMTLRendererView {
+        RTCMTLRendererView(kind: .local, isMirrored: false)
+    }
+
+    @ViewBuilder private static func makeRemote() -> RTCMTLRendererView {
+        RTCMTLRendererView(kind: .remote, isMirrored: false)
     }
 }
 
@@ -205,18 +321,6 @@ private struct CallActionsView: View {
                         await appStore.send(.call(.control(.switchCamera)))
                     }
                 }
-            } else {
-                SharedIconCircleButton(
-                    icon: Image(systemName: "speaker.wave.3"),
-                    iconColor: Color.Material.Text.primaryButton,
-                    backgroundColor: Color.Material.Text.primaryButton.opacity(0.6),
-                    title: L10n.Call.Action.audio,
-                    isEnabled: call.status != .finished
-                ) {
-                    Task {
-                        await appStore.send(.call(.control(.switchSpeaker)))
-                    }
-                }
 
                 SharedIconCircleButton(
                     icon: Image(systemName: "video.fill"),
@@ -233,6 +337,18 @@ private struct CallActionsView: View {
                         Task {
                             await appStore.send(.call(.control(.enableVideo)))
                         }
+                    }
+                }
+            } else {
+                SharedIconCircleButton(
+                    icon: Image(systemName: "speaker.wave.3"),
+                    iconColor: Color.Material.Text.primaryButton,
+                    backgroundColor: Color.Material.Text.primaryButton.opacity(0.6),
+                    title: L10n.Call.Action.audio,
+                    isEnabled: call.status != .finished
+                ) {
+                    Task {
+                        await appStore.send(.call(.control(.switchSpeaker)))
                     }
                 }
             }
@@ -268,116 +384,6 @@ private struct CallActionsView: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.bottom, 32)
+        .padding(.bottom, 16)
     }
 }
-
-// struct ActiveCallScreen: View {
-//     @Environment(\.router) var router
-//
-//     @State var participant: String = ""
-//
-//     @State private var callDuration: TimeInterval = 0
-//     @State private var formattedDuration: String = "00:00"
-//     @State private var timerCancellable: AnyCancellable?
-//
-//     @State private var isLocalVideoAvailable = false
-//     @State private var isRemoteVideoAvailable = false
-//
-//     var body: some View {
-//         VStack {
-//             Spacer()
-//
-//             CallUserView(
-//                 username: "username",
-//                 title: "", // status == .active ? formattedDuration : status.label,
-//                 isAnimating: true // status != .finished
-//             )
-//
-//             Spacer()
-//
-//             RTCMTLRendererView(kind: .local)
-//                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-//
-//             RTCMTLRendererView(kind: .remote)
-//                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-//
-//             // CallActionsView(
-//             //     status: $status
-//             // )
-//         }
-//         .padding(UIConstants.defaultPadding)
-//         .gradientBackground()
-//         .navigationBarBackButtonHidden()
-//         .navigationBarTitleDisplayMode(.inline)
-//         .toolbarBackground(.hidden, for: .navigationBar)
-//         .toolbar {
-//             SharedNavBarButton(
-//                 placement: .navigation,
-//                 image: Image(systemName: "chevron.left")
-//             ) {
-//                 router.dismissScreen()
-//             }
-//
-//             SharedNavBarButton(
-//                 placement: .topBarTrailing,
-//                 image: Image(systemName: "person.fill.badge.plus")
-//             ) {}
-//         }
-//         .task {
-//             // try? await Task.sleep(for: .seconds(2))
-//             // status = .connecting
-//             //
-//             // try? await Task.sleep(for: .seconds(2))
-//             // startTimer()
-//             // status = .active
-//             for await state in await appStore.stateStream() {
-//                 guard let call = state.callState.activeCall else { continue }
-//
-//                 // for local video rendering
-//                 if isLocalVideoAvailable != call.isLocalVideoAvailable {
-//                     isLocalVideoAvailable = call.isLocalVideoAvailable
-//                     await appStore.send(.call(.video(.attachLocalRenderer)))
-//                 }
-//
-//                 // for remote video rendering
-//                 if isRemoteVideoAvailable != call.isRemoteVideoAvailable {
-//                     isRemoteVideoAvailable = call.isRemoteVideoAvailable
-//                     await appStore.send(.call(.video(.attachRemoteRenderer)))
-//                 }
-//             }
-//         }
-//         .onDisappear {
-//             stopTimer()
-//         }
-//     }
-//
-//     // MARK: - Timer Logic
-//
-//     private func startTimer() {
-//         timerCancellable = Timer.publish(every: 1.0, on: .main, in: .common)
-//             .autoconnect()
-//             .sink { _ in
-//                 callDuration += 1
-//                 formattedDuration = formatDuration(callDuration)
-//             }
-//     }
-//
-//     private func stopTimer() {
-//         timerCancellable?.cancel()
-//         timerCancellable = nil
-//     }
-//
-//     private func formatDuration(_ duration: TimeInterval) -> String {
-//         let totalSeconds = Int(duration)
-//         let hours = totalSeconds / 3600
-//         let minutes = (totalSeconds % 3600) / 60
-//         let seconds = totalSeconds % 60
-//
-//         if hours > 0 {
-//             return String(format: "%d:%02d:%02d", hours, minutes, seconds)
-//         } else {
-//             return String(format: "%02d:%02d", minutes, seconds)
-//         }
-//     }
-// }

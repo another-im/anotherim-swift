@@ -15,10 +15,20 @@ struct RTCMTLRendererView: UIViewRepresentable {
     }
 
     let kind: Kind
+    let isMirrored: Bool
 
-    func makeUIView(context _: Context) -> RTCMTLVideoView {
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
+    func makeUIView(context: Context) -> RTCMTLVideoView {
+        if let view = context.coordinator.view {
+            return view
+        }
+
         let view = RTCMTLVideoView(frame: .zero)
         view.videoContentMode = .scaleAspectFill
+        view.clipsToBounds = true
 
         switch kind {
         case .local:
@@ -31,5 +41,12 @@ struct RTCMTLRendererView: UIViewRepresentable {
         return view
     }
 
-    func updateUIView(_: RTCMTLVideoView, context _: Context) {}
+    func updateUIView(_ view: RTCMTLVideoView, context _: Context) {
+        view.videoContentMode = .scaleAspectFill
+        view.transform = isMirrored ? CGAffineTransform(scaleX: -1, y: 1) : .identity
+    }
+
+    final class Coordinator {
+        var view: RTCMTLVideoView?
+    }
 }

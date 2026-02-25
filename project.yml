@@ -78,7 +78,7 @@ targets:
         # UIUserInterfaceStyle: Light
         CFBundleDisplayName: another.im
         CFBundleShortVersionString: "0.1.0"
-        CFBundleVersion: "26"
+        CFBundleVersion: "27"
     sources:
       - path: AnotherIM
         excludes:

@@ -144,30 +144,29 @@ enum AppAction {
             case gotRemoteIce(String, String?, Int32)
         }
 
+        enum Incoming {
+            case testMe
+        }
+
         enum Wrappers {
             case initWebRtc
             case initSystem
             case audioSession(enabled: Bool)
         }
 
+        enum Video {
+            case localVideoReady
+            case remoteVideoReady
+            case attachLocalRenderer
+            case attachRemoteRenderer
+        }
+
         case wrappers(Wrappers)
         case outgoing(Outgoing)
+        case incoming(Incoming)
+        case video(Video)
 
-        case empty
-
-        // rendering?
-        case localVideoReady
-        case remoteVideoReady
-        case attachLocalRenderer
-        case attachRemoteRenderer
-
-        // case serviceInitialized
-        //
-        // case registerVideoHandle(CallVideoHandle)
-        //
-        // case prepareOutgoingCall(String, Call.Media, String?)
-        // case outgoingCallPrepared(Call)
-        // case outgoingReported(CallID)
+        case empty // in case when we don't need process wrappers events
     }
 
     case accounts(AccountsAction)

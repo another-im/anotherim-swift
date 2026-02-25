@@ -67,13 +67,13 @@ struct ActiveCallScreen: View {
                 // for local video rendering
                 if isLocalVideoAvailable != call.isLocalVideoAvailable {
                     isLocalVideoAvailable = call.isLocalVideoAvailable
-                    await appStore.send(.call(.attachLocalRenderer))
+                    await appStore.send(.call(.video(.attachLocalRenderer)))
                 }
 
                 // for remote video rendering
                 if isRemoteVideoAvailable != call.isRemoteVideoAvailable {
                     isRemoteVideoAvailable = call.isRemoteVideoAvailable
-                    await appStore.send(.call(.attachRemoteRenderer))
+                    await appStore.send(.call(.video(.attachRemoteRenderer)))
                 }
             }
         }

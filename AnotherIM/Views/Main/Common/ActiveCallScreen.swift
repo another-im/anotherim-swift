@@ -91,7 +91,6 @@ private struct VideoCallView: View {
                 .padding(fullscreened == .remote ? 16 : 0)
                 .contentShape(fullscreened == .remote ? RoundedRectangle(cornerRadius: 12) : RoundedRectangle(cornerRadius: 1))
                 .onTapGesture {
-                    print("TAP ON LOCAL")
                     doTap(isOnLocal: true)
                 }
                 .frame(
@@ -117,7 +116,6 @@ private struct VideoCallView: View {
                 .padding(fullscreened == .remote ? 0 : 16)
                 .contentShape(fullscreened == .remote ? RoundedRectangle(cornerRadius: 1) : RoundedRectangle(cornerRadius: 12))
                 .onTapGesture {
-                    print("TAP ON REMOTE")
                     doTap(isOnLocal: false)
                 }
                 .frame(

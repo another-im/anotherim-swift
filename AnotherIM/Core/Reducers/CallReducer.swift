@@ -27,9 +27,6 @@ enum CallReducer: Sendable {
         case .call(.outgoing(.ready)):
             newState.callState.activeCall?.status = .connected
 
-        case .call(.outgoing(.ended)):
-            newState.callState.activeCall?.status = .finished
-
         case .call(.clean):
             newState.callState.activeCall = nil
 
@@ -65,6 +62,9 @@ enum CallReducer: Sendable {
         case .call(.control(let action)):
             return await processControls(state: state, action: action, env: env)
 
+        case .call(.finishing(let action)):
+            return await processFinish(state: state, action: action, env: env)
+
         default:
             return .none
         }
@@ -88,7 +88,7 @@ private extension CallReducer {
                     AppAction.call(.wrappers(.audioSession(enabled: false)))
 
                 case .callEnded:
-                    AppAction.call(.outgoing(.ended))
+                    AppAction.call(.finishing(.callKitEnded))
                 }
             }
 
@@ -174,8 +174,9 @@ private extension CallReducer {
             return .none
 
         case .sendPropose:
+            guard let call = state.callState.activeCall, call.status != .finished else { return .none }
             await env.logger.log("call.reducer", .debug, "prepare send propose", nil, nil)
-            guard let owner = state.accounts.list.first?.bareJidStr, let call = state.callState.activeCall else {
+            guard let owner = state.accounts.list.first?.bareJidStr else {
                 await env.logger.log("call.reducer", .error, "unknown client", nil, nil)
                 return .none
             }
@@ -222,11 +223,6 @@ private extension CallReducer {
             await env.webrtc.setRemoteCandidate(.init(sdp: sdp, sdpMid: sdpMid, sdpMLineIndex: sdpMLineIndex))
             return .none
 
-        case .ended:
-            await env.webrtc.stop()
-            _ = try? await Task.sleep(for: .seconds(1))
-            return .just(.call(.clean))
-
         default:
             return .none
         }
@@ -252,6 +248,9 @@ private extension CallReducer {
 
         case .gotRemoteCandidate(let sdp, let sdpMid, let sdpMLineIndex):
             return .just(.call(.outgoing(.gotRemoteIce(sdp, sdpMid, sdpMLineIndex))))
+
+        case .ended(let reason):
+            return .just(.call(.finishing(.jingleEnded(reason: reason))))
         }
     }
 }
@@ -278,15 +277,64 @@ private extension CallReducer {
 
 // MARK: - Controls actions handle
 private extension CallReducer {
-    static func processControls(state: AppState, action: AppAction.CallAction.Control, env: AppEnvironment) async -> AsyncStream<AppAction> {
+    static func processControls(state _: AppState, action: AppAction.CallAction.Control, env _: AppEnvironment) async -> AsyncStream<AppAction> {
         switch action {
         case .endCall:
-            guard let call = state.callState.activeCall else { return .none }
-            await env.callSystem.endCall(call: call)
-            return .none
+            return .just(.call(.finishing(.endPressed)))
 
         default:
             return .none
+        }
+    }
+}
+
+// MARK: - Call finish actions handle
+private extension CallReducer {
+    static func processFinish(state: AppState, action: AppAction.CallAction.Finishing, env: AppEnvironment) async -> AsyncStream<AppAction> {
+        switch action {
+        case .endPressed:
+            guard let owner = state.accounts.list.first?.bareJidStr else {
+                await env.logger.log("call.reducer", .error, "unknown client", nil, nil)
+                return .none
+            }
+            return .just(.clients(.clientSend(bareJid: owner, action: .jingle(.sendEnd))))
+
+        case .callKitEnded:
+            return .none
+
+        case .jingleEnded(let reason):
+            guard let call = state.callState.activeCall else { return .none }
+            await env.callSystem.endCall(call: call)
+
+            switch reason {
+            case "success":
+                return .none
+
+            case "retracted":
+                return .none
+
+            case "busy":
+                return .none
+
+            default:
+                return .none
+            }
+
+            // case .endCall:
+            //     guard let call = state.callState.activeCall else { return .none }
+            //     await env.callSystem.endCall(call: call)
+            //     return .none
+            //
+            //
+            // case .ended:
+            //     guard let owner = state.accounts.list.first?.bareJidStr else {
+            //         await env.logger.log("call.reducer", .error, "unknown client", nil, nil)
+            //         return .none
+            //     }
+            //     return .seq([
+            //         .clients(.clientSend(bareJid: owner, action: .jingle(.sendEnd))),
+            //         .call(.clean)
+            //     ])
         }
     }
 }

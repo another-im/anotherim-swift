@@ -27,6 +27,10 @@ enum CallReducer: Sendable {
         case .call(.outgoing(.ready)):
             newState.callState.activeCall?.status = .connected
 
+        case .call(.finishing(.jingleEnded(let reason))):
+            newState.callState.activeCall?.status = .finished
+            newState.callState.activeCall?.finishReason = reasonFromString(reason)
+
         case .call(.clean):
             newState.callState.activeCall = nil
 
@@ -73,7 +77,7 @@ enum CallReducer: Sendable {
 
 // MARK: - Wrappers actions handle
 private extension CallReducer {
-    static func processWrappers(state _: AppState, action: AppAction.CallAction.Wrappers, env: AppEnvironment) async -> AsyncStream<AppAction> {
+    static func processWrappers(state: AppState, action: AppAction.CallAction.Wrappers, env: AppEnvironment) async -> AsyncStream<AppAction> {
         switch action {
         case .initSystem:
             return await env.callSystem.events.map {
@@ -96,7 +100,7 @@ private extension CallReducer {
             return await env.webrtc.events.map {
                 switch $0 {
                 case .audioSessionConfigured:
-                    return AppAction.call(.outgoing(.sendPropose))
+                    return AppAction.call(.wrappers(.audioEngineReady))
 
                 case .generatedOffer(let offer):
                     return AppAction.call(.outgoing(.sendOffer(offer.sdp)))
@@ -141,6 +145,10 @@ private extension CallReducer {
             await env.webrtc.configureAudioSession(enabled: enabled)
             await env.logger.log("call.reducer", .debug, "activate audio session (isActive: \(enabled))", nil, nil)
             return .none
+
+        case .audioEngineReady:
+            guard let call = state.callState.activeCall, call.status != .finished else { return .none }
+            return .just(.call(.outgoing(.sendPropose)))
         }
     }
 }
@@ -297,44 +305,45 @@ private extension CallReducer {
                 await env.logger.log("call.reducer", .error, "unknown client", nil, nil)
                 return .none
             }
+            await env.logger.log("call.reducer", .debug, "end pressed, sending end session to participant", nil, nil)
             return .just(.clients(.clientSend(bareJid: owner, action: .jingle(.sendEnd))))
-
-        case .callKitEnded:
-            return .none
 
         case .jingleEnded(let reason):
             guard let call = state.callState.activeCall else { return .none }
+            await env.logger.log("call.reducer", .debug, "jingle reported end with '\(reason)'", nil, nil)
+            await env.logger.log("call.reducer", .debug, "ending via callkit", nil, nil)
+
             await env.callSystem.endCall(call: call)
+            return .none
 
-            switch reason {
-            case "success":
-                return .none
+        case .callKitEnded:
+            await env.webrtc.stop()
 
-            case "retracted":
-                return .none
-
-            case "busy":
-                return .none
+            switch state.callState.activeCall?.finishReason {
+            case .ended, .retracted:
+                _ = try? await Task.sleep(for: .seconds(1))
+                return .just(.call(.clean))
 
             default:
                 return .none
             }
-
-            // case .endCall:
-            //     guard let call = state.callState.activeCall else { return .none }
-            //     await env.callSystem.endCall(call: call)
-            //     return .none
-            //
-            //
-            // case .ended:
-            //     guard let owner = state.accounts.list.first?.bareJidStr else {
-            //         await env.logger.log("call.reducer", .error, "unknown client", nil, nil)
-            //         return .none
-            //     }
-            //     return .seq([
-            //         .clients(.clientSend(bareJid: owner, action: .jingle(.sendEnd))),
-            //         .call(.clean)
-            //     ])
         }
+    }
+}
+
+// MARK: - Helpers
+private func reasonFromString(_ reason: String) -> Call.FinishReason {
+    switch reason {
+    case "success":
+        .ended
+
+    case "retract":
+        .retracted
+
+    case "busy":
+        .busy
+
+    default:
+        .connectivityError
     }
 }

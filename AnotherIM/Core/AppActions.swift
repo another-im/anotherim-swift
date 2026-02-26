@@ -152,6 +152,7 @@ enum AppAction {
         enum Wrappers {
             case initWebRtc
             case initSystem
+            case audioEngineReady
             case audioSession(enabled: Bool)
         }
 

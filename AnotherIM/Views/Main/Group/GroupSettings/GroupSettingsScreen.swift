@@ -3,7 +3,13 @@ import SwiftUI
 
 struct GroupSettingsScreen: View {
     @Environment(\.router) var router
+    @State private var chosenInviteContacts: Set<RosterItem> = []
+    @State private var didShowInviteErrorAlert = false
     
+    // TODO: add separate UI event for destroying particular room
+    @State private var isWaitingDestroyCompletion = false
+    
+    let currentUserJid: String
     let roomJid: String
 
     var body: some View {
@@ -39,7 +45,6 @@ struct GroupSettingsScreen: View {
                     }
                 }
 
-                // TODO: - Groups
                 // Owner actions
                 Section {
                     SharedListAttributedRow(
@@ -53,6 +58,7 @@ struct GroupSettingsScreen: View {
                             subtitle: L10n.Group.Settings.Actions.Owner.Destroy.confirmation
                         ) {
                             Button(L10n.Global.confirm) {
+                                isWaitingDestroyCompletion = true
                                 Task {
                                     // TODO: add reason if needed
                                     await appStore.send(.muc(.destroyRoom(roomJid: roomJid, reason: nil)))
@@ -73,16 +79,19 @@ struct GroupSettingsScreen: View {
                         title: L10n.Group.Settings.Members.invite,
                         actionIconType: .add
                     ) {
+                        chosenInviteContacts = []
                         router.showScreen(.sheet) { _ in
-                            // TODO: - GROUPS: Make Invites
                             MemberInviteScreen(
-                                chosenContacts: .constant([])
+                                chosenContacts: $chosenInviteContacts,
+                                onConfirmSelection: { selected in
+                                    handleInviteConfirm(selected)
+                                }
                             )
                         }
                     }
                     .padding(4)
 
-                    // TODO: - GROUPS: for each
+                    // TODO: - GROUPS: for each. We need to send occupants from xmpp library.
                     GroupMemberRow(
                         contact: nil,
                         type: .member
@@ -91,6 +100,12 @@ struct GroupSettingsScreen: View {
             }
         }
         .background(Color.Material.Background.light)
+        .task {
+            for await state in await appStore.stateStream() {
+                handleInviteFailuresStateUpdate(state)
+                handleDestroyStateUpdate(state)
+            }
+        }
         .navigationBarBackButtonHidden()
         .toolbar {
             SharedNavBarButton(
@@ -102,5 +117,73 @@ struct GroupSettingsScreen: View {
         }
         .toolbarBackground(Material.ultraThin, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
+    }
+
+    private func handleInviteConfirm(_ selected: Set<RosterItem>) {
+        guard !selected.isEmpty else { return }
+        let toJids = selected.map(\.jid)
+        didShowInviteErrorAlert = false
+
+        Task {
+            for toJid in toJids {
+                await appStore.send(
+                    .muc(
+                        .sendInvite(
+                            roomJid: roomJid,
+                            fromJid: currentUserJid,
+                            toJid: toJid,
+                            reason: nil,
+                            password: nil
+                        )
+                    )
+                )
+            }
+        }
+    }
+
+    private func handleInviteFailuresStateUpdate(_ state: AppState) {
+        guard !didShowInviteErrorAlert else { return }
+
+        let selectedJids = chosenInviteContacts.map(\.jid)
+        guard !selectedJids.isEmpty else { return }
+
+        let inviteFailure = state.mucInvites.failures.last(where: { failure in
+            failure.roomJid == roomJid &&
+                failure.fromJid == currentUserJid &&
+                selectedJids.contains(failure.toJid)
+        })
+
+        guard let inviteFailure else { return }
+        showErrorAlert(reason: inviteFailure.reason)
+        didShowInviteErrorAlert = true
+    }
+
+    private func handleDestroyStateUpdate(_ state: AppState) {
+        guard isWaitingDestroyCompletion else { return }
+
+        let key = MUCRoomDestroyState.Key(roomJid: roomJid, jid: currentUserJid)
+        if case .failed(let reason)? = state.mucRoomDestroy.statusByKey[key] {
+            showErrorAlert(reason: reason)
+            isWaitingDestroyCompletion = false
+            return
+        }
+
+        let roomStillExists = state.conversationsList.list.contains { conversation in
+            conversation.participantJid == roomJid
+        }
+        guard !roomStillExists else { return }
+
+        isWaitingDestroyCompletion = false
+        router.dismissScreenStack()
+    }
+
+    private func showErrorAlert(reason: String) {
+        router.showAlert(
+            .alert,
+            title: L10n.Global.Error.title,
+            subtitle: reason
+        ) {
+            Button(L10n.Global.ok, role: .cancel) {}
+        }
     }
 }

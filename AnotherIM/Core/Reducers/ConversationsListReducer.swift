@@ -12,6 +12,9 @@ enum ConversationsListReducer: Sendable {
         case .conversationsList(.conversationCreated(let conversation)):
             newState.conversationsList.list.append(conversation)
 
+        case .muc(.roomDestroyed(let roomJid, _, _)):
+            newState.conversationsList.list.removeAll { $0.participantJid == roomJid }
+
         default:
             break
         }

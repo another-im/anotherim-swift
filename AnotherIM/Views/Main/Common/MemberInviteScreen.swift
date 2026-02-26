@@ -8,8 +8,17 @@ struct MemberInviteScreen: View {
 
     @State private var contacts: [RosterItem] = []
     @Binding var chosenContacts: Set<RosterItem>
+    let onConfirmSelection: ((Set<RosterItem>) -> Void)?
 
     @State private var searchText = ""
+
+    init(
+        chosenContacts: Binding<Set<RosterItem>>,
+        onConfirmSelection: ((Set<RosterItem>) -> Void)? = nil
+    ) {
+        self._chosenContacts = chosenContacts
+        self.onConfirmSelection = onConfirmSelection
+    }
 
     private var filteredContacts: [RosterItem] {
         if searchText.isEmpty {
@@ -42,6 +51,7 @@ struct MemberInviteScreen: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button(L10n.Global.confirm) {
+                    onConfirmSelection?(chosenContacts)
                     router.dismissScreen()
                 }
                 .foregroundStyle(Color.Material.Elements.active)

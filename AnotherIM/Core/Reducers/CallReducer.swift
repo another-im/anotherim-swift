@@ -27,6 +27,12 @@ enum CallReducer: Sendable {
         case .call(.outgoing(.ready)):
             newState.callState.activeCall?.status = .connected
 
+        case .call(.outgoing(.ended)):
+            newState.callState.activeCall?.status = .finished
+
+        case .call(.clean):
+            newState.callState.activeCall = nil
+
         default:
             break
         }
@@ -80,6 +86,9 @@ private extension CallReducer {
 
                 case .audioSessionDeactivated:
                     AppAction.call(.wrappers(.audioSession(enabled: false)))
+
+                case .callEnded:
+                    AppAction.call(.outgoing(.ended))
                 }
             }
 
@@ -213,6 +222,11 @@ private extension CallReducer {
             await env.webrtc.setRemoteCandidate(.init(sdp: sdp, sdpMid: sdpMid, sdpMLineIndex: sdpMLineIndex))
             return .none
 
+        case .ended:
+            await env.webrtc.stop()
+            _ = try? await Task.sleep(for: .seconds(1))
+            return .just(.call(.clean))
+
         default:
             return .none
         }
@@ -264,9 +278,11 @@ private extension CallReducer {
 
 // MARK: - Controls actions handle
 private extension CallReducer {
-    static func processControls(state _: AppState, action: AppAction.CallAction.Control, env _: AppEnvironment) async -> AsyncStream<AppAction> {
+    static func processControls(state: AppState, action: AppAction.CallAction.Control, env: AppEnvironment) async -> AsyncStream<AppAction> {
         switch action {
         case .endCall:
+            guard let call = state.callState.activeCall else { return .none }
+            await env.callSystem.endCall(call: call)
             return .none
 
         default:

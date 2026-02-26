@@ -143,6 +143,7 @@ enum AppAction {
             case sendLocalCandidate(String, String?, Int32)
             case gotRemoteIce(String, String?, Int32)
             case ready
+            case ended
         }
 
         enum Incoming {
@@ -178,6 +179,7 @@ enum AppAction {
         case video(Video)
         case control(Control)
 
+        case clean
         case empty // in case when we don't need process wrappers events
     }
 

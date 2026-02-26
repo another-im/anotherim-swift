@@ -75,6 +75,19 @@ extension SystemCallWrapper {
             }
         }
     }
+
+    func endCall(call: Call) {
+        let endCallAction = CXEndCallAction(call: call.callId)
+        let transaction = CXTransaction(action: endCallAction)
+        logger.log("provider", .debug, "end call transaction for \(call.callId)", nil, nil)
+        Task { @MainActor in
+            do {
+                try await callController.request(transaction)
+            } catch {
+                logger.log("provider", .error, "end call transaction failed", ["error": "\(error)"], nil)
+            }
+        }
+    }
 }
 
 // MARK: - Private
@@ -92,6 +105,10 @@ private extension SystemCallWrapper {
         } else {
             eventContinuation.yield(.audioSessionDeactivated)
         }
+    }
+
+    func callEnded(_ callId: UUID) {
+        eventContinuation.yield(.callEnded(callId))
     }
 }
 
@@ -141,7 +158,13 @@ final class CallKitProviderDelegate: NSObject, CXProviderDelegate {
 
     func provider(_: CXProvider, perform action: CXEndCallAction) {
         let callId = action.callUUID
-        // ackAndComplete(action, dto: .end(callId), needsAudioSession: false)
+        logger.log("", .debug, "perform end call action for \(callId)", nil, nil)
+        action.fulfill()
+
+        guard let wrapper else { return }
+        Task {
+            await wrapper.callEnded(callId)
+        }
     }
 
     func provider(_: CXProvider, didActivate _: AVAudioSession) {
@@ -175,5 +198,6 @@ extension SystemCallWrapper {
         case startCallReported(UUID)
         case audioSessionActivated
         case audioSessionDeactivated
+        case callEnded(UUID)
     }
 }

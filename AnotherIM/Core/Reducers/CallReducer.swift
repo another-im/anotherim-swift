@@ -13,13 +13,19 @@ enum CallReducer: Sendable {
             newState.callState.activeCall?.status = .reported
 
         case .call(.outgoing(.sendPropose)):
-            newState.callState.activeCall?.status = .reported
+            newState.callState.activeCall?.status = .ringing
+
+        case .call(.outgoing(.sendOffer)):
+            newState.callState.activeCall?.status = .connecting
 
         case .call(.video(.localVideoReady)):
             newState.callState.activeCall?.isLocalVideoAvailable = true
 
         case .call(.video(.remoteVideoReady)):
             newState.callState.activeCall?.isRemoteVideoAvailable = true
+
+        case .call(.outgoing(.ready)):
+            newState.callState.activeCall?.status = .connected
 
         default:
             break
@@ -97,6 +103,9 @@ private extension CallReducer {
                         candidate.sdpMid,
                         candidate.sdpMLineIndex
                     )))
+
+                case .connectionReady:
+                    return AppAction.call(.outgoing(.ready))
 
                 case .remoteIceApplied(let result):
                     await env.logger.log("call.reducer", .debug, "wrapper->reducer remote ICE applied with result: \(result)", nil, nil)
@@ -199,6 +208,9 @@ private extension CallReducer {
         case .gotRemoteIce(let sdp, let sdpMid, let sdpMLineIndex):
             await env.logger.log("call.reducer", .debug, "trying to apply remote ICE candidate to webrtc", nil, nil)
             await env.webrtc.setRemoteCandidate(.init(sdp: sdp, sdpMid: sdpMid, sdpMLineIndex: sdpMLineIndex))
+            return .none
+
+        default:
             return .none
         }
     }

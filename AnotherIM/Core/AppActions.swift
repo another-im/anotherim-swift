@@ -142,6 +142,7 @@ enum AppAction {
             case gotAnswer(String)
             case sendLocalCandidate(String, String?, Int32)
             case gotRemoteIce(String, String?, Int32)
+            case ready
         }
 
         enum Incoming {

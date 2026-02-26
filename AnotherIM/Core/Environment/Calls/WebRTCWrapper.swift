@@ -292,6 +292,12 @@ extension WebRTCWrapper {
     func localCandidateGenerated(candidate: IceCandidateDTO) {
         eventContinuation.yield(.generatedLocalCandidate(candidate))
     }
+
+    func peerConnectionStateChanged(_ state: WebRTCWrapper.PeerConnectionState) {
+        if state == .connected {
+            eventContinuation.yield(.connectionReady)
+        }
+    }
 }
 
 // MARK: - Media
@@ -472,143 +478,6 @@ extension WebRTCWrapper {
     }
 }
 
-// MARK: - Peer connection delegate
-final class PeerConnectionDelegate: NSObject, RTCPeerConnectionDelegate {
-    let logger: LogSink
-    weak var wrapper: WebRTCWrapper?
-
-    init(wrapper: WebRTCWrapper, logger: LogSink) {
-        self.logger = logger
-        self.wrapper = wrapper
-        super.init()
-    }
-
-    func peerConnection(_: RTCPeerConnection, didChange state: RTCIceConnectionState) {
-        logger.log("", .debug, "peer connection state changed", ["state": "\(state)"], nil)
-        guard let wrapper else {
-            logger.log("", .debug, "peer connection delegate not found!", nil, nil)
-            return
-        }
-
-        // box.startAudioRouteMonitoring()
-        // box.handleIceConnectionStateChanged(newState)
-    }
-
-    func peerConnection(_: RTCPeerConnection, didGenerate candidate: RTCIceCandidate) {
-        logger.log("", .debug, "peer connection generates candidate", ["candidate": "\(candidate)"], nil)
-        guard let wrapper else {
-            logger.log("", .debug, "peer connection delegate not found!", nil, nil)
-            return
-        }
-        let dto = WebRTCWrapper.IceCandidateDTO.fromRTC(candidate)
-        Task {
-            await wrapper.localCandidateGenerated(candidate: dto)
-        }
-    }
-
-    func peerConnection(_: RTCPeerConnection, didChange state: RTCSignalingState) {
-        logger.log("", .debug, "peer signaling state changed", ["state": "\(state)"], nil)
-        guard let wrapper else {
-            logger.log("", .debug, "peer connection delegate not found!", nil, nil)
-            return
-        }
-    }
-
-    func peerConnection(_: RTCPeerConnection, didAdd stream: RTCMediaStream) {
-        logger.log("", .debug, "peer connection did add stream", ["stream": "\(stream)"], nil)
-        guard let wrapper else { return }
-        Task { @MainActor in
-            await wrapper.refreshRemoteMedia()
-        }
-    }
-
-    func peerConnection(_: RTCPeerConnection, didRemove stream: RTCMediaStream) {
-        logger.log("", .debug, "peer connection did remove stream", ["stream": "\(stream)"], nil)
-        guard let wrapper else {
-            logger.log("", .debug, "peer connection delegate not found!", nil, nil)
-            return
-        }
-        Task { @MainActor in
-            await wrapper.refreshRemoteMedia()
-        }
-    }
-
-    func peerConnectionShouldNegotiate(_: RTCPeerConnection) {
-        logger.log("", .debug, "peer connection 'should negotiate' received", nil, nil)
-        guard let wrapper else {
-            logger.log("", .debug, "peer connection delegate not found!", nil, nil)
-            return
-        }
-    }
-
-    func peerConnection(_: RTCPeerConnection, didChange state: RTCIceGatheringState) {
-        logger.log("", .debug, "peer gathering state changed", ["state": "\(state)"], nil)
-        guard let wrapper else {
-            logger.log("", .debug, "peer connection delegate not found!", nil, nil)
-            return
-        }
-    }
-
-    func peerConnection(_: RTCPeerConnection, didRemove candidate: [RTCIceCandidate]) {
-        logger.log("", .debug, "peer connection did remove candidate", ["candidate": "\(candidate)"], nil)
-        guard let wrapper else {
-            logger.log("", .debug, "peer connection delegate not found!", nil, nil)
-            return
-        }
-    }
-
-    func peerConnection(_: RTCPeerConnection, didOpen channel: RTCDataChannel) {
-        logger.log("", .debug, "peer connection did open channel", ["channel": "\(channel)"], nil)
-        guard let wrapper else {
-            logger.log("", .debug, "peer connection delegate not found!", nil, nil)
-            return
-        }
-    }
-}
-
-// MARK: - DTOs
-extension WebRTCWrapper {
-    struct SdpDTO: Sendable {
-        enum Kind: String, Sendable {
-            case offer
-            case answer
-        }
-
-        let kind: Kind
-        let sdp: String
-
-        static func fromRTC(_ descr: RTCSessionDescription) -> SdpDTO {
-            SdpDTO(
-                kind: descr.type == .offer ? .offer : .answer,
-                sdp: descr.sdp
-            )
-        }
-
-        func toRTC() -> RTCSessionDescription {
-            let type: RTCSdpType = kind == .offer ? .offer : .answer
-            return RTCSessionDescription(type: type, sdp: sdp)
-        }
-    }
-
-    struct IceCandidateDTO: Sendable {
-        let sdp: String
-        let sdpMid: String?
-        let sdpMLineIndex: Int32
-
-        static func fromRTC(_ candidate: RTCIceCandidate) -> IceCandidateDTO {
-            IceCandidateDTO(
-                sdp: candidate.sdp,
-                sdpMid: candidate.sdpMid,
-                sdpMLineIndex: candidate.sdpMLineIndex
-            )
-        }
-
-        func toRTC() -> RTCIceCandidate {
-            RTCIceCandidate(sdp: sdp, sdpMLineIndex: sdpMLineIndex, sdpMid: sdpMid)
-        }
-    }
-}
-
 // MARK: - Events
 extension WebRTCWrapper {
     enum SignalingResult {
@@ -625,6 +494,7 @@ extension WebRTCWrapper {
         case remoteSdpApplied(SignalingResult)
         case remoteIceApplied(SignalingResult)
         case generatedLocalCandidate(WebRTCWrapper.IceCandidateDTO)
+        case connectionReady
         case videoStateChanged(enabled: Bool)
         case audioStateChanged(enabled: Bool)
         case speakerStateChanged(enabled: Bool)

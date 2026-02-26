@@ -51,7 +51,16 @@ struct ChatsListScreen: View {
                         // Group Invites
                         case .invites:
                             GroupInvitesListView(
-                                invites: invites
+                                invites: invites,
+                                onAcceptedInviteAction: { roomJid in
+                                    selectedTab = .chats
+                                    Task {
+                                        await appStore.send(.conversationsList(.makeAndOpenGroupConversation(with: roomJid)))
+                                    }
+                                    router.showScreen(.push) { _ in
+                                        ConversationScreen()
+                                    }
+                                }
                             )
                         }
                     } header: {

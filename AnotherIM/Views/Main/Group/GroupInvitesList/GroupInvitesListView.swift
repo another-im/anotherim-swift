@@ -3,8 +3,10 @@ import core_types
 
 struct GroupInvitesListView: View {
     @Environment(\.router) var router
+    @State private var pendingAcceptedRoomJid: String?
     
     let invites: [MUCInvitation]
+    let onAcceptedInviteAction: (String) -> Void
 
     var body: some View {
         Group {
@@ -40,13 +42,26 @@ struct GroupInvitesListView: View {
     }
     
     private func showAcceptSheet(for invite: MUCInvitation) {
+        pendingAcceptedRoomJid = nil
+        
         router.showResizableSheet(
             sheetDetents: [.fraction(0.5)],
             selection: nil,
-            showDragIndicator: false
-        ) { _ in
-            GroupJoinSheet(invite: invite)
-        }
+            showDragIndicator: false,
+            onDismiss: {
+                guard let roomJid = pendingAcceptedRoomJid else { return }
+                pendingAcceptedRoomJid = nil
+                onAcceptedInviteAction(roomJid)
+            },
+            destination: { _ in
+                GroupJoinSheet(
+                    invite: invite,
+                    onJoinSucceeded: { roomJid in
+                        pendingAcceptedRoomJid = roomJid
+                    }
+                )
+            }
+        )
     }
     
     private func showDeclineConfirmation(for invite: MUCInvitation) {

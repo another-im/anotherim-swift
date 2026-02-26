@@ -36,6 +36,12 @@ struct GroupJoinSheet: View {
     @State private var phase: JoinPhase = .idle
     
     let invite: MUCInvitation
+    let onJoinSucceeded: ((String) -> Void)?
+
+    init(invite: MUCInvitation, onJoinSucceeded: ((String) -> Void)? = nil) {
+        self.invite = invite
+        self.onJoinSucceeded = onJoinSucceeded
+    }
     
     private var inviteKey: MUCIncomingInvitesState.Key {
         MUCIncomingInvitesState.Key(invitation: invite)
@@ -186,8 +192,8 @@ struct GroupJoinSheet: View {
             if !inviteStillExists {
                 guard phase != .succeeded else { return }
                 phase = .succeeded
-                // TODO: fix navigation, should close all modals -> open conversation
                 router.dismissScreen()
+                onJoinSucceeded?(invite.roomJid)
                 return
             }
             

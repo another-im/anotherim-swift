@@ -53,6 +53,7 @@ struct ChatsListScreen: View {
                             GroupInvitesListView(
                                 invites: invites,
                                 onAcceptedInviteAction: { roomJid in
+                                    selectedTab = .chats
                                     Task {
                                         await appStore.send(.conversationsList(.makeAndOpenGroupConversation(with: roomJid)))
                                     }

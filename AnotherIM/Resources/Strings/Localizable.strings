@@ -357,6 +357,13 @@
 "call.action.video" = "video";
 "call.action.mute" = "mute";
 "call.action.end" = "end";
+"call.action.flip" = "flip";
+
+"call.permissions.button" = "Settings";
+"call.permissions.audio.title" = "Microphone required";
+"call.permissions.audio.sub" = "For calling functionality microphone access is required. Please enable it in settings";
+"call.permissions.video.title" = "Camera required";
+"call.permissions.video.sub" = "For calling functionality microphone access is required. Please enable it in settings";
 
 // MARK: - Group Creating
 "group.create.header" = "New Group Chat";

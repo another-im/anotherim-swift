@@ -1,0 +1,276 @@
+import another_tca_swift
+import another_xmpp_swift
+import Foundation
+
+enum CallReducer: Sendable {
+    static func reduce(state: AppState, action: AppAction) -> AppState {
+        var newState = state
+        switch action {
+        case .call(.outgoing(.prepared(let call))):
+            newState.callState.activeCall = call
+
+        case .call(.outgoing(.reported)):
+            newState.callState.activeCall?.status = .reported
+
+        case .call(.outgoing(.sendPropose)):
+            newState.callState.activeCall?.status = .ringing
+
+        case .call(.outgoing(.sendOffer)):
+            newState.callState.activeCall?.status = .connecting
+
+        case .call(.video(.localVideoReady)):
+            newState.callState.activeCall?.isLocalVideoAvailable = true
+
+        case .call(.video(.remoteVideoReady)):
+            newState.callState.activeCall?.isRemoteVideoAvailable = true
+
+        case .call(.outgoing(.ready)):
+            newState.callState.activeCall?.status = .connected
+
+        default:
+            break
+        }
+        return newState
+    }
+
+    static func middleware(state: AppState, action: AppAction, env: AppEnvironment) async -> AsyncStream<AppAction> {
+        switch action {
+        case .call(.wrappers(let action)):
+            return await processWrappers(state: state, action: action, env: env)
+
+        case .call(.outgoing(let action)):
+            return await processOutgoing(state: state, action: action, env: env)
+
+        case .call(.incoming(let action)):
+            return await processIncoming(state: state, action: action, env: env)
+
+        case .clients(.clientEventReceived(let bareJid, let event)):
+            switch event {
+            case .jingle(let event):
+                return await processLib(state: state, event: event, env: env)
+
+            default:
+                return .none
+            }
+
+        case .call(.video(let action)):
+            return await processVideo(state: state, action: action, env: env)
+
+        case .call(.control(let action)):
+            return await processControls(state: state, action: action, env: env)
+
+        default:
+            return .none
+        }
+    }
+}
+
+// MARK: - Wrappers actions handle
+private extension CallReducer {
+    static func processWrappers(state _: AppState, action: AppAction.CallAction.Wrappers, env: AppEnvironment) async -> AsyncStream<AppAction> {
+        switch action {
+        case .initSystem:
+            return await env.callSystem.events.map {
+                switch $0 {
+                case .startCallReported(let callId):
+                    AppAction.call(.outgoing(.reported(callId)))
+
+                case .audioSessionActivated:
+                    AppAction.call(.wrappers(.audioSession(enabled: true)))
+
+                case .audioSessionDeactivated:
+                    AppAction.call(.wrappers(.audioSession(enabled: false)))
+                }
+            }
+
+        case .initWebRtc:
+            return await env.webrtc.events.map {
+                switch $0 {
+                case .audioSessionConfigured:
+                    return AppAction.call(.outgoing(.sendPropose))
+
+                case .generatedOffer(let offer):
+                    return AppAction.call(.outgoing(.sendOffer(offer.sdp)))
+
+                case .remoteSdpApplied(let result):
+                    if result == .failed {
+                        await env.logger.log("call.reducer", .error, "remote sdp applying error", nil, nil)
+                        return AppAction.call(.empty)
+                    } else {
+                        return AppAction.call(.empty)
+                    }
+
+                case .generatedLocalCandidate(let candidate):
+                    return AppAction.call(.outgoing(.sendLocalCandidate(
+                        candidate.sdp,
+                        candidate.sdpMid,
+                        candidate.sdpMLineIndex
+                    )))
+
+                case .connectionReady:
+                    return AppAction.call(.outgoing(.ready))
+
+                case .remoteIceApplied(let result):
+                    await env.logger.log("call.reducer", .debug, "wrapper->reducer remote ICE applied with result: \(result)", nil, nil)
+                    return AppAction.call(.empty)
+
+                case .localVideoTrackReady:
+                    await env.logger.log("call.reducer", .debug, "wrapper->reducer local video track ready", nil, nil)
+                    return AppAction.call(.video(.localVideoReady))
+
+                case .remoteVideoTrackReady:
+                    await env.logger.log("call.reducer", .debug, "wrapper->reducer remote video track ready", nil, nil)
+                    return AppAction.call(.video(.remoteVideoReady))
+
+                default:
+                    await env.logger.log("call.reducer", .error, "wrapper->reducer webrtc action", ["unhandled action": "\($0)"], nil)
+                    return AppAction.call(.empty)
+                }
+            }
+
+        case .audioSession(let enabled):
+            await env.webrtc.configureAudioSession(enabled: enabled)
+            await env.logger.log("call.reducer", .debug, "activate audio session (isActive: \(enabled))", nil, nil)
+            return .none
+        }
+    }
+}
+
+// MARK: - Outgoing actions handle
+private extension CallReducer {
+    static func processOutgoing(state: AppState, action: AppAction.CallAction.Outgoing, env: AppEnvironment) async -> AsyncStream<AppAction> {
+        switch action {
+        case .start(let jid, let media, let name):
+            let call = Call(
+                callId: UUID(),
+                peer: jid,
+                name: name ?? jid,
+                media: media,
+                direction: .outgoing,
+                status: .prepared
+            )
+            return .just(.call(.outgoing(.prepared(call))))
+
+        case .prepared(let call):
+            await env.callSystem.reportOutgoing(call: call)
+            return .none
+
+        case .reported(let callId):
+            guard let call = state.callState.activeCall, call.callId == callId else {
+                await env.logger.log("call.reducer", .error, "call id missmatch or not found", nil, nil)
+                return .none
+            }
+            await env.logger.log("call.reducer", .debug, "engage webrtc", nil, nil)
+            await env.webrtc.start(hasVideo: call.media == .video)
+            return .none
+
+        case .sendPropose:
+            await env.logger.log("call.reducer", .debug, "prepare send propose", nil, nil)
+            guard let owner = state.accounts.list.first?.bareJidStr, let call = state.callState.activeCall else {
+                await env.logger.log("call.reducer", .error, "unknown client", nil, nil)
+                return .none
+            }
+            guard call.direction == .outgoing else {
+                await env.logger.log("call.reducer", .error, "something wrong! proposing is only for outgoing calls", nil, nil)
+                return .none
+            }
+            return .just(.clients(.clientSend(bareJid: owner, action: .jingle(.sendPropose(to: call.peer, media: call.media.rawValue)))))
+
+        case .prepareOffer:
+            await env.webrtc.generateOffer()
+            return .none
+
+        case .sendOffer(let offer):
+            await env.logger.log("call.reducer", .debug, "prepare send offer", nil, nil)
+            guard let owner = state.accounts.list.first?.bareJidStr, let call = state.callState.activeCall else {
+                await env.logger.log("call.reducer", .error, "unknown client", nil, nil)
+                return .none
+            }
+            guard call.direction == .outgoing else {
+                await env.logger.log("call.reducer", .error, "something wrong! proposing is only for outgoing calls", nil, nil)
+                return .none
+            }
+            return .just(.clients(.clientSend(bareJid: owner, action: .jingle(.sendOffer(offer)))))
+
+        case .gotAnswer(let sdpAnswer):
+            await env.logger.log("call.reducer", .debug, "trying to apply remote answer to webrtc", nil, nil)
+            await env.webrtc.setRemoteSdp(.init(kind: .answer, sdp: sdpAnswer))
+            return .none
+
+        case .sendLocalCandidate(let sdp, let sdpMid, let sdpMLineIndex):
+            guard let owner = state.accounts.list.first?.bareJidStr, let call = state.callState.activeCall else {
+                await env.logger.log("call.reducer", .error, "unknown client", nil, nil)
+                return .none
+            }
+            guard call.direction == .outgoing else {
+                await env.logger.log("call.reducer", .error, "something wrong! proposing is only for outgoing calls", nil, nil)
+                return .none
+            }
+            return .just(.clients(.clientSend(bareJid: owner, action: .jingle(.sendIceCandidate(sdp, sdpMid, sdpMLineIndex)))))
+
+        case .gotRemoteIce(let sdp, let sdpMid, let sdpMLineIndex):
+            await env.logger.log("call.reducer", .debug, "trying to apply remote ICE candidate to webrtc", nil, nil)
+            await env.webrtc.setRemoteCandidate(.init(sdp: sdp, sdpMid: sdpMid, sdpMLineIndex: sdpMLineIndex))
+            return .none
+
+        default:
+            return .none
+        }
+    }
+}
+
+// MARK: - Incoming actions handle
+private extension CallReducer {
+    static func processIncoming(state _: AppState, action _: AppAction.CallAction.Incoming, env _: AppEnvironment) async -> AsyncStream<AppAction> {
+        .none
+    }
+}
+
+// MARK: - Client/Lib actions handle
+private extension CallReducer {
+    static func processLib(state _: AppState, event: another_xmpp_swift.ClientEvent.Jingle, env _: AppEnvironment) async -> AsyncStream<AppAction> {
+        switch event {
+        case .proceed:
+            return .just(.call(.outgoing(.prepareOffer)))
+
+        case .gotSdpAnswer(let sdpAnswer):
+            return .just(.call(.outgoing(.gotAnswer(sdpAnswer))))
+
+        case .gotRemoteCandidate(let sdp, let sdpMid, let sdpMLineIndex):
+            return .just(.call(.outgoing(.gotRemoteIce(sdp, sdpMid, sdpMLineIndex))))
+        }
+    }
+}
+
+// MARK: - Video rendering actions handle
+private extension CallReducer {
+    static func processVideo(state _: AppState, action: AppAction.CallAction.Video, env: AppEnvironment) async -> AsyncStream<AppAction> {
+        switch action {
+        case .attachLocalRenderer:
+            await env.logger.log("call.reducer", .debug, "trying attach local renderer", nil, nil)
+            await env.webrtc.tryAttachLocalRenderer()
+            return .none
+
+        case .attachRemoteRenderer:
+            await env.logger.log("call.reducer", .debug, "trying attach remote renderer", nil, nil)
+            await env.webrtc.tryAttachRemoteRenderer()
+            return .none
+
+        default:
+            return .none
+        }
+    }
+}
+
+// MARK: - Controls actions handle
+private extension CallReducer {
+    static func processControls(state _: AppState, action: AppAction.CallAction.Control, env _: AppEnvironment) async -> AsyncStream<AppAction> {
+        switch action {
+        case .endCall:
+            return .none
+
+        default:
+            return .none
+        }
+    }
+}

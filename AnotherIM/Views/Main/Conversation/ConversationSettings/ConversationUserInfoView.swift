@@ -1,5 +1,5 @@
-import SwiftUI
 import another_xmpp_swift
+import SwiftUI
 
 struct ConversationUserInfoView: View {
     @Environment(\.router) var router
@@ -44,10 +44,18 @@ struct ConversationUserInfoView: View {
                         subtitle: L10n.Conversation.Settings.Action.Call.question
                     ) {
                         Button(L10n.Global.confirm) {
-                            router.showScreen(.push) { _ in
-                                ActiveCallScreen(
-                                    type: .audio
-                                )
+                            if let conversation {
+                                Task {
+                                    if await CallPermissions.isMicrophoneGranted {
+                                        await appStore.send(.call(.outgoing(.start(
+                                            conversation.participantJid,
+                                            .audio,
+                                            conversation.participantName
+                                        ))))
+                                    } else {
+                                        CallPermissions.showSettingsAlert(router: router, isVideo: false)
+                                    }
+                                }
                             }
                         }
 
@@ -69,10 +77,20 @@ struct ConversationUserInfoView: View {
                         subtitle: L10n.Conversation.Settings.Action.Video.question
                     ) {
                         Button(L10n.Global.confirm) {
-                            router.showScreen(.push) { _ in
-                                ActiveCallScreen(
-                                    type: .video
-                                )
+                            if let conversation {
+                                Task {
+                                    let micGranted = await CallPermissions.isMicrophoneGranted
+                                    let camGranted = await CallPermissions.isCameraGranted
+                                    if micGranted && camGranted {
+                                        await appStore.send(.call(.outgoing(.start(
+                                            conversation.participantJid,
+                                            .video,
+                                            conversation.participantName
+                                        ))))
+                                    } else {
+                                        CallPermissions.showSettingsAlert(router: router, isVideo: true)
+                                    }
+                                }
                             }
                         }
 

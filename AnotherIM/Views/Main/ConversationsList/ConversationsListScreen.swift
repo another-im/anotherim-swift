@@ -1,6 +1,6 @@
 import another_xmpp_swift
-import SwiftUI
 import SwiftfulRouting
+import SwiftUI
 
 struct ChatsListScreen: View {
     @Environment(\.router) var router
@@ -158,9 +158,9 @@ private struct ConversationsRow: View {
         self.conversation = conversation
         self.userJid = userJid
         self.onChanged = onChanged
-        self.isPinned = UserData.Chats.List.pinnedChats[userJid]?.contains(conversation.id) ?? false
-        self.isMuted  = UserData.Chats.List.mutedChats[userJid]?.contains(conversation.id) ?? false
-        self.isUnsecured = UserData.Chats.List.unsecuredChats[userJid]?.contains(conversation.id) ?? false
+        isPinned = UserData.Chats.List.pinnedChats[userJid]?.contains(conversation.id) ?? false
+        isMuted = UserData.Chats.List.mutedChats[userJid]?.contains(conversation.id) ?? false
+        isUnsecured = UserData.Chats.List.unsecuredChats[userJid]?.contains(conversation.id) ?? false
     }
 
     var body: some View {

@@ -75,7 +75,7 @@ enum AppAction {
         case loadAttachment(dialogId: String, messageId: String, uuid: String)
         case attachmentLoaded(dialogId: String, messageId: String, container: FileContainer)
     }
-    
+
     enum MUCAction {
         case createRoom(
             roomJid: String,
@@ -94,7 +94,7 @@ enum AppAction {
         case roomConfigFetched(roomJid: String, payload: MUCRoomConfigPayload)
         case submitRoomConfig(roomJid: String, payload: MUCRoomConfigPayload)
         case cancelRoomConfig(roomJid: String)
-        
+
         case sendInvite(
             roomJid: String,
             fromJid: String,
@@ -108,17 +108,17 @@ enum AppAction {
             toJid: String
         )
         case inviteSendFailed(roomJid: String, fromJid: String, toJid: String, reason: String)
-        
+
         case inviteReceived(invitation: MUCInvitation)
         case declineInvite(invitation: MUCInvitation, reason: String?)
         case acceptInvite(invitation: MUCInvitation, nick: String)
 
         case roomJoined(roomJid: String, toJid: String, nick: String)
         case roomJoinFailed(roomJid: String, toJid: String, reason: String)
-        
+
         case leaveRoom(roomJid: String, reason: String?)
         case roomLeft(roomJid: String, jid: String, leaveReason: MUCLeaveReason)
-        
+
         case destroyRoom(roomJid: String, reason: String?)
         case roomDestroyed(roomJid: String, jid: String, reason: String?)
         case roomDestroyFailed(roomJid: String, jid: String, reason: String)
@@ -131,6 +131,56 @@ enum AppAction {
         case clear
     }
 
+    enum CallAction {
+        enum Outgoing {
+            case start(String, Call.Media, String?) // jid, media, name
+            case prepared(Call)
+            case reported(UUID)
+            case sendPropose
+            case prepareOffer
+            case sendOffer(String)
+            case gotAnswer(String)
+            case sendLocalCandidate(String, String?, Int32)
+            case gotRemoteIce(String, String?, Int32)
+            case ready
+        }
+
+        enum Incoming {
+            case testMe
+        }
+
+        enum Wrappers {
+            case initWebRtc
+            case initSystem
+            case audioSession(enabled: Bool)
+        }
+
+        enum Video {
+            case localVideoReady
+            case remoteVideoReady
+            case attachLocalRenderer
+            case attachRemoteRenderer
+        }
+
+        enum Control {
+            case mute
+            case unmute
+            case switchCamera
+            case switchSpeaker
+            case enableVideo
+            case disableVideo
+            case endCall
+        }
+
+        case wrappers(Wrappers)
+        case outgoing(Outgoing)
+        case incoming(Incoming)
+        case video(Video)
+        case control(Control)
+
+        case empty // in case when we don't need process wrappers events
+    }
+
     case accounts(AccountsAction)
     case clients(ClientsAction)
     case roster(RosterAction)
@@ -140,6 +190,7 @@ enum AppAction {
     case conversation(ConversationAction)
     case keys(Keys)
     case muc(MUCAction)
+    case call(CallAction)
 }
 
 extension AppAction {

@@ -12,7 +12,7 @@ func makeStore() -> another_tca_swift.Store<AppState, AppAction, AppEnvironment>
 
     let tcaLogger = rootLogger.scoped("tca", nil)
 
-    return another_tca_swift.Store(
+    let store = another_tca_swift.Store(
         state: AppState(),
         reducers: [
             RegistrationReducer.reduce,
@@ -23,7 +23,8 @@ func makeStore() -> another_tca_swift.Store<AppState, AppAction, AppEnvironment>
             ConversationReducer.reduce,
             AttachmentReducer.reduce,
             KeysReducer.reduce,
-            MUCReducer.reduce
+            MUCReducer.reduce,
+            CallReducer.reduce
         ],
         middlewares: [
             RegistrationReducer.middleware,
@@ -35,7 +36,8 @@ func makeStore() -> another_tca_swift.Store<AppState, AppAction, AppEnvironment>
             ConversationReducer.middleware,
             AttachmentReducer.middleware,
             KeysReducer.middleware,
-            MUCReducer.middleware
+            MUCReducer.middleware,
+            CallReducer.middleware
         ],
         env: env,
         logger: (
@@ -48,6 +50,12 @@ func makeStore() -> another_tca_swift.Store<AppState, AppAction, AppEnvironment>
             }
         )
     )
+
+    Task {
+        await store.send(.call(.wrappers(.initSystem)))
+        await store.send(.call(.wrappers(.initWebRtc)))
+    }
+    return store
 }
 
 private func makeLogger() -> another_logger_swift.LogSink {

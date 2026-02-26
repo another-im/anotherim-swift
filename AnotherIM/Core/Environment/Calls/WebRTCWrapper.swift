@@ -173,11 +173,11 @@ private extension WebRTCWrapper {
             localVideoSource = videoSource
 
             #if targetEnvironment(simulator)
-                // videoCapturer = RTCFileVideoCapturer(delegate: videoSource)
-                fatalError("add proper code here for simulator")
+                videoCapturer = RTCFileVideoCapturer(delegate: videoSource)
             #else
                 videoCapturer = RTCCameraVideoCapturer(delegate: videoSource)
             #endif
+
             guard let videoCapturer else {
                 logger.log("media", .debug, "Video capturer can't be nil!", nil, nil)
                 fatalError("WebRTCWrapper error. Something wrong with video")

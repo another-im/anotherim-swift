@@ -56,6 +56,9 @@ enum CallReducer: Sendable {
         case .call(.video(let action)):
             return await processVideo(state: state, action: action, env: env)
 
+        case .call(.control(let action)):
+            return await processControls(state: state, action: action, env: env)
+
         default:
             return .none
         }
@@ -251,6 +254,19 @@ private extension CallReducer {
         case .attachRemoteRenderer:
             await env.logger.log("call.reducer", .debug, "trying attach remote renderer", nil, nil)
             await env.webrtc.tryAttachRemoteRenderer()
+            return .none
+
+        default:
+            return .none
+        }
+    }
+}
+
+// MARK: - Controls actions handle
+private extension CallReducer {
+    static func processControls(state _: AppState, action: AppAction.CallAction.Control, env _: AppEnvironment) async -> AsyncStream<AppAction> {
+        switch action {
+        case .endCall:
             return .none
 
         default:

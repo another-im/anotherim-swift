@@ -350,7 +350,7 @@
 "call.status.active" = "Active Call";
 "call.status.busy" = "Busy";
 "call.status.hold" = "On Hold";
-"call.status.failed" = "Failed";
+"call.status.failed" = "Connection error";
 "call.status.finished" = "Finished";
 
 "call.action.audio" = "audio";
@@ -358,6 +358,7 @@
 "call.action.mute" = "mute";
 "call.action.end" = "end";
 "call.action.flip" = "flip";
+"call.action.recall" = "recall";
 
 "call.permissions.button" = "Settings";
 "call.permissions.audio.title" = "Microphone required";

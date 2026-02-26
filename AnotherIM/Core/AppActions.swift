@@ -146,7 +146,8 @@ enum AppAction {
         }
 
         enum Incoming {
-            case testMe
+            case start(String, Call.Media, UUID) // fromJid, media, callId
+            case sendRinging
         }
 
         enum Wrappers {

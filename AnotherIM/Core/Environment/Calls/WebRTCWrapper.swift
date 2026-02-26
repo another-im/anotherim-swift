@@ -297,6 +297,9 @@ extension WebRTCWrapper {
         if state == .connected {
             eventContinuation.yield(.connectionReady)
         }
+        if state == .failed {
+            eventContinuation.yield(.connectionBroken)
+        }
     }
 }
 
@@ -495,6 +498,7 @@ extension WebRTCWrapper {
         case remoteIceApplied(SignalingResult)
         case generatedLocalCandidate(WebRTCWrapper.IceCandidateDTO)
         case connectionReady
+        case connectionBroken
         case videoStateChanged(enabled: Bool)
         case audioStateChanged(enabled: Bool)
         case speakerStateChanged(enabled: Bool)

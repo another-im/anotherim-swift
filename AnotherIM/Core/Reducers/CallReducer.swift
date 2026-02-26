@@ -34,6 +34,22 @@ enum CallReducer: Sendable {
         case .call(.clean):
             newState.callState.activeCall = nil
 
+        case .call(.incoming(.start(let from, let media, let callId))):
+            newState.callState.activeCall = .init(
+                callId: callId,
+                peer: from,
+                name: from,
+                media: media,
+                direction: .incoming,
+                status: .ringing
+            )
+
+        case .call(.finishing(.callKitEnded)):
+            if state.callState.activeCall?.direction == .incoming, state.callState.activeCall?.status == .ringing {
+                newState.callState.activeCall?.status = .finished
+                newState.callState.activeCall?.finishReason = reasonFromString("cancel")
+            }
+
         default:
             break
         }
@@ -93,6 +109,9 @@ private extension CallReducer {
 
                 case .callEnded:
                     AppAction.call(.finishing(.callKitEnded))
+
+                case .callAnswered:
+                    AppAction.call(.empty)
                 }
             }
 
@@ -122,6 +141,9 @@ private extension CallReducer {
 
                 case .connectionReady:
                     return AppAction.call(.outgoing(.ready))
+
+                case .connectionBroken:
+                    return AppAction.call(.finishing(.jingleEnded(reason: "err")))
 
                 case .remoteIceApplied(let result):
                     await env.logger.log("call.reducer", .debug, "wrapper->reducer remote ICE applied with result: \(result)", nil, nil)
@@ -239,8 +261,22 @@ private extension CallReducer {
 
 // MARK: - Incoming actions handle
 private extension CallReducer {
-    static func processIncoming(state _: AppState, action _: AppAction.CallAction.Incoming, env _: AppEnvironment) async -> AsyncStream<AppAction> {
-        .none
+    static func processIncoming(state: AppState, action: AppAction.CallAction.Incoming, env: AppEnvironment) async -> AsyncStream<AppAction> {
+        switch action {
+        case .start(let from, _, _):
+            await env.logger.log("call.reducer", .debug, "Process incoming call from \(from)", nil, nil)
+            guard let call = state.callState.activeCall else { return .none }
+            await env.callSystem.reportIncoming(call: call)
+            return .none
+
+        case .sendRinging:
+            guard let owner = state.accounts.list.first?.bareJidStr else {
+                await env.logger.log("call.reducer", .error, "unknown client", nil, nil)
+                return .none
+            }
+            await env.logger.log("call.reducer", .debug, "send ringing to incoming contact", nil, nil)
+            return .just(.clients(.clientSend(bareJid: owner, action: .jingle(.sendRinging))))
+        }
     }
 }
 
@@ -259,6 +295,14 @@ private extension CallReducer {
 
         case .ended(let reason):
             return .just(.call(.finishing(.jingleEnded(reason: reason))))
+
+        case .gotPropose(let from, let media, let sid):
+            guard let media = Call.Media(rawValue: media) else { return .none }
+            guard let callId = UUID(uuidString: sid) else { return .none }
+            return .seq([
+                .call(.incoming(.start(from, media, callId))),
+                .call(.incoming(.sendRinging))
+            ])
         }
     }
 }
@@ -317,15 +361,18 @@ private extension CallReducer {
             return .none
 
         case .callKitEnded:
-            await env.webrtc.stop()
-
-            switch state.callState.activeCall?.finishReason {
-            case .ended, .retracted:
-                _ = try? await Task.sleep(for: .seconds(1))
+            if state.callState.activeCall?.direction == .incoming {
                 return .just(.call(.clean))
+            } else {
+                await env.webrtc.stop()
+                switch state.callState.activeCall?.finishReason {
+                case .ended, .retracted:
+                    _ = try? await Task.sleep(for: .seconds(1))
+                    return .just(.call(.clean))
 
-            default:
-                return .none
+                default:
+                    return .none
+                }
             }
         }
     }
@@ -342,6 +389,9 @@ private func reasonFromString(_ reason: String) -> Call.FinishReason {
 
     case "busy":
         .busy
+
+    case "cancel":
+        .retracted
 
     default:
         .connectivityError

@@ -88,6 +88,19 @@ extension SystemCallWrapper {
             }
         }
     }
+
+    func reportIncoming(call: Call) {
+        let callUpdate = CXCallUpdate()
+        callUpdate.remoteHandle = CXHandle(type: .generic, value: call.name)
+        callUpdate.hasVideo = call.media == .video
+        Task {
+            do {
+                try await provider.reportNewIncomingCall(with: call.callId, update: callUpdate)
+            } catch {
+                logger.log("provider", .error, "report incoming call failed!", ["error": "\(error)"], nil)
+            }
+        }
+    }
 }
 
 // MARK: - Private
@@ -109,6 +122,10 @@ private extension SystemCallWrapper {
 
     func callEnded(_ callId: UUID) {
         eventContinuation.yield(.callEnded(callId))
+    }
+
+    func callAnswerReported() {
+        eventContinuation.yield(.callAnswered)
     }
 }
 
@@ -136,24 +153,13 @@ final class CallKitProviderDelegate: NSObject, CXProviderDelegate {
 
     func provider(_: CXProvider, perform action: CXAnswerCallAction) {
         let callId = action.callUUID
-        // pendingAnswerActions[callId] = action
+        action.fulfill()
+        logger.log("", .debug, "callkit call answered for \(callId)", nil, nil)
 
-        // Task {
-        //     let ack = await core.ackForCallKitAction(.start(callId))
-        //
-        //     switch ack {
-        //     case .fulfill:
-        //         // Start WebRTC immediately (camera starts right away).
-        //         await webRtc?.startOutgoing(callId: callId)
-        //
-        //         // Report "connecting" and fulfill action (Monal-style: accept quickly).
-        //         apply(.reportOutgoingConnecting(callId))
-        //
-        //     case .fail:
-        //         pendingAnswerActions[callId] = nil
-        //         action.fail()
-        //     }
-        // }
+        guard let wrapper else { return }
+        Task {
+            await wrapper.callAnswerReported()
+        }
     }
 
     func provider(_: CXProvider, perform action: CXEndCallAction) {
@@ -199,5 +205,6 @@ extension SystemCallWrapper {
         case audioSessionActivated
         case audioSessionDeactivated
         case callEnded(UUID)
+        case callAnswered
     }
 }

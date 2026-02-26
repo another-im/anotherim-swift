@@ -41,7 +41,7 @@ private struct AudioCallView: View {
             Spacer()
             CallUserView(
                 username: call.name,
-                title: call.status == .connected ? duration.formattedDuration : call.status.label,
+                title: call.status == .connected ? duration.formattedDuration : callLabel(call),
                 isAnimating: call.status != .finished
             )
 
@@ -227,33 +227,41 @@ struct CallUserView: View {
     }
 }
 
-extension Call.Status {
-    var label: String {
-        switch self {
-        case .prepared, .reported, .connecting:
-            L10n.Call.Status.connecting
+private func callLabel(_ call: Call) -> String {
+    switch call.status {
+    case .prepared, .reported, .connecting:
+        L10n.Call.Status.connecting
 
-        case .ringing:
-            L10n.Call.Status.ringing
+    case .ringing:
+        L10n.Call.Status.ringing
 
-        case .connected:
-            L10n.Call.Status.active
+    case .connected:
+        L10n.Call.Status.active
 
         // case .reconnecting:
         //     L10n.Call.Status.reconnecting
         //
         // case .busy:
-        //     L10n.Call.Status.busy
         //
         // case .hold:
         //     L10n.Call.Status.hold
         //
         // case .failed:
-        //     L10n.Call.Status.failed
         //
 
-        case .finished:
+    case .finished:
+        switch call.finishReason {
+        case .ended, .retracted:
             L10n.Call.Status.finished
+
+        case .busy:
+            L10n.Call.Status.busy
+
+        case .connectivityError:
+            L10n.Call.Status.failed
+
+        default:
+            L10n.Call.Status.failed
         }
     }
 }
@@ -300,12 +308,25 @@ private final class CallDuration: ObservableObject {
     }
 }
 
+// MARK: - Buttons
 private struct CallActionsView: View {
     @Environment(\.router) var router
 
     @Binding var call: Call
 
     var body: some View {
+        if call.status == .finished, [.busy].contains(call.finishReason) {
+            onErrorButtons
+                .padding(.horizontal, 16)
+                .padding(.bottom, 16)
+        } else {
+            onCallButtons
+                .padding(.horizontal, 16)
+                .padding(.bottom, 16)
+        }
+    }
+
+    @ViewBuilder private var onCallButtons: some View {
         HStack(spacing: UIConstants.bigSpacing) {
             if call.media == .video {
                 SharedIconCircleButton(
@@ -381,7 +402,34 @@ private struct CallActionsView: View {
                 }
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 16)
+    }
+
+    @ViewBuilder private var onErrorButtons: some View {
+        HStack(spacing: UIConstants.bigSpacing) {
+            SharedIconCircleButton(
+                icon: Image(systemName: "arrow.clockwise"),
+                iconColor: Color.Material.Text.primaryButton,
+                backgroundColor: Color.Material.Text.primaryButton.opacity(0.6),
+                title: L10n.Call.Action.recall,
+                isEnabled: true
+            ) {
+                // call again
+                Task {
+                    await appStore.send(.call(.outgoing(.start(call.peer, call.media, call.name))))
+                }
+            }
+
+            SharedIconCircleButton(
+                icon: Image(systemName: "x.circle"),
+                iconColor: Color.Material.Text.primaryButton,
+                backgroundColor: Color.Rainbow.red800,
+                title: L10n.Call.Action.end,
+                isEnabled: true
+            ) {
+                Task {
+                    await appStore.send(.call(.clean))
+                }
+            }
+        }
     }
 }

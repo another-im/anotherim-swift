@@ -24,7 +24,6 @@ final class ConversationCollectionViewController: UIViewController, UICollection
     private var loadMessagesTask: Task<Void, Never>?
 
     private var keyboardOverlap: CGFloat = 0
-    private var keyboardSnapshot: ChatLayoutPositionSnapshot?
     private var prependSnapshot: ChatLayoutPositionSnapshot?
 
     @Binding var needScrollToBottom: (() -> Void)?
@@ -97,11 +96,6 @@ final class ConversationCollectionViewController: UIViewController, UICollection
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         collectionView.collectionViewLayout.invalidateLayout()
-    }
-
-    override func viewWillDisappear(_ animated: Bool) {
-        super.viewWillDisappear(animated)
-        view.endEditing(true)
     }
 
     override func viewWillTransition(to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator) {

@@ -140,18 +140,27 @@ enum AppAction {
             case prepareOffer
             case sendOffer(String)
             case gotAnswer(String)
-            case sendLocalCandidate(String, String?, Int32)
-            case gotRemoteIce(String, String?, Int32)
             case ready
         }
 
         enum Incoming {
-            case testMe
+            case start(String, Call.Media, UUID) // fromJid, media, callId
+            case sendRinging
+            case remoteFinish(reason: String)
+            case sendBusy
+            case answered
+            case sendAnswer(String)
+        }
+
+        enum Ice {
+            case sendLocalCandidate(String, String?, Int32)
+            case gotRemoteIce(String, String?, Int32)
         }
 
         enum Wrappers {
             case initWebRtc
             case initSystem
+            case audioEngineReady
             case audioSession(enabled: Bool)
         }
 
@@ -172,12 +181,21 @@ enum AppAction {
             case endCall
         }
 
+        enum Finishing {
+            case endPressed
+            case callKitEnded
+            case jingleEnded(reason: String)
+        }
+
         case wrappers(Wrappers)
         case outgoing(Outgoing)
         case incoming(Incoming)
+        case ice(Ice)
         case video(Video)
         case control(Control)
+        case finishing(Finishing)
 
+        case clean
         case empty // in case when we don't need process wrappers events
     }
 

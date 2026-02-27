@@ -24,9 +24,9 @@ struct RootView: View {
                 StartScreen()
             }
         }
-        .if(isCalling) { view in
+        .if(isCalling && call != nil) { view in
             view.overlay {
-                // its safe here, because "isCalling" means call exists
+                // its safe here
                 // swiftlint:disable:next force_unwrapping
                 ActiveCallScreen(call: call!)
             }
@@ -36,7 +36,13 @@ struct RootView: View {
             for await state in await appStore.stateStream() {
                 availability = state.accounts.accountsAvailability
                 call = state.callState.activeCall
-                isCalling = state.callState.activeCall?.status.rawValue ?? 0 >= 1
+                if let call {
+                    if call.direction == .outgoing {
+                        isCalling = call.status.rawValue >= 1
+                    } else {
+                        isCalling = call.status.rawValue > 2
+                    }
+                }
             }
         }
     }

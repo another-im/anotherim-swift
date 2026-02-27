@@ -26,6 +26,14 @@ struct Call: Sendable, Equatable {
         case bluetooth
     }
 
+    enum FinishReason {
+        case none
+        case ended
+        case retracted
+        case busy
+        case connectivityError
+    }
+
     let callId: UUID
     let peer: String
     let name: String
@@ -40,4 +48,6 @@ struct Call: Sendable, Equatable {
 
     var isRemoteVideoAvailable: Bool = false
     var isLocalVideoAvailable: Bool = false
+
+    var finishReason: FinishReason = .none
 }

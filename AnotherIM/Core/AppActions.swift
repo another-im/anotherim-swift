@@ -140,8 +140,6 @@ enum AppAction {
             case prepareOffer
             case sendOffer(String)
             case gotAnswer(String)
-            case sendLocalCandidate(String, String?, Int32)
-            case gotRemoteIce(String, String?, Int32)
             case ready
         }
 
@@ -152,6 +150,11 @@ enum AppAction {
             case sendBusy
             case answered
             case sendAnswer(String)
+        }
+
+        enum Ice {
+            case sendLocalCandidate(String, String?, Int32)
+            case gotRemoteIce(String, String?, Int32)
         }
 
         enum Wrappers {
@@ -187,6 +190,7 @@ enum AppAction {
         case wrappers(Wrappers)
         case outgoing(Outgoing)
         case incoming(Incoming)
+        case ice(Ice)
         case video(Video)
         case control(Control)
         case finishing(Finishing)

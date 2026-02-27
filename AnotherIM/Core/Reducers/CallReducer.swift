@@ -68,6 +68,9 @@ enum CallReducer: Sendable {
         case .call(.incoming(let action)):
             return await processIncoming(state: state, action: action, env: env)
 
+        case .call(.ice(let action)):
+            return await processIce(state: state, action: action, env: env)
+
         case .clients(.clientEventReceived(let bareJid, let event)):
             switch event {
             case .jingle(let event):
@@ -135,7 +138,7 @@ private extension CallReducer {
                     }
 
                 case .generatedLocalCandidate(let candidate):
-                    return AppAction.call(.outgoing(.sendLocalCandidate(
+                    return AppAction.call(.ice(.sendLocalCandidate(
                         candidate.sdp,
                         candidate.sdpMid,
                         candidate.sdpMLineIndex
@@ -248,22 +251,6 @@ private extension CallReducer {
             await env.webrtc.setRemoteSdp(.init(kind: .answer, sdp: sdpAnswer))
             return .none
 
-        case .sendLocalCandidate(let sdp, let sdpMid, let sdpMLineIndex):
-            guard let owner = state.accounts.list.first?.bareJidStr, let call = state.callState.activeCall else {
-                await env.logger.log("call.reducer", .error, "unknown client", nil, nil)
-                return .none
-            }
-            guard call.direction == .outgoing else {
-                await env.logger.log("call.reducer", .error, "something wrong! proposing is only for outgoing calls", nil, nil)
-                return .none
-            }
-            return .just(.clients(.clientSend(bareJid: owner, action: .jingle(.sendIceCandidate(sdp, sdpMid, sdpMLineIndex)))))
-
-        case .gotRemoteIce(let sdp, let sdpMid, let sdpMLineIndex):
-            await env.logger.log("call.reducer", .debug, "trying to apply remote ICE candidate to webrtc", nil, nil)
-            await env.webrtc.setRemoteCandidate(.init(sdp: sdp, sdpMid: sdpMid, sdpMLineIndex: sdpMLineIndex))
-            return .none
-
         default:
             return .none
         }
@@ -325,6 +312,29 @@ private extension CallReducer {
     }
 }
 
+// MARK: - ICE candidates actions handle
+private extension CallReducer {
+    static func processIce(state: AppState, action: AppAction.CallAction.Ice, env: AppEnvironment) async -> AsyncStream<AppAction> {
+        switch action {
+        case .sendLocalCandidate(let sdp, let sdpMid, let sdpMLineIndex):
+            guard let owner = state.accounts.list.first?.bareJidStr, let call = state.callState.activeCall else {
+                await env.logger.log("call.reducer", .error, "unknown client", nil, nil)
+                return .none
+            }
+            guard call.direction == .outgoing else {
+                await env.logger.log("call.reducer", .error, "something wrong! proposing is only for outgoing calls", nil, nil)
+                return .none
+            }
+            return .just(.clients(.clientSend(bareJid: owner, action: .jingle(.sendIceCandidate(sdp, sdpMid, sdpMLineIndex)))))
+
+        case .gotRemoteIce(let sdp, let sdpMid, let sdpMLineIndex):
+            await env.logger.log("call.reducer", .debug, "trying to apply remote ICE candidate to webrtc", nil, nil)
+            await env.webrtc.setRemoteCandidate(.init(sdp: sdp, sdpMid: sdpMid, sdpMLineIndex: sdpMLineIndex))
+            return .none
+        }
+    }
+}
+
 // MARK: - Client/Lib actions handle
 private extension CallReducer {
     static func processLib(state _: AppState, event: another_xmpp_swift.ClientEvent.Jingle, env: AppEnvironment) async -> AsyncStream<AppAction> {
@@ -336,7 +346,7 @@ private extension CallReducer {
             return .just(.call(.outgoing(.gotAnswer(sdpAnswer))))
 
         case .gotRemoteCandidate(let sdp, let sdpMid, let sdpMLineIndex):
-            return .just(.call(.outgoing(.gotRemoteIce(sdp, sdpMid, sdpMLineIndex))))
+            return .just(.call(.ice(.gotRemoteIce(sdp, sdpMid, sdpMLineIndex))))
 
         case .ended(let reason):
             return .just(.call(.finishing(.jingleEnded(reason: reason))))

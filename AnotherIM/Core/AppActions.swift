@@ -184,6 +184,8 @@ enum AppAction {
 
             case enableVideo
             case disableVideo
+            case videoChanged(enabled: Bool)
+
             case endCall
         }
 

@@ -75,7 +75,7 @@ private struct VideoCallView: View {
     let pipSize = CGSize(width: 120, height: 180)
 
     var body: some View {
-        ZStack(alignment: .bottomTrailing) {
+        ZStack(alignment: .topTrailing) {
             localVideo
                 .ignoresSafeArea()
                 .frame(
@@ -96,7 +96,7 @@ private struct VideoCallView: View {
                 .frame(
                     maxWidth: .infinity,
                     maxHeight: .infinity,
-                    alignment: fullscreened == .remote ? .bottomTrailing : .center
+                    alignment: fullscreened == .remote ? .topTrailing : .center
                 )
                 .zIndex(fullscreened == .remote ? 3 : 2)
 
@@ -346,7 +346,7 @@ private struct CallActionsView: View {
                     iconColor: Color.Material.Text.primaryButton,
                     backgroundColor: Color.Material.Text.primaryButton.opacity(0.6),
                     title: L10n.Call.Action.video,
-                    isEnabled: call.status != .finished
+                    isEnabled: false // TODO: temporary disabled, check camera behaviour in WebRTC wrapper
                 ) {
                     if call.isVideoEnabled {
                         Task {

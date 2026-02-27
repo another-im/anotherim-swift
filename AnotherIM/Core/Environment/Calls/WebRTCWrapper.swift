@@ -45,6 +45,10 @@ final actor WebRTCWrapper {
     private var remoteCandidates: [IceCandidateDTO] = []
 
     private var localVideoSource: RTCVideoSource?
+    private var currentCameraPosition: AVCaptureDevice.Position = .front
+
+    private var hasVideo: Bool = false
+    private var isLocalVideoCapturing: Bool = false
 
     init(logger: LogSink) {
         self.logger = logger
@@ -62,6 +66,8 @@ final actor WebRTCWrapper {
 // MARK: - Public START/STOP
 extension WebRTCWrapper {
     func start(hasVideo: Bool) {
+        self.hasVideo = hasVideo
+
         let peerConnection = createPeerConnection(iceServers: [defaultIce])
         guard let peerConnection else {
             // this should never happen --> crash
@@ -202,8 +208,10 @@ private extension WebRTCWrapper {
 
             localVideoTrack = videoTrack
             peerConnection?.add(videoTrack, streamIds: ["-"])
+            currentCameraPosition = .front
             startCaptureLocalVideo(cameraPosition: .front)
             eventContinuation.yield(.localVideoTrackReady)
+            eventContinuation.yield(.videoSourceChanged(.front))
         }
     }
 
@@ -332,10 +340,14 @@ extension WebRTCWrapper {
             with: camera,
             format: format,
             fps: Int(fps.maxFrameRate)
-        )
+        ) { _ in
+            // started
+        }
+        isLocalVideoCapturing = true
 
         logger.log("media", .debug, "Start capture local video", nil, nil)
         eventContinuation.yield(.videoSourceChanged(position))
+        eventContinuation.yield(.videoStateChanged(enabled: true))
     }
 
     func stopCaptureLocalVideo() {
@@ -343,11 +355,21 @@ extension WebRTCWrapper {
             logger.log("media", .debug, "Stop capture local: video capturer broken or not ready", nil, nil)
             return
         }
-        capturer.stopCapture()
+        capturer.stopCapture {
+            // capturer stopped
+        }
+        isLocalVideoCapturing = false
         logger.log("media", .debug, "Stop capture local video", nil, nil)
     }
 
     func switchCamera(_ position: AVCaptureDevice.Position) {
+        currentCameraPosition = position
+        guard hasVideo else { return }
+
+        // just remember position if camera disabled
+        guard isLocalVideoCapturing else { return }
+
+        //
         stopCaptureLocalVideo()
         startCaptureLocalVideo(cameraPosition: position)
     }
@@ -443,47 +465,52 @@ extension WebRTCWrapper {
 
     // Fallback to the default playing device: headphones/bluetooth/ear speaker
     func speakerOff() {
-        Task {
-            self.rtcAudioSession.lockForConfiguration()
-            do {
-                try self.rtcAudioSession.setCategory(AVAudioSession.Category.playAndRecord)
-                try self.rtcAudioSession.overrideOutputAudioPort(.none)
-            } catch {
-                logger.log("media", .debug, "Error setting AVAudioSession category: \(error)", nil, nil)
-            }
-            self.rtcAudioSession.unlockForConfiguration()
-            eventContinuation.yield(.speakerStateChanged(enabled: false))
+        rtcAudioSession.lockForConfiguration()
+        do {
+            try rtcAudioSession.setCategory(AVAudioSession.Category.playAndRecord)
+            try rtcAudioSession.overrideOutputAudioPort(.none)
+        } catch {
+            logger.log("media", .debug, "Error setting AVAudioSession category: \(error)", nil, nil)
         }
+        rtcAudioSession.unlockForConfiguration()
+        eventContinuation.yield(.speakerStateChanged(enabled: false))
+        // Task {
+        // }
     }
 
     // Force speaker
     func speakerOn() {
-        Task {
-            self.rtcAudioSession.lockForConfiguration()
-            do {
-                try self.rtcAudioSession.setCategory(AVAudioSession.Category.playAndRecord)
-                try self.rtcAudioSession.overrideOutputAudioPort(.speaker)
-                try self.rtcAudioSession.setActive(true)
-            } catch {
-                logger.log("media", .debug, "Couldn't force audio to speaker: \(error)", nil, nil)
-            }
-            self.rtcAudioSession.unlockForConfiguration()
-            eventContinuation.yield(.speakerStateChanged(enabled: true))
+        rtcAudioSession.lockForConfiguration()
+        do {
+            try rtcAudioSession.setCategory(AVAudioSession.Category.playAndRecord)
+            try rtcAudioSession.overrideOutputAudioPort(.speaker)
+            try rtcAudioSession.setActive(true)
+        } catch {
+            logger.log("media", .debug, "Couldn't force audio to speaker: \(error)", nil, nil)
         }
+        rtcAudioSession.unlockForConfiguration()
+        eventContinuation.yield(.speakerStateChanged(enabled: true))
+        // Task {
+        // }
     }
 
     private func setAudioEnabled(_ isEnabled: Bool) {
-        setTrackEnabled(RTCAudioTrack.self, isEnabled: isEnabled)
-    }
-
-    private func setVideoEnabled(_ isEnabled: Bool) {
-        setTrackEnabled(RTCVideoTrack.self, isEnabled: isEnabled)
-    }
-
-    private func setTrackEnabled<T: RTCMediaStreamTrack>(_: T.Type, isEnabled: Bool) {
         peerConnection?.transceivers
-            .compactMap { $0.sender.track as? T }
+            .compactMap { $0.sender.track as? RTCAudioTrack }
             .forEach { $0.isEnabled = isEnabled }
+    }
+
+    // enable/disable camera
+    private func setVideoEnabled(_ isEnabled: Bool) {
+        guard hasVideo else { return }
+
+        if isEnabled {
+            guard isLocalVideoCapturing == false else { return }
+            startCaptureLocalVideo(cameraPosition: currentCameraPosition)
+        } else {
+            guard isLocalVideoCapturing == true else { return }
+            stopCaptureLocalVideo()
+        }
     }
 }
 

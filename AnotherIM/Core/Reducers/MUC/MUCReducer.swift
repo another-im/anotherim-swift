@@ -30,7 +30,8 @@ enum MUCReducer: Sendable {
                 }
                 
             case .roomCreatedAndLockedForConfig(let roomJid):
-                guard let config = newState.createMUC.roomConfig,
+                guard case .creatingRoom = newState.createMUC.loadingState,
+                    let config = newState.createMUC.roomConfig,
                     roomJid.hasPrefix("\(config.roomName)@") else {
                     break
                 }
@@ -56,7 +57,8 @@ enum MUCReducer: Sendable {
                 newState.createMUC.loadingState = .configuringRoom
                 
             case .roomCreatedAndConfigured(let roomJid):
-                guard let roomConfig = newState.createMUC.roomConfig,
+                guard case .configuringRoom = newState.createMUC.loadingState,
+                    let roomConfig = newState.createMUC.roomConfig,
                     roomConfig.roomJid == roomJid else {
                     break
                 }
@@ -360,6 +362,32 @@ enum MUCReducer: Sendable {
             
         case .clients(.clientEventReceived(let bareJid, let event)):
             switch event {
+            case .connection(.error):
+                guard let roomConfig = state.createMUC.roomConfig,
+                    roomConfig.ownerJid == bareJid else {
+                    return .none
+                }
+
+                switch state.createMUC.loadingState {
+                case .creatingRoom, .configuringRoom:
+                    await env.logger.log(
+                        "muc.reducer",
+                        .warn,
+                        "Create room failed due to connection error",
+                        [
+                            "ownerJid": bareJid,
+                            "roomName": roomConfig.roomName,
+                            "loadingState": "\(state.createMUC.loadingState)"
+                        ],
+                        nil
+                    )
+                    // TODO: Localize this message.
+                    return .just(.muc(.createRoomFailed(reason: "Connection lost while creating group. Please check your internet and try again.")))
+
+                default:
+                    return .none
+                }
+
             case .muc(let mucEvent):
                 switch mucEvent {
                 case .roomCreatedAndLockedForConfig(let roomJid):
@@ -461,7 +489,8 @@ enum MUCReducer: Sendable {
                     )
                     
                 case .creationConfigurationApplied(let roomJid):
-                    guard let roomConfig = state.createMUC.roomConfig,
+                    guard state.createMUC.loadingState == .configuringRoom,
+                        let roomConfig = state.createMUC.roomConfig,
                         roomConfig.roomJid == roomJid else {
                         return .none
                     }

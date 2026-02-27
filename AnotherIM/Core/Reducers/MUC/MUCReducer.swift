@@ -30,7 +30,8 @@ enum MUCReducer: Sendable {
                 }
                 
             case .roomCreatedAndLockedForConfig(let roomJid):
-                guard let config = newState.createMUC.roomConfig,
+                guard case .creatingRoom = newState.createMUC.loadingState,
+                    let config = newState.createMUC.roomConfig,
                     roomJid.hasPrefix("\(config.roomName)@") else {
                     break
                 }
@@ -56,7 +57,8 @@ enum MUCReducer: Sendable {
                 newState.createMUC.loadingState = .configuringRoom
                 
             case .roomCreatedAndConfigured(let roomJid):
-                guard let roomConfig = newState.createMUC.roomConfig,
+                guard case .configuringRoom = newState.createMUC.loadingState,
+                    let roomConfig = newState.createMUC.roomConfig,
                     roomConfig.roomJid == roomJid else {
                     break
                 }
@@ -150,12 +152,16 @@ enum MUCReducer: Sendable {
                     break
                 }
                 
-                let key = MUCRoomLeaveState.Key(roomJid: stripRoomJid(roomJid), jid: selectedAccount.bareJidStr)
+                let key = MUCRoomLeaveState.Key(roomJid: roomJid, jid: selectedAccount.bareJidStr)
                 newState.mucRoomLeave.statusByKey[key] = .leaving
                 
             case .roomLeft(let roomJid, let jid, _):
-                let key = MUCRoomLeaveState.Key(roomJid: stripRoomJid(roomJid), jid: jid)
+                let key = MUCRoomLeaveState.Key(roomJid: roomJid, jid: jid)
                 newState.mucRoomLeave.statusByKey.removeValue(forKey: key)
+
+            case .roomLeaveFailed(let roomJid, let jid, let reason):
+                let key = MUCRoomLeaveState.Key(roomJid: roomJid, jid: jid)
+                newState.mucRoomLeave.statusByKey[key] = .failed(reason: reason)
                 
             case .destroyRoom(let roomJid, _):
                 guard let selectedAccount = newState.accounts.list.first(where: { $0.isSelected }) else {
@@ -360,6 +366,32 @@ enum MUCReducer: Sendable {
             
         case .clients(.clientEventReceived(let bareJid, let event)):
             switch event {
+            case .connection(.error):
+                guard let roomConfig = state.createMUC.roomConfig,
+                    roomConfig.ownerJid == bareJid else {
+                    return .none
+                }
+
+                switch state.createMUC.loadingState {
+                case .creatingRoom, .configuringRoom:
+                    await env.logger.log(
+                        "muc.reducer",
+                        .warn,
+                        "Create room failed due to connection error",
+                        [
+                            "ownerJid": bareJid,
+                            "roomName": roomConfig.roomName,
+                            "loadingState": "\(state.createMUC.loadingState)"
+                        ],
+                        nil
+                    )
+                    // TODO: Localize this message.
+                    return .just(.muc(.createRoomFailed(reason: "Connection lost while creating group. Please check your internet and try again.")))
+
+                default:
+                    return .none
+                }
+
             case .muc(let mucEvent):
                 switch mucEvent {
                 case .roomCreatedAndLockedForConfig(let roomJid):
@@ -425,10 +457,14 @@ enum MUCReducer: Sendable {
 
                     return actions.count == 1 ? .just(actions[0]) : .seq(actions)
                         
-                    // MARK: - Invitation
                 case .occupantLeft(let roomJid, let occupant, _, _, let leaveReason):
                     guard occupant.isSelf else { return .none }
                     return .just(.muc(.roomLeft(roomJid: roomJid, jid: bareJid, leaveReason: leaveReason)))
+
+                case .roomLeaveFailed(let roomJid, let reason):
+                    return .just(.muc(.roomLeaveFailed(roomJid: roomJid, jid: bareJid, reason: reason)))
+
+                    // MARK: - Invitation
                     
                 case .invitationSent(let roomJid, let toJid):
                     let fromJid = determineFromJid(state: state, roomJid: roomJid, bareJid: bareJid)
@@ -461,7 +497,8 @@ enum MUCReducer: Sendable {
                     )
                     
                 case .creationConfigurationApplied(let roomJid):
-                    guard let roomConfig = state.createMUC.roomConfig,
+                    guard state.createMUC.loadingState == .configuringRoom,
+                        let roomConfig = state.createMUC.roomConfig,
                         roomConfig.roomJid == roomJid else {
                         return .none
                     }

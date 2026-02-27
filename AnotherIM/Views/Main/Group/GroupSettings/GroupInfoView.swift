@@ -6,6 +6,9 @@ struct GroupInfoView: View {
     let roomJid: String
 
     @State private var notificationsIsMuted: Bool = false
+    
+    let roomJid: String
+    let onLeaveConfirmed: () -> Void
 
     var body: some View {
         VStack(spacing: 30) {
@@ -55,7 +58,9 @@ struct GroupInfoView: View {
                         title: L10n.Global.sure,
                         subtitle: L10n.Group.Settings.Actions.Leave.confirm
                     ) {
-                        Button(L10n.Global.confirm) {}
+                        Button(L10n.Global.confirm) {
+                            onLeaveConfirmed()
+                        }
 
                         Button(L10n.Global.cancel, role: .cancel) {}
                     }

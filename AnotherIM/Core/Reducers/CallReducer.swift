@@ -51,6 +51,18 @@ enum CallReducer: Sendable {
         case .call(.incoming(.answered)):
             newState.callState.activeCall?.status = .connecting
 
+        case .call(.control(.audioEnabled(let enabled))):
+            newState.callState.activeCall?.isMuted = !enabled
+
+        case .call(.control(.cameraPositionChanged(let camera))):
+            newState.callState.activeCall?.videoRoute = camera
+
+        case .call(.control(.videoChanged(let enabled))):
+            newState.callState.activeCall?.isVideoEnabled = enabled
+
+        case .call(.control(.speakerChanged(let enabled))):
+            newState.callState.activeCall?.speakerEnabled = enabled
+
         default:
             break
         }
@@ -165,6 +177,19 @@ private extension CallReducer {
                 case .generatedAnswer(let answer):
                     return AppAction.call(.incoming(.sendAnswer(answer.sdp)))
 
+                case .audioStateChanged(let enabled):
+                    return AppAction.call(.control(.audioEnabled(enabled)))
+
+                case .videoSourceChanged(let position):
+                    let camera: Call.VideoRoute = position == .front ? .front : .back
+                    return AppAction.call(.control(.cameraPositionChanged(camera)))
+
+                case .videoStateChanged(let enabled):
+                    return AppAction.call(.control(.videoChanged(enabled: enabled)))
+
+                case .speakerStateChanged(let enabled):
+                    return AppAction.call(.control(.speakerChanged(enabled: enabled)))
+
                 default:
                     await env.logger.log("call.reducer", .error, "wrapper->reducer webrtc action", ["unhandled action": "\($0)"], nil)
                     return AppAction.call(.empty)
@@ -277,12 +302,8 @@ private extension CallReducer {
 
         case .remoteFinish(let reason):
             guard let call = state.callState.activeCall else { return .none }
-            if reason == "cancel" {
-                await env.callSystem.endCall(call: call)
-                return .none
-            } else {
-                return .none
-            }
+            await env.callSystem.endCall(call: call)
+            return .none
 
         case .sendBusy:
             guard let owner = state.accounts.list.first?.bareJidStr else {
@@ -319,10 +340,6 @@ private extension CallReducer {
         case .sendLocalCandidate(let sdp, let sdpMid, let sdpMLineIndex):
             guard let owner = state.accounts.list.first?.bareJidStr, let call = state.callState.activeCall else {
                 await env.logger.log("call.reducer", .error, "unknown client", nil, nil)
-                return .none
-            }
-            guard call.direction == .outgoing else {
-                await env.logger.log("call.reducer", .error, "something wrong! proposing is only for outgoing calls", nil, nil)
                 return .none
             }
             return .just(.clients(.clientSend(bareJid: owner, action: .jingle(.sendIceCandidate(sdp, sdpMid, sdpMLineIndex)))))
@@ -389,12 +406,52 @@ private extension CallReducer {
 
 // MARK: - Controls actions handle
 private extension CallReducer {
-    static func processControls(state _: AppState, action: AppAction.CallAction.Control, env _: AppEnvironment) async -> AsyncStream<AppAction> {
+    static func processControls(state: AppState, action: AppAction.CallAction.Control, env: AppEnvironment) async -> AsyncStream<AppAction> {
         switch action {
         case .endCall:
             return .just(.call(.finishing(.endPressed)))
 
-        default:
+        case .mute:
+            await env.webrtc.muteAudio()
+            return .none
+
+        case .audioEnabled:
+            return .none
+
+        case .unmute:
+            await env.webrtc.unmuteAudio()
+            return .none
+
+        case .switchCamera:
+            switch state.callState.activeCall?.videoRoute {
+            case .front:
+                await env.webrtc.startCaptureLocalVideo(cameraPosition: .back)
+
+            case .back:
+                await env.webrtc.startCaptureLocalVideo(cameraPosition: .front)
+
+            default:
+                await env.webrtc.startCaptureLocalVideo(cameraPosition: .front)
+            }
+            return .none
+
+        case .cameraPositionChanged, .speakerChanged, .videoChanged:
+            return .none
+
+        case .switchSpeaker:
+            if state.callState.activeCall?.speakerEnabled ?? true {
+                await env.webrtc.speakerOff()
+            } else {
+                await env.webrtc.speakerOn()
+            }
+            return .none
+
+        case .enableVideo:
+            await env.webrtc.showVideo()
+            return .none
+
+        case .disableVideo:
+            await env.webrtc.hideVideo()
             return .none
         }
     }
@@ -439,6 +496,10 @@ private extension CallReducer {
                     await env.webrtc.stop()
                     switch state.callState.activeCall?.finishReason {
                     case .busy, .retracted:
+                        return .just(.call(.clean))
+
+                    case .ended:
+                        _ = try? await Task.sleep(for: .seconds(1))
                         return .just(.call(.clean))
 
                     default:

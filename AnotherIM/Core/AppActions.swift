@@ -174,10 +174,18 @@ enum AppAction {
         enum Control {
             case mute
             case unmute
+            case audioEnabled(Bool)
+
             case switchCamera
+            case cameraPositionChanged(Call.VideoRoute)
+
             case switchSpeaker
+            case speakerChanged(enabled: Bool)
+
             case enableVideo
             case disableVideo
+            case videoChanged(enabled: Bool)
+
             case endCall
         }
 

@@ -3,10 +3,8 @@ import SwiftUI
 struct GroupInfoView: View {
     @Environment(\.router) var router
 
-    let roomJid: String
-
     @State private var notificationsIsMuted: Bool = false
-    
+
     let roomJid: String
     let onLeaveConfirmed: () -> Void
 

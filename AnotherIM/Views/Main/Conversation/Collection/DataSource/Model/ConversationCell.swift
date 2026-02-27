@@ -2,7 +2,7 @@ import another_xmpp_swift
 import UIKit
 
 enum ConversationCell: Hashable {
-    case messages(type: ConversationType, [Message])
+    case messages(conv: Conversation, [Message])
     case dateHeader(Date)
 }
 

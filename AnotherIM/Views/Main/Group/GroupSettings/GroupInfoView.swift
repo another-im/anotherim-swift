@@ -3,6 +3,8 @@ import SwiftUI
 struct GroupInfoView: View {
     @Environment(\.router) var router
 
+    let roomJid: String
+
     @State private var notificationsIsMuted: Bool = false
 
     var body: some View {
@@ -18,7 +20,7 @@ struct GroupInfoView: View {
                     )
 
                     VStack(spacing: 6) {
-                        Text("Group Name")
+                        Text(roomJid)
                             .font(.head2semibold)
                             .foregroundStyle(Color.Material.Text.main)
 

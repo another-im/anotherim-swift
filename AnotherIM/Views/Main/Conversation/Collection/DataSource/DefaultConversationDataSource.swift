@@ -30,10 +30,10 @@ extension DefaultConversationDataSource: UICollectionViewDataSource {
         ) as? ChatHostingCell else { return UICollectionViewCell() }
 
         switch cells[indexPath.item] {
-        case let .messages(type, messages):
+        case let .messages(conversation, messages):
             cell.host {
                 ConversationMessageGroup(
-                    conversationType: type,
+                    conversation: conversation,
                     messages: messages
                 )
             }

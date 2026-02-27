@@ -29,12 +29,10 @@ struct SharedNavBarButton: ToolbarContent {
             action()
         } label: {
             image
-                .resizable()
-                .aspectRatio(contentMode: .fit)
+                .imageScale(.medium)
                 .foregroundStyle(isEnabled ? Color.Material.Elements.active : .Material.Elements.inactive)
-                .font(.head2semibold)
-                .frame(width: 20, height: 20)
         }
+        .contentShape(Rectangle())
         .disabled(!isEnabled)
     }
 }

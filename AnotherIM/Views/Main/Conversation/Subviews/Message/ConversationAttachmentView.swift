@@ -10,40 +10,43 @@ struct ConversationAttachmentView: View {
     @State private var attachment: FileContainer?
 
     var body: some View {
-        if let attachment {
-            LoadedAttachmentView(attachment: attachment)
-                .onTapGesture {
-                    router.showScreen(.sheet) { _ in
-                        AttachmentPreviewView(
-                            container: attachment
-                        )
-                    }
-                }
-        } else {
-            ProgressView()
-                .padding(.vertical, 16)
-                .onLoad {
-                    Task {
-                        await appStore.send(.conversation(.loadAttachment(dialogId: message.dialogId, messageId: message.id, uuid: message.attachmentUuid ?? "")))
-                    }
-                }
-                .task {
-                    for await state in await appStore.stateStream() {
-                        if let attachment, !attachment.isEncrypted {
-                            continue
+        Group {
+            if let attachment {
+                LoadedAttachmentView(attachment: attachment)
+                    .onTapGesture {
+                        router.showScreen(.sheet) { _ in
+                            AttachmentPreviewView(
+                                container: attachment
+                            )
                         }
-                        if let container = state.conversation.attachments[message.id] {
-                            if container.isEncrypted, let keys = message.attachmentKeys {
-                                var container = container
-                                try? container.decrypt(with: keys)
-                                attachment = container
-                            } else {
-                                attachment = container
+                    }
+            } else {
+                ProgressView()
+                    .padding(.vertical, UIConstants.defaultPadding)
+                    .onLoad {
+                        Task {
+                            await appStore.send(.conversation(.loadAttachment(dialogId: message.dialogId, messageId: message.id, uuid: message.attachmentUuid ?? "")))
+                        }
+                    }
+                    .task {
+                        for await state in await appStore.stateStream() {
+                            if let attachment, !attachment.isEncrypted {
+                                continue
+                            }
+                            if let container = state.conversation.attachments[message.id] {
+                                if container.isEncrypted, let keys = message.attachmentKeys {
+                                    var container = container
+                                    try? container.decrypt(with: keys)
+                                    attachment = container
+                                } else {
+                                    attachment = container
+                                }
                             }
                         }
                     }
-                }
+            }
         }
+        .animation(.easeInOut(duration: 0.3), value: attachment)
     }
 }
 

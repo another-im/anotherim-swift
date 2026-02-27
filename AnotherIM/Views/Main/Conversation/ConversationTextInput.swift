@@ -20,24 +20,22 @@ struct ConversationTextInput: View {
 
     var body: some View {
         HStack(alignment: .bottom, spacing: UIConstants.mediumSpacing) {
-            Image(systemName: "paperclip")
-                .font(.title2)
-                .foregroundStyle(Color.Material.Elements.active)
-                .frame(width: 24, height: 24)
-                .tappablePadding(.symmetric(8)) {
-                    router.showResizableSheet(
-                        sheetDetents: [.fraction(2/3)],
-                        selection: nil,
-                        showDragIndicator: false
-                    ) { _ in
-                        AttachmentPickerSheet(
-                            isChatSecure: isChatSecure,
-                            maxAttachmentSizeBytes: maxAttachmentSizeBytes
-                        )
-                    }
+            // Attachments
+            TextInputActionButton(
+                iconName: "paperclip",
+                foregroundStyle: Color.Material.Elements.active
+            ) {
+                router.showResizableSheet(
+                    sheetDetents: [.fraction(2/3)],
+                    selection: nil,
+                    showDragIndicator: false
+                ) { _ in
+                    AttachmentPickerSheet(
+                        isChatSecure: isChatSecure,
+                        maxAttachmentSizeBytes: maxAttachmentSizeBytes
+                    )
                 }
-                .padding(UIConstants.smallPadding)
-                .materialBackground()
+            }
 
             // Text field
             TextField(
@@ -56,19 +54,17 @@ struct ConversationTextInput: View {
             .padding(.vertical, UIConstants.smallPadding)
             .materialBackground()
 
-            Image(systemName: messageStr.isEmpty ? "paperplane" : "paperplane.fill")
-                .font(.title2)
-                .foregroundStyle(messageStr.isEmpty ? Color.Material.Elements.inactive : .Material.Elements.active)
-                .frame(width: 24, height: 24)
-                .tappablePadding(.symmetric(8)) {
-                    guard !messageStr.isEmpty else { return }
-                    Task { [messageStr] in
-                        await appStore.send(.conversation(.sendText(composed(msg: messageStr))))
-                    }
-                    messageStr.removeAll()
+            // Send
+            TextInputActionButton(
+                iconName: messageStr.isEmpty ? "paperplane" : "paperplane.fill",
+                foregroundStyle: messageStr.isEmpty ? Color.Material.Elements.inactive : .Material.Elements.active
+            ) {
+                guard !messageStr.isEmpty else { return }
+                Task { [messageStr] in
+                    await appStore.send(.conversation(.sendText(composed(msg: messageStr))))
                 }
-                .padding(UIConstants.smallPadding)
-                .materialBackground()
+                messageStr.removeAll()
+            }
         }
         .contentShape(Rectangle())
         .measureHeight { height in
@@ -146,5 +142,25 @@ struct ConversationTextInput: View {
                 showSendingOverlay = false
             }
         }
+    }
+}
+
+private struct TextInputActionButton: View {
+    let iconName: String
+    let foregroundStyle: Color
+    let action: () -> Void
+
+    var body: some View {
+        Button {
+            action()
+        } label: {
+            Image(systemName: iconName)
+                .font(.icon)
+                .foregroundStyle(foregroundStyle)
+                .symbolRenderingMode(.monochrome)
+                .contentShape(Rectangle())
+        }
+        .padding(UIConstants.smallPadding)
+        .materialBackground()
     }
 }

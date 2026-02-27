@@ -380,8 +380,9 @@ extension MediaLibraryPickerViewController: UICollectionViewDelegate {
             cameraCell.stopPreview()
         }
 
-        if let mediaCell = cell as? MediaAssetCollectionViewCell,
-           let existingRequestIdentifier = mediaCell.imageRequestIdentifier {
+        if
+            let mediaCell = cell as? MediaAssetCollectionViewCell,
+            let existingRequestIdentifier = mediaCell.imageRequestIdentifier {
             imageManager.cancelImageRequest(existingRequestIdentifier)
             mediaCell.imageRequestIdentifier = nil
         }

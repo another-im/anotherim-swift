@@ -24,7 +24,7 @@ final class DefaultChatController: ChatController {
     weak var delegate: ChatControllerDelegate?
 
     private var conversationId: String?
-    private var conversationType: ConversationType = .chat
+    private var conversation: Conversation?
     private var loadingState: ConversationState.LoadingState = .idle
     private var messages: OrderedSet<Message> = .init()
 
@@ -48,7 +48,7 @@ final class DefaultChatController: ChatController {
             for await state in await appStore.stateStream() {
                 if conversationId != state.conversation.current?.id {
                     conversationId = state.conversation.current?.id
-                    conversationType = state.conversation.current?.type ?? .chat
+                    conversation = state.conversation.current
                 }
                 if messages != state.conversation.messages {
                     messages = state.conversation.messages
@@ -104,29 +104,30 @@ final class DefaultChatController: ChatController {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .autoupdatingCurrent
 
-        let sorted = messages.sorted { $0.anchor < $1.anchor }
+        let sorted = messages.sorted { $0.ts < $1.ts }
 
         var result: [ConversationCell] = []
-        result.reserveCapacity(sorted.count)
+        result.reserveCapacity(sorted.count + 8)
 
         var currentDay: Date?
         var currentSender: String?
         var bufferedGroup: [Message] = []
 
         func flushGroupIfNeeded() {
-            guard !bufferedGroup.isEmpty else { return }
-            result.append(.messages(type: conversationType, bufferedGroup))
+            guard let conversation, !bufferedGroup.isEmpty else { return }
+            result.append(.messages(conv: conversation, bufferedGroup))
             bufferedGroup.removeAll(keepingCapacity: true)
-            currentSender = nil
         }
 
         for message in sorted {
-            let day = calendar.startOfDay(for: ChatDateFormatting.dateFromServerTimestamp(message.ts))
+            let messageDate = ChatDateFormatting.dateFromServerTimestamp(message.ts)
+            let day = calendar.startOfDay(for: messageDate)
 
             if currentDay != day {
                 flushGroupIfNeeded()
                 result.append(.dateHeader(day))
                 currentDay = day
+                currentSender = nil
             }
 
             if currentSender == message.from {
@@ -138,7 +139,7 @@ final class DefaultChatController: ChatController {
             }
         }
         flushGroupIfNeeded()
-        
+
         return result
     }
 }

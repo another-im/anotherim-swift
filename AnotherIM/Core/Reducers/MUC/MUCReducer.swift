@@ -152,12 +152,16 @@ enum MUCReducer: Sendable {
                     break
                 }
                 
-                let key = MUCRoomLeaveState.Key(roomJid: stripRoomJid(roomJid), jid: selectedAccount.bareJidStr)
+                let key = MUCRoomLeaveState.Key(roomJid: roomJid, jid: selectedAccount.bareJidStr)
                 newState.mucRoomLeave.statusByKey[key] = .leaving
                 
             case .roomLeft(let roomJid, let jid, _):
-                let key = MUCRoomLeaveState.Key(roomJid: stripRoomJid(roomJid), jid: jid)
+                let key = MUCRoomLeaveState.Key(roomJid: roomJid, jid: jid)
                 newState.mucRoomLeave.statusByKey.removeValue(forKey: key)
+
+            case .roomLeaveFailed(let roomJid, let jid, let reason):
+                let key = MUCRoomLeaveState.Key(roomJid: roomJid, jid: jid)
+                newState.mucRoomLeave.statusByKey[key] = .failed(reason: reason)
                 
             case .destroyRoom(let roomJid, _):
                 guard let selectedAccount = newState.accounts.list.first(where: { $0.isSelected }) else {
@@ -453,10 +457,14 @@ enum MUCReducer: Sendable {
 
                     return actions.count == 1 ? .just(actions[0]) : .seq(actions)
                         
-                    // MARK: - Invitation
                 case .occupantLeft(let roomJid, let occupant, _, _, let leaveReason):
                     guard occupant.isSelf else { return .none }
                     return .just(.muc(.roomLeft(roomJid: roomJid, jid: bareJid, leaveReason: leaveReason)))
+
+                case .roomLeaveFailed(let roomJid, let reason):
+                    return .just(.muc(.roomLeaveFailed(roomJid: roomJid, jid: bareJid, reason: reason)))
+
+                    // MARK: - Invitation
                     
                 case .invitationSent(let roomJid, let toJid):
                     let fromJid = determineFromJid(state: state, roomJid: roomJid, bareJid: bareJid)

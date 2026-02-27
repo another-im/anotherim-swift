@@ -6,8 +6,9 @@ struct GroupSettingsScreen: View {
     @State private var chosenInviteContacts: Set<RosterItem> = []
     @State private var didShowInviteErrorAlert = false
     
-    // TODO: add separate UI event for destroying particular room
+    // TODO: add separate UI event for destroying/leaving particular room
     @State private var isWaitingDestroyCompletion = false
+    @State private var isWaitingLeaveCompletion = false
     
     let currentUserJid: String
     let roomJid: String
@@ -17,7 +18,7 @@ struct GroupSettingsScreen: View {
             Group {
                 // Main info
                 Section {
-                    GroupInfoView(roomJid: roomJid)
+                    GroupInfoView(roomJid: roomJid, onLeaveConfirmed: handleLeaveConfirm)
                 }
                 .listRowBackground(Color.clear)
                 .containerRelativeFrame(.horizontal, alignment: .center)
@@ -100,6 +101,7 @@ struct GroupSettingsScreen: View {
             for await state in await appStore.stateStream() {
                 handleInviteFailuresStateUpdate(state)
                 handleDestroyStateUpdate(state)
+                handleLeaveStateUpdate(state)
             }
         }
         .navigationBarBackButtonHidden()
@@ -137,6 +139,13 @@ struct GroupSettingsScreen: View {
         }
     }
 
+    private func handleLeaveConfirm() {
+        isWaitingLeaveCompletion = true
+        Task {
+            await appStore.send(.muc(.leaveRoom(roomJid: roomJid, reason: nil)))
+        }
+    }
+
     private func handleInviteFailuresStateUpdate(_ state: AppState) {
         guard !didShowInviteErrorAlert else { return }
 
@@ -170,6 +179,26 @@ struct GroupSettingsScreen: View {
         guard !roomStillExists else { return }
 
         isWaitingDestroyCompletion = false
+        router.dismissScreenStack()
+    }
+
+    private func handleLeaveStateUpdate(_ state: AppState) {
+        // TODO: test changing affiliation to none as a member
+        guard isWaitingLeaveCompletion else { return }
+
+        let key = MUCRoomLeaveState.Key(roomJid: roomJid, jid: currentUserJid)
+        if case .failed(let reason)? = state.mucRoomLeave.statusByKey[key] {
+            showErrorAlert(reason: reason)
+            isWaitingLeaveCompletion = false
+            return
+        }
+
+        let roomStillExists = state.conversationsList.list.contains { conversation in
+            conversation.participantJid == roomJid
+        }
+        guard !roomStillExists else { return }
+
+        isWaitingLeaveCompletion = false
         router.dismissScreenStack()
     }
 

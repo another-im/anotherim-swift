@@ -6,6 +6,8 @@ struct GroupInfoView: View {
     let roomJid: String
 
     @State private var notificationsIsMuted: Bool = false
+    
+    let roomJid: String
 
     var body: some View {
         VStack(spacing: 30) {

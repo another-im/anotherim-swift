@@ -17,9 +17,7 @@ struct GroupSettingsScreen: View {
             Group {
                 // Main info
                 Section {
-                    GroupInfoView(
-                        roomJid: roomJid
-                    )
+                    GroupInfoView(roomJid: roomJid)
                 }
                 .listRowBackground(Color.clear)
                 .containerRelativeFrame(.horizontal, alignment: .center)

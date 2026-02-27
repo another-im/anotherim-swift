@@ -20,12 +20,6 @@ struct Call: Sendable, Equatable {
         case video
     }
 
-    enum AudioRoute {
-        case earpiece
-        case speaker
-        case bluetooth
-    }
-
     enum VideoRoute {
         case front
         case back
@@ -47,7 +41,7 @@ struct Call: Sendable, Equatable {
     var status: Status
 
     var isMuted: Bool = false
-    var audioRoute: AudioRoute = .speaker
+    var speakerEnabled: Bool = false
 
     var isVideoEnabled: Bool = false
     var videoRoute: VideoRoute = .front

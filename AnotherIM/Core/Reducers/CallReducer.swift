@@ -54,6 +54,12 @@ enum CallReducer: Sendable {
         case .call(.control(.audioEnabled(let enabled))):
             newState.callState.activeCall?.isMuted = !enabled
 
+        case .call(.control(.cameraPositionChanged(let camera))):
+            newState.callState.activeCall?.videoRoute = camera
+
+        case .call(.control(.speakerChanged(let enabled))):
+            newState.callState.activeCall?.speakerEnabled = enabled
+
         default:
             break
         }
@@ -170,6 +176,13 @@ private extension CallReducer {
 
                 case .audioStateChanged(let enabled):
                     return AppAction.call(.control(.audioEnabled(enabled)))
+
+                case .videoSourceChanged(let position):
+                    let camera: Call.VideoRoute = position == .front ? .front : .back
+                    return AppAction.call(.control(.cameraPositionChanged(camera)))
+
+                case .speakerStateChanged(let enabled):
+                    return AppAction.call(.control(.speakerChanged(enabled: enabled)))
 
                 default:
                     await env.logger.log("call.reducer", .error, "wrapper->reducer webrtc action", ["unhandled action": "\($0)"], nil)
@@ -424,19 +437,14 @@ private extension CallReducer {
             }
             return .none
 
+        case .cameraPositionChanged, .speakerChanged:
+            return .none
+
         case .switchSpeaker:
-            switch state.callState.activeCall?.audioRoute {
-            case .earpiece:
-                break
-
-            case .speaker:
-                break
-
-            case .bluetooth:
-                break
-
-            default:
-                break
+            if state.callState.activeCall?.speakerEnabled ?? true {
+                await env.webrtc.speakerOff()
+            } else {
+                await env.webrtc.speakerOn()
             }
             return .none
 

@@ -312,10 +312,10 @@ extension WebRTCWrapper {
         }
 
         guard
-            let frontCamera = (RTCCameraVideoCapturer.captureDevices().first { $0.position == position }),
+            let camera = (RTCCameraVideoCapturer.captureDevices().first { $0.position == position }),
 
             // choose highest res
-            let format = (RTCCameraVideoCapturer.supportedFormats(for: frontCamera).sorted { format1, format2 -> Bool in
+            let format = (RTCCameraVideoCapturer.supportedFormats(for: camera).sorted { format1, format2 -> Bool in
                 let width1 = CMVideoFormatDescriptionGetDimensions(format1.formatDescription).width
                 let width2 = CMVideoFormatDescriptionGetDimensions(format2.formatDescription).width
                 return width1 < width2
@@ -329,12 +329,13 @@ extension WebRTCWrapper {
         }
 
         capturer.startCapture(
-            with: frontCamera,
+            with: camera,
             format: format,
             fps: Int(fps.maxFrameRate)
         )
 
         logger.log("media", .debug, "Start capture local video", nil, nil)
+        eventContinuation.yield(.videoSourceChanged(position))
     }
 
     func stopCaptureLocalVideo() {
@@ -344,6 +345,11 @@ extension WebRTCWrapper {
         }
         capturer.stopCapture()
         logger.log("media", .debug, "Stop capture local video", nil, nil)
+    }
+
+    func switchCamera(_ position: AVCaptureDevice.Position) {
+        stopCaptureLocalVideo()
+        startCaptureLocalVideo(cameraPosition: position)
     }
 
     func configureAudioSession(enabled: Bool) {
@@ -502,6 +508,7 @@ extension WebRTCWrapper {
         case videoStateChanged(enabled: Bool)
         case audioStateChanged(enabled: Bool)
         case speakerStateChanged(enabled: Bool)
+        case videoSourceChanged(AVCaptureDevice.Position)
 
         case localVideoTrackReady
         case remoteVideoTrackReady

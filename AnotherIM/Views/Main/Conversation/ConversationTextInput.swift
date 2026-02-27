@@ -75,10 +75,12 @@ struct ConversationTextInput: View {
             onHeightChange?(height)
         }
         .overlay(alignment: .topTrailing) {
-            ConversationFloatingButtonView(
-                needScrollToBottom: $needScrollToBottom
-            )
-            .offset(x: 0, y: -UIConstants.chatInputBottomPadding)
+            if ![.empty, .loadingInitial].contains(loadingState) {
+                ConversationFloatingButtonView(
+                    needScrollToBottom: $needScrollToBottom
+                )
+                .offset(x: 0, y: -UIConstants.chatInputBottomPadding)
+            }
         }
         .overlay(alignment: .top) {
             sendingStateOverlay()

@@ -28,26 +28,22 @@ struct ConversationScreen: View {
 
     var body: some View {
         // Content
-        VStack(spacing: 0) {
-            Group {
-                switch loadingState {
-                case .idle:
-                    EmptyView()
+        ConversationCollectionContainer(
+            inputHeight: $inputHeight,
+            needScrollToBottom: $needScrollToBottom
+        )
+        .ignoresSafeArea()
+        .overlay {
+            switch loadingState {
+            case .loadingInitial:
+                ConversationLoadingScreen()
 
-                case .empty:
-                    ConversationEmptyScreen()
+            case .empty:
+                ConversationEmptyScreen()
 
-                case .loadingInitial:
-                    ConversationLoadingScreen()
-
-                default:
-                    ConversationCollectionContainer(
-                        inputHeight: $inputHeight,
-                        needScrollToBottom: $needScrollToBottom
-                    )
-                }
+            default:
+                EmptyView()
             }
-            .ignoresSafeArea()
         }
         .gradientBackground()
         .navigationBarBackButtonHidden()

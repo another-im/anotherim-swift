@@ -30,7 +30,7 @@ enum ConversationsListReducer: Sendable {
             }
             return .seq(actions)
 
-        case .clients(.clientEventReceived(let jid, let event)):
+        case .clients(let .clientEventReceived(_, event)):
             switch event {
             case .conversations(.fetched(let conversations)):
                 return .just(.conversationsList(.fetched(conversations)))
@@ -39,7 +39,7 @@ enum ConversationsListReducer: Sendable {
                 return .none
             }
 
-        case .conversationsList(.openConversation(let id)):
+        case .conversationsList(.openConversation):
             return .none
 
         case .conversationsList(.makeAndOpenConversation(with: let jid)):

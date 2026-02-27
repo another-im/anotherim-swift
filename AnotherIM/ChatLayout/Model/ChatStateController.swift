@@ -173,8 +173,7 @@ final class ChatStateController<Layout: ChatLayoutRepresentation> {
             !ignoreCache,
             !shouldApplyPinning,
             let cached = cachedAttributesState,
-            cached.rect.contains(rect)
-        {
+            cached.rect.contains(rect) {
             return cached.attributes.withUnsafeBufferPointer { $0.binarySearchRange(predicate) }
         }
 

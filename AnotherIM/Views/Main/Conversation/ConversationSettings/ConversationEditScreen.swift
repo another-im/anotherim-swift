@@ -102,7 +102,20 @@ struct ConversationEditScreen: View {
                             title: L10n.Conversation.Settings.Action.More.Remove.title,
                             subtitle: L10n.Conversation.Settings.Action.More.Remove.question
                         ) {
-                            Button(L10n.Global.confirm) {}
+                            Button(L10n.Global.confirm) {
+                                guard let currentAccountId, let conversation else { return }
+                                Task.detached {
+                                    await appStore.send(.roster(.removeContact(owner: currentAccountId, jid: conversation.participantJid)))
+                                    await MainActor.run {
+                                        router.showStatusToast(
+                                            .normal(
+                                                iconName: "person.slash.fill",
+                                                title: L10n.Conversation.Settings.Action.More.Remove.confirmation
+                                            )
+                                        )
+                                    }
+                                }
+                            }
 
                             Button(L10n.Global.cancel, role: .cancel) {}
                         }

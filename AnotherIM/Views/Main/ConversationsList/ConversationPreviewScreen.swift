@@ -34,7 +34,7 @@ struct ConversationPreviewScreen: View {
                 }
             }
             .padding(.horizontal, UIConstants.defaultPadding)
-            .frame(height: 44)
+            .padding(.vertical, UIConstants.mediumPadding)
             .background(Material.ultraThin)
 
             Divider()
@@ -60,10 +60,7 @@ struct ConversationPreviewScreen: View {
             }
             .ignoresSafeArea()
         }
-        .background(
-            Color.Material.Background.light
-                .ignoresSafeArea()
-        )
+        .gradientBackground()
         .task {
             for await state in await appStore.stateStream() {
                 conversation = state.conversation.current

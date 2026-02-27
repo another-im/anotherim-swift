@@ -18,7 +18,7 @@ enum SharedListRowIconSize {
             return 24.0
             
         case .small:
-            return 32.0
+            return 36.0
 
         case .medium:
             return 44.0

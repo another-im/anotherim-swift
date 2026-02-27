@@ -9,11 +9,11 @@ enum NotificationHelper {
         UNUserNotificationCenter.current().requestAuthorization(
             options: [.alert, .badge, .sound]
         ) { granted, error in
-            if let error {
-                print("NotificationHelper error: \(error.localizedDescription)")
-            }
-            print("Notifications allowed: \(granted)")
-            completion(granted)
+//            if let error {
+//                print("NotificationHelper error: \(error.localizedDescription)")
+//            }
+//            print("Notifications allowed: \(granted)")
+//            completion(granted)
         }
     }
 
@@ -21,7 +21,6 @@ enum NotificationHelper {
         name: String,
         body: String
     ) {
-        // TODO: - here we will create notification
         // let content = makeContent(for: UserData.Preferences.Notifications.notificationPreview, name: name, body: body)
     }
 

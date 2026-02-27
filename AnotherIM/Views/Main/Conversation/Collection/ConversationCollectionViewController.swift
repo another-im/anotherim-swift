@@ -99,6 +99,11 @@ final class ConversationCollectionViewController: UIViewController, UICollection
         collectionView.collectionViewLayout.invalidateLayout()
     }
 
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        view.endEditing(true)
+    }
+
     override func viewWillTransition(to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator) {
         guard isViewLoaded else { return }
 
@@ -325,45 +330,62 @@ extension ConversationCollectionViewController: UIScrollViewDelegate {
         curve: UIView.AnimationCurve = .easeInOut
     ) {
         let targetBottomInset = keyboardOverlap + inputHeight + UIConstants.defaultPadding
+        let currentBottomInset = collectionView.contentInset.bottom
 
-        guard collectionView.contentInset.bottom != targetBottomInset else { return }
+        guard currentBottomInset != targetBottomInset else { return }
 
-        let snapshot = (!isUserInitiatedScrolling) ? chatLayout.getContentOffsetSnapshot(from: .bottom) : nil
+        let shouldPreservePosition = !isUserInitiatedScrolling
+        let distanceToBottom: CGFloat? = shouldPreservePosition ? {
+            let adjustedBottom = collectionView.adjustedContentInset.bottom
+            let visibleBottomY = collectionView.contentOffset.y + collectionView.bounds.height
+            let contentBottomY = collectionView.contentSize.height + adjustedBottom
+            return max(0, contentBottomY - visibleBottomY)
+        }() : nil
+
         isApplyingInterfaceChange = true
 
-        let changes = {
-            self.collectionView.contentInset.bottom = targetBottomInset
-            self.collectionView.verticalScrollIndicatorInsets.bottom = targetBottomInset
+        let apply = { [weak self] in
+            guard let self else { return }
 
-            if let snapshot, !self.isUserInitiatedScrolling {
-                self.chatLayout.restoreContentOffset(with: snapshot)
+            collectionView.contentInset.bottom = targetBottomInset
+            collectionView.verticalScrollIndicatorInsets.bottom = targetBottomInset
+
+            collectionView.collectionViewLayout.invalidateLayout()
+            collectionView.layoutIfNeeded()
+
+            if let distanceToBottom, !self.isUserInitiatedScrolling {
+                let adjustedBottom = collectionView.adjustedContentInset.bottom
+                let newContentBottomY = collectionView.contentSize.height + adjustedBottom
+                let newOffsetY = newContentBottomY - collectionView.bounds.height - distanceToBottom
+
+                collectionView.setContentOffset(
+                    CGPoint(x: collectionView.contentOffset.x, y: newOffsetY),
+                    animated: false
+                )
             }
         }
 
-        let finish = {
-            self.isApplyingInterfaceChange = false
-            self.flushPendingCellsIfNeeded()
-            self.updateNeedScrollToBottomVisibility()
+        let finish = { [weak self] in
+            guard let self else { return }
+            isApplyingInterfaceChange = false
+            flushPendingCellsIfNeeded()
+            updateNeedScrollToBottomVisibility()
         }
 
         if animated {
-            UIView.animate(
-                withDuration: duration,
-                delay: 0,
-                options: animationOptions(for: curve),
-                animations: changes,
-                completion: { _ in
-                    finish()
-                }
-            )
+            let animator = UIViewPropertyAnimator(duration: duration, curve: curve) {
+                apply()
+            }
+            animator.addCompletion { _ in
+                finish()
+            }
+            animator.startAnimation()
         } else {
             UIView.performWithoutAnimation {
-                changes()
+                apply()
             }
             finish()
         }
-
-        collectionView.collectionViewLayout.invalidateLayout()
     }
 
     private func animationOptions(for curve: UIView.AnimationCurve) -> UIView.AnimationOptions {

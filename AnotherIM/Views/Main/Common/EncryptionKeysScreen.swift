@@ -95,12 +95,10 @@ struct EncryptionKeysScreen: View {
         .toolbarBackground(Material.ultraThin, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .task {
-            for await state in await appStore.stateStream() {
-                if !state.keys.bareJid.isEmpty {
-                    jid = state.keys.bareJid
-                    if state.keys.keys != keys {
-                        keys = state.keys.keys
-                    }
+            for await state in await appStore.stateStream() where !state.keys.bareJid.isEmpty {
+                jid = state.keys.bareJid
+                if state.keys.keys != keys {
+                    keys = state.keys.keys
                 }
             }
 

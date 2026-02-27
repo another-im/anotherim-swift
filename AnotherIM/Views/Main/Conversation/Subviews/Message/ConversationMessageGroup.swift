@@ -11,7 +11,7 @@ enum MessageBubblePosition {
 struct ConversationMessageGroup: View {
     @Environment(\.router) var router
 
-    let conversationType: ConversationType
+    let conversation: Conversation
     let messages: [Message]
 
     var body: some View {
@@ -28,7 +28,7 @@ struct ConversationMessageGroup: View {
     }
 
     private func bubblePosition(at index: Int) -> MessageBubblePosition {
-        guard conversationType == .group else { return .single }
+        guard conversation.type == .group else { return .single }
         let currentMessage = messages[index]
 
         let isSameSenderAsPrevious = index > 0 && messages[index - 1].direction == currentMessage.direction

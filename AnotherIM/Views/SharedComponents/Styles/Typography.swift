@@ -16,6 +16,7 @@ extension Font {
     static let body4 = Font.system(size: 12, weight: .regular, design: .rounded)
     static let sub1 = Font.system(size: 11, weight: .regular, design: .rounded)
     static let sub2 = Font.system(size: 8, weight: .regular, design: .rounded)
+    static let icon = Font.system(size: 20, weight: .regular, design: .rounded)
 }
 
 extension UIFont {

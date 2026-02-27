@@ -121,7 +121,7 @@ private struct VideoCallView: View {
                 .frame(
                     maxWidth: .infinity,
                     maxHeight: .infinity,
-                    alignment: fullscreened == .remote ? .center : .bottomTrailing
+                    alignment: fullscreened == .remote ? .center : .topTrailing
                 )
                 .zIndex(fullscreened == .remote ? 2 : 3)
 

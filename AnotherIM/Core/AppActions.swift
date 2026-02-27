@@ -174,6 +174,8 @@ enum AppAction {
         enum Control {
             case mute
             case unmute
+            case audioEnabled(Bool)
+
             case switchCamera
             case switchSpeaker
             case enableVideo

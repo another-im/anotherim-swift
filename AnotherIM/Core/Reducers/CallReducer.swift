@@ -51,6 +51,9 @@ enum CallReducer: Sendable {
         case .call(.incoming(.answered)):
             newState.callState.activeCall?.status = .connecting
 
+        case .call(.control(.audioEnabled(let enabled))):
+            newState.callState.activeCall?.isMuted = !enabled
+
         default:
             break
         }
@@ -164,6 +167,9 @@ private extension CallReducer {
 
                 case .generatedAnswer(let answer):
                     return AppAction.call(.incoming(.sendAnswer(answer.sdp)))
+
+                case .audioStateChanged(let enabled):
+                    return AppAction.call(.control(.audioEnabled(enabled)))
 
                 default:
                     await env.logger.log("call.reducer", .error, "wrapper->reducer webrtc action", ["unhandled action": "\($0)"], nil)
@@ -389,12 +395,57 @@ private extension CallReducer {
 
 // MARK: - Controls actions handle
 private extension CallReducer {
-    static func processControls(state _: AppState, action: AppAction.CallAction.Control, env _: AppEnvironment) async -> AsyncStream<AppAction> {
+    static func processControls(state: AppState, action: AppAction.CallAction.Control, env: AppEnvironment) async -> AsyncStream<AppAction> {
         switch action {
         case .endCall:
             return .just(.call(.finishing(.endPressed)))
 
-        default:
+        case .mute:
+            await env.webrtc.muteAudio()
+            return .none
+
+        case .audioEnabled:
+            return .none
+
+        case .unmute:
+            await env.webrtc.unmuteAudio()
+            return .none
+
+        case .switchCamera:
+            switch state.callState.activeCall?.videoRoute {
+            case .front:
+                await env.webrtc.startCaptureLocalVideo(cameraPosition: .back)
+
+            case .back:
+                await env.webrtc.startCaptureLocalVideo(cameraPosition: .front)
+
+            default:
+                await env.webrtc.startCaptureLocalVideo(cameraPosition: .front)
+            }
+            return .none
+
+        case .switchSpeaker:
+            switch state.callState.activeCall?.audioRoute {
+            case .earpiece:
+                break
+
+            case .speaker:
+                break
+
+            case .bluetooth:
+                break
+
+            default:
+                break
+            }
+            return .none
+
+        case .enableVideo:
+            await env.webrtc.showVideo()
+            return .none
+
+        case .disableVideo:
+            await env.webrtc.hideVideo()
             return .none
         }
     }

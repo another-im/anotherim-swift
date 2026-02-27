@@ -26,6 +26,11 @@ struct Call: Sendable, Equatable {
         case bluetooth
     }
 
+    enum VideoRoute {
+        case front
+        case back
+    }
+
     enum FinishReason {
         case none
         case ended
@@ -45,6 +50,7 @@ struct Call: Sendable, Equatable {
     var audioRoute: AudioRoute = .speaker
 
     var isVideoEnabled: Bool = false
+    var videoRoute: VideoRoute = .front
 
     var isRemoteVideoAvailable: Bool = false
     var isLocalVideoAvailable: Bool = false

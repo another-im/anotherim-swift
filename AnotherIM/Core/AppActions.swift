@@ -148,6 +148,10 @@ enum AppAction {
         enum Incoming {
             case start(String, Call.Media, UUID) // fromJid, media, callId
             case sendRinging
+            case remoteFinish(reason: String)
+            case sendBusy
+            case answered
+            case sendAnswer(String)
         }
 
         enum Wrappers {

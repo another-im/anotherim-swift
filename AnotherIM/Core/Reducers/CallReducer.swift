@@ -44,11 +44,12 @@ enum CallReducer: Sendable {
                 status: .ringing
             )
 
-        case .call(.finishing(.callKitEnded)):
-            if state.callState.activeCall?.direction == .incoming, state.callState.activeCall?.status == .ringing {
-                newState.callState.activeCall?.status = .finished
-                newState.callState.activeCall?.finishReason = reasonFromString("cancel")
-            }
+        case .call(.incoming(.remoteFinish(let reason))):
+            newState.callState.activeCall?.status = .finished
+            newState.callState.activeCall?.finishReason = reasonFromString(reason)
+
+        case .call(.incoming(.answered)):
+            newState.callState.activeCall?.status = .connecting
 
         default:
             break
@@ -111,7 +112,7 @@ private extension CallReducer {
                     AppAction.call(.finishing(.callKitEnded))
 
                 case .callAnswered:
-                    AppAction.call(.empty)
+                    AppAction.call(.incoming(.answered))
                 }
             }
 
@@ -129,6 +130,7 @@ private extension CallReducer {
                         await env.logger.log("call.reducer", .error, "remote sdp applying error", nil, nil)
                         return AppAction.call(.empty)
                     } else {
+                        await env.webrtc.generateAnswer()
                         return AppAction.call(.empty)
                     }
 
@@ -157,6 +159,9 @@ private extension CallReducer {
                     await env.logger.log("call.reducer", .debug, "wrapper->reducer remote video track ready", nil, nil)
                     return AppAction.call(.video(.remoteVideoReady))
 
+                case .generatedAnswer(let answer):
+                    return AppAction.call(.incoming(.sendAnswer(answer.sdp)))
+
                 default:
                     await env.logger.log("call.reducer", .error, "wrapper->reducer webrtc action", ["unhandled action": "\($0)"], nil)
                     return AppAction.call(.empty)
@@ -169,8 +174,15 @@ private extension CallReducer {
             return .none
 
         case .audioEngineReady:
-            guard let call = state.callState.activeCall, call.status != .finished else { return .none }
-            return .just(.call(.outgoing(.sendPropose)))
+            guard let call = state.callState.activeCall else { return .none }
+            guard call.status != .finished else { return .none }
+            switch call.direction {
+            case .outgoing:
+                return .just(.call(.outgoing(.sendPropose)))
+
+            case .incoming:
+                return .none
+            }
         }
     }
 }
@@ -204,14 +216,13 @@ private extension CallReducer {
             return .none
 
         case .sendPropose:
-            guard let call = state.callState.activeCall, call.status != .finished else { return .none }
+            guard let call = state.callState.activeCall else { return .none }
+            guard call.status != .finished else { return .none }
+            guard call.direction == .outgoing else { return .none }
+
             await env.logger.log("call.reducer", .debug, "prepare send propose", nil, nil)
             guard let owner = state.accounts.list.first?.bareJidStr else {
                 await env.logger.log("call.reducer", .error, "unknown client", nil, nil)
-                return .none
-            }
-            guard call.direction == .outgoing else {
-                await env.logger.log("call.reducer", .error, "something wrong! proposing is only for outgoing calls", nil, nil)
                 return .none
             }
             return .just(.clients(.clientSend(bareJid: owner, action: .jingle(.sendPropose(to: call.peer, media: call.media.rawValue)))))
@@ -276,13 +287,47 @@ private extension CallReducer {
             }
             await env.logger.log("call.reducer", .debug, "send ringing to incoming contact", nil, nil)
             return .just(.clients(.clientSend(bareJid: owner, action: .jingle(.sendRinging))))
+
+        case .remoteFinish(let reason):
+            guard let call = state.callState.activeCall else { return .none }
+            if reason == "cancel" {
+                await env.callSystem.endCall(call: call)
+                return .none
+            } else {
+                return .none
+            }
+
+        case .sendBusy:
+            guard let owner = state.accounts.list.first?.bareJidStr else {
+                await env.logger.log("call.reducer", .error, "unknown client", nil, nil)
+                return .none
+            }
+            await env.logger.log("call.reducer", .debug, "send busy to incoming contact", nil, nil)
+            return .just(.clients(.clientSend(bareJid: owner, action: .jingle(.sendBusy))))
+
+        case .answered:
+            guard let owner = state.accounts.list.first?.bareJidStr else {
+                await env.logger.log("call.reducer", .error, "unknown client", nil, nil)
+                return .none
+            }
+            await env.webrtc.start(hasVideo: state.callState.activeCall?.media == .video)
+            await env.logger.log("call.reducer", .debug, "send proceed to incoming contact", nil, nil)
+            return .just(.clients(.clientSend(bareJid: owner, action: .jingle(.sendProceed))))
+
+        case .sendAnswer(let answer):
+            guard let owner = state.accounts.list.first?.bareJidStr else {
+                await env.logger.log("call.reducer", .error, "unknown client", nil, nil)
+                return .none
+            }
+            await env.logger.log("call.reducer", .debug, "send sdp answer incoming contact", nil, nil)
+            return .just(.clients(.clientSend(bareJid: owner, action: .jingle(.sendAnswer(answer)))))
         }
     }
 }
 
 // MARK: - Client/Lib actions handle
 private extension CallReducer {
-    static func processLib(state _: AppState, event: another_xmpp_swift.ClientEvent.Jingle, env _: AppEnvironment) async -> AsyncStream<AppAction> {
+    static func processLib(state _: AppState, event: another_xmpp_swift.ClientEvent.Jingle, env: AppEnvironment) async -> AsyncStream<AppAction> {
         switch event {
         case .proceed:
             return .just(.call(.outgoing(.prepareOffer)))
@@ -303,6 +348,11 @@ private extension CallReducer {
                 .call(.incoming(.start(from, media, callId))),
                 .call(.incoming(.sendRinging))
             ])
+
+        case .gotOffer(let sdp):
+            let offer = WebRTCWrapper.SdpDTO(kind: .offer, sdp: sdp)
+            await env.webrtc.setRemoteSdp(offer)
+            return .none
         }
     }
 }
@@ -357,13 +407,36 @@ private extension CallReducer {
             await env.logger.log("call.reducer", .debug, "jingle reported end with '\(reason)'", nil, nil)
             await env.logger.log("call.reducer", .debug, "ending via callkit", nil, nil)
 
-            await env.callSystem.endCall(call: call)
-            return .none
+            switch call.direction {
+            case .outgoing:
+                await env.callSystem.endCall(call: call)
+                return .none
+
+            case .incoming:
+                return .just(.call(.incoming(.remoteFinish(reason: reason))))
+            }
 
         case .callKitEnded:
-            if state.callState.activeCall?.direction == .incoming {
-                return .just(.call(.clean))
-            } else {
+            guard let call = state.callState.activeCall else { return .none }
+            switch call.direction {
+            case .incoming:
+                if call.status == .ringing {
+                    return .seq([
+                        .call(.clean),
+                        .call(.incoming(.sendBusy))
+                    ])
+                } else {
+                    await env.webrtc.stop()
+                    switch state.callState.activeCall?.finishReason {
+                    case .busy, .retracted:
+                        return .just(.call(.clean))
+
+                    default:
+                        return .none
+                    }
+                }
+
+            case .outgoing:
                 await env.webrtc.stop()
                 switch state.callState.activeCall?.finishReason {
                 case .ended, .retracted:

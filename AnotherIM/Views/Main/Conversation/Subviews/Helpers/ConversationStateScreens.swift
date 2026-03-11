@@ -13,18 +13,6 @@ struct ConversationEmptyScreen: View {
     }
 }
 
-struct ConversationLoadingScreen: View {
-    var body: some View {
-        ProgressView()
-            .padding(8)
-            .background {
-                Circle()
-                    .fill(.ultraThinMaterial)
-            }
-            .allowsHitTesting(false)
-    }
-}
-
 // MARK: - ConversationStates
 
 struct ConversationEncryptionWarningView: View {

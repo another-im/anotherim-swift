@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ConversationCollectionContainer: UIViewControllerRepresentable {
+    @Binding var didInitialRender: Bool
     @Binding var inputHeight: CGFloat
     @Binding var needScrollToBottom: (() -> Void)?
 
@@ -8,6 +9,8 @@ struct ConversationCollectionContainer: UIViewControllerRepresentable {
         let viewController = ConversationCollectionViewController(
             needScrollToBottom: $needScrollToBottom
         )
+        viewController.onInitialRender = { didInitialRender = true }
+
         return viewController
     }
 

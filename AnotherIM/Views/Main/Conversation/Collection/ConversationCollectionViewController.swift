@@ -39,13 +39,7 @@ final class ConversationCollectionViewController: UIViewController, UICollection
         }
     }
 
-    // MARK: - Gestures
-
-    private lazy var tapToDismissKeyboardGesture: UITapGestureRecognizer = {
-        let tap = UITapGestureRecognizer(target: self, action: #selector(handleCollectionTap))
-        tap.cancelsTouchesInView = false
-        return tap
-    }()
+    var onInitialRender: (() -> Void)?
 
     // MARK: - Initialization
 
@@ -419,6 +413,8 @@ extension ConversationCollectionViewController {
 
         chatLayout.restoreContentOffset(with: snapshot)
         didInitialScrollToBottom = true
+
+        onInitialRender?()
     }
 }
 
@@ -463,13 +459,5 @@ extension ConversationCollectionViewController {
                 )
             }
         }
-    }
-}
-
-// MARK: - Gesture Recognizer
-
-extension ConversationCollectionViewController: UIGestureRecognizerDelegate {
-    @objc private func handleCollectionTap() {
-        UIApplication.shared.sendAction(#selector(UIApplication.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 }

@@ -14,7 +14,8 @@ struct ConversationScreen: View {
 
     @State private var inputHeight: CGFloat = 0
     @State private var needScrollToBottom: (() -> Void)?
-    
+    @State private var didInitialRender = false
+
     @State private var maxAttachmentSizeBytes: Int?
     @State private var attachmentError: AttachmentError?
     @State private var isAttachmentErrorAlertPresented = false
@@ -29,15 +30,14 @@ struct ConversationScreen: View {
     var body: some View {
         // Content
         ConversationCollectionContainer(
+            didInitialRender: $didInitialRender,
             inputHeight: $inputHeight,
             needScrollToBottom: $needScrollToBottom
         )
+        .conversationOnLoading(didInitialRender)
         .ignoresSafeArea()
         .overlay {
             switch loadingState {
-            case .loadingInitial:
-                ConversationLoadingScreen()
-
             case .empty:
                 ConversationEmptyScreen()
 
@@ -87,6 +87,7 @@ struct ConversationScreen: View {
             SharedToolbarAvatarView(
                 iconType: .charCircle(conversation?.participantJid ?? "")
             ) {
+                hideKeyboard()
                 router.showScreen(.push) { _ in
                     if let conversation, conversation.type == .group,
                     let currentUserJid {
@@ -97,6 +98,11 @@ struct ConversationScreen: View {
                 }
             }
         }
+        .simultaneousGesture(
+            TapGesture().onEnded {
+                hideKeyboard()
+            }
+        )
         .safeAreaInset(edge: .top) {
             if !isChatSecure {
                 ConversationEncryptionWarningView()
@@ -151,6 +157,15 @@ struct ConversationScreen: View {
                     }
                 )
             }
+        )
+    }
+
+    private func hideKeyboard() {
+        UIApplication.shared.sendAction(
+            #selector(UIResponder.resignFirstResponder),
+            to: nil,
+            from: nil,
+            for: nil
         )
     }
 }

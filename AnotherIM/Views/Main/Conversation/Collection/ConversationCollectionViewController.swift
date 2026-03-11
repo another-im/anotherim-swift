@@ -24,7 +24,6 @@ final class ConversationCollectionViewController: UIViewController, UICollection
     private var loadMessagesTask: Task<Void, Never>?
 
     private var keyboardOverlap: CGFloat = 0
-    private var keyboardSnapshot: ChatLayoutPositionSnapshot?
     private var prependSnapshot: ChatLayoutPositionSnapshot?
 
     @Binding var needScrollToBottom: (() -> Void)?
@@ -40,13 +39,7 @@ final class ConversationCollectionViewController: UIViewController, UICollection
         }
     }
 
-    // MARK: - Gestures
-
-    private lazy var tapToDismissKeyboardGesture: UITapGestureRecognizer = {
-        let tap = UITapGestureRecognizer(target: self, action: #selector(handleCollectionTap))
-        tap.cancelsTouchesInView = false
-        return tap
-    }()
+    var onInitialRender: (() -> Void)?
 
     // MARK: - Initialization
 
@@ -97,11 +90,6 @@ final class ConversationCollectionViewController: UIViewController, UICollection
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         collectionView.collectionViewLayout.invalidateLayout()
-    }
-
-    override func viewWillDisappear(_ animated: Bool) {
-        super.viewWillDisappear(animated)
-        view.endEditing(true)
     }
 
     override func viewWillTransition(to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator) {
@@ -425,6 +413,8 @@ extension ConversationCollectionViewController {
 
         chatLayout.restoreContentOffset(with: snapshot)
         didInitialScrollToBottom = true
+
+        onInitialRender?()
     }
 }
 
@@ -469,13 +459,5 @@ extension ConversationCollectionViewController {
                 )
             }
         }
-    }
-}
-
-// MARK: - Gesture Recognizer
-
-extension ConversationCollectionViewController: UIGestureRecognizerDelegate {
-    @objc private func handleCollectionTap() {
-        UIApplication.shared.sendAction(#selector(UIApplication.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 }

@@ -137,6 +137,10 @@ struct ChatsListScreen: View {
                 userJid = state.accounts.list.first(where: \.isSelected)?.bareJidStr ?? ""
                 invites = state.receivedMucInvites
                 showGroupInvites = !state.receivedMucInvites.isEmpty
+
+                if selectedTab == .invites, invites.isEmpty {
+                    selectedTab = .chats
+                }
             }
         }
         .onAppear {

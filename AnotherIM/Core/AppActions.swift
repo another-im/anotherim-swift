@@ -66,12 +66,20 @@ enum AppAction {
         case getMessages(dialogId: String, anchor: MessageAnchor?, anchorType: MessageAnchorType)
         case messagesFetched(dialogId: String, messages: OrderedSet<Message>, anchorType: MessageAnchorType)
         case messageUpdated(dialog: String, messages: OrderedSet<Message>)
+
         case sendText(String)
+
+        case replyToMessage(message: Message)
+        case clearReplyTarget
+        case deleteMessage(dialogId: String, messageId: String)
+
         case sendAttachment(FileContainerWrapper)
         case attachmentDownloaded(dialogId: String, messageId: String, wrapper: FileContainerWrapper)
         case attachmentFailed(dialogId: String, error: AttachmentError)
         case clearAttachmentError
+
         case clearCurrent
+        
         case loadAttachment(dialogId: String, messageId: String, uuid: String)
         case attachmentLoaded(dialogId: String, messageId: String, container: FileContainer)
     }

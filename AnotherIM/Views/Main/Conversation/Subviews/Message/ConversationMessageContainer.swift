@@ -38,7 +38,7 @@ private struct MessageBodyView: View {
             ConversationAttachmentView(message: message)
         } else {
             VStack(alignment: .leading, spacing: 2) {
-                if message.direction == .inbound, bubblePosition == .firstInGroup {
+                if message.direction == .inbound, [.singleInGroup, .firstInGroup].contains(bubblePosition) {
                     Text(message.from)
                         .font(.title2semibold)
                         .foregroundStyle(Color.Material.Text.main)

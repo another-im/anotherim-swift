@@ -8,7 +8,9 @@ struct ConversationMessageBubble: Shape {
     func path(in rect: CGRect) -> Path {
         let map: [Message.Direction: [MessageBubblePosition: UIRectCorner]] = [
             .outbound: [
-                .single:
+                .normal:
+                    [.topLeft, .topRight, .bottomLeft],
+                .singleInGroup:
                     [.topLeft, .topRight, .bottomLeft],
                 .firstInGroup:
                     [.topLeft, .topRight, .bottomLeft],
@@ -18,7 +20,9 @@ struct ConversationMessageBubble: Shape {
                     [.topLeft, .bottomLeft, .bottomRight]
             ],
             .inbound: [
-                .single:
+                .normal:
+                    [.topLeft, .topRight, .bottomRight],
+                .singleInGroup:
                     [.topLeft, .topRight, .bottomRight],
                 .firstInGroup:
                     [.topLeft, .topRight, .bottomRight],

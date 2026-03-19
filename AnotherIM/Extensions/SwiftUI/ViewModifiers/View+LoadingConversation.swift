@@ -33,7 +33,7 @@ private struct ConversationSkeletonView: View {
     private var bubbleShape: some Shape {
         ConversationMessageBubble(
             direction: .inbound,
-            position: .single
+            position: .normal
         )
     }
 

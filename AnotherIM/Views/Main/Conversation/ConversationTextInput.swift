@@ -1,4 +1,5 @@
 import SwiftUI
+import another_xmpp_swift
 
 struct ConversationTextInput: View {
     @Environment(\.router) var router
@@ -12,6 +13,8 @@ struct ConversationTextInput: View {
     var onHeightChange: ((CGFloat) -> Void)?
 
     @State private var messageStr: String = ""
+
+    @State private var replyToMessage: Message?
 
     @State private var showSendingOverlay = false
     @State private var sendingOverlayTask: Task<Void, Never>?
@@ -38,18 +41,24 @@ struct ConversationTextInput: View {
             }
 
             // Text field
-            TextField(
-                "",
-                text: $messageStr,
-                prompt: Text(L10n.Chat.textfieldPrompt)
-                    .foregroundStyle(Color.Material.Shape.separator),
-                axis: .vertical
-            )
-            .font(.body1)
-            .foregroundStyle(Color.Material.Text.main)
-            .accentColor(.Material.Shape.black)
-            .focused($isFocused)
-            .lineLimit(1...10)
+            VStack(alignment: .leading, spacing: UIConstants.mediumSpacing) {
+                TextInputReplyView(
+                    replyToMessage: $replyToMessage
+                )
+
+                TextField(
+                    "",
+                    text: $messageStr,
+                    prompt: Text(L10n.Chat.textfieldPrompt)
+                        .foregroundStyle(Color.Material.Shape.separator),
+                    axis: .vertical
+                )
+                .font(.body1)
+                .foregroundStyle(Color.Material.Text.main)
+                .accentColor(.Material.Shape.black)
+                .focused($isFocused)
+                .lineLimit(1...10)
+            }
             .padding(.horizontal, UIConstants.mediumPadding)
             .padding(.vertical, UIConstants.smallPadding)
             .materialBackground()
@@ -84,6 +93,11 @@ struct ConversationTextInput: View {
         }
         .padding(.horizontal, UIConstants.smallPadding)
         .padding(.bottom, UIConstants.smallPadding)
+        .task {
+            for await state in await appStore.stateStream() {
+                replyToMessage = state.conversation.replyToMessage
+            }
+        }
         .onAppear {
             guard UserData.Preferences.Interface.chatAutofocusAllowed else { return }
             withTransaction(Transaction(animation: nil)) {
@@ -162,5 +176,57 @@ private struct TextInputActionButton: View {
         }
         .padding(UIConstants.smallPadding)
         .materialBackground()
+    }
+}
+
+private struct TextInputReplyView: View {
+    @Binding var replyToMessage: Message?
+
+    var body: some View {
+        if let replyToMessage {
+            HStack(alignment: .top, spacing: UIConstants.mediumSpacing) {
+                VStack(alignment: .leading, spacing: UIConstants.mediumSpacing) {
+                    Text(L10n.Chat.Reply.title(replyToMessage.from))
+                        .font(.title2semibold)
+                        .foregroundStyle(Color.Material.Shape.black)
+                        .lineLimit(1)
+
+                    Group {
+                        if replyToMessage.isAttachment {
+                            Text(L10n.Chat.Reply.attachment)
+                                .foregroundStyle(Color.Material.Chat.systemText)
+                        } else {
+                            Text(replyToMessage.body ?? "")
+                                .foregroundStyle(Color.Material.Text.main)
+                        }
+                    }
+                    .font(.body2)
+                    .lineLimit(1)
+                }
+
+                Button {
+                    Task {
+                        await appStore.send(.conversation(.clearReplyTarget))
+                    }
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.body2)
+                        .foregroundStyle(Color.Material.Elements.active)
+                        .contentShape(Rectangle())
+                }
+            }
+            .padding(UIConstants.smallPadding)
+            .frame(maxWidth: .infinity)
+            .background {
+                RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius)
+                    .fill(.ultraThinMaterial)
+                    .overlay(alignment: .leading) {
+                        Rectangle()
+                            .frame(width: 4)
+                            .foregroundStyle(Color.Material.Shape.black)
+                    }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius))
+        }
     }
 }

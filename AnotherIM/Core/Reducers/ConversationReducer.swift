@@ -20,6 +20,18 @@ enum ConversationReducer: Sendable {
         case .conversation(.sendText), .conversation(.sendAttachment):
             newState.conversation.loadingState = .sending
 
+        case .conversation(.replyToMessage(let message)):
+            newState.conversation.replyToMessage = message
+
+        case .conversation(.clearReplyTarget):
+            newState.conversation.replyToMessage = nil
+
+        case .conversation(.deleteMessage(_, let messageId)):
+            // TODO: - Don't affect history, only UI
+            if let message = newState.conversation.messages.firstIndex(where: { $0.id == messageId }) {
+                newState.conversation.messages.remove(at: message)
+            }
+
         case .conversation(.messageUpdated(_, let messages)):
             newState.conversation.messages = messages
 

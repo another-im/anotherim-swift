@@ -52,6 +52,9 @@ struct ConversationPreviewScreen: View {
 
                 case .empty:
                     ConversationEmptyScreen()
+                        .onAppear {
+                            didInitialRender.toggle()
+                        }
 
                 default:
                     ConversationCollectionContainer(

@@ -5,7 +5,8 @@ enum MessageBubblePosition {
     case firstInGroup
     case middleInGroup
     case lastInGroup
-    case single
+    case singleInGroup
+    case normal
 }
 
 struct ConversationMessageGroup: View {
@@ -28,7 +29,7 @@ struct ConversationMessageGroup: View {
     }
 
     private func bubblePosition(at index: Int) -> MessageBubblePosition {
-        guard conversation.type == .group else { return .single }
+        guard conversation.type == .group else { return .normal }
         let currentMessage = messages[index]
 
         let isSameSenderAsPrevious = index > 0 && messages[index - 1].direction == currentMessage.direction
@@ -36,7 +37,7 @@ struct ConversationMessageGroup: View {
 
         switch (isSameSenderAsPrevious, isSameSenderAsNext) {
         case (false, false):
-            return .single
+            return .singleInGroup
 
         case (false, true):
             return .firstInGroup

@@ -300,6 +300,9 @@
 "Chat.message.actions.retry" = "Retry Sending";
 "Chat.message.status.copied" = "Text of message is copied";
 "Chat.message.status.sending" = "Sending...";
+"Chat.reply.title" = "Reply to %@";
+"Chat.reply.attachment" = "Attachment";
+"Chat.reply.discard" = "Discard Reply";
 "Chat.date.today" = "Today";
 "Chat.date.yesterday" = "Yesterday";
 "Chat.status.loading" = "loading...";

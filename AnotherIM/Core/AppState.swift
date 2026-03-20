@@ -97,6 +97,7 @@ struct ConversationState: Equatable, Sendable {
 
     var current: another_xmpp_swift.Conversation?
     var messages: OrderedSet<Message> = .init()
+    var replyToMessage: Message?
     var loadingState: LoadingState = .idle
     var attachmentError: AttachmentError?
 

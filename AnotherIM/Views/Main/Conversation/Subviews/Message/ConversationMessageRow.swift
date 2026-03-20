@@ -20,7 +20,7 @@ struct ConversationMessageRow: View, MessageRow {
 
     init(
         message: Message,
-        bubblePosition: MessageBubblePosition = .single
+        bubblePosition: MessageBubblePosition = .normal
     ) {
         self.message = message
         self.bubblePosition = bubblePosition
@@ -77,14 +77,28 @@ private extension ConversationMessageRow {
     }
 
     private func defaultContextMenu() -> some View {
-        Button(L10n.Chat.Message.Actions.copy, systemImage: "document.on.document") {
-            UIPasteboard.general.string = message.body
-            router.showStatusToast(
-                .normal(
-                    iconName: "document.on.document",
-                    title: L10n.Chat.Message.Status.copied
+        Group {
+            Button(L10n.Chat.Message.Actions.reply, systemImage: "arrowshape.turn.up.left") {
+                Task {
+                    await appStore.send(.conversation(.replyToMessage(message: message)))
+                }
+            }
+
+            Button(L10n.Chat.Message.Actions.copy, systemImage: "document.on.document") {
+                UIPasteboard.general.string = message.body
+                router.showStatusToast(
+                    .normal(
+                        iconName: "document.on.document",
+                        title: L10n.Chat.Message.Status.copied
+                    )
                 )
-            )
+            }
+
+            Button(L10n.Chat.Message.Actions.delete, systemImage: "trash", role: .destructive) {
+                Task {
+                    await appStore.send(.conversation(.deleteMessage(dialogId: message.dialogId, messageId: message.id)))
+                }
+            }
         }
     }
 
@@ -106,10 +120,10 @@ private extension ConversationMessageRow {
                 Spacer()
                     .frame(width: SharedListRowIconSize.extraSmall.size)
 
-            case .lastInGroup:
+            case .singleInGroup, .lastInGroup:
                 SharedAvatarView(iconType: .charCircle("T"), iconSize: .extraSmall)
 
-            case .single:
+            case .normal:
                 EmptyView()
             }
         }

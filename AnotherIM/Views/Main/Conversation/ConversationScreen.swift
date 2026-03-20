@@ -40,6 +40,9 @@ struct ConversationScreen: View {
             switch loadingState {
             case .empty:
                 ConversationEmptyScreen()
+                    .onAppear {
+                        didInitialRender.toggle()
+                    }
 
             default:
                 EmptyView()

@@ -402,8 +402,12 @@ extension ConversationCollectionViewController {
     }
 
     private func ensureInitialBottom() {
-        guard !didInitialScrollToBottom else { return }
-        guard collectionView.numberOfItems(inSection: 0) > 0 else { return }
+        guard
+            !didInitialScrollToBottom,
+            collectionView.numberOfItems(inSection: 0) > 0
+        else {
+            return
+        }
 
         collectionView.layoutIfNeeded()
 

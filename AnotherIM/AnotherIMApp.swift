@@ -24,8 +24,7 @@ struct AnotherIMApp: App {
                 .onChange(of: scenePhase) { _, newPhase in
                     switch newPhase {
                     case .active:
-                        // appStore.send(.accounts(.reconnectAll))
-                        break
+                        appStore.send(.accounts(.reconnectAll))
 
                     case .inactive, .background:
                         fallthrough

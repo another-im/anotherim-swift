@@ -29,6 +29,8 @@ enum AppAction {
         case loadFromStorage
         case loadedFromStorage([Account])
         case changeAvailability(jid: String, isActive: Bool)
+
+        case reconnectAll
     }
 
     enum ClientsAction {
@@ -79,7 +81,7 @@ enum AppAction {
         case clearAttachmentError
 
         case clearCurrent
-        
+
         case loadAttachment(dialogId: String, messageId: String, uuid: String)
         case attachmentLoaded(dialogId: String, messageId: String, container: FileContainer)
     }

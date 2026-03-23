@@ -72,6 +72,13 @@ enum AccountsReducer: Sendable {
             try? await env.accountsDB?.markSelected(acc.bareJidStr)
             return .just(.accounts(.loadFromStorage))
 
+        case .accounts(.reconnectAll):
+            let activeClients = await env.clients.map { $0.value }
+            for client in activeClients {
+                await client.dispatch(.connection(.reconnect))
+            }
+            return .none
+
         default:
             return .none
         }

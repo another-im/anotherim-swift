@@ -419,7 +419,10 @@ enum MUCReducer: Sendable {
                             .conversationsList(.makeAndOpenGroupConversation(with: roomJid))
                         ])
                     } else {
-                        return .just(.muc(.roomJoined(roomJid: roomJid, toJid: bareJid, nick: nick)))
+                    return .seq([
+                        .muc(.roomJoined(roomJid: roomJid, toJid: bareJid, nick: nick)),
+                        .conversationsList(.ensureGroupConversation(roomJid: roomJid))
+                    ])
                     }
 
                 case .roomJoinResolved(let roomName, _, let resolution):

@@ -18,6 +18,11 @@ enum ConversationsListReducer: Sendable {
         case .muc(.roomLeft(let roomJid, _, _)):
             newState.conversationsList.list.removeAll { $0.participantJid == roomJid }
 
+        case .conversationsList(.ensureGroupConversation(let roomJid)):
+            if !newState.conversationsList.list.contains(where: { $0.participantJid == roomJid }) {
+                newState.conversationsList.list.append(makeGroupConversation(roomJid: roomJid))
+            }
+
         default:
             break
         }
@@ -66,14 +71,7 @@ enum ConversationsListReducer: Sendable {
                 // conversation already exists
                 return .just(.conversationsList(.openConversation(id: roomJid)))
             } else {
-                let conversation = another_xmpp_swift.Conversation(
-                    participantJid: roomJid,
-                    participantName: nil,
-                    lastMessageId: "",
-                    lastMessageDt: Date(),
-                    lastMessageBody: "",
-                    type: .group
-                )
+                let conversation = makeGroupConversation(roomJid: roomJid)
                 return .just(.conversationsList(.conversationCreated(conversation)))
             }
 
@@ -83,5 +81,16 @@ enum ConversationsListReducer: Sendable {
         default:
             return .none
         }
+    }
+
+    private static func makeGroupConversation(roomJid: String) -> another_xmpp_swift.Conversation {
+        another_xmpp_swift.Conversation(
+            participantJid: roomJid,
+            participantName: nil,
+            lastMessageId: "",
+            lastMessageDt: Date(),
+            lastMessageBody: "",
+            type: .group
+        )
     }
 }

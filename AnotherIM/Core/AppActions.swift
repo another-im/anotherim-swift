@@ -61,6 +61,9 @@ enum AppAction {
         case openConversation(id: String)
         case makeAndOpenConversation(with: String)
         case makeAndOpenGroupConversation(with: String)
+        // Helper so we can add a placeholder without opening conversation
+        case ensureGroupConversation(roomJid: String)
+        // Keeping invite/create flow intact
         case conversationCreated(another_xmpp_swift.Conversation)
     }
 

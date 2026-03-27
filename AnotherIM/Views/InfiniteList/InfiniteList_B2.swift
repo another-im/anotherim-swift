@@ -42,7 +42,7 @@ struct InfiniteList<Content: View, Item: InfiniteListItem>: View {
         )
         .onPreferenceChange(RowFramePreferenceKey.self, perform: handleRowFramesChanged)
         .onChange(of: items.map(\.id)) { _, newIDs in
-            model.noteVisibleIDs(newIDs)
+            model.noteUpdatedIDs(newIDs)
             tryEmitCompensationIfNeeded()
         }
     }
@@ -68,7 +68,7 @@ struct InfiniteList<Content: View, Item: InfiniteListItem>: View {
         guard !model.isEndOfData(for: edge) else { return }
 
         if edge == .top {
-            model.beginTopPrependPreservationIfPossible()
+            model.beginTopPrependPreservationIfPossible(currentIDs: items.map(\.id))
         }
 
         let reachedEnd = await onLoadMore(edge)
@@ -86,7 +86,7 @@ struct InfiniteList<Content: View, Item: InfiniteListItem>: View {
     /// removed rows could leave behind outdated frames and become accidental
     /// anchor candidates later.
     private func handleRowFramesChanged(_ frames: [AnyHashable: CGRect]) {
-        model.replaceFrames(with: frames)
+        model.mergeFrames(frames, validIDs: Set(items.map(\.id)))
         tryEmitCompensationIfNeeded()
     }
 
@@ -135,23 +135,27 @@ private extension InfiniteList {
             endOfData[edge] ?? false
         }
 
-        mutating func replaceFrames(with frames: [AnyHashable: CGRect]) {
-            itemFrames = frames
+        mutating func mergeFrames(
+            _ frames: [AnyHashable: CGRect],
+            validIDs: Set<AnyHashable>
+        ) {
+            itemFrames.merge(frames, uniquingKeysWith: { _, new in new })
+            itemFrames = itemFrames.filter { validIDs.contains($0.key) }
         }
 
-        mutating func noteVisibleIDs(_ ids: [AnyHashable]) {
+        mutating func noteUpdatedIDs(_ ids: [AnyHashable]) {
             guard !idsBeforePrepend.isEmpty else { return }
             didObserveTopPrepend = hasPrependedItems(oldIDs: idsBeforePrepend, newIDs: ids)
         }
 
         /// Start preserving the currently visible top anchor before requesting a
         /// prepend from the outside world.
-        mutating func beginTopPrependPreservationIfPossible() {
+        mutating func beginTopPrependPreservationIfPossible(currentIDs: [AnyHashable]) {
             guard pendingAnchor == nil else { return }
             guard let anchor = currentVisibleTopAnchor() else { return }
 
             pendingAnchor = anchor
-            idsBeforePrepend = visibleIDOrderGuess()
+            idsBeforePrepend = currentIDs
             didObserveTopPrepend = false
         }
 
@@ -177,17 +181,15 @@ private extension InfiniteList {
         func currentVisibleTopAnchor() -> PendingAnchor? {
             let visibleRect = scrollMetrics.visibleRect
 
+            let topThreshold = visibleRect.minY + 12
+
             let visibleCandidates = itemFrames.compactMap { id, frame -> PendingAnchor? in
-                guard frame.intersects(visibleRect) else { return nil }
+                guard frame.maxY > topThreshold else { return nil }
+                guard frame.minY < visibleRect.maxY else { return nil }
                 return PendingAnchor(id: id, minY: frame.minY)
             }
 
-            if
-                let bestVisible = visibleCandidates.min(by: { lhs, rhs in
-                    abs(lhs.minY - visibleRect.minY) < abs(rhs.minY - visibleRect.minY)
-                })
-            // swiftlint:disable:next opening_brace
-            {
+            if let bestVisible = visibleCandidates.min(by: { $0.minY < $1.minY }) {
                 return bestVisible
             }
 
@@ -199,21 +201,6 @@ private extension InfiniteList {
             }
 
             return belowTopCandidates.min(by: { $0.minY < $1.minY })
-        }
-
-        /// Build a best-effort top-to-bottom order from measured row frames.
-        ///
-        /// We do not rely on dictionary iteration order. Instead, we sort by the
-        /// current `minY` so we can detect whether new rows appeared at the top.
-        func visibleIDOrderGuess() -> [AnyHashable] {
-            itemFrames
-                .sorted { lhs, rhs in
-                    if lhs.value.minY == rhs.value.minY {
-                        return String(describing: lhs.key) < String(describing: rhs.key)
-                    }
-                    return lhs.value.minY < rhs.value.minY
-                }
-                .map(\.key)
         }
 
         /// Detect whether the new id order looks like a prepend of older rows.

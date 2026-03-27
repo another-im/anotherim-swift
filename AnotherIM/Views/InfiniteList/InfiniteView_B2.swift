@@ -134,9 +134,7 @@ struct InfiniteView<Content: View>: UIViewRepresentable {
         /// still in flight.
         private var edgeLock = false
 
-        /// Prevents programmatic offset changes from recursively triggering edge
-        /// loading. This is important during anchor compensation.
-        private var suppressEdgeTest = false
+        private var suppressedScrollCallbacks = 0
 
         init<HostedContent: View>(
             content: @escaping () -> HostedContent,
@@ -207,14 +205,14 @@ struct InfiniteView<Content: View>: UIViewRepresentable {
         }
 
         // MARK: - UIScrollViewDelegate
-
-        func scrollViewDidScroll(_ scrollView: UIScrollView) {
-            guard scrollView === self else { return }
+        func scrollViewDidScroll(_: UIScrollView) {
             emitScrollMetrics()
 
-            // Only user-driven movement should trigger edge loading.
-            guard !suppressEdgeTest else { return }
-            guard isTracking || isDragging || isDecelerating else { return }
+            if suppressedScrollCallbacks > 0 {
+                suppressedScrollCallbacks -= 1
+                return
+            }
+
             edgeTest()
         }
 
@@ -269,22 +267,21 @@ struct InfiniteView<Content: View>: UIViewRepresentable {
         /// If the preserved anchor row moved down by +240 points after prepending
         /// older messages, we move the viewport down by the same +240 points.
         /// That keeps the anchor row visually fixed on screen.
-        fileprivate func adjustContentOffset(by deltaY: CGFloat) {
+        func adjustContentOffset(by deltaY: CGFloat) {
             guard abs(deltaY) > 0.5 else { return }
 
-            suppressEdgeTest = true
-            setContentOffset(
-                CGPoint(x: contentOffset.x, y: contentOffset.y + deltaY),
-                animated: false
-            )
+            suppressedScrollCallbacks = max(suppressedScrollCallbacks, 2)
+
+            var offset = contentOffset
+            offset.y += deltaY
+            setContentOffset(offset, animated: false)
+
             emitScrollMetrics()
-            suppressEdgeTest = false
         }
 
         // MARK: - Edge loading
 
         private func edgeTest(recurse: Int = 0) {
-            guard !suppressEdgeTest else { return }
             guard !edgeLock else { return }
             guard recurse < 4 else { return }
 

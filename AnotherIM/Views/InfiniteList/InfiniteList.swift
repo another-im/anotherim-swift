@@ -1,158 +1,245 @@
-//
-//  Created by Hovik Melikyan on 02.03.25.
-//
-// because of: https://stackoverflow.com/questions/79127790/preserve-scroll-position-in-scrollview-when-adding-new-items
-// source: https://gist.github.com/crontab/28b04a30ad8b0a7e27ac16b914e8cfe4
+import SwiftUI
 
-// import SwiftUI
-//
-// protocol InfiniteListItem: Identifiable {
-//     var height: Double { get }
-// }
-//
-// /// `InfiniteList`: a component based on `InfiniteView`; it maintains a potentially infinite scrollable list of
-// /// items with known height.
-// ///
-// /// Each item should conform to `InfiniteListItem` and be `Identifiable` as well as should provide its height
-// /// on screen, considering the width of the item extends to the full width of the parent.
-// ///
-// /// `cellContent` provides content for each item. The items are rendered in a "lazy" manner, i.e. only those that are
-// /// visible on the screen or are close to it are rendered. This helps with optimizing memory especially when items have
-// /// media such as images in them.
-// ///
-// /// `onLoadMore` is a closure that's called whenever the scroller approaches its top or bottom edges; it gives you a
-// /// chance to load additional items asynchronously. This closure should return `true` if there's no more data left in
-// /// that direction.
-// ///
-// /// See the preview at the bottom of this file for example usage.
-// struct InfiniteList<Content: View, Item: InfiniteListItem>: View {
-//     let items: [Item]
-//     @Binding var action: InfiniteViewAction?
-//     var edgeInsets: EdgeInsets = .zero
-//     @ViewBuilder let cellContent: (Item) -> Content
-//     let onLoadMore: (Edge) async -> Bool
-//
-//     @State private var model = Model()
-//
-//     var body: some View {
-//         GeometryReader { proxy in
-//             let headroom = model.calculateHeadroom(items: items)
-//             let frame = proxy.frame(in: .local)
-//             let hotFrame = frame
-//                 .insetBy(dx: -frame.width / 2, dy: -frame.height / 2)
-//             InfiniteView(headroom: headroom, action: $action, edgeInsets: edgeInsets) {
-//                 VStack(spacing: 0) {
-//                     ForEach(items) { item in
-//                         GeometryReader { itemProxy in
-//                             Group {
-//                                 let frame = itemProxy.frame(in: .scrollView)
-//                                 if hotFrame.intersects(frame) {
-//                                     cellContent(item)
-//                                 } else {
-//                                     Color.clear
-//                                 }
-//                             }
-//                             .frame(maxWidth: .infinity, maxHeight: .infinity)
-//                         }
-//                         .frame(height: item.height)
-//                     }
-//                 }
-//             } onApproachingEdge: { edge in
-//                 guard !(model.endOfData[edge] ?? false) else { return }
-//                 model.endOfData[edge] = await onLoadMore(edge)
-//             }
-//         }
-//     }
-//
-//     @Observable fileprivate final class Model {
-//         var endOfData: [Edge: Bool] = [:]
-//         private var previousTopId: Item.ID?
-//         private var headroom: Double = 0
-//
-//         func calculateHeadroom(items: [Item]) -> Double {
-//             if previousTopId != items.first?.id {
-//                 if let id = previousTopId {
-//                     var extraHeight: Double = 0
-//                     let index = items.firstIndex { item in
-//                         if item.id == id { return true }
-//                         extraHeight += item.height
-//                         return false
-//                     }
-//                     if index != nil, extraHeight > 0 {
-//                         headroom += extraHeight
-//                     }
-//                 }
-//                 previousTopId = items.first?.id // careful with triggering an update
-//             }
-//             return headroom
-//         }
-//     }
-// }
-//
-// private extension Array where Element: InfiniteListItem {
-//     var height: Double {
-//         reduce(0) { $0 + $1.height }
-//     }
-// }
-//
-// // MARK: - Preview
-//
-// private let page = 20
-// private let cellSize = 100.0
-//
-// #Preview {
-//     struct Item: InfiniteListItem {
-//         let id: Int
-//         var height: Double { cellSize }
-//         static func from(range: Range<Int>) -> [Self] { range.map { Self(id: $0) } }
-//     }
-//
-//     struct Preview: View {
-//         @State private var range = 0 ..< page
-//         @State private var action: InfiniteViewAction? = .bottom(animated: false)
-//
-//         var body: some View {
-//             InfiniteList(items: Item.from(range: range), action: $action) { item in
-//                 HStack {
-//                     Text("Row \(item.id)")
-//                 }
-//                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-//                 .overlay(alignment: .bottom) {
-//                     Rectangle()
-//                         .fill(.quaternary)
-//                         .frame(height: 1)
-//                 }
-//             } onLoadMore: { edge in
-//                 switch edge {
-//                 case .top:
-//                     guard range.lowerBound >= -60 else { return true }
-//                     try? await Task.sleep(for: .seconds(1))
-//                     range = (range.lowerBound - page) ..< (range.upperBound)
-//                     return false
-//
-//                 default:
-//                     return true
-//                 }
-//             }
-//             .ignoresSafeArea()
-//             .background(.quaternary.opacity(0.5))
-//             .overlay(alignment: .bottomTrailing) {
-//                 Button {
-//                     action = .bottom(animated: true)
-//                 } label: {
-//                     Circle()
-//                         .fill(.background)
-//                         .shadow(color: Color(uiColor: .placeholderText), radius: 3, y: 1)
-//                         .frame(width: 44)
-//                         .padding(24)
-//                         .overlay {
-//                             Image(systemName: "chevron.down")
-//                                 .offset(y: 2)
-//                         }
-//                 }
-//             }
-//         }
-//     }
-//
-//     return Preview()
-// }
+/// Rows only need stable identity.
+///
+/// The original version required a precomputed row height. That works only when
+/// heights are fixed or cheaply predictable. Real chat rows are rarely like
+/// that, so this version removes the height requirement entirely.
+protocol InfiniteListItem: Identifiable {
+    var id: String { get }
+}
+
+/// A chat-oriented infinite list built on top of `InfiniteView`.
+///
+/// This version preserves scroll position using a real *anchor row* instead of a
+/// synthetic top spacer. The algorithm is:
+///
+/// 1. Detect that the user is approaching the top edge.
+/// 2. Pick one visible row near the top of the viewport.
+/// 3. Remember that row's `id` and `minY` in content coordinates.
+/// 4. Ask the data source to prepend older rows.
+/// 5. After layout updates, find the same row again.
+/// 6. Shift the scroll offset by the exact delta needed to keep the row fixed.
+struct InfiniteList<Content: View, Item: InfiniteListItem>: View {
+    let items: [Item]
+    var edgeInsets: EdgeInsets = .zero
+    let onLoadMore: (Edge) async -> Bool
+
+    @Binding var action: InfiniteViewAction?
+    @ViewBuilder let cellContent: (Item) -> Content
+
+    @State private var model = Model()
+    @State private var compensation: InfiniteViewCompensation?
+
+    var body: some View {
+        InfiniteView(
+            action: $action,
+            compensation: $compensation,
+            edgeInsets: edgeInsets,
+            content: content,
+            onApproachingEdge: handleApproachingEdge,
+            onScrollMetricsChanged: handleScrollMetricsChanged
+        )
+        .onPreferenceChange(RowFramePreferenceKey.self, perform: handleRowFramesChanged)
+        .onChange(of: items.map(\.id)) { _, newIDs in
+            model.noteUpdatedIDs(newIDs)
+            tryEmitCompensationIfNeeded()
+        }
+    }
+
+    /// Build the actual rows.
+    ///
+    /// Every row reports its frame in the content coordinate space owned by
+    /// `InfiniteView`. That gives us a live map: `itemID -> frame in content`.
+    private func content() -> some View {
+        VStack(spacing: 0) {
+            ForEach(items) { item in
+                cellContent(item)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RowFrameReader(id: item.id))
+            }
+        }
+    }
+
+    /// React to proximity to the top or bottom edge.
+    ///
+    /// Top-edge loading is special because we must first capture an anchor.
+    private func handleApproachingEdge(_ edge: Edge) async {
+        guard !model.isEndOfData(for: edge) else { return }
+
+        if edge == .top {
+            model.beginTopPrependPreservationIfPossible(currentIDs: items.map(\.id))
+        }
+
+        let reachedEnd = await onLoadMore(edge)
+        model.setEndOfData(reachedEnd, for: edge)
+    }
+
+    /// Keep the current viewport metrics up to date.
+    private func handleScrollMetricsChanged(_ metrics: InfiniteViewScrollMetrics) {
+        Task { @MainActor in
+            guard model.scrollMetrics != metrics else { return }
+            model.scrollMetrics = metrics
+        }
+    }
+
+    /// Refresh the frame map whenever SwiftUI recomputes child geometry.
+    ///
+    /// We also aggressively drop stale frame entries here. Without cleanup,
+    /// removed rows could leave behind outdated frames and become accidental
+    /// anchor candidates later.
+    private func handleRowFramesChanged(_ frames: [AnyHashable: CGRect]) {
+        model.mergeFrames(frames, validIDs: Set(items.map(\.id)))
+        tryEmitCompensationIfNeeded()
+    }
+
+    /// If a prepend happened and the preserved anchor row has been measured again,
+    /// emit exactly one scroll compensation request.
+    private func tryEmitCompensationIfNeeded() {
+        guard let deltaY = model.makeCompensationIfNeeded() else { return }
+        compensation = InfiniteViewCompensation(deltaY: deltaY)
+    }
+}
+
+// MARK: - Internal state
+
+private extension InfiniteList {
+    struct PendingAnchor: Equatable {
+        let id: AnyHashable
+        let minY: CGFloat
+    }
+
+    struct Model {
+        var endOfData: [Edge: Bool] = [:]
+        var itemFrames: [AnyHashable: CGRect] = [:]
+        var scrollMetrics = InfiniteViewScrollMetrics(
+            visibleRect: .zero,
+            contentSize: .zero,
+            contentInset: .zero
+        )
+
+        /// The row that should stay visually fixed during the current top prepend.
+        var pendingAnchor: PendingAnchor?
+
+        /// Snapshot of visible ids before the prepend request started.
+        ///
+        /// We use this to detect that the dataset truly changed, instead of trying
+        /// to compensate on every random layout refresh.
+        var idsBeforePrepend: [AnyHashable] = []
+
+        /// Becomes true only after we observe that the list prefix changed.
+        var didObserveTopPrepend = false
+
+        mutating func setEndOfData(_ value: Bool, for edge: Edge) {
+            endOfData[edge] = value
+        }
+
+        func isEndOfData(for edge: Edge) -> Bool {
+            endOfData[edge] ?? false
+        }
+
+        mutating func mergeFrames(
+            _ frames: [AnyHashable: CGRect],
+            validIDs: Set<AnyHashable>
+        ) {
+            itemFrames.merge(frames, uniquingKeysWith: { _, new in new })
+            itemFrames = itemFrames.filter { validIDs.contains($0.key) }
+        }
+
+        mutating func noteUpdatedIDs(_ ids: [AnyHashable]) {
+            guard !idsBeforePrepend.isEmpty else { return }
+            didObserveTopPrepend = hasPrependedItems(oldIDs: idsBeforePrepend, newIDs: ids)
+        }
+
+        /// Start preserving the currently visible top anchor before requesting a
+        /// prepend from the outside world.
+        mutating func beginTopPrependPreservationIfPossible(currentIDs: [AnyHashable]) {
+            guard pendingAnchor == nil else { return }
+            guard let anchor = currentVisibleTopAnchor() else { return }
+
+            pendingAnchor = anchor
+            idsBeforePrepend = currentIDs
+            didObserveTopPrepend = false
+        }
+
+        /// If a prepend was observed and the anchor row has a fresh frame, compute
+        /// the exact compensation delta and clear the pending state.
+        mutating func makeCompensationIfNeeded() -> CGFloat? {
+            guard didObserveTopPrepend else { return nil }
+            guard let pendingAnchor else { return nil }
+            guard let newFrame = itemFrames[pendingAnchor.id] else { return nil }
+
+            let deltaY = newFrame.minY - pendingAnchor.minY
+
+            self.pendingAnchor = nil
+            idsBeforePrepend = []
+            didObserveTopPrepend = false
+
+            return deltaY
+        }
+
+        /// Pick the visible row whose top edge is nearest to the viewport top.
+        ///
+        /// This usually matches the user's reading position best in a chat.
+        func currentVisibleTopAnchor() -> PendingAnchor? {
+            let visibleRect = scrollMetrics.visibleRect
+
+            let topThreshold = visibleRect.minY + 12
+
+            let visibleCandidates = itemFrames.compactMap { id, frame -> PendingAnchor? in
+                guard frame.maxY > topThreshold else { return nil }
+                guard frame.minY < visibleRect.maxY else { return nil }
+                return PendingAnchor(id: id, minY: frame.minY)
+            }
+
+            if let bestVisible = visibleCandidates.min(by: { $0.minY < $1.minY }) {
+                return bestVisible
+            }
+
+            // Fallback: if no intersecting frame exists yet, use the first row that
+            // appears at or below the viewport top.
+            let belowTopCandidates = itemFrames.compactMap { id, frame -> PendingAnchor? in
+                guard frame.maxY >= visibleRect.minY else { return nil }
+                return PendingAnchor(id: id, minY: frame.minY)
+            }
+
+            return belowTopCandidates.min(by: { $0.minY < $1.minY })
+        }
+
+        /// Detect whether the new id order looks like a prepend of older rows.
+        ///
+        /// The key property of a prepend is that the old sequence should still
+        /// exist as a suffix of the new sequence, while the new prefix contains
+        /// extra rows.
+        func hasPrependedItems(oldIDs: [AnyHashable], newIDs: [AnyHashable]) -> Bool {
+            guard !oldIDs.isEmpty else { return false }
+            guard newIDs.count > oldIDs.count else { return false }
+
+            let suffix = Array(newIDs.suffix(oldIDs.count))
+            return suffix == oldIDs
+        }
+    }
+}
+
+// MARK: - Geometry reporting
+
+private struct RowFrameReader: View {
+    let id: String
+
+    var body: some View {
+        GeometryReader { proxy in
+            Color.clear.preference(
+                key: RowFramePreferenceKey.self,
+                value: [id: proxy.frame(in: .named(infiniteViewContentCoordinateSpaceName))]
+            )
+        }
+    }
+}
+
+private struct RowFramePreferenceKey: PreferenceKey {
+    static let defaultValue: [String: CGRect] = [:]
+
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, newValue in newValue })
+    }
+}

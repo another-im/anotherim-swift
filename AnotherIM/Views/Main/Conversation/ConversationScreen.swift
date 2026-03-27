@@ -56,7 +56,7 @@ struct ConversationScreen: View {
         .toolbar {
             SharedNavBarButton(
                 placement: .navigation,
-                image: Image(systemName: "chevron.left"),
+                image: Image(systemName: "chevron.left")
             ) {
                 router.dismissScreen()
                 Task {
@@ -77,8 +77,10 @@ struct ConversationScreen: View {
                 }
                 .onTapGesture {
                     router.showScreen(.push) { _ in
-                        if let conversation, conversation.type == .group,
-                        let currentUserJid {
+                        if
+                            let conversation, conversation.type == .group,
+                            let currentUserJid
+                        {
                             GroupSettingsScreen(currentUserJid: currentUserJid, roomJid: conversation.id)
                         } else {
                             ConversationSettingsScreen()
@@ -92,8 +94,10 @@ struct ConversationScreen: View {
             ) {
                 hideKeyboard()
                 router.showScreen(.push) { _ in
-                    if let conversation, conversation.type == .group,
-                    let currentUserJid {
+                    if
+                        let conversation, conversation.type == .group,
+                        let currentUserJid
+                    {
                         GroupSettingsScreen(currentUserJid: currentUserJid, roomJid: conversation.id)
                     } else {
                         ConversationSettingsScreen()

@@ -1,7 +1,7 @@
 import another_tca_swift
 import Foundation
 
-enum AccountsReducer: Sendable {
+enum AccountsReducer {
     static func reduce(state: AppState, action: AppAction) -> AppState {
         var newState = state
         switch action {
@@ -76,6 +76,13 @@ enum AccountsReducer: Sendable {
             let activeClients = await env.clients.map { $0.value }
             for client in activeClients {
                 await client.dispatch(.connection(.reconnect))
+            }
+            return .none
+
+        case .accounts(.disconnectAll):
+            let activeClients = await env.clients.map { $0.value }
+            for client in activeClients {
+                await client.dispatch(.connection(.disconnect))
             }
             return .none
 

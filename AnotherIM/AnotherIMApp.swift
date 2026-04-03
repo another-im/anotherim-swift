@@ -27,7 +27,7 @@ struct AnotherIMApp: App {
                         appStore.send(.accounts(.reconnectAll))
 
                     case .inactive, .background:
-                        fallthrough
+                        appStore.send(.accounts(.disconnectAll))
 
                     @unknown default:
                         break
@@ -38,7 +38,7 @@ struct AnotherIMApp: App {
     }
 }
 
-// Adapter
+/// Adapter
 class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_: UIApplication, didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         // Task {

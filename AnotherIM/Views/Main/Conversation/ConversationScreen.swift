@@ -1,4 +1,5 @@
 import another_xmpp_swift
+import Collections
 import Combine
 import Foundation
 import SwiftUI
@@ -12,9 +13,9 @@ struct ConversationScreen: View {
     @State private var currentUserJid: String?
     @State private var statusText: String = L10n.Chat.Status.LastSeen.recently
 
+    @State private var messages: OrderedSet<Message> = []
     @State private var inputHeight: CGFloat = 0
-    @State private var needScrollToBottom: (() -> Void)?
-    @State private var didInitialRender = false
+    @State private var scrollToBottom: (() -> Void)?
 
     @State private var maxAttachmentSizeBytes: Int?
     @State private var attachmentError: AttachmentError?
@@ -27,25 +28,46 @@ struct ConversationScreen: View {
         return UserData.General.Security.encryptionEnabled && !isChatUnsecured
     }
 
+    private var groupedMessages: [ConversationGroup] {
+        groupMessagesIntoConversationGroups(messages, conversation: conversation)
+    }
+
+    private var edgeInsets: EdgeInsets {
+        EdgeInsets(top: 0, leading: 0, bottom: inputHeight + UIConstants.defaultPadding, trailing: 0)
+    }
+
     var body: some View {
         // Content
-        ConversationCollectionContainer(
-            didInitialRender: $didInitialRender,
-            inputHeight: $inputHeight,
-            needScrollToBottom: $needScrollToBottom
-        )
-        .conversationOnLoading(didInitialRender)
-        .ignoresSafeArea()
-        .overlay {
-            switch loadingState {
-            case .empty:
+        Group {
+            if loadingState == .empty {
                 ConversationEmptyScreen()
-                    .onAppear {
-                        didInitialRender.toggle()
-                    }
-
-            default:
-                EmptyView()
+            } else {
+                ConversationListView(
+                    groups: groupedMessages,
+                    conversationId: conversation?.id,
+                    edgeInsets: edgeInsets,
+                    onScrollToBottom: nil
+                    // onScrollToBottom: { [weak self] scrollAction in
+                    //     self?.scrollToBottom = scrollAction
+                    // }
+                )
+            }
+        }
+        // .overlay(alignment: .bottomTrailing) {
+        //     if let scrollToBottom {
+        //         ConversationFloatingButtonView(needScrollToBottom: scrollToBottom)
+        //             .padding(.trailing, UIConstants.defaultPadding)
+        //             .padding(.bottom, inputHeight + UIConstants.defaultPadding + UIConstants.chatInputBottomPadding)
+        //     }
+        // }
+        .overlay(alignment: .bottomTrailing) {
+            Button {
+                // jump to last message here
+            } label: {
+                Image(systemName: "arrow.down")
+                    .foregroundStyle(Color.Material.Elements.active)
+                    .frame(width: 44, height: 44)
+                    .materialBackground(cornerRadius: UIConstants.bigCornerRadius)
             }
         }
         .gradientBackground()
@@ -118,7 +140,6 @@ struct ConversationScreen: View {
         .safeAreaInset(edge: .bottom, spacing: UIConstants.defaultSpacing) {
             ConversationTextInput(
                 loadingState: $loadingState,
-                needScrollToBottom: $needScrollToBottom,
                 isChatSecure: isChatSecure,
                 maxAttachmentSizeBytes: maxAttachmentSizeBytes
             ) { newHeight in
@@ -130,6 +151,7 @@ struct ConversationScreen: View {
                 currentUserJid = state.accounts.list.filter { $0.isSelected }.first?.bareJidStr
                 conversation = state.conversation.current
                 loadingState = state.conversation.loadingState
+                messages = state.conversation.messages
                 maxAttachmentSizeBytes = state.login.maxAttachmentSizeBytes
                 attachmentError = state.conversation.attachmentError
             }

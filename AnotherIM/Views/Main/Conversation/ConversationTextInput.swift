@@ -1,11 +1,10 @@
-import SwiftUI
 import another_xmpp_swift
+import SwiftUI
 
 struct ConversationTextInput: View {
     @Environment(\.router) var router
 
     @Binding var loadingState: ConversationState.LoadingState
-    @Binding var needScrollToBottom: (() -> Void)?
 
     let isChatSecure: Bool
 
@@ -29,7 +28,7 @@ struct ConversationTextInput: View {
                 foregroundStyle: Color.Material.Elements.active
             ) {
                 router.showResizableSheet(
-                    sheetDetents: [.fraction(2/3)],
+                    sheetDetents: [.fraction(2 / 3)],
                     selection: nil,
                     showDragIndicator: false
                 ) { _ in
@@ -57,7 +56,7 @@ struct ConversationTextInput: View {
                 .foregroundStyle(Color.Material.Text.main)
                 .accentColor(.Material.Shape.black)
                 .focused($isFocused)
-                .lineLimit(1...10)
+                .lineLimit(1 ... 10)
             }
             .padding(.horizontal, UIConstants.mediumPadding)
             .padding(.vertical, UIConstants.smallPadding)
@@ -78,14 +77,6 @@ struct ConversationTextInput: View {
         .contentShape(Rectangle())
         .measureHeight { height in
             onHeightChange?(height)
-        }
-        .overlay(alignment: .topTrailing) {
-            if ![.empty, .loadingInitial].contains(loadingState) {
-                ConversationFloatingButtonView(
-                    needScrollToBottom: $needScrollToBottom
-                )
-                .offset(x: 0, y: -UIConstants.chatInputBottomPadding)
-            }
         }
         .overlay(alignment: .top) {
             sendingStateOverlay()

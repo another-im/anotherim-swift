@@ -58,8 +58,7 @@ struct ChatsListScreen: View {
                                         await appStore.send(.conversationsList(.makeAndOpenGroupConversation(with: roomJid)))
                                     }
                                     router.showScreen(.push) { _ in
-                                        // ConversationScreen()
-                                        ConvScreen2()
+                                        ConversationScreen()
                                     }
                                 }
                             )
@@ -119,8 +118,7 @@ struct ChatsListScreen: View {
                             await appStore.send(.conversationsList(.makeAndOpenGroupConversation(with: roomJid)))
                         }
                         router.showScreen(.push) { _ in
-                            // ConversationScreen()
-                            ConvScreen2()
+                            ConversationScreen()
                         }
                     },
                     destination: { _ in
@@ -196,8 +194,7 @@ private struct ConversationsRow: View {
                         await appStore.send(.conversationsList(.openConversation(id: conversation.id)))
                     }
                     router.showScreen(.push) { _ in
-                        // ConversationScreen()
-                        ConvScreen2()
+                        ConversationScreen()
                     }
                 }
             }
@@ -239,8 +236,7 @@ private struct ConversationsRow: View {
                 await appStore.send(.conversationsList(.openConversation(id: conversation.id)))
             }
             router.showScreen(.push) { _ in
-                // ConversationScreen()
-                ConvScreen2()
+                ConversationScreen()
             }
         }
         .onChange(of: needShowPinAlert) { _, newValue in

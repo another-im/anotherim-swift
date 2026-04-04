@@ -11,10 +11,6 @@ struct ConversationPreviewScreen: View {
     @State private var loadingState: ConversationState.LoadingState = .idle
     @State private var messages: OrderedSet<Message> = []
 
-    private var groupedMessages: [ConversationGroup] {
-        groupMessagesIntoConversationGroups(messages, conversation: conversation)
-    }
-
     var body: some View {
         VStack(spacing: 0) {
             Group {
@@ -57,10 +53,7 @@ struct ConversationPreviewScreen: View {
                     ConversationEmptyScreen()
 
                 default:
-                    ConversationListView(
-                        groups: groupedMessages,
-                        conversationId: conversation?.id
-                    )
+                    ConversationScreen()
                 }
             }
         }

@@ -9,6 +9,7 @@ struct ConversationTextInput: View {
     let isChatSecure: Bool
 
     var maxAttachmentSizeBytes: Int?
+    let onSendRequested: () -> Void
     var onHeightChange: ((CGFloat) -> Void)?
 
     @State private var messageStr: String = ""
@@ -69,7 +70,8 @@ struct ConversationTextInput: View {
             ) {
                 guard !messageStr.isEmpty else { return }
                 Task { [messageStr] in
-                    await appStore.send(.conversation(.sendText(composed(msg: messageStr))))
+                    await appStore.send(.conversation(.sendText(messageStr)))
+                    onSendRequested()
                 }
                 messageStr.removeAll()
             }
@@ -82,8 +84,6 @@ struct ConversationTextInput: View {
             sendingStateOverlay()
                 .offset(x: 0, y: -UIConstants.chatInputBottomPadding)
         }
-        .padding(.horizontal, UIConstants.smallPadding)
-        .padding(.bottom, UIConstants.smallPadding)
         .task {
             for await state in await appStore.stateStream() {
                 replyToMessage = state.conversation.replyToMessage
@@ -98,12 +98,6 @@ struct ConversationTextInput: View {
         .onChange(of: loadingState) { _, newState in
             setSendingOverlayTask(with: newState)
         }
-    }
-
-    private func composed(msg: String) -> String {
-        var result = ""
-        result += msg
-        return result
     }
 
     @ViewBuilder
@@ -150,6 +144,7 @@ struct ConversationTextInput: View {
     }
 }
 
+// MARK: - Subviews
 private struct TextInputActionButton: View {
     let iconName: String
     let foregroundStyle: Color
@@ -170,6 +165,7 @@ private struct TextInputActionButton: View {
     }
 }
 
+// MARK: - Reply View
 private struct TextInputReplyView: View {
     @Binding var replyToMessage: Message?
 

@@ -103,17 +103,17 @@ struct ChatsListScreen: View {
 
             SharedNavBarButton(
                 placement: .topBarTrailing,
-                image: Image(systemName: "person.2.badge.plus.fill"),
+                image: Image(systemName: "person.2.badge.plus.fill")
             ) {
                 pendingConfiguredRoomJid = nil
-                
+
                 router.showScreen(
                     .sheet,
                     onDismiss: {
                         guard let roomJid = pendingConfiguredRoomJid else { return }
-                        
+
                         pendingConfiguredRoomJid = nil
-                        
+
                         Task {
                             await appStore.send(.conversationsList(.makeAndOpenGroupConversation(with: roomJid)))
                         }
@@ -125,7 +125,8 @@ struct ChatsListScreen: View {
                         GroupCreatingScreen { roomJid in
                             pendingConfiguredRoomJid = roomJid
                         }
-                    })
+                    }
+                )
             }
         }
         .toolbarBackground(Material.ultraThin, for: .navigationBar)

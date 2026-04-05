@@ -1,7 +1,7 @@
-import SwiftUI
 import another_xmpp_swift
 import PDFKit
 import QuickLook
+import SwiftUI
 
 struct ConversationAttachmentView: View {
     @Environment(\.router) var router
@@ -159,7 +159,7 @@ private struct AttachmentPreviewView: View {
             ZStack(alignment: .center) {
                 Color.Material.Background.dark
                     .ignoresSafeArea()
-                
+
                 Text(L10n.Conversation.Attachment.previewErrorText(container.filetype))
             }
         }
@@ -314,8 +314,7 @@ private struct TextContentView: View {
     }
 
     private func textContent(data: Data) -> String {
-        let string = String(data: data, encoding: .utf8) ?? ""
-        return string
+        String(data: data, encoding: .utf8) ?? ""
     }
 }
 

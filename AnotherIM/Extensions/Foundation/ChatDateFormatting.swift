@@ -9,8 +9,13 @@ enum ChatDateFormatting {
         return calendar
     }
 
-    static var autoupdatingLocale: Locale { .autoupdatingCurrent }
-    static var autoupdatingTimeZone: TimeZone { .autoupdatingCurrent }
+    static var autoupdatingLocale: Locale {
+        .autoupdatingCurrent
+    }
+
+    static var autoupdatingTimeZone: TimeZone {
+        .autoupdatingCurrent
+    }
 
     static let timeOfDayFormatter: DateFormatter = {
         let formatter = DateFormatter()
@@ -100,7 +105,7 @@ extension Date {
         let startOfReferenceDate = calendar.startOfDay(for: referenceDate)
         let dayDifference = calendar.dateComponents([.day], from: startOfThisDate, to: startOfReferenceDate).day ?? 0
 
-        if (0..<7).contains(dayDifference) {
+        if (0 ..< 7).contains(dayDifference) {
             return ChatDateFormatting.shortWeekdayFormatter.string(from: self)
         }
 

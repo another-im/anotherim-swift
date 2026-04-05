@@ -1,4 +1,5 @@
 import another_xmpp_swift
+import Collections
 import Combine
 import Foundation
 import SwiftUI
@@ -8,11 +9,9 @@ struct ConversationPreviewScreen: View {
 
     @State private var conversation: Conversation?
     @State private var loadingState: ConversationState.LoadingState = .idle
-
-    @State private var didInitialRender = false
+    @State private var messages: OrderedSet<Message> = []
 
     var body: some View {
-        // Content
         VStack(spacing: 0) {
             Group {
                 ZStack {
@@ -52,26 +51,18 @@ struct ConversationPreviewScreen: View {
 
                 case .empty:
                     ConversationEmptyScreen()
-                        .onAppear {
-                            didInitialRender.toggle()
-                        }
 
                 default:
-                    ConversationCollectionContainer(
-                        didInitialRender: $didInitialRender,
-                        inputHeight: .constant(.zero),
-                        needScrollToBottom: .constant(nil)
-                    )
-                    .conversationOnLoading(didInitialRender)
+                    ConversationScreen()
                 }
             }
-            .ignoresSafeArea()
         }
         .gradientBackground()
         .task {
             for await state in await appStore.stateStream() {
                 conversation = state.conversation.current
                 loadingState = state.conversation.loadingState
+                messages = state.conversation.messages
             }
         }
         .onDisappear {

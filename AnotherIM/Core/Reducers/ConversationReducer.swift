@@ -3,7 +3,7 @@ import another_xmpp_swift
 import Collections
 import Foundation
 
-enum ConversationReducer: Sendable {
+enum ConversationReducer {
     static func reduce(state: AppState, action: AppAction) -> AppState {
         var newState = state
         switch action {
@@ -32,7 +32,7 @@ enum ConversationReducer: Sendable {
                 newState.conversation.messages.remove(at: message)
             }
 
-        case .conversation(.messageUpdated(_, let messages)):
+        case .conversation(.messagesUpdated(_, let messages)):
             newState.conversation.messages = messages
 
         case .conversationsList(.fetched(let conversations)):
@@ -43,8 +43,8 @@ enum ConversationReducer: Sendable {
         case .conversation(.clearCurrent):
             newState.conversation = ConversationState()
 
-        case .conversation(.attachmentLoaded(_, let messageId, let container)):
-            newState.conversation.attachments[messageId] = container
+        case .conversation(.attachmentLoaded(_, let messageId, let wrapper)):
+            newState.conversation.attachments[messageId] = wrapper
 
         default:
             break
@@ -63,19 +63,50 @@ enum ConversationReducer: Sendable {
         case .conversation(.getMessages(let dialogId, let anchor, let anchorType)):
             // TODO: fix this with account selection
             return .just(.clients(.clientSend(bareJid: state.accounts.list.first?.bareJidStr ?? "", action: .messages(.getMessages(dialogId: dialogId, anchor: anchor, type: anchorType, limit: Const.messagesLimitSize)))))
-            
+
         case .clients(.clientEventReceived(_, let event)):
             switch event {
             case .messages(.messagesFetchedFromDb(let dialogId, let messages, let anchorType)):
-                let newMessagesSet = mergeMessages(existing: state.conversation.messages, incoming: messages)
-                return .just(.conversation(.messagesFetched(dialogId: dialogId, messages: newMessagesSet, anchorType: anchorType)))
+                guard state.conversation.current?.id == dialogId else {
+                    return .none
+                }
+
+                let newMessagesSet = mergeMessages(
+                    existing: state.conversation.messages,
+                    incoming: messages
+                )
+
+                return .just(.conversation(.messagesFetched(
+                    dialogId: dialogId,
+                    messages: newMessagesSet,
+                    anchorType: anchorType
+                )))
 
             case .messages(.messagesReceivedFromServer(let dialogId, let anchor, let anchorType)):
-                return .just(.conversation(.getMessages(dialogId: dialogId, anchor: anchor, anchorType: anchorType)))
+                guard state.conversation.current?.id == dialogId else {
+                    return .none
+                }
+
+                return .just(.conversation(.getMessages(
+                    dialogId: dialogId,
+                    anchor: anchor,
+                    anchorType: anchorType
+                )))
 
             case .messages(.messageUpdated(let dialogId, let message)):
-                let newMessagesSet = mergeMessages(existing: state.conversation.messages, incoming: [message])
-                return .just(.conversation(.messageUpdated(dialog: dialogId, messages: newMessagesSet)))
+                guard state.conversation.current?.id == dialogId else {
+                    return .none
+                }
+
+                let newMessagesSet = mergeMessages(
+                    existing: state.conversation.messages,
+                    incoming: [message]
+                )
+
+                return .just(.conversation(.messagesUpdated(
+                    dialog: dialogId,
+                    messages: newMessagesSet
+                )))
 
             default:
                 return .none
@@ -96,18 +127,30 @@ enum ConversationReducer: Sendable {
             return .just(.conversation(.attachmentLoaded(
                 dialogId: dialogId,
                 messageId: messageId,
-                container: wrapper.container
+                wrapper: wrapper
             )))
 
         case .conversation(.loadAttachment(let dialogId, let messageId, let uuid)):
-            // TODO: fix this with account selection
             guard let jid = state.accounts.list.first?.bareJidStr else { return .none }
             let fileManager = await env.fileManager
             guard let userDirectory = try? await fileManager?.directoryForUser(withJid: jid) else { return .none }
+
             let url = userDirectory.appendingPathComponent(uuid)
             guard let data = try? Data(contentsOf: url) else { return .none }
             guard let container = FileContainer.fromData(data) else { return .none }
-            return .just(.conversation(.attachmentLoaded(dialogId: dialogId, messageId: messageId, container: container)))
+
+            // We currently do not have a guaranteed durable local source of keys at this point.
+            // So we preserve the wrapper shape and keep keys nil on disk re-load.
+            let wrapper = FileContainerWrapper(container: container, keys: nil)
+
+            return .just(.conversation(.attachmentLoaded(
+                dialogId: dialogId,
+                messageId: messageId,
+                wrapper: wrapper
+            )))
+
+        case .conversation(.attachmentLoaded(let dialogId, _, _)):
+            return .just(.conversation(.messagesUpdated(dialog: dialogId, messages: state.conversation.messages)))
 
         default:
             return .none
@@ -130,21 +173,52 @@ enum ConversationReducer: Sendable {
     }
 
     private static func choosePreferred(_ lhs: Message?, _ rhs: Message) -> Message {
-        guard let lhs else { return rhs }
-
-        let lhsIsServerBacked = lhs.archiveId != nil || lhs.serverTs != nil
-        let rhsIsServerBacked = rhs.archiveId != nil || rhs.serverTs != nil
-        if lhsIsServerBacked != rhsIsServerBacked {
-            return rhsIsServerBacked ? rhs : lhs
+        guard let lhs else {
+            return rhs
         }
 
-        if lhs.ts != rhs.ts {
-            return lhs.ts < rhs.ts ? rhs : lhs
-        }
-        if lhs.clientTs != rhs.clientTs {
-            return lhs.clientTs < rhs.clientTs ? rhs : lhs
+        // Different anchors/timestamps usually mean different quality snapshots
+        // of the same logical message. Prefer the newer anchor.
+        if lhs.anchor != rhs.anchor {
+            return lhs.anchor < rhs.anchor ? rhs : lhs
         }
 
-        return lhs.rawXml.count <= rhs.rawXml.count ? rhs : lhs
+        // If timestamps are equal, prefer the richer snapshot.
+        // This is critical for attachment / edit / encryption updates where the same
+        // message id is re-emitted with the same timestamp but with more resolved data.
+        let lhsScore = richnessScore(lhs)
+        let rhsScore = richnessScore(rhs)
+
+        if lhsScore != rhsScore {
+            return lhsScore < rhsScore ? rhs : lhs
+        }
+
+        // If both look equally rich, prefer rhs so that fresh updates are not ignored.
+        return rhs
+    }
+
+    private static func richnessScore(_ message: Message) -> Int {
+        var score = 0
+
+        if message.body != nil {
+            score += 1
+        }
+        if message.oobUrl != nil {
+            score += 1
+        }
+        if message.attachment?.id != nil {
+            score += 4
+        }
+        if message.attachment?.keys != nil {
+            score += 4
+        }
+        if message.attachment != nil {
+            score += 6
+        }
+        if message.encryption != .none {
+            score += 1
+        }
+
+        return score
     }
 }

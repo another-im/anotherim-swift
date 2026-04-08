@@ -270,13 +270,13 @@ private extension ConversationMessageRow {
     var sameAuthorAsPrevious: Bool {
         guard let previousMessage else { return false }
         return previousMessage.direction == message.direction
-            && previousMessage.from == message.from
+            && previousMessage.senderId == message.senderId
     }
 
     var sameAuthorAsNext: Bool {
         guard let nextMessage else { return false }
         return nextMessage.direction == message.direction
-            && nextMessage.from == message.from
+            && nextMessage.senderId == message.senderId
     }
 
     var shouldReserveAvatarColumn: Bool {

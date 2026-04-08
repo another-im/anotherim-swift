@@ -105,8 +105,8 @@ func rebuildListItems(
             message: message,
             previousMessage: previousMessage,
             nextMessage: nextMessage,
-            senderDisplayName: message.from,
-            senderAvatarKey: message.from
+            senderDisplayName: message.senderId,
+            senderAvatarKey: message.senderId
         )
 
         if let existing = existingRowModels[id], !candidate.hasContentChanged(comparingTo: existing) {

@@ -1,7 +1,7 @@
 import another_xmpp_swift
 import Foundation
 
-enum ClientsReducer: Sendable {
+enum ClientsReducer {
     static func middleware(state: AppState, action: AppAction, env: AppEnvironment) async -> AsyncStream<AppAction> {
         switch action {
         case .clients(.attachClient(let bareJid)):
@@ -110,6 +110,19 @@ enum ClientsReducer: Sendable {
                 await client.dispatch(action)
             }
             return .none
+
+        case .clients(.clientEventReceived(let bareJid, let event)):
+            switch event {
+            case .connection(.error(.connectionError)):
+                Task {
+                    try? await Task.sleep(for: .seconds(3))
+                    await appStore.send(.clients(.clientSend(bareJid: bareJid, action: .connection(.reconnect))))
+                }
+                return .none
+
+            default:
+                return .none
+            }
 
         default:
             return .none

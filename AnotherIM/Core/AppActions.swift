@@ -71,7 +71,7 @@ enum AppAction {
     enum ConversationAction {
         case getMessages(dialogId: String, anchor: MessageAnchor?, anchorType: MessageAnchorType)
         case messagesFetched(dialogId: String, messages: OrderedSet<Message>, anchorType: MessageAnchorType)
-        case messageUpdated(dialog: String, messages: OrderedSet<Message>)
+        case messagesUpdated(dialog: String, messages: OrderedSet<Message>)
 
         case sendText(String)
 
@@ -87,7 +87,7 @@ enum AppAction {
         case clearCurrent
 
         case loadAttachment(dialogId: String, messageId: String, uuid: String)
-        case attachmentLoaded(dialogId: String, messageId: String, container: FileContainer)
+        case attachmentLoaded(dialogId: String, messageId: String, wrapper: FileContainerWrapper)
     }
 
     enum MUCAction {

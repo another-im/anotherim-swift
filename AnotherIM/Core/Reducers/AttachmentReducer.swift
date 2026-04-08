@@ -2,14 +2,14 @@ import another_tca_swift
 import another_xmpp_swift
 import Foundation
 
-enum AttachmentError: Equatable, Sendable, LocalizedError {
+enum AttachmentError: Equatable, LocalizedError {
     case fileTooLarge
     case forbidden
     case uploadFailed
     case unableToWriteOnDisk
 }
 
-enum AttachmentReducer: Sendable {
+enum AttachmentReducer {
     static func reduce(state: AppState, action: AppAction) -> AppState {
         var newState = state
 
@@ -23,7 +23,7 @@ enum AttachmentReducer: Sendable {
 
         case .conversation(.clearAttachmentError):
             newState.conversation.attachmentError = nil
-            
+
         case .clients(.clientEventReceived(_, event: .disco(.serverInfoUpdated(let info)))):
             newState.login.maxAttachmentSizeBytes = info.maxUploadFileSize
 
@@ -44,10 +44,11 @@ enum AttachmentReducer: Sendable {
                 return .none
             }
 
-            return .just(.clients(.clientSend(
-                bareJid: bareJid,
-                action: .messages(.sendAttachment(dialogId: conversation.id, attachment: fileContainerWrapper.container, keys: fileContainerWrapper.keys))
-            ))
+            return .just(
+                .clients(.clientSend(
+                    bareJid: bareJid,
+                    action: .messages(.sendAttachment(dialogId: conversation.id, attachment: fileContainerWrapper.container, keys: fileContainerWrapper.keys))
+                ))
             )
 
         case .clients(.clientEventReceived(_, let event)):
@@ -147,12 +148,18 @@ enum AttachmentReducer: Sendable {
 
     private static func isChatSecure(conversationId: String) -> Bool {
         let globalEncryptionOn = UserData.General.Security.encryptionEnabled
-        guard let unsecureChats = UserData.Chats.List.unsecuredChats[conversationId] else {
-            return globalEncryptionOn || true
+
+        // If global encryption is enabled, the chat is treated as secure.
+        if globalEncryptionOn {
+            return true
         }
 
-        let isSecure = !unsecureChats.contains(conversationId)
+        // If the chat is explicitly listed as unsecured, it is not secure.
+        if let unsecuredChats = UserData.Chats.List.unsecuredChats[conversationId] {
+            return !unsecuredChats.contains(conversationId)
+        }
 
-        return globalEncryptionOn || isSecure
+        // No explicit override for this chat.
+        return false
     }
 }

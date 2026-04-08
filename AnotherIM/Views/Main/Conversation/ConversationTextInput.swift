@@ -173,7 +173,7 @@ private struct TextInputReplyView: View {
         if let replyToMessage {
             HStack(alignment: .top, spacing: UIConstants.mediumSpacing) {
                 VStack(alignment: .leading, spacing: UIConstants.mediumSpacing) {
-                    Text(L10n.Chat.Reply.title(replyToMessage.from))
+                    Text(L10n.Chat.Reply.title(replyToMessage.senderId))
                         .font(.title2semibold)
                         .foregroundStyle(Color.Material.Shape.black)
                         .lineLimit(1)

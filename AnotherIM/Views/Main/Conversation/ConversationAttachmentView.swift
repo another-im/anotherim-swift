@@ -25,7 +25,11 @@ struct ConversationAttachmentView: View {
                     .padding(.vertical, UIConstants.defaultPadding)
                     .onLoad {
                         Task {
-                            await appStore.send(.conversation(.loadAttachment(dialogId: message.dialogId, messageId: message.id, uuid: message.attachmentUuid ?? "")))
+                            await appStore.send(.conversation(.loadAttachment(
+                                dialogId: message.dialogId,
+                                messageId: message.id,
+                                uuid: message.attachment?.id ?? ""
+                            )))
                         }
                     }
                     .task {
@@ -36,10 +40,10 @@ struct ConversationAttachmentView: View {
                             if let container = state.conversation.attachments[message.id] {
                                 if container.isEncrypted, let keys = message.attachmentKeys {
                                     var container = container
-                                    try? container.decrypt(with: keys)
-                                    attachment = container
+                                    try? container.container.decrypt(with: keys)
+                                    attachment = container.container
                                 } else {
-                                    attachment = container
+                                    attachment = container.container
                                 }
                             }
                         }

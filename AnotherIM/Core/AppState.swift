@@ -4,7 +4,7 @@ import Foundation
 import Observation
 
 // MARK: - AppState (global)
-struct AppState: Equatable, Sendable {
+struct AppState: Equatable {
     var accounts: AccountsState = .init()
     var roster: RosterState = .init()
     var registration: RegistrationState = .init()
@@ -23,7 +23,7 @@ struct AppState: Equatable, Sendable {
 }
 
 // MARK: - Login
-struct LoginState: Equatable, Sendable {
+struct LoginState: Equatable {
     enum Step: Equatable {
         case inProgress
         case done
@@ -36,7 +36,7 @@ struct LoginState: Equatable, Sendable {
 }
 
 // MARK: - Registration
-struct RegistrationState: Equatable, Sendable {
+struct RegistrationState: Equatable {
     enum Step: Equatable {
         case idle
         case inProgress
@@ -55,7 +55,7 @@ struct RegistrationState: Equatable, Sendable {
 }
 
 // MARK: - Accounts
-struct AccountsState: Equatable, Sendable {
+struct AccountsState: Equatable {
     enum Availability {
         case noAccounts
         case allDisabled
@@ -68,7 +68,7 @@ struct AccountsState: Equatable, Sendable {
 }
 
 // MARK: - Roster
-struct RosterState: Equatable, Sendable {
+struct RosterState: Equatable {
     enum ChangingStep: Equatable {
         case idle
         case inProgress
@@ -81,11 +81,11 @@ struct RosterState: Equatable, Sendable {
 }
 
 // MARK: - Chats
-struct ConversationsListState: Equatable, Sendable {
+struct ConversationsListState: Equatable {
     var list: [another_xmpp_swift.Conversation] = []
 }
 
-struct ConversationState: Equatable, Sendable {
+struct ConversationState: Equatable {
     enum LoadingState {
         case idle
         case loadingInitial
@@ -101,16 +101,16 @@ struct ConversationState: Equatable, Sendable {
     var loadingState: LoadingState = .idle
     var attachmentError: AttachmentError?
 
-    var attachments: [String: FileContainer] = [:]
+    var attachments: [String: FileContainerWrapper] = [:]
 }
 
-struct KeysState: Equatable, Sendable {
+struct KeysState: Equatable {
     var bareJid: String = ""
     var keys: [KeyInfo] = []
 }
 
 // MARK: - Multi-User Chats
-struct CreateMUCState: Equatable, Sendable {
+struct CreateMUCState: Equatable {
     enum State: Equatable {
         case idle
         case creatingRoom
@@ -120,7 +120,7 @@ struct CreateMUCState: Equatable, Sendable {
         case failed(reason: String)
     }
 
-    struct RoomConfig: Equatable, Sendable {
+    struct RoomConfig: Equatable {
         let ownerJid: String
         let ownerNickname: String
         let roomName: String
@@ -135,21 +135,21 @@ struct CreateMUCState: Equatable, Sendable {
 }
 
 // MARK: - MUC outgoing invites state
-struct MUCInvitesOutgoingState: Equatable, Sendable {
-    struct Key: Hashable, Sendable {
+struct MUCInvitesOutgoingState: Equatable {
+    struct Key: Hashable {
         let roomJid: String
         let fromJid: String // we will need this field because of multiple accounts
         let toJid: String
     }
 
-    struct Failure: Equatable, Sendable {
+    struct Failure: Equatable {
         let roomJid: String
         let toJid: String
         let fromJid: String
         let reason: String
     }
 
-    enum Status: Equatable, Sendable {
+    enum Status: Equatable {
         case idle
         case sending
         case sent
@@ -162,8 +162,8 @@ struct MUCInvitesOutgoingState: Equatable, Sendable {
 }
 
 // MARK: - MUC incoming invites state
-struct MUCIncomingInvitesState: Equatable, Sendable {
-    enum InviteKind: Int, Hashable, Sendable, Equatable {
+struct MUCIncomingInvitesState: Equatable {
+    enum InviteKind: Int, Hashable, Equatable {
         case mediated = 0
         case direct = 1
 
@@ -178,7 +178,7 @@ struct MUCIncomingInvitesState: Equatable, Sendable {
         }
     }
 
-    struct Key: Hashable, Sendable {
+    struct Key: Hashable {
         let roomJid: String
         let fromJid: String
         let toJid: String
@@ -192,7 +192,7 @@ struct MUCIncomingInvitesState: Equatable, Sendable {
         }
     }
 
-    enum Status: Equatable, Sendable {
+    enum Status: Equatable {
         case idle
         case accepting
         case failed(reason: String)
@@ -202,13 +202,13 @@ struct MUCIncomingInvitesState: Equatable, Sendable {
 }
 
 // MARK: - MUC room leave state
-struct MUCRoomLeaveState: Equatable, Sendable {
-    struct Key: Hashable, Sendable {
+struct MUCRoomLeaveState: Equatable {
+    struct Key: Hashable {
         let roomJid: String
         let jid: String
     }
 
-    enum Status: Equatable, Sendable {
+    enum Status: Equatable {
         case leaving
         case failed(reason: String)
     }
@@ -217,13 +217,13 @@ struct MUCRoomLeaveState: Equatable, Sendable {
 }
 
 // MARK: - MUC room destroy state
-struct MUCRoomDestroyState: Equatable, Sendable {
-    struct Key: Hashable, Sendable {
+struct MUCRoomDestroyState: Equatable {
+    struct Key: Hashable {
         let roomJid: String
         let jid: String
     }
 
-    enum Status: Equatable, Sendable {
+    enum Status: Equatable {
         case destroying
         case failed(reason: String)
     }
@@ -232,6 +232,6 @@ struct MUCRoomDestroyState: Equatable, Sendable {
 }
 
 // MARK: Call
-struct CallState: Equatable, Sendable {
+struct CallState: Equatable {
     var activeCall: Call?
 }

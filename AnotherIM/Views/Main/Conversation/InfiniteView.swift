@@ -1,87 +1,42 @@
 import SwiftUI
 
-// MARK: - Types
-/// A shared coordinate-space name used by `InfiniteView` and `ConversationList`.
-///
-/// Every row reports its frame in this coordinate space. That gives us a stable
-/// frame expressed in *content coordinates*, not viewport coordinates.
-///
-/// Why does that matter?
-/// Because the viewport itself moves during scrolling, but the content-space
-/// frame of a row is exactly what we need to compare "before prepend" and
-/// "after prepend" positions of the same anchor row.
 let infiniteViewContentCoordinateSpaceName = "InfiniteViewContentCoordinateSpace"
 
-/// A small imperative command surface exposed by `InfiniteView`.
-///
-/// This is intentionally tiny. Chat-like lists usually need only:
-/// - jump to the top
-/// - jump to the bottom
-///
-/// Everything else should remain data-driven when possible.
 enum InfiniteViewAction: Equatable {
     case top(animated: Bool)
     case bottom(animated: Bool)
 }
 
-/// A one-shot request to adjust the vertical content offset.
-///
-/// The anchor-preservation algorithm computes one exact delta after a prepend.
-/// `InfiniteView` consumes the delta once and then clears the request.
-///
-/// `id` is important: two consecutive compensations may have the same `deltaY`.
-/// Without a unique identifier SwiftUI could treat them as equivalent state and
-/// skip the second update.
 struct InfiniteViewCompensation: Identifiable, Equatable {
     let id = UUID()
     let deltaY: CGFloat
 }
 
-/// The current viewport and content metrics expressed in content coordinates.
-///
-/// `visibleRect.minY` is the top edge of the viewport measured inside the full
-/// scroll content. This is the key value used when selecting the anchor row.
 struct InfiniteViewScrollMetrics: Equatable {
     let visibleRect: CGRect
     let contentSize: CGSize
     let contentInset: UIEdgeInsets
+    let distanceFromTop: CGFloat
+    let distanceFromBottom: CGFloat
+    let isUserInteracting: Bool
 }
 
-enum InfiniteViewLayoutPhase {
+private enum LayoutPhase {
     case establishingInsets
     case establishingPosition
     case stable
 }
 
-struct InfiniteViewScrollState {
-    var edgeLock = false
-    var suppressedScrollCallbacks = 0
-    var pendingTopEdgeLoad = false
-    var pendingAnimatedAction: InfiniteViewAction?
-}
-
-// MARK: - HostedScrollView
-/// A `UIScrollView` that hosts SwiftUI content and provides scroll-edge detection,
-/// offset compensation, and metric reporting.
-///
-/// Moved to file scope because nesting it inside `InfiniteView<Content>` makes all
-/// delegate methods inherit the generic context, which prevents `@objc` conformance
-/// required by `UIScrollViewDelegate`.
 final class HostedScrollView: UIScrollView, UIScrollViewDelegate {
     private let host: UIHostingController<AnyView>
 
-    var onApproachingEdge: (Edge, InfiniteViewScrollMetrics) async -> Void
-    var onScrollMetricsChanged: (InfiniteViewScrollMetrics) -> Void = { _ in }
+    var onMetricsChanged: (InfiniteViewScrollMetrics) -> Void = { _ in }
 
-    private var scrollState = InfiniteViewScrollState()
-    private var layoutPhase: InfiniteViewLayoutPhase = .establishingInsets
+    private var layoutPhase: LayoutPhase = .establishingInsets
+    private var deferredCompensationDeltaY: CGFloat = 0
 
-    init<HostedContent: View>(
-        content: @escaping () -> HostedContent,
-        onApproachingEdge: @escaping (Edge, InfiniteViewScrollMetrics) async -> Void
-    ) {
+    init<HostedContent: View>(content: @escaping () -> HostedContent) {
         host = UIHostingController(rootView: AnyView(content()))
-        self.onApproachingEdge = onApproachingEdge
         super.init(frame: .zero)
 
         delegate = self
@@ -99,160 +54,113 @@ final class HostedScrollView: UIScrollView, UIScrollViewDelegate {
         preconditionFailure("init(coder:) is not supported")
     }
 
-    // MARK: - Layout
     func updateView<HostedContent: View>(edgeInsets: EdgeInsets, content: () -> HostedContent) {
-        host.rootView = AnyView(content())
-
         let previousBottomInset = contentInset.bottom
         let wasNearBottom = abs(maxContentOffsetY - contentOffset.y) < 2
 
-        let (targetWidth, hostedHeight) = measureContentSize()
-        let blankSpace = computeBlankSpace(height: hostedHeight, edgeInsets: edgeInsets)
-
-        var uiInsets = edgeInsets.uiEdgeInsets
-        uiInsets.top += blankSpace
-
-        applyInsetsAndSize(uiInsets, width: targetWidth, height: hostedHeight)
-        adjustOffsetForLayout(previousBottomInset: previousBottomInset, newBottomInset: uiInsets.bottom, wasNearBottom: wasNearBottom)
-
-        if layoutPhase == .establishingInsets {
-            layoutPhase = .establishingPosition
+        UIView.performWithoutAnimation {
+            host.rootView = AnyView(
+                content()
+                    .transaction { transaction in
+                        transaction.animation = nil
+                        transaction.disablesAnimations = true
+                    }
+            )
+            host.view.layoutIfNeeded()
         }
 
-        emitScrollMetrics()
+        let size = measureContentSize()
+
+        var insets = edgeInsets.uiEdgeInsets
+        insets.top += max(0, pageHeight - size.height - edgeInsets.top - edgeInsets.bottom)
+
+        UIView.performWithoutAnimation {
+            contentInset = insets
+            contentSize = size
+            host.view.frame = CGRect(origin: .zero, size: size)
+
+            if
+                layoutPhase != .establishingInsets,
+                !isTracking,
+                !isDragging,
+                !isDecelerating,
+                !isProgrammaticAnimationInProgress
+            {
+                if wasNearBottom {
+                    setContentOffset(CGPoint(x: contentOffset.x, y: maxContentOffsetY), animated: false)
+                } else {
+                    adjustContentOffsetNow(by: insets.bottom - previousBottomInset, shouldEmitMetrics: false)
+                }
+                layoutPhase = .stable
+            }
+
+            if layoutPhase == .establishingInsets {
+                layoutPhase = .establishingPosition
+            }
+        }
+
+        emitMetrics()
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        emitScrollMetrics()
+        emitMetrics()
     }
 
-    // MARK: - UIScrollViewDelegate
     func scrollViewDidScroll(_: UIScrollView) {
-        emitScrollMetrics()
-
-        if scrollState.suppressedScrollCallbacks > 0 {
-            scrollState.suppressedScrollCallbacks -= 1
-            return
-        }
-
-        checkEdgeProximity()
+        emitMetrics()
     }
 
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
         guard scrollView === self else { return }
+        emitMetrics()
         if !decelerate {
-            emitScrollMetrics()
-            checkEdgeProximity()
-            flushPendingAnimatedActionIfNeeded()
+            flushDeferredCompensationIfNeeded()
         }
     }
 
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
         guard scrollView === self else { return }
-        emitScrollMetrics()
-
-        if scrollState.pendingTopEdgeLoad {
-            scrollState.pendingTopEdgeLoad = false
-            checkEdgeProximity()
-            return
-        }
-
-        flushPendingAnimatedActionIfNeeded()
+        emitMetrics()
+        flushDeferredCompensationIfNeeded()
     }
 
     func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
         guard scrollView === self else { return }
-        emitScrollMetrics()
-        checkEdgeProximity()
-        flushPendingAnimatedActionIfNeeded()
+        emitMetrics()
+        flushDeferredCompensationIfNeeded()
     }
 
-    // MARK: - Positioning
-    func scrollToTop(animated: Bool) {
-        let action = InfiniteViewAction.top(animated: animated)
+    func apply(_ action: InfiniteViewAction) {
+        interruptScrolling()
 
-        guard !(animated && isUserScrollInProgress) else {
-            scrollState.pendingAnimatedAction = action
-            return
+        let targetY: CGFloat = switch action {
+        case .top:
+            -adjustedContentInset.top
+        case .bottom:
+            maxContentOffsetY
         }
 
-        applyActionNow(action)
-    }
+        setContentOffset(CGPoint(x: contentOffset.x, y: targetY), animated: action.isAnimated)
+        layoutPhase = .stable
 
-    func scrollToBottom(animated: Bool) {
-        let action = InfiniteViewAction.bottom(animated: animated)
-
-        guard !(animated && isUserScrollInProgress) else {
-            scrollState.pendingAnimatedAction = action
-            return
+        if !action.isAnimated {
+            emitMetrics()
         }
-
-        applyActionNow(action)
     }
 
     func adjustContentOffset(by deltaY: CGFloat) {
         guard abs(deltaY) > 0.5 else { return }
-        adjustContentOffsetNow(by: deltaY, emitMetrics: true)
-    }
-
-    // MARK: - Edge Detection
-    private func checkEdgeProximity() {
-        guard !scrollState.edgeLock else { return }
-
-        let topVicinity: CGFloat = 100
-        let bottomVicinity = max(bounds.height / 2, 200)
-
-        let nearTop = isNearTop(within: topVicinity)
-        let nearBottom = isNearBottom(within: bottomVicinity)
-
-        if !nearTop {
-            scrollState.pendingTopEdgeLoad = false
-        }
-
-        if nearTop {
-            if isTracking || isDragging || isDecelerating {
-                scrollState.pendingTopEdgeLoad = true
-                return
-            }
-
-            scrollState.edgeLock = true
-            let metrics = currentScrollMetrics()
-            Task { @MainActor in
-                await onApproachingEdge(.top, metrics)
-                scrollState.edgeLock = false
-            }
+        guard !isUserScrollInProgress else {
+            deferredCompensationDeltaY += deltaY
             return
         }
 
-        if nearBottom {
-            scrollState.edgeLock = true
-            let metrics = currentScrollMetrics()
-            Task { @MainActor in
-                await onApproachingEdge(.bottom, metrics)
-                scrollState.edgeLock = false
-            }
-        }
+        adjustContentOffsetNow(by: deltaY, shouldEmitMetrics: true)
     }
 
-    private func isNearTop(within offset: CGFloat) -> Bool {
-        contentOffset.y + adjustedContentInset.top <= offset
-    }
-
-    private func isNearBottom(within offset: CGFloat) -> Bool {
-        maxContentOffsetY - contentOffset.y <= offset
-    }
-
-    private var isNearBottom: Bool {
-        maxContentOffsetY - contentOffset.y < 2
-    }
-
-    // MARK: - Metrics
     private var maxContentOffsetY: CGFloat {
-        max(
-            contentSize.height - bounds.height + adjustedContentInset.bottom,
-            -adjustedContentInset.top
-        )
+        max(contentSize.height - bounds.height + adjustedContentInset.bottom, -adjustedContentInset.top)
     }
 
     private var pageHeight: CGFloat {
@@ -260,14 +168,22 @@ final class HostedScrollView: UIScrollView, UIScrollViewDelegate {
     }
 
     private var isUserScrollInProgress: Bool {
-        isDragging || isDecelerating
+        isTracking || isDragging || isDecelerating
     }
 
-    private func emitScrollMetrics() {
-        onScrollMetricsChanged(currentScrollMetrics())
+    private var isProgrammaticAnimationInProgress: Bool {
+        layer.animationKeys()?.isEmpty == false
     }
 
-    private func currentScrollMetrics() -> InfiniteViewScrollMetrics {
+    private func interruptScrolling() {
+        deferredCompensationDeltaY = 0
+
+        if isProgrammaticAnimationInProgress || isDecelerating {
+            setContentOffset(contentOffset, animated: false)
+        }
+    }
+
+    private func emitMetrics() {
         let visibleRect = CGRect(
             x: 0,
             y: contentOffset.y + adjustedContentInset.top,
@@ -275,193 +191,125 @@ final class HostedScrollView: UIScrollView, UIScrollViewDelegate {
             height: max(0, bounds.height - adjustedContentInset.top - adjustedContentInset.bottom)
         )
 
-        return InfiniteViewScrollMetrics(
-            visibleRect: visibleRect,
-            contentSize: contentSize,
-            contentInset: adjustedContentInset
-        )
-    }
-
-    // MARK: - Internal Helpers
-    private func measureContentSize() -> (width: CGFloat, height: CGFloat) {
-        let targetWidth = max(bounds.width, 1)
-        let targetSize = CGSize(
-            width: targetWidth,
-            height: UIView.layoutFittingCompressedSize.height
-        )
-        let measuredSize = host.sizeThatFits(in: targetSize)
-        return (targetWidth, measuredSize.height)
-    }
-
-    private func computeBlankSpace(height: CGFloat, edgeInsets: EdgeInsets) -> CGFloat {
-        max(0, pageHeight - height - edgeInsets.top - edgeInsets.bottom)
-    }
-
-    private func applyInsetsAndSize(_ insets: UIEdgeInsets, width: CGFloat, height: CGFloat) {
-        contentInset = insets
-        contentSize = CGSize(width: width, height: height)
-        host.view.frame = CGRect(origin: .zero, size: CGSize(width: width, height: height))
-    }
-
-    private func adjustOffsetForLayout(previousBottomInset: CGFloat, newBottomInset: CGFloat, wasNearBottom: Bool) {
-        guard layoutPhase != .establishingInsets else { return }
-        guard
-            !isTracking,
-            !isDragging,
-            !isDecelerating,
-            layer.animation(forKey: "position") == nil
-        else { return }
-
-        if wasNearBottom {
-            setContentOffset(
-                CGPoint(x: contentOffset.x, y: maxContentOffsetY),
-                animated: false
+        onMetricsChanged(
+            InfiniteViewScrollMetrics(
+                visibleRect: visibleRect,
+                contentSize: contentSize,
+                contentInset: adjustedContentInset,
+                distanceFromTop: max(0, visibleRect.minY),
+                distanceFromBottom: max(0, contentSize.height - visibleRect.maxY),
+                isUserInteracting: isUserScrollInProgress
             )
-        } else {
-            let delta = newBottomInset - previousBottomInset
-            adjustContentOffsetNow(by: delta, emitMetrics: false)
-        }
-        
-        layoutPhase = .stable
+        )
     }
 
-    private func adjustContentOffsetNow(by deltaY: CGFloat, emitMetrics: Bool) {
+    private func measureContentSize() -> CGSize {
+        let width = max(bounds.width, 1)
+        let target = CGSize(width: width, height: UIView.layoutFittingCompressedSize.height)
+        let height = host.sizeThatFits(in: target).height
+        return CGSize(width: width, height: height)
+    }
+
+    func adjustContentOffsetNow(by deltaY: CGFloat, shouldEmitMetrics: Bool) {
         guard abs(deltaY) > 0.5 else { return }
 
-        scrollState.suppressedScrollCallbacks = max(scrollState.suppressedScrollCallbacks, 2)
+        setContentOffset(CGPoint(x: contentOffset.x, y: contentOffset.y + deltaY), animated: false)
 
-        var offset = contentOffset
-        offset.y += deltaY
-        setContentOffset(offset, animated: false)
-
-        if emitMetrics {
-            emitScrollMetrics()
+        if shouldEmitMetrics {
+            emitMetrics()
         }
     }
 
-    private func applyActionNow(_ action: InfiniteViewAction) {
-        switch action {
-        case .top(let animated):
-            setContentOffset(
-                CGPoint(x: contentOffset.x, y: -adjustedContentInset.top),
-                animated: animated
-            )
-
-        case .bottom(let animated):
-            setContentOffset(
-                CGPoint(x: contentOffset.x, y: maxContentOffsetY),
-                animated: animated
-            )
-        }
-
-        layoutPhase = .stable
-
-        if !action.isAnimated {
-            emitScrollMetrics()
-            checkEdgeProximity()
-        }
-    }
-
-    private func flushPendingAnimatedActionIfNeeded() {
+    private func flushDeferredCompensationIfNeeded() {
         guard !isUserScrollInProgress else { return }
-        guard let pending = scrollState.pendingAnimatedAction else { return }
+        guard abs(deferredCompensationDeltaY) > 0.5 else { return }
 
-        scrollState.pendingAnimatedAction = nil
-        applyActionNow(pending)
+        let deltaY = deferredCompensationDeltaY
+        deferredCompensationDeltaY = 0
+        adjustContentOffsetNow(by: deltaY, shouldEmitMetrics: true)
     }
 }
 
-// MARK: - UIViewRepresentable
-/// A `UIScrollView` bridge that hosts arbitrary SwiftUI content.
-///
-/// This type exists because chat-like infinite scrolling still requires a few
-/// imperative primitives that are hard to express with pure SwiftUI alone:
-///
-/// - precise content offset control
-/// - edge proximity detection
-/// - one-shot offset compensation after prepending rows
-/// - continuous reporting of viewport metrics back to SwiftUI
 struct InfiniteView<Content: View>: UIViewRepresentable {
     @Binding var action: InfiniteViewAction?
     @Binding var compensation: InfiniteViewCompensation?
 
     var edgeInsets: EdgeInsets = .zero
     let content: () -> Content
-    let onApproachingEdge: (Edge, InfiniteViewScrollMetrics) async -> Void
-    let onScrollMetricsChanged: (InfiniteViewScrollMetrics) -> Void
+    let onMetricsChanged: (InfiniteViewScrollMetrics) -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator()
     }
 
     func makeUIView(context _: Context) -> HostedScrollView {
-        let scrollView = HostedScrollView(
-            content: wrappedContent,
-            onApproachingEdge: onApproachingEdge
-        )
-        scrollView.onScrollMetricsChanged = onScrollMetricsChanged
+        let scrollView = HostedScrollView(content: wrappedContent)
+        scrollView.onMetricsChanged = onMetricsChanged
         return scrollView
     }
 
     func updateUIView(_ scrollView: HostedScrollView, context: Context) {
-        scrollView.onApproachingEdge = onApproachingEdge
-        scrollView.onScrollMetricsChanged = onScrollMetricsChanged
-        scrollView.updateView(edgeInsets: edgeInsets, content: wrappedContent)
+        scrollView.onMetricsChanged = onMetricsChanged
 
-        consumeActionIfNew(scrollView, context: context)
-        consumeCompensationIfNew(scrollView, context: context)
+        let pendingCompensation: InfiniteViewCompensation? = {
+            guard
+                let compensation,
+                context.coordinator.lastAppliedCompensationID != compensation.id
+            else { return nil }
+
+            context.coordinator.lastAppliedCompensationID = compensation.id
+            return compensation
+        }()
+
+        UIView.performWithoutAnimation {
+            if let pendingCompensation {
+                scrollView.adjustContentOffsetNow(
+                    by: pendingCompensation.deltaY,
+                    shouldEmitMetrics: false
+                )
+            }
+
+            scrollView.updateView(
+                edgeInsets: edgeInsets,
+                content: wrappedContent
+            )
+        }
+
+        if let action, context.coordinator.lastAppliedAction != action {
+            context.coordinator.lastAppliedAction = action
+            scrollView.apply(action)
+
+            DispatchQueue.main.async {
+                self.action = nil
+                context.coordinator.lastAppliedAction = nil
+            }
+        }
+
+        if pendingCompensation != nil {
+            DispatchQueue.main.async {
+                self.compensation = nil
+            }
+        }
     }
 
     private func wrappedContent() -> some View {
         content()
+            .transaction { transaction in
+                transaction.animation = nil
+                transaction.disablesAnimations = true
+            }
             .coordinateSpace(name: infiniteViewContentCoordinateSpaceName)
     }
 
-    // MARK: - Coordinator
     final class Coordinator {
         var lastAppliedAction: InfiniteViewAction?
         var lastAppliedCompensationID: UUID?
     }
-
-    // MARK: - Action / Compensation Consumption
-    private func consumeActionIfNew(_ scrollView: HostedScrollView, context: Context) {
-        guard let action, context.coordinator.lastAppliedAction != action else { return }
-        context.coordinator.lastAppliedAction = action
-
-        switch action {
-        case .top(let animated):
-            scrollView.scrollToTop(animated: animated)
-
-        case .bottom(let animated):
-            scrollView.scrollToBottom(animated: animated)
-        }
-
-        DispatchQueue.main.async {
-            self.action = nil
-            context.coordinator.lastAppliedAction = nil
-        }
-    }
-
-    private func consumeCompensationIfNew(_ scrollView: HostedScrollView, context: Context) {
-        guard let compensation, context.coordinator.lastAppliedCompensationID != compensation.id else { return }
-        context.coordinator.lastAppliedCompensationID = compensation.id
-        scrollView.adjustContentOffset(by: compensation.deltaY)
-
-        DispatchQueue.main.async {
-            self.compensation = nil
-        }
-    }
 }
 
-// MARK: - Helpers
 private extension EdgeInsets {
     var uiEdgeInsets: UIEdgeInsets {
-        UIEdgeInsets(
-            top: top,
-            left: leading,
-            bottom: bottom,
-            right: trailing
-        )
+        UIEdgeInsets(top: top, left: leading, bottom: bottom, right: trailing)
     }
 }
 

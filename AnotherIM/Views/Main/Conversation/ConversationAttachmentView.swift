@@ -1,13 +1,18 @@
 import another_xmpp_swift
 import PDFKit
-import QuickLook
 import SwiftUI
+
+// private enum AttachmentBubbleLayout {
+//     static let imageSide = UIScreen.main.bounds.width * 0.75
+//     static let videoSide = UIScreen.main.bounds.width * 0.45
+// }
 
 struct ConversationAttachmentView: View {
     @Environment(\.router) var router
 
-    let message: Message
     @State private var attachment: FileContainer?
+
+    let message: Message
 
     var body: some View {
         Group {
@@ -15,65 +20,90 @@ struct ConversationAttachmentView: View {
                 LoadedAttachmentView(attachment: attachment)
                     .onTapGesture {
                         router.showScreen(.sheet) { _ in
-                            AttachmentPreviewView(
-                                container: attachment
-                            )
+                            AttachmentPreviewView(container: attachment)
                         }
                     }
             } else {
-                ProgressView()
-                    .padding(.vertical, UIConstants.defaultPadding)
-                    .onLoad {
-                        Task {
-                            await appStore.send(.conversation(.loadAttachment(
-                                dialogId: message.dialogId,
-                                messageId: message.id,
-                                uuid: message.attachment?.id ?? ""
-                            )))
-                        }
-                    }
-                    .task {
-                        for await state in await appStore.stateStream() {
-                            if let attachment, !attachment.isEncrypted {
-                                continue
-                            }
-                            if let container = state.conversation.attachments[message.id] {
-                                if container.isEncrypted, let keys = message.attachmentKeys {
-                                    var container = container
-                                    try? container.container.decrypt(with: keys)
-                                    attachment = container.container
-                                } else {
-                                    attachment = container.container
-                                }
-                            }
-                        }
-                    }
+                AttachmentLoadingPlaceholderView(side: placeholderWitdh)
             }
         }
-        .animation(.easeInOut(duration: 0.3), value: attachment)
+        .task(id: message.id) {
+            await loadAttachmentIfNeeded()
+        }
+    }
+
+    private func loadAttachmentIfNeeded() async {
+        guard attachment == nil else { return }
+        guard let attachmentID = message.attachment?.id, !attachmentID.isEmpty else { return }
+
+        await appStore.send(.conversation(.loadAttachment(
+            dialogId: message.dialogId,
+            messageId: message.id,
+            uuid: attachmentID
+        )))
+
+        for await state in await appStore.stateStream() {
+            guard !Task.isCancelled else { return }
+            guard let container = state.conversation.attachments[message.id]?.container else { continue }
+
+            attachment = resolvedAttachment(from: container)
+            return
+        }
+    }
+
+    private func resolvedAttachment(from container: FileContainer) -> FileContainer {
+        guard container.isEncrypted, let keys = message.attachmentKeys else {
+            return container
+        }
+
+        var decryptedContainer = container
+        try? decryptedContainer.decrypt(with: keys)
+        return decryptedContainer
+    }
+
+    private var placeholderWitdh: Double {
+        UIScreen.main.bounds.width * 0.75
+    }
+}
+
+private struct AttachmentLoadingPlaceholderView: View {
+    let side: CGFloat
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius)
+            .fill(Color.Material.Elements.inactive)
+            .frame(width: side, height: side)
+            .overlay {
+                ProgressView()
+                    .controlSize(.small)
+            }
+    }
+}
+
+private struct AttachmentVideoPlaceholderView: View {
+    var body: some View {
+        RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius)
+            .fill(Color.Material.Elements.inactive)
+            .frame(width: placeholderWitdh, height: placeholderWitdh)
+    }
+
+    private var placeholderWitdh: Double {
+        UIScreen.main.bounds.width * 0.75
     }
 }
 
 private struct LoadedAttachmentView: View {
+    private static let byteCountFormatter = ByteCountFormatter()
+
     let attachment: FileContainer
 
     var body: some View {
         switch attachment.filetype {
         case "jpg", "jpeg", "png":
-            if let data = attachment.thumbnail, let uiImage = UIImage(data: data) {
-                Image(uiImage: uiImage)
-                    .resizable()
-                    .interpolation(.high)
-                    .scaledToFit()
-                    .frame(maxWidth: 200)
-                    .clipShape(
-                        RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius)
-                    )
-            } else {
-                RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius)
-                    .fill(Color.Material.Elements.inactive)
-                    .frame(width: 200, height: 200)
-            }
+            AttachmentSquareImageView(imageData: attachment.thumbnail ?? attachment.file)
+
+        case "mov", "mp4":
+            AttachmentVideoPlaceholderView()
 
         default:
             HStack(alignment: .top, spacing: UIConstants.defaultSpacing) {
@@ -87,7 +117,7 @@ private struct LoadedAttachmentView: View {
                         .foregroundStyle(Color.Material.Text.main)
                         .multilineTextAlignment(.leading)
 
-                    Text(getFileSizeString())
+                    Text(fileSizeString)
                         .font(.body3)
                         .foregroundStyle(Color.Material.Chat.systemText)
                 }
@@ -96,28 +126,21 @@ private struct LoadedAttachmentView: View {
         }
     }
 
+    private var fileSizeString: String {
+        Self.byteCountFormatter.string(fromByteCount: Int64(attachment.file.count))
+    }
+
     private func fileIcon() -> Image {
         switch attachment.filetype {
-        case "jpg", "jpeg", "png":
-            Image(systemName: "photo")
-
         case "mov", "mp4":
             Image(systemName: "video.square")
-
         case "pdf":
             Image(systemName: "richtext.page")
-
         case "txt":
             Image(systemName: "text.document")
-
         default:
             Image(systemName: "document")
         }
-    }
-
-    private func getFileSizeString() -> String {
-        let fileSizeCount = Int64(attachment.file.count)
-        return ByteCountFormatter().string(fromByteCount: fileSizeCount)
     }
 }
 
@@ -148,7 +171,7 @@ private struct AttachmentPreviewView: View {
     private var content: some View {
         switch container.filetype {
         case "jpg", "jpeg", "png":
-            ZoomableImageView(image: UIImage(data: container.file) ?? UIImage())
+            AttachmentPreviewImageView(imageData: container.file)
 
         case "mov", "mp4":
             EmptyView()
@@ -160,7 +183,7 @@ private struct AttachmentPreviewView: View {
             TextContentView(contentData: container.file)
 
         default:
-            ZStack(alignment: .center) {
+            ZStack {
                 Color.Material.Background.dark
                     .ignoresSafeArea()
 
@@ -170,7 +193,7 @@ private struct AttachmentPreviewView: View {
     }
 }
 
-private struct ZoomableImageView: View {
+struct ZoomableImageView: View {
     let image: UIImage
 
     private let minScale: CGFloat = 1.0
@@ -253,10 +276,10 @@ private struct ZoomableImageView: View {
         let scaledWidth = fittedSize.width * scale
         let scaledHeight = fittedSize.height * scale
 
-        let horizontalOffset = max((scaledWidth - containerSize.width) / 2, 0)
-        let verticalOffset = max((scaledHeight - containerSize.height) / 2, 0)
-
-        return CGSize(width: horizontalOffset, height: verticalOffset)
+        return CGSize(
+            width: max((scaledWidth - containerSize.width) / 2, 0),
+            height: max((scaledHeight - containerSize.height) / 2, 0)
+        )
     }
 
     private func fittedImageSize(in containerSize: CGSize) -> CGSize {
@@ -269,13 +292,11 @@ private struct ZoomableImageView: View {
 
         if imageAspectRatio > containerAspectRatio {
             let width = containerSize.width
-            let height = width / imageAspectRatio
-            return CGSize(width: width, height: height)
-        } else {
-            let height = containerSize.height
-            let width = height * imageAspectRatio
-            return CGSize(width: width, height: height)
+            return CGSize(width: width, height: width / imageAspectRatio)
         }
+
+        let height = containerSize.height
+        return CGSize(width: height * imageAspectRatio, height: height)
     }
 
     private func resetTransform() {
@@ -307,7 +328,7 @@ private struct TextContentView: View {
 
     var body: some View {
         ScrollView {
-            Text(textContent(data: contentData))
+            Text(String(data: contentData, encoding: .utf8) ?? "")
                 .font(.body2)
                 .foregroundStyle(Color.Material.Text.main)
                 .multilineTextAlignment(.leading)
@@ -316,209 +337,4 @@ private struct TextContentView: View {
         }
         .background(Color.Material.Background.dark)
     }
-
-    private func textContent(data: Data) -> String {
-        String(data: data, encoding: .utf8) ?? ""
-    }
 }
-
-// if message.status == .error {
-//     failed
-// } else {
-//     switch attachment.type {
-//     case .image:
-//         AsyncImage(url: attachment.thumbnailPath) { image in
-//             image
-//                 .resizable()
-//                 .aspectRatio(contentMode: .fit)
-//                 .frame(width: Const.attachmentPreviewSize, height: Const.attachmentPreviewSize)
-//         } placeholder: {
-//             placeholder
-//         }
-//         .frame(width: Const.attachmentPreviewSize, height: Const.attachmentPreviewSize)
-//
-//     case .video:
-//         if let file = attachment.localPath {
-//             VideoPlayerView(url: file)
-//                 .frame(width: Const.attachmentPreviewSize, height: Const.attachmentPreviewSize)
-//         } else {
-//             placeholder
-//         }
-//
-//     case .file:
-//         if let file = attachment.localPath {
-//             DocumentPreview(url: file)
-//                 .frame(width: Const.attachmentPreviewSize, height: Const.attachmentPreviewSize)
-//         } else {
-//             placeholder
-//         }
-//
-//     default:
-//         placeholder
-//     }
-// }
-
-// @ViewBuilder private var placeholder: some View {
-//     Rectangle()
-//         .foregroundStyle(Color.Material.Background.dark)
-//         .frame(width: Const.attachmentPreviewSize, height: Const.attachmentPreviewSize)
-//         .overlay {
-//             ZStack {
-//                 ProgressView()
-//                     .scaleEffect(1.5)
-//                     .progressViewStyle(CircularProgressViewStyle(tint: .Material.Elements.active))
-//                 let imageName = progressImageName(attachment.type)
-//                 Image(systemName: imageName)
-//                     .font(.body1)
-//                     .foregroundStyle(Color.Material.Elements.active)
-//             }
-//         }
-// }
-//
-// @ViewBuilder private var failed: some View {
-//     Rectangle()
-//         .foregroundStyle(Color.Material.Background.dark)
-//         .frame(width: Const.attachmentPreviewSize, height: Const.attachmentPreviewSize)
-//         .overlay {
-//             ZStack {
-//                 VStack {
-//                     Text(L10n.Attachment.Downloading.retry)
-//                         .font(.body3)
-//                         .foregroundStyle(Color.Rainbow.red500)
-//                     Image(systemName: "exclamationmark.arrow.triangle.2.circlepath")
-//                         .font(.body1)
-//                         .foregroundStyle(Color.Rainbow.red500)
-//                 }
-//             }
-//         }
-//         .onTapGesture {
-//             Task {
-//                 try? await message.setStatus(.pending)
-//             }
-//         }
-// }
-//
-// private func progressImageName(_ type: AttachmentType) -> String {
-//     switch type {
-//     case .image:
-//         return "photo"
-//
-//     case .audio:
-//         return "music.note"
-//
-//     case .video:
-//         return "film"
-//
-//     case .file:
-//         return "doc"
-//     }
-// }
-//
-// private func thumbnail() -> Image? {
-//     guard let thumbnailPath = attachment.thumbnailPath else { return nil }
-//     guard let uiImage = UIImage(contentsOfFile: thumbnailPath.path()) else { return nil }
-//     return Image(uiImage: uiImage)
-// }
-
-// private struct EmbededMapView: View {
-//     let location: CLLocationCoordinate2D
-//
-//     var body: some View {
-//         Map(
-//             coordinateRegion: .constant(MKCoordinateRegion(center: location, span: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01))),
-//             interactionModes: [],
-//             showsUserLocation: false,
-//             userTrackingMode: .none,
-//             annotationItems: [location],
-//             annotationContent: { _ in
-//                 MapMarker(coordinate: location, tint: .blue)
-//             }
-//         )
-//         .frame(width: Const.mapPreviewSize, height: Const.mapPreviewSize)
-//         .onTapGesture {
-//             let mapItem = MKMapItem(placemark: MKPlacemark(coordinate: location))
-//             mapItem.name = "Location"
-//             mapItem.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDriving])
-//         }
-//     }
-// }
-
-// private struct ContactView: View {
-//     // let message: Message
-//
-//     var body: some View {
-//         VStack {
-//             ZStack {
-//                 Circle()
-//                     .frame(width: 44, height: 44)
-//                     .foregroundStyle(contactName.firstLetterColor)
-//                 Text(contactName.firstLetter)
-//                     .foregroundStyle(.white)
-//                     .font(.body1)
-//             }
-//             // Text(message.body?.getContactJid ?? "...")
-//             //     .font(.body2)
-//             //     .foregroundStyle(Color.Material.Text.main)
-//             //     .multilineTextAlignment(.leading)
-//         }
-//         .padding()
-//         .onTapGesture {
-//             // TODO: Jump to add roster from here
-//         }
-//     }
-//
-//     private var contactName: String {
-//         // message.body?.getContactJid ?? "?"
-//         "???"
-//     }
-// }
-
-// TODO: Make video player better!
-// private struct VideoPlayerView: UIViewControllerRepresentable {
-//     let url: URL
-//
-//     func makeUIViewController(context _: Context) -> AVPlayerViewController {
-//         let controller = AVPlayerViewController()
-//         controller.player = AVPlayer(url: url)
-//         controller.allowsPictureInPicturePlayback = true
-//         return controller
-//     }
-//
-//     func updateUIViewController(_: AVPlayerViewController, context _: Context) {
-//         // Update the controller if needed.
-//     }
-// }
-
-// struct DocumentPreview: UIViewControllerRepresentable {
-//     var url: URL
-//
-//     func makeUIViewController(context: Context) -> QLPreviewController {
-//         let controller = QLPreviewController()
-//         controller.dataSource = context.coordinator
-//         return controller
-//     }
-//
-//     func updateUIViewController(_: QLPreviewController, context _: Context) {
-//         // Update the controller if needed.
-//     }
-//
-//     func makeCoordinator() -> Coordinator {
-//         Coordinator(self)
-//     }
-//
-//     class Coordinator: NSObject, QLPreviewControllerDataSource {
-//         var parent: DocumentPreview
-//
-//         init(_ parent: DocumentPreview) {
-//             self.parent = parent
-//         }
-//
-//         func numberOfPreviewItems(in _: QLPreviewController) -> Int {
-//             1
-//         }
-//
-//         func previewController(_: QLPreviewController, previewItemAt _: Int) -> QLPreviewItem {
-//             parent.url as QLPreviewItem
-//         }
-//     }
-// }

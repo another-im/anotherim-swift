@@ -2,7 +2,7 @@ import another_tca_swift
 import another_xmpp_swift
 import Foundation
 
-enum CallReducer: Sendable {
+enum CallReducer {
     static func reduce(state: AppState, action: AppAction) -> AppState {
         var newState = state
         switch action {
@@ -253,7 +253,10 @@ private extension CallReducer {
                 await env.logger.log("call.reducer", .error, "unknown client", nil, nil)
                 return .none
             }
-            return .just(.clients(.clientSend(bareJid: owner, action: .jingle(.sendPropose(to: call.peer, media: call.media.rawValue)))))
+            return .just(.clients(.clientSend(
+                bareJid: owner,
+                action: .jingle(.startOutgoing(to: call.peer, media: .init(rawValue: call.media.rawValue) ?? .audio))
+            )))
 
         case .prepareOffer:
             await env.webrtc.generateOffer()
@@ -269,7 +272,10 @@ private extension CallReducer {
                 await env.logger.log("call.reducer", .error, "something wrong! proposing is only for outgoing calls", nil, nil)
                 return .none
             }
-            return .just(.clients(.clientSend(bareJid: owner, action: .jingle(.sendOffer(offer)))))
+            return .just(.clients(.clientSend(
+                bareJid: owner,
+                action: .jingle(.submitLocalOffer(offer))
+            )))
 
         case .gotAnswer(let sdpAnswer):
             await env.logger.log("call.reducer", .debug, "trying to apply remote answer to webrtc", nil, nil)
@@ -298,7 +304,10 @@ private extension CallReducer {
                 return .none
             }
             await env.logger.log("call.reducer", .debug, "send ringing to incoming contact", nil, nil)
-            return .just(.clients(.clientSend(bareJid: owner, action: .jingle(.sendRinging))))
+            return .just(.clients(.clientSend(
+                bareJid: owner,
+                action: .jingle(.reportIncomingRinging)
+            )))
 
         case .remoteFinish(let reason):
             guard let call = state.callState.activeCall else { return .none }
@@ -311,7 +320,10 @@ private extension CallReducer {
                 return .none
             }
             await env.logger.log("call.reducer", .debug, "send busy to incoming contact", nil, nil)
-            return .just(.clients(.clientSend(bareJid: owner, action: .jingle(.sendBusy))))
+            return .just(.clients(.clientSend(
+                bareJid: owner,
+                action: .jingle(.declineIncomingBusy)
+            )))
 
         case .answered:
             guard let owner = state.accounts.list.first?.bareJidStr else {
@@ -320,7 +332,10 @@ private extension CallReducer {
             }
             await env.webrtc.start(hasVideo: state.callState.activeCall?.media == .video)
             await env.logger.log("call.reducer", .debug, "send proceed to incoming contact", nil, nil)
-            return .just(.clients(.clientSend(bareJid: owner, action: .jingle(.sendProceed))))
+            return .just(.clients(.clientSend(
+                bareJid: owner,
+                action: .jingle(.acceptIncoming)
+            )))
 
         case .sendAnswer(let answer):
             guard let owner = state.accounts.list.first?.bareJidStr else {
@@ -328,7 +343,10 @@ private extension CallReducer {
                 return .none
             }
             await env.logger.log("call.reducer", .debug, "send sdp answer incoming contact", nil, nil)
-            return .just(.clients(.clientSend(bareJid: owner, action: .jingle(.sendAnswer(answer)))))
+            return .just(.clients(.clientSend(
+                bareJid: owner,
+                action: .jingle(.submitLocalAnswer(answer))
+            )))
         }
     }
 }
@@ -342,7 +360,10 @@ private extension CallReducer {
                 await env.logger.log("call.reducer", .error, "unknown client", nil, nil)
                 return .none
             }
-            return .just(.clients(.clientSend(bareJid: owner, action: .jingle(.sendIceCandidate(sdp, sdpMid, sdpMLineIndex)))))
+            return .just(.clients(.clientSend(
+                bareJid: owner,
+                action: .jingle(.sendLocalIceCandidate(sdp, sdpMid, sdpMLineIndex))
+            )))
 
         case .gotRemoteIce(let sdp, let sdpMid, let sdpMLineIndex):
             await env.logger.log("call.reducer", .debug, "trying to apply remote ICE candidate to webrtc", nil, nil)
@@ -356,28 +377,31 @@ private extension CallReducer {
 private extension CallReducer {
     static func processLib(state _: AppState, event: another_xmpp_swift.ClientEvent.Jingle, env: AppEnvironment) async -> AsyncStream<AppAction> {
         switch event {
-        case .proceed:
+        case .incomingRinging:
+            return .none
+
+        case .incomingProceed:
             return .just(.call(.outgoing(.prepareOffer)))
 
-        case .gotSdpAnswer(let sdpAnswer):
+        case .incomingAnswer(let sdpAnswer):
             return .just(.call(.outgoing(.gotAnswer(sdpAnswer))))
 
-        case .gotRemoteCandidate(let sdp, let sdpMid, let sdpMLineIndex):
+        case .remoteIceCandidate(let sdp, let sdpMid, let sdpMLineIndex):
             return .just(.call(.ice(.gotRemoteIce(sdp, sdpMid, sdpMLineIndex))))
 
         case .ended(let reason):
             return .just(.call(.finishing(.jingleEnded(reason: reason))))
 
-        case .gotPropose(let from, let media, let sid):
-            guard let media = Call.Media(rawValue: media) else { return .none }
+        case .incomingProposal(let from, let media, let sid):
+            guard let media = Call.Media(rawValue: media.rawValue) else { return .none }
             guard let callId = UUID(uuidString: sid) else { return .none }
             return .seq([
                 .call(.incoming(.start(from, media, callId))),
                 .call(.incoming(.sendRinging))
             ])
 
-        case .gotOffer(let sdp):
-            let offer = WebRTCWrapper.SdpDTO(kind: .offer, sdp: sdp)
+        case .incomingOffer(let offer):
+            let offer = WebRTCWrapper.SdpDTO(kind: .offer, sdp: offer)
             await env.webrtc.setRemoteSdp(offer)
             return .none
         }
@@ -467,7 +491,10 @@ private extension CallReducer {
                 return .none
             }
             await env.logger.log("call.reducer", .debug, "end pressed, sending end session to participant", nil, nil)
-            return .just(.clients(.clientSend(bareJid: owner, action: .jingle(.sendEnd))))
+            return .just(.clients(.clientSend(
+                bareJid: owner,
+                action: .jingle(.hangup)
+            )))
 
         case .jingleEnded(let reason):
             guard let call = state.callState.activeCall else { return .none }

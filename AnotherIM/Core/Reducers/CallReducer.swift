@@ -530,16 +530,16 @@ private extension CallReducer {
             case .incoming:
                 if call.status == .ringing {
                     return .seq([
-                        .call(.clean),
-                        .call(.incoming(.sendBusy))
+                        .call(.incoming(.sendBusy)),
+                        .call(.clean)
                     ])
                 } else {
                     await env.webrtc.stop()
                     switch state.callState.activeCall?.finishReason {
-                    case .busy, .retracted:
+                    case .busy, .connectivityError:
                         return .just(.call(.clean))
 
-                    case .ended:
+                    case .ended, .retracted:
                         _ = try? await Task.sleep(for: .seconds(1))
                         return .just(.call(.clean))
 

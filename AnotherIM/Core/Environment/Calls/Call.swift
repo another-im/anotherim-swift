@@ -31,6 +31,7 @@ struct Call: Equatable {
         case retracted
         case busy
         case connectivityError
+        case securityError
     }
 
     let callId: UUID
@@ -51,4 +52,5 @@ struct Call: Equatable {
     var isLocalVideoAvailable: Bool = false
 
     var finishReason: FinishReason = .none
+    var isKnownToCallKit: Bool = false
 }

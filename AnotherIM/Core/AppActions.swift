@@ -29,7 +29,6 @@ enum AppAction {
         case loadFromStorage
         case loadedFromStorage([Account])
         case changeAvailability(jid: String, isActive: Bool)
-
         case reconnectAll
         case disconnectAll
     }
@@ -37,10 +36,8 @@ enum AppAction {
     enum ClientsAction {
         case attachClient(bareJid: String)
         case clientAttached(bareJid: String)
-
         case detachClient(bareJid: String)
         case clientDetached(bareJid: String)
-
         case clientSend(bareJid: String, action: ClientAction)
         case clientEventReceived(bareJid: String, event: ClientEvent)
     }
@@ -48,7 +45,6 @@ enum AppAction {
     enum RosterAction {
         case fetchStored(for: String)
         case fetchedStored(for: String, items: [another_xmpp_swift.RosterItem])
-
         case addContact(owner: String, jid: String)
         case removeContact(owner: String, jid: String)
         case rosterChangingDone(owner: String)
@@ -62,9 +58,7 @@ enum AppAction {
         case openConversation(id: String)
         case makeAndOpenConversation(with: String)
         case makeAndOpenGroupConversation(with: String)
-        /// Helper so we can add a placeholder without opening conversation
         case ensureGroupConversation(roomJid: String)
-        /// Keeping invite/create flow intact
         case conversationCreated(another_xmpp_swift.Conversation)
     }
 
@@ -72,33 +66,21 @@ enum AppAction {
         case getMessages(dialogId: String, anchor: MessageAnchor?, anchorType: MessageAnchorType)
         case messagesFetched(dialogId: String, messages: OrderedSet<Message>, anchorType: MessageAnchorType)
         case messagesUpdated(dialog: String, messages: OrderedSet<Message>)
-
         case sendText(String)
-
         case replyToMessage(message: Message)
         case clearReplyTarget
         case deleteMessage(dialogId: String, messageId: String)
-
         case sendAttachment(FileContainerWrapper)
         case attachmentDownloaded(dialogId: String, messageId: String, wrapper: FileContainerWrapper)
         case attachmentFailed(dialogId: String, error: AttachmentError)
         case clearAttachmentError
-
         case clearCurrent
-
         case loadAttachment(dialogId: String, messageId: String, uuid: String)
         case attachmentLoaded(dialogId: String, messageId: String, wrapper: FileContainerWrapper)
     }
 
     enum MUCAction {
-        case createRoom(
-            roomJid: String,
-            ownerJid: String,
-            ownerNickname: String,
-            invitedJids: [String],
-            inviteReason: String?,
-            roomPassword: String?
-        )
+        case createRoom(roomJid: String, ownerJid: String, ownerNickname: String, invitedJids: [String], inviteReason: String?, roomPassword: String?)
         case roomCreatedAndConfigured(roomJid: String)
         case createRoomFailed(reason: String)
         case createFlowResolvedAsExistingRoom(roomJid: String, ownerJid: String)
@@ -108,32 +90,17 @@ enum AppAction {
         case roomConfigFetched(roomJid: String, payload: MUCRoomConfigPayload)
         case submitRoomConfig(roomJid: String, payload: MUCRoomConfigPayload)
         case cancelRoomConfig(roomJid: String)
-
-        case sendInvite(
-            roomJid: String,
-            fromJid: String,
-            toJid: String,
-            reason: String?,
-            password: String?
-        )
-        case inviteSendSucceeded(
-            roomJid: String,
-            fromJid: String,
-            toJid: String
-        )
+        case sendInvite(roomJid: String, fromJid: String, toJid: String, reason: String?, password: String?)
+        case inviteSendSucceeded(roomJid: String, fromJid: String, toJid: String)
         case inviteSendFailed(roomJid: String, fromJid: String, toJid: String, reason: String)
-
         case inviteReceived(invitation: MUCInvitation)
         case declineInvite(invitation: MUCInvitation, reason: String?)
         case acceptInvite(invitation: MUCInvitation, nick: String)
-
         case roomJoined(roomJid: String, toJid: String, nick: String)
         case roomJoinFailed(roomJid: String, toJid: String, reason: String)
-
         case leaveRoom(roomJid: String, reason: String?)
         case roomLeft(roomJid: String, jid: String, leaveReason: MUCLeaveReason)
         case roomLeaveFailed(roomJid: String, jid: String, reason: String)
-
         case destroyRoom(roomJid: String, reason: String?)
         case roomDestroyed(roomJid: String, jid: String, reason: String?)
         case roomDestroyFailed(roomJid: String, jid: String, reason: String)
@@ -148,7 +115,7 @@ enum AppAction {
 
     enum CallAction {
         enum Outgoing {
-            case start(String, Call.Media, String?, String) // jid, media, name, ownerBareJid
+            case start(String, Call.Media, String?, String)
             case prepared(Call)
             case reported(UUID)
             case sendPropose
@@ -159,11 +126,14 @@ enum AppAction {
         }
 
         enum Incoming {
-            case start(String, Call.Media, UUID, String) // fromJid, media, callId, ownerBareJid
+            case start(String, Call.Media, UUID, String)
+            case reported(UUID)
             case sendRinging
             case remoteFinish(reason: String)
             case sendBusy
-            case answered
+            case sendReject
+            case sendDecline
+            case answered(UUID)
             case sendAnswer(String)
         }
 
@@ -180,8 +150,8 @@ enum AppAction {
         }
 
         enum Video {
-            case localVideoReady
-            case remoteVideoReady
+            case localVideoAvailabilityChanged(Bool)
+            case remoteVideoAvailabilityChanged(Bool)
             case attachLocalRenderer
             case attachRemoteRenderer
         }
@@ -190,23 +160,19 @@ enum AppAction {
             case mute
             case unmute
             case audioEnabled(Bool)
-
             case switchCamera
             case cameraPositionChanged(Call.VideoRoute)
-
             case switchSpeaker
             case speakerChanged(enabled: Bool)
-
             case enableVideo
             case disableVideo
             case videoChanged(enabled: Bool)
-
             case endCall
         }
 
         enum Finishing {
             case endPressed
-            case callKitEnded
+            case callKitEnded(UUID)
             case jingleEnded(reason: String)
         }
 
@@ -217,9 +183,8 @@ enum AppAction {
         case video(Video)
         case control(Control)
         case finishing(Finishing)
-
         case clean
-        case empty // in case when we don't need process wrappers events
+        case empty
     }
 
     case accounts(AccountsAction)

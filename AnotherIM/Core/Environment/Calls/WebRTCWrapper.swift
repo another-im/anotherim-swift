@@ -2,12 +2,6 @@ import another_logger_swift
 import Foundation
 import WebRTC
 
-// TODO:
-// 1. make "forceRelay" parameter (it forced to false now)
-// 2. make ICEServes as parameter (its only defaults now)
-// 3. instead of swizzling screen rotation make true handling (see func create media senders)
-// 4. for now all logger events is "debug", make "error" where needed
-
 final actor WebRTCWrapper {
     private let logger: LogSink
     private let factory: RTCPeerConnectionFactory
@@ -30,7 +24,10 @@ final actor WebRTCWrapper {
         logger: logger.scoped("peerConnectionDelegate", nil)
     )
 
-    var events: AsyncStream<WebRTCWrapper.Event> { eventStream }
+    var events: AsyncStream<WebRTCWrapper.Event> {
+        eventStream
+    }
+
     private let (eventStream, eventContinuation) = AsyncStream.makeStream(of: WebRTCWrapper.Event.self, bufferingPolicy: .unbounded)
 
     private var mediaConstrains: [String: String] = [:]
@@ -43,6 +40,7 @@ final actor WebRTCWrapper {
 
     private var isRemoteSessionApplied = false
     private var remoteCandidates: [IceCandidateDTO] = []
+    private var disconnectTask: Task<Void, Never>?
 
     private var localVideoSource: RTCVideoSource?
     private var currentCameraPosition: AVCaptureDevice.Position = .front
@@ -63,14 +61,16 @@ final actor WebRTCWrapper {
     }
 }
 
-// MARK: - Public START/STOP
 extension WebRTCWrapper {
     func start(hasVideo: Bool) {
         self.hasVideo = hasVideo
+        isRemoteSessionApplied = false
+        remoteCandidates.removeAll()
+        disconnectTask?.cancel()
+        disconnectTask = nil
 
         let peerConnection = createPeerConnection(iceServers: [defaultIce])
         guard let peerConnection else {
-            // this should never happen --> crash
             fatalError("Could not create new RTCPeerConnection")
         }
         self.peerConnection = peerConnection
@@ -92,56 +92,51 @@ extension WebRTCWrapper {
         eventContinuation.yield(.hasStarted)
     }
 
-    // TODO: fill it properly
     func stop() {
-        stopCaptureLocalVideo()
+        disconnectTask?.cancel()
+        disconnectTask = nil
 
-        // if let renderer, let localVideoTrack {
-        //     videoTrack.remove(localRenderer)
-        // }
+        let localTrackBox = localVideoTrack.map(UncheckedSendableBox.init)
+        let remoteTrackBox = remoteVideoTrack.map(UncheckedSendableBox.init)
+
+        Task { @MainActor in
+            if let localView = VideoRenderRegistry.local, let localTrackBox {
+                localTrackBox.value.remove(localView)
+            }
+
+            if let remoteView = VideoRenderRegistry.remote, let remoteTrackBox {
+                remoteTrackBox.value.remove(remoteView)
+            }
+        }
+
+        stopCaptureLocalVideo()
 
         peerConnection?.close()
         peerConnection = nil
-
-        // audioTrack = nil
-        // videoTrack = nil
-        // videoSender = nil
-        // localVideoSource = nil
-        //
-        // callUuid = nil
-        // remoteSdpSet = false
-        // pendingRemoteIce.removeAll()
-        //
-        // activeAudioSession = nil
+        localVideoTrack = nil
+        remoteVideoTrack = nil
+        localVideoSource = nil
+        remoteCandidates.removeAll()
+        isRemoteSessionApplied = false
+        hasVideo = false
+        isLocalVideoCapturing = false
 
         eventContinuation.yield(.hasStopped)
     }
 }
 
-// MARK: - Private
 private extension WebRTCWrapper {
     func createPeerConnection(iceServers: [RTCIceServer], forceRelay: Bool = false) -> RTCPeerConnection? {
         let config = RTCConfiguration()
         config.iceTransportPolicy = forceRelay ? .relay : .all
         config.iceServers = iceServers
-
-        // Unified plan is more superior than planB
         config.sdpSemantics = .unifiedPlan
-
-        // gatherContinually will let WebRTC to listen to any network changes and send any new candidates to the other client
         config.continualGatheringPolicy = .gatherContinually
-
-        // config.tcpCandidatePolicy = .disabled       // XEP-0176 doesn't support tcp
         config.rtcpMuxPolicy = .negotiate
-
-        // aggressive pings to detect wifi - mobile handoffs better
         config.iceConnectionReceivingTimeout = 1000
         config.iceBackupCandidatePairPingInterval = 2000
-
-        // bigger jitter buffer for better audio quality (2s, default: 1s)
         config.audioJitterBufferMaxPackets = 100
 
-        // Define media constraints. DtlsSrtpKeyAgreement is required to be true to be able to connect with web browsers.
         let constraints = RTCMediaConstraints(
             mandatoryConstraints: [
                 "DtlsSrtpKeyAgreement": kRTCMediaConstraintsValueTrue
@@ -158,23 +153,16 @@ private extension WebRTCWrapper {
             "iceBackupCandidatePairPingInterval": "\(config.iceBackupCandidatePairPingInterval)"
         ]
         logger.log("peerConnection", .debug, "peer connection created", logData, nil)
-        return factory.peerConnection(
-            with: config,
-            constraints: constraints,
-            delegate: nil
-        )
+        return factory.peerConnection(with: config, constraints: constraints, delegate: nil)
     }
 
     private func createMediaSenders(hasVideo: Bool) {
-        // Audio
         let audioConstrains = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         let audioSource = factory.audioSource(with: audioConstrains)
         let audioTrack = factory.audioTrack(with: audioSource, trackId: "audio-" + UUID().uuidString)
         peerConnection?.add(audioTrack, streamIds: ["-"])
 
-        // Video
         if hasVideo {
-            // see https://stackoverflow.com/a/43765394
             let videoSource = factory.videoSource()
             localVideoSource = videoSource
 
@@ -193,7 +181,6 @@ private extension WebRTCWrapper {
             // see https://bugs.chromium.org/p/webrtc/issues/detail?id=10006#c2
             // swiftlint:disable:next implicitly_unwrapped_optional
             let aClass: AnyClass! = object_getClass(videoCapturer)
-            // swiftlint:disable:next implicitly_unwrapped_optional
             let bClass: AnyClass! = object_getClass(videoRotationMocker)
             if videoCapturer.responds(to: NSSelectorFromString("updateOrientation")) {
                 logger.log("media", .debug, "Swizzling method 'updateOrientation' of video capturer...", nil, nil)
@@ -210,25 +197,20 @@ private extension WebRTCWrapper {
             peerConnection?.add(videoTrack, streamIds: ["-"])
             currentCameraPosition = .front
             startCaptureLocalVideo(cameraPosition: .front)
-            eventContinuation.yield(.localVideoTrackReady)
             eventContinuation.yield(.videoSourceChanged(.front))
+        } else {
+            eventContinuation.yield(.localVideoAvailabilityChanged(false))
         }
     }
 
-    // special objc class for swizzle camera rotation method
     private final class VideoRotationMocker: NSObject {
         @objc func dummyUpdateOrientation() {}
     }
 }
 
-// MARK: - Signaling
 extension WebRTCWrapper {
-    // OFFER
     func generateOffer() {
-        let constrains = RTCMediaConstraints(
-            mandatoryConstraints: mediaConstrains,
-            optionalConstraints: nil
-        )
+        let constrains = RTCMediaConstraints(mandatoryConstraints: mediaConstrains, optionalConstraints: nil)
         peerConnection?.offer(for: constrains) { sdp, _ in
             guard let sdp = sdp else {
                 self.logger.log("signaling", .debug, "Can't generate sdp offer for some reason", nil, nil)
@@ -246,12 +228,8 @@ extension WebRTCWrapper {
         eventContinuation.yield(.generatedOffer(sdp))
     }
 
-    // ANSWER
     func generateAnswer() {
-        let constrains = RTCMediaConstraints(
-            mandatoryConstraints: mediaConstrains,
-            optionalConstraints: nil
-        )
+        let constrains = RTCMediaConstraints(mandatoryConstraints: mediaConstrains, optionalConstraints: nil)
         peerConnection?.answer(for: constrains) { sdp, _ in
             guard let sdp = sdp else {
                 self.logger.log("signaling", .debug, "Can't generate sdp answer for some reason", nil, nil)
@@ -269,25 +247,35 @@ extension WebRTCWrapper {
         eventContinuation.yield(.generatedAnswer(sdp))
     }
 
-    // REMOTE
     func setRemoteSdp(_ remoteSdp: SdpDTO) {
         let sdp = remoteSdp.toRTC()
         peerConnection?.setRemoteDescription(sdp) { error in
             let result: SignalingResult = error == nil ? .applied : .failed
-            self.eventContinuation.yield(.remoteSdpApplied(result))
+            if result == .applied {
+                self.isRemoteSessionApplied = true
+                self.drainRemoteIce()
+            }
+            switch remoteSdp.kind {
+            case .offer:
+                self.eventContinuation.yield(.remoteOfferApplied(result))
+            case .answer:
+                self.eventContinuation.yield(.remoteAnswerApplied(result))
+            }
         }
-        isRemoteSessionApplied = true
-        drainRemoteIce()
     }
 
     func setRemoteCandidate(_ remoteCandidate: IceCandidateDTO) {
         remoteCandidates.append(remoteCandidate)
-        drainRemoteIce()
+        if isRemoteSessionApplied {
+            drainRemoteIce()
+        }
     }
 
     private func drainRemoteIce() {
+        guard isRemoteSessionApplied else { return }
+
         let candidates = remoteCandidates.map { $0.toRTC() }
-        remoteCandidates = []
+        remoteCandidates.removeAll()
         for candidate in candidates {
             peerConnection?.add(candidate) { error in
                 let result: SignalingResult = error == nil ? .applied : .failed
@@ -296,80 +284,101 @@ extension WebRTCWrapper {
         }
     }
 
-    //
     func localCandidateGenerated(candidate: IceCandidateDTO) {
         eventContinuation.yield(.generatedLocalCandidate(candidate))
     }
 
     func peerConnectionStateChanged(_ state: WebRTCWrapper.PeerConnectionState) {
-        if state == .connected {
+        switch state {
+        case .connected:
+            disconnectTask?.cancel()
+            disconnectTask = nil
             eventContinuation.yield(.connectionReady)
-        }
-        if state == .failed {
+
+        case .disconnected:
+            disconnectTask?.cancel()
+            disconnectTask = Task { [eventContinuation] in
+                try? await Task.sleep(for: .seconds(3))
+                eventContinuation.yield(.connectionBroken)
+            }
+
+        case .failed:
+            disconnectTask?.cancel()
+            disconnectTask = nil
             eventContinuation.yield(.connectionBroken)
+
+        case .closed:
+            disconnectTask?.cancel()
+            disconnectTask = nil
+
+        default:
+            break
         }
     }
 }
 
-// MARK: - Media
 extension WebRTCWrapper {
     func startCaptureLocalVideo(cameraPosition position: AVCaptureDevice.Position) {
         guard let capturer = videoCapturer as? RTCCameraVideoCapturer else {
             logger.log("media", .debug, "Start capture local: video capturer broken or not ready", nil, nil)
+            eventContinuation.yield(.localVideoAvailabilityChanged(false))
             return
         }
 
         guard
-            let camera = (RTCCameraVideoCapturer.captureDevices().first { $0.position == position }),
-
-            // choose highest res
-            let format = (RTCCameraVideoCapturer.supportedFormats(for: camera).sorted { format1, format2 -> Bool in
+            let camera = RTCCameraVideoCapturer.captureDevices().first(where: { $0.position == position }),
+            let format = RTCCameraVideoCapturer.supportedFormats(for: camera).sorted(by: { format1, format2 -> Bool in
                 let width1 = CMVideoFormatDescriptionGetDimensions(format1.formatDescription).width
                 let width2 = CMVideoFormatDescriptionGetDimensions(format2.formatDescription).width
                 return width1 < width2
             }).last,
-
-            // choose highest fps
-            let fps = (format.videoSupportedFrameRateRanges.sorted { $0.maxFrameRate < $1.maxFrameRate }.last)
+            let fps = format.videoSupportedFrameRateRanges.sorted(by: { $0.maxFrameRate < $1.maxFrameRate }).last
         else {
             logger.log("media", .debug, "Can't access to front camera (is permissions granted?)", nil, nil)
+            eventContinuation.yield(.localVideoAvailabilityChanged(false))
             return
         }
 
-        capturer.startCapture(
-            with: camera,
-            format: format,
-            fps: Int(fps.maxFrameRate)
-        ) { _ in
-            // started
+        capturer.startCapture(with: camera, format: format, fps: Int(fps.maxFrameRate)) { error in
+            let enabled = error == nil
+            Task {
+                await self.localCaptureStarted(position: position, enabled: enabled)
+            }
         }
-        isLocalVideoCapturing = true
+    }
 
-        logger.log("media", .debug, "Start capture local video", nil, nil)
-        eventContinuation.yield(.videoSourceChanged(position))
-        eventContinuation.yield(.videoStateChanged(enabled: true))
+    private func localCaptureStarted(position: AVCaptureDevice.Position, enabled: Bool) {
+        isLocalVideoCapturing = enabled
+        if enabled {
+            logger.log("media", .debug, "Start capture local video", nil, nil)
+            eventContinuation.yield(.videoSourceChanged(position))
+            eventContinuation.yield(.videoStateChanged(enabled: true))
+            eventContinuation.yield(.localVideoAvailabilityChanged(true))
+        } else {
+            logger.log("media", .debug, "Could not start local video capture", nil, nil)
+            eventContinuation.yield(.videoStateChanged(enabled: false))
+            eventContinuation.yield(.localVideoAvailabilityChanged(false))
+        }
     }
 
     func stopCaptureLocalVideo() {
         guard let capturer = videoCapturer as? RTCCameraVideoCapturer else {
             logger.log("media", .debug, "Stop capture local: video capturer broken or not ready", nil, nil)
+            eventContinuation.yield(.localVideoAvailabilityChanged(false))
             return
         }
         capturer.stopCapture {
-            // capturer stopped
+            // stopped
         }
         isLocalVideoCapturing = false
         logger.log("media", .debug, "Stop capture local video", nil, nil)
+        eventContinuation.yield(.localVideoAvailabilityChanged(false))
     }
 
     func switchCamera(_ position: AVCaptureDevice.Position) {
         currentCameraPosition = position
         guard hasVideo else { return }
-
-        // just remember position if camera disabled
         guard isLocalVideoCapturing else { return }
-
-        //
         stopCaptureLocalVideo()
         startCaptureLocalVideo(cameraPosition: position)
     }
@@ -377,9 +386,7 @@ extension WebRTCWrapper {
     func configureAudioSession(enabled: Bool) {
         logger.log("media", .debug, "Configuring shared rtcAudioSession...", nil, nil)
         rtcAudioSession.lockForConfiguration()
-        defer {
-            rtcAudioSession.unlockForConfiguration()
-        }
+        defer { rtcAudioSession.unlockForConfiguration() }
 
         do {
             try rtcAudioSession.setCategory(AVAudioSession.Category.playAndRecord)
@@ -389,7 +396,7 @@ extension WebRTCWrapper {
             logger.log("media", .debug, "Error changeing AVAudioSession category: \(error)", nil, nil)
         }
 
-        rtcAudioSession.useManualAudio = false // true here later, for better control
+        rtcAudioSession.useManualAudio = false
         rtcAudioSession.isAudioEnabled = enabled
         eventContinuation.yield(.audioSessionConfigured)
     }
@@ -402,15 +409,17 @@ extension WebRTCWrapper {
             .receiver
             .track as? RTCVideoTrack
 
-        guard let newTrack else { return }
-        guard newTrack !== remoteVideoTrack else { return }
-
-        remoteVideoTrack = newTrack
-        eventContinuation.yield(.remoteVideoTrackReady)
+        if let newTrack {
+            guard newTrack !== remoteVideoTrack else { return }
+            remoteVideoTrack = newTrack
+            eventContinuation.yield(.remoteVideoAvailabilityChanged(true))
+        } else if remoteVideoTrack != nil {
+            remoteVideoTrack = nil
+            eventContinuation.yield(.remoteVideoAvailabilityChanged(false))
+        }
     }
 }
 
-// MARK: Attach renderers
 extension WebRTCWrapper {
     final class UncheckedSendableBox<T>: @unchecked Sendable {
         let value: T
@@ -441,7 +450,6 @@ extension WebRTCWrapper {
     }
 }
 
-// MARK: - Audio/Video control
 extension WebRTCWrapper {
     func hideVideo() {
         setVideoEnabled(false)
@@ -463,7 +471,6 @@ extension WebRTCWrapper {
         eventContinuation.yield(.audioStateChanged(enabled: true))
     }
 
-    // Fallback to the default playing device: headphones/bluetooth/ear speaker
     func speakerOff() {
         rtcAudioSession.lockForConfiguration()
         do {
@@ -474,11 +481,8 @@ extension WebRTCWrapper {
         }
         rtcAudioSession.unlockForConfiguration()
         eventContinuation.yield(.speakerStateChanged(enabled: false))
-        // Task {
-        // }
     }
 
-    // Force speaker
     func speakerOn() {
         rtcAudioSession.lockForConfiguration()
         do {
@@ -490,8 +494,6 @@ extension WebRTCWrapper {
         }
         rtcAudioSession.unlockForConfiguration()
         eventContinuation.yield(.speakerStateChanged(enabled: true))
-        // Task {
-        // }
     }
 
     private func setAudioEnabled(_ isEnabled: Bool) {
@@ -500,10 +502,8 @@ extension WebRTCWrapper {
             .forEach { $0.isEnabled = isEnabled }
     }
 
-    // enable/disable camera
     private func setVideoEnabled(_ isEnabled: Bool) {
         guard hasVideo else { return }
-
         if isEnabled {
             guard isLocalVideoCapturing == false else { return }
             startCaptureLocalVideo(cameraPosition: currentCameraPosition)
@@ -514,20 +514,20 @@ extension WebRTCWrapper {
     }
 }
 
-// MARK: - Events
 extension WebRTCWrapper {
     enum SignalingResult {
         case applied
         case failed
     }
 
-    enum Event: Sendable {
+    enum Event {
         case hasStarted
         case hasStopped
         case audioSessionConfigured
         case generatedOffer(WebRTCWrapper.SdpDTO)
         case generatedAnswer(WebRTCWrapper.SdpDTO)
-        case remoteSdpApplied(SignalingResult)
+        case remoteOfferApplied(SignalingResult)
+        case remoteAnswerApplied(SignalingResult)
         case remoteIceApplied(SignalingResult)
         case generatedLocalCandidate(WebRTCWrapper.IceCandidateDTO)
         case connectionReady
@@ -536,8 +536,7 @@ extension WebRTCWrapper {
         case audioStateChanged(enabled: Bool)
         case speakerStateChanged(enabled: Bool)
         case videoSourceChanged(AVCaptureDevice.Position)
-
-        case localVideoTrackReady
-        case remoteVideoTrackReady
+        case localVideoAvailabilityChanged(Bool)
+        case remoteVideoAvailabilityChanged(Bool)
     }
 }

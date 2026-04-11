@@ -3,24 +3,27 @@ import AVFoundation
 import CallKit
 import Foundation
 
-/// CallKit transaction errors (CXCallController.requestTransaction):
-/// NSError domain: CXErrorDomainRequestTransaction
-/// (often logged as "com.apple.CallKit.error.requesttransaction").
-/// Codes = CXErrorCodeRequestTransactionError:
-/// 0   Unknown
-/// 1   Unentitled (missing entitlement)
-/// 2   UnknownCallProvider (provider not found/invalidated)
-/// 3   EmptyTransaction (no actions in CXTransaction)
-/// 4   UnknownCallUuid (UUID not known to CallKit)
-/// 5   CallUuidAlreadyExists (duplicate UUID)
-/// 6   InvalidAction (action invalid for current call state)
-/// 7   MaximumCallGroupsReached (call group limit)
-/// 8   CallIsProtected (restricted/protected call)
+// CallKit transaction errors (CXCallController.requestTransaction):
+// NSError domain: CXErrorDomainRequestTransaction
+// (often logged as "com.apple.CallKit.error.requesttransaction").
+// Codes = CXErrorCodeRequestTransactionError:
+// 0   Unknown
+// 1   Unentitled (missing entitlement)
+// 2   UnknownCallProvider (provider not found/invalidated)
+// 3   EmptyTransaction (no actions in CXTransaction)
+// 4   UnknownCallUuid (UUID not known to CallKit)
+// 5   CallUuidAlreadyExists (duplicate UUID)
+// 6   InvalidAction (action invalid for current call state)
+// 7   MaximumCallGroupsReached (call group limit)
+// 8   CallIsProtected (restricted/protected call)
 
 final actor SystemCallWrapper {
     private let logger: LogSink
 
-    var events: AsyncStream<SystemCallWrapper.Event> { eventStream }
+    var events: AsyncStream<SystemCallWrapper.Event> {
+        eventStream
+    }
+
     private let (eventStream, eventContinuation) = AsyncStream.makeStream(of: SystemCallWrapper.Event.self, bufferingPolicy: .unbounded)
 
     private lazy var callKitDelegate: CallKitProviderDelegate = .init(
@@ -38,10 +41,7 @@ final actor SystemCallWrapper {
         return conf
     }()
 
-    private lazy var provider: CXProvider = {
-        let provider = CXProvider(configuration: providerConfig)
-        return provider
-    }()
+    private lazy var provider: CXProvider = .init(configuration: providerConfig)
 
     @MainActor
     private let callController = CXCallController()
@@ -56,7 +56,6 @@ final actor SystemCallWrapper {
     }
 }
 
-// MARK: - Public
 extension SystemCallWrapper {
     func reportOutgoing(call: Call) {
         let startCallAction = CXStartCallAction(
@@ -96,6 +95,7 @@ extension SystemCallWrapper {
         Task {
             do {
                 try await provider.reportNewIncomingCall(with: call.callId, update: callUpdate)
+                incomingCallReported(call.callId)
             } catch {
                 logger.log("provider", .error, "report incoming call failed!", ["error": "\(error)"], nil)
             }
@@ -103,13 +103,16 @@ extension SystemCallWrapper {
     }
 }
 
-// MARK: - Private
 private extension SystemCallWrapper {
     func startCallReported(_ callId: UUID, _ success: Bool) {
         logger.log("provider", .debug, "reported start call with success: \(success)", nil, nil)
         if success {
             eventContinuation.yield(.startCallReported(callId))
         }
+    }
+
+    func incomingCallReported(_ callId: UUID) {
+        eventContinuation.yield(.incomingCallReported(callId))
     }
 
     func audioSessionStateChanged(isActive: Bool) {
@@ -124,12 +127,11 @@ private extension SystemCallWrapper {
         eventContinuation.yield(.callEnded(callId))
     }
 
-    func callAnswerReported() {
-        eventContinuation.yield(.callAnswered)
+    func callAnswerReported(_ callId: UUID) {
+        eventContinuation.yield(.callAnswered(callId))
     }
 }
 
-// MARK: - CallKit delegate
 final class CallKitProviderDelegate: NSObject, CXProviderDelegate {
     let logger: LogSink
     weak var wrapper: SystemCallWrapper?
@@ -158,7 +160,7 @@ final class CallKitProviderDelegate: NSObject, CXProviderDelegate {
 
         guard let wrapper else { return }
         Task {
-            await wrapper.callAnswerReported()
+            await wrapper.callAnswerReported(callId)
         }
     }
 
@@ -189,22 +191,17 @@ final class CallKitProviderDelegate: NSObject, CXProviderDelegate {
         }
     }
 
-    func providerDidReset(_: CXProvider) {
-        // There usually: reset internal state, end calls, etc.
-    }
-
-    func provider(_: CXProvider, timedOutPerforming _: CXAction) {
-        // after timeout fullfil/fail is no usable anymore. There we need close call
-    }
+    func providerDidReset(_: CXProvider) {}
+    func provider(_: CXProvider, timedOutPerforming _: CXAction) {}
 }
 
-// MARK: - Events
 extension SystemCallWrapper {
-    enum Event: Sendable {
+    enum Event {
         case startCallReported(UUID)
+        case incomingCallReported(UUID)
         case audioSessionActivated
         case audioSessionDeactivated
         case callEnded(UUID)
-        case callAnswered
+        case callAnswered(UUID)
     }
 }

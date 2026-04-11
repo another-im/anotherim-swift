@@ -3,8 +3,6 @@ import SwiftUI
 
 struct RootView: View {
     @State private var availability = AccountsState.Availability.fetching
-
-    @State private var isCalling = false
     @State private var call: Call?
 
     var body: some View {
@@ -24,11 +22,11 @@ struct RootView: View {
                 StartScreen()
             }
         }
-        .if(isCalling && call != nil) { view in
+        .if(call.map(shouldShowActiveCallScreen) == true) { view in
             view.overlay {
-                // its safe here
-                // swiftlint:disable:next force_unwrapping
-                ActiveCallScreen(call: call!)
+                if let call {
+                    ActiveCallScreen(call: call)
+                }
             }
         }
         .task {
@@ -36,14 +34,17 @@ struct RootView: View {
             for await state in await appStore.stateStream() {
                 availability = state.accounts.accountsAvailability
                 call = state.callState.activeCall
-                if let call {
-                    if call.direction == .outgoing {
-                        isCalling = call.status.rawValue >= 1
-                    } else {
-                        isCalling = call.status.rawValue > 2
-                    }
-                }
             }
         }
+    }
+}
+
+private func shouldShowActiveCallScreen(_ call: Call) -> Bool {
+    switch call.direction {
+    case .outgoing:
+        return true
+
+    case .incoming:
+        return call.status != .ringing
     }
 }

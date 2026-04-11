@@ -3,78 +3,46 @@ import Collections
 import Foundation
 import SwiftUI
 
-// MARK: - View
 struct ConversationScreen: View {
     @Environment(\.router) var router
-
-    @StateObject private var model = ConversationScreenModel()
-    @State private var statusText: String = L10n.Chat.Status.LastSeen.recently
     @StateObject private var keyboardObserver = KeyboardObserver()
-    @State private var scrollToBottomTrigger: Int = 0
+
+    private let incrementalListBuilder = IncrementalListBuilder()
+    private let statusText = L10n.Chat.Status.LastSeen.recently
+
     @State private var listAction: InfiniteViewAction?
     @State private var pendingScrollToBottomAfterSend = false
-
     @State private var conversation: Conversation?
     @State private var loadingState: ConversationState.LoadingState = .idle
     @State private var currentUserJid: String?
     @State private var messages: OrderedSet<Message> = []
+    @State private var replyToMessage: Message?
     @State private var maxAttachmentSizeBytes: Int?
-    @State private var attachmentError: AttachmentError?
-
-    @State private var rebuildTrigger = 0
+    @State private var inputHeight: CGFloat = 0
+    @State private var keyboardHeight: CGFloat = 0
+    @State private var bottomSafeAreaInset: CGFloat = 0
+    @State private var isAtBottom = true
+    @State private var hasObservedValidViewport = false
+    @State private var didPerformInitialScroll = false
+    @State private var presentation: ConversationPresentation = .empty
+    @State private var isAttachmentErrorAlertPresented = false
 
     var body: some View {
         Group {
-            if shouldShowEmptyState {
+            if loadingState == .empty {
                 ConversationEmptyScreen()
             } else {
                 ConversationList(
-                    items: model.listItems,
-                    edgeInsets: model.listEdgeInsets,
-                    onLoadMore: handleLoadMore,
-                    onScrollMetricsChanged: { metrics in
-                        guard metrics.contentSize.height > 0 else { return }
-                        model.handleInitialMetricsIfNeeded(hasMessages: !model.listItems.isEmpty)
-                    },
-                    onIsAtBottomChanged: { isAtBottom in
-                        model.updateIsAtBottom(isAtBottom)
-                    },
-                    anchorForItem: { item in
-                        item.messageAnchor
-                    },
+                    conversationID: conversation?.id,
+                    items: presentation.items,
+                    edgeInsets: listEdgeInsets,
+                    isLoadingHistory: loadingState == .loadingHistory,
+                    canLoadPreviousPage: canLoadPreviousPage,
+                    onLoadPreviousPage: handleLoadPreviousPage,
+                    onViewportChanged: handleViewportChanged,
                     action: $listAction,
-                    contentBuilder: { item in
-                        switch item {
-                        case .dateHeader(_, let date):
-                            ConversationSectionHeaderView(date: date)
-
-                        case .message(let id, let conversation, let message):
-                            if let rowModel = model.rowModelsById[id] {
-                                ConversationMessageRow(
-                                    message: rowModel.message,
-                                    previousMessage: rowModel.previousMessage,
-                                    nextMessage: rowModel.nextMessage,
-                                    currentUserJid: currentUserJid,
-                                    isGroupChat: conversation.type == .group,
-                                    senderDisplayName: rowModel.senderDisplayName,
-                                    senderAvatarKey: rowModel.senderAvatarKey
-                                )
-                            }
-                        }
-                    }
+                    contentBuilder: contentBuilder
                 )
-                .onChange(of: model.shouldPerformInitialScroll(hasMessages: !model.listItems.isEmpty)) { _, newValue in
-                    guard newValue else { return }
-
-                    listAction = .bottom(animated: false)
-
-                    DispatchQueue.main.async {
-                        model.phase = .ready
-                    }
-                }
-                .onChange(of: scrollToBottomTrigger) { _, _ in
-                    listAction = .bottom(animated: true)
-                }
             }
         }
         .gradientBackground()
@@ -82,124 +50,15 @@ struct ConversationScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
-        .toolbar {
-            SharedNavBarButton(
-                placement: .navigation,
-                image: Image(systemName: "chevron.left")
-            ) {
-                router.dismissScreen()
-                Task {
-                    await appStore.send(.conversation(.clearCurrent))
-                }
-            }
-
-            ToolbarItem(placement: .principal) {
-                VStack(spacing: 2) {
-                    Text(conversation?.participantName ?? conversation?.participantJid ?? L10n.Conversation.title)
-                        .font(.title2semibold)
-                        .foregroundStyle(Color.Material.Text.main)
-                        .lineLimit(1)
-
-                    Text(statusText)
-                        .font(.body3)
-                        .foregroundStyle(Color.Material.Text.sub)
-                }
-                .onTapGesture {
-                    showConversationSettings()
-                }
-            }
-
-            SharedToolbarAvatarView(
-                iconType: .charCircle(conversation?.participantJid ?? "")
-            ) {
-                hideKeyboard()
-                showConversationSettings()
-            }
-        }
-        .simultaneousGesture(
-            TapGesture().onEnded {
-                hideKeyboard()
-            }
-        )
-        .safeAreaInset(edge: .top) {
-            if !isChatSecure {
-                ConversationEncryptionWarningView()
-            }
-        }
-        .overlay(alignment: .bottom) {
-            ConversationBottomFadeOverlay(
-                height: model.bottomOverlayHeight + 24
-            )
-        }
-        .overlay(alignment: .bottom) {
-            ConversationBottomOverlay(
-                loadingState: $loadingState,
-                isChatSecure: isChatSecure,
-                maxAttachmentSizeBytes: maxAttachmentSizeBytes,
-                bottomMargin: model.bottomOverlaySpacing,
-                keyboardHeight: model.keyboardHeight,
-                bottomSafeAreaInset: model.bottomSafeAreaInset,
-                onSendRequested: {
-                    pendingScrollToBottomAfterSend = true
-                },
-                onHeightChange: { newHeight in
-                    model.updateInputHeight(newHeight)
-                }
-            )
-        }
-        .overlay(alignment: .bottomTrailing) {
-            if !model.isAtBottom {
-                Button {
-                    scrollToBottomTrigger += 1
-                } label: {
-                    Image(systemName: "arrow.down")
-                        .foregroundStyle(Color.Material.Elements.active)
-                        .frame(width: 44, height: 44)
-                        .materialBackground(cornerRadius: UIConstants.bigCornerRadius)
-                }
-                .padding(.trailing, UIConstants.defaultPadding)
-                .padding(.bottom, model.bottomOverlayHeight + UIConstants.smallPadding)
-                .animation(.easeOut(duration: 0.2), value: model.isAtBottom)
-                .animation(.easeOut(duration: 0.25), value: model.bottomOverlayHeight)
-            }
-        }
-        .task {
-            refreshBottomSafeAreaInset()
-            for await state in await appStore.stateStream() {
-                currentUserJid = state.accounts.list.first(where: \.isSelected)?.bareJidStr
-                conversation = state.conversation.current
-                loadingState = state.conversation.loadingState
-                messages = state.conversation.messages
-                maxAttachmentSizeBytes = state.login.maxAttachmentSizeBytes
-                attachmentError = state.conversation.attachmentError
-            }
-        }
-        .onChange(of: messages) { _, _ in rebuildTrigger += 1 }
-        .onChange(of: conversation?.id) { _, _ in rebuildTrigger += 1 }
-        .onChange(of: currentUserJid) { _, _ in rebuildTrigger += 1 }
-        .onChange(of: rebuildTrigger) { _, _ in
-            model.rebuildListItems(
-                messages: messages,
-                conversation: conversation,
-                currentUserJid: currentUserJid
-            )
-
-            guard pendingScrollToBottomAfterSend else { return }
-
-            pendingScrollToBottomAfterSend = false
-            listAction = .bottom(animated: false)
-        }
-        .onChange(of: attachmentError) { _, newValue in
-            guard newValue != nil else {
-                model.resetAttachmentErrorAlert()
-                return
-            }
-
-            guard !model.isAttachmentErrorAlertPresented else { return }
-            showAttachmentErrorAlert()
-        }
-        .onChange(of: keyboardObserver.height) { _, newValue in
-            model.updateKeyboardHeight(newValue)
+        .toolbar { toolbarContent }
+        .simultaneousGesture(TapGesture().onEnded(hideKeyboard))
+        .safeAreaInset(edge: .top) { if !isChatSecure { ConversationEncryptionWarningView() } }
+        .overlay(alignment: .bottom) { ConversationBottomFadeOverlay(height: bottomOverlayHeight + 24) }
+        .overlay(alignment: .bottom) { bottomOverlay }
+        .overlay(alignment: .bottomTrailing) { jumpToLatestButton }
+        .task(observeStore)
+        .onChange(of: keyboardObserver.height) { _, height in
+            updateKeyboardHeight(height)
             refreshBottomSafeAreaInset()
         }
         .ignoresSafeArea(.keyboard)
@@ -207,43 +66,211 @@ struct ConversationScreen: View {
     }
 }
 
-// MARK: - Computed Properties
 private extension ConversationScreen {
+    @ToolbarContentBuilder
+    var toolbarContent: some ToolbarContent {
+        SharedNavBarButton(placement: .navigation, image: Image(systemName: "chevron.left")) {
+            router.dismissScreen()
+            Task { await appStore.send(.conversation(.clearCurrent)) }
+        }
+
+        ToolbarItem(placement: .principal) {
+            VStack(spacing: 2) {
+                Text(conversation?.participantName ?? conversation?.participantJid ?? L10n.Conversation.title)
+                    .font(.title2semibold)
+                    .foregroundStyle(Color.Material.Text.main)
+                    .lineLimit(1)
+
+                Text(statusText)
+                    .font(.body3)
+                    .foregroundStyle(Color.Material.Text.sub)
+            }
+            .onTapGesture(perform: showConversationSettings)
+        }
+
+        SharedToolbarAvatarView(iconType: .charCircle(conversation?.participantJid ?? "")) {
+            hideKeyboard()
+            showConversationSettings()
+        }
+    }
+
+    @ViewBuilder
+    var bottomOverlay: some View {
+        ConversationBottomOverlay(
+            loadingState: $loadingState,
+            isChatSecure: isChatSecure,
+            maxAttachmentSizeBytes: maxAttachmentSizeBytes,
+            replyToMessage: replyToMessage,
+            bottomMargin: UIConstants.smallPadding,
+            keyboardHeight: keyboardHeight,
+            bottomSafeAreaInset: bottomSafeAreaInset,
+            onSendRequested: { pendingScrollToBottomAfterSend = true },
+            onSendText: sendText,
+            onClearReplyTarget: clearReplyTarget,
+            onHeightChange: updateInputHeight
+        )
+    }
+
+    @ViewBuilder
+    var jumpToLatestButton: some View {
+        if !isAtBottom {
+            Button { requestScrollToBottom(animated: true) } label: {
+                Image(systemName: "arrow.down")
+                    .foregroundStyle(Color.Material.Elements.active)
+                    .frame(width: 44, height: 44)
+                    .materialBackground(cornerRadius: UIConstants.bigCornerRadius)
+            }
+            .padding(.trailing, UIConstants.defaultPadding)
+            .padding(.bottom, bottomOverlayHeight + UIConstants.smallPadding)
+            .animation(.easeOut(duration: 0.2), value: isAtBottom)
+            .animation(.easeOut(duration: 0.25), value: bottomOverlayHeight)
+        }
+    }
+
     var isChatSecure: Bool {
         guard let conversation, let currentUserJid else { return true }
-
-        let isChatUnsecured =
-            UserData.Chats.List.unsecuredChats[currentUserJid]?.contains(conversation.participantJid) ?? false
-
-        return UserData.General.Security.encryptionEnabled && !isChatUnsecured
+        let unsecured = UserData.Chats.List.unsecuredChats[currentUserJid]?.contains(conversation.participantJid) ?? false
+        return UserData.General.Security.encryptionEnabled && !unsecured
     }
 
-    var shouldShowEmptyState: Bool {
-        loadingState == .empty
+    var firstHistoryAnchor: MessageAnchor? { presentation.items.lazy.compactMap(\.messageAnchor).first }
+    var bottomOverlayHeight: CGFloat { inputHeight + keyboardHeight + bottomSafeAreaInset + UIConstants.smallPadding }
+    var listEdgeInsets: EdgeInsets { EdgeInsets(top: 0, leading: 0, bottom: bottomOverlayHeight, trailing: 0) }
+
+    var canLoadPreviousPage: Bool {
+        didPerformInitialScroll
+            && conversation != nil
+            && !presentation.items.isEmpty
+            && loadingState != .loadingInitial
+            && loadingState != .empty
     }
 
-    var firstHistoryAnchor: MessageAnchor? {
-        model.listItems.lazy.compactMap(\.messageAnchor).first
+    var canPerformInitialScroll: Bool {
+        !didPerformInitialScroll && hasObservedValidViewport && inputHeight > 0 && !presentation.items.isEmpty
     }
 }
 
-// MARK: - Actions
 private extension ConversationScreen {
-    func handleLoadMore(_ edge: Edge) async -> Bool {
-        guard edge == .top else { return false }
-        guard model.phase == .ready else { return false }
-        guard let conversationId = conversation?.id else { return false }
-        guard let anchor = firstHistoryAnchor else { return false }
+    func observeStore() async {
+        refreshBottomSafeAreaInset()
+        for await state in await appStore.stateStream() { applyStoreState(state) }
+    }
 
-        await appStore.send(.conversation(.getMessages(
-            dialogId: conversationId,
-            anchor: anchor,
-            anchorType: .backward
-        )))
+    func applyStoreState(_ state: AppState) {
+        let conversationChanged = conversation?.id != state.conversation.current?.id
+        let messagesChanged = messages != state.conversation.messages
+        let replyChanged = replyToMessage != state.conversation.replyToMessage
 
+        if conversationChanged { resetScrollLifecycle() }
+
+        currentUserJid = state.accounts.list.first(where: \.isSelected)?.bareJidStr
+        conversation = state.conversation.current
+        loadingState = state.conversation.loadingState
+        messages = state.conversation.messages
+        replyToMessage = state.conversation.replyToMessage
+        maxAttachmentSizeBytes = state.login.maxAttachmentSizeBytes
+
+        if conversationChanged || messagesChanged {
+            rebuildPresentation()
+        } else if replyChanged {
+            tryPerformInitialScrollIfNeeded()
+        }
+
+        handleAttachmentErrorTransition(to: state.conversation.attachmentError)
+    }
+
+    func rebuildPresentation() {
+        let next = incrementalListBuilder.build(
+            messages: messages,
+            conversation: conversation,
+            existingRowsById: presentation.rowsById
+        )
+        let nextIDs = next.items.map(\.id)
+        let currentIDs = presentation.items.map(\.id)
+        presentation = nextIDs == currentIDs ? ConversationPresentation(items: presentation.items, rowsById: next.rowsById) : next
+
+        if pendingScrollToBottomAfterSend {
+            pendingScrollToBottomAfterSend = false
+            requestScrollToBottom(animated: false)
+        } else {
+            tryPerformInitialScrollIfNeeded()
+        }
+    }
+
+    func handleAttachmentErrorTransition(to newValue: AttachmentError?) {
+        guard newValue != nil else {
+            isAttachmentErrorAlertPresented = false
+            return
+        }
+        guard !isAttachmentErrorAlertPresented else { return }
+        showAttachmentErrorAlert()
+    }
+
+    func resetScrollLifecycle() {
+        hasObservedValidViewport = false
+        didPerformInitialScroll = false
+        isAtBottom = true
+        pendingScrollToBottomAfterSend = false
+        listAction = nil
+    }
+}
+
+private extension ConversationScreen {
+    @ViewBuilder
+    func contentBuilder(for item: ConversationListItem) -> some View {
+        switch item {
+        case .dateHeader(_, let date):
+            ConversationSectionHeaderView(date: date)
+        case .message(let id, _):
+            if let rowModel = presentation.rowsById[id], let conversation {
+                ConversationMessageRow(
+                    message: rowModel.message,
+                    previousMessage: rowModel.previousMessage,
+                    nextMessage: rowModel.nextMessage,
+                    isGroupChat: conversation.type == .group,
+                    senderDisplayName: rowModel.senderDisplayName
+                )
+            }
+        }
+    }
+
+    func handleViewportChanged(_ viewport: ConversationListViewport) {
+        isAtBottom = viewport.isAtBottom
+        hasObservedValidViewport = hasObservedValidViewport || viewport.hasValidViewport
+        tryPerformInitialScrollIfNeeded()
+    }
+
+    func handleLoadPreviousPage() async -> Bool {
+        guard canLoadPreviousPage,
+              let dialogId = conversation?.id,
+              let anchor = firstHistoryAnchor
+        else { return false }
+
+        await appStore.send(.conversation(.getMessages(dialogId: dialogId, anchor: anchor, anchorType: .backward)))
         return true
     }
 
+    func tryPerformInitialScrollIfNeeded() {
+        guard canPerformInitialScroll else { return }
+        didPerformInitialScroll = true
+        DispatchQueue.main.async {
+            guard self.didPerformInitialScroll, !self.presentation.items.isEmpty else { return }
+            self.requestScrollToBottom(animated: false)
+        }
+    }
+
+    func requestScrollToBottom(animated: Bool) { listAction = .bottom(animated: animated) }
+
+    func sendText(_ text: String) {
+        Task { await appStore.send(.conversation(.sendText(text))) }
+    }
+
+    func clearReplyTarget() {
+        Task { await appStore.send(.conversation(.clearReplyTarget)) }
+    }
+}
+
+private extension ConversationScreen {
     func showConversationSettings() {
         router.showScreen(.push) { _ in
             if let conversation, conversation.type == .group, let currentUserJid {
@@ -255,64 +282,59 @@ private extension ConversationScreen {
     }
 
     func showAttachmentErrorAlert() {
-        model.isAttachmentErrorAlertPresented = true
+        isAttachmentErrorAlertPresented = true
         router.showAlert(
             .alert,
             title: L10n.Conversation.Attachment.errorTitle,
             subtitle: L10n.Conversation.Attachment.errorMessage,
             alert: {
-                Button(
-                    role: .cancel,
-                    action: {
-                        model.isAttachmentErrorAlertPresented = false
-                        Task {
-                            await appStore.send(.conversation(.clearAttachmentError))
-                        }
-                    },
-                    label: {
-                        Text(L10n.Global.cancel)
-                    }
-                )
+                Button(role: .cancel) {
+                    isAttachmentErrorAlertPresented = false
+                    Task { await appStore.send(.conversation(.clearAttachmentError)) }
+                } label: {
+                    Text(L10n.Global.cancel)
+                }
             }
         )
     }
 
     func hideKeyboard() {
-        UIApplication.shared.sendAction(
-            #selector(UIResponder.resignFirstResponder),
-            to: nil,
-            from: nil,
-            for: nil
-        )
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
-}
 
-// MARK: - Helpers
-private extension ConversationScreen {
+    func updateInputHeight(_ value: CGFloat) {
+        guard abs(inputHeight - value) > 0.5 else { return }
+        inputHeight = value
+        tryPerformInitialScrollIfNeeded()
+    }
+
+    func updateKeyboardHeight(_ value: CGFloat) {
+        guard abs(keyboardHeight - value) > 0.5 else { return }
+        keyboardHeight = value
+    }
+
     func refreshBottomSafeAreaInset() {
-        guard
-            let windowScene = UIApplication.shared.connectedScenes
-                .compactMap({ $0 as? UIWindowScene })
-                .first,
-            let window = windowScene.windows.first(where: \.isKeyWindow)
-        else {
-            return
-        }
+        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first,
+              let window = scene.windows.first(where: \.isKeyWindow)
+        else { return }
 
-        model.updateBottomSafeAreaInset(window.safeAreaInsets.bottom)
+        let value = window.safeAreaInsets.bottom
+        guard abs(bottomSafeAreaInset - value) > 0.5 else { return }
+        bottomSafeAreaInset = value
     }
 }
 
-// MARK: - Overlays
 private struct ConversationBottomOverlay: View {
     @Binding var loadingState: ConversationState.LoadingState
-
     let isChatSecure: Bool
     let maxAttachmentSizeBytes: Int?
+    let replyToMessage: Message?
     let bottomMargin: CGFloat
     let keyboardHeight: CGFloat
     let bottomSafeAreaInset: CGFloat
     let onSendRequested: () -> Void
+    let onSendText: (String) -> Void
+    let onClearReplyTarget: () -> Void
     let onHeightChange: (CGFloat) -> Void
 
     var body: some View {
@@ -320,10 +342,12 @@ private struct ConversationBottomOverlay: View {
             loadingState: $loadingState,
             isChatSecure: isChatSecure,
             maxAttachmentSizeBytes: maxAttachmentSizeBytes,
-            onSendRequested: onSendRequested
-        ) { newHeight in
-            onHeightChange(newHeight)
-        }
+            replyToMessage: replyToMessage,
+            onSendRequested: onSendRequested,
+            onSendText: onSendText,
+            onClearReplyTarget: onClearReplyTarget,
+            onHeightChange: onHeightChange
+        )
         .padding(.horizontal, UIConstants.smallPadding)
         .padding(.bottom, bottomSafeAreaInset + bottomMargin + keyboardHeight)
         .animation(.easeOut(duration: 0.25), value: keyboardHeight)

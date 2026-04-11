@@ -2,158 +2,146 @@ import another_xmpp_swift
 import SwiftUI
 
 struct ConversationTextInput: View {
-    @Environment(\.router) var router
-
+    @Environment(\.router) private var router
     @Binding var loadingState: ConversationState.LoadingState
 
     let isChatSecure: Bool
-
-    var maxAttachmentSizeBytes: Int?
+    let maxAttachmentSizeBytes: Int?
+    let replyToMessage: Message?
     let onSendRequested: () -> Void
+    let onSendText: (String) -> Void
+    let onClearReplyTarget: () -> Void
     var onHeightChange: ((CGFloat) -> Void)?
 
-    @State private var messageStr: String = ""
-
-    @State private var replyToMessage: Message?
-
+    @State private var message = ""
     @State private var showSendingOverlay = false
     @State private var sendingOverlayTask: Task<Void, Never>?
-
     @FocusState private var isFocused: Bool
 
     var body: some View {
         HStack(alignment: .bottom, spacing: UIConstants.mediumSpacing) {
-            // Attachments
             TextInputActionButton(
                 iconName: "paperclip",
-                foregroundStyle: Color.Material.Elements.active
-            ) {
-                router.showResizableSheet(
-                    sheetDetents: [.fraction(2 / 3)],
-                    selection: nil,
-                    showDragIndicator: false
-                ) { _ in
-                    AttachmentPickerSheet(
-                        isChatSecure: isChatSecure,
-                        maxAttachmentSizeBytes: maxAttachmentSizeBytes
-                    )
-                }
-            }
+                foregroundStyle: Color.Material.Elements.active,
+                action: showAttachmentPicker
+            )
 
-            // Text field
             VStack(alignment: .leading, spacing: UIConstants.mediumSpacing) {
                 TextInputReplyView(
-                    replyToMessage: $replyToMessage
+                    replyToMessage: replyToMessage,
+                    onClearReplyTarget: onClearReplyTarget
                 )
-
-                TextField(
-                    "",
-                    text: $messageStr,
-                    prompt: Text(L10n.Chat.textfieldPrompt)
-                        .foregroundStyle(Color.Material.Shape.separator),
-                    axis: .vertical
-                )
-                .font(.body1)
-                .foregroundStyle(Color.Material.Text.main)
-                .accentColor(.Material.Shape.black)
-                .focused($isFocused)
-                .lineLimit(1 ... 10)
+                textField
             }
             .padding(.horizontal, UIConstants.mediumPadding)
             .padding(.vertical, UIConstants.smallPadding)
             .materialBackground()
 
-            // Send
             TextInputActionButton(
-                iconName: messageStr.isEmpty ? "paperplane" : "paperplane.fill",
-                foregroundStyle: messageStr.isEmpty ? Color.Material.Elements.inactive : .Material.Elements.active
-            ) {
-                guard !messageStr.isEmpty else { return }
-                Task { [messageStr] in
-                    await appStore.send(.conversation(.sendText(messageStr)))
-                    onSendRequested()
-                }
-                messageStr.removeAll()
-            }
+                iconName: canSend ? "paperplane.fill" : "paperplane",
+                foregroundStyle: canSend ? .Material.Elements.active : Color.Material.Elements.inactive,
+                action: sendMessage
+            )
         }
         .contentShape(Rectangle())
-        .measureHeight { height in
-            onHeightChange?(height)
-        }
+        .measureHeight { onHeightChange?($0) }
         .overlay(alignment: .top) {
-            sendingStateOverlay()
-                .offset(x: 0, y: -UIConstants.chatInputBottomPadding)
+            SendingOverlayView(isVisible: showSendingOverlay)
+                .offset(y: -UIConstants.chatInputBottomPadding)
         }
-        .task {
-            for await state in await appStore.stateStream() {
-                replyToMessage = state.conversation.replyToMessage
-            }
-        }
-        .onAppear {
-            guard UserData.Preferences.Interface.chatAutofocusAllowed else { return }
-            withTransaction(Transaction(animation: nil)) {
-                isFocused = true
-            }
-        }
+        .onAppear(perform: autofocusIfNeeded)
+        .onDisappear(perform: cancelSendingOverlayTask)
         .onChange(of: loadingState) { _, newState in
-            setSendingOverlayTask(with: newState)
-        }
-    }
-
-    @ViewBuilder
-    private func sendingStateOverlay() -> some View {
-        if showSendingOverlay {
-            HStack(spacing: UIConstants.defaultSpacing) {
-                ProgressView()
-                    .controlSize(.small)
-
-                Text(L10n.Chat.Message.Status.sending)
-                    .font(.body2semibold)
-                    .foregroundStyle(Color.Material.Text.main)
-            }
-            .padding(.vertical, UIConstants.mediumPadding)
-            .padding(.horizontal, UIConstants.defaultPadding)
-            .materialBackground(
-                cornerRadius: UIConstants.bigCornerRadius
-            )
-            .transition(.asymmetric(
-                insertion: .move(edge: .bottom).combined(with: .opacity),
-                removal: .opacity
-            ))
-        }
-    }
-
-    private func setSendingOverlayTask(with state: ConversationState.LoadingState) {
-        sendingOverlayTask?.cancel()
-
-        if state == .sending {
-            showSendingOverlay = false
-
-            sendingOverlayTask = Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 300_000_000)
-                guard !Task.isCancelled, loadingState == .sending else { return }
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    showSendingOverlay = true
-                }
-            }
-        } else {
-            withAnimation(.easeInOut(duration: 0.2)) {
-                showSendingOverlay = false
-            }
+            updateSendingOverlay(for: newState)
         }
     }
 }
 
-// MARK: - Subviews
+private extension ConversationTextInput {
+    var trimmedMessage: String {
+        message.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var canSend: Bool {
+        !trimmedMessage.isEmpty
+    }
+
+    var textField: some View {
+        TextField(
+            "",
+            text: $message,
+            prompt: Text(L10n.Chat.textfieldPrompt)
+                .foregroundStyle(Color.Material.Shape.separator),
+            axis: .vertical
+        )
+        .font(.body1)
+        .foregroundStyle(Color.Material.Text.main)
+        .accentColor(.Material.Shape.black)
+        .focused($isFocused)
+        .lineLimit(1 ... 10)
+    }
+
+    func showAttachmentPicker() {
+        router.showResizableSheet(
+            sheetDetents: [.fraction(2.0 / 3.0)],
+            selection: nil,
+            showDragIndicator: false
+        ) { _ in
+            AttachmentPickerSheet(
+                isChatSecure: isChatSecure,
+                maxAttachmentSizeBytes: maxAttachmentSizeBytes
+            )
+        }
+    }
+
+    func sendMessage() {
+        let text = trimmedMessage
+        guard !text.isEmpty else { return }
+        onSendText(text)
+        onSendRequested()
+        message.removeAll()
+    }
+
+    func autofocusIfNeeded() {
+        guard UserData.Preferences.Interface.chatAutofocusAllowed else { return }
+        withTransaction(Transaction(animation: nil)) {
+            isFocused = true
+        }
+    }
+
+    func updateSendingOverlay(for state: ConversationState.LoadingState) {
+        cancelSendingOverlayTask()
+
+        guard state == .sending else {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                showSendingOverlay = false
+            }
+            return
+        }
+
+        showSendingOverlay = false
+        sendingOverlayTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            guard !Task.isCancelled, loadingState == .sending else { return }
+            withAnimation(.easeInOut(duration: 0.2)) {
+                showSendingOverlay = true
+            }
+        }
+    }
+
+    func cancelSendingOverlayTask() {
+        sendingOverlayTask?.cancel()
+        sendingOverlayTask = nil
+    }
+}
+
 private struct TextInputActionButton: View {
     let iconName: String
     let foregroundStyle: Color
     let action: () -> Void
 
     var body: some View {
-        Button {
-            action()
-        } label: {
+        Button(action: action) {
             Image(systemName: iconName)
                 .font(.icon)
                 .foregroundStyle(foregroundStyle)
@@ -165,9 +153,34 @@ private struct TextInputActionButton: View {
     }
 }
 
-// MARK: - Reply View
+private struct SendingOverlayView: View {
+    let isVisible: Bool
+
+    var body: some View {
+        if isVisible {
+            HStack(spacing: UIConstants.defaultSpacing) {
+                ProgressView()
+                    .controlSize(.small)
+                Text(L10n.Chat.Message.Status.sending)
+                    .font(.body2semibold)
+                    .foregroundStyle(Color.Material.Text.main)
+            }
+            .padding(.vertical, UIConstants.mediumPadding)
+            .padding(.horizontal, UIConstants.defaultPadding)
+            .materialBackground(cornerRadius: UIConstants.bigCornerRadius)
+            .transition(
+                .asymmetric(
+                    insertion: .move(edge: .bottom).combined(with: .opacity),
+                    removal: .opacity
+                )
+            )
+        }
+    }
+}
+
 private struct TextInputReplyView: View {
-    @Binding var replyToMessage: Message?
+    let replyToMessage: Message?
+    let onClearReplyTarget: () -> Void
 
     var body: some View {
         if let replyToMessage {
@@ -178,24 +191,12 @@ private struct TextInputReplyView: View {
                         .foregroundStyle(Color.Material.Shape.black)
                         .lineLimit(1)
 
-                    Group {
-                        if replyToMessage.isAttachment {
-                            Text(L10n.Chat.Reply.attachment)
-                                .foregroundStyle(Color.Material.Chat.systemText)
-                        } else {
-                            Text(replyToMessage.body ?? "")
-                                .foregroundStyle(Color.Material.Text.main)
-                        }
-                    }
-                    .font(.body2)
-                    .lineLimit(1)
+                    replyText(for: replyToMessage)
+                        .font(.body2)
+                        .lineLimit(1)
                 }
 
-                Button {
-                    Task {
-                        await appStore.send(.conversation(.clearReplyTarget))
-                    }
-                } label: {
+                Button(action: onClearReplyTarget) {
                     Image(systemName: "xmark")
                         .font(.body2)
                         .foregroundStyle(Color.Material.Elements.active)
@@ -214,6 +215,17 @@ private struct TextInputReplyView: View {
                     }
             }
             .clipShape(RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius))
+        }
+    }
+
+    @ViewBuilder
+    private func replyText(for message: Message) -> some View {
+        if message.isAttachment {
+            Text(L10n.Chat.Reply.attachment)
+                .foregroundStyle(Color.Material.Chat.systemText)
+        } else {
+            Text(message.body ?? "")
+                .foregroundStyle(Color.Material.Text.main)
         }
     }
 }

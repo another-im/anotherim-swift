@@ -46,7 +46,7 @@ struct ContactsScreen: View {
             // potentially add sort
             SharedNavBarButton(
                 placement: .topBarTrailing,
-                image: Image(systemName: "plus"),
+                image: Image(systemName: "plus")
             ) {
                 router.showScreen(.fullScreenCover) { _ in
                     AddContactOrChannelScreen()
@@ -158,7 +158,7 @@ private struct ContactsScreenRow: View {
             Button(L10n.Contacts.sendMessage, systemImage: "message") {
                 startChat()
             }
-            
+
             Divider()
 
             Button(L10n.Contacts.editContact) {

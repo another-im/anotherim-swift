@@ -1,5 +1,6 @@
 import another_tca_swift
 import another_xmpp_swift
+import CryptoKit
 import Foundation
 
 enum CallReducer {
@@ -34,9 +35,10 @@ enum CallReducer {
         case .call(.clean):
             newState.callState.activeCall = nil
 
-        case .call(.incoming(.start(let from, let media, let callId))):
+        case .call(.incoming(.start(let from, let media, let callId, let owner))):
             newState.callState.activeCall = .init(
                 callId: callId,
+                ownerBareJid: owner,
                 peer: from,
                 name: from,
                 media: media,
@@ -86,7 +88,7 @@ enum CallReducer {
         case .clients(.clientEventReceived(let bareJid, let event)):
             switch event {
             case .jingle(let event):
-                return await processLib(state: state, event: event, env: env)
+                return await processLib(state: state, bareJid: bareJid, event: event, env: env)
 
             default:
                 return .none
@@ -219,9 +221,10 @@ private extension CallReducer {
 private extension CallReducer {
     static func processOutgoing(state: AppState, action: AppAction.CallAction.Outgoing, env: AppEnvironment) async -> AsyncStream<AppAction> {
         switch action {
-        case .start(let jid, let media, let name):
+        case .start(let jid, let media, let name, let owner):
             let call = Call(
                 callId: UUID(),
+                ownerBareJid: owner,
                 peer: jid,
                 name: name ?? jid,
                 media: media,
@@ -249,12 +252,8 @@ private extension CallReducer {
             guard call.direction == .outgoing else { return .none }
 
             await env.logger.log("call.reducer", .debug, "prepare send propose", nil, nil)
-            guard let owner = state.accounts.list.first?.bareJidStr else {
-                await env.logger.log("call.reducer", .error, "unknown client", nil, nil)
-                return .none
-            }
             return .just(.clients(.clientSend(
-                bareJid: owner,
+                bareJid: call.ownerBareJid,
                 action: .jingle(.startOutgoing(to: call.peer, media: .init(rawValue: call.media.rawValue) ?? .audio))
             )))
 
@@ -264,8 +263,8 @@ private extension CallReducer {
 
         case .sendOffer(let offer):
             await env.logger.log("call.reducer", .debug, "prepare send offer", nil, nil)
-            guard let owner = state.accounts.list.first?.bareJidStr, let call = state.callState.activeCall else {
-                await env.logger.log("call.reducer", .error, "unknown client", nil, nil)
+            guard let call = state.callState.activeCall else {
+                await env.logger.log("call.reducer", .error, "unknown call", nil, nil)
                 return .none
             }
             guard call.direction == .outgoing else {
@@ -273,7 +272,7 @@ private extension CallReducer {
                 return .none
             }
             return .just(.clients(.clientSend(
-                bareJid: owner,
+                bareJid: call.ownerBareJid,
                 action: .jingle(.submitLocalOffer(offer))
             )))
 
@@ -292,20 +291,20 @@ private extension CallReducer {
 private extension CallReducer {
     static func processIncoming(state: AppState, action: AppAction.CallAction.Incoming, env: AppEnvironment) async -> AsyncStream<AppAction> {
         switch action {
-        case .start(let from, _, _):
-            await env.logger.log("call.reducer", .debug, "Process incoming call from \(from)", nil, nil)
+        case .start(let from, _, _, let owner):
+            await env.logger.log("call.reducer", .debug, "Process incoming call from \(from), for \(owner)", nil, nil)
             guard let call = state.callState.activeCall else { return .none }
             await env.callSystem.reportIncoming(call: call)
             return .none
 
         case .sendRinging:
-            guard let owner = state.accounts.list.first?.bareJidStr else {
-                await env.logger.log("call.reducer", .error, "unknown client", nil, nil)
+            guard let call = state.callState.activeCall else {
+                await env.logger.log("call.reducer", .error, "unknown call", nil, nil)
                 return .none
             }
             await env.logger.log("call.reducer", .debug, "send ringing to incoming contact", nil, nil)
             return .just(.clients(.clientSend(
-                bareJid: owner,
+                bareJid: call.ownerBareJid,
                 action: .jingle(.reportIncomingRinging)
             )))
 
@@ -315,36 +314,36 @@ private extension CallReducer {
             return .none
 
         case .sendBusy:
-            guard let owner = state.accounts.list.first?.bareJidStr else {
-                await env.logger.log("call.reducer", .error, "unknown client", nil, nil)
+            guard let call = state.callState.activeCall else {
+                await env.logger.log("call.reducer", .error, "unknown call", nil, nil)
                 return .none
             }
             await env.logger.log("call.reducer", .debug, "send busy to incoming contact", nil, nil)
             return .just(.clients(.clientSend(
-                bareJid: owner,
+                bareJid: call.ownerBareJid,
                 action: .jingle(.declineIncomingBusy)
             )))
 
         case .answered:
-            guard let owner = state.accounts.list.first?.bareJidStr else {
-                await env.logger.log("call.reducer", .error, "unknown client", nil, nil)
+            guard let call = state.callState.activeCall else {
+                await env.logger.log("call.reducer", .error, "unknown call", nil, nil)
                 return .none
             }
-            await env.webrtc.start(hasVideo: state.callState.activeCall?.media == .video)
+            await env.webrtc.start(hasVideo: call.media == .video)
             await env.logger.log("call.reducer", .debug, "send proceed to incoming contact", nil, nil)
             return .just(.clients(.clientSend(
-                bareJid: owner,
+                bareJid: call.ownerBareJid,
                 action: .jingle(.acceptIncoming)
             )))
 
         case .sendAnswer(let answer):
-            guard let owner = state.accounts.list.first?.bareJidStr else {
-                await env.logger.log("call.reducer", .error, "unknown client", nil, nil)
+            guard let call = state.callState.activeCall else {
+                await env.logger.log("call.reducer", .error, "unknown call", nil, nil)
                 return .none
             }
             await env.logger.log("call.reducer", .debug, "send sdp answer incoming contact", nil, nil)
             return .just(.clients(.clientSend(
-                bareJid: owner,
+                bareJid: call.ownerBareJid,
                 action: .jingle(.submitLocalAnswer(answer))
             )))
         }
@@ -356,12 +355,12 @@ private extension CallReducer {
     static func processIce(state: AppState, action: AppAction.CallAction.Ice, env: AppEnvironment) async -> AsyncStream<AppAction> {
         switch action {
         case .sendLocalCandidate(let sdp, let sdpMid, let sdpMLineIndex):
-            guard let owner = state.accounts.list.first?.bareJidStr, let call = state.callState.activeCall else {
-                await env.logger.log("call.reducer", .error, "unknown client", nil, nil)
+            guard let call = state.callState.activeCall else {
+                await env.logger.log("call.reducer", .error, "unknown call", nil, nil)
                 return .none
             }
             return .just(.clients(.clientSend(
-                bareJid: owner,
+                bareJid: call.ownerBareJid,
                 action: .jingle(.sendLocalIceCandidate(sdp, sdpMid, sdpMLineIndex))
             )))
 
@@ -375,7 +374,21 @@ private extension CallReducer {
 
 // MARK: - Client/Lib actions handle
 private extension CallReducer {
-    static func processLib(state _: AppState, event: another_xmpp_swift.ClientEvent.Jingle, env: AppEnvironment) async -> AsyncStream<AppAction> {
+    static func processLib(state: AppState, bareJid: String, event: another_xmpp_swift.ClientEvent.Jingle, env: AppEnvironment) async -> AsyncStream<AppAction> {
+        // check
+        if let activeCall = state.callState.activeCall {
+            switch event {
+            case .incomingProposal:
+                break
+
+            default:
+                guard activeCall.ownerBareJid == bareJid else {
+                    await env.logger.log("call.reducer", .debug, "drop jingle event for another local account", ["event": "\(event)", "eventOwner": bareJid, "activeCallOwner": activeCall.ownerBareJid], nil)
+                    return .none
+                }
+            }
+        }
+        // process
         switch event {
         case .incomingRinging:
             return .none
@@ -394,9 +407,10 @@ private extension CallReducer {
 
         case .incomingProposal(let from, let media, let sid):
             guard let media = Call.Media(rawValue: media.rawValue) else { return .none }
-            guard let callId = UUID(uuidString: sid) else { return .none }
+            let callId = callIdFromIncomingSid(sid)
+
             return .seq([
-                .call(.incoming(.start(from, media, callId))),
+                .call(.incoming(.start(from, media, callId, bareJid))),
                 .call(.incoming(.sendRinging))
             ])
 
@@ -486,13 +500,13 @@ private extension CallReducer {
     static func processFinish(state: AppState, action: AppAction.CallAction.Finishing, env: AppEnvironment) async -> AsyncStream<AppAction> {
         switch action {
         case .endPressed:
-            guard let owner = state.accounts.list.first?.bareJidStr else {
-                await env.logger.log("call.reducer", .error, "unknown client", nil, nil)
+            guard let call = state.callState.activeCall else {
+                await env.logger.log("call.reducer", .error, "unknown call", nil, nil)
                 return .none
             }
             await env.logger.log("call.reducer", .debug, "end pressed, sending end session to participant", nil, nil)
             return .just(.clients(.clientSend(
-                bareJid: owner,
+                bareJid: call.ownerBareJid,
                 action: .jingle(.hangup)
             )))
 
@@ -567,4 +581,21 @@ private func reasonFromString(_ reason: String) -> Call.FinishReason {
     default:
         .connectivityError
     }
+}
+
+private func callIdFromIncomingSid(_ sid: String) -> UUID {
+    if let uuid = UUID(uuidString: sid) {
+        return uuid
+    }
+
+    var bytes = Array(SHA256.hash(data: Data(sid.utf8)).prefix(16))
+    bytes[6] = (bytes[6] & 0x0F) | 0x50
+    bytes[8] = (bytes[8] & 0x3F) | 0x80
+
+    return UUID(uuid: (
+        bytes[0], bytes[1], bytes[2], bytes[3],
+        bytes[4], bytes[5], bytes[6], bytes[7],
+        bytes[8], bytes[9], bytes[10], bytes[11],
+        bytes[12], bytes[13], bytes[14], bytes[15]
+    ))
 }

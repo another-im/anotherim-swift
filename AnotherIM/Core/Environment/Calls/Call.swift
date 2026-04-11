@@ -1,7 +1,7 @@
 import Foundation
 
-struct Call: Sendable, Equatable {
-    enum Status: Int, Equatable, Sendable {
+struct Call: Equatable {
+    enum Status: Int, Equatable {
         case prepared = 0
         case reported = 1
         case ringing = 2
@@ -10,7 +10,7 @@ struct Call: Sendable, Equatable {
         case finished = 20
     }
 
-    enum Direction: Equatable, Sendable {
+    enum Direction: Equatable {
         case incoming
         case outgoing
     }
@@ -34,6 +34,7 @@ struct Call: Sendable, Equatable {
     }
 
     let callId: UUID
+    let ownerBareJid: String
     let peer: String
     let name: String
     let media: Media

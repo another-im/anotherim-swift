@@ -166,11 +166,11 @@ private struct VideoCallView: View {
         }
     }
 
-    @ViewBuilder private static func makeLocal() -> RTCMTLRendererView {
+    private static func makeLocal() -> RTCMTLRendererView {
         RTCMTLRendererView(kind: .local, isMirrored: false)
     }
 
-    @ViewBuilder private static func makeRemote() -> RTCMTLRendererView {
+    private static func makeRemote() -> RTCMTLRendererView {
         RTCMTLRendererView(kind: .remote, isMirrored: false)
     }
 }
@@ -326,7 +326,7 @@ private struct CallActionsView: View {
         }
     }
 
-    @ViewBuilder private var onCallButtons: some View {
+    private var onCallButtons: some View {
         HStack(spacing: UIConstants.bigSpacing) {
             if call.media == .video {
                 SharedIconCircleButton(
@@ -404,7 +404,7 @@ private struct CallActionsView: View {
         }
     }
 
-    @ViewBuilder private var onErrorButtons: some View {
+    private var onErrorButtons: some View {
         HStack(spacing: UIConstants.bigSpacing) {
             SharedIconCircleButton(
                 icon: Image(systemName: "arrow.clockwise"),
@@ -415,7 +415,7 @@ private struct CallActionsView: View {
             ) {
                 // call again
                 Task {
-                    await appStore.send(.call(.outgoing(.start(call.peer, call.media, call.name))))
+                    await appStore.send(.call(.outgoing(.start(call.peer, call.media, call.name, call.ownerBareJid))))
                 }
             }
 

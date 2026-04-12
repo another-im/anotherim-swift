@@ -38,7 +38,7 @@ private struct AudioCallView: View {
             Spacer()
             CallUserView(
                 username: call.name,
-                title: call.status == .connected ? duration.formattedDuration : callLabel(call),
+                title: shouldShowDuration(call) ? duration.formattedDuration : callLabel(call),
                 isAnimating: call.status != .finished
             )
 
@@ -64,6 +64,7 @@ private struct VideoCallView: View {
     }
 
     @Binding var call: Call
+    @StateObject private var duration = CallDuration()
 
     @State private var localVideo = makeLocal()
     @State private var remoteVideo = makeRemote()
@@ -133,7 +134,7 @@ private struct VideoCallView: View {
                         .font(.head2semibold)
                         .foregroundStyle(.white)
 
-                    Text(callLabel(call))
+                    Text(shouldShowDuration(call) ? duration.formattedDuration : callLabel(call))
                         .font(.body2)
                         .foregroundStyle(.white.opacity(0.9))
                 }
@@ -165,6 +166,12 @@ private struct VideoCallView: View {
                     }
                 }
             }
+        }
+        .onAppear {
+            duration.setRunning(call.status == .connected)
+        }
+        .onChange(of: call.status) { _, newValue in
+            duration.setRunning(newValue == .connected)
         }
         .onChange(of: isRemoteVideoAvailable) { oldValue, newValue in
             if oldValue == false, newValue == true {
@@ -273,6 +280,28 @@ private func callLabel(_ call: Call) -> String {
     }
 }
 
+private func shouldShowDuration(_ call: Call) -> Bool {
+    if call.status == .connected { return true }
+    return call.status == .finished && call.finishReason == .ended
+}
+
+private func shouldShowRetryButtons(_ call: Call) -> Bool {
+    guard call.status == .finished else {
+        return false
+    }
+
+    switch call.finishReason {
+    case .busy, .connectivityError, .securityError:
+        return true
+
+    case .retracted:
+        return call.direction == .outgoing
+
+    case .ended, .none:
+        return false
+    }
+}
+
 private final class CallDuration: ObservableObject {
     private var callDuration: TimeInterval = 0
     private var timerCancellable: AnyCancellable?
@@ -325,7 +354,7 @@ private struct CallActionsView: View {
     @Binding var call: Call
 
     var body: some View {
-        if call.status == .finished, [.busy, .connectivityError, .securityError].contains(call.finishReason) {
+        if shouldShowRetryButtons(call) {
             onErrorButtons
                 .padding(.horizontal, 16)
                 .padding(.bottom, 16)

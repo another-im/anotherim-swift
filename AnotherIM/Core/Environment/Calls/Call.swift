@@ -55,3 +55,11 @@ struct Call: Equatable {
     var isKnownToCallKit: Bool = false
     var isCallKitEndRequested: Bool = false
 }
+
+extension Call {
+    func withUpdatedFinishReason(_ finishReason: FinishReason) -> Self {
+        var copy = self
+        copy.finishReason = finishReason
+        return copy
+    }
+}

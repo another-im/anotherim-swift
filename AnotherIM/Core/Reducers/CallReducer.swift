@@ -565,25 +565,44 @@ private extension CallReducer {
             }
 
             await env.webrtc.stop()
+
             switch call.direction {
             case .outgoing:
+                if call.status == .connected {
+                    return await hangupThenCleanAfterDelay(call: call)
+                }
+
                 return .just(.call(.clean))
 
             case .incoming:
+                if call.status == .ringing {
+                    return .seq([
+                        .call(.incoming(.sendDecline)),
+                        .call(.clean)
+                    ])
+                }
+
+                if call.status == .connected {
+                    return await hangupThenCleanAfterDelay(call: call)
+                }
+
                 return .seq([
-                    .call(.incoming(.sendDecline)),
+                    .clients(.clientSend(bareJid: call.ownerBareJid, action: .jingle(.hangup))),
                     .call(.clean)
                 ])
             }
 
         case .jingleEnded(let reason):
             guard let call = state.callState.activeCall else { return .none }
+
             if call.isKnownToCallKit {
                 return await requestCallKitEndIfNeeded(call: call, env: env)
             }
 
             await env.webrtc.stop()
-            return await cleanupAfterTerminalReason(resolvedFinishReason(reason, call: call))
+            return await cleanupAfterTerminalState(
+                call.withUpdatedFinishReason(resolvedFinishReason(reason, call: call))
+            )
 
         case .callKitEndRequested:
             return .none
@@ -596,44 +615,69 @@ private extension CallReducer {
 
             await env.webrtc.stop()
 
-            if call.finishReason == .none {
-                switch call.direction {
-                case .outgoing:
-                    return .seq([
-                        .clients(.clientSend(bareJid: call.ownerBareJid, action: .jingle(.hangup))),
-                        .call(.clean)
-                    ])
+            if call.finishReason != .none {
+                return await cleanupAfterTerminalState(call)
+            }
 
-                case .incoming:
-                    if call.status == .ringing {
-                        return .seq([
-                            .call(.incoming(.sendDecline)),
-                            .call(.clean)
-                        ])
-                    }
+            switch call.direction {
+            case .incoming:
+                if call.status == .ringing {
                     return .seq([
-                        .clients(.clientSend(bareJid: call.ownerBareJid, action: .jingle(.hangup))),
+                        .call(.incoming(.sendDecline)),
                         .call(.clean)
                     ])
                 }
-            }
 
-            return await cleanupAfterTerminalReason(call.finishReason)
+                if call.status == .connected {
+                    return await hangupThenCleanAfterDelay(call: call)
+                }
+
+                return .seq([
+                    .clients(.clientSend(bareJid: call.ownerBareJid, action: .jingle(.hangup))),
+                    .call(.clean)
+                ])
+
+            case .outgoing:
+                if call.status == .connected {
+                    return await hangupThenCleanAfterDelay(call: call)
+                }
+
+                return .seq([
+                    .clients(.clientSend(bareJid: call.ownerBareJid, action: .jingle(.hangup))),
+                    .call(.clean)
+                ])
+            }
         }
     }
 
-    static func cleanupAfterTerminalReason(_ finishReason: Call.FinishReason) async -> AsyncStream<AppAction> {
-        switch finishReason {
-        case .busy, .connectivityError, .securityError:
-            return .none
-
+    static func cleanupAfterTerminalState(_ call: Call) async -> AsyncStream<AppAction> {
+        switch call.finishReason {
         case .ended:
             _ = try? await Task.sleep(for: .seconds(1))
             return .just(.call(.clean))
 
-        case .retracted, .none:
+        case .retracted:
+            if call.direction == .outgoing {
+                return .none
+            }
+
+            return .just(.call(.clean))
+
+        case .busy, .connectivityError, .securityError:
+            return .none
+
+        case .none:
             return .just(.call(.clean))
         }
+    }
+
+    static func hangupThenCleanAfterDelay(call: Call) async -> AsyncStream<AppAction> {
+        _ = try? await Task.sleep(for: .seconds(1))
+
+        return .seq([
+            .clients(.clientSend(bareJid: call.ownerBareJid, action: .jingle(.hangup))),
+            .call(.clean)
+        ])
     }
 
     static func requestCallKitEndIfNeeded(call: Call, env: AppEnvironment) async -> AsyncStream<AppAction> {

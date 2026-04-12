@@ -78,7 +78,7 @@ private func makeLogger() -> another_logger_swift.LogSink {
                 "app.xmpp.tca.action.stanza",
                 //
                 "app.xmpp.tca.action.presence",
-                "app.xmpp.tca.action.caps"
+                "app.xmpp.tca.action.caps",
                 // "app.xmpp.tca.action.disco",
 
                 // for easying debug
@@ -89,6 +89,7 @@ private func makeLogger() -> another_logger_swift.LogSink {
                 // "app.tca.action.clients.clientEventReceived.messages.pageFetched",
                 // "app.tca.action.clients.clientSend.messages.setVisibleRange",
                 // "app.xmpp.tca.action.messagesPages.setVisibleRange"
+                "app.tca.action.conversationsList.fetched"
             ],
             trim: ["*"],
             untrim: [],

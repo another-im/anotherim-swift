@@ -53,4 +53,5 @@ struct Call: Equatable {
 
     var finishReason: FinishReason = .none
     var isKnownToCallKit: Bool = false
+    var isCallKitEndRequested: Bool = false
 }

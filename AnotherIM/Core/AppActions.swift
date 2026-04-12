@@ -172,6 +172,7 @@ enum AppAction {
 
         enum Finishing {
             case endPressed
+            case callKitEndRequested(UUID)
             case callKitEnded(UUID)
             case jingleEnded(reason: String)
         }

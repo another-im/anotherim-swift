@@ -31,6 +31,11 @@ enum CallReducer {
         case .call(.outgoing(.ready)):
             newState.callState.activeCall?.status = .connected
 
+        case .call(.finishing(.callKitEndRequested(let callId))):
+            if newState.callState.activeCall?.callId == callId {
+                newState.callState.activeCall?.isCallKitEndRequested = true
+            }
+
         case .call(.finishing(.jingleEnded(let reason))):
             newState.callState.activeCall?.status = .finished
             newState.callState.activeCall?.finishReason = reasonFromString(reason)
@@ -334,9 +339,8 @@ private extension CallReducer {
 
         case .remoteFinish(let reason):
             guard let call = state.callState.activeCall else { return .none }
-            await env.callSystem.endCall(call: call)
-            await env.logger.log("call.reducer", .debug, "remote finish: \(reason)", nil, nil)
-            return .none
+            await env.logger.log("call.reducer", .debug, "remote finish requested: \(reason)", nil, nil)
+            return await requestCallKitEndIfNeeded(call: call, env: env)
 
         case .sendBusy:
             guard let call = state.callState.activeCall else {
@@ -379,10 +383,10 @@ private extension CallReducer {
             let hasCamera = call.media == .video ? await CallPermissions.isCameraGranted : true
             guard hasMicrophone, hasCamera else {
                 await env.logger.log("call.reducer", .error, "incoming call permissions denied", ["media": call.media.rawValue], nil)
-                if call.isKnownToCallKit {
-                    await env.callSystem.endCall(call: call)
-                }
-                return .just(.call(.incoming(.sendDecline)))
+                return .seq([
+                    .call(.incoming(.sendDecline)),
+                    .call(.finishing(.jingleEnded(reason: "cancel")))
+                ])
             }
             await env.webrtc.start(hasVideo: call.media == .video)
             return .just(.clients(.clientSend(
@@ -428,10 +432,12 @@ private extension CallReducer {
         if let activeCall = state.callState.activeCall {
             switch event {
             case .incomingProposal:
-                return .just(.clients(.clientSend(
-                    bareJid: bareJid,
-                    action: .jingle(.declineIncomingBusy)
-                )))
+                if activeCall.status != .finished {
+                    return .just(.clients(.clientSend(
+                        bareJid: bareJid,
+                        action: .jingle(.declineIncomingBusy)
+                    )))
+                }
 
             default:
                 guard activeCall.ownerBareJid == bareJid else {
@@ -551,8 +557,7 @@ private extension CallReducer {
             }
 
             if call.isKnownToCallKit {
-                await env.callSystem.endCall(call: call)
-                return .none
+                return await requestCallKitEndIfNeeded(call: call, env: env)
             }
 
             await env.webrtc.stop()
@@ -570,12 +575,14 @@ private extension CallReducer {
         case .jingleEnded(let reason):
             guard let call = state.callState.activeCall else { return .none }
             if call.isKnownToCallKit {
-                await env.callSystem.endCall(call: call)
-                return .none
+                return await requestCallKitEndIfNeeded(call: call, env: env)
             }
 
             await env.webrtc.stop()
             return await cleanupAfterTerminalReason(reasonFromString(reason))
+
+        case .callKitEndRequested:
+            return .none
 
         case .callKitEnded(let callId):
             guard let call = state.callState.activeCall, call.callId == callId else {
@@ -623,6 +630,14 @@ private extension CallReducer {
         case .retracted, .none:
             return .just(.call(.clean))
         }
+    }
+
+    static func requestCallKitEndIfNeeded(call: Call, env: AppEnvironment) async -> AsyncStream<AppAction> {
+        guard call.isKnownToCallKit else { return .none }
+        guard call.isCallKitEndRequested == false else { return .none }
+
+        await env.callSystem.endCall(call: call)
+        return .just(.call(.finishing(.callKitEndRequested(call.callId))))
     }
 }
 

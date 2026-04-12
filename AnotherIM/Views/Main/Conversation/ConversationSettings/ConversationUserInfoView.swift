@@ -50,7 +50,8 @@ struct ConversationUserInfoView: View {
                                         await appStore.send(.call(.outgoing(.start(
                                             conversation.participantJid,
                                             .audio,
-                                            conversation.participantName
+                                            conversation.participantName,
+                                            currentAccountId ?? ""
                                         ))))
                                     } else {
                                         CallPermissions.showSettingsAlert(router: router, isVideo: false)
@@ -85,7 +86,9 @@ struct ConversationUserInfoView: View {
                                         await appStore.send(.call(.outgoing(.start(
                                             conversation.participantJid,
                                             .video,
-                                            conversation.participantName
+                                            conversation.participantName,
+                                            currentAccountId ?? ""
+
                                         ))))
                                     } else {
                                         CallPermissions.showSettingsAlert(router: router, isVideo: true)

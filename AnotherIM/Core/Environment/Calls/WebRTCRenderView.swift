@@ -1,7 +1,6 @@
 import SwiftUI
 import WebRTC
 
-// MARK: Global object for storing renderers
 @MainActor
 enum VideoRenderRegistry {
     weak static var local: RTCMTLVideoView?
@@ -29,6 +28,7 @@ struct RTCMTLRendererView: UIViewRepresentable {
         let view = RTCMTLVideoView(frame: .zero)
         view.videoContentMode = .scaleAspectFill
         view.clipsToBounds = true
+        context.coordinator.view = view
 
         switch kind {
         case .local:

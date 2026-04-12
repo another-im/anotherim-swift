@@ -3,8 +3,8 @@ import WebRTC
 
 // MARK: - Session/Candidates
 extension WebRTCWrapper {
-    struct SdpDTO: Sendable {
-        enum Kind: String, Sendable {
+    struct SdpDTO {
+        enum Kind: String {
             case offer
             case answer
         }
@@ -25,7 +25,7 @@ extension WebRTCWrapper {
         }
     }
 
-    struct IceCandidateDTO: Sendable {
+    struct IceCandidateDTO {
         let sdp: String
         let sdpMid: String?
         let sdpMLineIndex: Int32
@@ -46,7 +46,7 @@ extension WebRTCWrapper {
 
 // MARK: - Statuses
 extension WebRTCWrapper {
-    enum SignalingState: String, Sendable {
+    enum SignalingState: String {
         case stable
         case haveLocalOffer
         case haveLocalPrAnswer
@@ -80,7 +80,7 @@ extension WebRTCWrapper {
         }
     }
 
-    enum IceConnectionState: String, Sendable {
+    enum IceConnectionState: String {
         case new
         case checking
         case connected
@@ -121,7 +121,7 @@ extension WebRTCWrapper {
         }
     }
 
-    enum PeerConnectionState: String, Sendable {
+    enum PeerConnectionState: String {
         case new
         case connecting
         case connected
@@ -155,7 +155,7 @@ extension WebRTCWrapper {
         }
     }
 
-    enum IceGatheringState: String, Sendable {
+    enum IceGatheringState: String {
         case new
         case gathering
         case complete

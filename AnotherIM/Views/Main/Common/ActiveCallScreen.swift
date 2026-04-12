@@ -2,9 +2,7 @@ import another_xmpp_swift
 import Combine
 import SwiftUI
 
-// MARK: General call Screen
 struct ActiveCallScreen: View {
-    @Environment(\.router) var router
     @State private var call: Call
 
     init(call: Call) {
@@ -31,10 +29,9 @@ struct ActiveCallScreen: View {
     }
 }
 
-// MARK: Audio call layout
 private struct AudioCallView: View {
     @Binding var call: Call
-    @StateObject var duration = CallDuration()
+    @StateObject private var duration = CallDuration()
 
     var body: some View {
         VStack {
@@ -51,10 +48,15 @@ private struct AudioCallView: View {
         .frame(maxWidth: .infinity)
         .ignoresSafeArea()
         .gradientBackground()
+        .onAppear {
+            duration.setRunning(call.status == .connected)
+        }
+        .onChange(of: call.status) { _, newValue in
+            duration.setRunning(newValue == .connected)
+        }
     }
 }
 
-// MARK: Video call layout
 private struct VideoCallView: View {
     private enum FullscreenRenderer: Equatable {
         case local
@@ -87,7 +89,7 @@ private struct VideoCallView: View {
                         ? AnyShape(RoundedRectangle(cornerRadius: 12))
                         : AnyShape(Rectangle())
                 )
-                .opacity(1)
+                .opacity(isLocalVideoAvailable ? 1 : 0)
                 .padding(fullscreened == .remote ? 16 : 0)
                 .contentShape(fullscreened == .remote ? RoundedRectangle(cornerRadius: 12) : RoundedRectangle(cornerRadius: 1))
                 .onTapGesture {
@@ -126,6 +128,19 @@ private struct VideoCallView: View {
                 .zIndex(fullscreened == .remote ? 2 : 3)
 
             if isControlsVisible {
+                VStack(spacing: 4) {
+                    Text(call.name)
+                        .font(.head2semibold)
+                        .foregroundStyle(.white)
+
+                    Text(callLabel(call))
+                        .font(.body2)
+                        .foregroundStyle(.white.opacity(0.9))
+                }
+                .padding(.top, 24)
+                .frame(maxWidth: .infinity, alignment: .top)
+                .zIndex(10)
+
                 CallActionsView(call: $call)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                     .zIndex(10)
@@ -138,17 +153,21 @@ private struct VideoCallView: View {
 
                 if isLocalVideoAvailable != activeCall.isLocalVideoAvailable {
                     isLocalVideoAvailable = activeCall.isLocalVideoAvailable
-                    await appStore.send(.call(.video(.attachLocalRenderer)))
+                    if activeCall.isLocalVideoAvailable {
+                        await appStore.send(.call(.video(.attachLocalRenderer)))
+                    }
                 }
 
                 if isRemoteVideoAvailable != activeCall.isRemoteVideoAvailable {
                     isRemoteVideoAvailable = activeCall.isRemoteVideoAvailable
-                    await appStore.send(.call(.video(.attachRemoteRenderer)))
+                    if activeCall.isRemoteVideoAvailable {
+                        await appStore.send(.call(.video(.attachRemoteRenderer)))
+                    }
                 }
             }
         }
-        .onChange(of: isRemoteVideoAvailable) { old, new in
-            if old == false, new == true {
+        .onChange(of: isRemoteVideoAvailable) { oldValue, newValue in
+            if oldValue == false, newValue == true {
                 fullscreened = .remote
                 isControlsVisible = false
             }
@@ -166,16 +185,15 @@ private struct VideoCallView: View {
         }
     }
 
-    @ViewBuilder private static func makeLocal() -> RTCMTLRendererView {
-        RTCMTLRendererView(kind: .local, isMirrored: false)
+    private static func makeLocal() -> RTCMTLRendererView {
+        RTCMTLRendererView(kind: .local, isMirrored: true)
     }
 
-    @ViewBuilder private static func makeRemote() -> RTCMTLRendererView {
+    private static func makeRemote() -> RTCMTLRendererView {
         RTCMTLRendererView(kind: .remote, isMirrored: false)
     }
 }
 
-// MARK: Helpers
 struct CallUserView: View {
     let username: String
     let title: String
@@ -238,17 +256,6 @@ private func callLabel(_ call: Call) -> String {
     case .connected:
         L10n.Call.Status.active
 
-        // case .reconnecting:
-        //     L10n.Call.Status.reconnecting
-        //
-        // case .busy:
-        //
-        // case .hold:
-        //     L10n.Call.Status.hold
-        //
-        // case .failed:
-        //
-
     case .finished:
         switch call.finishReason {
         case .ended, .retracted:
@@ -257,11 +264,11 @@ private func callLabel(_ call: Call) -> String {
         case .busy:
             L10n.Call.Status.busy
 
-        case .connectivityError:
+        case .connectivityError, .securityError:
             L10n.Call.Status.failed
 
-        default:
-            L10n.Call.Status.failed
+        case .none:
+            L10n.Call.Status.finished
         }
     }
 }
@@ -272,12 +279,18 @@ private final class CallDuration: ObservableObject {
 
     @Published private(set) var formattedDuration = "00:00"
 
-    init() {
-        startTimer()
-    }
-
     deinit {
         stopTimer()
+    }
+
+    func setRunning(_ isRunning: Bool) {
+        if isRunning {
+            if timerCancellable == nil {
+                startTimer()
+            }
+        } else {
+            stopTimer()
+        }
     }
 
     private func startTimer() {
@@ -308,14 +321,11 @@ private final class CallDuration: ObservableObject {
     }
 }
 
-// MARK: - Buttons
 private struct CallActionsView: View {
-    @Environment(\.router) var router
-
     @Binding var call: Call
 
     var body: some View {
-        if call.status == .finished, [.busy].contains(call.finishReason) {
+        if call.status == .finished, [.busy, .connectivityError, .securityError].contains(call.finishReason) {
             onErrorButtons
                 .padding(.horizontal, 16)
                 .padding(.bottom, 16)
@@ -326,7 +336,7 @@ private struct CallActionsView: View {
         }
     }
 
-    @ViewBuilder private var onCallButtons: some View {
+    private var onCallButtons: some View {
         HStack(spacing: UIConstants.bigSpacing) {
             if call.media == .video {
                 SharedIconCircleButton(
@@ -346,7 +356,7 @@ private struct CallActionsView: View {
                     iconColor: Color.Material.Text.primaryButton,
                     backgroundColor: Color.Material.Text.primaryButton.opacity(0.6),
                     title: L10n.Call.Action.video,
-                    isEnabled: false // TODO: temporary disabled, check camera behaviour in WebRTC wrapper
+                    isEnabled: call.status != .finished
                 ) {
                     if call.isVideoEnabled {
                         Task {
@@ -404,7 +414,7 @@ private struct CallActionsView: View {
         }
     }
 
-    @ViewBuilder private var onErrorButtons: some View {
+    private var onErrorButtons: some View {
         HStack(spacing: UIConstants.bigSpacing) {
             SharedIconCircleButton(
                 icon: Image(systemName: "arrow.clockwise"),
@@ -413,9 +423,8 @@ private struct CallActionsView: View {
                 title: L10n.Call.Action.recall,
                 isEnabled: true
             ) {
-                // call again
                 Task {
-                    await appStore.send(.call(.outgoing(.start(call.peer, call.media, call.name))))
+                    await appStore.send(.call(.outgoing(.start(call.peer, call.media, call.name, call.ownerBareJid))))
                 }
             }
 

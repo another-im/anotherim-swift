@@ -37,8 +37,10 @@ enum CallReducer {
             }
 
         case .call(.finishing(.jingleEnded(let reason))):
-            newState.callState.activeCall?.status = .finished
-            newState.callState.activeCall?.finishReason = reasonFromString(reason)
+            if let call = newState.callState.activeCall {
+                newState.callState.activeCall?.status = .finished
+                newState.callState.activeCall?.finishReason = resolvedFinishReason(reason, call: call)
+            }
 
         case .call(.clean):
             newState.callState.activeCall = nil
@@ -60,8 +62,10 @@ enum CallReducer {
             }
 
         case .call(.incoming(.remoteFinish(let reason))):
-            newState.callState.activeCall?.status = .finished
-            newState.callState.activeCall?.finishReason = reasonFromString(reason)
+            if let call = newState.callState.activeCall {
+                newState.callState.activeCall?.status = .finished
+                newState.callState.activeCall?.finishReason = resolvedFinishReason(reason, call: call)
+            }
 
         case .call(.incoming(.answered(let callId))):
             if newState.callState.activeCall?.callId == callId {
@@ -579,7 +583,7 @@ private extension CallReducer {
             }
 
             await env.webrtc.stop()
-            return await cleanupAfterTerminalReason(reasonFromString(reason))
+            return await cleanupAfterTerminalReason(resolvedFinishReason(reason, call: call))
 
         case .callKitEndRequested:
             return .none
@@ -661,6 +665,16 @@ private func reasonFromString(_ reason: String) -> Call.FinishReason {
     default:
         return .connectivityError
     }
+}
+
+private func resolvedFinishReason(_ reason: String, call: Call) -> Call.FinishReason {
+    let mapped = reasonFromString(reason)
+
+    guard reason == "success" else {
+        return mapped
+    }
+
+    return call.status == .connected ? .ended : .connectivityError
 }
 
 private func callIdFromIncomingSid(_ sid: String) -> UUID {

@@ -41,6 +41,7 @@ final actor WebRTCWrapper {
     private var isRemoteSessionApplied = false
     private var remoteCandidates: [IceCandidateDTO] = []
     private var disconnectTask: Task<Void, Never>?
+    private var hasEverConnected = false
 
     private var localVideoSource: RTCVideoSource?
     private var currentCameraPosition: AVCaptureDevice.Position = .front
@@ -68,6 +69,7 @@ extension WebRTCWrapper {
         remoteCandidates.removeAll()
         disconnectTask?.cancel()
         disconnectTask = nil
+        hasEverConnected = false
 
         let peerConnection = createPeerConnection(iceServers: [defaultIce])
         guard let peerConnection else {
@@ -95,6 +97,7 @@ extension WebRTCWrapper {
     func stop() {
         disconnectTask?.cancel()
         disconnectTask = nil
+        hasEverConnected = false
 
         let localTrackBox = localVideoTrack.map(UncheckedSendableBox.init)
         let remoteTrackBox = remoteVideoTrack.map(UncheckedSendableBox.init)
@@ -291,14 +294,22 @@ extension WebRTCWrapper {
     func peerConnectionStateChanged(_ state: WebRTCWrapper.PeerConnectionState) {
         switch state {
         case .connected:
+            hasEverConnected = true
             disconnectTask?.cancel()
             disconnectTask = nil
             eventContinuation.yield(.connectionReady)
 
+        case .connecting:
+            disconnectTask?.cancel()
+            disconnectTask = nil
+
         case .disconnected:
             disconnectTask?.cancel()
+
+            let grace: Duration = hasEverConnected ? .seconds(8) : .seconds(15)
             disconnectTask = Task { [eventContinuation] in
-                try? await Task.sleep(for: .seconds(3))
+                try? await Task.sleep(for: grace)
+                guard Task.isCancelled == false else { return }
                 eventContinuation.yield(.connectionBroken)
             }
 

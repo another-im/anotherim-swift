@@ -8,7 +8,7 @@ struct ConversationPreviewScreen: View {
     @Environment(\.router) var router
 
     @State private var conversation: Conversation?
-    @State private var loadingState: ConversationState.LoadingState = .idle
+    //@State private var loadingState: ConversationState.LoadingState = .idle
     @State private var messages: OrderedSet<Message> = []
 
     var body: some View {
@@ -44,30 +44,33 @@ struct ConversationPreviewScreen: View {
             .zIndex(100)
 
             // Msg list
-            Group {
-                switch loadingState {
-                case .idle:
-                    EmptyView()
-
-                case .empty:
-                    ConversationEmptyScreen()
-
-                default:
-                    ConversationScreen()
-                }
-            }
+            ConversationScreen()
+//            Group {
+//                switch loadingState {
+//                case .idle:
+//                    EmptyView()
+//
+//                case .empty:
+//                    // ConversationEmptyScreen()
+//                    EmptyView()
+//
+//                default:
+//                    ConversationScreen()
+//                }
+//            }
         }
         .gradientBackground()
         .task {
             for await state in await appStore.stateStream() {
-                conversation = state.conversation.current
-                loadingState = state.conversation.loadingState
-                messages = state.conversation.messages
+//                guard let convState = state.conversationState else { continue }
+//                conversation = convState.current
+//                loadingState = convState.loadingState
+//                messages = convState.messages
             }
         }
         .onDisappear {
             Task {
-                await appStore.send(.conversation(.clearCurrent))
+                //await appStore.send(.conversation(.clearCurrent))
             }
         }
     }

@@ -10,7 +10,7 @@ struct AppState: Equatable {
     var registration: RegistrationState = .init()
     var login: LoginState = .init()
     var conversationsList: ConversationsListState = .init()
-    var conversation: ConversationState = .init()
+    var conversationState: ConversationState = .init()
     var keys: KeysState = .init()
     var createMUC: CreateMUCState = .init()
     var mucInvites: MUCInvitesOutgoingState = .init()
@@ -80,30 +80,38 @@ struct RosterState: Equatable {
     var changeStep: ChangingStep = .idle
 }
 
-// MARK: - Chats
+// MARK: - Chats List
 struct ConversationsListState: Equatable {
     var list: [another_xmpp_swift.Conversation] = []
 }
 
+// MARK: - Chat
 struct ConversationState: Equatable {
-    enum LoadingState {
-        case idle
-        case loadingInitial
-        case loadingHistory
-        case sending
-        case loaded
-        case empty
+    struct ConversationPageCommit: Equatable {
+        let windowGeneration: UInt64
+        let messages: [Message]
+        let isInitialLoading: Bool
+        let isLoadingOlder: Bool
     }
 
-    var current: another_xmpp_swift.Conversation?
-    var messages: OrderedSet<Message> = .init()
-    var replyToMessage: Message?
-    var loadingState: LoadingState = .idle
-    var attachmentError: AttachmentError?
+    var windowGeneration: UInt64 = 0
+    var dialogId: String?
+    var ownerBareJid: String?
+    var pageSize: Int = 50
+    var messages: [Message] = []
+    var isInitialLoading = false
+    var isLoadingOlder = false
 
-    var attachments: [String: FileContainerWrapper] = [:]
+    var hasActiveDialog: Bool {
+        dialogId != nil && ownerBareJid != nil
+    }
+
+    var oldestAnchor: MessageAnchor? {
+        messages.first?.anchor
+    }
 }
 
+// MARK: - Keys
 struct KeysState: Equatable {
     var bareJid: String = ""
     var keys: [KeyInfo] = []

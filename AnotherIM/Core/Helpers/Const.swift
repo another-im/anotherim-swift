@@ -2,7 +2,7 @@ import Foundation
 import UIKit
 
 enum Const {
-    // App
+    /// App
     static var appVersion: String {
         let info = Bundle.main.infoDictionary
         let appVersion = info?["CFBundleShortVersionString"] as? String ?? "Unknown"
@@ -31,13 +31,13 @@ enum Const {
         "support@another.im"
     }
 
-    // Trusted servers
+    /// Trusted servers
     enum TrustedServers: String {
         case narayana = "narayana.im"
         case conversations = "conversations.im"
     }
 
-    // Limit for video for sharing
+    /// Limit for video for sharing
     static let videoDurationLimit = 60.0
 
     // Grid size for gallery preview (3 in a row)
@@ -49,18 +49,16 @@ enum Const {
     // Size for attachment preview
     // static let attachmentPreviewSize = UIScreen.main.bounds.width * 0.5
 
-    // MAM request page size
+    /// MAM/History request page size
     static let mamRequestPageSize = 50
 
-    static let messagesLimitSize = 20
-
-    // Keychain entry name
+    /// Keychain entry name
     static let keychainName = "another.im-ios"
 
-    // Chat list
+    /// Chat list
     static let pinnedChatsLimit: Int = 3
 
-    // Attachments
+    /// Attachments
     static let overheadSizeBytes: Int = 16 // overhead size for encrypting
 }
 

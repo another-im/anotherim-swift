@@ -35,12 +35,12 @@ final actor ThumbnailGenerator {
         let cgImage: CGImage = try await withCheckedThrowingContinuation { continuation in
             generator.generateCGImageAsynchronously(for: time) { image, _, error in
                 if let error {
-                    continuation.resume(throwing: AssetExportError.unableToGetData(underlying: error))
+                    //continuation.resume(throwing: AssetExportError.unableToGetData(underlying: error))
                     return
                 }
 
                 guard let image else {
-                    continuation.resume(throwing: AssetExportError.noThumbnailData)
+                    //continuation.resume(throwing: AssetExportError.noThumbnailData)
                     return
                 }
 

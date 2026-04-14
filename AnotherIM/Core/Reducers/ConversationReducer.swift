@@ -7,19 +7,17 @@ enum ConversationReducer {
         var state = state
 
         switch action {
-        case .conversation(.open(let dialogId, let ownerBareJid, let pageSize)):
+        case .conversation(.open(let dialogId, let ownerBareJid)):
             state.conversationState.windowGeneration &+= 1
             state.conversationState.dialogId = dialogId
             state.conversationState.ownerBareJid = ownerBareJid
-            state.conversationState.pageSize = max(1, pageSize)
             state.conversationState.messages = []
             state.conversationState.isInitialLoading = true
             state.conversationState.isLoadingOlder = false
 
         case .conversation(.close):
             let generation = state.conversationState.windowGeneration &+ 1
-            let pageSize = max(1, state.conversationState.pageSize)
-            state.conversationState = .init(windowGeneration: generation, pageSize: pageSize)
+            state.conversationState = .init(windowGeneration: generation)
 
         case .conversation(.commitWindow(let commit)):
             guard state.conversationState.windowGeneration == commit.windowGeneration else { break }
@@ -62,7 +60,7 @@ private extension ConversationReducer {
                 dialogId: dialogId,
                 anchor: nil,
                 type: .backward,
-                limit: max(1, state.conversationState.pageSize)
+                limit: Const.msgHistoryPageSize
             )))))
 
         case .close, .commitWindow:
@@ -86,7 +84,7 @@ private extension ConversationReducer {
                     dialogId: dialogId,
                     anchor: nil,
                     type: .backward,
-                    limit: max(1, state.conversationState.pageSize)
+                    limit: Const.msgHistoryPageSize
                 ))))
             ])
 
@@ -113,14 +111,12 @@ private extension ConversationReducer {
                     dialogId: dialogId,
                     anchor: anchor,
                     type: .backward,
-                    limit: max(1, state.conversationState.pageSize)
+                    limit: Const.msgHistoryPageSize
                 ))))
             ])
 
         case .sendText(let text):
-            let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard
-                !text.isEmpty,
                 let dialogId = state.conversationState.dialogId,
                 let ownerBareJid = state.conversationState.ownerBareJid
             else { return .none }
@@ -146,7 +142,7 @@ private extension ConversationReducer {
                 dialogId: dialogId,
                 anchor: anchor,
                 type: anchorType,
-                limit: max(1, state.conversationState.pageSize)
+                limit: Const.msgHistoryPageSize
             )))))
 
         case .messageUpdated(let dialogId, let message):

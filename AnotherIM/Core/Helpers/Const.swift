@@ -50,7 +50,7 @@ enum Const {
     // static let attachmentPreviewSize = UIScreen.main.bounds.width * 0.5
 
     /// MAM/History request page size
-    static let mamRequestPageSize = 50
+    static let msgHistoryPageSize = 20
 
     /// Keychain entry name
     static let keychainName = "another.im-ios"

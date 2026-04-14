@@ -97,7 +97,6 @@ struct ConversationState: Equatable {
     var windowGeneration: UInt64 = 0
     var dialogId: String?
     var ownerBareJid: String?
-    var pageSize: Int = 50
     var messages: [Message] = []
     var isInitialLoading = false
     var isLoadingOlder = false

@@ -12,6 +12,8 @@ struct ConversationScreen: View {
     @State private var inputText = ""
     @State private var showJumpButton: Bool = false
 
+    @FocusState private var inputIsFocused: Bool
+
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
             TiledView(
@@ -46,17 +48,24 @@ struct ConversationScreen: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack {
                 if showJumpButton {
-                    Button {
-                        screenModel.scrollPosition.scrollTo(edge: .bottom, animated: true)
-                    } label: {
-                        Image(systemName: "arrow.down.circle.fill")
-                            .font(.title)
+                    HStack {
+                        Spacer()
+                        Button {
+                            screenModel.scrollPosition.scrollTo(edge: .bottom, animated: true)
+                        } label: {
+                            Image(systemName: "arrow.down")
+                                .foregroundStyle(Color.Material.Elements.active)
+                                .frame(width: 44, height: 44)
+                                .materialBackground(cornerRadius: UIConstants.bigCornerRadius)
+                        }
+                        .padding(.trailing, UIConstants.defaultPadding)
+                        .padding(.bottom, UIConstants.smallPadding)
+                        .animation(.easeOut(duration: 0.2), value: showJumpButton)
                     }
-                    .padding()
                 }
+                ConversationScreenInputBox(isFocused: $inputIsFocused)
+                    .padding(.horizontal)
             }
-            // inputBar
-            Text("input bar here")
         }
         .navigationBarBackButtonHidden()
         .navigationBarTitleDisplayMode(.inline)

@@ -82,7 +82,7 @@ enum AppAction {
             let purpose: ConversationFetchPurpose
         }
 
-        case open(dialogId: String, ownerBareJid: String, pageSize: Int)
+        case open(dialogId: String, ownerBareJid: String)
         case close
         case loadInitial
         case loadOlder

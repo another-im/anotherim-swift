@@ -51,8 +51,7 @@ enum ConversationsListReducer {
         case .conversationsList(.openConversation(let dialogId)):
             return .just(.conversation(.open(
                 dialogId: dialogId,
-                ownerBareJid: state.accounts.list.first?.bareJidStr ?? "",
-                pageSize: Const.mamRequestPageSize
+                ownerBareJid: state.accounts.list.first?.bareJidStr ?? ""
             )))
 
         case .conversationsList(.makeAndOpenConversation(with: let jid)):

@@ -1,13 +1,13 @@
 import another_xmpp_swift
 import Foundation
 
-public struct ConversationRowsBuilder: Sendable {
-    public struct Configuration: Sendable {
-        public var showsAvatarsInDirectChat: Bool
-        public var showsSenderNamesInGroupChat: Bool
-        public var calendar: Calendar
+struct ConversationRowsBuilder {
+    struct Configuration {
+        var showsAvatarsInDirectChat: Bool
+        var showsSenderNamesInGroupChat: Bool
+        var calendar: Calendar
 
-        public init(
+        init(
             showsAvatarsInDirectChat: Bool = false,
             showsSenderNamesInGroupChat: Bool = true,
             calendar: Calendar = .current
@@ -20,11 +20,11 @@ public struct ConversationRowsBuilder: Sendable {
 
     private let configuration: Configuration
 
-    public init(configuration: Configuration = .init()) {
+    init(configuration: Configuration = .init()) {
         self.configuration = configuration
     }
 
-    public func buildRows(messages: [Message], isGroupChat: Bool) -> [ConversationRowPlan] {
+    func buildRows(messages: [Message], isGroupChat: Bool) -> [ConversationRowPlan] {
         let sortedMessages = messages.sorted { lhs, rhs in
             lhs.anchor < rhs.anchor
         }

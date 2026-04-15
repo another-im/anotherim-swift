@@ -1,13 +1,13 @@
 import another_xmpp_swift
 import Foundation
 
-public typealias RowId = String
+typealias RowId = String
 
-public enum ConversationRowPlan: Identifiable, Equatable, Sendable {
+enum ConversationRowPlan: Identifiable, Equatable {
     case daySeparator(DaySeparatorRowPlan)
     case message(MessageRowPlan)
 
-    public var id: RowId {
+    var id: RowId {
         switch self {
         case .daySeparator(let separator):
             return separator.id
@@ -18,44 +18,20 @@ public enum ConversationRowPlan: Identifiable, Equatable, Sendable {
     }
 }
 
-public struct DaySeparatorRowPlan: Equatable, Sendable {
-    public let id: RowId
-    public let date: Date
-    public let title: String
-
-    public init(id: RowId, date: Date, title: String) {
-        self.id = id
-        self.date = date
-        self.title = title
-    }
+struct DaySeparatorRowPlan: Equatable {
+    let id: RowId
+    let date: Date
+    let title: String
 }
 
-public struct MessageRowPlan: Equatable, Sendable {
-    public let id: RowId
-    public let messageAnchor: MessageAnchor
-    public let alignment: MessageRowAlignment
-    public let groupPosition: MessageGroupPosition
-    public let sectionPosition: MessageSectionPosition
-    public let showsAvatar: Bool
-    public let showsSenderName: Bool
-
-    public init(
-        id: RowId,
-        messageAnchor: MessageAnchor,
-        alignment: MessageRowAlignment,
-        groupPosition: MessageGroupPosition,
-        sectionPosition: MessageSectionPosition,
-        showsAvatar: Bool,
-        showsSenderName: Bool
-    ) {
-        self.id = id
-        self.messageAnchor = messageAnchor
-        self.alignment = alignment
-        self.groupPosition = groupPosition
-        self.sectionPosition = sectionPosition
-        self.showsAvatar = showsAvatar
-        self.showsSenderName = showsSenderName
-    }
+struct MessageRowPlan: Equatable {
+    let id: RowId
+    let messageAnchor: MessageAnchor
+    let alignment: MessageRowAlignment
+    let groupPosition: MessageGroupPosition
+    let sectionPosition: MessageSectionPosition
+    let showsAvatar: Bool
+    let showsSenderName: Bool
 }
 
 public enum MessageRowAlignment: Equatable, Sendable {

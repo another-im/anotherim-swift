@@ -2,17 +2,19 @@ import CoreGraphics
 import Foundation
 
 // MARK: - State
-public struct ConversationScreenState: Equatable, Sendable {
-    public var conversationId: String
-    public var rows: [ConversationRowPlan]
-    public var history: ConversationHistoryState
-    public var viewport: ConversationViewportState
-    public var composer: ConversationComposerState
-    public var interaction: ConversationInteractionState
+struct ConversationScreenState: Equatable {
+    var conversationId: String
+    var rows: [ConversationRowPlan]
+    var pendingListUpdate: ConversationListUpdate?
+    var history: ConversationHistoryState
+    var viewport: ConversationViewportState
+    var composer: ConversationComposerState
+    var interaction: ConversationInteractionState
 
-    public init(
+    init(
         conversationId: String,
         rows: [ConversationRowPlan] = [],
+        pendingListUpdate: ConversationListUpdate? = nil,
         history: ConversationHistoryState = .init(),
         viewport: ConversationViewportState = .init(),
         composer: ConversationComposerState = .init(),
@@ -20,6 +22,7 @@ public struct ConversationScreenState: Equatable, Sendable {
     ) {
         self.conversationId = conversationId
         self.rows = rows
+        self.pendingListUpdate = pendingListUpdate
         self.history = history
         self.viewport = viewport
         self.composer = composer
@@ -28,13 +31,13 @@ public struct ConversationScreenState: Equatable, Sendable {
 }
 
 // MARK: - State parts
-public struct ConversationHistoryState: Equatable, Sendable {
-    public var isLoadingOlder: Bool
-    public var isLoadingNewer: Bool
-    public var didReachOlderEnd: Bool
-    public var didReachNewerEnd: Bool
+struct ConversationHistoryState: Equatable {
+    var isLoadingOlder: Bool
+    var isLoadingNewer: Bool
+    var didReachOlderEnd: Bool
+    var didReachNewerEnd: Bool
 
-    public init(
+    init(
         isLoadingOlder: Bool = false,
         isLoadingNewer: Bool = false,
         didReachOlderEnd: Bool = false,
@@ -47,20 +50,22 @@ public struct ConversationHistoryState: Equatable, Sendable {
     }
 }
 
-public struct ConversationViewportState: Equatable, Sendable {
-    public var isAtBottom: Bool
-    public var topVisibleRowId: RowId?
-    public var bottomVisibleRowId: RowId?
-    public var contentInsets: ConversationEdgeInsets
-    public var keyboardHeight: CGFloat
-    public var inputHeight: CGFloat
-    public var pendingScrollCommand: ConversationScrollCommand?
-    public var isPerformingProgrammaticScroll: Bool
+struct ConversationViewportState: Equatable {
+    var isAtBottom: Bool
+    var topVisibleRowId: RowId?
+    var bottomVisibleRowId: RowId?
+    var baseInsets: ConversationEdgeInsets
+    var contentInsets: ConversationEdgeInsets
+    var keyboardHeight: CGFloat
+    var inputHeight: CGFloat
+    var pendingScrollCommand: ConversationScrollCommand?
+    var isPerformingProgrammaticScroll: Bool
 
-    public init(
+    init(
         isAtBottom: Bool = true,
         topVisibleRowId: RowId? = nil,
         bottomVisibleRowId: RowId? = nil,
+        baseInsets: ConversationEdgeInsets = .zero,
         contentInsets: ConversationEdgeInsets = .zero,
         keyboardHeight: CGFloat = 0,
         inputHeight: CGFloat = 0,
@@ -70,6 +75,7 @@ public struct ConversationViewportState: Equatable, Sendable {
         self.isAtBottom = isAtBottom
         self.topVisibleRowId = topVisibleRowId
         self.bottomVisibleRowId = bottomVisibleRowId
+        self.baseInsets = baseInsets
         self.contentInsets = contentInsets
         self.keyboardHeight = keyboardHeight
         self.inputHeight = inputHeight
@@ -78,14 +84,14 @@ public struct ConversationViewportState: Equatable, Sendable {
     }
 }
 
-public struct ConversationComposerState: Equatable, Sendable {
-    public var draftText: String
-    public var replyToMessageId: String?
-    public var editingMessageId: String?
-    public var isFocused: Bool
-    public var mode: ConversationComposerMode
+struct ConversationComposerState: Equatable {
+    var draftText: String
+    var replyToMessageId: String?
+    var editingMessageId: String?
+    var isFocused: Bool
+    var mode: ConversationComposerMode
 
-    public init(
+    init(
         draftText: String = "",
         replyToMessageId: String? = nil,
         editingMessageId: String? = nil,
@@ -100,19 +106,19 @@ public struct ConversationComposerState: Equatable, Sendable {
     }
 }
 
-public enum ConversationComposerMode: Equatable, Sendable {
+enum ConversationComposerMode: Equatable {
     case text
     case attachments
     case audio
 }
 
-public struct ConversationInteractionState: Equatable, Sendable {
-    public var selectionMode: Bool
-    public var selectedMessageIds: Set<String>
-    public var swipedMessageId: String?
-    public var highlightedMessageId: String?
+struct ConversationInteractionState: Equatable {
+    var selectionMode: Bool
+    var selectedMessageIds: Set<String>
+    var swipedMessageId: String?
+    var highlightedMessageId: String?
 
-    public init(
+    init(
         selectionMode: Bool = false,
         selectedMessageIds: Set<String> = [],
         swipedMessageId: String? = nil,
@@ -125,25 +131,13 @@ public struct ConversationInteractionState: Equatable, Sendable {
     }
 }
 
-public struct ConversationEdgeInsets: Equatable, Sendable {
-    public var top: CGFloat
-    public var left: CGFloat
-    public var bottom: CGFloat
-    public var right: CGFloat
+struct ConversationEdgeInsets: Equatable {
+    var top: CGFloat
+    var left: CGFloat
+    var bottom: CGFloat
+    var right: CGFloat
 
-    public init(
-        top: CGFloat,
-        left: CGFloat,
-        bottom: CGFloat,
-        right: CGFloat
-    ) {
-        self.top = top
-        self.left = left
-        self.bottom = bottom
-        self.right = right
-    }
-
-    public static let zero = ConversationEdgeInsets(
+    static let zero = ConversationEdgeInsets(
         top: 0,
         left: 0,
         bottom: 0,
@@ -151,12 +145,12 @@ public struct ConversationEdgeInsets: Equatable, Sendable {
     )
 }
 
-public enum ConversationScrollCommand: Equatable, Sendable {
+enum ConversationScrollCommand: Equatable {
     case scrollToBottom(animated: Bool)
     case scrollToRow(rowId: RowId, anchor: ConversationScrollAnchor, animated: Bool)
 }
 
-public enum ConversationScrollAnchor: Equatable, Sendable {
+enum ConversationScrollAnchor: Equatable {
     case top
     case center
     case bottom

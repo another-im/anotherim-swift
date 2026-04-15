@@ -3,16 +3,16 @@ import SwiftUI
 import UIKit
 
 // MARK: - Config
-public struct ScrollEngineListConfiguration: Equatable {
-    public var additionalInsets: UIEdgeInsets
-    public var interItemSpacing: CGFloat
-    public var interSectionSpacing: CGFloat
-    public var keepContentAtBottomOfVisibleArea: Bool
-    public var keepContentOffsetAtBottomOnBatchUpdates: Bool
-    public var processOnlyVisibleItemsOnAnimatedBatchUpdates: Bool
-    public var estimatedItemSize: CGSize
+struct ScrollEngineListConfiguration: Equatable {
+    var additionalInsets: UIEdgeInsets
+    var interItemSpacing: CGFloat
+    var interSectionSpacing: CGFloat
+    var keepContentAtBottomOfVisibleArea: Bool
+    var keepContentOffsetAtBottomOnBatchUpdates: Bool
+    var processOnlyVisibleItemsOnAnimatedBatchUpdates: Bool
+    var estimatedItemSize: CGSize
 
-    public init(
+    init(
         additionalInsets: UIEdgeInsets = .zero,
         interItemSpacing: CGFloat = 0,
         interSectionSpacing: CGFloat = 0,
@@ -33,12 +33,24 @@ public struct ScrollEngineListConfiguration: Equatable {
 }
 
 // MARK: - Structure for Update
-public enum ScrollEngineUpdate<ItemID: Hashable>: Equatable {
+enum ScrollEngineUpdate<ItemID: Hashable>: Equatable {
     case none
     case reloadAll
     case prepend(ids: [ItemID])
     case append(ids: [ItemID])
     case reloadItems(ids: [ItemID])
+}
+
+enum ScrollEngineScrollPosition: Equatable {
+    case top
+    case center
+    case bottom
+}
+
+enum ScrollEngineScrollCommand<ItemID: Hashable>: Equatable {
+    case none
+    case scrollToBottom(animated: Bool)
+    case scrollToItem(id: ItemID, position: ScrollEngineScrollPosition, animated: Bool)
 }
 
 // MARK: - Scroll Engine controller based on ChatLayout layouting library
@@ -82,32 +94,38 @@ public enum ScrollEngineUpdate<ItemID: Hashable>: Equatable {
 
 // MARK: - Scroll Engine SwiftUI wrapper (ListView)
 // swiftlint:disable:next type_body_length
-@MainActor public struct ScrollEngineListView<Item: Identifiable & Equatable, CellContent: View>: UIViewControllerRepresentable where Item.ID: Hashable {
-    public var items: [Item]
-    public var update: ScrollEngineUpdate<Item.ID>
-    public var updateToken: UInt64
-    public var isLoadingOlder: Bool
-    public var contentInsets: UIEdgeInsets
-    public var scrollToBottomToken: UInt64
-    public var scrollToBottomAnimated: Bool
-    public var configuration: ScrollEngineListConfiguration
-    public var alignment: (Item) -> ChatItemAlignment
-    public var onReachedTop: () -> Void
-    public var onIsAtBottomChanged: (Bool) -> Void
-    public var cellContent: (Item) -> CellContent
+@MainActor struct ScrollEngineListView<Item: Identifiable & Equatable, CellContent: View>: UIViewControllerRepresentable where Item.ID: Hashable {
+    var items: [Item]
+    var update: ScrollEngineUpdate<Item.ID>
+    var updateToken: UInt64
+    var isLoadingOlder: Bool
+    var contentInsets: UIEdgeInsets
+    var scrollCommand: ScrollEngineScrollCommand<Item.ID>
+    var scrollCommandToken: UInt64
+    var scrollToBottomToken: UInt64
+    var scrollToBottomAnimated: Bool
+    var configuration: ScrollEngineListConfiguration
+    var alignment: (Item) -> ChatItemAlignment
+    var onReachedTop: () -> Void
+    var onIsAtBottomChanged: (Bool) -> Void
+    var onVisibleItemsChanged: (Item.ID?, Item.ID?) -> Void
+    var cellContent: (Item) -> CellContent
 
-    public init(
+    init(
         items: [Item],
         update: ScrollEngineUpdate<Item.ID>,
         updateToken: UInt64,
         isLoadingOlder: Bool,
         contentInsets: UIEdgeInsets,
+        scrollCommand: ScrollEngineScrollCommand<Item.ID> = .none,
+        scrollCommandToken: UInt64 = 0,
         scrollToBottomToken: UInt64 = 0,
         scrollToBottomAnimated: Bool = true,
         configuration: ScrollEngineListConfiguration = .init(),
         alignment: @escaping (Item) -> ChatItemAlignment,
         onReachedTop: @escaping () -> Void = {},
         onIsAtBottomChanged: @escaping (Bool) -> Void = { _ in },
+        onVisibleItemsChanged: @escaping (Item.ID?, Item.ID?) -> Void = { _, _ in },
         @ViewBuilder cellContent: @escaping (Item) -> CellContent
     ) {
         self.items = items
@@ -115,36 +133,40 @@ public enum ScrollEngineUpdate<ItemID: Hashable>: Equatable {
         self.updateToken = updateToken
         self.isLoadingOlder = isLoadingOlder
         self.contentInsets = contentInsets
+        self.scrollCommand = scrollCommand
+        self.scrollCommandToken = scrollCommandToken
         self.scrollToBottomToken = scrollToBottomToken
         self.scrollToBottomAnimated = scrollToBottomAnimated
         self.configuration = configuration
         self.alignment = alignment
         self.onReachedTop = onReachedTop
         self.onIsAtBottomChanged = onIsAtBottomChanged
+        self.onVisibleItemsChanged = onVisibleItemsChanged
         self.cellContent = cellContent
     }
 
-    public func makeCoordinator() -> Coordinator {
+    func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
     }
 
-    public func makeUIViewController(context: Context) -> ScrollEngineController {
+    func makeUIViewController(context: Context) -> ScrollEngineController {
         let controller = ScrollEngineController()
         context.coordinator.attach(to: controller)
         return controller
     }
 
-    public func updateUIViewController(_ controller: ScrollEngineController, context: Context) {
+    func updateUIViewController(_ controller: ScrollEngineController, context: Context) {
         context.coordinator.parent = self
         context.coordinator.update(controller: controller)
     }
 
     // swiftlint:disable:next type_body_length
-    @MainActor public final class Coordinator: NSObject, UICollectionViewDataSource, UICollectionViewDelegate, ChatLayoutDelegate {
+    @MainActor final class Coordinator: NSObject, UICollectionViewDataSource, UICollectionViewDelegate, ChatLayoutDelegate {
         fileprivate var parent: ScrollEngineListView
         private weak var controller: ScrollEngineController?
         private var renderedItems: [Item] = []
         private var lastAppliedUpdateToken: UInt64 = 0
+        private var lastAppliedScrollCommandToken: UInt64 = 0
         private var lastScrollToBottomToken: UInt64 = 0
         private var pendingParent: ScrollEngineListView?
         private var pendingInsetSnapshot: ChatLayoutPositionSnapshot?
@@ -194,7 +216,8 @@ public enum ScrollEngineUpdate<ItemID: Hashable>: Equatable {
                 self.pendingSizeSnapshot = nil
                 self.isChangingSize = false
                 controller.collectionView.collectionViewLayout.invalidateLayout()
-                self.drainPendingUpdate(forceReload: true)
+                self.drainPendingUpdate()
+                self.publishViewportSignals(controller.collectionView)
             }
         }
 
@@ -208,8 +231,11 @@ public enum ScrollEngineUpdate<ItemID: Hashable>: Equatable {
             }
 
             applyDataUpdate(controller)
-            applyScrollToBottom(controller)
-            parent.onIsAtBottomChanged(isAtBottom(controller.collectionView))
+            let didApplyExplicitScrollCommand = applyScrollCommand(controller)
+            if !didApplyExplicitScrollCommand {
+                applyLegacyScrollToBottom(controller)
+            }
+            publishViewportSignals(controller.collectionView)
         }
 
         private var isBusy: Bool {
@@ -293,7 +319,7 @@ public enum ScrollEngineUpdate<ItemID: Hashable>: Equatable {
                 controller.layout.restoreContentOffset(with: snapshot)
             }
 
-            parent.onIsAtBottomChanged(isAtBottom(controller.collectionView))
+            publishViewportSignals(controller.collectionView)
 
             if lastAppliedUpdateToken < parent.updateToken {
                 lastAppliedUpdateToken = parent.updateToken
@@ -301,7 +327,7 @@ public enum ScrollEngineUpdate<ItemID: Hashable>: Equatable {
         }
 
         private func prepend(_ controller: ScrollEngineController, ids: [Item.ID]) {
-            guard !renderedItems.isEmpty else {
+            guard canApplyPrepend(ids: ids) else {
                 reloadAll(controller)
                 return
             }
@@ -331,7 +357,7 @@ public enum ScrollEngineUpdate<ItemID: Hashable>: Equatable {
         }
 
         private func append(_ controller: ScrollEngineController, ids: [Item.ID]) {
-            guard !renderedItems.isEmpty else {
+            guard canApplyAppend(ids: ids) else {
                 reloadAll(controller)
                 return
             }
@@ -402,8 +428,8 @@ public enum ScrollEngineUpdate<ItemID: Hashable>: Equatable {
                 controller.collectionView.performBatchUpdates(updates) { _ in
                     completion()
                     self.isApplyingUpdate = false
-                    self.parent.onIsAtBottomChanged(self.isAtBottom(controller.collectionView))
-                    self.drainPendingUpdate(forceReload: true)
+                    self.publishViewportSignals(controller.collectionView)
+                    self.drainPendingUpdate()
                 }
             }
 
@@ -416,27 +442,50 @@ public enum ScrollEngineUpdate<ItemID: Hashable>: Equatable {
             }
         }
 
-        private func applyScrollToBottom(_ controller: ScrollEngineController) {
+        private func applyScrollCommand(_ controller: ScrollEngineController) -> Bool {
+            guard lastAppliedScrollCommandToken != parent.scrollCommandToken else { return false }
+            lastAppliedScrollCommandToken = parent.scrollCommandToken
+
+            switch parent.scrollCommand {
+            case .none:
+                return false
+
+            case .scrollToBottom(let animated):
+                scrollToBottom(controller, animated: animated)
+                return true
+
+            case .scrollToItem(let id, let position, let animated):
+                scrollToItem(controller, id: id, position: position, animated: animated)
+                return true
+            }
+        }
+
+        private func applyLegacyScrollToBottom(_ controller: ScrollEngineController) {
             guard lastScrollToBottomToken != parent.scrollToBottomToken else { return }
             lastScrollToBottomToken = parent.scrollToBottomToken
+            scrollToBottom(controller, animated: parent.scrollToBottomAnimated)
+        }
+
+        private func scrollToBottom(_ controller: ScrollEngineController, animated: Bool) {
             guard !renderedItems.isEmpty else { return }
 
             let targetOffset = bottomContentOffset(
-                for: controller.collectionView, layout: controller.layout
+                for: controller.collectionView,
+                layout: controller.layout
             )
             guard targetOffset != controller.collectionView.contentOffset else {
-                parent.onIsAtBottomChanged(true)
+                publishViewportSignals(controller.collectionView)
                 return
             }
 
             let finish = {
                 controller.layout.restoreContentOffset(with: self.bottomSnapshot())
                 self.isProgrammaticScroll = false
-                self.parent.onIsAtBottomChanged(true)
-                self.drainPendingUpdate(forceReload: true)
+                self.publishViewportSignals(controller.collectionView)
+                self.drainPendingUpdate()
             }
 
-            guard parent.scrollToBottomAnimated else {
+            guard animated else {
                 isProgrammaticScroll = true
                 controller.collectionView.contentOffset = targetOffset
                 finish()
@@ -455,17 +504,37 @@ public enum ScrollEngineUpdate<ItemID: Hashable>: Equatable {
             )
         }
 
-        private func drainPendingUpdate(forceReload: Bool) {
-            guard let controller, let pendingParent else { return }
-            self.pendingParent = nil
-            parent = pendingParent
-
-            if forceReload {
-                reloadAll(controller)
-                applyScrollToBottom(controller)
+        private func scrollToItem(_ controller: ScrollEngineController, id: Item.ID, position: ScrollEngineScrollPosition, animated: Bool) {
+            guard let itemIndex = renderedItems.firstIndex(where: { $0.id == id }) else {
                 return
             }
 
+            let indexPath = IndexPath(item: itemIndex, section: 0)
+            let scrollPosition: UICollectionView.ScrollPosition
+
+            switch position {
+            case .top:
+                scrollPosition = .top
+
+            case .center:
+                scrollPosition = .centeredVertically
+
+            case .bottom:
+                scrollPosition = .bottom
+            }
+
+            isProgrammaticScroll = animated
+            controller.collectionView.scrollToItem(at: indexPath, at: scrollPosition, animated: animated)
+
+            if !animated {
+                publishViewportSignals(controller.collectionView)
+            }
+        }
+
+        private func drainPendingUpdate() {
+            guard let controller, let pendingParent else { return }
+            self.pendingParent = nil
+            parent = pendingParent
             update(controller: controller)
         }
 
@@ -479,8 +548,8 @@ public enum ScrollEngineUpdate<ItemID: Hashable>: Equatable {
         private func bottomSnapshot() -> ChatLayoutPositionSnapshot {
             ChatLayoutPositionSnapshot(
                 indexPath: IndexPath(item: 0, section: 0),
-                edge: .bottom,
-                offset: 0
+                kind: .footer,
+                edge: .bottom
             )
         }
 
@@ -518,6 +587,32 @@ public enum ScrollEngineUpdate<ItemID: Hashable>: Equatable {
             return true
         }
 
+        private func canApplyPrepend(ids: [Item.ID]) -> Bool {
+            guard !ids.isEmpty else { return false }
+            guard !renderedItems.isEmpty else { return false }
+            guard parent.items.count == renderedItems.count + ids.count else { return false }
+
+            let prefixIds = Array(parent.items.prefix(ids.count).map(\.id))
+            guard prefixIds == ids else { return false }
+
+            let expectedTailIds = Array(parent.items.dropFirst(ids.count).map(\.id))
+            let currentIds = renderedItems.map(\.id)
+            return expectedTailIds == currentIds
+        }
+
+        private func canApplyAppend(ids: [Item.ID]) -> Bool {
+            guard !ids.isEmpty else { return false }
+            guard !renderedItems.isEmpty else { return false }
+            guard parent.items.count == renderedItems.count + ids.count else { return false }
+
+            let suffixIds = Array(parent.items.suffix(ids.count).map(\.id))
+            guard suffixIds == ids else { return false }
+
+            let expectedHeadIds = Array(parent.items.dropLast(ids.count).map(\.id))
+            let currentIds = renderedItems.map(\.id)
+            return expectedHeadIds == currentIds
+        }
+
         private func indexPaths(for ids: [Item.ID], in items: [Item]) -> [IndexPath] {
             guard !ids.isEmpty else { return [] }
 
@@ -532,8 +627,31 @@ public enum ScrollEngineUpdate<ItemID: Hashable>: Equatable {
             return result.sorted()
         }
 
-        public func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        private func publishViewportSignals(_ scrollView: UIScrollView) {
             parent.onIsAtBottomChanged(isAtBottom(scrollView))
+
+            guard let collectionView = scrollView as? UICollectionView else {
+                parent.onVisibleItemsChanged(nil, nil)
+                return
+            }
+
+            let visibleIds = visibleItemIds(in: collectionView)
+            parent.onVisibleItemsChanged(visibleIds.top, visibleIds.bottom)
+        }
+
+        private func visibleItemIds(in collectionView: UICollectionView) -> (top: Item.ID?, bottom: Item.ID?) {
+            let visibleIndexPaths = collectionView.indexPathsForVisibleItems.sorted()
+            let topId = visibleIndexPaths.first.flatMap { indexPath in
+                renderedItems[safe: indexPath.item]?.id
+            }
+            let bottomId = visibleIndexPaths.last.flatMap { indexPath in
+                renderedItems[safe: indexPath.item]?.id
+            }
+            return (topId, bottomId)
+        }
+
+        func scrollViewDidScroll(_ scrollView: UIScrollView) {
+            publishViewportSignals(scrollView)
 
             guard !parent.isLoadingOlder, !isBusy, !isScrollingToTop else { return }
             let topThreshold = -scrollView.adjustedContentInset.top + scrollView.bounds.height
@@ -548,39 +666,44 @@ public enum ScrollEngineUpdate<ItemID: Hashable>: Equatable {
             }
         }
 
-        public func scrollViewDidChangeAdjustedContentInset(_: UIScrollView) {
+        func scrollViewDidChangeAdjustedContentInset(_: UIScrollView) {
             guard let controller else { return }
             guard let pendingInsetSnapshot, !isUserInitiatedScrolling(controller) else { return }
             self.pendingInsetSnapshot = nil
             controller.layout.restoreContentOffset(with: pendingInsetSnapshot)
+            publishViewportSignals(controller.collectionView)
         }
 
-        public func scrollViewShouldScrollToTop(_: UIScrollView) -> Bool {
+        func scrollViewShouldScrollToTop(_: UIScrollView) -> Bool {
             guard !isBusy else { return false }
             isScrollingToTop = true
             return true
         }
 
-        public func scrollViewDidScrollToTop(_: UIScrollView) {
+        func scrollViewDidScrollToTop(_ scrollView: UIScrollView) {
             isScrollingToTop = false
             didTriggerTopLoad = true
+            publishViewportSignals(scrollView)
             guard !parent.isLoadingOlder else { return }
             parent.onReachedTop()
         }
 
-        public func scrollViewDidEndScrollingAnimation(_: UIScrollView) {
+        func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
             isScrollingToTop = false
+            isProgrammaticScroll = false
+            publishViewportSignals(scrollView)
+            drainPendingUpdate()
         }
 
-        public func numberOfSections(in _: UICollectionView) -> Int {
+        func numberOfSections(in _: UICollectionView) -> Int {
             1
         }
 
-        public func collectionView(_: UICollectionView, numberOfItemsInSection _: Int) -> Int {
+        func collectionView(_: UICollectionView, numberOfItemsInSection _: Int) -> Int {
             renderedItems.count
         }
 
-        public func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
+        func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
             let cell = collectionView.dequeueReusableCell(
                 withReuseIdentifier: reuseIdentifier,
                 for: indexPath
@@ -595,12 +718,21 @@ public enum ScrollEngineUpdate<ItemID: Hashable>: Equatable {
             return cell
         }
 
-        public func alignmentForItem(_: CollectionViewChatLayout, at indexPath: IndexPath) -> ChatItemAlignment {
+        func alignmentForItem(_: CollectionViewChatLayout, at indexPath: IndexPath) -> ChatItemAlignment {
             parent.alignment(renderedItems[indexPath.item])
         }
 
-        public func sizeForItem(_: CollectionViewChatLayout, at _: IndexPath) -> ItemSize {
+        func sizeForItem(_: CollectionViewChatLayout, at _: IndexPath) -> ItemSize {
             .estimated(parent.configuration.estimatedItemSize)
         }
+    }
+}
+
+private extension Array {
+    subscript(safe index: Int) -> Element? {
+        guard indices.contains(index) else {
+            return nil
+        }
+        return self[index]
     }
 }

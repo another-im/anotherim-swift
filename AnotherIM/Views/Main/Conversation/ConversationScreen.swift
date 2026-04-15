@@ -22,7 +22,18 @@ struct ConversationScreen: View {
                 makeInitialState: { _ in ConversationScreenRowViewMessageModel() },
                 cellBuilder: { item in item }
             )
-            .prependLoader(prependLoader)
+            .prependLoader(
+                .loader(
+                    perform: {
+                        screenModel.requestOlder()
+                    },
+                    isProcessing: screenModel.isPrependLoading,
+                    indicator: {
+                        ProgressView()
+                            .padding(.vertical, 12)
+                    }
+                )
+            )
             .onTiledScrollGeometryChange { geometry in
                 showJumpButton = geometry.pointsFromBottom > 100
                 screenModel.scrollPosition.autoScrollsToBottomOnAppend = geometry.pointsFromBottom < 100
@@ -43,7 +54,6 @@ struct ConversationScreen: View {
                     screenModel.apply(state: state.conversationState)
                 }
             }
-            .skeleton { screenModel.isInitialLoading }
             VStack {
                 Spacer()
                 if showJumpButton {
@@ -64,6 +74,7 @@ struct ConversationScreen: View {
                 }
             }
         }
+        .skeleton { screenModel.isInitialLoading }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             ConversationScreenInputBox(isFocused: $inputIsFocused)
                 .padding(.horizontal)
@@ -75,21 +86,6 @@ struct ConversationScreen: View {
         .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbar { toolbarContent }
-    }
-
-    private var prependLoader: Loader<AnyView>? {
-        .loader(
-            perform: {
-                screenModel.requestOlder()
-            },
-            isProcessing: screenModel.isPrependLoading,
-            indicator: {
-                AnyView(
-                    ProgressView()
-                        .padding(.vertical, 12)
-                )
-            }
-        )
     }
 }
 

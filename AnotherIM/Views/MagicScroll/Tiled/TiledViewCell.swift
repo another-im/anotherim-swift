@@ -22,7 +22,7 @@ final class TiledViewCell: UICollectionViewCell {
 
     // MARK: - Configuration
 
-    func configure<Content: View>(with content: Content) {
+    func configure(with content: some View) {
         contentConfiguration = UIHostingConfiguration {
             content
         }

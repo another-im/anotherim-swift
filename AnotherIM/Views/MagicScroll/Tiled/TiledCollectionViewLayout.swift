@@ -219,11 +219,10 @@ public final class TiledCollectionViewLayout: UICollectionViewLayout {
                 with: indexPath
             )
             // Position typing indicator below last item (or at anchorY if empty)
-            let bottomY: CGFloat
-            if let lastY = itemYPositions.last, let lastH = itemHeights.last {
-                bottomY = lastY + lastH
+            let bottomY: CGFloat = if let lastY = itemYPositions.last, let lastH = itemHeights.last {
+                lastY + lastH
             } else {
-                bottomY = anchorY
+                anchorY
             }
             attrs.frame = CGRect(
                 x: 0,
@@ -240,11 +239,10 @@ public final class TiledCollectionViewLayout: UICollectionViewLayout {
                 with: indexPath
             )
             // Position footer below typing indicator (or last item, or anchorY if empty)
-            var bottomY: CGFloat
-            if let lastY = itemYPositions.last, let lastH = itemHeights.last {
-                bottomY = lastY + lastH
+            var bottomY: CGFloat = if let lastY = itemYPositions.last, let lastH = itemHeights.last {
+                lastY + lastH
             } else {
-                bottomY = anchorY
+                anchorY
             }
             // Add typing indicator height if visible
             if typingIndicatorSize.height > 0 {
@@ -369,11 +367,10 @@ public final class TiledCollectionViewLayout: UICollectionViewLayout {
             let index = startingIndex + indx
             let height = itemSizeProvider?(index, width)?.height ?? estimatedHeight
 
-            let y: CGFloat
-            if let lastY = itemYPositions.last, let lastHeight = itemHeights.last {
-                y = lastY + lastHeight
+            let y: CGFloat = if let lastY = itemYPositions.last, let lastHeight = itemHeights.last {
+                lastY + lastHeight
             } else {
-                y = anchorY
+                anchorY
             }
             itemYPositions.append(y)
             itemHeights.append(height)
@@ -403,13 +400,12 @@ public final class TiledCollectionViewLayout: UICollectionViewLayout {
         let width = collectionView?.bounds.width ?? 0
 
         // Calculate the starting Y position for inserted items
-        let startY: CGFloat
-        if index < itemYPositions.count {
-            startY = itemYPositions[index]
+        let startY: CGFloat = if index < itemYPositions.count {
+            itemYPositions[index]
         } else if let lastY = itemYPositions.last, let lastHeight = itemHeights.last {
-            startY = lastY + lastHeight
+            lastY + lastHeight
         } else {
-            startY = anchorY
+            anchorY
         }
 
         // Calculate heights and insert

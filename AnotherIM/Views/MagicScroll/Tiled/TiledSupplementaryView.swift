@@ -75,15 +75,15 @@ final class TiledSupplementaryView: UICollectionReusableView {
         .zero
     }
 
-    func configure<Content: View>(with content: Content) {
+    func configure(with content: some View) {
         // Remove existing hosting controller if present
         hostingController?.view.removeFromSuperview()
         hostingController?.removeFromParent()
 
         let hosting = UIHostingController(rootView: AnyView(content.environment(\.updateSelfSizing) { [weak self] in
-            guard let self = self else { return }
+            guard let self else { return }
             // Trigger layout update when content changes
-            self.invalidateIntrinsicContentSize()
+            invalidateIntrinsicContentSize()
         }))
         hosting.view.translatesAutoresizingMaskIntoConstraints = false
         hosting.sizingOptions = .intrinsicContentSize
@@ -95,7 +95,7 @@ final class TiledSupplementaryView: UICollectionReusableView {
             hosting.view.topAnchor.constraint(equalTo: topAnchor),
             hosting.view.leadingAnchor.constraint(equalTo: leadingAnchor),
             hosting.view.trailingAnchor.constraint(equalTo: trailingAnchor),
-            hosting.view.bottomAnchor.constraint(equalTo: bottomAnchor)
+            hosting.view.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
 
         hostingController = hosting

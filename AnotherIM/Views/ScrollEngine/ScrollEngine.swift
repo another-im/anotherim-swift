@@ -53,6 +53,12 @@ enum ScrollEngineScrollCommand<ItemID: Hashable>: Equatable {
     case scrollToItem(id: ItemID, position: ScrollEngineScrollPosition, animated: Bool)
 }
 
+enum ScrollEngineItemAlignment: Equatable {
+    case leading
+    case trailing
+    case fullWidth
+}
+
 // MARK: - Scroll Engine controller based on ChatLayout layouting library
 @MainActor final class ScrollEngineController: UIViewController {
     fileprivate let layout = CollectionViewChatLayout()
@@ -103,7 +109,7 @@ enum ScrollEngineScrollCommand<ItemID: Hashable>: Equatable {
     var scrollCommand: ScrollEngineScrollCommand<Item.ID>
     var scrollCommandToken: UInt64
     var configuration: ScrollEngineListConfiguration
-    var alignment: (Item) -> ChatItemAlignment
+    var alignment: (Item) -> ScrollEngineItemAlignment
     var onReachedTop: () -> Void
     var onIsAtBottomChanged: (Bool) -> Void
     var onVisibleItemsChanged: (Item.ID?, Item.ID?) -> Void
@@ -118,7 +124,7 @@ enum ScrollEngineScrollCommand<ItemID: Hashable>: Equatable {
         scrollCommand: ScrollEngineScrollCommand<Item.ID> = .none,
         scrollCommandToken: UInt64 = 0,
         configuration: ScrollEngineListConfiguration = .init(),
-        alignment: @escaping (Item) -> ChatItemAlignment,
+        alignment: @escaping (Item) -> ScrollEngineItemAlignment,
         onReachedTop: @escaping () -> Void = {},
         onIsAtBottomChanged: @escaping (Bool) -> Void = { _ in },
         onVisibleItemsChanged: @escaping (Item.ID?, Item.ID?) -> Void = { _, _ in },
@@ -702,7 +708,16 @@ enum ScrollEngineScrollCommand<ItemID: Hashable>: Equatable {
         }
 
         func alignmentForItem(_: CollectionViewChatLayout, at indexPath: IndexPath) -> ChatItemAlignment {
-            parent.alignment(renderedItems[indexPath.item])
+            switch parent.alignment(renderedItems[indexPath.item]) {
+            case .leading:
+                return .leading
+
+            case .trailing:
+                return .trailing
+
+            case .fullWidth:
+                return .fullWidth
+            }
         }
 
         func sizeForItem(_: CollectionViewChatLayout, at _: IndexPath) -> ItemSize {

@@ -63,6 +63,7 @@ struct ConversationViewportState: Equatable {
     var inputHeight: CGFloat
     var pendingScrollCommand: ConversationScrollCommand?
     var isPerformingProgrammaticScroll: Bool
+    var pendingScrollCommandToken: Int
 
     init(
         isAtBottom: Bool = true,
@@ -73,7 +74,8 @@ struct ConversationViewportState: Equatable {
         keyboardHeight: CGFloat = 0,
         inputHeight: CGFloat = 0,
         pendingScrollCommand: ConversationScrollCommand? = nil,
-        isPerformingProgrammaticScroll: Bool = false
+        isPerformingProgrammaticScroll: Bool = false,
+        pendingScrollCommandToken: Int = 0
     ) {
         self.isAtBottom = isAtBottom
         self.topVisibleRowId = topVisibleRowId
@@ -84,6 +86,7 @@ struct ConversationViewportState: Equatable {
         self.inputHeight = inputHeight
         self.pendingScrollCommand = pendingScrollCommand
         self.isPerformingProgrammaticScroll = isPerformingProgrammaticScroll
+        self.pendingScrollCommandToken = pendingScrollCommandToken
     }
 }
 

@@ -222,6 +222,7 @@ extension ConversationScreenModel {
 
     func scrollToBottom(animated: Bool) {
         state.viewport.pendingScrollCommand = .scrollToBottom(animated: animated)
+        state.viewport.pendingScrollCommandToken += 1
     }
 
     func scrollToRow(rowId: RowId, anchor: ConversationScrollAnchor, animated: Bool) {
@@ -230,6 +231,7 @@ extension ConversationScreenModel {
             anchor: anchor,
             animated: animated
         )
+        state.viewport.pendingScrollCommandToken += 1
     }
 
     func clearPendingScrollCommand() {

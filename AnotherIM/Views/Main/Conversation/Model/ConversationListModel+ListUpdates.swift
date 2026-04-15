@@ -20,7 +20,7 @@ extension ConversationScreenModel {
 
     func reloadAllRows() {
         rebuildRows()
-        state.pendingListUpdate = .reloadAll
+        setPendingListUpdate(.reloadAll)
     }
 
     func reconfigureRows(for anchors: [MessageAnchor]) {
@@ -39,12 +39,12 @@ extension ConversationScreenModel {
             return
         }
 
-        state.pendingListUpdate = .reconfigure(rowIds: rowIds)
+        setPendingListUpdate(.reconfigure(rowIds: rowIds))
     }
 
     func applyInitialMessages(_ messages: [Message]) {
         replaceAllMessages(messages)
-        state.pendingListUpdate = .reloadAll
+        setPendingListUpdate(.reloadAll)
     }
 
     func applyOlderMessages(_ messages: [Message], didReachOlderEnd: Bool) {
@@ -57,16 +57,14 @@ extension ConversationScreenModel {
         let newRowIds = state.rows.map(\.id).filter { !oldRowIds.contains($0) }
 
         if newRowIds.isEmpty {
-            state.pendingListUpdate = .reconfigure(
-                rowIds: rowIds(for: messages.map(\.anchor))
-            )
+            setPendingListUpdate(.reconfigure(rowIds: rowIds(for: messages.map(\.anchor))))
             return
         }
 
         if arePrepended(newRowIds: newRowIds) {
-            state.pendingListUpdate = .prepend(rowIds: newRowIds)
+            setPendingListUpdate(.prepend(rowIds: newRowIds))
         } else {
-            state.pendingListUpdate = .reloadAll
+            setPendingListUpdate(.reloadAll)
         }
     }
 
@@ -77,16 +75,14 @@ extension ConversationScreenModel {
         let newRowIds = state.rows.map(\.id).filter { !oldRowIds.contains($0) }
 
         if newRowIds.isEmpty {
-            state.pendingListUpdate = .reconfigure(
-                rowIds: rowIds(for: messages.map(\.anchor))
-            )
+            setPendingListUpdate(.reconfigure(rowIds: rowIds(for: messages.map(\.anchor))))
             return
         }
 
         if areAppended(newRowIds: newRowIds) {
-            state.pendingListUpdate = .append(rowIds: newRowIds)
+            setPendingListUpdate(.append(rowIds: newRowIds))
         } else {
-            state.pendingListUpdate = .reloadAll
+            setPendingListUpdate(.reloadAll)
         }
     }
 

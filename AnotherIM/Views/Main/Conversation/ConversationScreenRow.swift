@@ -88,3 +88,16 @@ struct ConversationDaySeparator: Identifiable, Equatable, Hashable {
         .init(time: Int64(dayStart.timeIntervalSince1970), msgId: title)
     }
 }
+
+// MARK: - For keeping visible item mechanism
+extension ConversationScreenRow: TiledAnchorEligible {
+    var tiledAnchorEligibility: TiledAnchorEligibility {
+        switch self {
+        case .daySeparator:
+            return .notEligible
+
+        case .message(let message):
+            return .eligible(AnyHashable(message.anchor))
+        }
+    }
+}

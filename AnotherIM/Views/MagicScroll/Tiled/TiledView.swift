@@ -274,7 +274,7 @@ public extension HeaderContent<Never>? {
 
 // swiftlint:disable:next type_name type_body_length
 final class _TiledView<
-    Item: Identifiable & Equatable,
+    Item: Identifiable & Equatable & TiledAnchorEligible,
     Cell: View,
     PrependLoadingView: View,
     AppendLoadingView: View,
@@ -299,6 +299,12 @@ final class _TiledView<
     /// Edge load triggers
     private var prependTrigger = EdgeLoadTrigger<PrependLoadingView>()
     private var appendTrigger = EdgeLoadTrigger<AppendLoadingView>()
+
+    /// Persistent anchor selection used by hysteresis.
+    private var currentAnchorSelection: CurrentAnchorSelection?
+
+    /// One concrete prepend restore transaction.
+    private var prependAnchorTransaction = PrependAnchorTransactionState()
 
     /// Scroll position tracking
     private var lastAppliedScrollVersion: UInt = 0
@@ -654,8 +660,13 @@ final class _TiledView<
         switch change {
         case .replace:
             tiledLayout.clear()
+            resetPrependAnchorTransaction()
+            resetCurrentAnchorSelection()
+
             items = dataSource.items
-            tiledLayout.appendItems(count: items.count, startingIndex: 0)
+            if !items.isEmpty {
+                tiledLayout.appendItems(count: items.count, startingIndex: 0)
+            }
             collectionView.reloadData()
 
             pendingActionsOnLayoutSubviews.append { [weak self, scrollsToBottomOnReplace] in
@@ -666,18 +677,32 @@ final class _TiledView<
                 }
             }
 
-        case let .prepend(ids):
-            let newItems = ids.compactMap { id in dataSource.items.first { $0.id == id } }
+        case .prepend(let ids):
+            capturePrependAnchorSnapshotIfNeeded()
+
+            let newItems = ids.compactMap { id in
+                dataSource.items.first { $0.id == id }
+            }
+
+            guard !newItems.isEmpty else {
+                resetPrependAnchorTransaction()
+                return
+            }
+
             items.insert(contentsOf: newItems, at: 0)
             tiledLayout.prependItems(count: newItems.count)
 
-            let indexPaths = (0 ..< newItems.count).map { IndexPath(item: $0, section: 0) }
+            let indexPaths = (0 ..< newItems.count).map {
+                IndexPath(item: $0, section: 0)
+            }
 
             UIView.performWithoutAnimation {
-                collectionView.performBatchUpdates({
+                collectionView.performBatchUpdates {
                     collectionView.insertItems(at: indexPaths)
-                }, completion: nil)
+                }
             }
+
+            schedulePrependAnchorRestoreAfterLayoutIfNeeded()
 
         case let .append(ids):
             let startingIndex = items.count
@@ -700,7 +725,17 @@ final class _TiledView<
             }
 
         case let .insert(index, ids):
-            let newItems = ids.compactMap { id in dataSource.items.first { $0.id == id } }
+            captureTopInsertAnchorSnapshotIfNeeded(insertIndex: index)
+
+            let newItems = ids.compactMap { id in
+                dataSource.items.first { $0.id == id }
+            }
+
+            guard !newItems.isEmpty else {
+                resetPrependAnchorTransaction()
+                return
+            }
+
             for (offset, item) in newItems.enumerated() {
                 items.insert(item, at: index + offset)
             }
@@ -715,6 +750,8 @@ final class _TiledView<
                     collectionView.insertItems(at: indexPaths)
                 }, completion: nil)
             }
+
+            schedulePrependAnchorRestoreAfterLayoutIfNeeded()
 
         case let .update(ids):
             for id in ids {
@@ -739,12 +776,15 @@ final class _TiledView<
                 }
             }
 
-        case let .remove(ids):
+        case .remove(let ids):
+            resetPrependAnchorTransaction()
+
             let idsSet = Set(ids)
-            // Find indices before removing items
+
             let indicesToRemove = items.enumerated()
                 .filter { idsSet.contains($0.element.id) }
-                .map(\.offset)
+                .map { $0.offset }
+
             items.removeAll { idsSet.contains($0.id) }
             tiledLayout.removeItems(at: indicesToRemove)
 
@@ -1249,6 +1289,345 @@ final class _TiledView<
             verticalFittingPriority: .fittingSizeLevel
         )
     }
+
+    // MARK: - Types for seamless mechanism
+    private struct VisibleAnchorCandidate {
+        let itemID: Item.ID
+        let anchorID: AnyHashable
+        let indexPath: IndexPath
+        let frameInViewport: CGRect
+        let visibleHeight: CGFloat
+        let visibleRatio: CGFloat
+
+        var minY: CGFloat {
+            frameInViewport.minY
+        }
+    }
+
+    private struct CurrentAnchorSelection {
+        let anchorID: AnyHashable
+    }
+
+    private struct AnchorSnapshot {
+        let anchorID: AnyHashable
+        let viewportMinY: CGFloat
+        let capturedAtCursor: Int
+    }
+
+    private struct PrependAnchorTransactionState {
+        var snapshot: AnchorSnapshot?
+        var isActive = false
+        var hasPendingCorrectivePass = false
+
+        mutating func reset() {
+            snapshot = nil
+            isActive = false
+            hasPendingCorrectivePass = false
+        }
+    }
+}
+
+// MARK: - Seamless scrolling mechanism helpers
+private enum AnchorSelectionPolicy {
+    /// New anchor may enter only after becoming clearly visible.
+    static let enterVisibleRatio: CGFloat = 0.55
+
+    /// Current anchor may stay with a lower visibility ratio.
+    static let stayVisibleRatio: CGFloat = 0.30
+
+    /// Allow the retained anchor to slightly cross above the viewport.
+    static let maxTopOvershoot: CGFloat = 24
+
+    /// When fallback is needed, only inspect the top-most few candidates.
+    static let fallbackSearchLimit = 3
+
+    /// Ignore micro-deltas to avoid pointless offset nudges.
+    static let restoreEpsilon: CGFloat = 0.5
+}
+
+private extension _TiledView {
+    private func eligibleAnchorID(for item: Item) -> AnyHashable? {
+        switch item.tiledAnchorEligibility {
+        case .notEligible:
+            return nil
+
+        case .eligible(let anchorID):
+            return anchorID
+        }
+    }
+
+    private func visibleEligibleAnchorCandidates() -> [VisibleAnchorCandidate] {
+        let visibleRect = CGRect(
+            origin: collectionView.contentOffset,
+            size: collectionView.bounds.size
+        )
+
+        return collectionView.indexPathsForVisibleItems
+            .sorted()
+            .compactMap { indexPath in
+                guard indexPath.item < items.count else {
+                    return nil
+                }
+
+                let item = items[indexPath.item]
+
+                guard let anchorID = eligibleAnchorID(for: item) else {
+                    return nil
+                }
+
+                guard let attributes = collectionView.layoutAttributesForItem(at: indexPath) else {
+                    return nil
+                }
+
+                let frameInViewport = attributes.frame.offsetBy(
+                    dx: -visibleRect.minX,
+                    dy: -visibleRect.minY
+                )
+
+                let visibleFrame = frameInViewport.intersection(
+                    CGRect(origin: .zero, size: visibleRect.size)
+                )
+
+                guard !visibleFrame.isNull, visibleFrame.height > 0, attributes.frame.height > 0 else {
+                    return nil
+                }
+
+                return VisibleAnchorCandidate(
+                    itemID: item.id,
+                    anchorID: anchorID,
+                    indexPath: indexPath,
+                    frameInViewport: frameInViewport,
+                    visibleHeight: visibleFrame.height,
+                    visibleRatio: visibleFrame.height / attributes.frame.height
+                )
+            }
+    }
+
+    private func visibleAnchorCandidate(
+        with anchorID: AnyHashable,
+        in candidates: [VisibleAnchorCandidate]
+    ) -> VisibleAnchorCandidate? {
+        candidates.first { $0.anchorID == anchorID }
+    }
+
+    private func isCandidateInStayZone(_ candidate: VisibleAnchorCandidate) -> Bool {
+        candidate.visibleRatio >= AnchorSelectionPolicy.stayVisibleRatio
+            && candidate.frameInViewport.maxY > 0
+            && candidate.minY >= -AnchorSelectionPolicy.maxTopOvershoot
+    }
+
+    private func isCandidateInEnterZone(_ candidate: VisibleAnchorCandidate) -> Bool {
+        candidate.visibleRatio >= AnchorSelectionPolicy.enterVisibleRatio
+            && candidate.frameInViewport.maxY > 0
+    }
+
+    private func firstEnteringAnchorCandidate(
+        in candidates: [VisibleAnchorCandidate]
+    ) -> VisibleAnchorCandidate? {
+        candidates.first(where: isCandidateInEnterZone)
+    }
+
+    private func fallbackAnchorCandidate(
+        in candidates: [VisibleAnchorCandidate]
+    ) -> VisibleAnchorCandidate? {
+        let topCandidates = Array(candidates.prefix(AnchorSelectionPolicy.fallbackSearchLimit))
+
+        guard !topCandidates.isEmpty else {
+            return nil
+        }
+
+        return topCandidates.max { lhs, rhs in
+            if lhs.visibleHeight != rhs.visibleHeight {
+                return lhs.visibleHeight < rhs.visibleHeight
+            }
+
+            return lhs.minY > rhs.minY
+        }
+    }
+
+    private func currentAnchorCandidateForCapture() -> VisibleAnchorCandidate? {
+        let candidates = visibleEligibleAnchorCandidates()
+
+        guard !candidates.isEmpty else {
+            return nil
+        }
+
+        if
+            let selection = currentAnchorSelection,
+            let retainedCandidate = visibleAnchorCandidate(
+                with: selection.anchorID,
+                in: candidates
+            ),
+            isCandidateInStayZone(retainedCandidate)
+        {
+            return retainedCandidate
+        }
+
+        if let enteringCandidate = firstEnteringAnchorCandidate(in: candidates) {
+            return enteringCandidate
+        }
+
+        return fallbackAnchorCandidate(in: candidates)
+    }
+
+    private func beginAnchorRestoreTransaction(from candidate: VisibleAnchorCandidate) {
+        currentAnchorSelection = CurrentAnchorSelection(anchorID: candidate.anchorID)
+        prependAnchorTransaction.isActive = true
+        prependAnchorTransaction.hasPendingCorrectivePass = false
+        prependAnchorTransaction.snapshot = AnchorSnapshot(
+            anchorID: candidate.anchorID,
+            viewportMinY: candidate.minY,
+            capturedAtCursor: appliedCursor
+        )
+    }
+
+    private func capturePrependAnchorSnapshotIfNeeded() {
+        guard !prependAnchorTransaction.isActive else {
+            return
+        }
+
+        guard let candidate = currentAnchorCandidateForCapture() else {
+            return
+        }
+
+        beginAnchorRestoreTransaction(from: candidate)
+    }
+
+    private func captureTopInsertAnchorSnapshotIfNeeded(insertIndex: Int) {
+        guard !prependAnchorTransaction.isActive else {
+            return
+        }
+
+        guard let candidate = currentAnchorCandidateForCapture() else {
+            return
+        }
+
+        let anchorIndex = candidate.indexPath.item
+
+        guard insertIndex <= anchorIndex else {
+            return
+        }
+
+        beginAnchorRestoreTransaction(from: candidate)
+    }
+
+    private func resetPrependAnchorTransaction() {
+        prependAnchorTransaction.reset()
+    }
+
+    private func resetCurrentAnchorSelection() {
+        currentAnchorSelection = nil
+    }
+
+    private func clampedContentOffsetY(_ proposedY: CGFloat) -> CGFloat {
+        let minOffsetY = -collectionView.adjustedContentInset.top
+        let maxOffsetY = max(
+            minOffsetY,
+            collectionView.contentSize.height
+                - collectionView.bounds.height
+                + collectionView.adjustedContentInset.bottom
+        )
+
+        return max(minOffsetY, min(maxOffsetY, proposedY))
+    }
+
+    @discardableResult
+    private func applyPrependAnchorDeltaCompensation(_ deltaY: CGFloat) -> Bool {
+        guard abs(deltaY) > AnchorSelectionPolicy.restoreEpsilon else {
+            return false
+        }
+
+        let targetOffsetY = clampedContentOffsetY(
+            collectionView.contentOffset.y + deltaY
+        )
+
+        guard abs(targetOffsetY - collectionView.contentOffset.y) > AnchorSelectionPolicy.restoreEpsilon else {
+            return false
+        }
+
+        collectionView.contentOffset.y = targetOffsetY
+        notifyScrollGeometry()
+        return true
+    }
+
+    private func schedulePrependAnchorRestoreAfterLayoutIfNeeded() {
+        guard prependAnchorTransaction.isActive else {
+            return
+        }
+
+        guard prependAnchorTransaction.snapshot != nil else {
+            return
+        }
+
+        pendingActionsOnLayoutSubviews.append { [weak self] in
+            self?.restorePrependAnchorAfterLayoutIfNeeded()
+        }
+    }
+
+    private func restorePrependAnchorAfterLayoutIfNeeded() {
+        guard prependAnchorTransaction.isActive else {
+            return
+        }
+
+        guard let snapshot = prependAnchorTransaction.snapshot else {
+            resetPrependAnchorTransaction()
+            return
+        }
+
+        let candidates = visibleEligibleAnchorCandidates()
+
+        guard
+            let restoredCandidate = visibleAnchorCandidate(
+                with: snapshot.anchorID,
+                in: candidates
+            )
+        else {
+            resetPrependAnchorTransaction()
+            return
+        }
+
+        let deltaY = restoredCandidate.minY - snapshot.viewportMinY
+        _ = applyPrependAnchorDeltaCompensation(deltaY)
+
+        guard !prependAnchorTransaction.hasPendingCorrectivePass else {
+            resetPrependAnchorTransaction()
+            return
+        }
+
+        prependAnchorTransaction.hasPendingCorrectivePass = true
+
+        DispatchQueue.main.async { [weak self] in
+            self?.restorePrependAnchorCorrectivePassIfNeeded()
+        }
+    }
+
+    private func restorePrependAnchorCorrectivePassIfNeeded() {
+        guard prependAnchorTransaction.isActive else {
+            return
+        }
+
+        guard let snapshot = prependAnchorTransaction.snapshot else {
+            resetPrependAnchorTransaction()
+            return
+        }
+
+        let candidates = visibleEligibleAnchorCandidates()
+
+        guard
+            let restoredCandidate = visibleAnchorCandidate(
+                with: snapshot.anchorID,
+                in: candidates
+            )
+        else {
+            resetPrependAnchorTransaction()
+            return
+        }
+
+        let deltaY = restoredCandidate.minY - snapshot.viewportMinY
+        _ = applyPrependAnchorDeltaCompensation(deltaY)
+
+        resetPrependAnchorTransaction()
+    }
 }
 
 // MARK: - TiledViewRepresentable
@@ -1256,7 +1635,7 @@ final class _TiledView<
 /// UIViewRepresentable implementation for TiledView.
 /// Use ``TiledView`` for the public SwiftUI interface.
 struct TiledViewRepresentable<
-    Item: Identifiable & Equatable,
+    Item: Identifiable & Equatable & TiledAnchorEligible,
     Cell: View,
     PrependLoadingView: View,
     AppendLoadingView: View,
@@ -1513,7 +1892,7 @@ struct TiledViewRepresentable<
 /// Content bounds are exposed via negative contentInset values, which mask
 /// the unused virtual space above/below the actual content.
 public struct TiledView<
-    Item: Identifiable & Equatable,
+    Item: Identifiable & Equatable & TiledAnchorEligible,
     Cell: View,
     PrependLoadingView: View,
     AppendLoadingView: View,

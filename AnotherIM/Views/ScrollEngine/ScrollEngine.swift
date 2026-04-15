@@ -54,7 +54,7 @@ enum ScrollEngineScrollCommand<ItemID: Hashable>: Equatable {
 }
 
 // MARK: - Scroll Engine controller based on ChatLayout layouting library
-@MainActor public final class ScrollEngineController: UIViewController {
+@MainActor final class ScrollEngineController: UIViewController {
     fileprivate let layout = CollectionViewChatLayout()
     fileprivate lazy var collectionView = UICollectionView(
         frame: .zero,
@@ -64,7 +64,7 @@ enum ScrollEngineScrollCommand<ItemID: Hashable>: Equatable {
     fileprivate var willTransitionBlock: (() -> Void)?
     fileprivate var didTransitionBlock: (() -> Void)?
 
-    override public func viewDidLoad() {
+    override func viewDidLoad() {
         super.viewDidLoad()
 
         view.addSubview(collectionView)
@@ -78,7 +78,7 @@ enum ScrollEngineScrollCommand<ItemID: Hashable>: Equatable {
         ])
     }
 
-    override public func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
         willTransitionBlock?()
         coordinator.animate(
             alongsideTransition: { _ in
@@ -102,8 +102,6 @@ enum ScrollEngineScrollCommand<ItemID: Hashable>: Equatable {
     var contentInsets: UIEdgeInsets
     var scrollCommand: ScrollEngineScrollCommand<Item.ID>
     var scrollCommandToken: UInt64
-    var scrollToBottomToken: UInt64
-    var scrollToBottomAnimated: Bool
     var configuration: ScrollEngineListConfiguration
     var alignment: (Item) -> ChatItemAlignment
     var onReachedTop: () -> Void
@@ -119,8 +117,6 @@ enum ScrollEngineScrollCommand<ItemID: Hashable>: Equatable {
         contentInsets: UIEdgeInsets,
         scrollCommand: ScrollEngineScrollCommand<Item.ID> = .none,
         scrollCommandToken: UInt64 = 0,
-        scrollToBottomToken: UInt64 = 0,
-        scrollToBottomAnimated: Bool = true,
         configuration: ScrollEngineListConfiguration = .init(),
         alignment: @escaping (Item) -> ChatItemAlignment,
         onReachedTop: @escaping () -> Void = {},
@@ -135,8 +131,6 @@ enum ScrollEngineScrollCommand<ItemID: Hashable>: Equatable {
         self.contentInsets = contentInsets
         self.scrollCommand = scrollCommand
         self.scrollCommandToken = scrollCommandToken
-        self.scrollToBottomToken = scrollToBottomToken
-        self.scrollToBottomAnimated = scrollToBottomAnimated
         self.configuration = configuration
         self.alignment = alignment
         self.onReachedTop = onReachedTop
@@ -167,7 +161,6 @@ enum ScrollEngineScrollCommand<ItemID: Hashable>: Equatable {
         private var renderedItems: [Item] = []
         private var lastAppliedUpdateToken: UInt64 = 0
         private var lastAppliedScrollCommandToken: UInt64 = 0
-        private var lastScrollToBottomToken: UInt64 = 0
         private var pendingParent: ScrollEngineListView?
         private var pendingInsetSnapshot: ChatLayoutPositionSnapshot?
         private var pendingSizeSnapshot: ChatLayoutPositionSnapshot?
@@ -231,10 +224,7 @@ enum ScrollEngineScrollCommand<ItemID: Hashable>: Equatable {
             }
 
             applyDataUpdate(controller)
-            let didApplyExplicitScrollCommand = applyScrollCommand(controller)
-            if !didApplyExplicitScrollCommand {
-                applyLegacyScrollToBottom(controller)
-            }
+            applyScrollCommand(controller)
             publishViewportSignals(controller.collectionView)
         }
 
@@ -442,28 +432,20 @@ enum ScrollEngineScrollCommand<ItemID: Hashable>: Equatable {
             }
         }
 
-        private func applyScrollCommand(_ controller: ScrollEngineController) -> Bool {
-            guard lastAppliedScrollCommandToken != parent.scrollCommandToken else { return false }
+        private func applyScrollCommand(_ controller: ScrollEngineController) {
+            guard lastAppliedScrollCommandToken != parent.scrollCommandToken else { return }
             lastAppliedScrollCommandToken = parent.scrollCommandToken
 
             switch parent.scrollCommand {
             case .none:
-                return false
+                break
 
             case .scrollToBottom(let animated):
                 scrollToBottom(controller, animated: animated)
-                return true
 
             case .scrollToItem(let id, let position, let animated):
                 scrollToItem(controller, id: id, position: position, animated: animated)
-                return true
             }
-        }
-
-        private func applyLegacyScrollToBottom(_ controller: ScrollEngineController) {
-            guard lastScrollToBottomToken != parent.scrollToBottomToken else { return }
-            lastScrollToBottomToken = parent.scrollToBottomToken
-            scrollToBottom(controller, animated: parent.scrollToBottomAnimated)
         }
 
         private func scrollToBottom(_ controller: ScrollEngineController, animated: Bool) {
@@ -527,7 +509,9 @@ enum ScrollEngineScrollCommand<ItemID: Hashable>: Equatable {
             controller.collectionView.scrollToItem(at: indexPath, at: scrollPosition, animated: animated)
 
             if !animated {
+                isProgrammaticScroll = false
                 publishViewportSignals(controller.collectionView)
+                drainPendingUpdate()
             }
         }
 
@@ -548,7 +532,6 @@ enum ScrollEngineScrollCommand<ItemID: Hashable>: Equatable {
         private func bottomSnapshot() -> ChatLayoutPositionSnapshot {
             ChatLayoutPositionSnapshot(
                 indexPath: IndexPath(item: 0, section: 0),
-                kind: .footer,
                 edge: .bottom
             )
         }

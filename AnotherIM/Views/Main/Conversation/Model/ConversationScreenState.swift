@@ -6,6 +6,7 @@ struct ConversationScreenState: Equatable {
     var conversationId: String
     var rows: [ConversationRowPlan]
     var pendingListUpdate: ConversationListUpdate?
+    var pendingListUpdateToken: Int
     var history: ConversationHistoryState
     var viewport: ConversationViewportState
     var composer: ConversationComposerState
@@ -15,6 +16,7 @@ struct ConversationScreenState: Equatable {
         conversationId: String,
         rows: [ConversationRowPlan] = [],
         pendingListUpdate: ConversationListUpdate? = nil,
+        pendingListUpdateToken: Int = 0,
         history: ConversationHistoryState = .init(),
         viewport: ConversationViewportState = .init(),
         composer: ConversationComposerState = .init(),
@@ -23,6 +25,7 @@ struct ConversationScreenState: Equatable {
         self.conversationId = conversationId
         self.rows = rows
         self.pendingListUpdate = pendingListUpdate
+        self.pendingListUpdateToken = pendingListUpdateToken
         self.history = history
         self.viewport = viewport
         self.composer = composer

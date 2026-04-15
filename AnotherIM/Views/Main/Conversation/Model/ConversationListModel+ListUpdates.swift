@@ -13,6 +13,11 @@ extension ConversationScreenModel {
         state.pendingListUpdate = nil
     }
 
+    func setPendingListUpdate(_ update: ConversationListUpdate) {
+        state.pendingListUpdate = update
+        state.pendingListUpdateToken += 1
+    }
+
     func reloadAllRows() {
         rebuildRows()
         state.pendingListUpdate = .reloadAll

@@ -484,16 +484,13 @@ public final class TiledCollectionViewLayout: UICollectionViewLayout {
     /// Recalculates all item heights and Y positions when width becomes available.
     private func recalculateAllHeights(width: CGFloat) {
         guard !itemYPositions.isEmpty else { return }
-
-        var currentY = anchorY
-
+        var currentY = itemYPositions[0] // ← preserve where content actually starts
         for index in 0 ..< itemYPositions.count {
             let height = itemSizeProvider?(index, width)?.height ?? estimatedHeight
             itemYPositions[index] = currentY
             itemHeights[index] = height
             currentY += height
         }
-
         invalidateAttributesCache()
     }
 

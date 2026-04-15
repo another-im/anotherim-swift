@@ -603,13 +603,14 @@ final class _TiledView<
 
         // Measure using the same UIHostingConfiguration approach
         sizingCell.configure(with: cellBuilder(item, cellReveal, storage))
+        if sizingCell.contentView.bounds.width != width {
+            sizingCell.contentView.bounds.size.width = width
+        }
         sizingCell.layoutIfNeeded()
-
         let targetSize = CGSize(
             width: width,
             height: UIView.layoutFittingCompressedSize.height
         )
-
         return sizingCell.contentView.systemLayoutSizeFitting(
             targetSize,
             withHorizontalFittingPriority: .required,
@@ -645,14 +646,10 @@ final class _TiledView<
 
     override func layoutSubviews() {
         super.layoutSubviews()
-
-        // Execute any pending actions after layout
         let actions = pendingActionsOnLayoutSubviews
         pendingActionsOnLayoutSubviews.removeAll()
-        DispatchQueue.main.async {
-            for action in actions {
-                action()
-            }
+        for action in actions {
+            action()
         }
     }
 
@@ -701,7 +698,7 @@ final class _TiledView<
                     collectionView.insertItems(at: indexPaths)
                 }
             }
-
+            collectionView.layoutIfNeeded()
             schedulePrependAnchorRestoreAfterLayoutIfNeeded()
 
         case let .append(ids):
@@ -750,7 +747,7 @@ final class _TiledView<
                     collectionView.insertItems(at: indexPaths)
                 }, completion: nil)
             }
-
+            collectionView.layoutIfNeeded()
             schedulePrependAnchorRestoreAfterLayoutIfNeeded()
 
         case let .update(ids):
@@ -1482,15 +1479,34 @@ private extension _TiledView {
     }
 
     private func capturePrependAnchorSnapshotIfNeeded() {
-        guard !prependAnchorTransaction.isActive else {
+        guard !prependAnchorTransaction.isActive else { return }
+        if let candidate = currentAnchorCandidateForCapture() {
+            beginAnchorRestoreTransaction(from: candidate)
             return
         }
-
-        guard let candidate = currentAnchorCandidateForCapture() else {
-            return
-        }
-
-        beginAnchorRestoreTransaction(from: candidate)
+        // Fallback: use first visible index path regardless of anchor eligibility
+        guard
+            let indexPath = collectionView.indexPathsForVisibleItems.min(),
+            let attributes = collectionView.layoutAttributesForItem(at: indexPath)
+        else { return }
+        let visibleRect = CGRect(
+            origin: collectionView.contentOffset,
+            size: collectionView.bounds.size
+        )
+        let frameInViewport = attributes.frame.offsetBy(
+            dx: -visibleRect.minX,
+            dy: -visibleRect.minY
+        )
+        // Synthesise a candidate using the indexPath itself as the anchorID
+        let synthetic = VisibleAnchorCandidate(
+            itemID: items[indexPath.item].id,
+            anchorID: AnyHashable(items[indexPath.item].id), // ← stable across prepend
+            indexPath: indexPath,
+            frameInViewport: frameInViewport,
+            visibleHeight: frameInViewport.height,
+            visibleRatio: 1
+        )
+        beginAnchorRestoreTransaction(from: synthetic)
     }
 
     private func captureTopInsertAnchorSnapshotIfNeeded(insertIndex: Int) {
@@ -1574,31 +1590,26 @@ private extension _TiledView {
             return
         }
 
+        let visibleRect = CGRect(origin: collectionView.contentOffset, size: collectionView.bounds.size)
         let candidates = visibleEligibleAnchorCandidates()
-
-        guard
-            let restoredCandidate = visibleAnchorCandidate(
-                with: snapshot.anchorID,
-                in: candidates
-            )
-        else {
+        // Normal path: eligible item found by anchorID
+        if let restoredCandidate = visibleAnchorCandidate(with: snapshot.anchorID, in: candidates) {
+            let deltaY = restoredCandidate.minY - snapshot.viewportMinY
+            _ = applyPrependAnchorDeltaCompensation(deltaY)
             resetPrependAnchorTransaction()
             return
         }
-
-        let deltaY = restoredCandidate.minY - snapshot.viewportMinY
-        _ = applyPrependAnchorDeltaCompensation(deltaY)
-
-        guard !prependAnchorTransaction.hasPendingCorrectivePass else {
-            resetPrependAnchorTransaction()
-            return
+        // Fallback path: anchor was a non-eligible item (e.g. day separator).
+        // Search all visible cells by item ID directly.
+        for indexPath in collectionView.indexPathsForVisibleItems.sorted() {
+            guard indexPath.item < items.count else { continue }
+            guard AnyHashable(items[indexPath.item].id) == snapshot.anchorID else { continue }
+            guard let attributes = collectionView.layoutAttributesForItem(at: indexPath) else { break }
+            let minY = attributes.frame.minY - visibleRect.minY
+            _ = applyPrependAnchorDeltaCompensation(minY - snapshot.viewportMinY)
+            break
         }
-
-        prependAnchorTransaction.hasPendingCorrectivePass = true
-
-        DispatchQueue.main.async { [weak self] in
-            self?.restorePrependAnchorCorrectivePassIfNeeded()
-        }
+        resetPrependAnchorTransaction()
     }
 
     private func restorePrependAnchorCorrectivePassIfNeeded() {

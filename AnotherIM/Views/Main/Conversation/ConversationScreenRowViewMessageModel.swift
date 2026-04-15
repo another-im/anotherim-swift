@@ -20,7 +20,7 @@ final class ConversationScreenRowViewMessageModel {
     @ObservationIgnored private var attachmentTask: Task<Void, Never>?
 
     func bind(_ anchor: MessageAnchor) {
-        guard anchor != anchor else { return }
+        guard self.anchor != anchor else { return }
 
         self.anchor = anchor
         avatarTask?.cancel()

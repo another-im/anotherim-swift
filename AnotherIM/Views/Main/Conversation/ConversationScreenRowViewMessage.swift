@@ -149,6 +149,7 @@ private extension ConversationScreenRowViewMessage {
             .font(.body2)
             .foregroundStyle(Color.Material.Text.main)
             .padding(12)
+            .frame(width: 180, height: 140)
         }
     }
 }

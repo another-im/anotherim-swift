@@ -18,10 +18,10 @@ struct ConversationScreen: View {
         ZStack(alignment: .bottomTrailing) {
             TiledView(
                 dataSource: screenModel.dataSource,
-                scrollPosition: $screenModel.scrollPosition
-            ) { item in
-                item
-            }
+                scrollPosition: $screenModel.scrollPosition,
+                makeInitialState: { _ in ConversationScreenRowViewMessageModel() },
+                cellBuilder: { item in item }
+            )
             .prependLoader(prependLoader)
             .onTiledScrollGeometryChange { geometry in
                 showJumpButton = geometry.pointsFromBottom > 100
@@ -44,9 +44,8 @@ struct ConversationScreen: View {
                 }
             }
             .skeleton { screenModel.isInitialLoading }
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack {
+                Spacer()
                 if showJumpButton {
                     HStack {
                         Spacer()
@@ -63,10 +62,14 @@ struct ConversationScreen: View {
                         .animation(.easeOut(duration: 0.2), value: showJumpButton)
                     }
                 }
-                ConversationScreenInputBox(isFocused: $inputIsFocused)
-                    .padding(.horizontal)
             }
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            ConversationScreenInputBox(isFocused: $inputIsFocused)
+                .padding(.horizontal)
+                .padding(.bottom, 8)
+        }
+        .gradientBackground()
         .navigationBarBackButtonHidden()
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.ultraThinMaterial, for: .navigationBar)

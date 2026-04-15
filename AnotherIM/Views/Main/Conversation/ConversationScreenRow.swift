@@ -5,21 +5,16 @@ import SwiftUI
 
 // MARK: - Scroll view row wrapper
 enum ConversationScreenRow: Identifiable, Equatable {
-    enum RowID: Hashable {
-        case day(Date)
-        case messageId(MessageAnchor)
-    }
-
     case daySeparator(ConversationDaySeparator)
     case message(Message)
 
-    var id: RowID {
+    var id: MessageAnchor {
         switch self {
         case let .daySeparator(separator):
-            return .day(separator.dayStart)
+            return separator.anchor
 
         case let .message(message):
-            return .messageId(message.anchor)
+            return message.anchor
         }
     }
 
@@ -34,21 +29,28 @@ enum ConversationScreenRow: Identifiable, Equatable {
     }
 }
 
-extension ConversationScreenRow: TiledCellContent {
+extension ConversationScreenRow: @MainActor TiledCellContent {
     typealias Item = ConversationScreenRow
-    typealias StateValue = Void
+    typealias StateValue = ConversationScreenRowViewMessageModel
 
     var item: Item {
         self
     }
 
-    func body(context _: CellContext<StateValue>) -> some View {
+    @MainActor func body(context: CellContext<StateValue>) -> some View {
         switch self {
         case .daySeparator(let separator):
             ConversationScreenRowViewDateSeparator(separator: separator)
 
-        case .message(let message):
-            ConversationScreenRowViewMessage(message: message)
+        case let .message(message):
+            ConversationScreenRowViewMessage(
+                message: message,
+                model: context.state.value,
+                senderDisplayName: "jid? name?",
+                showsSenderName: true,
+                showsAvatar: true,
+                reservesAvatarSpace: true
+            )
         }
     }
 }
@@ -79,5 +81,10 @@ struct ConversationDaySeparator: Identifiable, Equatable, Hashable {
         }
 
         return ConversationDaySeparator.formatter.string(from: dayStart)
+    }
+
+    /// fake anchor
+    var anchor: MessageAnchor {
+        .init(time: Int64(dayStart.timeIntervalSince1970), msgId: title)
     }
 }

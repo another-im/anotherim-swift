@@ -17,80 +17,14 @@ struct ConversationScreenRowViewMessage: View {
 
     var body: some View {
         HStack(alignment: .bottom, spacing: UIConstants.smallSpacing) {
-            if isOwn { Spacer(minLength: 0) }
-
-            if !isOwn && reservesAvatarSpace {
-                ZStack(alignment: .bottomLeading) {
-                    if showsAvatar { avatar }
-                }
-                .frame(width: SharedListRowIconSize.extraSmall.size)
+            if isOwn {
+                Spacer(minLength: 0)
             }
-
-            VStack(alignment: isOwn ? .trailing : .leading, spacing: UIConstants.smallSpacing) {
-                VStack(alignment: .leading, spacing: 0) {
-                    if showsSenderName && !isOwn {
-                        Text(senderDisplayName)
-                            .font(.body3)
-                            .foregroundStyle(Color.Material.Chat.inboundAttr.opacity(0.7))
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                            .padding(.leading, 10)
-                            .padding(.top, 4)
-                            .padding(.trailing, 4)
-                    }
-                    content
-                        .padding(message.isAttachment ? .init() : .init(
-                            top: showsSenderName ? 4 : 8,
-                            leading: 10,
-                            bottom: 6,
-                            trailing: 10
-                        ))
-
-                    HStack(spacing: UIConstants.smallSpacing) {
-                        Text(ChatDateFormatting.chatBubbleTimeString(for: message.ts))
-                            .font(.sub1)
-                            .foregroundStyle(metaColor)
-                            .opacity(0.7)
-
-                        if lockVisible {
-                            Image(systemName: "lock.fill")
-                                .font(.sub1)
-                                .foregroundStyle(metaColor)
-                        }
-
-                        if isOwn { status }
-                    }
-                    .padding(message.isAttachment ? .init(top: 0, leading: 4, bottom: 4, trailing: 4) : .init(top: 0, leading: 10, bottom: 8, trailing: 10))
-                    .if(message.isAttachment) { view in
-                        view
-                            .background {
-                                if message.isAttachment { Capsule().fill(.regularMaterial) }
-                            }
-                    }
-                }
-                .layoutPriority(1)
-                .background(
-                    isOwn
-                        ? AnyShapeStyle(
-                            LinearGradient(
-                                colors: [
-                                    Color.Material.Chat.outboundStartGradient,
-                                    Color.Material.Chat.outboundEndGradient
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                        : AnyShapeStyle(Color.Material.Chat.inbound)
-                )
-                .clipShape(ConversationMessageBubble(isOwn: isOwn))
-                .contentShape(ConversationMessageBubble(isOwn: isOwn))
-                .contextMenu { menu }
-                .frame(maxWidth: maxWidth, alignment: isOwn ? .trailing : .leading)
-                .fixedSize(horizontal: false, vertical: true)
+            leadingAccessory
+            bubbleColumn
+            if !isOwn {
+                Spacer(minLength: 0)
             }
-
-            if !isOwn { Spacer(minLength: 0) }
         }
         .padding(.horizontal, UIConstants.smallPadding)
         .padding(.vertical, 4)
@@ -98,56 +32,82 @@ struct ConversationScreenRowViewMessage: View {
         .task(id: message.anchor) {
             model.bind(message.anchor)
             if showsAvatar {
-                model.loadAvatar { try await loadAvatar(message) }
+                model.loadAvatar {
+                    try await loadAvatar(message)
+                }
             }
             if message.isAttachment {
-                model.loadAttachment { try await loadAttachment(message) }
+                model.loadAttachment {
+                    try await loadAttachment(message)
+                }
             }
         }
     }
+}
 
+// MARK: - Layout Parts
+private extension ConversationScreenRowViewMessage {
     @ViewBuilder
-    private var avatar: some View {
-        switch model.avatarPhase {
-        case let .ready(image):
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFill()
-                .frame(width: SharedListRowIconSize.extraSmall.size, height: SharedListRowIconSize.extraSmall.size)
-                .clipShape(Circle())
-
-        default:
-            SharedAvatarView(iconType: .charCircle(senderDisplayName), iconSize: .extraSmall)
+    var leadingAccessory: some View {
+        if !isOwn && reservesAvatarSpace {
+            ZStack(alignment: .bottomLeading) {
+                if showsAvatar {
+                    avatarView
+                }
+            }
+            .frame(width: SharedListRowIconSize.extraSmall.size)
         }
     }
 
+    var bubbleColumn: some View {
+        VStack(alignment: isOwn ? .trailing : .leading, spacing: UIConstants.smallSpacing) {
+            bubbleView
+        }
+    }
+
+    var bubbleView: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            senderNameView
+            messageContentContainer
+            metaRow
+        }
+        .layoutPriority(1)
+        .background(bubbleBackground)
+        .clipShape(ConversationMessageBubble(isOwn: isOwn))
+        .contentShape(ConversationMessageBubble(isOwn: isOwn))
+        .contextMenu {
+            menuView
+        }
+        .frame(maxWidth: maxWidth, alignment: isOwn ? .trailing : .leading)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+// MARK: - Bubble Content
+private extension ConversationScreenRowViewMessage {
     @ViewBuilder
-    private var content: some View {
+    var senderNameView: some View {
+        if showsSenderName && !isOwn {
+            Text(senderDisplayName)
+                .font(.body3)
+                .foregroundStyle(Color.Material.Chat.inboundAttr.opacity(0.7))
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .padding(.leading, 10)
+                .padding(.top, 4)
+                .padding(.trailing, 4)
+        }
+    }
+
+    var messageContentContainer: some View {
+        messageContent
+            .padding(contentPadding)
+    }
+
+    @ViewBuilder
+    var messageContent: some View {
         if message.isAttachment {
-            switch model.attachmentPhase {
-            case let .ready(image):
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: 180, height: 140)
-                    .clipped()
-
-            case .loading:
-                ZStack {
-                    RoundedRectangle(cornerRadius: 12).fill(Color.Material.Chat.inbound)
-                    ProgressView()
-                }
-                .frame(width: 180, height: 140)
-
-            default:
-                HStack(spacing: 8) {
-                    Image(systemName: "paperclip")
-                    Text("Attachment").lineLimit(1)
-                }
-                .font(.body2)
-                .foregroundStyle(Color.Material.Text.main)
-                .padding(12)
-            }
+            attachmentContent
         } else if message.encryption == .omemoNotForThisDevice {
             Label(message.body ?? "...", systemImage: "iphone.slash")
                 .font(.body2)
@@ -162,10 +122,72 @@ struct ConversationScreenRowViewMessage: View {
     }
 
     @ViewBuilder
-    private var status: some View {
+    var attachmentContent: some View {
+        switch model.attachmentPhase {
+        case let .ready(image):
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFill()
+                .frame(width: 180, height: 140)
+                .clipped()
+
+        case .loading:
+            ZStack {
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(Color.Material.Chat.inbound)
+
+                ProgressView()
+            }
+            .frame(width: 180, height: 140)
+
+        default:
+            HStack(spacing: 8) {
+                Image(systemName: "paperclip")
+                Text("Attachment")
+                    .lineLimit(1)
+            }
+            .font(.body2)
+            .foregroundStyle(Color.Material.Text.main)
+            .padding(12)
+        }
+    }
+}
+
+// MARK: - Bubble Meta
+private extension ConversationScreenRowViewMessage {
+    var metaRow: some View {
+        HStack(spacing: UIConstants.smallSpacing) {
+            Text(ChatDateFormatting.chatBubbleTimeString(for: message.ts))
+                .font(.sub1)
+                .foregroundStyle(metaColor)
+                .opacity(0.7)
+
+            if lockVisible {
+                Image(systemName: "lock.fill")
+                    .font(.sub1)
+                    .foregroundStyle(metaColor)
+            }
+
+            if isOwn {
+                statusView
+            }
+        }
+        .padding(metaPadding)
+        .if(message.isAttachment) { view in
+            view.background {
+                if message.isAttachment {
+                    Capsule().fill(.regularMaterial)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    var statusView: some View {
         switch message.status {
         case .pending:
-            ProgressView().controlSize(.small)
+            ProgressView()
+                .controlSize(.small)
 
         case .failed:
             Image(systemName: "exclamationmark.circle.fill")
@@ -183,9 +205,36 @@ struct ConversationScreenRowViewMessage: View {
                 .foregroundStyle(metaColor)
         }
     }
+}
 
+// MARK: - Avatar
+private extension ConversationScreenRowViewMessage {
     @ViewBuilder
-    private var menu: some View {
+    var avatarView: some View {
+        switch model.avatarPhase {
+        case let .ready(image):
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFill()
+                .frame(
+                    width: SharedListRowIconSize.extraSmall.size,
+                    height: SharedListRowIconSize.extraSmall.size
+                )
+                .clipShape(Circle())
+
+        default:
+            SharedAvatarView(
+                iconType: .charCircle(senderDisplayName),
+                iconSize: .extraSmall
+            )
+        }
+    }
+}
+
+// MARK: - Menu
+private extension ConversationScreenRowViewMessage {
+    @ViewBuilder
+    var menuView: some View {
         if message.status == .failed {
             Button(L10n.Chat.Message.Actions.retry, systemImage: "paperplane.fill") {
                 onRetry(message)
@@ -194,19 +243,73 @@ struct ConversationScreenRowViewMessage: View {
             Button(L10n.Chat.Message.Actions.copy, systemImage: "document.on.document") {
                 onCopy(message)
             }
+
             Button(L10n.Chat.Message.Actions.delete, systemImage: "trash", role: .destructive) {
                 onDelete(message)
             }
         }
     }
+}
 
-    private var lockVisible: Bool {
+// MARK: - Derived Values
+private extension ConversationScreenRowViewMessage {
+    var isOwn: Bool {
+        message.direction == .outbound
+    }
+
+    var maxWidth: CGFloat {
+        UIScreen.main.bounds.width * 0.75
+    }
+
+    var metaColor: Color {
+        isOwn ? .Material.Chat.outboundAttr : .Material.Chat.inboundAttr
+    }
+
+    var bubbleBackground: AnyShapeStyle {
+        if isOwn {
+            return AnyShapeStyle(
+                LinearGradient(
+                    colors: [
+                        Color.Material.Chat.outboundStartGradient,
+                        Color.Material.Chat.outboundEndGradient
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+        }
+
+        return AnyShapeStyle(Color.Material.Chat.inbound)
+    }
+
+    var contentPadding: EdgeInsets {
+        if message.isAttachment {
+            return .init()
+        }
+
+        return .init(
+            top: showsSenderName ? 4 : 8,
+            leading: 10,
+            bottom: 6,
+            trailing: 10
+        )
+    }
+
+    var metaPadding: EdgeInsets {
+        if message.isAttachment {
+            return .init(top: 0, leading: 4, bottom: 4, trailing: 4)
+        }
+
+        return .init(top: 0, leading: 10, bottom: 8, trailing: 10)
+    }
+
+    var lockVisible: Bool {
         switch message.encryption {
         case .omemoEncrypted, .omemoDecrypted, .omemoNotForThisDevice:
-            true
+            return true
 
         default:
-            false
+            return false
         }
     }
 }
@@ -227,19 +330,5 @@ private struct ConversationMessageBubble: Shape {
                 )
             ).cgPath
         )
-    }
-}
-
-private extension ConversationScreenRowViewMessage {
-    var isOwn: Bool {
-        message.direction == .outbound
-    }
-
-    var maxWidth: CGFloat {
-        UIScreen.main.bounds.width * 0.75
-    }
-
-    var metaColor: Color {
-        isOwn ? .Material.Chat.outboundAttr : .Material.Chat.inboundAttr
     }
 }

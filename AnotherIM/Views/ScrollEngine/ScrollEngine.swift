@@ -7,10 +7,10 @@ struct ScrollEngineListConfiguration: Equatable {
     var additionalInsets: UIEdgeInsets = .zero
     var interItemSpacing: CGFloat = 0
     var interSectionSpacing: CGFloat = 0
-    var keepContentAtBottomOfVisibleArea: Bool = true
-    var keepContentOffsetAtBottomOnBatchUpdates: Bool = true
-    var processOnlyVisibleItemsOnAnimatedBatchUpdates: Bool = true
-    var estimatedItemSize: CGSize = .init(width: 250, height: 44)
+    var keepContentAtBottomOfVisibleArea = true
+    var keepContentOffsetAtBottomOnBatchUpdates = true
+    var processOnlyVisibleItemsOnAnimatedBatchUpdates = true
+    var estimatedItemSize = CGSize(width: 250, height: 44)
 }
 
 enum ScrollEngineUpdate<ItemID: Hashable>: Equatable {
@@ -39,23 +39,18 @@ enum ScrollEngineItemAlignment: Equatable {
     case fullWidth
 }
 
-// MARK: - Scroll Engine controller based on ChatLayout layouting library
-@MainActor final class ScrollEngineController: UIViewController {
-    fileprivate let layout = CollectionViewChatLayout()
-    fileprivate lazy var collectionView = UICollectionView(
-        frame: .zero,
-        collectionViewLayout: layout
-    )
+@MainActor
+final class ScrollEngineController: UIViewController {
+    let layout = CollectionViewChatLayout()
+    lazy var collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
 
-    fileprivate var willTransitionBlock: (() -> Void)?
-    fileprivate var didTransitionBlock: (() -> Void)?
+    var willTransitionBlock: (() -> Void)?
+    var didTransitionBlock: (() -> Void)?
 
     override func viewDidLoad() {
         super.viewDidLoad()
-
         view.addSubview(collectionView)
         collectionView.translatesAutoresizingMaskIntoConstraints = false
-
         NSLayoutConstraint.activate([
             collectionView.topAnchor.constraint(equalTo: view.topAnchor),
             collectionView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -78,8 +73,6 @@ enum ScrollEngineItemAlignment: Equatable {
     }
 }
 
-// MARK: - LIST VIEW
-// MARK: - Scroll Engine SwiftUI wrapper (ListView)
 @MainActor struct ScrollEngineListView<Item: Identifiable & Equatable, CellContent: View>: UIViewControllerRepresentable where Item.ID: Hashable {
     var items: [Item]
     var update: ScrollEngineUpdate<Item.ID>
@@ -96,7 +89,7 @@ enum ScrollEngineItemAlignment: Equatable {
     var cellContent: (Item) -> CellContent
 
     func makeCoordinator() -> ScrollEngineCoordinator<Item, CellContent> {
-        Coordinator(parent: self)
+        .init(parent: self)
     }
 
     func makeUIViewController(context: Context) -> ScrollEngineController {
@@ -111,34 +104,42 @@ enum ScrollEngineItemAlignment: Equatable {
     }
 }
 
-// MARK: - COORDINATOR
-// MARK: - Scroll engine list view coordinator.
-@MainActor final class ScrollEngineCoordinator<Item: Identifiable & Equatable, CellContent: View>: NSObject, UICollectionViewDelegate, UICollectionViewDataSource {
-    fileprivate typealias ListView = ScrollEngineListView<Item, CellContent>
+@MainActor
+final class ScrollEngineCoordinator<Item: Identifiable & Equatable, CellContent: View>: NSObject, UICollectionViewDelegate, UICollectionViewDataSource {
+    typealias Props = ScrollEngineListView<Item, CellContent>
 
-    fileprivate var parent: ListView
+    var parent: Props
+
     private weak var controller: ScrollEngineController?
     private var renderedItems: [Item] = []
-    private var lastAppliedUpdateToken: UInt64 = 0
-    private var lastAppliedScrollCommandToken: UInt64 = 0
-    private var pendingParent: ListView?
+    private var pendingParent: Props?
     private var pendingInsetSnapshot: ChatLayoutPositionSnapshot?
     private var pendingSizeSnapshot: ChatLayoutPositionSnapshot?
+    private var lastAppliedUpdateToken: UInt64 = 0
+    private var lastAppliedScrollCommandToken: UInt64 = 0
     private var isApplyingUpdate = false
     private var isChangingSize = false
     private var isProgrammaticScroll = false
     private var isScrollingToTop = false
-    private var didTriggerTopLoad = false
+    private var hasTriggeredTopLoad = false
 
     private let reuseIdentifier = "ChatLayoutListHostingCell"
 
-    fileprivate init(parent: ListView) {
+    private var isBusy: Bool {
+        isApplyingUpdate || isChangingSize || isProgrammaticScroll
+    }
+
+    init(parent: Props) {
         self.parent = parent
     }
 
-    // MARK: - UICollectionViewDataSource conformance
+    // MARK: - UIKit protocols conformance
     func collectionView(_: UICollectionView, numberOfItemsInSection _: Int) -> Int {
         renderedItems.count
+    }
+
+    func numberOfSections(in _: UICollectionView) -> Int {
+        1
     }
 
     func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
@@ -148,25 +149,22 @@ enum ScrollEngineItemAlignment: Equatable {
         return cell
     }
 
-    func numberOfSections(in _: UICollectionView) -> Int {
-        1
-    }
-
-    // MARK: UICollectionViewDelegate conformance
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         publishViewportSignals(scrollView)
 
         guard !parent.isLoadingOlder, !isBusy, !isScrollingToTop else { return }
+
         let topThreshold = -scrollView.adjustedContentInset.top + scrollView.bounds.height
         let isInTopTriggerZone = scrollView.contentOffset.y <= topThreshold
 
         if isInTopTriggerZone {
-            guard !didTriggerTopLoad else { return }
-            didTriggerTopLoad = true
+            guard !hasTriggeredTopLoad else { return }
+            hasTriggeredTopLoad = true
             parent.onReachedTop()
-        } else {
-            didTriggerTopLoad = false
+            return
         }
+
+        hasTriggeredTopLoad = false
     }
 
     func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
@@ -184,22 +182,20 @@ enum ScrollEngineItemAlignment: Equatable {
 
     func scrollViewDidScrollToTop(_ scrollView: UIScrollView) {
         isScrollingToTop = false
-        didTriggerTopLoad = true
+        hasTriggeredTopLoad = true
         publishViewportSignals(scrollView)
         guard !parent.isLoadingOlder else { return }
         parent.onReachedTop()
     }
 
     func scrollViewDidChangeAdjustedContentInset(_: UIScrollView) {
-        guard let controller else { return }
-        guard let pendingInsetSnapshot, !isUserInitiatedScrolling(controller) else { return }
+        guard let controller, let pendingInsetSnapshot, !isUserInitiatedScrolling(controller) else { return }
         self.pendingInsetSnapshot = nil
         controller.layout.restoreContentOffset(with: pendingInsetSnapshot)
         publishViewportSignals(controller.collectionView)
     }
 }
 
-// MARK: ChatLayout delegate conformance
 extension ScrollEngineCoordinator: ChatLayoutDelegate {
     func sizeForItem(_: CollectionViewChatLayout, at _: IndexPath) -> ItemSize {
         .estimated(parent.configuration.estimatedItemSize)
@@ -207,34 +203,18 @@ extension ScrollEngineCoordinator: ChatLayoutDelegate {
 
     func alignmentForItem(_: CollectionViewChatLayout, at indexPath: IndexPath) -> ChatItemAlignment {
         switch parent.alignment(renderedItems[indexPath.item]) {
-        case .leading:
-            return .leading
-
-        case .trailing:
-            return .trailing
-
-        case .fullWidth:
-            return .fullWidth
+        case .leading: .leading
+        case .trailing: .trailing
+        case .fullWidth: .fullWidth
         }
     }
 }
 
-// MARK: - Coordinator vars
-private extension ScrollEngineCoordinator {
-    private var isBusy: Bool {
-        isApplyingUpdate || isChangingSize || isProgrammaticScroll
-    }
-}
-
-// MARK: - Coordinator attach/update
 private extension ScrollEngineCoordinator {
     func attach(to controller: ScrollEngineController) {
         self.controller = controller
 
-        controller.collectionView.register(
-            UICollectionViewCell.self,
-            forCellWithReuseIdentifier: reuseIdentifier
-        )
+        controller.collectionView.register(UICollectionViewCell.self, forCellWithReuseIdentifier: reuseIdentifier)
         controller.collectionView.dataSource = self
         controller.collectionView.delegate = self
         controller.collectionView.alwaysBounceVertical = true
@@ -255,9 +235,11 @@ private extension ScrollEngineCoordinator {
 
         controller.didTransitionBlock = { [weak self, weak controller] in
             guard let self, let controller else { return }
+
             if let pendingSizeSnapshot = self.pendingSizeSnapshot, !self.isUserInitiatedScrolling(controller) {
                 controller.layout.restoreContentOffset(with: pendingSizeSnapshot)
             }
+
             self.pendingSizeSnapshot = nil
             self.isChangingSize = false
             controller.collectionView.collectionViewLayout.invalidateLayout()
@@ -267,47 +249,49 @@ private extension ScrollEngineCoordinator {
     }
 
     func update(controller: ScrollEngineController) {
-        applyConfiguration(controller)
-        applyInsets(controller)
+        applyConfiguration(to: controller)
+        applyInsetsIfNeeded(to: controller)
 
         guard !isBusy else {
             pendingParent = parent
             return
         }
 
-        applyDataUpdate(controller)
-        applyScrollCommand(controller)
+        if applyDataUpdateIfNeeded(to: controller) {
+            pendingParent = parent
+            return
+        }
+
+        if applyScrollCommandIfNeeded(to: controller) { return }
         publishViewportSignals(controller.collectionView)
     }
 }
 
-// MARK: - Coordinator applying changes
 private extension ScrollEngineCoordinator {
-    func applyConfiguration(_ controller: ScrollEngineController) {
+    func applyConfiguration(to controller: ScrollEngineController) {
         let settings = controller.layout.settings
-        if settings.additionalInsets != parent.configuration.additionalInsets {
-            controller.layout.settings.additionalInsets = parent.configuration.additionalInsets
-        }
-        if settings.interItemSpacing != parent.configuration.interItemSpacing {
-            controller.layout.settings.interItemSpacing = parent.configuration.interItemSpacing
-        }
-        if settings.interSectionSpacing != parent.configuration.interSectionSpacing {
-            controller.layout.settings.interSectionSpacing = parent.configuration.interSectionSpacing
+        let configuration = parent.configuration
+
+        if settings.additionalInsets != configuration.additionalInsets {
+            controller.layout.settings.additionalInsets = configuration.additionalInsets
         }
 
-        controller.layout.keepContentAtBottomOfVisibleArea =
-            parent.configuration.keepContentAtBottomOfVisibleArea
-        controller.layout.keepContentOffsetAtBottomOnBatchUpdates =
-            parent.configuration.keepContentOffsetAtBottomOnBatchUpdates
-        controller.layout.processOnlyVisibleItemsOnAnimatedBatchUpdates =
-            parent.configuration.processOnlyVisibleItemsOnAnimatedBatchUpdates
+        if settings.interItemSpacing != configuration.interItemSpacing {
+            controller.layout.settings.interItemSpacing = configuration.interItemSpacing
+        }
+
+        if settings.interSectionSpacing != configuration.interSectionSpacing {
+            controller.layout.settings.interSectionSpacing = configuration.interSectionSpacing
+        }
+
+        controller.layout.keepContentAtBottomOfVisibleArea = configuration.keepContentAtBottomOfVisibleArea
+        controller.layout.keepContentOffsetAtBottomOnBatchUpdates = configuration.keepContentOffsetAtBottomOnBatchUpdates
+        controller.layout.processOnlyVisibleItemsOnAnimatedBatchUpdates = configuration.processOnlyVisibleItemsOnAnimatedBatchUpdates
     }
 
-    func applyInsets(_ controller: ScrollEngineController) {
-        let oldInsets = controller.collectionView.contentInset
+    func applyInsetsIfNeeded(to controller: ScrollEngineController) {
         let newInsets = parent.contentInsets
-
-        guard oldInsets != newInsets else { return }
+        guard controller.collectionView.contentInset != newInsets else { return }
 
         if !isUserInitiatedScrolling(controller) {
             pendingInsetSnapshot = controller.layout.getContentOffsetSnapshot(from: .bottom)
@@ -317,153 +301,127 @@ private extension ScrollEngineCoordinator {
         controller.collectionView.scrollIndicatorInsets = newInsets
     }
 
-    func applyDataUpdate(_ controller: ScrollEngineController) {
+    func applyDataUpdateIfNeeded(to controller: ScrollEngineController) -> Bool {
         let needsInitialLoad = renderedItems.isEmpty && !parent.items.isEmpty
-        let needsRecoveryReload =
-            parent.items != renderedItems && lastAppliedUpdateToken == parent.updateToken
+        let needsRecoveryReload = parent.items != renderedItems && lastAppliedUpdateToken == parent.updateToken
 
         if needsInitialLoad || needsRecoveryReload {
             reloadAll(controller)
-            return
+            return false
         }
 
-        guard lastAppliedUpdateToken != parent.updateToken else { return }
+        guard lastAppliedUpdateToken != parent.updateToken else { return false }
         lastAppliedUpdateToken = parent.updateToken
 
         switch parent.update {
         case .none:
-            if parent.items != renderedItems {
-                reloadAll(controller)
-            }
+            if parent.items != renderedItems { reloadAll(controller) }
+            return false
 
         case .reloadAll:
             reloadAll(controller)
+            return false
 
         case .prepend(let ids):
-            prepend(controller, ids: ids)
+            return prepend(controller, ids: ids)
 
         case .append(let ids):
-            append(controller, ids: ids)
+            return append(controller, ids: ids)
 
         case .reloadItems(let ids):
-            reloadItems(controller, ids: ids)
+            return reloadItems(controller, ids: ids)
         }
     }
 
-    func applyScrollCommand(_ controller: ScrollEngineController) {
-        guard lastAppliedScrollCommandToken != parent.scrollCommandToken else { return }
+    func applyScrollCommandIfNeeded(to controller: ScrollEngineController) -> Bool {
+        guard lastAppliedScrollCommandToken != parent.scrollCommandToken else { return false }
         lastAppliedScrollCommandToken = parent.scrollCommandToken
 
         switch parent.scrollCommand {
         case .none:
-            break
-
+            return false
         case .scrollToBottom(let animated):
-            scrollToBottom(controller, animated: animated)
-
+            return scrollToBottom(controller, animated: animated)
         case .scrollToItem(let id, let position, let animated):
-            scrollToItem(controller, id: id, position: position, animated: animated)
+            return scrollToItem(controller, id: id, position: position, animated: animated)
         }
     }
 }
 
-// MARK: - Items operations
 private extension ScrollEngineCoordinator {
     func reloadAll(_ controller: ScrollEngineController) {
         let snapshot = stableSnapshot(for: controller)
+
         renderedItems = parent.items
         controller.collectionView.reloadData()
         controller.collectionView.layoutIfNeeded()
 
-        if let snapshot {
-            controller.layout.restoreContentOffset(with: snapshot)
-        }
+        if let snapshot { controller.layout.restoreContentOffset(with: snapshot) }
+        if lastAppliedUpdateToken < parent.updateToken { lastAppliedUpdateToken = parent.updateToken }
 
         publishViewportSignals(controller.collectionView)
-
-        if lastAppliedUpdateToken < parent.updateToken {
-            lastAppliedUpdateToken = parent.updateToken
-        }
     }
 
-    private func prepend(_ controller: ScrollEngineController, ids: [Item.ID]) {
+    func prepend(_ controller: ScrollEngineController, ids: [Item.ID]) -> Bool {
         guard canApplyPrepend(ids: ids) else {
             reloadAll(controller)
-            return
+            return false
         }
 
         let indexPaths = indexPaths(for: ids, in: parent.items)
+
         guard ids.count == indexPaths.count else {
             reloadAll(controller)
-            return
+            return false
         }
 
-        let snapshot = controller.layout.getContentOffsetSnapshot(from: .top)
-        let animated = !isUserInitiatedScrolling(controller)
-
-        performBatchUpdate(
-            controller,
-            animated: animated,
-            updates: {
-                self.renderedItems = self.parent.items
-                controller.collectionView.insertItems(at: indexPaths)
-            },
-            completion: {
-                if let snapshot {
-                    controller.layout.restoreContentOffset(with: snapshot)
-                }
-            }
-        )
+        return applyBatchMutation(to: controller, snapshot: controller.layout.getContentOffsetSnapshot(from: .top)) {
+            controller.collectionView.insertItems(at: indexPaths)
+        }
     }
 
-    private func append(_ controller: ScrollEngineController, ids: [Item.ID]) {
+    func append(_ controller: ScrollEngineController, ids: [Item.ID]) -> Bool {
         guard canApplyAppend(ids: ids) else {
             reloadAll(controller)
-            return
+            return false
         }
 
         let indexPaths = indexPaths(for: ids, in: parent.items)
+
         guard ids.count == indexPaths.count else {
             reloadAll(controller)
-            return
+            return false
         }
 
-        let snapshot = stableSnapshot(for: controller)
-        let animated = !isUserInitiatedScrolling(controller)
-
-        performBatchUpdate(
-            controller,
-            animated: animated,
-            updates: {
-                self.renderedItems = self.parent.items
-                controller.collectionView.insertItems(at: indexPaths)
-            },
-            completion: {
-                if let snapshot {
-                    controller.layout.restoreContentOffset(with: snapshot)
-                }
-            }
-        )
+        return applyBatchMutation(to: controller, snapshot: stableSnapshot(for: controller)) {
+            controller.collectionView.insertItems(at: indexPaths)
+        }
     }
 
-    private func reloadItems(_ controller: ScrollEngineController, ids: [Item.ID]) {
+    func reloadItems(_ controller: ScrollEngineController, ids: [Item.ID]) -> Bool {
         guard !ids.isEmpty else {
             renderedItems = parent.items
-            return
+            return false
         }
 
         guard sameIdentityOrder(lhs: renderedItems, rhs: parent.items) else {
             reloadAll(controller)
-            return
+            return false
         }
 
         let indexPaths = indexPaths(for: ids, in: parent.items)
+
         guard ids.count == indexPaths.count else {
             reloadAll(controller)
-            return
+            return false
         }
 
-        let snapshot = stableSnapshot(for: controller)
+        return applyBatchMutation(to: controller, snapshot: stableSnapshot(for: controller)) {
+            controller.collectionView.reloadItems(at: indexPaths)
+        }
+    }
+
+    func applyBatchMutation(to controller: ScrollEngineController, snapshot: ChatLayoutPositionSnapshot?, updates: @escaping () -> Void) -> Bool {
         let animated = !isUserInitiatedScrolling(controller)
 
         performBatchUpdate(
@@ -471,88 +429,65 @@ private extension ScrollEngineCoordinator {
             animated: animated,
             updates: {
                 self.renderedItems = self.parent.items
-                controller.collectionView.reloadItems(at: indexPaths)
+                updates()
             },
             completion: {
-                if let snapshot {
-                    controller.layout.restoreContentOffset(with: snapshot)
-                }
+                if let snapshot { controller.layout.restoreContentOffset(with: snapshot) }
             }
         )
+
+        return true
     }
 }
 
-// MARK: - Coordinator scrolling
 private extension ScrollEngineCoordinator {
-    private func scrollToBottom(_ controller: ScrollEngineController, animated: Bool) {
-        guard !renderedItems.isEmpty else { return }
+    func scrollToBottom(_ controller: ScrollEngineController, animated: Bool) -> Bool {
+        guard !renderedItems.isEmpty else { return false }
 
-        let targetOffset = bottomContentOffset(
-            for: controller.collectionView,
-            layout: controller.layout
-        )
+        let targetOffset = bottomContentOffset(for: controller.collectionView, layout: controller.layout)
+
         guard targetOffset != controller.collectionView.contentOffset else {
             publishViewportSignals(controller.collectionView)
-            return
+            return false
         }
 
-        let finish = {
-            controller.layout.restoreContentOffset(with: self.bottomSnapshot())
-            self.isProgrammaticScroll = false
-            self.publishViewportSignals(controller.collectionView)
-            self.drainPendingUpdate()
-        }
-
-        guard animated else {
+        if animated {
             isProgrammaticScroll = true
-            controller.collectionView.contentOffset = targetOffset
-            finish()
-            return
+            controller.collectionView.setContentOffset(targetOffset, animated: true)
+            return true
         }
 
-        isProgrammaticScroll = true
-        UIView.animate(
-            withDuration: 0.25,
-            animations: {
-                controller.collectionView.contentOffset = targetOffset
-            },
-            completion: { _ in
-                finish()
-            }
-        )
+        controller.collectionView.contentOffset = targetOffset
+        publishViewportSignals(controller.collectionView)
+        drainPendingUpdate()
+        return false
     }
 
-    private func scrollToItem(_ controller: ScrollEngineController, id: Item.ID, position: ScrollEngineScrollPosition, animated: Bool) {
-        guard let itemIndex = renderedItems.firstIndex(where: { $0.id == id }) else {
-            return
+    func scrollToItem(_ controller: ScrollEngineController, id: Item.ID, position: ScrollEngineScrollPosition, animated: Bool) -> Bool {
+        guard let itemIndex = renderedItems.firstIndex(where: { $0.id == id }) else { return false }
+
+        let scrollPosition: UICollectionView.ScrollPosition = switch position {
+        case .top: .top
+        case .center: .centeredVertically
+        case .bottom: .bottom
         }
 
-        let indexPath = IndexPath(item: itemIndex, section: 0)
-        let scrollPosition: UICollectionView.ScrollPosition
+        if animated { isProgrammaticScroll = true }
 
-        switch position {
-        case .top:
-            scrollPosition = .top
+        controller.collectionView.scrollToItem(
+            at: IndexPath(item: itemIndex, section: 0),
+            at: scrollPosition,
+            animated: animated
+        )
 
-        case .center:
-            scrollPosition = .centeredVertically
+        guard !animated else { return true }
 
-        case .bottom:
-            scrollPosition = .bottom
-        }
-
-        isProgrammaticScroll = animated
-        controller.collectionView.scrollToItem(at: indexPath, at: scrollPosition, animated: animated)
-
-        if !animated {
-            isProgrammaticScroll = false
-            publishViewportSignals(controller.collectionView)
-            drainPendingUpdate()
-        }
+        publishViewportSignals(controller.collectionView)
+        drainPendingUpdate()
+        return false
     }
 }
 
-// MARK: - Cooredinator updating
 private extension ScrollEngineCoordinator {
     func performBatchUpdate(_ controller: ScrollEngineController, animated: Bool, updates: @escaping () -> Void, completion: @escaping () -> Void) {
         isApplyingUpdate = true
@@ -568,10 +503,11 @@ private extension ScrollEngineCoordinator {
 
         if animated {
             apply()
-        } else {
-            UIView.performWithoutAnimation {
-                apply()
-            }
+            return
+        }
+
+        UIView.performWithoutAnimation {
+            apply()
         }
     }
 
@@ -583,83 +519,64 @@ private extension ScrollEngineCoordinator {
     }
 
     func stableSnapshot(for controller: ScrollEngineController) -> ChatLayoutPositionSnapshot? {
-        if renderedItems.isEmpty || isAtBottom(controller.collectionView) {
-            return bottomSnapshot()
-        }
-        return controller.layout.getContentOffsetSnapshot(from: .top)
+        renderedItems.isEmpty || isAtBottom(controller.collectionView)
+            ? bottomSnapshot()
+            : controller.layout.getContentOffsetSnapshot(from: .top)
     }
 
     func bottomSnapshot() -> ChatLayoutPositionSnapshot {
-        ChatLayoutPositionSnapshot(
-            indexPath: IndexPath(item: 0, section: 0),
-            edge: .bottom
-        )
+        ChatLayoutPositionSnapshot(indexPath: IndexPath(item: 0, section: 0), edge: .bottom)
     }
 }
 
-// MARK: - Coordinator Other
-extension ScrollEngineCoordinator {
-    private func bottomContentOffset(for collectionView: UICollectionView, layout: CollectionViewChatLayout) -> CGPoint {
-        let rawY =
-            layout.collectionViewContentSize.height
-                - collectionView.bounds.height
-                + collectionView.adjustedContentInset.bottom
+private extension ScrollEngineCoordinator {
+    func bottomContentOffset(for collectionView: UICollectionView, layout: CollectionViewChatLayout) -> CGPoint {
+        let rawY = layout.collectionViewContentSize.height - collectionView.bounds.height + collectionView.adjustedContentInset.bottom
         let minY = -collectionView.adjustedContentInset.top
-        let clampedY = max(minY, rawY)
-        return CGPoint(x: collectionView.contentOffset.x, y: clampedY)
+        return CGPoint(x: collectionView.contentOffset.x, y: max(minY, rawY))
     }
 
-    private func isUserInitiatedScrolling(_ controller: ScrollEngineController) -> Bool {
+    func isUserInitiatedScrolling(_ controller: ScrollEngineController) -> Bool {
         controller.collectionView.isDragging || controller.collectionView.isDecelerating
     }
 
-    private func isAtBottom(_ scrollView: UIScrollView) -> Bool {
-        let visibleBottom =
-            scrollView.contentOffset.y
-                + scrollView.bounds.height
-                - scrollView.adjustedContentInset.bottom
+    func isAtBottom(_ scrollView: UIScrollView) -> Bool {
+        let visibleBottom = scrollView.contentOffset.y + scrollView.bounds.height - scrollView.adjustedContentInset.bottom
         return scrollView.contentSize.height - visibleBottom <= 20
     }
 
-    private func sameIdentityOrder(lhs: [Item], rhs: [Item]) -> Bool {
+    func sameIdentityOrder(lhs: [Item], rhs: [Item]) -> Bool {
         guard lhs.count == rhs.count else { return false }
+
         for (leftItem, rightItem) in zip(lhs, rhs) {
             // swiftlint:disable:next for_where
-            if leftItem.id != rightItem.id {
-                return false
-            }
+            if leftItem.id != rightItem.id { return false }
         }
 
         return true
     }
 
-    private func canApplyPrepend(ids: [Item.ID]) -> Bool {
-        guard !ids.isEmpty else { return false }
-        guard !renderedItems.isEmpty else { return false }
-        guard parent.items.count == renderedItems.count + ids.count else { return false }
+    func canApplyPrepend(ids: [Item.ID]) -> Bool {
+        guard !ids.isEmpty, !renderedItems.isEmpty, parent.items.count == renderedItems.count + ids.count else {
+            return false
+        }
 
         let prefixIds = Array(parent.items.prefix(ids.count).map(\.id))
-        guard prefixIds == ids else { return false }
-
-        let expectedTailIds = Array(parent.items.dropFirst(ids.count).map(\.id))
-        let currentIds = renderedItems.map(\.id)
-        return expectedTailIds == currentIds
+        let tailIds = Array(parent.items.dropFirst(ids.count).map(\.id))
+        return prefixIds == ids && tailIds == renderedItems.map(\.id)
     }
 
-    private func canApplyAppend(ids: [Item.ID]) -> Bool {
-        guard !ids.isEmpty else { return false }
-        guard !renderedItems.isEmpty else { return false }
-        guard parent.items.count == renderedItems.count + ids.count else { return false }
+    func canApplyAppend(ids: [Item.ID]) -> Bool {
+        guard !ids.isEmpty, !renderedItems.isEmpty, parent.items.count == renderedItems.count + ids.count else {
+            return false
+        }
 
         let suffixIds = Array(parent.items.suffix(ids.count).map(\.id))
-        guard suffixIds == ids else { return false }
-
-        let expectedHeadIds = Array(parent.items.dropLast(ids.count).map(\.id))
-        let currentIds = renderedItems.map(\.id)
-        return expectedHeadIds == currentIds
+        let headIds = Array(parent.items.dropLast(ids.count).map(\.id))
+        return suffixIds == ids && headIds == renderedItems.map(\.id)
     }
 
-    private func indexPaths(for ids: [Item.ID], in items: [Item]) -> [IndexPath] {
+    func indexPaths(for ids: [Item.ID], in items: [Item]) -> [IndexPath] {
         guard !ids.isEmpty else { return [] }
 
         let idsSet = Set(ids)
@@ -673,7 +590,7 @@ extension ScrollEngineCoordinator {
         return result.sorted()
     }
 
-    private func publishViewportSignals(_ scrollView: UIScrollView) {
+    func publishViewportSignals(_ scrollView: UIScrollView) {
         parent.onIsAtBottomChanged(isAtBottom(scrollView))
 
         guard let collectionView = scrollView as? UICollectionView else {
@@ -681,27 +598,16 @@ extension ScrollEngineCoordinator {
             return
         }
 
-        let visibleIds = visibleItemIds(in: collectionView)
-        parent.onVisibleItemsChanged(visibleIds.top, visibleIds.bottom)
-    }
-
-    private func visibleItemIds(in collectionView: UICollectionView) -> (top: Item.ID?, bottom: Item.ID?) {
         let visibleIndexPaths = collectionView.indexPathsForVisibleItems.sorted()
-        let topId = visibleIndexPaths.first.flatMap { indexPath in
-            renderedItems[safe: indexPath.item]?.id
-        }
-        let bottomId = visibleIndexPaths.last.flatMap { indexPath in
-            renderedItems[safe: indexPath.item]?.id
-        }
-        return (topId, bottomId)
+        let topId = visibleIndexPaths.first.flatMap { renderedItems[safe: $0.item]?.id }
+        let bottomId = visibleIndexPaths.last.flatMap { renderedItems[safe: $0.item]?.id }
+        parent.onVisibleItemsChanged(topId, bottomId)
     }
 }
 
 private extension Array {
     subscript(safe index: Int) -> Element? {
-        guard indices.contains(index) else {
-            return nil
-        }
+        guard indices.contains(index) else { return nil }
         return self[index]
     }
 }

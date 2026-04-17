@@ -191,7 +191,7 @@ private extension ConversationReducer {
         let lhsScore = richnessScore(lhs)
         let rhsScore = richnessScore(rhs)
         if lhsScore != rhsScore { return lhsScore < rhsScore ? rhs : lhs }
-        return rhs
+        return lhs
     }
 
     static func richnessScore(_ message: Message) -> Int {

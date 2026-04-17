@@ -42,6 +42,28 @@ enum ConversationScreenItem: Identifiable, Equatable {
     }
 }
 
+extension ConversationScreenItem: Differentiable {
+    var differenceIdentifier: String {
+        id
+    }
+
+    func isContentEqual(to source: ConversationScreenItem) -> Bool {
+        self == source
+    }
+}
+
+extension ConversationScreenItem: ScrollEngineItemAlignment {
+    var alignment: ChatLayout.ChatItemAlignment {
+        switch self {
+        case .message(let container):
+            return container.message.direction == .outbound ? .trailing : .leading
+
+        case .daySeparator:
+            return .fullWidth
+        }
+    }
+}
+
 // MARK: - Container - wraps message with some additional info
 struct ConversationMessageContainerItem: Equatable {
     struct Config: Equatable {
@@ -84,28 +106,4 @@ struct ConversationDaySeparatorItem: Identifiable, Equatable {
     // var anchor: MessageAnchor {
     //     .init(time: Int64(dayStart.timeIntervalSince1970), msgId: title)
     // }
-}
-
-// MARK: - Difference kit extension
-extension ConversationScreenItem: Differentiable {
-    var differenceIdentifier: String {
-        id
-    }
-
-    func isContentEqual(to source: ConversationScreenItem) -> Bool {
-        self == source
-    }
-}
-
-// MARK: - Alignment
-extension ConversationScreenItem: ScrollEngineItemAlignment {
-    var alignment: ChatLayout.ChatItemAlignment {
-        switch self {
-        case .message(let container):
-            return container.message.direction == .outbound ? .trailing : .leading
-
-        case .daySeparator:
-            return .fullWidth
-        }
-    }
 }

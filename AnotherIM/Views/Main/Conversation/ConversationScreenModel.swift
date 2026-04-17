@@ -9,6 +9,12 @@ import SwiftUI
     func rebuild(_ messages: [Message]) {
         items = ConversationScreenLayout.buildItems(messages)
     }
+
+    func loadOlder() {
+        Task {
+            await appStore.send(.conversation(.loadOlder))
+        }
+    }
 }
 
 // MARK: - Build

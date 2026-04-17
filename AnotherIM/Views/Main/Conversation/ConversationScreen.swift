@@ -17,7 +17,10 @@ struct ConversationScreen: View {
         ZStack(alignment: .bottomTrailing) {
             ScrollEngineListView(
                 items: model.items,
-                cellContent: { item in item.body }
+                cellContent: { item in item.body },
+                onReachedTop: {
+                    model.loadOlder()
+                }
             )
             VStack {
                 Spacer()

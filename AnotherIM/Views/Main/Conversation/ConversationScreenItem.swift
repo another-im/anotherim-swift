@@ -1,4 +1,5 @@
 import another_xmpp_swift
+import DifferenceKit
 import Foundation
 import SwiftUI
 
@@ -82,4 +83,15 @@ struct ConversationDaySeparatorItem: Identifiable, Equatable {
     // var anchor: MessageAnchor {
     //     .init(time: Int64(dayStart.timeIntervalSince1970), msgId: title)
     // }
+}
+
+// MARK: - Difference kit extension
+extension ConversationScreenItem: Differentiable {
+    var differenceIdentifier: String {
+        id
+    }
+
+    func isContentEqual(to source: ConversationScreenItem) -> Bool {
+        self == source
+    }
 }

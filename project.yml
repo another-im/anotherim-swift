@@ -54,6 +54,9 @@ packages:
   ChatLayout:
     url: http://github.com/ekazaev/ChatLayout.git
     branch: master
+  DifferenceKit:
+    url: https://github.com/ra1028/DifferenceKit
+    branch: master
 
 settings:
   DEVELOPMENT_TEAM: K78H7BT98L
@@ -121,6 +124,8 @@ targets:
       - package: WebRTC
         link: true
       - package: ChatLayout
+        link: true
+      - package: DifferenceKit
         link: true
     preBuildScripts:
       - script: swiftlint

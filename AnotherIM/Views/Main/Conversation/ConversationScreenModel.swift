@@ -3,10 +3,12 @@ import Foundation
 import SwiftUI
 
 // MARK: - Model
-@MainActor
-@Observable
-final class ConversationScreenModel {
+@MainActor final class ConversationScreenModel: ObservableObject {
     @Published private(set) var items: [ConversationScreenItem] = []
+
+    func rebuild(_ messages: [Message]) {
+        items = ConversationScreenLayout.buildItems(messages)
+    }
 }
 
 // MARK: - Build
@@ -14,7 +16,6 @@ enum ConversationScreenLayout {
     private static let calendar = Calendar.autoupdatingCurrent
 
     static func buildItems(_ messages: [Message]) -> [ConversationScreenItem] {
-        let messages = messages.sorted(by: isEarlier)
         guard !messages.isEmpty else { return [] }
 
         var items: [ConversationScreenItem] = []

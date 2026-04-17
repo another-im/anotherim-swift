@@ -5,6 +5,7 @@ import SwiftUI
 
 struct ConversationScreen: View {
     @Environment(\.router) var router
+    @StateObject private var model: ConversationScreenModel = .init()
 
     @FocusState private var isInputFocused: Bool
     @State private var inputText = ""
@@ -14,9 +15,12 @@ struct ConversationScreen: View {
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
-            ScrollEngineListView(items: items, alignment: alignment(for:)) { item in
+            ScrollEngineListView(items: model.items, alignment: alignment(for:)) { item in
                 // ConversationScreenItemView(item: item)
-                item.body
+                VStack {
+                    item.body
+                    Text("HelpMe!")
+                }
             }
             VStack {
                 Spacer()
@@ -38,25 +42,26 @@ struct ConversationScreen: View {
                 }
             }
         }
+        .task {
+            for await state in await appStore.stateStream() {
+                model.rebuild(state.conversationState.messages)
+            }
+        }
         .skeleton {
             // screenModel.isInitialLoading
             false
         }
-//        .safeAreaInset(edge: .bottom, spacing: 0) {
-//            ConversationScreenInputBox(isFocused: $inputIsFocused)
-//                .padding(.horizontal)
-//                .padding(.bottom, 8)
-//        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            ConversationScreenInputBox(isFocused: $inputIsFocused)
+                .padding(.horizontal)
+                .padding(.bottom, 8)
+        }
         .gradientBackground()
         .navigationBarBackButtonHidden()
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbar { toolbarContent }
-    }
-
-    private var items: [ConversationScreenItem] {
-        []
     }
 
     private func alignment(for item: ConversationScreenItem) -> ScrollEngineItemAlignment {

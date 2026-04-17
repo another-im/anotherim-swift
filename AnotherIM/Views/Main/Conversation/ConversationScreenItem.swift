@@ -1,4 +1,5 @@
 import another_xmpp_swift
+import ChatLayout
 import DifferenceKit
 import Foundation
 import SwiftUI
@@ -93,5 +94,18 @@ extension ConversationScreenItem: Differentiable {
 
     func isContentEqual(to source: ConversationScreenItem) -> Bool {
         self == source
+    }
+}
+
+// MARK: - Alignment
+extension ConversationScreenItem: ScrollEngineItemAlignment {
+    var alignment: ChatLayout.ChatItemAlignment {
+        switch self {
+        case .message(let container):
+            return container.message.direction == .outbound ? .trailing : .leading
+
+        case .daySeparator:
+            return .fullWidth
+        }
     }
 }

@@ -15,13 +15,10 @@ struct ConversationScreen: View {
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
-            ScrollEngineListView(items: model.items, alignment: alignment(for:)) { item in
-                // ConversationScreenItemView(item: item)
-                VStack {
-                    item.body
-                    Text("HelpMe!")
-                }
-            }
+            ScrollEngineListView(
+                items: model.items,
+                cellContent: { item in item.body }
+            )
             VStack {
                 Spacer()
                 if showJumpButton {
@@ -62,16 +59,6 @@ struct ConversationScreen: View {
         .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbar { toolbarContent }
-    }
-
-    private func alignment(for item: ConversationScreenItem) -> ScrollEngineItemAlignment {
-        switch item {
-        case .message(let item):
-            return .trailing
-
-        case .daySeparator:
-            return .fullWidth
-        }
     }
 }
 

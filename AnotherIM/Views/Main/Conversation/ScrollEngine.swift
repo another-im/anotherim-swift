@@ -1,4 +1,5 @@
 import ChatLayout
+import DifferenceKit
 import SwiftUI
 import UIKit
 
@@ -24,10 +25,8 @@ enum ScrollEngineScrollCommand<ItemID: Hashable>: Equatable {
     case scrollToItem(id: ItemID, position: ScrollEngineScrollPosition, animated: Bool)
 }
 
-enum ScrollEngineItemAlignment: Equatable {
-    case leading
-    case trailing
-    case fullWidth
+protocol ScrollEngineItemAlignment {
+    var alignment: ChatItemAlignment { get }
 }
 
 @MainActor final class ScrollEngineController: UIViewController {
@@ -63,12 +62,12 @@ enum ScrollEngineItemAlignment: Equatable {
     }
 }
 
-@MainActor struct ScrollEngineListView<Item: Identifiable & Equatable, CellContent: View>: UIViewControllerRepresentable where Item.ID: Hashable {
-    // required init
+@MainActor struct ScrollEngineListView<Item: Identifiable & Equatable & ScrollEngineItemAlignment, CellContent: View>: UIViewControllerRepresentable where Item.ID: Hashable {
+    // required
     var items: [Item]
-    var alignment: (Item) -> ScrollEngineItemAlignment
+    var cellContent: (Item) -> CellContent
 
-    // otional
+    // optional
     var isLoadingOlder: Bool = false
     var contentInsets: UIEdgeInsets = .zero
     var scrollCommand: ScrollEngineScrollCommand<Item.ID> = .none
@@ -77,7 +76,6 @@ enum ScrollEngineItemAlignment: Equatable {
     var onReachedTop: () -> Void = {}
     var onIsAtBottomChanged: (Bool) -> Void = { _ in }
     var onVisibleItemsChanged: (Item.ID?, Item.ID?) -> Void = { _, _ in }
-    var cellContent: (Item) -> CellContent
 
     func makeCoordinator() -> ScrollEngineCoordinator<Item, CellContent> {
         .init(parent: self)
@@ -95,17 +93,20 @@ enum ScrollEngineItemAlignment: Equatable {
     }
 }
 
-@MainActor
-final class ScrollEngineCoordinator<Item: Identifiable & Equatable, CellContent: View>: NSObject, UICollectionViewDelegate, UICollectionViewDataSource {
-    typealias Props = ScrollEngineListView<Item, CellContent>
+private struct ScrollEngineDiffItem<Base: Identifiable & Equatable>: Differentiable where Base.ID: Hashable {
+    let base: Base
 
-    private enum InferredPatch {
-        case none
-        case reloadAll
-        case prepend(ids: [Item.ID])
-        case append(ids: [Item.ID])
-        case reloadItems(ids: [Item.ID])
+    var differenceIdentifier: Base.ID {
+        base.id
     }
+
+    func isContentEqual(to source: ScrollEngineDiffItem<Base>) -> Bool {
+        base == source.base
+    }
+}
+
+@MainActor final class ScrollEngineCoordinator<Item: Identifiable & Equatable & ScrollEngineItemAlignment, CellContent: View>: NSObject, UICollectionViewDelegate, UICollectionViewDataSource {
+    typealias Props = ScrollEngineListView<Item, CellContent>
 
     var parent: Props
 
@@ -131,6 +132,7 @@ final class ScrollEngineCoordinator<Item: Identifiable & Equatable, CellContent:
         self.parent = parent
     }
 
+    // MARK: - UIKit protocols conformance
     func collectionView(_: UICollectionView, numberOfItemsInSection _: Int) -> Int {
         renderedItems.count
     }
@@ -142,10 +144,7 @@ final class ScrollEngineCoordinator<Item: Identifiable & Equatable, CellContent:
     func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
         let cell = collectionView.dequeueReusableCell(withReuseIdentifier: reuseIdentifier, for: indexPath)
         let item = renderedItems[indexPath.item]
-        cell.contentConfiguration = UIHostingConfiguration {
-            parent.cellContent(item)
-        }
-        .margins(.all, 0)
+        cell.contentConfiguration = UIHostingConfiguration { parent.cellContent(item) }.margins(.all, 0)
         return cell
     }
 
@@ -184,7 +183,6 @@ final class ScrollEngineCoordinator<Item: Identifiable & Equatable, CellContent:
         isScrollingToTop = false
         hasTriggeredTopLoad = true
         publishViewportSignals(scrollView)
-
         guard !parent.isLoadingOlder else { return }
         parent.onReachedTop()
     }
@@ -203,16 +201,17 @@ extension ScrollEngineCoordinator: ChatLayoutDelegate {
     }
 
     func alignmentForItem(_: CollectionViewChatLayout, at indexPath: IndexPath) -> ChatItemAlignment {
-        switch parent.alignment(renderedItems[indexPath.item]) {
-        case .leading:
-            .leading
-
-        case .trailing:
-            .trailing
-
-        case .fullWidth:
-            .fullWidth
-        }
+        parent.items[indexPath.item].alignment
+        // switch parent.alignment(renderedItems[indexPath.item]) {
+        // case .leading:
+        //     .leading
+        //
+        // case .trailing:
+        //     .trailing
+        //
+        // case .fullWidth:
+        //     .fullWidth
+        // }
     }
 }
 
@@ -308,25 +307,12 @@ private extension ScrollEngineCoordinator {
     }
 
     func applyDataUpdateIfNeeded(to controller: ScrollEngineController) -> Bool {
-        let patch = inferPatch(old: renderedItems, new: parent.items)
-
-        switch patch {
-        case .none:
-            return false
-
-        case .reloadAll:
+        guard parent.items != renderedItems else { return false }
+        guard !renderedItems.isEmpty, !parent.items.isEmpty else {
             reloadAll(controller)
             return false
-
-        case .prepend(let ids):
-            return prepend(controller, ids: ids)
-
-        case .append(let ids):
-            return append(controller, ids: ids)
-
-        case .reloadItems(let ids):
-            return reloadItems(controller, ids: ids)
         }
+        return applyDifferenceKitUpdate(to: controller)
     }
 
     func applyScrollCommandIfNeeded(to controller: ScrollEngineController) -> Bool {
@@ -347,29 +333,6 @@ private extension ScrollEngineCoordinator {
 }
 
 private extension ScrollEngineCoordinator {
-    private func inferPatch(old: [Item], new: [Item]) -> InferredPatch {
-        guard old != new else { return .none }
-        guard !old.isEmpty, !new.isEmpty else { return .reloadAll }
-
-        if let ids = prependedIDs(old: old, new: new) {
-            return .prepend(ids: ids)
-        }
-
-        if let ids = appendedIDs(old: old, new: new) {
-            return .append(ids: ids)
-        }
-
-        if sameIdentityOrder(lhs: old, rhs: new) {
-            let ids = zip(old, new)
-                .compactMap { oldItem, newItem in
-                    oldItem == newItem ? nil : newItem.id
-                }
-            return ids.isEmpty ? .none : .reloadItems(ids: ids)
-        }
-
-        return .reloadAll
-    }
-
     func reloadAll(_ controller: ScrollEngineController) {
         let snapshot = stableSnapshot(for: controller)
 
@@ -384,79 +347,53 @@ private extension ScrollEngineCoordinator {
         publishViewportSignals(controller.collectionView)
     }
 
-    func prepend(_ controller: ScrollEngineController, ids: [Item.ID]) -> Bool {
-        guard canApplyPrepend(ids: ids) else {
-            reloadAll(controller)
-            return false
-        }
+    func applyDifferenceKitUpdate(to controller: ScrollEngineController) -> Bool {
+        let source = renderedItems.map(ScrollEngineDiffItem.init)
+        let target = parent.items.map(ScrollEngineDiffItem.init)
+        let changeset = StagedChangeset(source: source, target: target)
 
-        let indexPaths = indexPaths(for: ids, in: parent.items)
-        guard ids.count == indexPaths.count else {
-            reloadAll(controller)
-            return false
-        }
-
-        return applyBatchMutation(to: controller, snapshot: controller.layout.getContentOffsetSnapshot(from: .top)) {
-            controller.collectionView.insertItems(at: indexPaths)
-        }
-    }
-
-    func append(_ controller: ScrollEngineController, ids: [Item.ID]) -> Bool {
-        guard canApplyAppend(ids: ids) else {
-            reloadAll(controller)
-            return false
-        }
-
-        let indexPaths = indexPaths(for: ids, in: parent.items)
-        guard ids.count == indexPaths.count else {
-            reloadAll(controller)
-            return false
-        }
-
-        return applyBatchMutation(to: controller, snapshot: stableSnapshot(for: controller)) {
-            controller.collectionView.insertItems(at: indexPaths)
-        }
-    }
-
-    func reloadItems(_ controller: ScrollEngineController, ids: [Item.ID]) -> Bool {
-        guard !ids.isEmpty else {
+        guard !changeset.isEmpty else {
             renderedItems = parent.items
             return false
         }
 
-        guard sameIdentityOrder(lhs: renderedItems, rhs: parent.items) else {
-            reloadAll(controller)
-            return false
-        }
-
-        let indexPaths = indexPaths(for: ids, in: parent.items)
-        guard ids.count == indexPaths.count else {
-            reloadAll(controller)
-            return false
-        }
-
-        return applyBatchMutation(to: controller, snapshot: stableSnapshot(for: controller)) {
-            controller.collectionView.reloadItems(at: indexPaths)
-        }
-    }
-
-    func applyBatchMutation(to controller: ScrollEngineController, snapshot: ChatLayoutPositionSnapshot?, updates: @escaping () -> Void) -> Bool {
+        let snapshot = diffSnapshot(for: controller)
         let animated = !isUserInitiatedScrolling(controller)
 
-        performBatchUpdate(
-            controller,
-            animated: animated,
-            updates: {
-                self.renderedItems = self.parent.items
-                updates()
-            },
-            completion: {
-                if let snapshot {
-                    controller.layout.restoreContentOffset(with: snapshot)
-                }
-            }
-        )
+        isApplyingUpdate = true
 
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self, weak controller] in
+            guard let self, let controller else { return }
+
+            if let snapshot {
+                controller.layout.restoreContentOffset(with: snapshot)
+            }
+
+            self.isApplyingUpdate = false
+            self.publishViewportSignals(controller.collectionView)
+            self.drainPendingUpdate()
+        }
+
+        let apply = {
+            controller.collectionView.reload(
+                using: changeset,
+                interrupt: { $0.changeCount > 300 },
+                setData: { data in
+                    self.renderedItems = data.map(\.base)
+                }
+            )
+        }
+
+        if animated {
+            apply()
+        } else {
+            UIView.performWithoutAnimation {
+                apply()
+            }
+        }
+
+        CATransaction.commit()
         return true
     }
 }
@@ -466,6 +403,7 @@ private extension ScrollEngineCoordinator {
         guard !renderedItems.isEmpty else { return false }
 
         let targetOffset = bottomContentOffset(for: controller.collectionView, layout: controller.layout)
+
         guard targetOffset != controller.collectionView.contentOffset else {
             publishViewportSignals(controller.collectionView)
             return false
@@ -487,19 +425,12 @@ private extension ScrollEngineCoordinator {
         guard let itemIndex = renderedItems.firstIndex(where: { $0.id == id }) else { return false }
 
         let scrollPosition: UICollectionView.ScrollPosition = switch position {
-        case .top:
-            .top
-
-        case .center:
-            .centeredVertically
-
-        case .bottom:
-            .bottom
+        case .top: .top
+        case .center: .centeredVertically
+        case .bottom: .bottom
         }
 
-        if animated {
-            isProgrammaticScroll = true
-        }
+        if animated { isProgrammaticScroll = true }
 
         controller.collectionView.scrollToItem(
             at: IndexPath(item: itemIndex, section: 0),
@@ -516,28 +447,6 @@ private extension ScrollEngineCoordinator {
 }
 
 private extension ScrollEngineCoordinator {
-    func performBatchUpdate(_ controller: ScrollEngineController, animated: Bool, updates: @escaping () -> Void, completion: @escaping () -> Void) {
-        isApplyingUpdate = true
-
-        let apply = {
-            controller.collectionView.performBatchUpdates(updates) { _ in
-                completion()
-                self.isApplyingUpdate = false
-                self.publishViewportSignals(controller.collectionView)
-                self.drainPendingUpdate()
-            }
-        }
-
-        if animated {
-            apply()
-            return
-        }
-
-        UIView.performWithoutAnimation {
-            apply()
-        }
-    }
-
     func drainPendingUpdate() {
         guard let controller, let pendingParent else { return }
         self.pendingParent = nil
@@ -572,73 +481,15 @@ private extension ScrollEngineCoordinator {
         return scrollView.contentSize.height - visibleBottom <= 20
     }
 
-    func sameIdentityOrder(lhs: [Item], rhs: [Item]) -> Bool {
-        guard lhs.count == rhs.count else { return false }
-
-        for (leftItem, rightItem) in zip(lhs, rhs) {
-            // swiftlint:disable:next for_where
-            if leftItem.id != rightItem.id {
-                return false
-            }
-        }
-
-        return true
+    func diffSnapshot(for controller: ScrollEngineController) -> ChatLayoutPositionSnapshot? {
+        isPurePrepend(old: renderedItems, new: parent.items)
+            ? controller.layout.getContentOffsetSnapshot(from: .top)
+            : stableSnapshot(for: controller)
     }
 
-    func prependedIDs(old: [Item], new: [Item]) -> [Item.ID]? {
-        guard new.count > old.count else { return nil }
-
-        let prefixCount = new.count - old.count
-        let oldIDs = old.map(\.id)
-        let tailIDs = Array(new.dropFirst(prefixCount).map(\.id))
-
-        guard tailIDs == oldIDs else { return nil }
-        return Array(new.prefix(prefixCount).map(\.id))
-    }
-
-    func appendedIDs(old: [Item], new: [Item]) -> [Item.ID]? {
-        guard new.count > old.count else { return nil }
-
-        let suffixCount = new.count - old.count
-        let oldIDs = old.map(\.id)
-        let headIDs = Array(new.dropLast(suffixCount).map(\.id))
-
-        guard headIDs == oldIDs else { return nil }
-        return Array(new.suffix(suffixCount).map(\.id))
-    }
-
-    func canApplyPrepend(ids: [Item.ID]) -> Bool {
-        guard !ids.isEmpty, !renderedItems.isEmpty, parent.items.count == renderedItems.count + ids.count else {
-            return false
-        }
-
-        let prefixIds = Array(parent.items.prefix(ids.count).map(\.id))
-        let tailIds = Array(parent.items.dropFirst(ids.count).map(\.id))
-        return prefixIds == ids && tailIds == renderedItems.map(\.id)
-    }
-
-    func canApplyAppend(ids: [Item.ID]) -> Bool {
-        guard !ids.isEmpty, !renderedItems.isEmpty, parent.items.count == renderedItems.count + ids.count else {
-            return false
-        }
-
-        let suffixIds = Array(parent.items.suffix(ids.count).map(\.id))
-        let headIds = Array(parent.items.dropLast(ids.count).map(\.id))
-        return suffixIds == ids && headIds == renderedItems.map(\.id)
-    }
-
-    func indexPaths(for ids: [Item.ID], in items: [Item]) -> [IndexPath] {
-        guard !ids.isEmpty else { return [] }
-
-        let idsSet = Set(ids)
-        var result: [IndexPath] = []
-        result.reserveCapacity(ids.count)
-
-        for (index, item) in items.enumerated() where idsSet.contains(item.id) {
-            result.append(IndexPath(item: index, section: 0))
-        }
-
-        return result.sorted()
+    func isPurePrepend(old: [Item], new: [Item]) -> Bool {
+        guard !old.isEmpty, new.count > old.count else { return false }
+        return Array(new.suffix(old.count).map(\.id)) == old.map(\.id)
     }
 
     func publishViewportSignals(_ scrollView: UIScrollView) {

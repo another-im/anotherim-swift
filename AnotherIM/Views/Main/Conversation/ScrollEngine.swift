@@ -202,17 +202,7 @@ extension ScrollEngineCoordinator: ChatLayoutDelegate {
     }
 
     func alignmentForItem(_: CollectionViewChatLayout, at indexPath: IndexPath) -> ChatItemAlignment {
-        parent.items[indexPath.item].alignment
-        // switch parent.alignment(renderedItems[indexPath.item]) {
-        // case .leading:
-        //     .leading
-        //
-        // case .trailing:
-        //     .trailing
-        //
-        // case .fullWidth:
-        //     .fullWidth
-        // }
+        renderedItems[safe: indexPath.item]?.alignment ?? .fullWidth
     }
 }
 
@@ -382,19 +372,11 @@ private extension ScrollEngineCoordinator {
             return false
         }
 
-        let snapshot = diffSnapshot(for: controller)
         let animated = !isUserInitiatedScrolling(controller)
 
         isApplyingUpdate = true
 
-        CATransaction.begin()
-        CATransaction.setCompletionBlock { [weak self, weak controller] in
-            guard let self, let controller else { return }
-
-            if let snapshot {
-                controller.layout.restoreContentOffset(with: snapshot)
-            }
-
+        let finish = {
             self.isApplyingUpdate = false
             self.publishViewportSignals(controller.collectionView)
             self.drainPendingUpdate()
@@ -408,6 +390,7 @@ private extension ScrollEngineCoordinator {
                     self.renderedItems = data.map(\.base)
                 }
             )
+            finish()
         }
 
         if animated {
@@ -418,7 +401,6 @@ private extension ScrollEngineCoordinator {
             }
         }
 
-        CATransaction.commit()
         return true
     }
 }
@@ -504,17 +486,6 @@ private extension ScrollEngineCoordinator {
     func isAtBottom(_ scrollView: UIScrollView) -> Bool {
         let visibleBottom = scrollView.contentOffset.y + scrollView.bounds.height - scrollView.adjustedContentInset.bottom
         return scrollView.contentSize.height - visibleBottom <= 20
-    }
-
-    func diffSnapshot(for controller: ScrollEngineController) -> ChatLayoutPositionSnapshot? {
-        isPurePrepend(old: renderedItems, new: parent.items)
-            ? controller.layout.getContentOffsetSnapshot(from: .top)
-            : stableSnapshot(for: controller)
-    }
-
-    func isPurePrepend(old: [Item], new: [Item]) -> Bool {
-        guard !old.isEmpty, new.count > old.count else { return false }
-        return Array(new.suffix(old.count).map(\.id)) == old.map(\.id)
     }
 
     func publishViewportSignals(_ scrollView: UIScrollView) {

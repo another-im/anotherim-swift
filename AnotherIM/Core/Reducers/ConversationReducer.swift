@@ -131,6 +131,7 @@ private extension ConversationReducer {
             guard state.conversationState.dialogId == dialogId else { return .none }
             return .just(.conversation(.commitWindow(buildCommit(
                 state: state.conversationState,
+                existsMessages: state.conversationState.messages,
                 fetchedMessages: messages,
                 anchorType: anchorType
             ))))
@@ -147,7 +148,12 @@ private extension ConversationReducer {
 
         case .messageUpdated(let dialogId, let message):
             guard state.conversationState.dialogId == dialogId else { return .none }
-            guard let messages = update(state.conversationState.messages, with: message) else { return .none }
+            guard state.conversationState.messages.contains(where: { $0.anchor == message.anchor }) else { return .none }
+            let messages = ConversationReducer.merge(
+                currentMessages: state.conversationState.messages,
+                incomingMessages: [message],
+                byMessageUpdate: true
+            )
 
             return .just(.conversation(.commitWindow(.init(
                 windowGeneration: state.conversationState.windowGeneration,
@@ -158,9 +164,12 @@ private extension ConversationReducer {
         }
     }
 
-    static func buildCommit(state: ConversationState, fetchedMessages: [Message], anchorType: MessageAnchorType) -> ConversationState.ConversationPageCommit {
-        let batch = deduplicate(fetchedMessages)
-        let messages = state.isInitialLoading && anchorType == .backward ? batch : merge(state.messages, batch)
+    static func buildCommit(state: ConversationState, existsMessages: [Message], fetchedMessages: [Message], anchorType: MessageAnchorType) -> ConversationState.ConversationPageCommit {
+        let messages = ConversationReducer.merge(
+            currentMessages: existsMessages,
+            incomingMessages: fetchedMessages,
+            byMessageUpdate: false
+        )
         return .init(
             windowGeneration: state.windowGeneration,
             messages: messages,
@@ -169,29 +178,38 @@ private extension ConversationReducer {
         )
     }
 
-    static func merge(_ current: [Message], _ incoming: [Message]) -> [Message] {
-        deduplicate(current + incoming)
-    }
-
-    static func update(_ current: [Message], with updated: Message) -> [Message]? {
-        guard current.contains(where: { $0.anchor == updated.anchor }) else { return nil }
-        return deduplicate(current + [updated])
-    }
-
-    static func deduplicate(_ messages: [Message]) -> [Message] {
-        var result: [MessageAnchor: Message] = [:]
-        for message in messages {
-            result[message.anchor] = choosePreferred(result[message.anchor], message)
+    static func merge(currentMessages: [Message], incomingMessages: [Message], byMessageUpdate: Bool) -> [Message] {
+        guard !currentMessages.isEmpty else {
+            return incomingMessages.sorted { $0.anchor < $1.anchor }
         }
-        return result.values.sorted { $0.anchor < $1.anchor }
-    }
 
-    static func choosePreferred(_ lhs: Message?, _ rhs: Message) -> Message {
-        guard let lhs else { return rhs }
-        let lhsScore = richnessScore(lhs)
-        let rhsScore = richnessScore(rhs)
-        if lhsScore != rhsScore { return lhsScore < rhsScore ? rhs : lhs }
-        return lhs
+        guard !incomingMessages.isEmpty else { return currentMessages }
+
+        func choosePreferredMessage(currentMessage: Message?, incomingMessage: Message) -> Message {
+            guard let currentMessage else { return incomingMessage }
+            let currentScore = richnessScore(currentMessage)
+            let incomingScore = richnessScore(incomingMessage)
+            if currentScore != incomingScore {
+                return currentScore < incomingScore ? incomingMessage : currentMessage
+            }
+            return byMessageUpdate ? incomingMessage : currentMessage
+        }
+
+        var mergedByAnchor: [MessageAnchor: Message] = [:]
+        mergedByAnchor.reserveCapacity(currentMessages.count + incomingMessages.count)
+
+        for currentMessage in currentMessages {
+            mergedByAnchor[currentMessage.anchor] = currentMessage
+        }
+
+        for incomingMessage in incomingMessages {
+            mergedByAnchor[incomingMessage.anchor] = choosePreferredMessage(
+                currentMessage: mergedByAnchor[incomingMessage.anchor],
+                incomingMessage: incomingMessage
+            )
+        }
+
+        return mergedByAnchor.values.sorted { $0.anchor < $1.anchor }
     }
 
     static func richnessScore(_ message: Message) -> Int {

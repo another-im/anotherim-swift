@@ -33,11 +33,21 @@ enum ConversationScreenItem: Identifiable, Equatable {
         switch self {
         case .message(let container):
             // ConversationMessageView(item: item)
-            Text(container.message.body ?? "?????")
+            VStack {
+                Text(container.message.body ?? "?????")
+            }
+            .padding()
+            .background { Color.blue.opacity(0.2) }
+            .padding()
 
         case .daySeparator(let separator):
             // ConversationDaySeparatorView(item: item)
-            Text(separator.title)
+            VStack {
+                Text(separator.title)
+            }
+            .padding()
+            .background { Color.blue.opacity(0.2) }
+            .padding()
         }
     }
 }

@@ -44,7 +44,10 @@ struct ConversationScreen: View {
         }
         .task {
             for await state in await appStore.stateStream() {
-                model.rebuild(state.conversationState.messages)
+                model.rebuild(
+                    state.conversationState.messages,
+                    state.conversationState.isLoadingOlder
+                )
             }
         }
         .skeleton {

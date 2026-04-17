@@ -6,11 +6,20 @@ import SwiftUI
 @MainActor final class ConversationScreenModel: ObservableObject {
     @Published private(set) var items: [ConversationScreenItem] = []
 
-    func rebuild(_ messages: [Message]) {
+    private var isLoadingOlder: Bool = false
+
+    func rebuild(_ messages: [Message], _ isLoadingOlder: Bool) {
         items = ConversationScreenLayout.buildItems(messages)
+        self.isLoadingOlder = isLoadingOlder
     }
 
     func loadOlder() {
+        guard !isLoadingOlder else {
+            return
+        }
+
+        isLoadingOlder = true
+
         Task {
             await appStore.send(.conversation(.loadOlder))
         }

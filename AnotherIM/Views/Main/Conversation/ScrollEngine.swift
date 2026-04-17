@@ -153,7 +153,8 @@ private struct ScrollEngineDiffItem<Base: Identifiable & Equatable>: Differentia
 
         guard !parent.isLoadingOlder, !isBusy, !isScrollingToTop else { return }
 
-        let topThreshold = -scrollView.adjustedContentInset.top + scrollView.bounds.height
+        // let topThreshold = -scrollView.adjustedContentInset.top + scrollView.bounds.height
+        let topThreshold = -scrollView.adjustedContentInset.top + 80
         let isInTopTriggerZone = scrollView.contentOffset.y <= topThreshold
 
         if isInTopTriggerZone {
@@ -307,12 +308,36 @@ private extension ScrollEngineCoordinator {
     }
 
     func applyDataUpdateIfNeeded(to controller: ScrollEngineController) -> Bool {
-        guard parent.items != renderedItems else { return false }
-        guard !renderedItems.isEmpty, !parent.items.isEmpty else {
+        guard parent.items != renderedItems else {
+            return false
+        }
+
+        if renderedItems.isEmpty {
+            if parent.items.isEmpty {
+                reloadAll(controller)
+            } else {
+                initialLoad(controller)
+            }
+            return false
+        }
+
+        if parent.items.isEmpty {
             reloadAll(controller)
             return false
         }
+
         return applyDifferenceKitUpdate(to: controller)
+    }
+
+    func initialLoad(_ controller: ScrollEngineController) {
+        renderedItems = parent.items
+        controller.collectionView.reloadData()
+        controller.collectionView.layoutIfNeeded()
+        controller.collectionView.contentOffset = bottomContentOffset(
+            for: controller.collectionView,
+            layout: controller.layout
+        )
+        publishViewportSignals(controller.collectionView)
     }
 
     func applyScrollCommandIfNeeded(to controller: ScrollEngineController) -> Bool {

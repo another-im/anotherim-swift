@@ -83,6 +83,7 @@ identifier_name:
     - iq
     - xa
     - at
+    - ts
 
 # Disable rules from the default enabled set.
 disabled_rules:

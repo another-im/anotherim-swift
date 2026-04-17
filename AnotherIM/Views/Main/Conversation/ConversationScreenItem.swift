@@ -31,11 +31,11 @@ enum ConversationScreenItem: Identifiable, Equatable {
         switch self {
         case .message(let container):
             // ConversationMessageView(item: item)
-            Text("Message")
+            Text(container.message.body ?? "?????")
 
         case .daySeparator(let separator):
             // ConversationDaySeparatorView(item: item)
-            Text("Separator")
+            Text(separator.title)
         }
     }
 }
@@ -56,7 +56,9 @@ struct ConversationDaySeparatorItem: Identifiable, Equatable {
         let formatter = DateFormatter()
         formatter.calendar = .current
         formatter.locale = .current
-        formatter.dateFormat = "dd.MM.yyyy"
+        // formatter.dateFormat = "dd.MM.yyyy"
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .none
         return formatter
     }()
 

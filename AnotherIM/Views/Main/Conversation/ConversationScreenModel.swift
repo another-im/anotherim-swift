@@ -2,6 +2,13 @@ import another_xmpp_swift
 import Foundation
 import SwiftUI
 
+// MARK: - Model
+@MainActor
+@Observable
+final class ConversationScreenModel {
+    @Published private(set) var items: [ConversationScreenItem] = []
+}
+
 // MARK: - Build
 enum ConversationScreenLayout {
     private static let calendar = Calendar.autoupdatingCurrent
@@ -103,13 +110,6 @@ enum ConversationScreenLayout {
     }
 }
 
-//     private static let dayFormatter: DateFormatter = {
-//         let formatter = DateFormatter()
-//         formatter.doesRelativeDateFormatting = true
-//         formatter.dateStyle = .medium
-//         formatter.timeStyle = .none
-//         return formatter
-//     }()
 //////////===================================================================
 // import another_xmpp_swift
 // import Foundation

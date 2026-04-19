@@ -18,6 +18,7 @@ struct ConversationScreen: View {
             ScrollEngineListView(
                 items: model.items,
                 cellContent: { item in item.body },
+                isLoadingOlder: model.isLoadingOlder,
                 onReachedTop: {
                     model.loadOlder()
                 }

@@ -5,8 +5,7 @@ import SwiftUI
 // MARK: - Model
 @MainActor final class ConversationScreenModel: ObservableObject {
     @Published private(set) var items: [ConversationScreenItem] = []
-
-    private var isLoadingOlder: Bool = false
+    @Published private(set) var isLoadingOlder: Bool = false
 
     func rebuild(_ messages: [Message], _ isLoadingOlder: Bool) {
         items = ConversationScreenLayout.buildItems(messages)

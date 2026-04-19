@@ -143,8 +143,18 @@ private struct ScrollEngineDiffItem<Base: Identifiable & Equatable>: Differentia
 
     func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
         let cell = collectionView.dequeueReusableCell(withReuseIdentifier: reuseIdentifier, for: indexPath)
-        let item = renderedItems[indexPath.item]
-        cell.contentConfiguration = UIHostingConfiguration { parent.cellContent(item) }.margins(.all, 0)
+
+        guard let item = renderedItems[safe: indexPath.item] else {
+            assertionFailure("cellForItem out of bounds: \(indexPath.item) / \(renderedItems.count)")
+            cell.contentConfiguration = nil
+            return cell
+        }
+
+        cell.contentConfiguration = UIHostingConfiguration {
+            parent.cellContent(item)
+        }
+        .margins(.all, 0)
+
         return cell
     }
 
@@ -154,7 +164,7 @@ private struct ScrollEngineDiffItem<Base: Identifiable & Equatable>: Differentia
         guard !parent.isLoadingOlder, !isBusy, !isScrollingToTop else { return }
 
         // let topThreshold = -scrollView.adjustedContentInset.top + scrollView.bounds.height
-        let topThreshold = -scrollView.adjustedContentInset.top + 80
+        let topThreshold = -scrollView.adjustedContentInset.top + 40
         let isInTopTriggerZone = scrollView.contentOffset.y <= topThreshold
 
         if isInTopTriggerZone {
@@ -373,10 +383,11 @@ private extension ScrollEngineCoordinator {
         }
 
         let animated = !isUserInitiatedScrolling(controller)
-
         isApplyingUpdate = true
 
-        let finish = {
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self, weak controller] in
+            guard let self, let controller else { return }
             self.isApplyingUpdate = false
             self.publishViewportSignals(controller.collectionView)
             self.drainPendingUpdate()
@@ -390,7 +401,6 @@ private extension ScrollEngineCoordinator {
                     self.renderedItems = data.map(\.base)
                 }
             )
-            finish()
         }
 
         if animated {
@@ -401,6 +411,7 @@ private extension ScrollEngineCoordinator {
             }
         }
 
+        CATransaction.commit()
         return true
     }
 }

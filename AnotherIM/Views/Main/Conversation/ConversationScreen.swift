@@ -9,7 +9,10 @@ struct ConversationScreen: View {
 
     @FocusState private var isInputFocused: Bool
     @State private var inputText = ""
+
     @State private var showJumpButton: Bool = false
+    @State private var scrollCommand: ScrollEngineScrollCommand<ConversationScreenItem.ID> = .none
+    @State private var scrollCommandToken: UInt64 = 0
 
     @FocusState private var inputIsFocused: Bool
 
@@ -19,8 +22,19 @@ struct ConversationScreen: View {
                 items: model.items,
                 cellContent: { item in item.body },
                 isLoadingOlder: model.isLoadingOlder,
+                scrollCommand: scrollCommand,
+                scrollCommandToken: scrollCommandToken,
                 onReachedTop: {
                     model.loadOlder()
+                },
+                onIsAtBottomChanged: { isAtBottom in
+                    let shouldShowJumpButton = !isAtBottom
+                    DispatchQueue.main.async {
+                        guard showJumpButton != shouldShowJumpButton else { return }
+                        withAnimation(.easeOut(duration: 0.2)) {
+                            showJumpButton = shouldShowJumpButton
+                        }
+                    }
                 }
             )
             VStack {
@@ -29,7 +43,8 @@ struct ConversationScreen: View {
                     HStack {
                         Spacer()
                         Button {
-                            // Jump to latest here
+                            scrollCommand = .scrollToBottom(animated: true)
+                            scrollCommandToken &+= 1
                         } label: {
                             Image(systemName: "arrow.down")
                                 .foregroundStyle(Color.Material.Elements.active)
@@ -52,7 +67,7 @@ struct ConversationScreen: View {
             }
         }
         .skeleton {
-            // screenModel.isInitialLoading
+            // model.is
             false
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {

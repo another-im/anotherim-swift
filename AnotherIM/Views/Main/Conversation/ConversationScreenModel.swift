@@ -27,6 +27,13 @@ import SwiftUI
 
 // MARK: - Build
 enum ConversationScreenLayout {
+    private enum GroupPosition {
+        case single
+        case middle
+        case first
+        case last
+    }
+
     private static let calendar = Calendar.autoupdatingCurrent
 
     static func buildItems(_ messages: [Message]) -> [ConversationScreenItem] {
@@ -38,16 +45,39 @@ enum ConversationScreenLayout {
         for index in messages.indices {
             let current = messages[index]
             let previous = previousMessage(at: index, in: messages)
-            // let next = nextMessage(at: index, in: messages)
+            let next = nextMessage(at: index, in: messages)
 
             if needsDaySeparator(previous: previous, current: current) {
                 items.append(.daySeparator(makeDaySeparator(for: current)))
             }
 
+            let groupPosition = makeGroupPosition(
+                previous: previous,
+                current: current,
+                next: next,
+                calendar: calendar
+            )
+
+            let isGroupChat = true // TODO: for now (for testing) avatars always be visible, even 1-to-1 chats
+            let isOwn = current.direction == .outbound
+
             items.append(.message(
                 ConversationMessageContainerItem(
                     message: current,
-                    config: .init()
+                    config: .init(
+                        senderDisplayName: current.senderId,
+                        showsSenderName: shouldShowSenderName(
+                            isGroupChat: isGroupChat,
+                            isOwn: isOwn,
+                            groupPosition: groupPosition
+                        ),
+                        showsAvatar: shouldShowAvatar(
+                            isGroupChat: isGroupChat,
+                            isOwn: isOwn,
+                            groupPosition: groupPosition
+                        ),
+                        reservesAvatarSpace: isGroupChat
+                    )
                 )
             ))
         }
@@ -81,16 +111,8 @@ enum ConversationScreenLayout {
         let dayKey = dayKey(for: msg.timestamp)
         return ConversationDaySeparatorItem(
             id: "day-\(dayKey)",
-            ts: startOfDayTimestamp(for: msg.timestamp),
-            title: formatDayTitle(for: msg.timestamp)
+            ts: startOfDayTimestamp(for: msg.timestamp)
         )
-    }
-
-    private static func canGroup(lhs: Message?, rhs: Message?) -> Bool {
-        guard let lhs, let rhs else { return false }
-        guard dayKey(for: lhs.timestamp) == dayKey(for: rhs.timestamp) else { return false }
-        guard lhs.senderId == rhs.senderId else { return false }
-        return true
     }
 
     private static func dayKey(for timestamp: Int64) -> String {
@@ -111,289 +133,73 @@ enum ConversationScreenLayout {
         return Int64(dayStart.timeIntervalSince1970 * 1000)
     }
 
-    private static func formatDayTitle(for timestamp: Int64) -> String {
-        let formatter = DateFormatter()
-        formatter.calendar = calendar
-        formatter.locale = .autoupdatingCurrent
-        formatter.doesRelativeDateFormatting = true
-        formatter.setLocalizedDateFormatFromTemplate("d MMMM")
-        return formatter.string(from: date(from: timestamp))
-    }
-
     private static func date(from timestamp: Int64) -> Date {
         Date(timeIntervalSince1970: TimeInterval(timestamp) / 1000)
     }
-}
 
-//////////===================================================================
-// import another_xmpp_swift
-// import Foundation
-// import Observation
-//
-// // MARK: - Model
-// @MainActor
-// @Observable
-// final class ConversationScreenModel {
-//     var state: ConversationScreenState
-//
-//     private let isGroupChat: Bool
-//     private let rowsBuilder: ConversationRowsBuilder
-//
-//     private var messagesByAnchor: [MessageAnchor: Message]
-//     private var orderedMessageAnchors: [MessageAnchor]
-//
-//     init(conversationId: String, isGroupChat: Bool, initialMessages: [Message] = [], rowsBuilder: ConversationRowsBuilder = .init()) {
-//         state = ConversationScreenState(conversationId: conversationId)
-//         self.isGroupChat = isGroupChat
-//         self.rowsBuilder = rowsBuilder
-//         messagesByAnchor = [:]
-//         orderedMessageAnchors = []
-//         replaceAllMessages(initialMessages)
-//     }
-//
-//     var messages: [Message] {
-//         orderedMessageAnchors.compactMap { messagesByAnchor[$0] }
-//     }
-//
-//     func message(messageAnchor: MessageAnchor) -> Message? {
-//         messagesByAnchor[messageAnchor]
-//     }
-//
-//     func replaceAllMessages(_ messages: [Message]) {
-//         messagesByAnchor.removeAll(keepingCapacity: true)
-//         orderedMessageAnchors.removeAll(keepingCapacity: true)
-//
-//         for message in messages {
-//             messagesByAnchor[message.anchor] = message
-//             orderedMessageAnchors.append(message.anchor)
-//         }
-//
-//         sortMessageIds()
-//         rebuildRows()
-//     }
-//
-//     func upsertMessages(_ messages: [Message]) {
-//         guard !messages.isEmpty else { return }
-//         for message in messages {
-//             if let current = messagesByAnchor[message.anchor] {
-//                 messagesByAnchor[message.anchor] = preferredMessage(current: current, incoming: message)
-//             } else {
-//                 messagesByAnchor[message.anchor] = message
-//                 orderedMessageAnchors.append(message.anchor)
-//             }
-//         }
-//
-//         sortMessageIds()
-//         rebuildRows()
-//     }
-//
-//     func prependOlderMessages(_ messages: [Message], didReachOlderEnd: Bool) {
-//         state.history.isLoadingOlder = false
-//         state.history.didReachOlderEnd = didReachOlderEnd
-//         upsertMessages(messages)
-//     }
-//
-//     func appendNewMessages(_ messages: [Message]) {
-//         upsertMessages(messages)
-//     }
-//
-//     func setLoadingOlder(_ value: Bool) {
-//         state.history.isLoadingOlder = value
-//     }
-//
-//     func setLoadingNewer(_ value: Bool) {
-//         state.history.isLoadingNewer = value
-//     }
-//
-//     func rebuildRows() {
-//         state.rows = rowsBuilder.buildRows(
-//             messages: messages,
-//             isGroupChat: isGroupChat
-//         )
-//     }
-//
-//     private func sortMessageIds() {
-//         orderedMessageAnchors.sort { lhsId, rhsId in
-//             guard let lhs = messagesByAnchor[lhsId], let rhs = messagesByAnchor[rhsId] else {
-//                 return lhsId < rhsId
-//             }
-//             return lhs.anchor < rhs.anchor
-//         }
-//     }
-//
-//     private func preferredMessage(current: Message, incoming: Message) -> Message {
-//         guard current.id == incoming.id else {
-//             return incoming
-//         }
-//
-//         let currentScore = richnessScore(for: current)
-//         let incomingScore = richnessScore(for: incoming)
-//
-//         if incomingScore > currentScore {
-//             return incoming
-//         }
-//         if incomingScore < currentScore {
-//             return current
-//         }
-//
-//         return incoming.anchor >= current.anchor ? incoming : current
-//     }
-//
-//     private func richnessScore(for message: Message) -> Int {
-//         var score = 0
-//
-//         if let body = message.body, !body.isEmpty {
-//             score += 4
-//         }
-//         if message.oobUrl != nil {
-//             score += 2
-//         }
-//         if message.attachment != nil {
-//             score += 3
-//         }
-//         if message.edited {
-//             score += 1
-//         }
-//         if message.retracted {
-//             score += 5
-//         }
-//
-//         switch message.status {
-//         case .pending:
-//             score += 0
-//
-//         case .sent:
-//             score += 1
-//
-//         case .delivered:
-//             score += 2
-//
-//         case .failed:
-//             score += 1
-//         }
-//
-//         switch message.encryption {
-//         case .none:
-//             score += 0
-//
-//         case .omemoEncrypted:
-//             score += 1
-//
-//         case .omemoDecrypted:
-//             score += 2
-//
-//         case .omemoNotForThisDevice:
-//             score += 1
-//         }
-//
-//         return score
-//     }
-// }
-//
-// // MARK: - Build row state
-// extension ConversationScreenModel {
-//     func messageRowState(for row: MessageRowPlan) -> ConversationMessageRowState? {
-//         guard let message = messagesByAnchor[row.messageAnchor] else {
-//             return nil
-//         }
-//
-//         let isSelected = state.interaction.selectedMessageIds.contains(message.id)
-//         let isHighlighted = state.interaction.highlightedMessageId == message.id
-//         let isSwipeOpen = state.interaction.swipedMessageId == message.id
-//
-//         return ConversationMessageRowState(
-//             row: row,
-//             message: message,
-//             isSelected: isSelected,
-//             isHighlighted: isHighlighted,
-//             swipeOffset: 0,
-//             isSwipeOpen: isSwipeOpen
-//         )
-//     }
-//
-//     func messageRowState(
-//         for row: ConversationRowPlan
-//     ) -> ConversationMessageRowState? {
-//         guard case .message(let messageRow) = row else {
-//             return nil
-//         }
-//
-//         return messageRowState(for: messageRow)
-//     }
-// }
-//
-// // MARK: - Insets
-// extension ConversationScreenModel {
-//     func setBaseInsets(_ insets: ConversationEdgeInsets) {
-//         state.viewport.baseInsets = insets
-//         recomputeViewportInsets()
-//     }
-//
-//     func setKeyboardHeight(_ height: CGFloat) {
-//         state.viewport.keyboardHeight = max(0, height)
-//         recomputeViewportInsets()
-//     }
-//
-//     func setInputHeight(_ height: CGFloat) {
-//         state.viewport.inputHeight = max(0, height)
-//         recomputeViewportInsets()
-//     }
-//
-//     func setIsAtBottom(_ value: Bool) {
-//         state.viewport.isAtBottom = value
-//     }
-//
-//     func setVisibleRows(topRowId: RowId?, bottomRowId: RowId?) {
-//         state.viewport.topVisibleRowId = topRowId
-//         state.viewport.bottomVisibleRowId = bottomRowId
-//     }
-//
-//     func scrollToBottom(animated: Bool) {
-//         state.viewport.pendingScrollCommand = .scrollToBottom(animated: animated)
-//         state.viewport.pendingScrollCommandToken += 1
-//     }
-//
-//     func scrollToRow(rowId: RowId, anchor: ConversationScrollAnchor, animated: Bool) {
-//         state.viewport.pendingScrollCommand = .scrollToRow(
-//             rowId: rowId,
-//             anchor: anchor,
-//             animated: animated
-//         )
-//         state.viewport.pendingScrollCommandToken += 1
-//     }
-//
-//     func clearPendingScrollCommand() {
-//         state.viewport.pendingScrollCommand = nil
-//     }
-//
-//     func setProgrammaticScrollInFlight(_ value: Bool) {
-//         state.viewport.isPerformingProgrammaticScroll = value
-//     }
-//
-//     private func recomputeViewportInsets() {
-//         let baseInsets = state.viewport.baseInsets
-//
-//         state.viewport.contentInsets = ConversationEdgeInsets(
-//             top: baseInsets.top,
-//             left: baseInsets.left,
-//             bottom: baseInsets.bottom + state.viewport.keyboardHeight + state.viewport.inputHeight,
-//             right: baseInsets.right
-//         )
-//     }
-// }
-//
-// // MARK: - Consuming
-// extension ConversationScreenModel {
-//     func consumePendingListUpdate() {
-//         state.pendingListUpdate = nil
-//     }
-//
-//     func consumePendingScrollCommand() {
-//         state.viewport.pendingScrollCommand = nil
-//     }
-//
-//     func consumeListSideEffects() {
-//         consumePendingListUpdate()
-//         consumePendingScrollCommand()
-//     }
-// }
+    private static func makeGroupPosition(previous: Message?, current: Message, next: Message?, calendar: Calendar) -> GroupPosition {
+        let joinsPrevious = canGroup(
+            lhs: previous,
+            rhs: current,
+            calendar: calendar
+        )
+        let joinsNext = canGroup(
+            lhs: current,
+            rhs: next,
+            calendar: calendar
+        )
+
+        switch (joinsPrevious, joinsNext) {
+        case (false, false):
+            return .single
+
+        case (false, true):
+            return .first
+
+        case (true, true):
+            return .middle
+
+        case (true, false):
+            return .last
+        }
+    }
+
+    private static func canGroup(lhs: Message?, rhs: Message?, calendar: Calendar) -> Bool {
+        guard let lhs, let rhs else { return false }
+        guard lhs.senderId == rhs.senderId else { return false }
+        return isSameDay(
+            lhs: lhs.ts,
+            rhs: rhs.ts,
+            calendar: calendar
+        )
+    }
+
+    private static func isSameDay(lhs: Int64, rhs: Int64, calendar: Calendar) -> Bool {
+        calendar.isDate(
+            date(from: lhs),
+            inSameDayAs: date(from: rhs)
+        )
+    }
+
+    private static func shouldShowAvatar(isGroupChat: Bool, isOwn: Bool, groupPosition: GroupPosition) -> Bool {
+        guard isGroupChat, !isOwn else { return false }
+        switch groupPosition {
+        case .single, .last:
+            return true
+
+        case .first, .middle:
+            return false
+        }
+    }
+
+    private static func shouldShowSenderName(isGroupChat: Bool, isOwn: Bool, groupPosition: GroupPosition) -> Bool {
+        guard isGroupChat, !isOwn else { return false }
+        switch groupPosition {
+        case .single, .first:
+            return true
+
+        case .middle, .last:
+            return false
+        }
+    }
+}

@@ -36,6 +36,12 @@ protocol ScrollEngineItemAlignment {
     var willTransitionBlock: (() -> Void)?
     var didTransitionBlock: (() -> Void)?
 
+    var willViewportHeightChangeBlock: (() -> Void)?
+    var didViewportHeightChangeBlock: (() -> Void)?
+
+    private var lastBoundsHeight: CGFloat = 0
+    private var isHandlingViewportHeightChange = false
+
     override func viewDidLoad() {
         super.viewDidLoad()
         view.addSubview(collectionView)
@@ -46,6 +52,29 @@ protocol ScrollEngineItemAlignment {
             collectionView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             collectionView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+    }
+
+    override func viewWillLayoutSubviews() {
+        super.viewWillLayoutSubviews()
+        let newHeight = view.bounds.height
+
+        guard lastBoundsHeight > 0 else { return }
+        guard lastBoundsHeight != newHeight else { return }
+        guard transitionCoordinator == nil else { return }
+        guard !isHandlingViewportHeightChange else { return }
+
+        isHandlingViewportHeightChange = true
+        willViewportHeightChangeBlock?()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+
+        defer { lastBoundsHeight = view.bounds.height }
+        guard isHandlingViewportHeightChange else { return }
+
+        isHandlingViewportHeightChange = false
+        didViewportHeightChangeBlock?()
     }
 
     override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
@@ -142,7 +171,9 @@ private struct ScrollEngineDiffItem<Base: Identifiable & Equatable>: Differentia
     }
 
     func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
-        let cell = collectionView.dequeueReusableCell(withReuseIdentifier: reuseIdentifier, for: indexPath)
+        // swiftlint:disable:next force_cast
+        let cell = collectionView.dequeueReusableCell(withReuseIdentifier: reuseIdentifier, for: indexPath) as! ScrollEngineHostingCell
+        cell.collectionView = collectionView
 
         guard let item = renderedItems[safe: indexPath.item] else {
             assertionFailure("cellForItem out of bounds: \(indexPath.item) / \(renderedItems.count)")
@@ -163,11 +194,7 @@ private struct ScrollEngineDiffItem<Base: Identifiable & Equatable>: Differentia
 
         guard !parent.isLoadingOlder, !isBusy, !isScrollingToTop else { return }
 
-        // let topThreshold = -scrollView.adjustedContentInset.top + scrollView.bounds.height
-        let topThreshold = -scrollView.adjustedContentInset.top + 40
-        let isInTopTriggerZone = scrollView.contentOffset.y <= topThreshold
-
-        if isInTopTriggerZone {
+        if isInTopTriggerZone(scrollView) {
             guard !hasTriggeredTopLoad else { return }
             hasTriggeredTopLoad = true
             parent.onReachedTop()
@@ -220,7 +247,12 @@ private extension ScrollEngineCoordinator {
     func attach(to controller: ScrollEngineController) {
         self.controller = controller
 
-        controller.collectionView.register(UICollectionViewCell.self, forCellWithReuseIdentifier: reuseIdentifier)
+        // controller.collectionView.register(UICollectionViewCell.self, forCellWithReuseIdentifier: reuseIdentifier)
+        controller.collectionView.register(
+            ScrollEngineHostingCell.self,
+            forCellWithReuseIdentifier: reuseIdentifier
+        )
+
         controller.collectionView.dataSource = self
         controller.collectionView.delegate = self
         controller.collectionView.alwaysBounceVertical = true
@@ -234,7 +266,7 @@ private extension ScrollEngineCoordinator {
         controller.willTransitionBlock = { [weak self, weak controller] in
             guard let self, let controller else { return }
             self.isChangingSize = true
-            self.pendingSizeSnapshot = controller.layout.getContentOffsetSnapshot(from: .bottom)
+            self.pendingSizeSnapshot = self.stableSnapshot(for: controller)
             controller.collectionView.collectionViewLayout.invalidateLayout()
             controller.collectionView.setNeedsLayout()
         }
@@ -249,6 +281,28 @@ private extension ScrollEngineCoordinator {
             self.pendingSizeSnapshot = nil
             self.isChangingSize = false
             controller.collectionView.collectionViewLayout.invalidateLayout()
+            self.drainPendingUpdate()
+            self.publishViewportSignals(controller.collectionView)
+        }
+
+        controller.willViewportHeightChangeBlock = { [weak self, weak controller] in
+            guard let self, let controller else { return }
+            guard !self.isBusy else { return }
+            guard !self.isUserInitiatedScrolling(controller) else { return }
+            self.isChangingSize = true
+            self.pendingSizeSnapshot = controller.layout.getContentOffsetSnapshot(from: .bottom)
+        }
+
+        controller.didViewportHeightChangeBlock = { [weak self, weak controller] in
+            guard let self, let controller else { return }
+            guard self.isChangingSize else { return }
+
+            if let pendingSizeSnapshot = self.pendingSizeSnapshot {
+                controller.layout.restoreContentOffset(with: pendingSizeSnapshot)
+            }
+
+            self.pendingSizeSnapshot = nil
+            self.isChangingSize = false
             self.drainPendingUpdate()
             self.publishViewportSignals(controller.collectionView)
         }
@@ -300,7 +354,7 @@ private extension ScrollEngineCoordinator {
         guard controller.collectionView.contentInset != newInsets else { return }
 
         if !isUserInitiatedScrolling(controller) {
-            pendingInsetSnapshot = controller.layout.getContentOffsetSnapshot(from: .bottom)
+            pendingInsetSnapshot = stableSnapshot(for: controller)
         }
 
         controller.collectionView.contentInset = newInsets
@@ -382,14 +436,25 @@ private extension ScrollEngineCoordinator {
             return false
         }
 
+        let didPrependAtTop =
+            parent.items.count > renderedItems.count &&
+            parent.items.first?.id != renderedItems.first?.id
+
         let animated = !isUserInitiatedScrolling(controller)
         isApplyingUpdate = true
 
         CATransaction.begin()
         CATransaction.setCompletionBlock { [weak self, weak controller] in
             guard let self, let controller else { return }
+
             self.isApplyingUpdate = false
             self.publishViewportSignals(controller.collectionView)
+
+            if didPrependAtTop, !self.parent.isLoadingOlder, self.isInTopTriggerZone(controller.collectionView) {
+                self.hasTriggeredTopLoad = true
+                self.parent.onReachedTop()
+            }
+
             self.drainPendingUpdate()
         }
 
@@ -473,13 +538,9 @@ private extension ScrollEngineCoordinator {
     }
 
     func stableSnapshot(for controller: ScrollEngineController) -> ChatLayoutPositionSnapshot? {
-        renderedItems.isEmpty || isAtBottom(controller.collectionView)
-            ? bottomSnapshot()
-            : controller.layout.getContentOffsetSnapshot(from: .top)
-    }
-
-    func bottomSnapshot() -> ChatLayoutPositionSnapshot {
-        ChatLayoutPositionSnapshot(indexPath: IndexPath(item: 0, section: 0), edge: .bottom)
+        guard !renderedItems.isEmpty else { return nil }
+        let edge: ChatLayoutPositionSnapshot.Edge = isAtBottom(controller.collectionView) ? .bottom : .top
+        return controller.layout.getContentOffsetSnapshot(from: edge)
     }
 }
 
@@ -497,6 +558,11 @@ private extension ScrollEngineCoordinator {
     func isAtBottom(_ scrollView: UIScrollView) -> Bool {
         let visibleBottom = scrollView.contentOffset.y + scrollView.bounds.height - scrollView.adjustedContentInset.bottom
         return scrollView.contentSize.height - visibleBottom <= 20
+    }
+
+    func isInTopTriggerZone(_ scrollView: UIScrollView) -> Bool {
+        let topThreshold = -scrollView.adjustedContentInset.top + 40
+        return scrollView.contentOffset.y <= topThreshold
     }
 
     func publishViewportSignals(_ scrollView: UIScrollView) {
@@ -518,5 +584,35 @@ private extension Array {
     subscript(safe index: Int) -> Element? {
         guard indices.contains(index) else { return nil }
         return self[index]
+    }
+}
+
+// MARK: - Self sizing cell
+@MainActor final class ScrollEngineHostingCell: UICollectionViewCell {
+    weak var collectionView: UICollectionView?
+
+    override func preferredLayoutAttributesFitting(_ layoutAttributes: UICollectionViewLayoutAttributes) -> UICollectionViewLayoutAttributes {
+        // swiftlint:disable:next force_cast
+        let fittedAttributes = layoutAttributes.copy() as! UICollectionViewLayoutAttributes
+
+        setNeedsLayout()
+        layoutIfNeeded()
+
+        let availableWidth = collectionView?.bounds.width ?? layoutAttributes.size.width
+
+        let targetSize = CGSize(
+            width: availableWidth,
+            height: UIView.layoutFittingCompressedSize.height
+        )
+
+        let fittedSize = contentView.systemLayoutSizeFitting(
+            targetSize,
+            withHorizontalFittingPriority: .required,
+            verticalFittingPriority: .fittingSizeLevel
+        )
+
+        fittedAttributes.size.width = availableWidth
+        fittedAttributes.size.height = ceil(fittedSize.height)
+        return fittedAttributes
     }
 }

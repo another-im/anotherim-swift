@@ -30,24 +30,17 @@ enum ConversationScreenItem: Identifiable, Equatable {
     }
 
     var body: some View {
+        content
+    }
+
+    @ViewBuilder
+    private var content: some View {
         switch self {
         case .message(let container):
-            // ConversationMessageView(item: item)
-            VStack {
-                Text(container.message.body ?? "?????")
-            }
-            .padding()
-            .background { Color.blue.opacity(0.2) }
-            .padding()
+            ConversationScreenViewMessage(container: container)
 
         case .daySeparator(let separator):
-            // ConversationDaySeparatorView(item: item)
-            VStack {
-                Text(separator.title)
-            }
-            .padding()
-            .background { Color.blue.opacity(0.2) }
-            .padding()
+            ConversationScreenRowViewDateSeparator(separator: separator)
         }
     }
 }
@@ -77,7 +70,10 @@ extension ConversationScreenItem: ScrollEngineItemAlignment {
 // MARK: - Container - wraps message with some additional info
 struct ConversationMessageContainerItem: Equatable {
     struct Config: Equatable {
-        let some = 1
+        let senderDisplayName: String
+        let showsSenderName: Bool
+        let showsAvatar: Bool
+        let reservesAvatarSpace: Bool
     }
 
     let message: Message
@@ -89,31 +85,24 @@ struct ConversationDaySeparatorItem: Identifiable, Equatable {
     private static let formatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.calendar = .current
+        formatter.doesRelativeDateFormatting = true
         formatter.locale = .current
         // formatter.dateFormat = "dd.MM.yyyy"
-        formatter.dateStyle = .medium
+        formatter.dateStyle = .short
         formatter.timeStyle = .none
         return formatter
     }()
 
     let id: String
     let ts: Int64
-    let title: String
-
-    // var title: String {
-    //     if Calendar.current.isDateInToday(dayStart) {
-    //         return L10n.Chat.Date.today
-    //     }
-    //
-    //     if Calendar.current.isDateInYesterday(dayStart) {
-    //         return L10n.Chat.Date.yesterday
-    //     }
-    //
-    //     return ConversationDaySeparator.formatter.string(from: dayStart)
-    // }
-    //
-    // /// fake anchor
-    // var anchor: MessageAnchor {
-    //     .init(time: Int64(dayStart.timeIntervalSince1970), msgId: title)
-    // }
+    var title: String {
+        let date = Date(timeIntervalSince1970: TimeInterval(ts) / 1000)
+        if Calendar.current.isDateInToday(date) {
+            return L10n.Chat.Date.today
+        }
+        if Calendar.current.isDateInYesterday(date) {
+            return L10n.Chat.Date.yesterday
+        }
+        return ConversationDaySeparatorItem.formatter.string(from: date)
+    }
 }

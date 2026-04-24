@@ -104,11 +104,11 @@ struct ConversationSettingsScreen: View {
         .toolbarBackground(Material.ultraThin, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .task {
-            for await state in await appStore.stateStream() {
-                conversation = state.conversation.current
-                // TODO: - Fix when isSelected will work
-                currentAccountId = state.accounts.list.first?.id
-            }
+            // for await state in await appStore.stateStream() {
+            //     conversation = state.conversation.current
+            //     // TODO: - Fix when isSelected will work
+            //     currentAccountId = state.accounts.list.first?.id
+            // }
         }
     }
 }

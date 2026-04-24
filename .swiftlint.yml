@@ -82,6 +82,9 @@ identifier_name:
     - _db
     - iq
     - xa
+    - at
+    - ts
+    - dt
 
 # Disable rules from the default enabled set.
 disabled_rules:

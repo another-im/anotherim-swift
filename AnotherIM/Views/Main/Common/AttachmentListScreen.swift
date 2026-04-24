@@ -1,5 +1,5 @@
-import SwiftUI
 import another_xmpp_swift
+import SwiftUI
 
 struct AttachmentListScreen: View {
     @Environment(\.router) var router
@@ -29,7 +29,7 @@ struct AttachmentListScreen: View {
         .toolbar {
             SharedNavBarButton(
                 placement: .navigation,
-                image: Image(systemName: "chevron.left"),
+                image: Image(systemName: "chevron.left")
             ) {
                 router.dismissScreen()
             }
@@ -49,9 +49,10 @@ struct AttachmentListScreen: View {
         .toolbarBackground(Material.ultraThin, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .task {
-            for await state in await appStore.stateStream() {
-                conversation = state.conversation.current
-            }
+//            for await state in await appStore.stateStream() {
+//                guard let convState = state.conversation else { continue }
+//                conversation = convState.current
+//            }
         }
     }
 }

@@ -1,18 +1,18 @@
 import SwiftUI
 
-struct ConversationSectionHeaderView: View {
+struct ConversationScreenRowViewDateSeparator: View {
     enum Size {
         static let height: CGFloat = 25
         static let padding: CGFloat = 12
     }
 
-    let date: Date
+    let separator: ConversationDaySeparatorItem
 
     var body: some View {
         HStack {
             Spacer()
 
-            Text(date.chatHeaderDateString())
+            Text(separator.title)
                 .font(.body3semibold)
                 .foregroundStyle(Color.Material.Text.main)
                 .padding(.vertical, 4)

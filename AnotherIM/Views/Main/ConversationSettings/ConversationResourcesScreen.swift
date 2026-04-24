@@ -1,5 +1,5 @@
-import SwiftUI
 import another_xmpp_swift
+import SwiftUI
 
 struct ConversationResourcesScreen: View {
     @Environment(\.router) var router
@@ -45,7 +45,7 @@ struct ConversationResourcesScreen: View {
         .toolbar {
             SharedNavBarButton(
                 placement: .navigation,
-                image: Image(systemName: "chevron.left"),
+                image: Image(systemName: "chevron.left")
             ) {
                 router.dismissScreen()
             }
@@ -65,9 +65,9 @@ struct ConversationResourcesScreen: View {
         .toolbarBackground(Material.ultraThin, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .task {
-            for await state in await appStore.stateStream() {
-                conversation = state.conversation.current
-            }
+            // for await state in await appStore.stateStream() {
+            //     conversation = state.conversation.current
+            // }
         }
     }
 }

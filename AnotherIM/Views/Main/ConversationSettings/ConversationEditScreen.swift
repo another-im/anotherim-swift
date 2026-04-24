@@ -1,5 +1,5 @@
-import SwiftUI
 import another_xmpp_swift
+import SwiftUI
 
 struct ConversationEditScreen: View {
     @Environment(\.router) var router
@@ -58,7 +58,7 @@ struct ConversationEditScreen: View {
                                                 subtitle: L10n.Conversation.Edit.Encryption.warning
                                             ) {
                                                 Button(L10n.Global.cancel, role: .cancel) {}
-                                                
+
                                                 Button(L10n.Security.EncryptionEnabled.disable, role: .destructive) {
                                                     setEncryption(enabled: false)
                                                     router.showStatusToast(.warning(title: L10n.Conversation.Edit.Encryption.toast))
@@ -128,7 +128,7 @@ struct ConversationEditScreen: View {
         .toolbar {
             SharedNavBarButton(
                 placement: .navigation,
-                image: Image(systemName: "chevron.left"),
+                image: Image(systemName: "chevron.left")
             ) {
                 router.dismissScreen()
             }
@@ -148,17 +148,17 @@ struct ConversationEditScreen: View {
         .toolbarBackground(Material.ultraThin, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .task {
-            for await state in await appStore.stateStream() {
-                conversation = state.conversation.current
-                currentAccountId = state.accounts.list.first?.id
-
-                if let currentAccountId, let jid = conversation?.participantJid {
-                    let isUnsecured = UserData.Chats.List.unsecuredChats[currentAccountId]?.contains(jid) ?? false
-                    encryptionEnabled = !isUnsecured
-                } else {
-                    encryptionEnabled = true
-                }
-            }
+            // for await state in await appStore.stateStream() {
+            //     conversation = state.conversation.current
+            //     currentAccountId = state.accounts.list.first?.id
+            //
+            //     if let currentAccountId, let jid = conversation?.participantJid {
+            //         let isUnsecured = UserData.Chats.List.unsecuredChats[currentAccountId]?.contains(jid) ?? false
+            //         encryptionEnabled = !isUnsecured
+            //     } else {
+            //         encryptionEnabled = true
+            //     }
+            // }
         }
     }
 

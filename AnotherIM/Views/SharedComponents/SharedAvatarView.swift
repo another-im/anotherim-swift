@@ -16,7 +16,7 @@ enum SharedListRowIconSize {
         switch self {
         case .extraSmall:
             return 24.0
-            
+
         case .small:
             return 36.0
 

@@ -62,21 +62,33 @@ enum AppAction {
         case conversationCreated(another_xmpp_swift.Conversation)
     }
 
-    enum ConversationAction {
-        case getMessages(dialogId: String, anchor: MessageAnchor?, anchorType: MessageAnchorType)
-        case messagesFetched(dialogId: String, messages: OrderedSet<Message>, anchorType: MessageAnchorType)
-        case messagesUpdated(dialog: String, messages: OrderedSet<Message>)
+    enum ConversationAction: Equatable {
+        enum ConversationFetchPurpose: Equatable {
+            case initial
+            case older
+            case newer
+            case adHocBackward
+            case adHocForward
+        }
+
+        enum ConversationRequestOutcome: Equatable {
+            case failed(reason: String?)
+            case invalidated
+        }
+
+        struct ConversationRequestToken: Equatable {
+            let windowGeneration: UInt64
+            let requestSequence: UInt64
+            let purpose: ConversationFetchPurpose
+        }
+
+        case open(dialogId: String, ownerBareJid: String)
+        case close
+        case loadInitial
+        case loadOlder
         case sendText(String)
-        case replyToMessage(message: Message)
-        case clearReplyTarget
-        case deleteMessage(dialogId: String, messageId: String)
-        case sendAttachment(FileContainerWrapper)
-        case attachmentDownloaded(dialogId: String, messageId: String, wrapper: FileContainerWrapper)
-        case attachmentFailed(dialogId: String, error: AttachmentError)
-        case clearAttachmentError
-        case clearCurrent
-        case loadAttachment(dialogId: String, messageId: String, uuid: String)
-        case attachmentLoaded(dialogId: String, messageId: String, wrapper: FileContainerWrapper)
+        case commitWindow(ConversationState.ConversationPageCommit)
+        case participantStateUpdated(ParticipantState)
     }
 
     enum MUCAction {

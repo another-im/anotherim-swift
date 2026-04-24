@@ -51,6 +51,12 @@ packages:
   WebRTC:
     url: https://github.com/stasel/WebRTC.git
     majorVersion: 140.0.0
+  ChatLayout:
+    url: http://github.com/ekazaev/ChatLayout.git
+    branch: master
+  DifferenceKit:
+    url: https://github.com/ra1028/DifferenceKit
+    branch: master
 
 settings:
   DEVELOPMENT_TEAM: K78H7BT98L
@@ -116,6 +122,10 @@ targets:
       - package: Collections
         link: true
       - package: WebRTC
+        link: true
+      - package: ChatLayout
+        link: true
+      - package: DifferenceKit
         link: true
     preBuildScripts:
       - script: swiftlint

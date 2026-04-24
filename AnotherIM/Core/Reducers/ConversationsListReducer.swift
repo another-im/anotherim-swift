@@ -2,7 +2,7 @@ import another_tca_swift
 import another_xmpp_swift
 import Foundation
 
-enum ConversationsListReducer: Sendable {
+enum ConversationsListReducer {
     static func reduce(state: AppState, action: AppAction) -> AppState {
         var newState = state
         switch action {
@@ -47,8 +47,12 @@ enum ConversationsListReducer: Sendable {
                 return .none
             }
 
-        case .conversationsList(.openConversation):
-            return .none
+        // TODO: fix selecting proper account
+        case .conversationsList(.openConversation(let dialogId)):
+            return .just(.conversation(.open(
+                dialogId: dialogId,
+                ownerBareJid: state.accounts.list.first?.bareJidStr ?? ""
+            )))
 
         case .conversationsList(.makeAndOpenConversation(with: let jid)):
             if state.conversationsList.list.contains(where: { $0.participantJid == jid }) {
@@ -65,7 +69,7 @@ enum ConversationsListReducer: Sendable {
                 )
                 return .just(.conversationsList(.conversationCreated(conversation)))
             }
-            
+
         case .conversationsList(.makeAndOpenGroupConversation(let roomJid)):
             if state.conversationsList.list.contains(where: { $0.participantJid == roomJid }) {
                 // conversation already exists

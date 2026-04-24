@@ -25,6 +25,9 @@ enum ConversationReducer {
             state.conversationState.isInitialLoading = commit.isInitialLoading
             state.conversationState.isLoadingOlder = commit.isLoadingOlder
 
+        case .conversation(.participantStateUpdated(let pState)):
+            state.conversationState.participantState = pState
+
         default:
             break
         }
@@ -38,8 +41,16 @@ enum ConversationReducer {
             return await processConversation(state: state, action: action, env: env)
 
         case .clients(.clientEventReceived(let bareJid, let event)):
-            guard case .messages(let messagesEvent) = event else { return .none }
-            return await processMessagesEvent(state: state, bareJid: bareJid, event: messagesEvent, env: env)
+            switch event {
+            case .messages(let messagesEvent):
+                return await processMessagesEvent(state: state, bareJid: bareJid, event: messagesEvent, env: env)
+
+            case .conversations(.chatStateUpdated(let chatState)):
+                return .just(.conversation(.participantStateUpdated(chatState)))
+
+            default:
+                return .none
+            }
 
         default:
             return .none
@@ -121,6 +132,9 @@ private extension ConversationReducer {
                 let ownerBareJid = state.conversationState.ownerBareJid
             else { return .none }
             return .just(.clients(.clientSend(bareJid: ownerBareJid, action: .messages(.sendMessage(dialogId: dialogId, text: text)))))
+
+        default:
+            return .none
         }
     }
 

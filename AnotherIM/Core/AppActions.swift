@@ -88,6 +88,7 @@ enum AppAction {
         case loadOlder
         case sendText(String)
         case commitWindow(ConversationState.ConversationPageCommit)
+        case participantStateUpdated(ParticipantState)
     }
 
     enum MUCAction {

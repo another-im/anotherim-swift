@@ -108,6 +108,8 @@ struct ConversationState: Equatable {
     var oldestAnchor: MessageAnchor? {
         messages.first?.anchor
     }
+
+    var participantState: ParticipantState = .inactive
 }
 
 // MARK: - Keys

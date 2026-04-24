@@ -17,7 +17,7 @@ import SwiftUI
 
     func updInfo(_ state: ConversationState) {
         participant = state.dialogId ?? L10n.Conversation.title
-        convStatus = "active???"
+        convStatus = state.participantState.rawValue
     }
 
     func loadOlder() {

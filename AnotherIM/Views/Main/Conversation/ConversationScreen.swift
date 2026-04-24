@@ -64,6 +64,7 @@ struct ConversationScreen: View {
                     state.conversationState.messages,
                     state.conversationState.isLoadingOlder
                 )
+                model.updInfo(state.conversationState)
             }
         }
         .skeleton {
@@ -91,5 +92,43 @@ private extension ConversationScreen {
             router.dismissScreen()
             Task { await appStore.send(.conversation(.close)) }
         }
+
+        ToolbarItem(placement: .principal) {
+            VStack(spacing: 2) {
+                Text(model.participant)
+                    .font(.title2semibold)
+                    .foregroundStyle(Color.Material.Text.main)
+                    .lineLimit(1)
+
+                Text(model.convStatus)
+                    .font(.body3)
+                    .foregroundStyle(Color.Material.Text.sub)
+            }
+            .onTapGesture(perform: showConversationSettings)
+        }
+
+        SharedToolbarAvatarView(iconType: .charCircle(model.participant)) {
+            hideKeyboard()
+            showConversationSettings()
+        }
+    }
+
+    func showConversationSettings() {
+        // TODO: fix for groups!
+        // router.showScreen(.push) { _ in
+        //     if let conversation, conversation.type == .group, let currentUserJid {
+        //         GroupSettingsScreen(currentUserJid: currentUserJid, roomJid: conversation.id)
+        //     } else {
+        //         ConversationSettingsScreen()
+        //     }
+        // }
+
+        router.showScreen(.push) { _ in
+            ConversationSettingsScreen()
+        }
+    }
+
+    func hideKeyboard() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 }

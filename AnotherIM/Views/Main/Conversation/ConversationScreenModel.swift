@@ -7,9 +7,17 @@ import SwiftUI
     @Published private(set) var items: [ConversationScreenItem] = []
     @Published private(set) var isLoadingOlder: Bool = false
 
+    @Published private(set) var convStatus: String = ""
+    @Published private(set) var participant: String = ""
+
     func rebuild(_ messages: [Message], _ isLoadingOlder: Bool) {
         items = ConversationScreenLayout.buildItems(messages)
         self.isLoadingOlder = isLoadingOlder
+    }
+
+    func updInfo(_ state: ConversationState) {
+        participant = state.dialogId ?? L10n.Conversation.title
+        convStatus = "active???"
     }
 
     func loadOlder() {

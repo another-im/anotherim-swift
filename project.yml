@@ -89,7 +89,7 @@ targets:
           - voip
         CFBundleDisplayName: another.im
         CFBundleShortVersionString: "0.1.0"
-        CFBundleVersion: "40"
+        CFBundleVersion: "41"
     sources:
       - path: AnotherIM
         excludes:

@@ -45,9 +45,10 @@ enum CallReducer {
         case .call(.clean):
             newState.callState.activeCall = nil
 
-        case .call(.incoming(.start(let from, let media, let callId, let owner))):
+        case .call(.incoming(.start(from: let from, media: let media, callId: let callId, sid: let sid, ownerBareJid: let owner))):
             newState.callState.activeCall = .init(
                 callId: callId,
+                sid: sid,
                 ownerBareJid: owner,
                 peer: from,
                 name: from,
@@ -256,8 +257,10 @@ private extension CallReducer {
                 return .none
             }
 
+            let callId = UUID()
             let call = Call(
-                callId: UUID(),
+                callId: callId,
+                sid: callId.uuidString,
                 ownerBareJid: owner,
                 peer: jid,
                 name: name ?? jid,
@@ -287,7 +290,11 @@ private extension CallReducer {
             await env.logger.log("call.reducer", .debug, "prepare send propose", nil, nil)
             return .just(.clients(.clientSend(
                 bareJid: call.ownerBareJid,
-                action: .jingle(.startOutgoing(to: call.peer, media: .init(rawValue: call.media.rawValue) ?? .audio))
+                action: .jingle(.startOutgoing(
+                    to: call.peer,
+                    sid: call.sid,
+                    media: .init(rawValue: call.media.rawValue) ?? .audio
+                ))
             )))
 
         case .prepareOffer:
@@ -322,7 +329,7 @@ private extension CallReducer {
 private extension CallReducer {
     static func processIncoming(state: AppState, action: AppAction.CallAction.Incoming, env: AppEnvironment) async -> AsyncStream<AppAction> {
         switch action {
-        case .start(let from, _, _, let owner):
+        case .start(from: let from, media: _, callId: _, sid: _, ownerBareJid: let owner):
             await env.logger.log("call.reducer", .debug, "Process incoming call from \(from), for \(owner)", nil, nil)
             guard let call = state.callState.activeCall else { return .none }
             await env.callSystem.reportIncoming(call: call)
@@ -458,24 +465,30 @@ private extension CallReducer {
         case .incomingProceed:
             return .just(.call(.outgoing(.prepareOffer)))
 
-        case .incomingAnswer(let sdpAnswer):
+        case .incomingAnswer(_, _, let sdpAnswer):
             return .just(.call(.outgoing(.gotAnswer(sdpAnswer))))
 
-        case .remoteIceCandidate(let sdp, let sdpMid, let sdpMLineIndex):
+        case .remoteIceCandidate(_, _, let sdp, let sdpMid, let sdpMLineIndex):
             return .just(.call(.ice(.gotRemoteIce(sdp, sdpMid, sdpMLineIndex))))
 
-        case .ended(let reason):
+        case .ended(_, _, let reason):
             return .just(.call(.finishing(.jingleEnded(reason: reason))))
 
         case .incomingProposal(let from, let media, let sid):
             guard let media = Call.Media(rawValue: media.rawValue) else { return .none }
             let callId = callIdFromIncomingSid(sid)
             return .seq([
-                .call(.incoming(.start(from, media, callId, bareJid))),
+                .call(.incoming(.start(
+                    from: from,
+                    media: media,
+                    callId: callId,
+                    sid: sid,
+                    ownerBareJid: bareJid
+                ))),
                 .call(.incoming(.sendRinging))
             ])
 
-        case .incomingOffer(let offer):
+        case .incomingOffer(_, _, let offer):
             await env.webrtc.setRemoteSdp(.init(kind: .offer, sdp: offer))
             return .none
         }

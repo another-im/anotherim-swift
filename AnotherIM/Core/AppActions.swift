@@ -138,7 +138,7 @@ enum AppAction {
         }
 
         enum Incoming {
-            case start(String, Call.Media, UUID, String)
+            case start(from: String, media: Call.Media, callId: UUID, sid: String, ownerBareJid: String)
             case reported(UUID)
             case sendRinging
             case remoteFinish(reason: String)

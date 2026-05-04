@@ -1,5 +1,12 @@
 import Foundation
 
+struct CallSessionIdentity: Equatable, Hashable {
+    let callId: UUID
+    let sid: String
+    let ownerBareJid: String
+    let peerJid: String
+}
+
 struct Call: Equatable {
     enum Status: Int, Equatable {
         case prepared = 0
@@ -35,6 +42,7 @@ struct Call: Equatable {
     }
 
     let callId: UUID
+    let sid: String
     let ownerBareJid: String
     let peer: String
     let name: String
@@ -57,6 +65,15 @@ struct Call: Equatable {
 }
 
 extension Call {
+    var session: CallSessionIdentity {
+        CallSessionIdentity(
+            callId: callId,
+            sid: sid,
+            ownerBareJid: ownerBareJid,
+            peerJid: peer
+        )
+    }
+
     func withUpdatedFinishReason(_ finishReason: FinishReason) -> Self {
         var copy = self
         copy.finishReason = finishReason

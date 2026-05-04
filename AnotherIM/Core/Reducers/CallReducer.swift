@@ -442,19 +442,57 @@ private extension CallReducer {
     static func processLib(state: AppState, bareJid: String, event: another_xmpp_swift.ClientEvent.Jingle, env: AppEnvironment) async -> AsyncStream<AppAction> {
         if let activeCall = state.callState.activeCall {
             switch event {
-            case .incomingProposal:
-                if activeCall.status != .finished {
-                    return .just(.clients(.clientSend(
-                        bareJid: bareJid,
-                        action: .jingle(.declineIncomingBusy)
-                    )))
+            case .incomingProposal(let from, _, let sid):
+                if activeCall.status == .finished {
+                    break
                 }
 
-            default:
-                guard activeCall.ownerBareJid == bareJid else {
-                    await env.logger.log("call.reducer", .debug, "drop jingle event for another local account", ["event": "\(event)", "eventOwner": bareJid, "activeCallOwner": activeCall.ownerBareJid], nil)
+                if activeCall.ownerBareJid == bareJid, activeCall.sid == sid {
+                    await env.logger.log("call.reducer", .debug, "drop duplicate incoming proposal for current call", ["sid": sid, "from": from], nil)
                     return .none
                 }
+
+                await env.logger.log(
+                    "call.reducer",
+                    .debug,
+                    "send busy for incoming proposal while another call is active",
+                    [
+                        "eventOwner": bareJid,
+                        "eventSid": sid,
+                        "eventFrom": from,
+                        "activeOwner": activeCall.ownerBareJid,
+                        "activeSid": activeCall.sid,
+                        "activePeer": activeCall.peer
+                    ],
+                    nil
+                )
+
+                return .just(.clients(.clientSend(
+                    bareJid: bareJid,
+                    action: .jingle(.declineIncomingBusy)
+                )))
+
+            default:
+                guard activeCall.status != .finished else {
+                    await env.logger.log("call.reducer", .debug, "drop jingle event for terminal call", ["event": "\(event)", "activeSid": activeCall.sid], nil)
+                    return .none
+                }
+
+                guard jingleEventMatchesActiveCall(event, ownerBareJid: bareJid, activeCall: activeCall) else {
+                    await env.logger.log(
+                        "call.reducer",
+                        .debug,
+                        "drop stale jingle event",
+                        staleJingleEventLogPayload(event, ownerBareJid: bareJid, activeCall: activeCall),
+                        nil
+                    )
+                    return .none
+                }
+            }
+        } else {
+            guard case .incomingProposal = event else {
+                await env.logger.log("call.reducer", .debug, "drop jingle event without active call", ["event": "\(event)", "eventOwner": bareJid], nil)
+                return .none
             }
         }
 
@@ -749,4 +787,105 @@ private func callIdFromIncomingSid(_ sid: String) -> UUID {
         bytes[8], bytes[9], bytes[10], bytes[11],
         bytes[12], bytes[13], bytes[14], bytes[15]
     ))
+}
+
+private func jingleEventMatchesActiveCall(_ event: another_xmpp_swift.ClientEvent.Jingle, ownerBareJid: String, activeCall: Call) -> Bool {
+    guard activeCall.ownerBareJid == ownerBareJid else {
+        return false
+    }
+
+    guard jingleEventDirectionMatchesActiveCall(event, activeCall: activeCall) else {
+        return false
+    }
+
+    switch event {
+    case .incomingProposal:
+        return false
+
+    case .incomingRinging(let from, let sid):
+        return jingleAddressMatchesActiveCall(from: from, sid: sid, activeCall: activeCall)
+
+    case .incomingProceed(let fullJid, let sid, _):
+        return jingleAddressMatchesActiveCall(from: fullJid, sid: sid, activeCall: activeCall)
+
+    case .incomingOffer(let from, let sid, _):
+        return jingleAddressMatchesActiveCall(from: from, sid: sid, activeCall: activeCall)
+
+    case .incomingAnswer(let from, let sid, _):
+        return jingleAddressMatchesActiveCall(from: from, sid: sid, activeCall: activeCall)
+
+    case .remoteIceCandidate(let from, let sid, _, _, _):
+        return jingleAddressMatchesActiveCall(from: from, sid: sid, activeCall: activeCall)
+
+    case .ended(let from, let sid, _):
+        return jingleAddressMatchesActiveCall(from: from, sid: sid, activeCall: activeCall)
+    }
+}
+
+private func jingleEventDirectionMatchesActiveCall(_ event: another_xmpp_swift.ClientEvent.Jingle, activeCall: Call) -> Bool {
+    switch event {
+    case .incomingProposal:
+        return true
+
+    case .incomingRinging, .incomingProceed, .incomingAnswer:
+        return activeCall.direction == .outgoing
+
+    case .incomingOffer:
+        return activeCall.direction == .incoming
+
+    case .remoteIceCandidate, .ended:
+        return true
+    }
+}
+
+private func jingleAddressMatchesActiveCall(from: String, sid: String, activeCall: Call) -> Bool {
+    activeCall.sid == sid && bareJidPart(from) == bareJidPart(activeCall.peer)
+}
+
+private func bareJidPart(_ jid: String) -> String {
+    String(jid.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false).first ?? Substring(jid))
+}
+
+private func staleJingleEventLogPayload(_ event: another_xmpp_swift.ClientEvent.Jingle, ownerBareJid: String, activeCall: Call) -> [String: String] {
+    var payload = [
+        "event": "\(event)",
+        "eventOwner": ownerBareJid,
+        "activeOwner": activeCall.ownerBareJid,
+        "activeSid": activeCall.sid,
+        "activePeer": activeCall.peer,
+        "activeDirection": "\(activeCall.direction)",
+        "activeStatus": "\(activeCall.status)"
+    ]
+
+    switch event {
+    case .incomingProposal(let from, _, let sid):
+        payload["eventFrom"] = from
+        payload["eventSid"] = sid
+
+    case .incomingRinging(let from, let sid):
+        payload["eventFrom"] = from
+        payload["eventSid"] = sid
+
+    case .incomingProceed(let fullJid, let sid, _):
+        payload["eventFrom"] = fullJid
+        payload["eventSid"] = sid
+
+    case .incomingOffer(let from, let sid, _):
+        payload["eventFrom"] = from
+        payload["eventSid"] = sid
+
+    case .incomingAnswer(let from, let sid, _):
+        payload["eventFrom"] = from
+        payload["eventSid"] = sid
+
+    case .remoteIceCandidate(let from, let sid, _, _, _):
+        payload["eventFrom"] = from
+        payload["eventSid"] = sid
+
+    case .ended(let from, let sid, _):
+        payload["eventFrom"] = from
+        payload["eventSid"] = sid
+    }
+
+    return payload
 }

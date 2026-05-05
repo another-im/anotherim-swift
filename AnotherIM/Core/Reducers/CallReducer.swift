@@ -26,10 +26,10 @@ enum CallReducer {
             }
 
         case .call(.outgoing(.reportFailed(let callId, _))):
-            if newState.callState.activeCall?.callId == callId {
-                newState.callState.activeCall?.status = .finished
-                newState.callState.activeCall?.finishReason = .connectivityError
+            guard let call = newState.callState.activeCall, call.callId == callId else {
+                break
             }
+            newState.callState.activeCall = call.withTerminalReason(.callKitFailed)
 
         case .call(.outgoing(.sendPropose)):
             newState.callState.activeCall?.status = .ringing
@@ -116,10 +116,10 @@ enum CallReducer {
             newState.callState.activeCall?.isCallKitStartRequested = true
 
         case .call(.incoming(.reportFailed(let callId, _))):
-            if newState.callState.activeCall?.callId == callId {
-                newState.callState.activeCall?.status = .finished
-                newState.callState.activeCall?.finishReason = .connectivityError
+            guard let call = newState.callState.activeCall, call.callId == callId else {
+                break
             }
+            newState.callState.activeCall = call.withTerminalReason(.callKitFailed)
 
         case .call(.incoming(.remoteFinish(let reason))):
             if let call = newState.callState.activeCall {
@@ -378,7 +378,7 @@ private extension CallReducer {
 
             await env.logger.log("call.reducer", .error, "outgoing call report failed", ["error": reason], nil)
             await env.webrtc.stop(session: call.session)
-            return .just(.call(.clean))
+            return await cleanupAfterTerminalState(call.withTerminalReason(.callKitFailed))
 
         case .sendPropose:
             guard let call = state.callState.activeCall else { return .none }
@@ -955,6 +955,9 @@ private extension CallReducer {
         case .ended:
             return cleanAfterDelay()
 
+        case .acceptedElsewhere:
+            return .just(.call(.clean))
+
         case .retracted:
             if call.direction == .outgoing {
                 return .none
@@ -962,7 +965,7 @@ private extension CallReducer {
 
             return .just(.call(.clean))
 
-        case .busy, .connectivityError, .securityError, .permissionDenied:
+        case .busy, .connectivityError, .securityError, .permissionDenied, .callKitFailed:
             return .none
 
         case .none:
@@ -1012,9 +1015,35 @@ private extension CallReducer {
 
 private extension CallReducer {
     static func resolvedFinishReason(_ reason: String, call: Call) -> Call.FinishReason {
-        let mapped = reasonFromString(reason)
-        guard reason == "success" else { return mapped }
-        return call.terminalDecisionStatus == .connected ? .ended : .connectivityError
+        let normalizedReason = reason
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+
+        switch normalizedReason {
+        case "", "none":
+            return call.terminalDecisionStatus == .connected ? .ended : .connectivityError
+
+        case "success", "ended", "end", "normal", "hangup", "gone":
+            return .ended
+
+        case "accepted-elsewhere", "accepted_elsewhere", "acceptedelsewhere":
+            return .acceptedElsewhere
+
+        case "busy":
+            return .busy
+
+        case "retract", "retracted", "reject", "rejected", "decline", "declined", "cancel", "cancelled":
+            return .retracted
+
+        case "security-error", "securityerror", "crypto-error", "cryptoerror", "decryption-failed":
+            return .securityError
+
+        case "err", "error", "failed", "failure", "timeout", "unknown", "connectivity-error", "connectivityerror", "failed-transport", "unsupported-transports":
+            return .connectivityError
+
+        default:
+            return call.terminalDecisionStatus == .connected ? .ended : .connectivityError
+        }
     }
 
     static func reasonFromString(_ reason: String) -> Call.FinishReason {

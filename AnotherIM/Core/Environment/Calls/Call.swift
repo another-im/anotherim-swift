@@ -38,10 +38,12 @@ struct Call: Equatable {
         case none
         case ended
         case retracted
+        case acceptedElsewhere
         case busy
         case connectivityError
         case securityError
         case permissionDenied
+        case callKitFailed
     }
 
     let callId: UUID

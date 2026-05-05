@@ -26,6 +26,7 @@ struct RootView: View {
             view.overlay {
                 if let call {
                     ActiveCallScreen(call: call)
+                        .id(call.callId)
                 }
             }
         }

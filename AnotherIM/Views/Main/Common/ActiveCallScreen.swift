@@ -3,34 +3,22 @@ import Combine
 import SwiftUI
 
 struct ActiveCallScreen: View {
-    @State private var call: Call
-
-    init(call: Call) {
-        _call = State(initialValue: call)
-    }
+    let call: Call
 
     var body: some View {
         Group {
             if call.media == .video {
-                VideoCallView(call: $call)
+                VideoCallView(call: call)
             } else {
-                AudioCallView(call: $call)
+                AudioCallView(call: call)
             }
         }
         .gradientBackground()
-        .task {
-            for await state in await appStore.stateStream() {
-                guard let stateCall = state.callState.activeCall else { continue }
-                if call != stateCall {
-                    call = stateCall
-                }
-            }
-        }
     }
 }
 
 private struct AudioCallView: View {
-    @Binding var call: Call
+    let call: Call
     @StateObject private var duration = CallDuration()
 
     var body: some View {
@@ -43,7 +31,7 @@ private struct AudioCallView: View {
             )
 
             Spacer()
-            CallActionsView(call: $call)
+            CallActionsView(call: call)
         }
         .frame(maxWidth: .infinity)
         .ignoresSafeArea()
@@ -63,7 +51,7 @@ private struct VideoCallView: View {
         case remote
     }
 
-    @Binding var call: Call
+    let call: Call
     @StateObject private var duration = CallDuration()
 
     @State private var localVideo = makeLocal()
@@ -142,7 +130,7 @@ private struct VideoCallView: View {
                 .frame(maxWidth: .infinity, alignment: .top)
                 .zIndex(10)
 
-                CallActionsView(call: $call)
+                CallActionsView(call: call)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                     .zIndex(10)
             }
@@ -151,6 +139,7 @@ private struct VideoCallView: View {
         .task {
             for await state in await appStore.stateStream() {
                 guard let activeCall = state.callState.activeCall else { continue }
+                guard activeCall.session == call.session else { continue }
 
                 if isLocalVideoAvailable != activeCall.isLocalVideoAvailable {
                     isLocalVideoAvailable = activeCall.isLocalVideoAvailable
@@ -265,13 +254,13 @@ private func callLabel(_ call: Call) -> String {
 
     case .finished:
         switch call.finishReason {
-        case .ended, .retracted:
+        case .ended, .retracted, .acceptedElsewhere:
             L10n.Call.Status.finished
 
         case .busy:
             L10n.Call.Status.busy
 
-        case .connectivityError, .securityError, .permissionDenied:
+        case .connectivityError, .securityError, .permissionDenied, .callKitFailed:
             L10n.Call.Status.failed
 
         case .none:
@@ -291,13 +280,13 @@ private func shouldShowRetryButtons(_ call: Call) -> Bool {
     }
 
     switch call.finishReason {
-    case .busy, .connectivityError, .securityError, .permissionDenied:
+    case .busy, .connectivityError, .securityError, .permissionDenied, .callKitFailed:
         return true
 
     case .retracted:
         return call.direction == .outgoing
 
-    case .ended, .none:
+    case .acceptedElsewhere, .ended, .none:
         return false
     }
 }
@@ -351,7 +340,7 @@ private final class CallDuration: ObservableObject {
 }
 
 private struct CallActionsView: View {
-    @Binding var call: Call
+    let call: Call
 
     var body: some View {
         if shouldShowRetryButtons(call) {
@@ -373,7 +362,7 @@ private struct CallActionsView: View {
                     iconColor: Color.Material.Text.primaryButton,
                     backgroundColor: Color.Material.Text.primaryButton.opacity(0.6),
                     title: L10n.Call.Action.flip,
-                    isEnabled: call.status != .finished && call.status != .ending
+                    isEnabled: !call.isEndingOrFinished && call.status != .ending
                 ) {
                     Task {
                         await appStore.send(.call(.control(.switchCamera)))
@@ -385,7 +374,7 @@ private struct CallActionsView: View {
                     iconColor: Color.Material.Text.primaryButton,
                     backgroundColor: Color.Material.Text.primaryButton.opacity(0.6),
                     title: L10n.Call.Action.video,
-                    isEnabled: call.status != .finished && call.status != .ending
+                    isEnabled: !call.isEndingOrFinished && call.status != .ending
                 ) {
                     if call.isVideoEnabled {
                         Task {
@@ -403,7 +392,7 @@ private struct CallActionsView: View {
                     iconColor: Color.Material.Text.primaryButton,
                     backgroundColor: Color.Material.Text.primaryButton.opacity(0.6),
                     title: L10n.Call.Action.audio,
-                    isEnabled: call.status != .finished && call.status != .ending
+                    isEnabled: !call.isEndingOrFinished && call.status != .ending
                 ) {
                     Task {
                         await appStore.send(.call(.control(.switchSpeaker)))
@@ -416,7 +405,7 @@ private struct CallActionsView: View {
                 iconColor: Color.Material.Text.primaryButton,
                 backgroundColor: Color.Material.Text.primaryButton.opacity(0.6),
                 title: L10n.Call.Action.mute,
-                isEnabled: call.status != .finished && call.status != .ending
+                isEnabled: !call.isEndingOrFinished && call.status != .ending
             ) {
                 if call.isMuted {
                     Task {
@@ -434,7 +423,7 @@ private struct CallActionsView: View {
                 iconColor: Color.Material.Text.primaryButton,
                 backgroundColor: Color.Rainbow.red800,
                 title: L10n.Call.Action.end,
-                isEnabled: call.status != .finished && call.status != .ending
+                isEnabled: !call.isEndingOrFinished && call.status != .ending
             ) {
                 Task {
                     await appStore.send(.call(.control(.endCall)))

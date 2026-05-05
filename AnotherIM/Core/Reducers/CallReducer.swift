@@ -198,7 +198,7 @@ enum CallReducer {
 }
 
 private extension CallReducer {
-    static func processWrappers(state: AppState, action: AppAction.CallAction.Wrappers, env: AppEnvironment) async -> AsyncStream<AppAction> {
+    static func processWrappers(state _: AppState, action: AppAction.CallAction.Wrappers, env: AppEnvironment) async -> AsyncStream<AppAction> {
         switch action {
         case .initSystem:
             return await env.callSystem.events.map {
@@ -319,15 +319,7 @@ private extension CallReducer {
             return .none
 
         case .audioEngineReady:
-            guard let call = state.callState.activeCall else { return .none }
-            guard call.status != .finished else { return .none }
-            switch call.direction {
-            case .outgoing:
-                return .just(.call(.outgoing(.sendPropose)))
-
-            case .incoming:
-                return .none
-            }
+            return .none
         }
     }
 }
@@ -336,8 +328,8 @@ private extension CallReducer {
     static func processOutgoing(state: AppState, action: AppAction.CallAction.Outgoing, env: AppEnvironment) async -> AsyncStream<AppAction> {
         switch action {
         case .start(let jid, let media, let name, let owner):
-            guard state.callState.activeCall == nil else {
-                await env.logger.log("call.reducer", .debug, "drop outgoing start because active call already exists", nil, nil)
+            if let activeCall = state.callState.activeCall, activeCall.status != .finished {
+                await env.logger.log("call.reducer", .debug, "drop outgoing start because active call is not finished", ["sid": activeCall.sid, "status": "\(activeCall.status)"], nil)
                 return .none
             }
 
@@ -364,12 +356,12 @@ private extension CallReducer {
 
         case .reported(let callId):
             guard let call = state.callState.activeCall, call.callId == callId else {
-                await env.logger.log("call.reducer", .error, "call id missmatch or not found", nil, nil)
+                await env.logger.log("call.reducer", .error, "call id mismatch or not found", nil, nil)
                 return .none
             }
             await env.logger.log("call.reducer", .debug, "engage webrtc", nil, nil)
             await env.webrtc.start(session: call.session, hasVideo: call.media == .video)
-            return .none
+            return .just(.call(.outgoing(.sendPropose)))
 
         case .reportFailed(let callId, let reason):
             guard let call = state.callState.activeCall, call.callId == callId else {
@@ -966,8 +958,15 @@ private extension CallReducer {
 
             return .just(.call(.clean))
 
-        case .busy, .connectivityError, .securityError, .permissionDenied, .callKitFailed:
+        case .connectivityError, .securityError, .permissionDenied, .callKitFailed:
             return .none
+
+        case .busy:
+            if call.direction == .outgoing {
+                return .none
+            }
+
+            return cleanAfterDelay()
 
         case .none:
             return .just(.call(.clean))
@@ -1033,7 +1032,14 @@ private extension CallReducer {
         case "busy":
             return .busy
 
-        case "retract", "retracted", "reject", "rejected", "decline", "declined", "cancel", "cancelled":
+        case "reject", "rejected", "decline", "declined", "cancel", "cancelled":
+            if call.direction == .outgoing {
+                return .busy
+            }
+
+            return .retracted
+
+        case "retract", "retracted":
             return .retracted
 
         case "security-error", "securityerror", "crypto-error", "cryptoerror", "decryption-failed":

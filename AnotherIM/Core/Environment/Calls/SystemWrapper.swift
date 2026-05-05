@@ -176,10 +176,15 @@ final class CallKitProviderDelegate: NSObject, CXProviderDelegate {
         super.init()
     }
 
-    func provider(_: CXProvider, perform action: CXStartCallAction) {
+    func provider(_ provider: CXProvider, perform action: CXStartCallAction) {
         let callId = action.callUUID
         logger.log("", .debug, "perform start call action for \(callId)", nil, nil)
+
         action.fulfill()
+        provider.reportOutgoingCall(
+            with: callId,
+            startedConnectingAt: Date()
+        )
 
         guard let wrapper else { return }
         Task {

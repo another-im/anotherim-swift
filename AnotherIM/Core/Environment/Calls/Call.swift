@@ -9,11 +9,12 @@ struct CallSessionIdentity: Equatable, Hashable {
 
 struct Call: Equatable {
     enum Status: Int, Equatable {
-        case prepared = 0
-        case reported = 1
-        case ringing = 2
-        case connecting = 3
-        case connected = 4
+        case preparing = 0
+        case prepared = 1
+        case reported = 2
+        case ringing = 3
+        case connecting = 4
+        case connected = 5
         case finished = 20
     }
 
@@ -39,6 +40,7 @@ struct Call: Equatable {
         case busy
         case connectivityError
         case securityError
+        case permissionDenied
     }
 
     let callId: UUID

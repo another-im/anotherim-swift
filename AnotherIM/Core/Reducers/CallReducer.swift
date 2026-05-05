@@ -7,13 +7,24 @@ enum CallReducer {
     static func reduce(state: AppState, action: AppAction) -> AppState {
         var newState = state
         switch action {
-        case .call(.outgoing(.prepared(let call))):
+        case .call(.outgoing(.preparing(let call))):
             newState.callState.activeCall = call
+
+        case .call(.outgoing(.prepared(let call))):
+            if newState.callState.activeCall?.session == call.session {
+                newState.callState.activeCall = call
+            }
 
         case .call(.outgoing(.reported(let callId))):
             if newState.callState.activeCall?.callId == callId {
                 newState.callState.activeCall?.status = .reported
                 newState.callState.activeCall?.isKnownToCallKit = true
+            }
+
+        case .call(.outgoing(.reportFailed(let callId, _))):
+            if newState.callState.activeCall?.callId == callId {
+                newState.callState.activeCall?.status = .finished
+                newState.callState.activeCall?.finishReason = .connectivityError
             }
 
         case .call(.outgoing(.sendPropose)):
@@ -56,6 +67,12 @@ enum CallReducer {
                 newState.callState.activeCall?.finishReason = resolvedFinishReason("err", call: call)
             }
 
+        case .call(.finishing(.permissionDenied(let session))):
+            if newState.callState.activeCall?.session == session {
+                newState.callState.activeCall?.status = .finished
+                newState.callState.activeCall?.finishReason = .permissionDenied
+            }
+
         case .call(.clean):
             newState.callState.activeCall = nil
 
@@ -74,6 +91,12 @@ enum CallReducer {
         case .call(.incoming(.reported(let callId))):
             if newState.callState.activeCall?.callId == callId {
                 newState.callState.activeCall?.isKnownToCallKit = true
+            }
+
+        case .call(.incoming(.reportFailed(let callId, _))):
+            if newState.callState.activeCall?.callId == callId {
+                newState.callState.activeCall?.status = .finished
+                newState.callState.activeCall?.finishReason = .connectivityError
             }
 
         case .call(.incoming(.remoteFinish(let reason))):
@@ -174,6 +197,24 @@ private extension CallReducer {
 
                 case .callAnswered(let callId):
                     AppAction.call(.incoming(.answered(callId)))
+
+                case .startCallReportFailed(let callId, let reason):
+                    AppAction.call(.outgoing(.reportFailed(callId, reason)))
+
+                case .incomingCallReportFailed(let callId, let reason):
+                    AppAction.call(.incoming(.reportFailed(callId, reason)))
+
+                case .endCallRequested(let callId):
+                    AppAction.call(.finishing(.callKitEndRequested(callId)))
+
+                case .endCallRequestFailed(let callId, let reason):
+                    AppAction.call(.finishing(.callKitEndRequestFailed(callId, reason)))
+
+                case .providerReset:
+                    AppAction.call(.finishing(.callKitProviderReset))
+
+                case .actionTimedOut(let callId):
+                    AppAction.call(.finishing(.callKitActionTimedOut(callId)))
                 }
             }
 
@@ -272,10 +313,8 @@ private extension CallReducer {
     static func processOutgoing(state: AppState, action: AppAction.CallAction.Outgoing, env: AppEnvironment) async -> AsyncStream<AppAction> {
         switch action {
         case .start(let jid, let media, let name, let owner):
-            let hasMicrophone = await CallPermissions.isMicrophoneGranted
-            let hasCamera = media == .video ? await CallPermissions.isCameraGranted : true
-            guard hasMicrophone, hasCamera else {
-                await env.logger.log("call.reducer", .error, "call permissions denied", ["media": media.rawValue], nil)
+            guard state.callState.activeCall == nil else {
+                await env.logger.log("call.reducer", .debug, "drop outgoing start because active call already exists", nil, nil)
                 return .none
             }
 
@@ -288,9 +327,13 @@ private extension CallReducer {
                 name: name ?? jid,
                 media: media,
                 direction: .outgoing,
-                status: .prepared
+                status: .preparing
             )
-            return .just(.call(.outgoing(.prepared(call))))
+
+            return outgoingPermissionFlow(call: call, env: env)
+
+        case .preparing:
+            return .none
 
         case .prepared(let call):
             await env.callSystem.reportOutgoing(call: call)
@@ -304,6 +347,16 @@ private extension CallReducer {
             await env.logger.log("call.reducer", .debug, "engage webrtc", nil, nil)
             await env.webrtc.start(session: call.session, hasVideo: call.media == .video)
             return .none
+
+        case .reportFailed(let callId, let reason):
+            guard let call = state.callState.activeCall, call.callId == callId else {
+                await env.logger.log("call.reducer", .debug, "drop outgoing report failure for unknown call", ["callId": "\(callId)"], nil)
+                return .none
+            }
+
+            await env.logger.log("call.reducer", .error, "outgoing call report failed", ["error": reason], nil)
+            await env.webrtc.stop(session: call.session)
+            return .just(.call(.clean))
 
         case .sendPropose:
             guard let call = state.callState.activeCall else { return .none }
@@ -352,6 +405,35 @@ private extension CallReducer {
             return .none
         }
     }
+
+    static func outgoingPermissionFlow(call: Call, env: AppEnvironment) -> AsyncStream<AppAction> {
+        AsyncStream { continuation in
+            continuation.yield(.call(.outgoing(.preparing(call))))
+            let task = Task {
+                let hasPermissions = await hasPermissions(for: call.media)
+                if hasPermissions {
+                    var preparedCall = call
+                    preparedCall.status = .prepared
+                    continuation.yield(.call(.outgoing(.prepared(preparedCall))))
+                } else {
+                    await env.logger.log("call.reducer", .error, "outgoing call permissions denied", ["media": call.media.rawValue, "sid": call.sid], nil)
+                    continuation.yield(.call(.finishing(.permissionDenied(call.session))))
+                }
+                continuation.finish()
+            }
+            continuation.onTermination = { @Sendable _ in
+                task.cancel()
+            }
+        }
+    }
+
+    static func hasPermissions(for media: Call.Media) async -> Bool {
+        let hasMicrophone = await CallPermissions.isMicrophoneGranted
+        guard hasMicrophone else { return false }
+
+        guard media == .video else { return true }
+        return await CallPermissions.isCameraGranted
+    }
 }
 
 private extension CallReducer {
@@ -365,6 +447,20 @@ private extension CallReducer {
 
         case .reported:
             return .none
+
+        case .reportFailed(let callId, let reason):
+            guard let call = state.callState.activeCall, call.callId == callId else {
+                await env.logger.log("call.reducer", .debug, "drop incoming report failure for unknown call", ["callId": "\(callId)"], nil)
+                return .none
+            }
+
+            await env.logger.log("call.reducer", .error, "incoming call report failed", ["error": reason], nil)
+            await env.webrtc.stop(session: call.session)
+
+            return .seq([
+                .call(.incoming(.sendReject)),
+                .call(.clean)
+            ])
 
         case .sendRinging:
             guard let call = state.callState.activeCall else {
@@ -418,13 +514,11 @@ private extension CallReducer {
                 await env.logger.log("call.reducer", .debug, "drop call answered for unknown call id", ["callId": "\(callId)"], nil)
                 return .none
             }
-            let hasMicrophone = await CallPermissions.isMicrophoneGranted
-            let hasCamera = call.media == .video ? await CallPermissions.isCameraGranted : true
-            guard hasMicrophone, hasCamera else {
-                await env.logger.log("call.reducer", .error, "incoming call permissions denied", ["media": call.media.rawValue], nil)
+            guard await hasPermissions(for: call.media) else {
+                await env.logger.log("call.reducer", .error, "incoming call permissions denied", ["media": call.media.rawValue, "sid": call.sid], nil)
                 return .seq([
                     .call(.incoming(.sendDecline)),
-                    .call(.finishing(.jingleEnded(reason: "cancel")))
+                    .call(.finishing(.permissionDenied(call.session)))
                 ])
             }
             await env.webrtc.start(session: call.session, hasVideo: call.media == .video)
@@ -754,7 +848,67 @@ private extension CallReducer {
                     .call(.clean)
                 ])
             }
+
+        case .callKitEndRequestFailed(let callId, let reason):
+            guard let call = state.callState.activeCall, call.callId == callId else {
+                await env.logger.log("call.reducer", .debug, "drop callKit end failure for unknown call", ["callId": "\(callId)"], nil)
+                return .none
+            }
+
+            await env.logger.log("call.reducer", .error, "callKit end request failed, force cleanup", ["error": reason], nil)
+            return await forceCleanupAfterCallKitFailure(call: call, env: env)
+
+        case .callKitProviderReset:
+            guard let call = state.callState.activeCall else {
+                return .none
+            }
+
+            await env.logger.log("call.reducer", .error, "callKit provider reset, force cleanup", nil, nil)
+            return await forceCleanupAfterCallKitFailure(call: call, env: env)
+
+        case .callKitActionTimedOut(let callId):
+            guard let call = state.callState.activeCall, call.callId == callId else {
+                await env.logger.log("call.reducer", .debug, "drop timed out CallKit action for unknown call", ["callId": "\(callId)"], nil)
+                return .none
+            }
+
+            await env.logger.log("call.reducer", .error, "callKit action timed out, force cleanup", nil, nil)
+            return await forceCleanupAfterCallKitFailure(call: call, env: env)
+
+        case .permissionDenied(let session):
+            guard let call = state.callState.activeCall, call.session == session else {
+                await env.logger.log("call.reducer", .debug, "drop permissionDenied for stale session", ["eventSid": session.sid], nil)
+                return .none
+            }
+            if call.isKnownToCallKit {
+                return await requestCallKitEndIfNeeded(call: call, env: env)
+            }
+            return await cleanupAfterTerminalState(
+                call.withUpdatedFinishReason(.permissionDenied)
+            )
         }
+    }
+
+    static func forceCleanupAfterCallKitFailure(call: Call, env: AppEnvironment) async -> AsyncStream<AppAction> {
+        await env.webrtc.stop(session: call.session)
+
+        switch call.direction {
+        case .incoming:
+            if call.status == .ringing {
+                return .seq([
+                    .call(.incoming(.sendReject)),
+                    .call(.clean)
+                ])
+            }
+
+        case .outgoing:
+            break
+        }
+
+        return .seq([
+            .clients(.clientSend(bareJid: call.ownerBareJid, action: .jingle(.hangup))),
+            .call(.clean)
+        ])
     }
 
     static func cleanupAfterTerminalState(_ call: Call) async -> AsyncStream<AppAction> {
@@ -770,7 +924,7 @@ private extension CallReducer {
 
             return .just(.call(.clean))
 
-        case .busy, .connectivityError, .securityError:
+        case .busy, .connectivityError, .securityError, .permissionDenied:
             return .none
 
         case .none:
@@ -936,4 +1090,5 @@ private extension CallReducer {
 
         return payload
     }
+    // swiftlint:disable:next file_length
 }

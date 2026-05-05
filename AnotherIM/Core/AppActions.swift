@@ -128,6 +128,7 @@ enum AppAction {
     enum CallAction {
         enum Outgoing {
             case start(String, Call.Media, String?, String)
+            case preparing(Call)
             case prepared(Call)
             case reported(UUID)
             case sendPropose
@@ -135,6 +136,7 @@ enum AppAction {
             case sendOffer(CallSessionIdentity, String)
             case gotAnswer(String)
             case ready(CallSessionIdentity)
+            case reportFailed(UUID, String)
         }
 
         enum Incoming {
@@ -147,6 +149,7 @@ enum AppAction {
             case sendDecline
             case answered(UUID)
             case sendAnswer(CallSessionIdentity, String)
+            case reportFailed(UUID, String)
         }
 
         enum Ice {
@@ -188,6 +191,10 @@ enum AppAction {
             case callKitEnded(UUID)
             case jingleEnded(reason: String)
             case webRtcConnectionBroken(CallSessionIdentity)
+            case callKitEndRequestFailed(UUID, String)
+            case callKitProviderReset
+            case callKitActionTimedOut(UUID)
+            case permissionDenied(CallSessionIdentity)
         }
 
         case wrappers(Wrappers)

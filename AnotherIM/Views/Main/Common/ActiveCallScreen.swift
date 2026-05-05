@@ -254,7 +254,7 @@ struct CallUserView: View {
 
 private func callLabel(_ call: Call) -> String {
     switch call.status {
-    case .prepared, .reported, .connecting:
+    case .preparing, .prepared, .reported, .connecting:
         L10n.Call.Status.connecting
 
     case .ringing:
@@ -271,7 +271,7 @@ private func callLabel(_ call: Call) -> String {
         case .busy:
             L10n.Call.Status.busy
 
-        case .connectivityError, .securityError:
+        case .connectivityError, .securityError, .permissionDenied:
             L10n.Call.Status.failed
 
         case .none:
@@ -291,7 +291,7 @@ private func shouldShowRetryButtons(_ call: Call) -> Bool {
     }
 
     switch call.finishReason {
-    case .busy, .connectivityError, .securityError:
+    case .busy, .connectivityError, .securityError, .permissionDenied:
         return true
 
     case .retracted:

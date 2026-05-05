@@ -79,11 +79,15 @@ extension SystemCallWrapper {
         let endCallAction = CXEndCallAction(call: call.callId)
         let transaction = CXTransaction(action: endCallAction)
         logger.log("provider", .debug, "end call transaction for \(call.callId)", nil, nil)
+
         Task { @MainActor in
             do {
                 try await callController.request(transaction)
+                await self.endCallRequested(call.callId)
             } catch {
-                logger.log("provider", .error, "end call transaction failed", ["error": "\(error)"], nil)
+                let reason = String(describing: error)
+                logger.log("provider", .error, "end call transaction failed", ["error": reason], nil)
+                await self.endCallRequestFailed(call.callId, reason)
             }
         }
     }
@@ -92,12 +96,15 @@ extension SystemCallWrapper {
         let callUpdate = CXCallUpdate()
         callUpdate.remoteHandle = CXHandle(type: .generic, value: call.name)
         callUpdate.hasVideo = call.media == .video
+
         Task {
             do {
                 try await provider.reportNewIncomingCall(with: call.callId, update: callUpdate)
                 incomingCallReported(call.callId)
             } catch {
-                logger.log("provider", .error, "report incoming call failed!", ["error": "\(error)"], nil)
+                let reason = String(describing: error)
+                logger.log("provider", .error, "report incoming call failed", ["error": reason], nil)
+                incomingCallReportFailed(call.callId, reason)
             }
         }
     }
@@ -106,13 +113,32 @@ extension SystemCallWrapper {
 private extension SystemCallWrapper {
     func startCallReported(_ callId: UUID, _ success: Bool) {
         logger.log("provider", .debug, "reported start call with success: \(success)", nil, nil)
+
         if success {
             eventContinuation.yield(.startCallReported(callId))
+        } else {
+            eventContinuation.yield(.startCallReportFailed(callId, "provider rejected start action"))
         }
+    }
+
+    func startCallReportFailed(_ callId: UUID, _ reason: String) {
+        eventContinuation.yield(.startCallReportFailed(callId, reason))
     }
 
     func incomingCallReported(_ callId: UUID) {
         eventContinuation.yield(.incomingCallReported(callId))
+    }
+
+    func incomingCallReportFailed(_ callId: UUID, _ reason: String) {
+        eventContinuation.yield(.incomingCallReportFailed(callId, reason))
+    }
+
+    func endCallRequested(_ callId: UUID) {
+        eventContinuation.yield(.endCallRequested(callId))
+    }
+
+    func endCallRequestFailed(_ callId: UUID, _ reason: String) {
+        eventContinuation.yield(.endCallRequestFailed(callId, reason))
     }
 
     func audioSessionStateChanged(isActive: Bool) {
@@ -130,6 +156,14 @@ private extension SystemCallWrapper {
     func callAnswerReported(_ callId: UUID) {
         eventContinuation.yield(.callAnswered(callId))
     }
+
+    func providerReset() {
+        eventContinuation.yield(.providerReset)
+    }
+
+    func actionTimedOut(_ callId: UUID) {
+        eventContinuation.yield(.actionTimedOut(callId))
+    }
 }
 
 final class CallKitProviderDelegate: NSObject, CXProviderDelegate {
@@ -142,10 +176,15 @@ final class CallKitProviderDelegate: NSObject, CXProviderDelegate {
         super.init()
     }
 
-    func provider(_: CXProvider, perform action: CXStartCallAction) {
+    func provider(_ provider: CXProvider, perform action: CXStartCallAction) {
         let callId = action.callUUID
         logger.log("", .debug, "perform start call action for \(callId)", nil, nil)
+
         action.fulfill()
+        provider.reportOutgoingCall(
+            with: callId,
+            startedConnectingAt: Date()
+        )
 
         guard let wrapper else { return }
         Task {
@@ -191,17 +230,50 @@ final class CallKitProviderDelegate: NSObject, CXProviderDelegate {
         }
     }
 
-    func providerDidReset(_: CXProvider) {}
-    func provider(_: CXProvider, timedOutPerforming _: CXAction) {}
+    func providerDidReset(_: CXProvider) {
+        logger.log("", .error, "provider did reset", nil, nil)
+        guard let wrapper else { return }
+        Task {
+            await wrapper.providerReset()
+        }
+    }
+
+    func provider(_: CXProvider, timedOutPerforming action: CXAction) {
+        logger.log("", .error, "provider action timed out", ["action": "\(type(of: action))"], nil)
+        guard let callId = callId(from: action) else { return }
+        guard let wrapper else { return }
+
+        Task {
+            await wrapper.actionTimedOut(callId)
+        }
+    }
+
+    private func callId(from action: CXAction) -> UUID? {
+        if let action = action as? CXStartCallAction { return action.callUUID }
+        if let action = action as? CXAnswerCallAction { return action.callUUID }
+        if let action = action as? CXEndCallAction { return action.callUUID }
+        return nil
+    }
 }
 
 extension SystemCallWrapper {
     enum Event {
         case startCallReported(UUID)
+        case startCallReportFailed(UUID, String)
+
         case incomingCallReported(UUID)
+        case incomingCallReportFailed(UUID, String)
+
+        case endCallRequested(UUID)
+        case endCallRequestFailed(UUID, String)
+
         case audioSessionActivated
         case audioSessionDeactivated
+
         case callEnded(UUID)
         case callAnswered(UUID)
+
+        case providerReset
+        case actionTimedOut(UUID)
     }
 }

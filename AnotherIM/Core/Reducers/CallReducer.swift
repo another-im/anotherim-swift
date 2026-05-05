@@ -4,11 +4,20 @@ import CryptoKit
 import Foundation
 
 enum CallReducer {
+    // swiftlint:disable:next cyclomatic_complexity
     static func reduce(state: AppState, action: AppAction) -> AppState {
         var newState = state
         switch action {
-        case .call(.outgoing(.prepared(let call))):
+        case .call(.outgoing(.preparing(let call))):
             newState.callState.activeCall = call
+
+        case .call(.outgoing(.prepared(let call))):
+            guard let activeCall = newState.callState.activeCall else { break }
+            guard activeCall.session == call.session else { break }
+            guard activeCall.status != .ending, activeCall.status != .finished else { break }
+            var preparedCall = call
+            preparedCall.isCallKitStartRequested = true
+            newState.callState.activeCall = preparedCall
 
         case .call(.outgoing(.reported(let callId))):
             if newState.callState.activeCall?.callId == callId {
@@ -16,38 +25,81 @@ enum CallReducer {
                 newState.callState.activeCall?.isKnownToCallKit = true
             }
 
+        case .call(.outgoing(.reportFailed(let callId, _))):
+            guard let call = newState.callState.activeCall, call.callId == callId else {
+                break
+            }
+            newState.callState.activeCall = call.withTerminalReason(.callKitFailed)
+
         case .call(.outgoing(.sendPropose)):
             newState.callState.activeCall?.status = .ringing
 
-        case .call(.outgoing(.sendOffer)):
-            newState.callState.activeCall?.status = .connecting
+        case .call(.outgoing(.sendOffer(let session, _))):
+            if newState.callState.activeCall?.session == session {
+                newState.callState.activeCall?.status = .connecting
+            }
 
-        case .call(.video(.localVideoAvailabilityChanged(let value))):
-            newState.callState.activeCall?.isLocalVideoAvailable = value
+        case .call(.video(.localVideoAvailabilityChanged(let session, let value))):
+            if newState.callState.activeCall?.session == session {
+                newState.callState.activeCall?.isLocalVideoAvailable = value
+            }
 
-        case .call(.video(.remoteVideoAvailabilityChanged(let value))):
-            newState.callState.activeCall?.isRemoteVideoAvailable = value
+        case .call(.video(.remoteVideoAvailabilityChanged(let session, let value))):
+            if newState.callState.activeCall?.session == session {
+                newState.callState.activeCall?.isRemoteVideoAvailable = value
+            }
 
-        case .call(.outgoing(.ready)):
-            newState.callState.activeCall?.status = .connected
+        case .call(.outgoing(.ready(let session))):
+            guard let call = newState.callState.activeCall, call.session == session else {
+                break
+            }
+            newState.callState.activeCall = call.withConnectedStatus()
 
         case .call(.finishing(.callKitEndRequested(let callId))):
-            if newState.callState.activeCall?.callId == callId {
-                newState.callState.activeCall?.isCallKitEndRequested = true
+            guard let call = newState.callState.activeCall, call.callId == callId else { break }
+            var updatedCall = call
+            updatedCall.isCallKitEndRequested = true
+            if updatedCall.status != .finished {
+                updatedCall = updatedCall.withEndingStatus()
             }
+            newState.callState.activeCall = updatedCall
 
         case .call(.finishing(.jingleEnded(let reason))):
             if let call = newState.callState.activeCall {
-                newState.callState.activeCall?.status = .finished
-                newState.callState.activeCall?.finishReason = resolvedFinishReason(reason, call: call)
+                newState.callState.activeCall = call.withTerminalReason(
+                    resolvedFinishReason(reason, call: call)
+                )
             }
+
+        case .call(.finishing(.webRtcConnectionBroken(let session))):
+            if let call = newState.callState.activeCall, call.session == session {
+                newState.callState.activeCall?.status = .finished
+                newState.callState.activeCall?.finishReason = resolvedFinishReason("err", call: call)
+            }
+
+        case .call(.finishing(.permissionDenied(let session))):
+            if newState.callState.activeCall?.session == session {
+                newState.callState.activeCall?.status = .finished
+                newState.callState.activeCall?.finishReason = .permissionDenied
+            }
+
+        case .call(.finishing(.endPressed)):
+            if let call = newState.callState.activeCall {
+                newState.callState.activeCall = call.withEndingStatus()
+            }
+
+        case .call(.finishing(.callKitEnded(let callId))):
+            guard let call = newState.callState.activeCall, call.callId == callId else { break }
+            guard call.status != .finished else { break }
+            newState.callState.activeCall = call.withEndingStatus()
 
         case .call(.clean):
             newState.callState.activeCall = nil
 
-        case .call(.incoming(.start(let from, let media, let callId, let owner))):
+        case .call(.incoming(.start(from: let from, media: let media, callId: let callId, sid: let sid, ownerBareJid: let owner))):
             newState.callState.activeCall = .init(
                 callId: callId,
+                sid: sid,
                 ownerBareJid: owner,
                 peer: from,
                 name: from,
@@ -61,6 +113,15 @@ enum CallReducer {
                 newState.callState.activeCall?.isKnownToCallKit = true
             }
 
+        case .call(.incoming(.sendRinging)):
+            newState.callState.activeCall?.isCallKitStartRequested = true
+
+        case .call(.incoming(.reportFailed(let callId, _))):
+            guard let call = newState.callState.activeCall, call.callId == callId else {
+                break
+            }
+            newState.callState.activeCall = call.withTerminalReason(.callKitFailed)
+
         case .call(.incoming(.remoteFinish(let reason))):
             if let call = newState.callState.activeCall {
                 newState.callState.activeCall?.status = .finished
@@ -72,17 +133,25 @@ enum CallReducer {
                 newState.callState.activeCall?.status = .connecting
             }
 
-        case .call(.control(.audioEnabled(let enabled))):
-            newState.callState.activeCall?.isMuted = !enabled
+        case .call(.control(.audioEnabled(let session, let enabled))):
+            if newState.callState.activeCall?.session == session {
+                newState.callState.activeCall?.isMuted = !enabled
+            }
 
-        case .call(.control(.cameraPositionChanged(let camera))):
-            newState.callState.activeCall?.videoRoute = camera
+        case .call(.control(.cameraPositionChanged(let session, let camera))):
+            if newState.callState.activeCall?.session == session {
+                newState.callState.activeCall?.videoRoute = camera
+            }
 
-        case .call(.control(.videoChanged(let enabled))):
-            newState.callState.activeCall?.isVideoEnabled = enabled
+        case .call(.control(.videoChanged(let session, let enabled))):
+            if newState.callState.activeCall?.session == session {
+                newState.callState.activeCall?.isVideoEnabled = enabled
+            }
 
-        case .call(.control(.speakerChanged(let enabled))):
-            newState.callState.activeCall?.speakerEnabled = enabled
+        case .call(.control(.speakerChanged(let session, let enabled))):
+            if newState.callState.activeCall?.session == session {
+                newState.callState.activeCall?.speakerEnabled = enabled
+            }
 
         default:
             break
@@ -129,7 +198,7 @@ enum CallReducer {
 }
 
 private extension CallReducer {
-    static func processWrappers(state: AppState, action: AppAction.CallAction.Wrappers, env: AppEnvironment) async -> AsyncStream<AppAction> {
+    static func processWrappers(state _: AppState, action: AppAction.CallAction.Wrappers, env: AppEnvironment) async -> AsyncStream<AppAction> {
         switch action {
         case .initSystem:
             return await env.callSystem.events.map {
@@ -151,6 +220,24 @@ private extension CallReducer {
 
                 case .callAnswered(let callId):
                     AppAction.call(.incoming(.answered(callId)))
+
+                case .startCallReportFailed(let callId, let reason):
+                    AppAction.call(.outgoing(.reportFailed(callId, reason)))
+
+                case .incomingCallReportFailed(let callId, let reason):
+                    AppAction.call(.incoming(.reportFailed(callId, reason)))
+
+                case .endCallRequested(let callId):
+                    AppAction.call(.finishing(.callKitEndRequested(callId)))
+
+                case .endCallRequestFailed(let callId, let reason):
+                    AppAction.call(.finishing(.callKitEndRequestFailed(callId, reason)))
+
+                case .providerReset:
+                    AppAction.call(.finishing(.callKitProviderReset))
+
+                case .actionTimedOut(let callId):
+                    AppAction.call(.finishing(.callKitActionTimedOut(callId)))
                 }
             }
 
@@ -160,68 +247,68 @@ private extension CallReducer {
                 case .audioSessionConfigured:
                     return AppAction.call(.wrappers(.audioEngineReady))
 
-                case .generatedOffer(let offer):
-                    return AppAction.call(.outgoing(.sendOffer(offer.sdp)))
+                case .generatedOffer(let session, let offer):
+                    return AppAction.call(.outgoing(.sendOffer(session, offer.sdp)))
 
-                case .remoteOfferApplied(let result):
+                case .remoteOfferApplied(let session, let result):
                     if result == .failed {
-                        await env.logger.log("call.reducer", .error, "remote offer applying error", nil, nil)
-                        return AppAction.call(.finishing(.jingleEnded(reason: "err")))
+                        await env.logger.log("call.reducer", .error, "remote offer applying error", ["sid": session.sid], nil)
+                        return AppAction.call(.finishing(.webRtcConnectionBroken(session)))
                     }
-                    await env.webrtc.generateAnswer()
+                    await env.webrtc.generateAnswer(session: session)
                     return AppAction.call(.empty)
 
-                case .remoteAnswerApplied(let result):
+                case .remoteAnswerApplied(let session, let result):
                     if result == .failed {
-                        await env.logger.log("call.reducer", .error, "remote answer applying error", nil, nil)
-                        return AppAction.call(.finishing(.jingleEnded(reason: "err")))
+                        await env.logger.log("call.reducer", .error, "remote answer applying error", ["sid": session.sid], nil)
+                        return AppAction.call(.finishing(.webRtcConnectionBroken(session)))
                     }
                     return AppAction.call(.empty)
 
-                case .generatedLocalCandidate(let candidate):
+                case .generatedLocalCandidate(let session, let candidate):
                     return AppAction.call(.ice(.sendLocalCandidate(
+                        session,
                         candidate.sdp,
                         candidate.sdpMid,
                         candidate.sdpMLineIndex
                     )))
 
-                case .connectionReady:
-                    return AppAction.call(.outgoing(.ready))
+                case .connectionReady(let session):
+                    return AppAction.call(.outgoing(.ready(session)))
 
-                case .connectionBroken:
-                    return AppAction.call(.finishing(.jingleEnded(reason: "err")))
+                case .connectionBroken(let session):
+                    return AppAction.call(.finishing(.webRtcConnectionBroken(session)))
 
-                case .remoteIceApplied(let result):
+                case .remoteIceApplied(let session, let result):
                     if result == .failed {
-                        await env.logger.log("call.reducer", .error, "wrapper->reducer remote ICE apply failed", nil, nil)
-                        return AppAction.call(.finishing(.jingleEnded(reason: "err")))
+                        await env.logger.log("call.reducer", .error, "wrapper->reducer remote ICE apply failed", ["sid": session.sid], nil)
+                        return AppAction.call(.finishing(.webRtcConnectionBroken(session)))
                     }
                     return AppAction.call(.empty)
 
-                case .localVideoAvailabilityChanged(let value):
-                    return AppAction.call(.video(.localVideoAvailabilityChanged(value)))
+                case .localVideoAvailabilityChanged(let session, let value):
+                    return AppAction.call(.video(.localVideoAvailabilityChanged(session, value)))
 
-                case .remoteVideoAvailabilityChanged(let value):
-                    return AppAction.call(.video(.remoteVideoAvailabilityChanged(value)))
+                case .remoteVideoAvailabilityChanged(let session, let value):
+                    return AppAction.call(.video(.remoteVideoAvailabilityChanged(session, value)))
 
-                case .generatedAnswer(let answer):
-                    return AppAction.call(.incoming(.sendAnswer(answer.sdp)))
+                case .generatedAnswer(let session, let answer):
+                    return AppAction.call(.incoming(.sendAnswer(session, answer.sdp)))
 
-                case .audioStateChanged(let enabled):
-                    return AppAction.call(.control(.audioEnabled(enabled)))
+                case .audioStateChanged(let session, let enabled):
+                    return AppAction.call(.control(.audioEnabled(session, enabled)))
 
-                case .videoSourceChanged(let position):
+                case .videoSourceChanged(let session, let position):
                     let camera: Call.VideoRoute = position == .front ? .front : .back
-                    return AppAction.call(.control(.cameraPositionChanged(camera)))
+                    return AppAction.call(.control(.cameraPositionChanged(session, camera)))
 
-                case .videoStateChanged(let enabled):
-                    return AppAction.call(.control(.videoChanged(enabled: enabled)))
+                case .videoStateChanged(let session, let enabled):
+                    return AppAction.call(.control(.videoChanged(session, enabled)))
 
-                case .speakerStateChanged(let enabled):
-                    return AppAction.call(.control(.speakerChanged(enabled: enabled)))
+                case .speakerStateChanged(let session, let enabled):
+                    return AppAction.call(.control(.speakerChanged(session, enabled)))
 
-                default:
-                    await env.logger.log("call.reducer", .error, "wrapper->reducer webrtc action", ["unhandled action": "\($0)"], nil)
+                case .hasStarted, .hasStopped:
                     return AppAction.call(.empty)
                 }
             }
@@ -232,15 +319,7 @@ private extension CallReducer {
             return .none
 
         case .audioEngineReady:
-            guard let call = state.callState.activeCall else { return .none }
-            guard call.status != .finished else { return .none }
-            switch call.direction {
-            case .outgoing:
-                return .just(.call(.outgoing(.sendPropose)))
-
-            case .incoming:
-                return .none
-            }
+            return .none
         }
     }
 }
@@ -249,23 +328,27 @@ private extension CallReducer {
     static func processOutgoing(state: AppState, action: AppAction.CallAction.Outgoing, env: AppEnvironment) async -> AsyncStream<AppAction> {
         switch action {
         case .start(let jid, let media, let name, let owner):
-            let hasMicrophone = await CallPermissions.isMicrophoneGranted
-            let hasCamera = media == .video ? await CallPermissions.isCameraGranted : true
-            guard hasMicrophone, hasCamera else {
-                await env.logger.log("call.reducer", .error, "call permissions denied", ["media": media.rawValue], nil)
+            if let activeCall = state.callState.activeCall, activeCall.status != .finished {
+                await env.logger.log("call.reducer", .debug, "drop outgoing start because active call is not finished", ["sid": activeCall.sid, "status": "\(activeCall.status)"], nil)
                 return .none
             }
 
+            let callId = UUID()
             let call = Call(
-                callId: UUID(),
+                callId: callId,
+                sid: callId.uuidString,
                 ownerBareJid: owner,
                 peer: jid,
                 name: name ?? jid,
                 media: media,
                 direction: .outgoing,
-                status: .prepared
+                status: .preparing
             )
-            return .just(.call(.outgoing(.prepared(call))))
+
+            return outgoingPermissionFlow(call: call, env: env)
+
+        case .preparing:
+            return .none
 
         case .prepared(let call):
             await env.callSystem.reportOutgoing(call: call)
@@ -273,12 +356,22 @@ private extension CallReducer {
 
         case .reported(let callId):
             guard let call = state.callState.activeCall, call.callId == callId else {
-                await env.logger.log("call.reducer", .error, "call id missmatch or not found", nil, nil)
+                await env.logger.log("call.reducer", .error, "call id mismatch or not found", nil, nil)
                 return .none
             }
             await env.logger.log("call.reducer", .debug, "engage webrtc", nil, nil)
-            await env.webrtc.start(hasVideo: call.media == .video)
-            return .none
+            await env.webrtc.start(session: call.session, hasVideo: call.media == .video)
+            return .just(.call(.outgoing(.sendPropose)))
+
+        case .reportFailed(let callId, let reason):
+            guard let call = state.callState.activeCall, call.callId == callId else {
+                await env.logger.log("call.reducer", .debug, "drop outgoing report failure for unknown call", ["callId": "\(callId)"], nil)
+                return .none
+            }
+
+            await env.logger.log("call.reducer", .error, "outgoing call report failed", ["error": reason], nil)
+            await env.webrtc.stop(session: call.session)
+            return await cleanupAfterTerminalState(call.withTerminalReason(.callKitFailed))
 
         case .sendPropose:
             guard let call = state.callState.activeCall else { return .none }
@@ -287,16 +380,25 @@ private extension CallReducer {
             await env.logger.log("call.reducer", .debug, "prepare send propose", nil, nil)
             return .just(.clients(.clientSend(
                 bareJid: call.ownerBareJid,
-                action: .jingle(.startOutgoing(to: call.peer, media: .init(rawValue: call.media.rawValue) ?? .audio))
+                action: .jingle(.startOutgoing(
+                    to: call.peer,
+                    sid: call.sid,
+                    media: .init(rawValue: call.media.rawValue) ?? .audio
+                ))
             )))
 
         case .prepareOffer:
-            await env.webrtc.generateOffer()
+            guard let call = state.callState.activeCall else { return .none }
+            await env.webrtc.generateOffer(session: call.session)
             return .none
 
-        case .sendOffer(let offer):
+        case .sendOffer(let session, let offer):
             guard let call = state.callState.activeCall else {
                 await env.logger.log("call.reducer", .error, "unknown call", nil, nil)
+                return .none
+            }
+            guard call.session == session else {
+                await env.logger.log("call.reducer", .debug, "drop local offer for stale WebRTC session", ["eventSid": session.sid, "activeSid": call.sid], nil)
                 return .none
             }
             guard call.direction == .outgoing else {
@@ -310,19 +412,49 @@ private extension CallReducer {
 
         case .gotAnswer(let sdpAnswer):
             await env.logger.log("call.reducer", .debug, "trying to apply remote answer to webrtc", nil, nil)
-            await env.webrtc.setRemoteSdp(.init(kind: .answer, sdp: sdpAnswer))
+            guard let call = state.callState.activeCall else { return .none }
+            await env.webrtc.setRemoteSdp(.init(kind: .answer, sdp: sdpAnswer), session: call.session)
             return .none
 
         case .ready:
             return .none
         }
     }
+
+    static func outgoingPermissionFlow(call: Call, env: AppEnvironment) -> AsyncStream<AppAction> {
+        AsyncStream { continuation in
+            continuation.yield(.call(.outgoing(.preparing(call))))
+            let task = Task {
+                let hasPermissions = await hasPermissions(for: call.media)
+                if hasPermissions {
+                    var preparedCall = call
+                    preparedCall.status = .prepared
+                    continuation.yield(.call(.outgoing(.prepared(preparedCall))))
+                } else {
+                    await env.logger.log("call.reducer", .error, "outgoing call permissions denied", ["media": call.media.rawValue, "sid": call.sid], nil)
+                    continuation.yield(.call(.finishing(.permissionDenied(call.session))))
+                }
+                continuation.finish()
+            }
+            continuation.onTermination = { @Sendable _ in
+                task.cancel()
+            }
+        }
+    }
+
+    static func hasPermissions(for media: Call.Media) async -> Bool {
+        let hasMicrophone = await CallPermissions.isMicrophoneGranted
+        guard hasMicrophone else { return false }
+
+        guard media == .video else { return true }
+        return await CallPermissions.isCameraGranted
+    }
 }
 
 private extension CallReducer {
     static func processIncoming(state: AppState, action: AppAction.CallAction.Incoming, env: AppEnvironment) async -> AsyncStream<AppAction> {
         switch action {
-        case .start(let from, _, _, let owner):
+        case .start(from: let from, media: _, callId: _, sid: _, ownerBareJid: let owner):
             await env.logger.log("call.reducer", .debug, "Process incoming call from \(from), for \(owner)", nil, nil)
             guard let call = state.callState.activeCall else { return .none }
             await env.callSystem.reportIncoming(call: call)
@@ -330,6 +462,20 @@ private extension CallReducer {
 
         case .reported:
             return .none
+
+        case .reportFailed(let callId, let reason):
+            guard let call = state.callState.activeCall, call.callId == callId else {
+                await env.logger.log("call.reducer", .debug, "drop incoming report failure for unknown call", ["callId": "\(callId)"], nil)
+                return .none
+            }
+
+            await env.logger.log("call.reducer", .error, "incoming call report failed", ["error": reason], nil)
+            await env.webrtc.stop(session: call.session)
+
+            return .seq([
+                .call(.incoming(.sendReject)),
+                .call(.clean)
+            ])
 
         case .sendRinging:
             guard let call = state.callState.activeCall else {
@@ -383,24 +529,26 @@ private extension CallReducer {
                 await env.logger.log("call.reducer", .debug, "drop call answered for unknown call id", ["callId": "\(callId)"], nil)
                 return .none
             }
-            let hasMicrophone = await CallPermissions.isMicrophoneGranted
-            let hasCamera = call.media == .video ? await CallPermissions.isCameraGranted : true
-            guard hasMicrophone, hasCamera else {
-                await env.logger.log("call.reducer", .error, "incoming call permissions denied", ["media": call.media.rawValue], nil)
+            guard await hasPermissions(for: call.media) else {
+                await env.logger.log("call.reducer", .error, "incoming call permissions denied", ["media": call.media.rawValue, "sid": call.sid], nil)
                 return .seq([
                     .call(.incoming(.sendDecline)),
-                    .call(.finishing(.jingleEnded(reason: "cancel")))
+                    .call(.finishing(.permissionDenied(call.session)))
                 ])
             }
-            await env.webrtc.start(hasVideo: call.media == .video)
+            await env.webrtc.start(session: call.session, hasVideo: call.media == .video)
             return .just(.clients(.clientSend(
                 bareJid: call.ownerBareJid,
                 action: .jingle(.acceptIncoming)
             )))
 
-        case .sendAnswer(let answer):
+        case .sendAnswer(let session, let answer):
             guard let call = state.callState.activeCall else {
                 await env.logger.log("call.reducer", .error, "unknown call", nil, nil)
+                return .none
+            }
+            guard call.session == session else {
+                await env.logger.log("call.reducer", .debug, "drop local answer for stale WebRTC session", ["eventSid": session.sid, "activeSid": call.sid], nil)
                 return .none
             }
             return .just(.clients(.clientSend(
@@ -414,9 +562,13 @@ private extension CallReducer {
 private extension CallReducer {
     static func processIce(state: AppState, action: AppAction.CallAction.Ice, env: AppEnvironment) async -> AsyncStream<AppAction> {
         switch action {
-        case .sendLocalCandidate(let sdp, let sdpMid, let sdpMLineIndex):
+        case .sendLocalCandidate(let session, let sdp, let sdpMid, let sdpMLineIndex):
             guard let call = state.callState.activeCall else {
                 await env.logger.log("call.reducer", .error, "unknown call", nil, nil)
+                return .none
+            }
+            guard call.session == session else {
+                await env.logger.log("call.reducer", .debug, "drop local ICE for stale WebRTC session", ["eventSid": session.sid, "activeSid": call.sid], nil)
                 return .none
             }
             return .just(.clients(.clientSend(
@@ -425,7 +577,11 @@ private extension CallReducer {
             )))
 
         case .gotRemoteIce(let sdp, let sdpMid, let sdpMLineIndex):
-            await env.webrtc.setRemoteCandidate(.init(sdp: sdp, sdpMid: sdpMid, sdpMLineIndex: sdpMLineIndex))
+            guard let call = state.callState.activeCall else { return .none }
+            await env.webrtc.setRemoteCandidate(
+                .init(sdp: sdp, sdpMid: sdpMid, sdpMLineIndex: sdpMLineIndex),
+                session: call.session
+            )
             return .none
         }
     }
@@ -435,19 +591,57 @@ private extension CallReducer {
     static func processLib(state: AppState, bareJid: String, event: another_xmpp_swift.ClientEvent.Jingle, env: AppEnvironment) async -> AsyncStream<AppAction> {
         if let activeCall = state.callState.activeCall {
             switch event {
-            case .incomingProposal:
-                if activeCall.status != .finished {
-                    return .just(.clients(.clientSend(
-                        bareJid: bareJid,
-                        action: .jingle(.declineIncomingBusy)
-                    )))
+            case .incomingProposal(let from, _, let sid):
+                if activeCall.status == .finished {
+                    break
                 }
 
-            default:
-                guard activeCall.ownerBareJid == bareJid else {
-                    await env.logger.log("call.reducer", .debug, "drop jingle event for another local account", ["event": "\(event)", "eventOwner": bareJid, "activeCallOwner": activeCall.ownerBareJid], nil)
+                if activeCall.ownerBareJid == bareJid, activeCall.sid == sid {
+                    await env.logger.log("call.reducer", .debug, "drop duplicate incoming proposal for current call", ["sid": sid, "from": from], nil)
                     return .none
                 }
+
+                await env.logger.log(
+                    "call.reducer",
+                    .debug,
+                    "send busy for incoming proposal while another call is active",
+                    [
+                        "eventOwner": bareJid,
+                        "eventSid": sid,
+                        "eventFrom": from,
+                        "activeOwner": activeCall.ownerBareJid,
+                        "activeSid": activeCall.sid,
+                        "activePeer": activeCall.peer
+                    ],
+                    nil
+                )
+
+                return .just(.clients(.clientSend(
+                    bareJid: bareJid,
+                    action: .jingle(.declineIncomingBusy)
+                )))
+
+            default:
+                guard activeCall.status != .finished else {
+                    await env.logger.log("call.reducer", .debug, "drop jingle event for terminal call", ["event": "\(event)", "activeSid": activeCall.sid], nil)
+                    return .none
+                }
+
+                guard jingleEventMatchesActiveCall(event, ownerBareJid: bareJid, activeCall: activeCall) else {
+                    await env.logger.log(
+                        "call.reducer",
+                        .debug,
+                        "drop stale jingle event",
+                        staleJingleEventLogPayload(event, ownerBareJid: bareJid, activeCall: activeCall),
+                        nil
+                    )
+                    return .none
+                }
+            }
+        } else {
+            guard case .incomingProposal = event else {
+                await env.logger.log("call.reducer", .debug, "drop jingle event without active call", ["event": "\(event)", "eventOwner": bareJid], nil)
+                return .none
             }
         }
 
@@ -458,25 +652,32 @@ private extension CallReducer {
         case .incomingProceed:
             return .just(.call(.outgoing(.prepareOffer)))
 
-        case .incomingAnswer(let sdpAnswer):
+        case .incomingAnswer(_, _, let sdpAnswer):
             return .just(.call(.outgoing(.gotAnswer(sdpAnswer))))
 
-        case .remoteIceCandidate(let sdp, let sdpMid, let sdpMLineIndex):
+        case .remoteIceCandidate(_, _, let sdp, let sdpMid, let sdpMLineIndex):
             return .just(.call(.ice(.gotRemoteIce(sdp, sdpMid, sdpMLineIndex))))
 
-        case .ended(let reason):
+        case .ended(_, _, let reason):
             return .just(.call(.finishing(.jingleEnded(reason: reason))))
 
         case .incomingProposal(let from, let media, let sid):
             guard let media = Call.Media(rawValue: media.rawValue) else { return .none }
             let callId = callIdFromIncomingSid(sid)
             return .seq([
-                .call(.incoming(.start(from, media, callId, bareJid))),
+                .call(.incoming(.start(
+                    from: from,
+                    media: media,
+                    callId: callId,
+                    sid: sid,
+                    ownerBareJid: bareJid
+                ))),
                 .call(.incoming(.sendRinging))
             ])
 
-        case .incomingOffer(let offer):
-            await env.webrtc.setRemoteSdp(.init(kind: .offer, sdp: offer))
+        case .incomingOffer(_, _, let offer):
+            guard let call = state.callState.activeCall else { return .none }
+            await env.webrtc.setRemoteSdp(.init(kind: .offer, sdp: offer), session: call.session)
             return .none
         }
     }
@@ -556,56 +757,96 @@ private extension CallReducer {
         switch action {
         case .endPressed:
             guard let call = state.callState.activeCall else {
-                await env.logger.log("call.reducer", .error, "unknown call", nil, nil)
+                await env.logger.log("call.reducer", .error, "endPressed without active call", nil, nil)
                 return .none
             }
 
-            if call.isKnownToCallKit {
+            guard call.status != .finished else {
+                return await cleanupAfterTerminalState(call)
+            }
+
+            if shouldRequestCallKitEnd(call) {
                 return await requestCallKitEndIfNeeded(call: call, env: env)
             }
 
-            await env.webrtc.stop()
-
-            switch call.direction {
-            case .outgoing:
-                if call.status == .connected {
-                    return await hangupThenCleanAfterDelay(call: call)
-                }
-
-                return .just(.call(.clean))
-
-            case .incoming:
-                if call.status == .ringing {
-                    return .seq([
-                        .call(.incoming(.sendDecline)),
-                        .call(.clean)
-                    ])
-                }
-
-                if call.status == .connected {
-                    return await hangupThenCleanAfterDelay(call: call)
-                }
-
-                return .seq([
-                    .clients(.clientSend(bareJid: call.ownerBareJid, action: .jingle(.hangup))),
-                    .call(.clean)
-                ])
-            }
+            return await finishLocalEndWithoutCallKit(call: call, env: env)
 
         case .jingleEnded(let reason):
-            guard let call = state.callState.activeCall else { return .none }
-
-            if call.isKnownToCallKit {
-                return await requestCallKitEndIfNeeded(call: call, env: env)
+            guard let call = state.callState.activeCall else {
+                return .none
             }
 
-            await env.webrtc.stop()
-            return await cleanupAfterTerminalState(
-                call.withUpdatedFinishReason(resolvedFinishReason(reason, call: call))
+            let finishedCall = call.withTerminalReason(
+                resolvedFinishReason(reason, call: call)
             )
+
+            if shouldRequestCallKitEnd(call) {
+                return await requestCallKitEndIfNeeded(call: finishedCall, env: env)
+            }
+
+            await env.webrtc.stop(session: call.session)
+            return await cleanupAfterTerminalState(finishedCall)
+
+        case .webRtcConnectionBroken(let session):
+            guard let call = state.callState.activeCall, call.session == session else {
+                await env.logger.log("call.reducer", .debug, "drop WebRTC connectionBroken for stale session", ["eventSid": session.sid], nil)
+                return .none
+            }
+
+            let finishedCall = call.withTerminalReason(
+                resolvedFinishReason("err", call: call)
+            )
+
+            if shouldRequestCallKitEnd(call) {
+                return await requestCallKitEndIfNeeded(call: finishedCall, env: env)
+            }
+
+            await env.webrtc.stop(session: call.session)
+            return await cleanupAfterTerminalState(finishedCall)
+
+        case .permissionDenied(let session):
+            guard let call = state.callState.activeCall, call.session == session else {
+                await env.logger.log("call.reducer", .debug, "drop permissionDenied for stale session", ["eventSid": session.sid], nil)
+                return .none
+            }
+
+            let finishedCall = call.withTerminalReason(.permissionDenied)
+
+            if shouldRequestCallKitEnd(call) {
+                return await requestCallKitEndIfNeeded(call: finishedCall, env: env)
+            }
+
+            await env.webrtc.stop(session: call.session)
+            return await cleanupAfterTerminalState(finishedCall)
 
         case .callKitEndRequested:
             return .none
+
+        case .callKitEndRequestFailed(let callId, let reason):
+            guard let call = state.callState.activeCall, call.callId == callId else {
+                await env.logger.log("call.reducer", .debug, "drop callKit end failure for unknown call", ["callId": "\(callId)"], nil)
+                return .none
+            }
+
+            await env.logger.log("call.reducer", .error, "callKit end request failed, force cleanup", ["error": reason], nil)
+            return await forceCleanupAfterCallKitFailure(call: call, env: env)
+
+        case .callKitProviderReset:
+            guard let call = state.callState.activeCall else {
+                return .none
+            }
+
+            await env.logger.log("call.reducer", .error, "callKit provider reset, force cleanup", nil, nil)
+            return await forceCleanupAfterCallKitFailure(call: call, env: env)
+
+        case .callKitActionTimedOut(let callId):
+            guard let call = state.callState.activeCall, call.callId == callId else {
+                await env.logger.log("call.reducer", .debug, "drop timed out CallKit action for unknown call", ["callId": "\(callId)"], nil)
+                return .none
+            }
+
+            await env.logger.log("call.reducer", .error, "callKit action timed out, force cleanup", nil, nil)
+            return await forceCleanupAfterCallKitFailure(call: call, env: env)
 
         case .callKitEnded(let callId):
             guard let call = state.callState.activeCall, call.callId == callId else {
@@ -613,47 +854,101 @@ private extension CallReducer {
                 return .none
             }
 
-            await env.webrtc.stop()
+            await env.webrtc.stop(session: call.session)
 
             if call.finishReason != .none {
-                return await cleanupAfterTerminalState(call)
+                return await cleanupAfterTerminalState(call.withUpdatedStatus(.finished))
             }
 
-            switch call.direction {
-            case .incoming:
-                if call.status == .ringing {
-                    return .seq([
-                        .call(.incoming(.sendDecline)),
-                        .call(.clean)
-                    ])
-                }
-
-                if call.status == .connected {
-                    return await hangupThenCleanAfterDelay(call: call)
-                }
-
-                return .seq([
-                    .clients(.clientSend(bareJid: call.ownerBareJid, action: .jingle(.hangup))),
-                    .call(.clean)
-                ])
-
-            case .outgoing:
-                if call.status == .connected {
-                    return await hangupThenCleanAfterDelay(call: call)
-                }
-
-                return .seq([
-                    .clients(.clientSend(bareJid: call.ownerBareJid, action: .jingle(.hangup))),
-                    .call(.clean)
-                ])
-            }
+            return await finishLocalEndAfterCallKitEnd(call: call, env: env)
         }
+    }
+
+    static func shouldRequestCallKitEnd(_ call: Call) -> Bool {
+        guard call.isCallKitEndRequested == false else { return false }
+        return call.isKnownToCallKit || call.isCallKitStartRequested
+    }
+
+    static func finishLocalEndWithoutCallKit(call: Call, env: AppEnvironment) async -> AsyncStream<AppAction> {
+        await env.webrtc.stop(session: call.session)
+        return await sendProtocolEndIfNeededThenClean(call: call)
+    }
+
+    static func finishLocalEndAfterCallKitEnd(call: Call, env: AppEnvironment) async -> AsyncStream<AppAction> {
+        await sendProtocolEndLogIfNeeded(call: call, env: env)
+        return await sendProtocolEndIfNeededThenClean(call: call)
+    }
+
+    static func sendProtocolEndIfNeededThenClean(call: Call) async -> AsyncStream<AppAction> {
+        switch call.direction {
+        case .incoming:
+            if call.terminalDecisionStatus == .ringing {
+                return .seq([
+                    .call(.incoming(.sendDecline)),
+                    .call(.clean)
+                ])
+            }
+
+            guard shouldSendProtocolEnd(for: call) else {
+                return .just(.call(.clean))
+            }
+
+            return await hangupThenCleanAfterDelay(call: call)
+
+        case .outgoing:
+            guard shouldSendProtocolEnd(for: call) else {
+                return .just(.call(.clean))
+            }
+
+            return await hangupThenCleanAfterDelay(call: call)
+        }
+    }
+
+    static func shouldSendProtocolEnd(for call: Call) -> Bool {
+        switch call.terminalDecisionStatus {
+        case .ringing, .connecting, .connected:
+            return true
+
+        case .preparing, .prepared, .reported, .ending, .finished:
+            return false
+        }
+    }
+
+    static func sendProtocolEndLogIfNeeded(call: Call, env: AppEnvironment) async {
+        guard shouldSendProtocolEnd(for: call) else {
+            await env.logger.log("call.reducer", .debug, "skip protocol end because signaling was not started", ["sid": call.sid, "status": "\(call.terminalDecisionStatus)"], nil)
+            return
+        }
+    }
+
+    static func forceCleanupAfterCallKitFailure(call: Call, env: AppEnvironment) async -> AsyncStream<AppAction> {
+        await env.webrtc.stop(session: call.session)
+
+        switch call.direction {
+        case .incoming:
+            if call.terminalDecisionStatus == .ringing {
+                return .seq([
+                    .call(.incoming(.sendReject)),
+                    .call(.clean)
+                ])
+            }
+
+        case .outgoing:
+            break
+        }
+
+        return .seq([
+            .clients(.clientSend(bareJid: call.ownerBareJid, action: .jingle(.hangup))),
+            .call(.clean)
+        ])
     }
 
     static func cleanupAfterTerminalState(_ call: Call) async -> AsyncStream<AppAction> {
         switch call.finishReason {
         case .ended:
-            _ = try? await Task.sleep(for: .seconds(1))
+            return cleanAfterDelay()
+
+        case .acceptedElsewhere:
             return .just(.call(.clean))
 
         case .retracted:
@@ -663,8 +958,15 @@ private extension CallReducer {
 
             return .just(.call(.clean))
 
-        case .busy, .connectivityError, .securityError:
+        case .connectivityError, .securityError, .permissionDenied, .callKitFailed:
             return .none
+
+        case .busy:
+            if call.direction == .outgoing {
+                return .none
+            }
+
+            return cleanAfterDelay()
 
         case .none:
             return .just(.call(.clean))
@@ -672,68 +974,218 @@ private extension CallReducer {
     }
 
     static func hangupThenCleanAfterDelay(call: Call) async -> AsyncStream<AppAction> {
-        _ = try? await Task.sleep(for: .seconds(1))
+        AsyncStream { continuation in
+            continuation.yield(.clients(.clientSend(
+                bareJid: call.ownerBareJid,
+                action: .jingle(.hangup)
+            )))
 
-        return .seq([
-            .clients(.clientSend(bareJid: call.ownerBareJid, action: .jingle(.hangup))),
-            .call(.clean)
-        ])
+            let task = Task {
+                _ = try? await Task.sleep(for: .seconds(1))
+                continuation.yield(.call(.clean))
+                continuation.finish()
+            }
+
+            continuation.onTermination = { @Sendable _ in
+                task.cancel()
+            }
+        }
+    }
+
+    static func cleanAfterDelay() -> AsyncStream<AppAction> {
+        AsyncStream { continuation in
+            let task = Task {
+                _ = try? await Task.sleep(for: .seconds(1))
+                continuation.yield(.call(.clean))
+                continuation.finish()
+            }
+
+            continuation.onTermination = { @Sendable _ in
+                task.cancel()
+            }
+        }
     }
 
     static func requestCallKitEndIfNeeded(call: Call, env: AppEnvironment) async -> AsyncStream<AppAction> {
-        guard call.isKnownToCallKit else { return .none }
-        guard call.isCallKitEndRequested == false else { return .none }
-
+        guard shouldRequestCallKitEnd(call) else { return .none }
         await env.callSystem.endCall(call: call)
         return .just(.call(.finishing(.callKitEndRequested(call.callId))))
     }
 }
 
-private func reasonFromString(_ reason: String) -> Call.FinishReason {
-    switch reason {
-    case "success":
-        return .ended
+private extension CallReducer {
+    static func resolvedFinishReason(_ reason: String, call: Call) -> Call.FinishReason {
+        let normalizedReason = reason
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
 
-    case "retract":
-        return .retracted
+        switch normalizedReason {
+        case "", "none":
+            return call.terminalDecisionStatus == .connected ? .ended : .connectivityError
 
-    case "busy":
-        return .busy
+        case "success", "ended", "end", "normal", "hangup", "gone":
+            return .ended
 
-    case "cancel":
-        return .retracted
+        case "accepted-elsewhere", "accepted_elsewhere", "acceptedelsewhere":
+            return .acceptedElsewhere
 
-    case "security-error":
-        return .securityError
+        case "busy":
+            return .busy
 
-    default:
-        return .connectivityError
+        case "reject", "rejected", "decline", "declined", "cancel", "cancelled":
+            if call.direction == .outgoing {
+                return .busy
+            }
+
+            return .retracted
+
+        case "retract", "retracted":
+            return .retracted
+
+        case "security-error", "securityerror", "crypto-error", "cryptoerror", "decryption-failed":
+            return .securityError
+
+        case "err", "error", "failed", "failure", "timeout", "unknown", "connectivity-error", "connectivityerror", "failed-transport", "unsupported-transports":
+            return .connectivityError
+
+        default:
+            return call.terminalDecisionStatus == .connected ? .ended : .connectivityError
+        }
     }
-}
 
-private func resolvedFinishReason(_ reason: String, call: Call) -> Call.FinishReason {
-    let mapped = reasonFromString(reason)
+    static func reasonFromString(_ reason: String) -> Call.FinishReason {
+        switch reason {
+        case "success":
+            return .ended
 
-    guard reason == "success" else {
-        return mapped
+        case "retract":
+            return .retracted
+
+        case "busy":
+            return .busy
+
+        case "cancel":
+            return .retracted
+
+        case "security-error":
+            return .securityError
+
+        default:
+            return .connectivityError
+        }
     }
 
-    return call.status == .connected ? .ended : .connectivityError
-}
+    static func callIdFromIncomingSid(_ sid: String) -> UUID {
+        if let uuid = UUID(uuidString: sid) {
+            return uuid
+        }
 
-private func callIdFromIncomingSid(_ sid: String) -> UUID {
-    if let uuid = UUID(uuidString: sid) {
-        return uuid
+        var bytes = Array(SHA256.hash(data: Data(sid.utf8)).prefix(16))
+        bytes[6] = (bytes[6] & 0x0F) | 0x50
+        bytes[8] = (bytes[8] & 0x3F) | 0x80
+
+        return UUID(uuid: (
+            bytes[0], bytes[1], bytes[2], bytes[3],
+            bytes[4], bytes[5], bytes[6], bytes[7],
+            bytes[8], bytes[9], bytes[10], bytes[11],
+            bytes[12], bytes[13], bytes[14], bytes[15]
+        ))
     }
 
-    var bytes = Array(SHA256.hash(data: Data(sid.utf8)).prefix(16))
-    bytes[6] = (bytes[6] & 0x0F) | 0x50
-    bytes[8] = (bytes[8] & 0x3F) | 0x80
+    static func jingleEventMatchesActiveCall(_ event: another_xmpp_swift.ClientEvent.Jingle, ownerBareJid: String, activeCall: Call) -> Bool {
+        guard activeCall.ownerBareJid == ownerBareJid else { return false }
+        guard jingleEventDirectionMatchesActiveCall(event, activeCall: activeCall) else { return false }
 
-    return UUID(uuid: (
-        bytes[0], bytes[1], bytes[2], bytes[3],
-        bytes[4], bytes[5], bytes[6], bytes[7],
-        bytes[8], bytes[9], bytes[10], bytes[11],
-        bytes[12], bytes[13], bytes[14], bytes[15]
-    ))
+        switch event {
+        case .incomingProposal:
+            return false
+
+        case .incomingRinging(let from, let sid):
+            return jingleAddressMatchesActiveCall(from: from, sid: sid, activeCall: activeCall)
+
+        case .incomingProceed(let fullJid, let sid, _):
+            return jingleAddressMatchesActiveCall(from: fullJid, sid: sid, activeCall: activeCall)
+
+        case .incomingOffer(let from, let sid, _):
+            return jingleAddressMatchesActiveCall(from: from, sid: sid, activeCall: activeCall)
+
+        case .incomingAnswer(let from, let sid, _):
+            return jingleAddressMatchesActiveCall(from: from, sid: sid, activeCall: activeCall)
+
+        case .remoteIceCandidate(let from, let sid, _, _, _):
+            return jingleAddressMatchesActiveCall(from: from, sid: sid, activeCall: activeCall)
+
+        case .ended(let from, let sid, _):
+            return jingleAddressMatchesActiveCall(from: from, sid: sid, activeCall: activeCall)
+        }
+    }
+
+    static func jingleEventDirectionMatchesActiveCall(_ event: another_xmpp_swift.ClientEvent.Jingle, activeCall: Call) -> Bool {
+        switch event {
+        case .incomingProposal:
+            return true
+
+        case .incomingRinging, .incomingProceed, .incomingAnswer:
+            return activeCall.direction == .outgoing
+
+        case .incomingOffer:
+            return activeCall.direction == .incoming
+
+        case .remoteIceCandidate, .ended:
+            return true
+        }
+    }
+
+    static func jingleAddressMatchesActiveCall(from: String, sid: String, activeCall: Call) -> Bool {
+        activeCall.sid == sid && bareJidPart(from) == bareJidPart(activeCall.peer)
+    }
+
+    static func bareJidPart(_ jid: String) -> String {
+        String(jid.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false).first ?? Substring(jid))
+    }
+
+    static func staleJingleEventLogPayload(_ event: another_xmpp_swift.ClientEvent.Jingle, ownerBareJid: String, activeCall: Call) -> [String: String] {
+        var payload = [
+            "event": "\(event)",
+            "eventOwner": ownerBareJid,
+            "activeOwner": activeCall.ownerBareJid,
+            "activeSid": activeCall.sid,
+            "activePeer": activeCall.peer,
+            "activeDirection": "\(activeCall.direction)",
+            "activeStatus": "\(activeCall.status)"
+        ]
+
+        switch event {
+        case .incomingProposal(let from, _, let sid):
+            payload["eventFrom"] = from
+            payload["eventSid"] = sid
+
+        case .incomingRinging(let from, let sid):
+            payload["eventFrom"] = from
+            payload["eventSid"] = sid
+
+        case .incomingProceed(let fullJid, let sid, _):
+            payload["eventFrom"] = fullJid
+            payload["eventSid"] = sid
+
+        case .incomingOffer(let from, let sid, _):
+            payload["eventFrom"] = from
+            payload["eventSid"] = sid
+
+        case .incomingAnswer(let from, let sid, _):
+            payload["eventFrom"] = from
+            payload["eventSid"] = sid
+
+        case .remoteIceCandidate(let from, let sid, _, _, _):
+            payload["eventFrom"] = from
+            payload["eventSid"] = sid
+
+        case .ended(let from, let sid, _):
+            payload["eventFrom"] = from
+            payload["eventSid"] = sid
+        }
+
+        return payload
+    }
+    // swiftlint:disable:next file_length
 }

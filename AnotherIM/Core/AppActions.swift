@@ -128,17 +128,19 @@ enum AppAction {
     enum CallAction {
         enum Outgoing {
             case start(String, Call.Media, String?, String)
+            case preparing(Call)
             case prepared(Call)
             case reported(UUID)
             case sendPropose
             case prepareOffer
-            case sendOffer(String)
+            case sendOffer(CallSessionIdentity, String)
             case gotAnswer(String)
-            case ready
+            case ready(CallSessionIdentity)
+            case reportFailed(UUID, String)
         }
 
         enum Incoming {
-            case start(String, Call.Media, UUID, String)
+            case start(from: String, media: Call.Media, callId: UUID, sid: String, ownerBareJid: String)
             case reported(UUID)
             case sendRinging
             case remoteFinish(reason: String)
@@ -146,11 +148,12 @@ enum AppAction {
             case sendReject
             case sendDecline
             case answered(UUID)
-            case sendAnswer(String)
+            case sendAnswer(CallSessionIdentity, String)
+            case reportFailed(UUID, String)
         }
 
         enum Ice {
-            case sendLocalCandidate(String, String?, Int32)
+            case sendLocalCandidate(CallSessionIdentity, String, String?, Int32)
             case gotRemoteIce(String, String?, Int32)
         }
 
@@ -162,8 +165,8 @@ enum AppAction {
         }
 
         enum Video {
-            case localVideoAvailabilityChanged(Bool)
-            case remoteVideoAvailabilityChanged(Bool)
+            case localVideoAvailabilityChanged(CallSessionIdentity, Bool)
+            case remoteVideoAvailabilityChanged(CallSessionIdentity, Bool)
             case attachLocalRenderer
             case attachRemoteRenderer
         }
@@ -171,14 +174,14 @@ enum AppAction {
         enum Control {
             case mute
             case unmute
-            case audioEnabled(Bool)
+            case audioEnabled(CallSessionIdentity, Bool)
             case switchCamera
-            case cameraPositionChanged(Call.VideoRoute)
+            case cameraPositionChanged(CallSessionIdentity, Call.VideoRoute)
             case switchSpeaker
-            case speakerChanged(enabled: Bool)
+            case speakerChanged(CallSessionIdentity, Bool)
             case enableVideo
             case disableVideo
-            case videoChanged(enabled: Bool)
+            case videoChanged(CallSessionIdentity, Bool)
             case endCall
         }
 
@@ -187,6 +190,11 @@ enum AppAction {
             case callKitEndRequested(UUID)
             case callKitEnded(UUID)
             case jingleEnded(reason: String)
+            case webRtcConnectionBroken(CallSessionIdentity)
+            case callKitEndRequestFailed(UUID, String)
+            case callKitProviderReset
+            case callKitActionTimedOut(UUID)
+            case permissionDenied(CallSessionIdentity)
         }
 
         case wrappers(Wrappers)

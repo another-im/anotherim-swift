@@ -4,18 +4,14 @@ import SwiftUI
 struct ConversationSettingsScreen: View {
     @Environment(\.router) var router
 
-    @State private var conversation: Conversation?
-    @State private var currentAccountId: String?
+    @State private var conversationState: ConversationState?
 
     var body: some View {
         Form {
             Group {
                 // Main info
                 Section {
-                    ConversationUserInfoView(
-                        conversation: $conversation,
-                        currentAccountId: currentAccountId
-                    )
+                    ConversationUserInfoView()
                 }
                 .listRowBackground(Color.clear)
                 .containerRelativeFrame(.horizontal, alignment: .center)
@@ -23,7 +19,7 @@ struct ConversationSettingsScreen: View {
                 Section {
                     Menu {
                         Button(L10n.Conversation.Info.Jid.copy) {
-                            UIPasteboard.general.string = conversation?.participantJid
+                            UIPasteboard.general.string = conversationState?.dialogId
                             router.showStatusToast(
                                 .normal(
                                     iconName: "document.on.document",
@@ -34,7 +30,7 @@ struct ConversationSettingsScreen: View {
                     } label: {
                         SharedInfoRow(
                             title: L10n.Conversation.Info.Jid.title,
-                            value: .init(conversation?.participantJid ?? ""),
+                            value: .init(conversationState?.dialogId ?? ""),
                             trailingIconName: "document.on.document"
                         )
                     }
@@ -63,7 +59,7 @@ struct ConversationSettingsScreen: View {
                         title: L10n.EncryptionKeys.title,
                         actionIconType: .app
                     ) {
-                        let jid = conversation?.participantJid ?? ""
+                        let jid = conversationState?.dialogId ?? ""
                         Task { await appStore.send(.keys(.getKeysInfo(jid: jid))) }
                         router.showScreen(.push) { _ in
                             EncryptionKeysScreen()
@@ -109,6 +105,11 @@ struct ConversationSettingsScreen: View {
             //     // TODO: - Fix when isSelected will work
             //     currentAccountId = state.accounts.list.first?.id
             // }
+            for await state in await appStore.stateStream() {
+                if conversationState != state.conversationState {
+                    conversationState = state.conversationState
+                }
+            }
         }
     }
 }

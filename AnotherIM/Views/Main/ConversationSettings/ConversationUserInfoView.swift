@@ -4,9 +4,7 @@ import SwiftUI
 struct ConversationUserInfoView: View {
     @Environment(\.router) var router
 
-    @Binding var conversation: Conversation?
-    var currentAccountId: String?
-
+    @State private var conversationState: ConversationState?
     @State private var notificationsIsMuted: Bool = false
 
     var body: some View {
@@ -17,12 +15,12 @@ struct ConversationUserInfoView: View {
 
                 VStack(spacing: UIConstants.defaultSpacing) {
                     SharedAvatarView(
-                        iconType: .charCircle(conversation?.participantJid ?? ""),
+                        iconType: .charCircle(conversationState?.dialogId ?? ""),
                         iconSize: .large
                     )
 
                     VStack(spacing: 6) {
-                        Text(conversation?.participantName ?? conversation?.participantJid ?? "")
+                        Text(conversationState?.dialogId ?? "")
                             .font(.head2semibold)
                             .foregroundStyle(Color.Material.Text.main)
 
@@ -44,14 +42,14 @@ struct ConversationUserInfoView: View {
                         subtitle: L10n.Conversation.Settings.Action.Call.question
                     ) {
                         Button(L10n.Global.confirm) {
-                            if let conversation {
+                            if let conversationState {
                                 Task {
                                     if await CallPermissions.isMicrophoneGranted {
                                         await appStore.send(.call(.outgoing(.start(
-                                            conversation.participantJid,
+                                            conversationState.dialogId ?? "",
                                             .audio,
-                                            conversation.participantName,
-                                            currentAccountId ?? ""
+                                            conversationState.dialogId,
+                                            conversationState.ownerBareJid ?? ""
                                         ))))
                                     } else {
                                         CallPermissions.showSettingsAlert(router: router, isVideo: false)
@@ -78,16 +76,16 @@ struct ConversationUserInfoView: View {
                         subtitle: L10n.Conversation.Settings.Action.Video.question
                     ) {
                         Button(L10n.Global.confirm) {
-                            if let conversation {
+                            if let conversationState {
                                 Task {
                                     let micGranted = await CallPermissions.isMicrophoneGranted
                                     let camGranted = await CallPermissions.isCameraGranted
                                     if micGranted && camGranted {
                                         await appStore.send(.call(.outgoing(.start(
-                                            conversation.participantJid,
+                                            conversationState.dialogId ?? "",
                                             .video,
-                                            conversation.participantName,
-                                            currentAccountId ?? ""
+                                            conversationState.dialogId,
+                                            conversationState.ownerBareJid ?? ""
 
                                         ))))
                                     } else {
@@ -163,20 +161,24 @@ struct ConversationUserInfoView: View {
                 }
             }
         }
-        .task(id: conversation) {
-            guard let accountId = currentAccountId, let jid = conversation?.participantJid
-            else {
-                notificationsIsMuted = false
-                return
+        // .task(id: conversation) {
+        //     guard let accountId = currentAccountId, let jid = conversation?.participantJid
+        //     else {
+        //         notificationsIsMuted = false
+        //         return
+        //     }
+        //     notificationsIsMuted = UserData.Chats.List.mutedChats[accountId]?.contains(jid) ?? false
+        // }
+        .task {
+            for await state in await appStore.stateStream() {
+                if conversationState != state.conversationState {
+                    conversationState = state.conversationState
+                }
             }
-            notificationsIsMuted = UserData.Chats.List.mutedChats[accountId]?.contains(jid) ?? false
         }
     }
 
-    private func actionButton(
-        systemImage: String,
-        label: String
-    ) -> some View {
+    private func actionButton(systemImage: String, label: String) -> some View {
         VStack(spacing: UIConstants.mediumSpacing) {
             Image(systemName: systemImage)
                 .font(.system(size: 20))
@@ -192,20 +194,21 @@ struct ConversationUserInfoView: View {
         .cornerRadius(UIConstants.defaultCornerRadius)
     }
 
-    private func muteUser(_ mute: Bool) {
-        guard let currentAccountId, let conversation else { return }
-        var map = UserData.Chats.List.mutedChats
-        var set = map[currentAccountId] ?? []
-
-        if set.contains(conversation.participantJid) {
-            set.remove(conversation.participantJid)
-        } else {
-            set.insert(conversation.participantJid)
-        }
-
-        map[currentAccountId] = set
-        UserData.Chats.List.mutedChats = map
-
-        notificationsIsMuted = mute
+    private func muteUser(_: Bool) {
+        // TODO: FIX ME!
+        // guard let conversationState else { return }
+        // var map = UserData.Chats.List.mutedChats
+        // var set = map[conversationState.ownerBareJid] ?? []
+        //
+        // if set.contains(conversation.participantJid) {
+        //     set.remove(conversation.participantJid)
+        // } else {
+        //     set.insert(conversation.participantJid)
+        // }
+        //
+        // map[currentAccountId] = set
+        // UserData.Chats.List.mutedChats = map
+        //
+        // notificationsIsMuted = mute
     }
 }

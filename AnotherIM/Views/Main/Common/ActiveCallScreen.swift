@@ -254,7 +254,7 @@ struct CallUserView: View {
 
 private func callLabel(_ call: Call) -> String {
     switch call.status {
-    case .preparing, .prepared, .reported, .connecting:
+    case .preparing, .prepared, .reported, .connecting, .ending:
         L10n.Call.Status.connecting
 
     case .ringing:
@@ -373,7 +373,7 @@ private struct CallActionsView: View {
                     iconColor: Color.Material.Text.primaryButton,
                     backgroundColor: Color.Material.Text.primaryButton.opacity(0.6),
                     title: L10n.Call.Action.flip,
-                    isEnabled: call.status != .finished
+                    isEnabled: call.status != .finished && call.status != .ending
                 ) {
                     Task {
                         await appStore.send(.call(.control(.switchCamera)))
@@ -385,7 +385,7 @@ private struct CallActionsView: View {
                     iconColor: Color.Material.Text.primaryButton,
                     backgroundColor: Color.Material.Text.primaryButton.opacity(0.6),
                     title: L10n.Call.Action.video,
-                    isEnabled: call.status != .finished
+                    isEnabled: call.status != .finished && call.status != .ending
                 ) {
                     if call.isVideoEnabled {
                         Task {
@@ -403,7 +403,7 @@ private struct CallActionsView: View {
                     iconColor: Color.Material.Text.primaryButton,
                     backgroundColor: Color.Material.Text.primaryButton.opacity(0.6),
                     title: L10n.Call.Action.audio,
-                    isEnabled: call.status != .finished
+                    isEnabled: call.status != .finished && call.status != .ending
                 ) {
                     Task {
                         await appStore.send(.call(.control(.switchSpeaker)))
@@ -416,7 +416,7 @@ private struct CallActionsView: View {
                 iconColor: Color.Material.Text.primaryButton,
                 backgroundColor: Color.Material.Text.primaryButton.opacity(0.6),
                 title: L10n.Call.Action.mute,
-                isEnabled: call.status != .finished
+                isEnabled: call.status != .finished && call.status != .ending
             ) {
                 if call.isMuted {
                     Task {
@@ -434,7 +434,7 @@ private struct CallActionsView: View {
                 iconColor: Color.Material.Text.primaryButton,
                 backgroundColor: Color.Rainbow.red800,
                 title: L10n.Call.Action.end,
-                isEnabled: call.status != .finished
+                isEnabled: call.status != .finished && call.status != .ending
             ) {
                 Task {
                     await appStore.send(.call(.control(.endCall)))

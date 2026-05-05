@@ -4,6 +4,7 @@ import CryptoKit
 import Foundation
 
 enum CallReducer {
+    // swiftlint:disable:next cyclomatic_complexity
     static func reduce(state: AppState, action: AppAction) -> AppState {
         var newState = state
         switch action {
@@ -11,9 +12,12 @@ enum CallReducer {
             newState.callState.activeCall = call
 
         case .call(.outgoing(.prepared(let call))):
-            if newState.callState.activeCall?.session == call.session {
-                newState.callState.activeCall = call
-            }
+            guard let activeCall = newState.callState.activeCall else { break }
+            guard activeCall.session == call.session else { break }
+            guard activeCall.status != .ending, activeCall.status != .finished else { break }
+            var preparedCall = call
+            preparedCall.isCallKitStartRequested = true
+            newState.callState.activeCall = preparedCall
 
         case .call(.outgoing(.reported(let callId))):
             if newState.callState.activeCall?.callId == callId {
@@ -51,14 +55,19 @@ enum CallReducer {
             }
 
         case .call(.finishing(.callKitEndRequested(let callId))):
-            if newState.callState.activeCall?.callId == callId {
-                newState.callState.activeCall?.isCallKitEndRequested = true
+            guard let call = newState.callState.activeCall, call.callId == callId else { break }
+            var updatedCall = call
+            updatedCall.isCallKitEndRequested = true
+            if updatedCall.status != .finished {
+                updatedCall = updatedCall.withEndingStatus()
             }
+            newState.callState.activeCall = updatedCall
 
         case .call(.finishing(.jingleEnded(let reason))):
             if let call = newState.callState.activeCall {
-                newState.callState.activeCall?.status = .finished
-                newState.callState.activeCall?.finishReason = resolvedFinishReason(reason, call: call)
+                newState.callState.activeCall = call.withTerminalReason(
+                    resolvedFinishReason(reason, call: call)
+                )
             }
 
         case .call(.finishing(.webRtcConnectionBroken(let session))):
@@ -72,6 +81,16 @@ enum CallReducer {
                 newState.callState.activeCall?.status = .finished
                 newState.callState.activeCall?.finishReason = .permissionDenied
             }
+
+        case .call(.finishing(.endPressed)):
+            if let call = newState.callState.activeCall {
+                newState.callState.activeCall = call.withEndingStatus()
+            }
+
+        case .call(.finishing(.callKitEnded(let callId))):
+            guard let call = newState.callState.activeCall, call.callId == callId else { break }
+            guard call.status != .finished else { break }
+            newState.callState.activeCall = call.withEndingStatus()
 
         case .call(.clean):
             newState.callState.activeCall = nil
@@ -92,6 +111,9 @@ enum CallReducer {
             if newState.callState.activeCall?.callId == callId {
                 newState.callState.activeCall?.isKnownToCallKit = true
             }
+
+        case .call(.incoming(.sendRinging)):
+            newState.callState.activeCall?.isCallKitStartRequested = true
 
         case .call(.incoming(.reportFailed(let callId, _))):
             if newState.callState.activeCall?.callId == callId {
@@ -742,53 +764,35 @@ private extension CallReducer {
         switch action {
         case .endPressed:
             guard let call = state.callState.activeCall else {
-                await env.logger.log("call.reducer", .error, "unknown call", nil, nil)
+                await env.logger.log("call.reducer", .error, "endPressed without active call", nil, nil)
                 return .none
             }
 
-            if call.isKnownToCallKit {
+            guard call.status != .finished else {
+                return await cleanupAfterTerminalState(call)
+            }
+
+            if shouldRequestCallKitEnd(call) {
                 return await requestCallKitEndIfNeeded(call: call, env: env)
             }
 
-            await env.webrtc.stop(session: call.session)
-
-            switch call.direction {
-            case .outgoing:
-                if call.status == .connected {
-                    return await hangupThenCleanAfterDelay(call: call)
-                }
-
-                return .just(.call(.clean))
-
-            case .incoming:
-                if call.status == .ringing {
-                    return .seq([
-                        .call(.incoming(.sendDecline)),
-                        .call(.clean)
-                    ])
-                }
-
-                if call.status == .connected {
-                    return await hangupThenCleanAfterDelay(call: call)
-                }
-
-                return .seq([
-                    .clients(.clientSend(bareJid: call.ownerBareJid, action: .jingle(.hangup))),
-                    .call(.clean)
-                ])
-            }
+            return await finishLocalEndWithoutCallKit(call: call, env: env)
 
         case .jingleEnded(let reason):
-            guard let call = state.callState.activeCall else { return .none }
+            guard let call = state.callState.activeCall else {
+                return .none
+            }
 
-            if call.isKnownToCallKit {
-                return await requestCallKitEndIfNeeded(call: call, env: env)
+            let finishedCall = call.withTerminalReason(
+                resolvedFinishReason(reason, call: call)
+            )
+
+            if shouldRequestCallKitEnd(call) {
+                return await requestCallKitEndIfNeeded(call: finishedCall, env: env)
             }
 
             await env.webrtc.stop(session: call.session)
-            return await cleanupAfterTerminalState(
-                call.withUpdatedFinishReason(resolvedFinishReason(reason, call: call))
-            )
+            return await cleanupAfterTerminalState(finishedCall)
 
         case .webRtcConnectionBroken(let session):
             guard let call = state.callState.activeCall, call.session == session else {
@@ -796,58 +800,34 @@ private extension CallReducer {
                 return .none
             }
 
-            if call.isKnownToCallKit {
-                return await requestCallKitEndIfNeeded(call: call, env: env)
+            let finishedCall = call.withTerminalReason(
+                resolvedFinishReason("err", call: call)
+            )
+
+            if shouldRequestCallKitEnd(call) {
+                return await requestCallKitEndIfNeeded(call: finishedCall, env: env)
             }
 
             await env.webrtc.stop(session: call.session)
-            return await cleanupAfterTerminalState(
-                call.withUpdatedFinishReason(resolvedFinishReason("err", call: call))
-            )
+            return await cleanupAfterTerminalState(finishedCall)
 
-        case .callKitEndRequested:
-            return .none
-
-        case .callKitEnded(let callId):
-            guard let call = state.callState.activeCall, call.callId == callId else {
-                await env.logger.log("call.reducer", .debug, "drop callKitEnded for unknown call id", ["callId": "\(callId)"], nil)
+        case .permissionDenied(let session):
+            guard let call = state.callState.activeCall, call.session == session else {
+                await env.logger.log("call.reducer", .debug, "drop permissionDenied for stale session", ["eventSid": session.sid], nil)
                 return .none
             }
 
+            let finishedCall = call.withTerminalReason(.permissionDenied)
+
+            if shouldRequestCallKitEnd(call) {
+                return await requestCallKitEndIfNeeded(call: finishedCall, env: env)
+            }
+
             await env.webrtc.stop(session: call.session)
+            return await cleanupAfterTerminalState(finishedCall)
 
-            if call.finishReason != .none {
-                return await cleanupAfterTerminalState(call)
-            }
-
-            switch call.direction {
-            case .incoming:
-                if call.status == .ringing {
-                    return .seq([
-                        .call(.incoming(.sendDecline)),
-                        .call(.clean)
-                    ])
-                }
-
-                if call.status == .connected {
-                    return await hangupThenCleanAfterDelay(call: call)
-                }
-
-                return .seq([
-                    .clients(.clientSend(bareJid: call.ownerBareJid, action: .jingle(.hangup))),
-                    .call(.clean)
-                ])
-
-            case .outgoing:
-                if call.status == .connected {
-                    return await hangupThenCleanAfterDelay(call: call)
-                }
-
-                return .seq([
-                    .clients(.clientSend(bareJid: call.ownerBareJid, action: .jingle(.hangup))),
-                    .call(.clean)
-                ])
-            }
+        case .callKitEndRequested:
+            return .none
 
         case .callKitEndRequestFailed(let callId, let reason):
             guard let call = state.callState.activeCall, call.callId == callId else {
@@ -875,17 +855,76 @@ private extension CallReducer {
             await env.logger.log("call.reducer", .error, "callKit action timed out, force cleanup", nil, nil)
             return await forceCleanupAfterCallKitFailure(call: call, env: env)
 
-        case .permissionDenied(let session):
-            guard let call = state.callState.activeCall, call.session == session else {
-                await env.logger.log("call.reducer", .debug, "drop permissionDenied for stale session", ["eventSid": session.sid], nil)
+        case .callKitEnded(let callId):
+            guard let call = state.callState.activeCall, call.callId == callId else {
+                await env.logger.log("call.reducer", .debug, "drop callKitEnded for unknown call id", ["callId": "\(callId)"], nil)
                 return .none
             }
-            if call.isKnownToCallKit {
-                return await requestCallKitEndIfNeeded(call: call, env: env)
+
+            await env.webrtc.stop(session: call.session)
+
+            if call.finishReason != .none {
+                return await cleanupAfterTerminalState(call.withUpdatedStatus(.finished))
             }
-            return await cleanupAfterTerminalState(
-                call.withUpdatedFinishReason(.permissionDenied)
-            )
+
+            return await finishLocalEndAfterCallKitEnd(call: call, env: env)
+        }
+    }
+
+    static func shouldRequestCallKitEnd(_ call: Call) -> Bool {
+        guard call.isCallKitEndRequested == false else { return false }
+        return call.isKnownToCallKit || call.isCallKitStartRequested
+    }
+
+    static func finishLocalEndWithoutCallKit(call: Call, env: AppEnvironment) async -> AsyncStream<AppAction> {
+        await env.webrtc.stop(session: call.session)
+        return await sendProtocolEndIfNeededThenClean(call: call)
+    }
+
+    static func finishLocalEndAfterCallKitEnd(call: Call, env: AppEnvironment) async -> AsyncStream<AppAction> {
+        await sendProtocolEndLogIfNeeded(call: call, env: env)
+        return await sendProtocolEndIfNeededThenClean(call: call)
+    }
+
+    static func sendProtocolEndIfNeededThenClean(call: Call) async -> AsyncStream<AppAction> {
+        switch call.direction {
+        case .incoming:
+            if call.terminalDecisionStatus == .ringing {
+                return .seq([
+                    .call(.incoming(.sendDecline)),
+                    .call(.clean)
+                ])
+            }
+
+            guard shouldSendProtocolEnd(for: call) else {
+                return .just(.call(.clean))
+            }
+
+            return await hangupThenCleanAfterDelay(call: call)
+
+        case .outgoing:
+            guard shouldSendProtocolEnd(for: call) else {
+                return .just(.call(.clean))
+            }
+
+            return await hangupThenCleanAfterDelay(call: call)
+        }
+    }
+
+    static func shouldSendProtocolEnd(for call: Call) -> Bool {
+        switch call.terminalDecisionStatus {
+        case .ringing, .connecting, .connected:
+            return true
+
+        case .preparing, .prepared, .reported, .ending, .finished:
+            return false
+        }
+    }
+
+    static func sendProtocolEndLogIfNeeded(call: Call, env: AppEnvironment) async {
+        guard shouldSendProtocolEnd(for: call) else {
+            await env.logger.log("call.reducer", .debug, "skip protocol end because signaling was not started", ["sid": call.sid, "status": "\(call.terminalDecisionStatus)"], nil)
+            return
         }
     }
 
@@ -894,7 +933,7 @@ private extension CallReducer {
 
         switch call.direction {
         case .incoming:
-            if call.status == .ringing {
+            if call.terminalDecisionStatus == .ringing {
                 return .seq([
                     .call(.incoming(.sendReject)),
                     .call(.clean)
@@ -914,8 +953,7 @@ private extension CallReducer {
     static func cleanupAfterTerminalState(_ call: Call) async -> AsyncStream<AppAction> {
         switch call.finishReason {
         case .ended:
-            _ = try? await Task.sleep(for: .seconds(1))
-            return .just(.call(.clean))
+            return cleanAfterDelay()
 
         case .retracted:
             if call.direction == .outgoing {
@@ -933,17 +971,40 @@ private extension CallReducer {
     }
 
     static func hangupThenCleanAfterDelay(call: Call) async -> AsyncStream<AppAction> {
-        _ = try? await Task.sleep(for: .seconds(1))
-        return .seq([
-            .clients(.clientSend(bareJid: call.ownerBareJid, action: .jingle(.hangup))),
-            .call(.clean)
-        ])
+        AsyncStream { continuation in
+            continuation.yield(.clients(.clientSend(
+                bareJid: call.ownerBareJid,
+                action: .jingle(.hangup)
+            )))
+
+            let task = Task {
+                _ = try? await Task.sleep(for: .seconds(1))
+                continuation.yield(.call(.clean))
+                continuation.finish()
+            }
+
+            continuation.onTermination = { @Sendable _ in
+                task.cancel()
+            }
+        }
+    }
+
+    static func cleanAfterDelay() -> AsyncStream<AppAction> {
+        AsyncStream { continuation in
+            let task = Task {
+                _ = try? await Task.sleep(for: .seconds(1))
+                continuation.yield(.call(.clean))
+                continuation.finish()
+            }
+
+            continuation.onTermination = { @Sendable _ in
+                task.cancel()
+            }
+        }
     }
 
     static func requestCallKitEndIfNeeded(call: Call, env: AppEnvironment) async -> AsyncStream<AppAction> {
-        guard call.isKnownToCallKit else { return .none }
-        guard call.isCallKitEndRequested == false else { return .none }
-
+        guard shouldRequestCallKitEnd(call) else { return .none }
         await env.callSystem.endCall(call: call)
         return .just(.call(.finishing(.callKitEndRequested(call.callId))))
     }
@@ -953,7 +1014,7 @@ private extension CallReducer {
     static func resolvedFinishReason(_ reason: String, call: Call) -> Call.FinishReason {
         let mapped = reasonFromString(reason)
         guard reason == "success" else { return mapped }
-        return call.status == .connected ? .ended : .connectivityError
+        return call.terminalDecisionStatus == .connected ? .ended : .connectivityError
     }
 
     static func reasonFromString(_ reason: String) -> Call.FinishReason {

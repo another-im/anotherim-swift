@@ -15,6 +15,7 @@ struct Call: Equatable {
         case ringing = 3
         case connecting = 4
         case connected = 5
+        case ending = 10
         case finished = 20
     }
 
@@ -63,7 +64,10 @@ struct Call: Equatable {
 
     var finishReason: FinishReason = .none
     var isKnownToCallKit: Bool = false
+
+    var isCallKitStartRequested: Bool = false
     var isCallKitEndRequested: Bool = false
+    var statusBeforeEnding: Status?
 }
 
 extension Call {
@@ -76,8 +80,40 @@ extension Call {
         )
     }
 
+    var terminalDecisionStatus: Status {
+        statusBeforeEnding ?? status
+    }
+
+    var isEndingOrFinished: Bool {
+        status == .ending || status == .finished
+    }
+
+    func withUpdatedStatus(_ status: Status) -> Self {
+        var copy = self
+        copy.status = status
+        return copy
+    }
+
     func withUpdatedFinishReason(_ finishReason: FinishReason) -> Self {
         var copy = self
+        copy.finishReason = finishReason
+        return copy
+    }
+
+    func withEndingStatus() -> Self {
+        guard status != .ending, status != .finished else {
+            return self
+        }
+
+        var copy = self
+        copy.statusBeforeEnding = status
+        copy.status = .ending
+        return copy
+    }
+
+    func withTerminalReason(_ finishReason: FinishReason) -> Self {
+        var copy = self
+        copy.status = .finished
         copy.finishReason = finishReason
         return copy
     }

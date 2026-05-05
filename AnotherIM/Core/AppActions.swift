@@ -132,9 +132,9 @@ enum AppAction {
             case reported(UUID)
             case sendPropose
             case prepareOffer
-            case sendOffer(String)
+            case sendOffer(CallSessionIdentity, String)
             case gotAnswer(String)
-            case ready
+            case ready(CallSessionIdentity)
         }
 
         enum Incoming {
@@ -146,11 +146,11 @@ enum AppAction {
             case sendReject
             case sendDecline
             case answered(UUID)
-            case sendAnswer(String)
+            case sendAnswer(CallSessionIdentity, String)
         }
 
         enum Ice {
-            case sendLocalCandidate(String, String?, Int32)
+            case sendLocalCandidate(CallSessionIdentity, String, String?, Int32)
             case gotRemoteIce(String, String?, Int32)
         }
 
@@ -162,8 +162,8 @@ enum AppAction {
         }
 
         enum Video {
-            case localVideoAvailabilityChanged(Bool)
-            case remoteVideoAvailabilityChanged(Bool)
+            case localVideoAvailabilityChanged(CallSessionIdentity, Bool)
+            case remoteVideoAvailabilityChanged(CallSessionIdentity, Bool)
             case attachLocalRenderer
             case attachRemoteRenderer
         }
@@ -171,14 +171,14 @@ enum AppAction {
         enum Control {
             case mute
             case unmute
-            case audioEnabled(Bool)
+            case audioEnabled(CallSessionIdentity, Bool)
             case switchCamera
-            case cameraPositionChanged(Call.VideoRoute)
+            case cameraPositionChanged(CallSessionIdentity, Call.VideoRoute)
             case switchSpeaker
-            case speakerChanged(enabled: Bool)
+            case speakerChanged(CallSessionIdentity, Bool)
             case enableVideo
             case disableVideo
-            case videoChanged(enabled: Bool)
+            case videoChanged(CallSessionIdentity, Bool)
             case endCall
         }
 
@@ -187,6 +187,7 @@ enum AppAction {
             case callKitEndRequested(UUID)
             case callKitEnded(UUID)
             case jingleEnded(reason: String)
+            case webRtcConnectionBroken(CallSessionIdentity)
         }
 
         case wrappers(Wrappers)

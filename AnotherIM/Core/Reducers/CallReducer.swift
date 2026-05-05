@@ -50,9 +50,10 @@ enum CallReducer {
             }
 
         case .call(.outgoing(.ready(let session))):
-            if newState.callState.activeCall?.session == session {
-                newState.callState.activeCall?.status = .connected
+            guard let call = newState.callState.activeCall, call.session == session else {
+                break
             }
+            newState.callState.activeCall = call.withConnectedStatus()
 
         case .call(.finishing(.callKitEndRequested(let callId))):
             guard let call = newState.callState.activeCall, call.callId == callId else { break }

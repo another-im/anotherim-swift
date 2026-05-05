@@ -26,7 +26,7 @@ private struct AudioCallView: View {
             Spacer()
             CallUserView(
                 username: call.name,
-                title: shouldShowDuration(call) ? duration.formattedDuration : callLabel(call),
+                title: shouldShowDuration(call) ? duration.formattedDuration(for: call) : callLabel(call),
                 isAnimating: call.status != .finished
             )
 
@@ -122,7 +122,7 @@ private struct VideoCallView: View {
                         .font(.head2semibold)
                         .foregroundStyle(.white)
 
-                    Text(shouldShowDuration(call) ? duration.formattedDuration : callLabel(call))
+                    Text(shouldShowDuration(call) ? duration.formattedDuration(for: call) : callLabel(call))
                         .font(.body2)
                         .foregroundStyle(.white.opacity(0.9))
                 }
@@ -292,10 +292,9 @@ private func shouldShowRetryButtons(_ call: Call) -> Bool {
 }
 
 private final class CallDuration: ObservableObject {
-    private var callDuration: TimeInterval = 0
     private var timerCancellable: AnyCancellable?
 
-    @Published private(set) var formattedDuration = "00:00"
+    @Published private var tick = Date()
 
     deinit {
         stopTimer()
@@ -303,20 +302,32 @@ private final class CallDuration: ObservableObject {
 
     func setRunning(_ isRunning: Bool) {
         if isRunning {
-            if timerCancellable == nil {
-                startTimer()
-            }
+            startTimerIfNeeded()
         } else {
             stopTimer()
         }
     }
 
-    private func startTimer() {
+    func formattedDuration(for call: Call) -> String {
+        guard let connectedAt = call.connectedAt else {
+            return "00:00"
+        }
+
+        let endDate = call.finishedAt ?? tick
+        let duration = max(0, endDate.timeIntervalSince(connectedAt))
+        return formatDuration(duration)
+    }
+
+    private func startTimerIfNeeded() {
+        guard timerCancellable == nil else {
+            return
+        }
+
+        tick = Date()
         timerCancellable = Timer.publish(every: 1.0, on: .main, in: .common)
             .autoconnect()
-            .sink { _ in
-                self.callDuration += 1
-                self.formattedDuration = self.formatDuration(self.callDuration)
+            .sink { [weak self] date in
+                self?.tick = date
             }
     }
 

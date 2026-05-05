@@ -55,6 +55,9 @@ struct Call: Equatable {
     let direction: Direction
     var status: Status
 
+    var connectedAt: Date?
+    var finishedAt: Date?
+
     var isMuted: Bool = false
     var speakerEnabled: Bool = false
 
@@ -96,6 +99,17 @@ extension Call {
         return copy
     }
 
+    func withConnectedStatus(now: Date = Date()) -> Self {
+        var copy = self
+        copy.status = .connected
+
+        if copy.connectedAt == nil {
+            copy.connectedAt = now
+        }
+
+        return copy
+    }
+
     func withUpdatedFinishReason(_ finishReason: FinishReason) -> Self {
         var copy = self
         copy.finishReason = finishReason
@@ -113,10 +127,13 @@ extension Call {
         return copy
     }
 
-    func withTerminalReason(_ finishReason: FinishReason) -> Self {
+    func withTerminalReason(_ finishReason: FinishReason, now: Date = Date()) -> Self {
         var copy = self
         copy.status = .finished
         copy.finishReason = finishReason
+        if copy.finishedAt == nil {
+            copy.finishedAt = now
+        }
         return copy
     }
 }

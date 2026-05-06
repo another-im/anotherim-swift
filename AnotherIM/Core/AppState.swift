@@ -260,7 +260,10 @@ struct PushState: Equatable {
         )
     }
 
+    var notificationAuthorizationGranted: Bool?
+    var remoteNotificationsRegistrationRequested = false
     var regularApnsTokenHex: String?
+    var lastAuthorizationError: String?
     var lastRegistrationError: String?
     var registrationStatusByAccount: [String: RegistrationStatus] = [:]
 }

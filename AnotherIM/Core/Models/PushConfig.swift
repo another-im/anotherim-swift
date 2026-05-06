@@ -9,13 +9,13 @@ enum PushConfigFactory {
     static var current: PushConfig {
         #if DEBUG
             PushConfig(
-                serviceJid: "TODO_FPUSH_COMPONENT_JID",
-                pushModule: "TODO_SANDBOX_PUSH_MODULE"
+                serviceJid: "push.another.im",
+                pushModule: "anotherimIOSdev"
             )
         #else
             PushConfig(
-                serviceJid: "TODO_FPUSH_COMPONENT_JID",
-                pushModule: "TODO_PRODUCTION_PUSH_MODULE"
+                serviceJid: "push.another.im",
+                pushModule: "anotherimIOSprod"
             )
         #endif
     }

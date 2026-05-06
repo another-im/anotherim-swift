@@ -1,6 +1,8 @@
 import another_tca_swift
 import another_xmpp_swift
 import Foundation
+import UIKit
+import UserNotifications
 
 enum PushReducer {
     static func reduce(state: AppState, action: AppAction) -> AppState {
@@ -16,18 +18,51 @@ enum PushReducer {
         case .clients(.clientEventReceived(let bareJid, .push(let event))):
             reduceClientPushEvent(state: &newState, bareJid: bareJid, event: event)
 
+        case .push(.authorizationResult(let granted)):
+            newState.pushState.notificationAuthorizationGranted = granted
+            newState.pushState.lastAuthorizationError = nil
+
+        case .push(.authorizationFailed(let reason)):
+            newState.pushState.lastAuthorizationError = reason
+
+        case .push(.registerForRemoteNotifications):
+            newState.pushState.remoteNotificationsRegistrationRequested = true
+
         default:
             break
         }
         return newState
     }
 
-    static func middleware(state _: AppState, action: AppAction, env _: AppEnvironment) async -> AsyncStream<AppAction> {
+    static func middleware(state: AppState, action: AppAction, env _: AppEnvironment) async -> AsyncStream<AppAction> {
         switch action {
         case .push(.bootstrap):
+            var actions: [AppAction] = []
             if let tokenHex = UserData.Push.regularApnsTokenHex {
-                return .just(.push(.apnsTokenReceived(tokenHex)))
+                actions.append(.push(.apnsTokenReceived(tokenHex)))
             }
+            actions.append(.push(.requestAuthorization))
+            return .seq(actions)
+
+        case .push(.requestAuthorization):
+            do {
+                let granted = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+                return .seq([
+                    .push(.authorizationResult(granted: granted)),
+                    .push(.registerForRemoteNotifications)
+                ])
+            } catch {
+                return .seq([
+                    .push(.authorizationFailed(error.localizedDescription)),
+                    .push(.registerForRemoteNotifications)
+                ])
+            }
+
+        case .push(.registerForRemoteNotifications):
+            await MainActor.run {
+                UIApplication.shared.registerForRemoteNotifications()
+            }
+
             return .none
 
         case .push(.apnsTokenReceived(let tokenHex)):
@@ -35,13 +70,22 @@ enum PushReducer {
             return .just(.push(.syncRegistrations))
 
         case .push(.syncRegistrations):
-            return .none
+            return syncRegistrations(state: state)
 
         case .push(.remoteNotificationReceived):
             return .just(.accounts(.reconnectAll))
 
         case .push(.notificationTapped):
             return .just(.accounts(.reconnectAll))
+
+        case .accounts(.loadedFromStorage):
+            return .just(.push(.syncRegistrations))
+
+        case .clients(.clientAttached):
+            return .just(.push(.syncRegistrations))
+
+        case .accounts(.reconnectAll):
+            return .just(.push(.syncRegistrations))
 
         default:
             return .none
@@ -73,6 +117,40 @@ enum PushReducer {
                 reason: error.stanzaError
             )
         }
+    }
+
+    private static func syncRegistrations(state: AppState) -> AsyncStream<AppAction> {
+        guard let tokenHex = state.pushState.regularApnsTokenHex, !tokenHex.isEmpty else {
+            return .none
+        }
+
+        let activeAccounts = state.accounts.list.filter(\.isActive)
+        guard !activeAccounts.isEmpty else {
+            return .none
+        }
+
+        let config = PushConfigFactory.current
+
+        let registration = PushRegistration(
+            serviceJid: config.serviceJid,
+            node: tokenHex,
+            publishOptions: PushPublishOptions(fields: [
+                .init(
+                    name: "pushModule",
+                    values: [config.pushModule]
+                )
+            ]),
+            kind: .regular
+        )
+
+        let actions: [AppAction] = activeAccounts.map { account in
+            .clients(.clientSend(
+                bareJid: account.bareJidStr,
+                action: .push(.sync([registration]))
+            ))
+        }
+
+        return .seq(actions)
     }
 }
 

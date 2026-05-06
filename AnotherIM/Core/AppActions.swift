@@ -211,6 +211,8 @@ enum AppAction {
     enum PushAction: Equatable {
         case bootstrap
         case requestAuthorization
+        case authorizationResult(granted: Bool)
+        case authorizationFailed(String)
         case registerForRemoteNotifications
         case apnsTokenReceived(String)
         case apnsRegistrationFailed(String)

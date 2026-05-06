@@ -5,6 +5,13 @@ import UserNotifications
 
 let appStore = makeStore()
 
+import OSLog
+
+private let pushLogger = Logger(
+    subsystem: "im.narayana.anotherim.ios",
+    category: "push"
+)
+
 @main
 struct AnotherIMApp: App {
     @Environment(\.scenePhase) private var scenePhase
@@ -25,10 +32,18 @@ struct AnotherIMApp: App {
                 .onChange(of: scenePhase) { _, newPhase in
                     switch newPhase {
                     case .active:
-                        appStore.send(.accounts(.reconnectAll))
+                        Task {
+                            await appStore.send(.accounts(.reconnectAll))
+                            await appStore.send(.push(.syncRegistrations))
+                        }
 
-                    case .inactive, .background:
-                        appStore.send(.accounts(.disconnectAll))
+                    case .inactive:
+                        break
+
+                    case .background:
+                        Task {
+                            await appStore.send(.accounts(.disconnectAll))
+                        }
 
                     @unknown default:
                         break
@@ -45,7 +60,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
     func application(_: UIApplication, didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = notificationDelegate
-        Task { @MainActor in
+        Task {
             await appStore.send(.push(.bootstrap))
         }
         return true
@@ -53,21 +68,21 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
     func application(_: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         let tokenHex = Self.hexToken(deviceToken)
-        Task { @MainActor in
+        Task {
             await appStore.send(.push(.apnsTokenReceived(tokenHex)))
         }
     }
 
     func application(_: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
         let reason = error.localizedDescription
-        Task { @MainActor in
+        Task {
             await appStore.send(.push(.apnsRegistrationFailed(reason)))
         }
     }
 
     func application(_: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any], fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
         let payload = RemotePushPayloadParser.parse(userInfo)
-        Task { @MainActor in
+        Task {
             await appStore.send(.push(.remoteNotificationReceived(payload)))
         }
         completionHandler(.newData)
@@ -80,15 +95,30 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
 final class AppNotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
     func userNotificationCenter(_: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
-        let payload = RemotePushPayloadParser.parse(response.notification.request.content.userInfo)
-        Task { @MainActor in
+        let userInfo = response.notification.request.content.userInfo
+        let payload = RemotePushPayloadParser.parse(userInfo)
+
+        #if DEBUG
+            let keys = userInfo.keys.map { "\($0)" }.sorted().joined(separator: ", ")
+            let visiblePayload = userInfo
+                .map { "\($0.key)=\($0.value)" }
+                .sorted()
+                .joined(separator: " | ")
+
+            pushLogger.info("push.tap.keys: \(keys, privacy: .public)")
+            pushLogger.info("push.tap.userInfo: \(visiblePayload, privacy: .public)")
+            pushLogger.info("push.tap.payload: \(String(describing: payload), privacy: .public)")
+        #endif
+
+        Task {
             await appStore.send(.push(.notificationTapped(payload)))
         }
         completionHandler()
     }
 
     func userNotificationCenter(_: UNUserNotificationCenter, willPresent _: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        completionHandler([.banner, .sound, .badge])
+        // completionHandler([.banner, .sound, .badge])
+        completionHandler([])
     }
 }
 

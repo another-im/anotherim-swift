@@ -22,6 +22,15 @@ enum UserData {
         }
     }
 
+    // MARK: - Push
+
+    enum Push {
+        static var regularApnsTokenHex: String? {
+            get { defaultsGet(key: "push.regularApnsTokenHex", defaultValue: nil) }
+            set { defaultsSet(key: "push.regularApnsTokenHex", value: newValue) }
+        }
+    }
+
     // MARK: - Settings
 
     enum General {

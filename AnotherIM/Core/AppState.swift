@@ -20,6 +20,7 @@ struct AppState: Equatable {
     var mucRoomConfigPayloadByRoomJid: [String: MUCRoomConfigPayload] = [:]
     var receivedMucInvites: [MUCInvitation] = []
     var callState: CallState = .init()
+    var pushState: PushState = .init()
 }
 
 // MARK: - Login
@@ -240,7 +241,26 @@ struct MUCRoomDestroyState: Equatable {
     var statusByKey: [Key: Status] = [:]
 }
 
-// MARK: Call
+// MARK: - Call
 struct CallState: Equatable {
     var activeCall: Call?
+}
+
+// MARK: - Push
+struct PushState: Equatable {
+    enum RegistrationStatus: Equatable {
+        case supportUpdated(Bool)
+        case enabled(serviceJid: String, nodePreview: String)
+        case disabled(serviceJid: String, nodePreview: String)
+        case failed(
+            operation: String,
+            serviceJid: String,
+            nodePreview: String,
+            reason: String?
+        )
+    }
+
+    var regularApnsTokenHex: String?
+    var lastRegistrationError: String?
+    var registrationStatusByAccount: [String: RegistrationStatus] = [:]
 }

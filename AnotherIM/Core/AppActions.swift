@@ -208,6 +208,17 @@ enum AppAction {
         case empty
     }
 
+    enum PushAction: Equatable {
+        case bootstrap
+        case requestAuthorization
+        case registerForRemoteNotifications
+        case apnsTokenReceived(String)
+        case apnsRegistrationFailed(String)
+        case syncRegistrations
+        case remoteNotificationReceived(RemotePushPayload)
+        case notificationTapped(RemotePushPayload)
+    }
+
     case accounts(AccountsAction)
     case clients(ClientsAction)
     case roster(RosterAction)
@@ -218,6 +229,7 @@ enum AppAction {
     case keys(Keys)
     case muc(MUCAction)
     case call(CallAction)
+    case push(PushAction)
 }
 
 extension AppAction {

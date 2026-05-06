@@ -126,3 +126,4 @@ AGENTS.md
 /.nvim
 /buildServer.json
 /xmls
+*.entitlements

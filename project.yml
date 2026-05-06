@@ -68,6 +68,7 @@ targets:
     platform: iOS
     deploymentTarget: 18.1
     scheme: {}
+
     info:
       path: Info.plist
       properties:
@@ -87,9 +88,17 @@ targets:
         # UIUserInterfaceStyle: Light
         UIBackgroundModes:
           - voip
+          - remote-notification
         CFBundleDisplayName: another.im
         CFBundleShortVersionString: "0.1.0"
         CFBundleVersion: "41"
+
+    entitlements:
+      path: AnotherIM/AnotherIM.entitlements
+      properties:
+        aps-environment: development
+        com.apple.developer.associated-domains:
+          - webcredentials:another.im
     sources:
       - path: AnotherIM
         excludes:
@@ -100,6 +109,7 @@ targets:
       TARGETED_DEVICE_FAMILY: 1
       DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
       PRODUCT_BUNDLE_IDENTIFIER: im.narayana.anotherim.ios
+      CODE_SIGN_ENTITLEMENTS: AnotherIM/AnotherIM.entitlements
       DEAD_CODE_STRIPPING: true
       SWIFT_VERSION: "6"
     dependencies:

@@ -1,7 +1,17 @@
 import another_logger_swift
 import another_xmpp
 import SwiftUI
-import UIKit
+
+private enum AppServicesError: LocalizedError {
+    case invalidBareJid
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidBareJid:
+            return "Account JID must include username"
+        }
+    }
+}
 
 @MainActor
 final class AppServices: ObservableObject {
@@ -168,27 +178,80 @@ final class AppServices: ObservableObject {
         return .newData
     }
 
+    func makeLoginClient(bareJid: BareJID, password: String) throws -> XMPPClientProto {
+        let credentials = try credentials(
+            bareJid: bareJid,
+            password: password
+        )
+        let config = XMPPClientConfig(
+            userAgent: userAgent,
+            storageType: .inMemory,
+            bootstrapMode: .authenticate(credentials),
+            logger: logger.scoped("xmpp-login", nil)
+        )
+
+        return try makeXmppClient(
+            jid: bareJid.rawValue,
+            config: config
+        )
+    }
+
+    func completeLogin(bareJid: BareJID, password: String) async throws {
+        guard let accountsStore else {
+            throw AccountsStoreError.missingAccountsStore
+        }
+
+        let account = try await accountsStore.saveAccount(
+            bareJid: bareJid,
+            password: password
+        )
+        try await startClient(for: account)
+
+        lastErrorText = nil
+        selectedAccount = account.bareJid
+        rootState = .main
+    }
+
     private func loadAccountsAndStartClients() async throws {
         guard let accountsStore else {
             throw AccountsStoreError.missingAccountsStore
         }
 
-        let accounts = try await accountsStore.enabledAccounts()
+        let accounts = try await accountsStore.accounts()
+        let enabledAccounts = accounts.filter(\.enabled)
 
         guard !accounts.isEmpty else {
             lastErrorText = nil
             selectedAccount = nil
-            rootState = .welcome
+            rootState = .welcome(.noAccounts)
             return
         }
 
-        for account in accounts {
+        guard !enabledAccounts.isEmpty else {
+            lastErrorText = nil
+            selectedAccount = nil
+            rootState = .welcome(.allDisabled)
+            return
+        }
+
+        for account in enabledAccounts {
             try await startClient(for: account)
         }
 
         lastErrorText = nil
-        selectedAccount = accounts.first(where: \.selected)?.bareJid ?? accounts.first?.bareJid
+        selectedAccount = enabledAccounts.first(where: \.selected)?.bareJid ?? enabledAccounts.first?.bareJid
         rootState = .main
+    }
+
+    private func credentials(bareJid: BareJID, password: String) throws -> ClientCredentials {
+        guard let localpart = bareJid.localpart else {
+            throw AppServicesError.invalidBareJid
+        }
+
+        return ClientCredentials(
+            username: localpart.rawValue,
+            password: password
+        )
     }
 
     private func startClient(for account: AccountRecord) async throws {
@@ -204,8 +267,8 @@ final class AppServices: ObservableObject {
             applicationSupportURL: applicationSupportURL
         )
 
-        let credentials = ClientCredentials(
-            username: account.bareJid.rawValue,
+        let credentials = try credentials(
+            bareJid: account.bareJid,
             password: account.password
         )
         let config = XMPPClientConfig(
@@ -275,21 +338,19 @@ final class AppServices: ObservableObject {
                 levelMap: ["*": .debug],
                 allow: [],
                 deny: [
+                    "*state*"
                     // "app.xmpp.db.trace",
                     // "app.xmpp.omemo.db.trace"
                 ],
-                trim: ["*"],
+                trim: [],
                 untrim: [],
                 enabledBackends: [.os]
             )
         #else
             let config = LoggerConfig(
-                levelMap: ["*": .debug],
+                levelMap: ["*": .error],
                 allow: [],
-                deny: [
-                    // "app.xmpp.db.trace",
-                    // "app.xmpp.omemo.db.trace"
-                ],
+                deny: ["*"],
                 trim: ["*"],
                 untrim: [],
                 enabledBackends: []

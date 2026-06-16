@@ -23,6 +23,10 @@ actor AccountsStore {
         try Self.protectFile(at: databaseURL)
     }
 
+    func accounts() throws -> [AccountRecord] {
+        try fetchAccounts(whereClause: "1 = 1")
+    }
+
     func enabledAccounts() throws -> [AccountRecord] {
         try fetchAccounts(whereClause: "enabled = 1")
     }

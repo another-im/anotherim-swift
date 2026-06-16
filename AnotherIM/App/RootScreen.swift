@@ -25,9 +25,9 @@ struct RootScreen: View {
                 )
             )
 
-        case .welcome:
+        case let .welcome(availability):
             RouterView { _ in
-                WelcomeScreen()
+                WelcomeScreen(availability: availability)
             }
 
         case .main:

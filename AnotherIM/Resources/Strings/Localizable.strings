@@ -58,3 +58,31 @@
 // MARK: - Accounts
 "Accounts.Disabled.title" = "All accounts are disabled";
 "Accounts.Disabled.message" = "Account management is not restored yet. Use login to add or refresh an account.";
+
+// MARK: - Registration
+"Registration.title" = "Create account";
+"Registration.subtitle" = "Choose a server, username and password";
+"Registration.alreadyHaveAccount" = "Already have an account?";
+"Registration.signIn" = "Sign in";
+"Registration.btn" = "Continue";
+"Registration.Server.label" = "Server";
+"Registration.Server.hint" = "another.im";
+"Registration.Username.label" = "Username";
+"Registration.Username.hint" = "username";
+"Registration.Password.label" = "Password";
+"Registration.Password.hint" = "password";
+"Registration.ConfirmPassword.label" = "Confirm password";
+"Registration.ConfirmPassword.hint" = "repeat password";
+"Registration.Challenge.title" = "Verification";
+"Registration.Challenge.subtitle" = "The server requires additional information";
+"Registration.Challenge.btn" = "Continue";
+"Registration.Challenge.fallback" = "Open registration page";
+"Registration.Challenge.field" = "Field";
+"Registration.Error.invalidServer" = "Server address is invalid";
+"Registration.Error.invalidUsername" = "Username is invalid";
+"Registration.Error.passwordMismatch" = "Passwords do not match";
+"Registration.Error.registrationUnavailable" = "Registration is not available on this server";
+"Registration.Error.usernameTaken" = "Username is already taken";
+"Registration.Error.tooManyRequests" = "Too many registration attempts";
+"Registration.Error.challengeRejected" = "Wrong CAPTCHA. Try again.";
+"Registration.Error.unknown" = "Could not create account";

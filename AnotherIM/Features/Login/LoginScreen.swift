@@ -3,6 +3,7 @@ import SwiftUI
 
 struct LoginScreen: View {
     @Environment(\.router) private var router
+    @EnvironmentObject private var services: AppServices
     @FocusState private var focus: Field?
     @StateObject private var viewModel: LoginViewModel
 
@@ -22,7 +23,7 @@ struct LoginScreen: View {
             Spacer()
         }
         .padding(.horizontal, UIConstants.defaultPadding)
-        .disabled(viewModel.isLoading)
+        .disabled(viewModel.isLoading && viewModel.certificatePrompt == nil)
         .opacity(viewModel.isLoading ? 0.55 : 1)
         .navigationBarBackButtonHidden()
         .navigationBarTitleDisplayMode(.inline)
@@ -107,7 +108,9 @@ struct LoginScreen: View {
 
                 Button {
                     router.showScreen(.push) { _ in
-                        RegistrationScreen()
+                        RegistrationScreen(
+                            viewModel: RegistrationViewModel(services: services)
+                        )
                     }
                 } label: {
                     Text(L10n.Login.createNew)
@@ -122,7 +125,7 @@ struct LoginScreen: View {
 
     private var inputBlock: some View {
         VStack(spacing: UIConstants.inputExternalPadding) {
-            LoginInputField(
+            AuthInputField(
                 header: L10n.Login.Label.jid,
                 prompt: L10n.Login.Hint.jid,
                 text: $viewModel.jidText,
@@ -136,7 +139,7 @@ struct LoginScreen: View {
                 focus = .password
             }
 
-            LoginInputField(
+            AuthInputField(
                 header: L10n.Login.Label.password,
                 prompt: L10n.Login.Hint.password,
                 text: $viewModel.password,
@@ -171,90 +174,5 @@ private extension LoginScreen {
     enum Field: Hashable {
         case userJid
         case password
-    }
-}
-
-private struct LoginInputField<Field: Hashable>: View {
-    let header: String
-    let prompt: String
-    @Binding var text: String
-    var focus: FocusState<Field?>.Binding
-    let field: Field
-    let contentType: UITextContentType
-    let keyboardType: UIKeyboardType
-    let submitLabel: SubmitLabel
-    let isSecure: Bool
-    let action: () -> Void
-
-    @State private var isRevealed = false
-
-    var body: some View {
-        VStack(spacing: UIConstants.inputPadding) {
-            HStack(spacing: 0) {
-                Text(header)
-                    .font(.body2semibold)
-                    .foregroundStyle(Color.Material.Text.main)
-                    .frame(alignment: .leading)
-                Spacer()
-            }
-
-            ZStack(alignment: .trailing) {
-                ZStack(alignment: .leading) {
-                    if text.isEmpty {
-                        Text(prompt)
-                            .font(.body2)
-                            .foregroundStyle(Color.Material.Text.placeholder)
-                            .padding(UIConstants.inputPadding)
-                    }
-
-                    inputView
-                        .padding(.horizontal, UIConstants.inputPadding)
-                }
-                .frame(height: 48)
-                .background {
-                    RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius)
-                        .foregroundStyle(Color.Material.Background.dark)
-                    RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius)
-                        .stroke(Color.Material.Shape.lightBorder)
-                }
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    focus.wrappedValue = field
-                }
-
-                if isSecure {
-                    Button {
-                        isRevealed.toggle()
-                    } label: {
-                        Image(systemName: isRevealed ? "eye" : "eye.slash.fill")
-                            .foregroundStyle(Color.gray)
-                            .padding(.horizontal, UIConstants.inputPadding)
-                            .padding(.vertical, 14)
-                            .contentShape(Rectangle())
-                    }
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var inputView: some View {
-        if isSecure && !isRevealed {
-            SecureField("", text: $text)
-                .focused(focus, equals: field)
-                .textContentType(contentType)
-                .privacySensitive(true)
-                .submitLabel(submitLabel)
-                .onSubmit(action)
-        } else {
-            TextField("", text: $text)
-                .focused(focus, equals: field)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled(true)
-                .textContentType(contentType)
-                .keyboardType(keyboardType)
-                .submitLabel(submitLabel)
-                .onSubmit(action)
-        }
     }
 }

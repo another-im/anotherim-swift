@@ -67,6 +67,7 @@ final class PinCodeViewModel: ObservableObject {
 
         guard firstPin == pinCode else {
             firstPin = nil
+            updateText()
             fail(L10n.PinCode.notMatch)
             return
         }

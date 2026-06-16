@@ -67,7 +67,9 @@ struct WelcomeScreen: View {
 
                     Button {
                         router.showScreen(.push) { _ in
-                            RegistrationScreen()
+                            RegistrationScreen(
+                                viewModel: RegistrationViewModel(services: services)
+                            )
                         }
                     } label: {
                         Text(L10n.Start.Btn.register)

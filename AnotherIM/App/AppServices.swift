@@ -194,6 +194,24 @@ final class AppServices: ObservableObject {
         )
     }
 
+    func makeRegistrationClient(bareJid: BareJID, username: String, password: String) throws -> XMPPClientProto {
+        let request = RegistrationRequest(
+            username: username,
+            password: password
+        )
+        let config = XMPPClientConfig(
+            userAgent: userAgent,
+            storageType: .inMemory,
+            bootstrapMode: .register(request),
+            logger: logger.scoped("xmpp-registration", nil)
+        )
+
+        return try makeXmppClient(
+            jid: bareJid.rawValue,
+            config: config
+        )
+    }
+
     func completeLogin(bareJid: BareJID, password: String, approvedCertificates: [ApprovedCertificate]) async throws {
         guard let accountsStore else {
             throw AccountsStoreError.missingAccountsStore
@@ -211,6 +229,14 @@ final class AppServices: ObservableObject {
         lastErrorText = nil
         selectedAccount = account.bareJid
         rootState = .main
+    }
+
+    func completeRegistration(bareJid: BareJID, password: String, approvedCertificates: [ApprovedCertificate]) async throws {
+        try await completeLogin(
+            bareJid: bareJid,
+            password: password,
+            approvedCertificates: approvedCertificates
+        )
     }
 
     private func loadAccountsAndStartClients() async throws {

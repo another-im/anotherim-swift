@@ -5,14 +5,14 @@ input_dir: AnotherIM/Resources
 xcassets:
   - inputs: Assets/Images.xcassets
     outputs:
-      - templatePath: .swiftgen/templates/xcassets.stencil
+      - templatePath: .swiftgen_templates/xcassets.stencil
         params:
           forceProvidesNamespaces: true
           enumName: Image
         output: Images+Generated.swift
   - inputs: Assets/Colors.xcassets
     outputs:
-      - templatePath: .swiftgen/templates/xcassets.stencil
+      - templatePath: .swiftgen_templates/xcassets.stencil
         params:
           forceProvidesNamespaces: true
           enumName: Color

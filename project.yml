@@ -141,7 +141,7 @@ targets:
       - script: swiftlint
         name: Swiftlint
         basedOnDependencyAnalysis: false
-      - script: ./.swiftgen/bin/swiftgen
+      - script: swiftgen
         name: SwiftGen
         basedOnDependencyAnalysis: false
 

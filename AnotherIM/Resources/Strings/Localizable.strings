@@ -1,7 +1,7 @@
 // MARK: - General
 "Global.name" = "another.im";
 "Global.ok" = "Ok";
-"Global.Error.title" = "Error";
+"Global.error" = "Error";
 
 // MARK: - Pin code
 "PinCode.enter" = "Enter PIN";
@@ -14,7 +14,7 @@
 "PinCode.wrong" = "Wrong PIN";
 
 // MARK: - Welcome
-"Start.subtitle" = "Free and secure messaging and calls between any existed messengers";
+"Start.subtitle" = "Free and secure messaging and calls.";
 "Start.Btn.login" = "Enter with JID";
 "Start.Btn.register" = "New Account";
 
@@ -29,6 +29,31 @@
 "Login.error" = "Check internet connection, and make sure that JID and password are correct";
 "Login.noAccount" = "Don't have an account?";
 "Login.createNew" = "Create new";
+
+
+// MARK: - Auth
+"Auth.Error.invalidAccountJid" = "JID must include username";
+"Auth.Error.invalidCredentials" = "Invalid username or password";
+"Auth.Error.certificateRejected" = "Certificate was rejected";
+"Auth.Error.certificateApprovalFailed" = "Could not approve certificate";
+"Auth.Error.connectionFailed" = "Connection failed. Check internet connection, JID and password";
+"Auth.Error.streamClosed" = "Connection was closed";
+"Auth.Error.unknown" = "Could not log in";
+
+// MARK: - Certificate
+"Certificate.title" = "Certificate warning";
+"Certificate.message" = "The server certificate could not be verified. Trust it only if you recognize this server and fingerprint. Certificate will be treated as valid for next 7 days";
+"Certificate.domain" = "Domain";
+"Certificate.port" = "Port";
+"Certificate.securityMode" = "Security mode";
+"Certificate.subject" = "Subject";
+"Certificate.issuer" = "Issuer";
+"Certificate.problems" = "Problems";
+"Certificate.fingerprint" = "SHA-256 fingerprint";
+"Certificate.approveTemporary" = "Trust temporarily";
+"Certificate.reject" = "Reject";
+"Certificate.Mode.startTls" = "STARTTLS";
+"Certificate.Mode.directTls" = "Direct TLS";
 
 // MARK: - Accounts
 "Accounts.Disabled.title" = "All accounts are disabled";

@@ -2,18 +2,8 @@ import another_logger_swift
 import another_xmpp
 import SwiftUI
 
-private enum AppServicesError: LocalizedError {
-    case invalidBareJid
-
-    var errorDescription: String? {
-        switch self {
-        case .invalidBareJid:
-            return "Account JID must include username"
-        }
-    }
-}
-
 @MainActor
+// swiftlint:disable:next type_body_length
 final class AppServices: ObservableObject {
     @Published private(set) var rootState: RootState = .loading
     @Published private(set) var selectedAccount: BareJID?
@@ -105,7 +95,11 @@ final class AppServices: ObservableObject {
                 throw AccountsStoreError.invalidVaultState
             }
 
-            let store = try accountsVault.setup(pin: pin, confirmation: confirmation)
+            let vault = accountsVault
+            let store = try await Task.detached(priority: .userInitiated) {
+                try vault.setup(pin: pin, confirmation: confirmation)
+            }.value
+
             accountsStore = store
             try await loadAccountsAndStartClients()
         } catch AccountsStoreError.invalidPinConfirmation {
@@ -124,7 +118,11 @@ final class AppServices: ObservableObject {
                 throw AccountsStoreError.invalidVaultState
             }
 
-            let store = try accountsVault.unlock(pin: pin)
+            let vault = accountsVault
+            let store = try await Task.detached(priority: .userInitiated) {
+                try vault.unlock(pin: pin)
+            }.value
+
             accountsStore = store
             try await loadAccountsAndStartClients()
 
@@ -196,7 +194,7 @@ final class AppServices: ObservableObject {
         )
     }
 
-    func completeLogin(bareJid: BareJID, password: String) async throws {
+    func completeLogin(bareJid: BareJID, password: String, approvedCertificates: [ApprovedCertificate]) async throws {
         guard let accountsStore else {
             throw AccountsStoreError.missingAccountsStore
         }
@@ -205,7 +203,10 @@ final class AppServices: ObservableObject {
             bareJid: bareJid,
             password: password
         )
-        try await startClient(for: account)
+        try await startClient(
+            for: account,
+            approvedCertificates: approvedCertificates
+        )
 
         lastErrorText = nil
         selectedAccount = account.bareJid
@@ -245,7 +246,7 @@ final class AppServices: ObservableObject {
 
     private func credentials(bareJid: BareJID, password: String) throws -> ClientCredentials {
         guard let localpart = bareJid.localpart else {
-            throw AppServicesError.invalidBareJid
+            throw AuthFlowFailure.invalidAccountJid
         }
 
         return ClientCredentials(
@@ -254,7 +255,7 @@ final class AppServices: ObservableObject {
         )
     }
 
-    private func startClient(for account: AccountRecord) async throws {
+    private func startClient(for account: AccountRecord, approvedCertificates: [ApprovedCertificate] = []) async throws {
         guard clients[account.bareJid] == nil else {
             return
         }
@@ -263,38 +264,59 @@ final class AppServices: ObservableObject {
             throw AccountsStoreError.invalidVaultState
         }
 
-        let storageMaterial = try account.persistentStorageMaterial(
-            applicationSupportURL: applicationSupportURL
-        )
-
         let credentials = try credentials(
             bareJid: account.bareJid,
             password: account.password
         )
-        let config = XMPPClientConfig(
-            userAgent: userAgent,
-            storageType: .sqlCipher(storageMaterial),
-            bootstrapMode: .authenticate(credentials),
-            logger: logger.scoped("xmpp", nil)
-        )
-        let client = try makeXmppClient(
-            jid: account.bareJid.rawValue,
-            config: config
-        )
+        let userAgent = userAgent
+        let logger = logger.scoped("xmpp", nil)
+        let jid = account.bareJid.rawValue
+
+        let client = try await Task.detached(priority: .userInitiated) {
+            let storageMaterial = try account.persistentStorageMaterial(
+                applicationSupportURL: applicationSupportURL
+            )
+            let config = XMPPClientConfig(
+                userAgent: userAgent,
+                storageType: .sqlCipher(storageMaterial),
+                bootstrapMode: .authenticate(credentials),
+                logger: logger
+            )
+
+            return try makeXmppClient(
+                jid: jid,
+                config: config
+            )
+        }.value
 
         clients[account.bareJid] = client
-        startEventPump(for: account.bareJid, client: client)
+        startEventPump(
+            for: account.bareJid,
+            client: client,
+            approvedCertificates: approvedCertificates
+        )
         await client.dispatch(.connect)
     }
 
-    private func startEventPump(for bareJid: BareJID, client: XMPPClientProto) {
+    private func startEventPump(for bareJid: BareJID, client: XMPPClientProto, approvedCertificates: [ApprovedCertificate] = []) {
         let hub = ClientEventHub()
         eventHubs[bareJid] = hub
 
-        eventTasks[bareJid] = Task {
+        eventTasks[bareJid] = Task.detached {
             let events = await client.events
 
             for await event in events {
+                if
+                    case let .security(.certificateTrustApprovalRequested(challenge)) = event,
+                    approvedCertificates.contains(where: { $0.matches(challenge) })
+                // swiftlint:disable:next opening_brace
+                {
+                    await client.dispatch(
+                        .security(.approveTemporaryCertificate(challengeId: challenge.id))
+                    )
+                    continue
+                }
+
                 await hub.yield(event)
             }
 

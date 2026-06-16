@@ -18,7 +18,7 @@ enum AccountsStoreError: Error, Equatable {
     case unsupportedVaultVersion(Int)
 }
 
-final class AccountsVault {
+final class AccountsVault: Sendable {
     enum State: Equatable {
         case needsSetup
         case locked

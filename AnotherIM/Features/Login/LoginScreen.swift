@@ -51,8 +51,24 @@ struct LoginScreen: View {
         .onTapGesture {
             focus = nil
         }
+
+        .sheet(item: $viewModel.certificatePrompt) { prompt in
+            CertificateApprovalSheet(
+                prompt: prompt,
+                approve: {
+                    Task {
+                        await viewModel.approveCertificate()
+                    }
+                },
+                reject: {
+                    Task {
+                        await viewModel.rejectCertificate()
+                    }
+                }
+            )
+        }
         .alert(
-            L10n.Global.Error.title,
+            L10n.Global.error,
             isPresented: Binding(
                 get: { viewModel.errorText != nil },
                 set: { isPresented in

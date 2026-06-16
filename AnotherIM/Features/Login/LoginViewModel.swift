@@ -1,63 +1,18 @@
 import another_xmpp
 import SwiftUI
 
-private enum LoginError: LocalizedError {
-    case failed(String)
-    case streamClosed
-
-    var errorDescription: String? {
-        switch self {
-        case let .failed(reason):
-            return Self.displayText(from: reason)
-
-        case .streamClosed:
-            return L10n.Login.error
-        }
-    }
-
-    private static func displayText(from reason: String) -> String {
-        if let text = xmlTextContent(from: reason) {
-            return text
-        }
-
-        let lowercasedReason = reason.lowercased()
-
-        if lowercasedReason.contains("not-authorized") {
-            return "Invalid username or password"
-        }
-
-        if lowercasedReason.contains("certificate trust") {
-            return "Certificate trust approval is not supported yet"
-        }
-
-        return L10n.Login.error
-    }
-
-    private static func xmlTextContent(from reason: String) -> String? {
-        guard
-            let textRange = reason.range(of: "<text"),
-            let openIndex = reason[textRange.upperBound...].firstIndex(of: ">"),
-            let closeRange = reason[openIndex...].range(of: "</text>")
-        else {
-            return nil
-        }
-
-        let contentStartIndex = reason.index(after: openIndex)
-        let content = reason[contentStartIndex ..< closeRange.lowerBound]
-        let text = String(content).trimmingCharacters(in: .whitespacesAndNewlines)
-
-        return text.isEmpty ? nil : text
-    }
-}
-
 @MainActor
 final class LoginViewModel: ObservableObject {
     @Published var jidText = ""
     @Published var password = ""
     @Published var errorText: String?
-    @Published var isLoading = false
+    @Published var certificatePrompt: CertificateApprovalPrompt?
+    @Published private(set) var isLoading = false
 
     private let services: AppServices
+    private var activeClient: XMPPClientProto?
+    private var approvedCertificates: [ApprovedCertificate] = []
+    private var pendingCertificateChallenge: ClientCertificateTrustChallenge?
 
     var isInputValid: Bool {
         Self.makeBareJid(from: jidText) != nil && !password.isEmpty
@@ -73,22 +28,48 @@ final class LoginViewModel: ObservableObject {
         }
 
         errorText = nil
+        certificatePrompt = nil
+        pendingCertificateChallenge = nil
+        approvedCertificates.removeAll()
         isLoading = true
 
         do {
-            let client = try services.makeLoginClient(
-                bareJid: bareJid,
-                password: password
-            )
+            let client = try services.makeLoginClient(bareJid: bareJid, password: password)
+            activeClient = client
             try await authenticate(client)
+            activeClient = nil
             try await services.completeLogin(
                 bareJid: bareJid,
-                password: password
+                password: password,
+                approvedCertificates: approvedCertificates
             )
+            isLoading = false
+        } catch let failure as AuthFlowFailure {
+            await disconnectActiveClient()
+            errorText = failure.localizedText
+            isLoading = false
         } catch {
-            errorText = (error as? LocalizedError)?.errorDescription ?? L10n.Login.error
+            await disconnectActiveClient()
+            errorText = L10n.Auth.Error.unknown
             isLoading = false
         }
+    }
+
+    func approveCertificate() async {
+        guard let challenge = pendingCertificateChallenge else { return }
+        approvedCertificates.append(ApprovedCertificate(challenge))
+        certificatePrompt = nil
+        await activeClient?.dispatch(
+            .security(.approveTemporaryCertificate(challengeId: challenge.id))
+        )
+    }
+
+    func rejectCertificate() async {
+        guard let challenge = pendingCertificateChallenge else { return }
+        certificatePrompt = nil
+        await activeClient?.dispatch(
+            .security(.rejectCertificate(challengeId: challenge.id))
+        )
     }
 
     private func authenticate(_ client: XMPPClientProto) async throws {
@@ -104,15 +85,25 @@ final class LoginViewModel: ObservableObject {
 
             case let .connection(.failed(reason)):
                 await client.dispatch(.disconnect)
-                throw LoginError.failed(reason)
+                throw AuthFlowFailure(reason: reason)
 
             case let .connection(.disconnected(reason)):
                 await client.dispatch(.disconnect)
-                throw LoginError.failed(reason)
+                throw AuthFlowFailure(reason: reason)
 
             case let .security(.certificateTrustApprovalRequested(challenge)):
-                await client.dispatch(.security(.rejectCertificate(challengeId: challenge.id)))
-                throw LoginError.failed("Certificate trust approval is not wired yet")
+                pendingCertificateChallenge = challenge
+                certificatePrompt = CertificateApprovalPrompt(challenge)
+
+            case let .security(.certificateTrustDecisionApplied(challengeId, approved)):
+                guard challengeId == pendingCertificateChallenge?.id else { break }
+                pendingCertificateChallenge = nil
+                if !approved {
+                    throw AuthFlowFailure.certificateRejected
+                }
+
+            case .security(.certificateTrustDecisionFailed):
+                throw AuthFlowFailure.certificateApprovalFailed
 
             default:
                 break
@@ -120,17 +111,20 @@ final class LoginViewModel: ObservableObject {
         }
 
         await client.dispatch(.disconnect)
-        throw LoginError.streamClosed
+        throw AuthFlowFailure.streamClosed
+    }
+
+    private func disconnectActiveClient() async {
+        await activeClient?.dispatch(.disconnect)
+        activeClient = nil
+        pendingCertificateChallenge = nil
+        certificatePrompt = nil
     }
 
     private static func makeBareJid(from text: String) -> BareJID? {
         let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let bareJid = try? BareJID(trimmedText)
-
-        guard bareJid?.localpart != nil else {
-            return nil
-        }
-
+        guard bareJid?.localpart != nil else { return nil }
         return bareJid
     }
 }

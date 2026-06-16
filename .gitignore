@@ -113,11 +113,6 @@ xcuserdata
 # We're using source-control, so this is a "feature" that we do not want!
 
 ####
-# For Ai-slope
-AGENTS.md
-.opencode
-
-####
 # Project -specific files
 #
 *.moved-aside
@@ -127,3 +122,4 @@ AGENTS.md
 /buildServer.json
 /xmls
 *.entitlements
+*.zip

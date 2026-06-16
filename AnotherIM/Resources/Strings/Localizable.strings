@@ -86,3 +86,8 @@
 "Registration.Error.tooManyRequests" = "Too many registration attempts";
 "Registration.Error.challengeRejected" = "Wrong CAPTCHA. Try again.";
 "Registration.Error.unknown" = "Could not create account";
+
+// MARK: - Tabs
+"Tabs.Name.contacts" = "Contacts";
+"Tabs.Name.conversations" = "Chats";
+"Tabs.Name.settings" = "Settings";

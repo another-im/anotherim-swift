@@ -26,7 +26,11 @@ struct PinCodeScreen: View {
                     if let message = viewModel.message {
                         Text(message)
                             .font(.body2)
+                            .multilineTextAlignment(.center)
                             .foregroundStyle(Color.Material.Text.sub)
+                            .lineLimit(nil)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 16)
                     }
 
                     HStack(spacing: UIConstants.bigSpacing) {

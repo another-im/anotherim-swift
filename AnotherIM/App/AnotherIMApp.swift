@@ -3,7 +3,7 @@ import UIKit
 
 @main
 struct AnotherIMApp: App {
-    @StateObject private var env = AppEnv.makeDefault()
+    @StateObject private var env = AppEnvironment.makeDefault()
 
     init() {
         UINavigationBar.appearance().prefersLargeTitles = true

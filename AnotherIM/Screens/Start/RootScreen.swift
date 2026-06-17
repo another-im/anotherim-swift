@@ -11,13 +11,13 @@ enum RootState: Equatable {
     case loading
     case setupPin
     case locked
-    // case welcome(AccountAvailability)
+    case welcome(AccountAvailability)
     case main
     case failed(String)
 }
 
 struct RootScreen: View {
-    @EnvironmentObject private var env: AppEnv
+    @EnvironmentObject private var env: AppEnvironment
 
     var body: some View {
         switch env.rootState {
@@ -42,10 +42,11 @@ struct RootScreen: View {
             //     )
             // )
 
-        // case let .welcome(availability):
-        //     RouterView { _ in
-        //         WelcomeScreen(availability: availability)
-        //     }
+        case let .welcome(availability):
+            StartScreen()
+            // RouterView { _ in
+            //     WelcomeScreen(availability: availability)
+            // }
 
         case .main:
             StartScreen()

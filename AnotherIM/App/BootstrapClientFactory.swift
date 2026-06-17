@@ -34,8 +34,12 @@ private extension BootstrapClientFactory {
             .authenticate(credentials)
 
         case .register:
-            fatalError("FIX ME")
-            // .register(credentials)
+            .register(
+                RegistrationRequest(
+                    username: localpart.rawValue,
+                    password: password
+                )
+            )
         }
 
         let config = XMPPClientConfig(

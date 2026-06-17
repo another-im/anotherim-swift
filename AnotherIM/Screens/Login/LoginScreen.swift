@@ -3,6 +3,7 @@ import SwiftUI
 
 struct LoginScreen: View {
     @Environment(\.router) private var router
+    @EnvironmentObject private var env: AppEnvironment
     @StateObject private var viewModel: LoginViewModel
 
     enum Field: Hashable {
@@ -62,14 +63,10 @@ struct LoginScreen: View {
             CertificateApprovalSheet(
                 prompt: prompt,
                 approve: {
-                    Task {
-                        await viewModel.approveCertificate()
-                    }
+                    viewModel.approveCertificate()
                 },
                 reject: {
-                    Task {
-                        await viewModel.rejectCertificate()
-                    }
+                    viewModel.rejectCertificate()
                 }
             )
         }
@@ -113,10 +110,9 @@ struct LoginScreen: View {
 
                 Button {
                     router.showScreen(.push) { _ in
-                        Text("Rega here!")
-                        // RegistrationScreen(
-                        //     viewModel: RegistrationViewModel(services: services)
-                        // )
+                        RegistrationScreen(
+                            viewModel: RegistrationViewModel(appEnv: env)
+                        )
                     }
                 } label: {
                     Text(L10n.Login.createNew)

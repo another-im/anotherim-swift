@@ -46,10 +46,9 @@ struct RootScreen: View {
             }
 
         case .main:
-            StartScreen()
-            // RouterView { _ in
-            //     MainTabScreen()
-            // }
+            RouterView { _ in
+                MainTabScreen()
+            }
 
         case let .failed(reason):
             VStack(spacing: 16) {

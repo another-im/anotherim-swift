@@ -11,7 +11,7 @@
 "PinCode.repeat" = "Repeat PIN";
 "PinCode.confirm" = "Confirm PIN";
 "PinCode.msg1" = "Unlock local vault";
-"PinCode.msg2" = "Protect accounts vault. All data will be stored only on this device";
+"PinCode.msg2" = "Protect local secure vault";
 "PinCode.notMatch" = "PINs do not match";
 "PinCode.wrong" = "Wrong PIN";
 
@@ -48,21 +48,18 @@
 "Accounts.Disabled.title" = "All accounts are disabled";
 "Accounts.Disabled.message" = "Account management is not restored yet. Use login to add or refresh an account.";
 
-//
-//
-//
-//// MARK: - Login
-//"Login.title" = "Let\'s go!";
-//"Login.subtitle" = "Enter your JID, it should looks like email address";
-//"Login.label.jid" = "JID";
-//"Login.label.password" = "Password";
-//"Login.Hint.jid" = "user@domain.im";
-//"Login.Hint.password" = "password";
-//"Login.btn" = "Continue";
-//"Login.error" = "Check internet connection, and make sure that JID and password are correct";
-//"Login.noAccount" = "Don't have an account?";
-//"Login.createNew" = "Create new";
-//
+// MARK: - Login
+"Login.title" = "Let\'s go!";
+"Login.subtitle" = "Enter your JID, it should looks like email address";
+"Login.label.jid" = "JID";
+"Login.label.password" = "Password";
+"Login.Hint.jid" = "user@domain.im";
+"Login.Hint.password" = "password";
+"Login.btn" = "Continue";
+"Login.error" = "Check internet connection, and make sure that JID and password are correct";
+"Login.noAccount" = "Don't have an account?";
+"Login.createNew" = "Create new";
+
 //
 //
 //// MARK: - Registration

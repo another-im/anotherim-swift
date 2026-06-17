@@ -29,6 +29,8 @@ enum AccountsRuntimeState {
 @MainActor
 final class AppEnvironment: ObservableObject {
     @Published private(set) var rootState: RootState
+    let bootstrapClientFactory: BootstrapClientFactory
+
     private(set) var vault: AccountsVaultState
     private(set) var runtime: AccountsRuntimeState
     private let userAgent: UserAgent
@@ -37,6 +39,10 @@ final class AppEnvironment: ObservableObject {
     private init() {
         userAgent = Self.makeUserAgent()
         logger = Self.makeLogger()
+        bootstrapClientFactory = .init(
+            userAgent: userAgent,
+            logger: logger.scoped("bootstrap", nil)
+        )
 
         do {
             let vault = try AccountsVault.makeDefault()
@@ -128,7 +134,7 @@ extension AppEnvironment {
             }.value
 
             let runtime = try makeRuntime(store: store)
-            try await runtime.start()
+            _ = try await runtime.start()
             self.runtime = .unlocked(runtime)
             await refreshAppState()
             return nil
@@ -155,7 +161,7 @@ extension AppEnvironment {
             }.value
 
             let runtime = try makeRuntime(store: store)
-            try await runtime.start()
+            _ = try await runtime.start()
             self.runtime = .unlocked(runtime)
             await refreshAppState()
             return nil

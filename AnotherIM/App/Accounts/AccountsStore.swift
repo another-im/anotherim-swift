@@ -114,15 +114,15 @@ private extension AccountsStore {
                 let bareJidRawValue = row[0] as? String,
                 let password = row[1] as? String,
                 let enabled = row[2] as? Int64,
-                let storageName = row[4] as? String,
-                let xmppKeyString = row[5] as? String,
-                let omemoKeyString = row[6] as? String,
-                let attachmentsKeyString = row[7] as? String,
+                let storageName = row[3] as? String,
+                let xmppKeyString = row[4] as? String,
+                let omemoKeyString = row[5] as? String,
+                let attachmentsKeyString = row[6] as? String,
                 let xmppKey = Data(base64Encoded: xmppKeyString),
                 let omemoKey = Data(base64Encoded: omemoKeyString),
                 let attachmentsKey = Data(base64Encoded: attachmentsKeyString),
-                let createdAt = row[8] as? Double,
-                let updatedAt = row[9] as? Double
+                let createdAt = row[7] as? Double,
+                let updatedAt = row[8] as? Double
             else {
                 continue
             }

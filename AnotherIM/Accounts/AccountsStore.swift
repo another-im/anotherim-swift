@@ -31,12 +31,7 @@ actor AccountsStore {
         try fetchAccounts(whereClause: "enabled = 1")
     }
 
-    func saveAccount(
-        bareJid: BareJID,
-        password: String,
-        enabled: Bool = true,
-        selected: Bool = true
-    ) throws -> AccountRecord {
+    func saveAccount(bareJid: BareJID, password: String, enabled: Bool = true, selected: Bool = true) throws -> AccountRecord {
         let timestamp = Date().timeIntervalSince1970
 
         try connection.transaction {
@@ -147,15 +142,8 @@ actor AccountsStore {
 
     private static func migrate(_ connection: Connection) throws {
         let version = connection.userVersion ?? 0
-
-        guard version <= 1 else {
-            throw AccountsStoreError.unsupportedSchemaVersion(version)
-        }
-
-        guard version < 1 else {
-            return
-        }
-
+        guard version <= 1 else { throw AccountsStoreError.unsupportedSchemaVersion(version) }
+        guard version < 1 else { return }
         try connection.transaction {
             try connection.execute("""
             CREATE TABLE IF NOT EXISTS accounts (
@@ -183,7 +171,6 @@ actor AccountsStore {
         guard FileManager.default.fileExists(atPath: url.path) else {
             return
         }
-
         try FileManager.default.setAttributes(
             [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
             ofItemAtPath: url.path

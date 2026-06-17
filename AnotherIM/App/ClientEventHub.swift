@@ -1,20 +1,15 @@
 import another_xmpp
 import Foundation
 
-actor ClientEventHub {
+final actor ClientEventHub {
     private var continuations: [UUID: AsyncStream<ClientEvent>.Continuation] = [:]
 
     func events() -> AsyncStream<ClientEvent> {
         let subscriptionIdentifier = UUID()
-
         return AsyncStream { continuation in
             Task {
-                self.addContinuation(
-                    continuation,
-                    subscriptionIdentifier: subscriptionIdentifier
-                )
+                self.addContinuation(continuation, subscriptionIdentifier: subscriptionIdentifier)
             }
-
             continuation.onTermination = { _ in
                 Task {
                     await self.removeContinuation(subscriptionIdentifier: subscriptionIdentifier)
@@ -36,10 +31,7 @@ actor ClientEventHub {
         continuations.removeAll()
     }
 
-    private func addContinuation(
-        _ continuation: AsyncStream<ClientEvent>.Continuation,
-        subscriptionIdentifier: UUID
-    ) {
+    private func addContinuation(_ continuation: AsyncStream<ClientEvent>.Continuation, subscriptionIdentifier: UUID) {
         continuations[subscriptionIdentifier] = continuation
     }
 

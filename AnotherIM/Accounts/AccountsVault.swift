@@ -212,16 +212,10 @@ final class AccountsVault: Sendable {
         ]
     }
 
-    private func makeWrappingKey(
-        pin: String,
-        deviceSecret: Data,
-        salt: Data,
-        iterations: Int
-    ) throws -> SymmetricKey {
+    private func makeWrappingKey(pin: String, deviceSecret: Data, salt: Data, iterations: Int) throws -> SymmetricKey {
         var input = Data(pin.utf8)
         input.append(deviceSecret)
         var output = [UInt8](repeating: 0, count: 32)
-
         let status = input.withUnsafeBytes { inputBuffer in
             salt.withUnsafeBytes { saltBuffer in
                 CCKeyDerivationPBKDF(

@@ -6,7 +6,6 @@ import SwiftUI
 // swiftlint:disable:next type_body_length
 final class AppServices: ObservableObject {
     @Published private(set) var rootState: RootState = .loading
-    @Published private(set) var selectedAccount: BareJID?
     @Published private(set) var lastErrorText: String?
 
     private let accountsVault: AccountsVault?
@@ -154,7 +153,6 @@ final class AppServices: ObservableObject {
         clients.removeAll()
         eventHubs.removeAll()
         eventTasks.removeAll()
-        selectedAccount = nil
         rootState = .locked
     }
 
@@ -237,7 +235,6 @@ final class AppServices: ObservableObject {
         )
 
         lastErrorText = nil
-        selectedAccount = account.bareJid
         rootState = .main
     }
 
@@ -259,14 +256,12 @@ final class AppServices: ObservableObject {
 
         guard !accounts.isEmpty else {
             lastErrorText = nil
-            selectedAccount = nil
             rootState = .welcome(.noAccounts)
             return
         }
 
         guard !enabledAccounts.isEmpty else {
             lastErrorText = nil
-            selectedAccount = nil
             rootState = .welcome(.allDisabled)
             return
         }
@@ -276,7 +271,6 @@ final class AppServices: ObservableObject {
         }
 
         lastErrorText = nil
-        selectedAccount = enabledAccounts.first(where: \.selected)?.bareJid ?? enabledAccounts.first?.bareJid
         rootState = .main
     }
 

@@ -24,26 +24,16 @@ final class PinCodeViewModel: ObservableObject {
     }
 
     func appendDigit(_ digit: String) {
-        guard pinCode.count < 6 else {
-            return
-        }
-
+        guard pinCode.count < 6 else { return }
         pinCode += digit
-
-        guard pinCode.count == 6 else {
-            return
-        }
-
+        guard pinCode.count == 6 else { return }
         Task {
             await submit()
         }
     }
 
     func deleteDigit() {
-        guard !pinCode.isEmpty else {
-            return
-        }
-
+        guard !pinCode.isEmpty else { return }
         pinCode.removeLast()
     }
 

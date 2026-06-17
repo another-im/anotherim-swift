@@ -75,7 +75,6 @@ private struct PinDotView: View {
 }
 
 // MARK: - Style
-
 private enum Style {
     static let buttonSize: CGFloat = 80
     static let buttonSpacing: CGFloat = 24

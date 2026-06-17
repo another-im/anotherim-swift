@@ -1,14 +1,21 @@
 import another_xmpp
 import Foundation
-import SQLCipher
 import SQLiteDB
 
-actor AccountsStore {
+// MARK: - Store errors
+enum AccountsStoreError: Error, Equatable {
+    case missingAccountsStore
+    case missingAccount(String)
+    case unsupportedSchemaVersion(Int32)
+}
+
+// MARK: - Store
+final actor AccountsStore {
     private let connection: Connection
 
     init(databaseURL: URL, key: Data) throws {
         guard key.count == 32 else {
-            throw AccountsStoreError.invalidKeySize(key.count)
+            throw AccountsVaultError.invalidKeySize(key.count)
         }
 
         try FileManager.default.createDirectory(
@@ -22,7 +29,10 @@ actor AccountsStore {
         try Self.migrate(connection)
         try Self.protectFile(at: databaseURL)
     }
+}
 
+// MARK: - Public
+extension AccountsStore {
     func accounts() throws -> [AccountRecord] {
         try fetchAccounts(whereClause: "1 = 1")
     }
@@ -31,38 +41,31 @@ actor AccountsStore {
         try fetchAccounts(whereClause: "enabled = 1")
     }
 
-    func saveAccount(bareJid: BareJID, password: String, enabled: Bool = true, selected: Bool = true) throws -> AccountRecord {
+    func saveAccount(bareJid: BareJID, password: String, enabled: Bool = true) throws -> AccountRecord {
         let timestamp = Date().timeIntervalSince1970
 
         try connection.transaction {
-            if selected {
-                try connection.prepare("UPDATE accounts SET selected = 0").run()
-            }
-
             let statement = try connection.prepare("""
             INSERT INTO accounts (
                 bare_jid,
                 password,
                 enabled,
-                selected,
                 storage_name,
                 xmpp_key,
                 omemo_key,
                 attachments_key,
                 created_at,
                 updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(bare_jid) DO UPDATE SET
                 password = excluded.password,
                 enabled = excluded.enabled,
-                selected = excluded.selected,
                 updated_at = excluded.updated_at
             """)
             try statement.run(
                 bareJid.rawValue,
                 password,
                 enabled ? 1 : 0,
-                selected ? 1 : 0,
                 Data.randomBytes(count: 18).lowerHexString,
                 Data.randomBytes(count: 32).base64EncodedString(),
                 Data.randomBytes(count: 32).base64EncodedString(),
@@ -78,7 +81,10 @@ actor AccountsStore {
 
         return account
     }
+}
 
+// MARK: - Private
+private extension AccountsStore {
     private func account(for bareJid: BareJID) throws -> AccountRecord? {
         let escapedJid = bareJid.rawValue.replacingOccurrences(of: "'", with: "''")
         return try fetchAccounts(whereClause: "bare_jid = '\(escapedJid)'").first
@@ -90,7 +96,6 @@ actor AccountsStore {
             bare_jid,
             password,
             enabled,
-            selected,
             storage_name,
             xmpp_key,
             omemo_key,
@@ -99,7 +104,7 @@ actor AccountsStore {
             updated_at
         FROM accounts
         WHERE \(whereClause)
-        ORDER BY selected DESC, updated_at DESC
+        ORDER BY updated_at DESC
         """)
 
         var accounts: [AccountRecord] = []
@@ -109,16 +114,15 @@ actor AccountsStore {
                 let bareJidRawValue = row[0] as? String,
                 let password = row[1] as? String,
                 let enabled = row[2] as? Int64,
-                let selected = row[3] as? Int64,
-                let storageName = row[4] as? String,
-                let xmppKeyString = row[5] as? String,
-                let omemoKeyString = row[6] as? String,
-                let attachmentsKeyString = row[7] as? String,
+                let storageName = row[3] as? String,
+                let xmppKeyString = row[4] as? String,
+                let omemoKeyString = row[5] as? String,
+                let attachmentsKeyString = row[6] as? String,
                 let xmppKey = Data(base64Encoded: xmppKeyString),
                 let omemoKey = Data(base64Encoded: omemoKeyString),
                 let attachmentsKey = Data(base64Encoded: attachmentsKeyString),
-                let createdAt = row[8] as? Double,
-                let updatedAt = row[9] as? Double
+                let createdAt = row[7] as? Double,
+                let updatedAt = row[8] as? Double
             else {
                 continue
             }
@@ -127,7 +131,6 @@ actor AccountsStore {
                 bareJid: BareJID(bareJidRawValue),
                 password: password,
                 enabled: enabled == 1,
-                selected: selected == 1,
                 storageName: storageName,
                 xmppDatabaseKey: xmppKey,
                 omemoDatabaseKey: omemoKey,
@@ -150,7 +153,6 @@ actor AccountsStore {
                 bare_jid TEXT NOT NULL PRIMARY KEY,
                 password TEXT NOT NULL,
                 enabled INTEGER NOT NULL DEFAULT 1,
-                selected INTEGER NOT NULL DEFAULT 0,
                 storage_name TEXT NOT NULL,
                 xmpp_key TEXT NOT NULL,
                 omemo_key TEXT NOT NULL,
@@ -160,8 +162,8 @@ actor AccountsStore {
             )
             """)
             try connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_accounts_enabled_selected
-            ON accounts(enabled, selected)
+            CREATE INDEX IF NOT EXISTS idx_accounts_enabled
+            ON accounts(enabled)
             """)
             connection.userVersion = 1
         }

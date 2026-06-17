@@ -52,6 +52,7 @@ struct PinCodeScreen: View {
             }
             .padding(UIConstants.defaultPadding)
             .disabled(viewModel.isBusy)
+            .skeleton { viewModel.isBusy }
         }
         .navigationBarBackButtonHidden()
     }

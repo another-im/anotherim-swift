@@ -42,9 +42,8 @@ extension AccountsRuntime {
     func start() async throws -> AccountsAvailability {
         do {
             accounts = try await store.accounts()
-            let enabledAccounts = accounts.filter(\.enabled)
-            for account in enabledAccounts {
-                try await start(account, certs: [])
+            for account in accounts where account.enabled {
+                try await start(account)
             }
             return availability
         } catch {
@@ -110,7 +109,7 @@ extension AccountsRuntime {
 
 // MARK: - Internal
 private extension AccountsRuntime {
-    private func start(_ account: AccountRecord, certs: [ApprovedCertificate] = []) async throws {
+    func start(_ account: AccountRecord, certs: [ApprovedCertificate] = []) async throws {
         guard sessions[account.bareJid] == nil else { return }
 
         let client = try makeClient(account)
@@ -121,7 +120,7 @@ private extension AccountsRuntime {
         await client.dispatch(.connect)
     }
 
-    private func makeClient(_ account: AccountRecord) throws -> XMPPClientProto {
+    func makeClient(_ account: AccountRecord) throws -> XMPPClientProto {
         guard let localpart = account.bareJid.localpart else {
             throw AuthFlowFailure.invalidAccountJid
         }
@@ -145,7 +144,7 @@ private extension AccountsRuntime {
         )
     }
 
-    private func makeEventTask(client: XMPPClientProto, hub: ClientEventHub, certs: [ApprovedCertificate]) -> Task<Void, Never> {
+    func makeEventTask(client: XMPPClientProto, hub: ClientEventHub, certs: [ApprovedCertificate]) -> Task<Void, Never> {
         Task.detached {
             let stream = await client.events
             for await event in stream {
@@ -168,21 +167,21 @@ private extension AccountsRuntime {
 }
 
 // MARK: - Private client wrapper
-final actor ClientEventHub {
+private final actor ClientEventHub {
     private var continuations: [UUID: AsyncStream<ClientEvent>.Continuation] = [:]
 
     func events() -> AsyncStream<ClientEvent> {
         let subscriptionIdentifier = UUID()
-        return AsyncStream { continuation in
+        let pair = AsyncStream<ClientEvent>.makeStream()
+
+        continuations[subscriptionIdentifier] = pair.continuation
+        pair.continuation.onTermination = { [weak self] _ in
             Task {
-                self.addContinuation(continuation, subscriptionIdentifier: subscriptionIdentifier)
-            }
-            continuation.onTermination = { _ in
-                Task {
-                    await self.removeContinuation(subscriptionIdentifier: subscriptionIdentifier)
-                }
+                await self?.removeContinuation(subscriptionIdentifier: subscriptionIdentifier)
             }
         }
+
+        return pair.stream
     }
 
     func send(_ event: ClientEvent) {
@@ -196,10 +195,6 @@ final actor ClientEventHub {
             continuation.finish()
         }
         continuations.removeAll()
-    }
-
-    private func addContinuation(_ continuation: AsyncStream<ClientEvent>.Continuation, subscriptionIdentifier: UUID) {
-        continuations[subscriptionIdentifier] = continuation
     }
 
     private func removeContinuation(subscriptionIdentifier: UUID) {

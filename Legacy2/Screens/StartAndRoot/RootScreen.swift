@@ -17,10 +17,10 @@ enum RootState: Equatable {
 }
 
 struct RootScreen: View {
-    @EnvironmentObject private var services: AppServices
+    @EnvironmentObject private var env: AppEnvironment
 
     var body: some View {
-        switch services.rootState {
+        switch env.rootState {
         case .loading:
             StartScreen()
 
@@ -28,7 +28,7 @@ struct RootScreen: View {
             PinCodeScreen(
                 viewModel: PinCodeViewModel(
                     mode: .setup,
-                    services: services
+                    env: env
                 )
             )
 
@@ -36,7 +36,7 @@ struct RootScreen: View {
             PinCodeScreen(
                 viewModel: PinCodeViewModel(
                     mode: .unlock,
-                    services: services
+                    env: env
                 )
             )
 
@@ -52,14 +52,14 @@ struct RootScreen: View {
 
         case let .failed(reason):
             VStack(spacing: 16) {
-                Text("Startup failed")
+                Text(L10n.Global.startupError)
                     .font(.headline)
                 Text(reason)
                     .font(.footnote)
                     .multilineTextAlignment(.center)
-                Button("Retry") {
+                Button(L10n.Global.retry) {
                     Task {
-                        await services.bootstrap()
+                        await env.bootstrap()
                     }
                 }
             }

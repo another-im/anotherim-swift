@@ -3,7 +3,7 @@ import UIKit
 
 @main
 struct AnotherIMApp: App {
-    @StateObject private var services = AppServices.makeDefault()
+    @StateObject private var env = AppEnvironment.makeDefault()
 
     init() {
         UINavigationBar.appearance().prefersLargeTitles = true
@@ -13,9 +13,9 @@ struct AnotherIMApp: App {
     var body: some Scene {
         WindowGroup {
             RootScreen()
-                .environmentObject(services)
+                .environmentObject(env)
                 .task {
-                    await services.bootstrap()
+                    await env.bootstrap()
                 }
         }
     }

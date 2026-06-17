@@ -20,29 +20,29 @@ enum AccountsVaultState {
     }
 }
 
-enum AccountsRuntimeState {
+enum AppRuntimeState {
     case locked
-    case unlocked(AccountsRuntime)
+    case unlocked(AppRuntime)
 }
 
 // MARK: - Environment
 @MainActor
 final class AppEnvironment: ObservableObject {
     @Published private(set) var rootState: RootState
-    let bootstrapClientFactory: BootstrapClientFactory
+    // let bootstrapClientFactory: BootstrapClientFactory
 
     private(set) var vault: AccountsVaultState
-    private(set) var runtime: AccountsRuntimeState
+    private(set) var runtime: AppRuntimeState
     private let userAgent: UserAgent
     private let logger: LogSink
 
     private init() {
         userAgent = Self.makeUserAgent()
         logger = Self.makeLogger()
-        bootstrapClientFactory = .init(
-            userAgent: userAgent,
-            logger: logger.scoped("bootstrap", nil)
-        )
+        // bootstrapClientFactory = .init(
+        //     userAgent: userAgent,
+        //     logger: logger.scoped("bootstrap", nil)
+        // )
 
         do {
             let vault = try AccountsVault.makeDefault()
@@ -103,7 +103,7 @@ extension AppEnvironment {
         }
     }
 
-    private func makeRootState(for runtime: AccountsRuntime) async throws -> RootState {
+    private func makeRootState(for runtime: AppRuntime) async throws -> RootState {
         let availability = await runtime.availability
         switch availability {
         case .noAccounts:
@@ -185,9 +185,9 @@ extension AppEnvironment {
 // MARK: - Runtime factory
 @MainActor
 extension AppEnvironment {
-    private func makeRuntime(store: AccountsStore) throws -> AccountsRuntime {
+    private func makeRuntime(store: AccountsStore) throws -> AppRuntime {
         let applicationSupportURL = try vault.applicationSupportURL
-        return AccountsRuntime(
+        return AppRuntime(
             store: store,
             applicationSupportURL: applicationSupportURL,
             userAgent: userAgent,

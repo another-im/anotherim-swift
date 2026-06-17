@@ -3,35 +3,23 @@ import CryptoKit
 import Foundation
 import Security
 
-enum AccountsStoreError: Error, Equatable {
+// MARK: - Vault errors
+enum AccountsVaultError: Error, Equatable {
     case invalidPin
-    case invalidPinConfirmation
     case invalidVaultState
-    case missingAccountsStore
-    case missingAccount(String)
     case invalidKeySize(Int)
     case randomGenerationFailed(OSStatus)
     case keychainReadFailed(OSStatus)
     case keychainWriteFailed(OSStatus)
     case keyDerivationFailed(CCCryptorStatus)
-    case unsupportedSchemaVersion(Int32)
     case unsupportedVaultVersion(Int)
 }
 
+// MARK: - Vault
 final class AccountsVault: Sendable {
     enum State: Equatable {
         case needsSetup
         case locked
-    }
-
-    private struct Header: Codable {
-        static let currentVersion = 1
-
-        let version: Int
-        let databaseName: String
-        let salt: Data
-        let iterations: Int
-        let wrappedKey: Data
     }
 
     private static let keychainService = "im.narayana.anotherim.vault"
@@ -39,7 +27,6 @@ final class AccountsVault: Sendable {
     private static let iterations = 600_000
 
     let applicationSupportURL: URL
-
     private let headerURL: URL
     private let rootURL: URL
 
@@ -49,76 +36,21 @@ final class AccountsVault: Sendable {
         self.headerURL = headerURL
     }
 
-    static func makeDefault() throws -> AccountsVault {
-        let fileManager = FileManager.default
-        let applicationSupportURL = try fileManager.url(
-            for: .applicationSupportDirectory,
-            in: .userDomainMask,
-            appropriateFor: nil,
-            create: true
-        )
-        .appendingPathComponent("anotherim", isDirectory: true)
-        let rootURL = applicationSupportURL.appendingPathComponent("data", isDirectory: true)
-
-        try fileManager.createDirectory(at: rootURL, withIntermediateDirectories: true)
-        try fileManager.setAttributes(
-            [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
-            ofItemAtPath: rootURL.path
-        )
-
-        return AccountsVault(
-            applicationSupportURL: applicationSupportURL,
-            rootURL: rootURL,
-            headerURL: rootURL.appendingPathComponent("v")
-        )
-    }
-
     func state() -> State {
         FileManager.default.fileExists(atPath: headerURL.path) ? .locked : .needsSetup
     }
+}
 
-    func setup(pin: String, confirmation: String) throws -> AccountsStore {
-        guard pin == confirmation else {
-            throw AccountsStoreError.invalidPinConfirmation
-        }
-        guard state() == .needsSetup else {
-            throw AccountsStoreError.invalidVaultState
-        }
-
-        let vaultKey = try Data.randomBytes(count: 32)
-        let salt = try Data.randomBytes(count: 32)
-        let deviceSecret = try loadOrCreateDeviceSecret()
-        let wrappingKey = try makeWrappingKey(
-            pin: pin,
-            deviceSecret: deviceSecret,
-            salt: salt,
-            iterations: Self.iterations
-        )
-        let sealedBox = try AES.GCM.seal(vaultKey, using: wrappingKey)
-
-        guard let wrappedKey = sealedBox.combined else {
-            throw AccountsStoreError.invalidVaultState
-        }
-
-        let header = try Header(
-            version: Header.currentVersion,
-            databaseName: Data.randomBytes(count: 18).lowerHexString,
-            salt: salt,
-            iterations: Self.iterations,
-            wrappedKey: wrappedKey
-        )
-        try writeHeader(header)
-        return try openStore(header: header, vaultKey: vaultKey)
-    }
-
+// MARK: - Unlocking
+extension AccountsVault {
     func unlock(pin: String) throws -> AccountsStore {
         let header = try readHeader()
 
         guard header.version == Header.currentVersion else {
-            throw AccountsStoreError.unsupportedVaultVersion(header.version)
+            throw AccountsVaultError.unsupportedVaultVersion(header.version)
         }
         guard let deviceSecret = try loadDeviceSecret() else {
-            throw AccountsStoreError.invalidPin
+            throw AccountsVaultError.invalidPin
         }
 
         let wrappingKey = try makeWrappingKey(
@@ -133,7 +65,7 @@ final class AccountsVault: Sendable {
             let vaultKey = try AES.GCM.open(sealedBox, using: wrappingKey)
             return try openStore(header: header, vaultKey: vaultKey)
         } catch {
-            throw AccountsStoreError.invalidPin
+            throw AccountsVaultError.invalidPin
         }
     }
 
@@ -142,13 +74,84 @@ final class AccountsVault: Sendable {
         let databaseURL = rootURL.appendingPathComponent(header.databaseName)
         return try AccountsStore(databaseURL: databaseURL, key: databaseKey)
     }
+}
 
-    private func readHeader() throws -> Header {
+// MARK: - Initialization
+extension AccountsVault {
+    static func makeDefault() throws -> AccountsVault {
+        let fileManager = FileManager.default
+        let applicationSupportURL = try fileManager.url(
+            for: .applicationSupportDirectory,
+            in: .userDomainMask,
+            appropriateFor: nil,
+            create: true
+        )
+        .appendingPathComponent("anotherim", isDirectory: true)
+
+        let rootURL = applicationSupportURL.appendingPathComponent("data", isDirectory: true)
+        try fileManager.createDirectory(at: rootURL, withIntermediateDirectories: true)
+        try fileManager.setAttributes(
+            [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+            ofItemAtPath: rootURL.path
+        )
+
+        return AccountsVault(
+            applicationSupportURL: applicationSupportURL,
+            rootURL: rootURL,
+            headerURL: rootURL.appendingPathComponent("v")
+        )
+    }
+
+    func setup(pin: String) throws -> AccountsStore {
+        guard state() == .needsSetup else {
+            throw AccountsVaultError.invalidVaultState
+        }
+
+        let vaultKey = try Data.randomBytes(count: 32)
+        let salt = try Data.randomBytes(count: 32)
+        let deviceSecret = try loadOrCreateDeviceSecret()
+        let wrappingKey = try makeWrappingKey(
+            pin: pin,
+            deviceSecret: deviceSecret,
+            salt: salt,
+            iterations: Self.iterations
+        )
+        let sealedBox = try AES.GCM.seal(vaultKey, using: wrappingKey)
+
+        guard let wrappedKey = sealedBox.combined else {
+            throw AccountsVaultError.invalidVaultState
+        }
+
+        let header = try Header(
+            version: Header.currentVersion,
+            databaseName: Data.randomBytes(count: 18).lowerHexString,
+            salt: salt,
+            iterations: Self.iterations,
+            wrappedKey: wrappedKey
+        )
+        try writeHeader(header)
+        return try openStore(header: header, vaultKey: vaultKey)
+    }
+}
+
+// MARK: - Header
+private extension AccountsVault {
+    struct Header: Codable {
+        static let currentVersion = 1
+
+        let version: Int
+        let databaseName: String
+        let salt: Data
+        let iterations: Int
+        let wrappedKey: Data
+    }
+
+    func readHeader() throws -> Header {
         let data = try Data(contentsOf: headerURL)
         return try JSONDecoder().decode(Header.self, from: data)
     }
 
-    private func writeHeader(_ header: Header) throws {
+    func writeHeader(_ header: Header) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         let data = try encoder.encode(header)
@@ -158,8 +161,11 @@ final class AccountsVault: Sendable {
             ofItemAtPath: headerURL.path
         )
     }
+}
 
-    private func loadOrCreateDeviceSecret() throws -> Data {
+// MARK: - Device secret
+private extension AccountsVault {
+    func loadOrCreateDeviceSecret() throws -> Data {
         if let secret = try loadDeviceSecret() {
             return secret
         }
@@ -169,7 +175,7 @@ final class AccountsVault: Sendable {
         return secret
     }
 
-    private func loadDeviceSecret() throws -> Data? {
+    func loadDeviceSecret() throws -> Data? {
         var query = keychainQuery()
         query[kSecReturnData as String] = kCFBooleanTrue
         query[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -181,13 +187,13 @@ final class AccountsVault: Sendable {
             return nil
         }
         guard status == errSecSuccess else {
-            throw AccountsStoreError.keychainReadFailed(status)
+            throw AccountsVaultError.keychainReadFailed(status)
         }
 
         return item as? Data
     }
 
-    private func saveDeviceSecret(_ secret: Data) throws {
+    func saveDeviceSecret(_ secret: Data) throws {
         var query = keychainQuery()
         query[kSecValueData as String] = secret
         #if targetEnvironment(simulator)
@@ -199,11 +205,11 @@ final class AccountsVault: Sendable {
         let status = SecItemAdd(query as CFDictionary, nil)
 
         guard status == errSecSuccess else {
-            throw AccountsStoreError.keychainWriteFailed(status)
+            throw AccountsVaultError.keychainWriteFailed(status)
         }
     }
 
-    private func keychainQuery() -> [String: Any] {
+    func keychainQuery() -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: Self.keychainService,
@@ -211,7 +217,10 @@ final class AccountsVault: Sendable {
             kSecAttrSynchronizable as String: kCFBooleanFalse as Any
         ]
     }
+}
 
+// MARK: - Keys
+private extension AccountsVault {
     private func makeWrappingKey(pin: String, deviceSecret: Data, salt: Data, iterations: Int) throws -> SymmetricKey {
         var input = Data(pin.utf8)
         input.append(deviceSecret)
@@ -231,17 +240,15 @@ final class AccountsVault: Sendable {
                 )
             }
         }
-
         guard status == kCCSuccess else {
-            throw AccountsStoreError.keyDerivationFailed(status)
+            throw AccountsVaultError.keyDerivationFailed(status)
         }
-
         return SymmetricKey(data: Data(output))
     }
 
     private func makeDatabaseKey(vaultKey: Data) throws -> Data {
         guard vaultKey.count == 32 else {
-            throw AccountsStoreError.invalidKeySize(vaultKey.count)
+            throw AccountsVaultError.invalidKeySize(vaultKey.count)
         }
 
         let key = HKDF<SHA256>.deriveKey(

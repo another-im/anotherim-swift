@@ -5,7 +5,6 @@ struct AccountRecord: Equatable, Identifiable {
     let bareJid: BareJID
     let password: String
     let enabled: Bool
-    let selected: Bool
     let storageName: String
     let xmppDatabaseKey: Data
     let omemoDatabaseKey: Data

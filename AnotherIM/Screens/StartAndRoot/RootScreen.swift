@@ -1,17 +1,11 @@
 import SwiftfulRouting
 import SwiftUI
 
-enum AccountAvailability: Equatable {
-    case noAccounts
-    case allDisabled
-    case someEnabled
-}
-
 enum RootState: Equatable {
     case loading
     case setupPin
     case locked
-    case welcome(AccountAvailability)
+    case welcome(ClientsAvailability)
     case main
     case failed(String)
 }
@@ -41,14 +35,16 @@ struct RootScreen: View {
             )
 
         case let .welcome(availability):
-            RouterView { _ in
-                WelcomeScreen(availability: availability)
-            }
+            StartScreen()
+            // RouterView { _ in
+            //     WelcomeScreen(availability: availability)
+            // }
 
         case .main:
-            RouterView { _ in
-                MainTabScreen()
-            }
+            StartScreen()
+            // RouterView { _ in
+            //     MainTabScreen()
+            // }
 
         case let .failed(reason):
             VStack(spacing: 16) {

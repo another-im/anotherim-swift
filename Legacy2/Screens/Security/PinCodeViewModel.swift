@@ -14,12 +14,12 @@ final class PinCodeViewModel: ObservableObject {
     @Published private(set) var isBusy = false
 
     private let mode: PinCodeMode
-    private let services: AppServices
+    private let env: AppEnvironment
     private var firstPin: String?
 
-    init(mode: PinCodeMode, services: AppServices) {
+    init(mode: PinCodeMode, env: AppEnvironment) {
         self.mode = mode
-        self.services = services
+        self.env = env
         updateText()
     }
 
@@ -63,16 +63,15 @@ final class PinCodeViewModel: ObservableObject {
         }
 
         isBusy = true
-        await services.setupPin(pinCode, confirmation: pinCode)
+        await env.setupPin(pinCode)
         isBusy = false
     }
 
     private func unlock() async {
         isBusy = true
-        await services.unlock(pin: pinCode)
+        let err = await env.unlock(pin: pinCode)
         isBusy = false
-
-        if services.lastErrorText != nil {
+        if err != nil {
             fail(L10n.PinCode.wrong)
         }
     }
@@ -81,6 +80,7 @@ final class PinCodeViewModel: ObservableObject {
         pinCode = ""
         message = text
         isShaking = true
+        Vibration.error.vibrate()
 
         Task {
             try? await Task.sleep(for: .milliseconds(300))

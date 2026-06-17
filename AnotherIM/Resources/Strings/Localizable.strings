@@ -60,9 +60,7 @@
 "Login.noAccount" = "Don't have an account?";
 "Login.createNew" = "Create new";
 
-//
-//
-//// MARK: - Registration
+// MARK: - Registration
 //"Registration.title" = "Create account";
 //"Registration.subtitle" = "Choose a server, username and password";
 //"Registration.alreadyHaveAccount" = "Already have an account?";
@@ -89,7 +87,6 @@
 //"Registration.Error.tooManyRequests" = "Too many registration attempts";
 //"Registration.Error.challengeRejected" = "Wrong CAPTCHA. Try again.";
 //"Registration.Error.unknown" = "Could not create account";
-
 
 // MARK: - Tabs
 "Tabs.Name.contacts" = "Contacts";

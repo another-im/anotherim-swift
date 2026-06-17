@@ -40,24 +40,30 @@ final actor AccountsRuntime {
 // MARK: - Public start/stop
 extension AccountsRuntime {
     func start() async throws -> AccountsAvailability {
-        accounts = try await store.accounts()
-        let enabledAccounts = accounts.filter(\.enabled)
-        for acc in enabledAccounts {
-            try await start(acc, certs: [])
+        do {
+            accounts = try await store.accounts()
+            let enabledAccounts = accounts.filter(\.enabled)
+            for account in enabledAccounts {
+                try await start(account, certs: [])
+            }
+            return availability
+        } catch {
+            await stop()
+            throw error
         }
-
-        return availability
     }
 
     func stop() async {
-        let sessions = sessions.values
-
+        let sessions = Array(self.sessions.values)
         for session in sessions {
             session.eventsTask.cancel()
+        }
+        for session in sessions {
             await session.hub.finish()
+        }
+        for session in sessions {
             await session.client.dispatch(.disconnect)
         }
-
         self.sessions.removeAll()
     }
 }

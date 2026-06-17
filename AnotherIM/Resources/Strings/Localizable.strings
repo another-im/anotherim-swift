@@ -39,13 +39,17 @@
 "Auth.Error.streamClosed" = "Connection was closed";
 "Auth.Error.unknown" = "Could not log in";
 
+// MARK: - Welcome
+"Start.subtitle" = "Free and secure messaging and calls.";
+"Start.Btn.login" = "Enter with JID";
+"Start.Btn.register" = "New Account";
+
+// MARK: - Accounts
+"Accounts.Disabled.title" = "All accounts are disabled";
+"Accounts.Disabled.message" = "Account management is not restored yet. Use login to add or refresh an account.";
 
 //
 //
-//// MARK: - Welcome
-//"Start.subtitle" = "Free and secure messaging and calls.";
-//"Start.Btn.login" = "Enter with JID";
-//"Start.Btn.register" = "New Account";
 //
 //// MARK: - Login
 //"Login.title" = "Let\'s go!";
@@ -60,9 +64,6 @@
 //"Login.createNew" = "Create new";
 //
 //
-//// MARK: - Accounts
-//"Accounts.Disabled.title" = "All accounts are disabled";
-//"Accounts.Disabled.message" = "Account management is not restored yet. Use login to add or refresh an account.";
 //
 //// MARK: - Registration
 //"Registration.title" = "Create account";

@@ -31,8 +31,13 @@ final class AppEnvironment: ObservableObject {
     @Published private(set) var rootState: RootState
     private(set) var vault: AccountsVaultState
     private(set) var runtime: AccountsRuntimeState
+    private let userAgent: UserAgent
+    private let logger: LogSink
 
     private init() {
+        userAgent = Self.makeUserAgent()
+        logger = Self.makeLogger()
+
         do {
             let vault = try AccountsVault.makeDefault()
             self.vault = .ready(vault)
@@ -179,8 +184,8 @@ extension AppEnvironment {
         return AccountsRuntime(
             store: store,
             applicationSupportURL: applicationSupportURL,
-            userAgent: Self.makeUserAgent(),
-            logger: Self.makeLogger()
+            userAgent: userAgent,
+            logger: logger
         )
     }
 

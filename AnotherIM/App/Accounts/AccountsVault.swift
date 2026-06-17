@@ -26,7 +26,7 @@ final class AccountsVault: Sendable {
     private static let keychainAccount = "device-secret-v1"
     private static let iterations = 600_000
 
-    private let applicationSupportURL: URL
+    let applicationSupportURL: URL
     private let headerURL: URL
     private let rootURL: URL
 

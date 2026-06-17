@@ -6,15 +6,15 @@
 "Global.startupError" = "Startup failed. Probably this device not supported yet.";
 
 // MARK: - Pin code
-//"PinCode.enter" = "Enter PIN";
-//"PinCode.create" = "Create PIN";
-//"PinCode.repeat" = "Repeat PIN";
-//"PinCode.confirm" = "Confirm PIN";
-//"PinCode.msg1" = "Unlock local vault";
-//"PinCode.msg2" = "Protect accounts vault. All data will be stored only on this device";
-//"PinCode.notMatch" = "PINs do not match";
-//"PinCode.wrong" = "Wrong PIN";
-//
+"PinCode.enter" = "Enter PIN";
+"PinCode.create" = "Create PIN";
+"PinCode.repeat" = "Repeat PIN";
+"PinCode.confirm" = "Confirm PIN";
+"PinCode.msg1" = "Unlock local vault";
+"PinCode.msg2" = "Protect accounts vault. All data will be stored only on this device";
+"PinCode.notMatch" = "PINs do not match";
+"PinCode.wrong" = "Wrong PIN";
+
 //// MARK: - Welcome
 //"Start.subtitle" = "Free and secure messaging and calls.";
 //"Start.Btn.login" = "Enter with JID";

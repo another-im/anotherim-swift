@@ -18,16 +18,16 @@ enum AccountsStoreState {
 final class AppEnvironment: ObservableObject {
     @Published private(set) var rootState: RootState
     private(set) var vault: AccountsVaultState
-    private(set) var accStore: AccountsStoreState
+    private(set) var accountsStore: AccountsStoreState
 
     private init() {
         do {
             vault = try .ready(AccountsVault.makeDefault())
-            accStore = .locked
+            accountsStore = .locked
             rootState = .loading
         } catch {
             vault = .failed(error)
-            accStore = .locked
+            accountsStore = .locked
             rootState = .failed(error.localizedDescription)
         }
     }
@@ -47,27 +47,35 @@ final class AppEnvironment: ObservableObject {
 extension AppEnvironment {
     func refreshAppState() async {
         do {
-            switch vault {
-            case .failed(let error):
-                rootState = .failed(error.localizedDescription)
-
-            case .ready(let vault):
-                switch vault.state() {
-                case .needsSetup:
-                    rootState = .setupPin
-
-                case .locked:
-                    switch accStore {
-                    case .locked:
-                        rootState = .locked
-
-                    case .unlocked(let store):
-                        rootState = try await makeRootState(for: store)
-                    }
-                }
-            }
+            rootState = try await resolveRootState()
         } catch {
             rootState = .failed(error.localizedDescription)
+        }
+    }
+
+    private func resolveRootState() async throws -> RootState {
+        switch vault {
+        case .failed(let error):
+            return .failed(error.localizedDescription)
+
+        case .ready(let vault):
+            switch vault.state() {
+            case .needsSetup:
+                return .setupPin
+
+            case .locked:
+                return try await resolveExistingVaultState()
+            }
+        }
+    }
+
+    private func resolveExistingVaultState() async throws -> RootState {
+        switch accountsStore {
+        case .locked:
+            return .locked
+
+        case .unlocked(let store):
+            return try await makeRootState(for: store)
         }
     }
 
@@ -83,8 +91,94 @@ extension AppEnvironment {
             return .welcome(.allDisabled)
         }
 
-        // try await accountsRuntime.start(enabledAccounts)
+        // TODO: clients should already be started by setup/unlock/login flow.
+        // If we move startup here, rename refreshAppState() to refreshRuntimeAndAppState().
         return .main
+    }
+}
+
+// MARK: - Pin setup
+@MainActor
+extension AppEnvironment {
+    @discardableResult
+    func setupPin(_ pin: String) async -> String? {
+        guard case .ready(let readyVault) = vault else {
+            await refreshAppState()
+            return nil
+        }
+
+        do {
+            let store = try await Task.detached(priority: .userInitiated) {
+                try readyVault.setup(pin: pin)
+            }.value
+            accountsStore = .unlocked(store)
+
+            // TODO: load accounts and start enabled clients here.
+            // try await loadAccountsAndStartClients()
+
+            await refreshAppState()
+            return nil
+        } catch {
+            await refreshAppState()
+            return error.localizedDescription
+        }
+    }
+}
+
+// MARK: Lock/Unlock
+@MainActor
+extension AppEnvironment {
+    @discardableResult
+    func unlock(pin: String) async -> String? {
+        guard case .ready(let readyVault) = vault else {
+            await refreshAppState()
+            return nil
+        }
+
+        do {
+            let store = try await Task.detached(priority: .userInitiated) {
+                try readyVault.unlock(pin: pin)
+            }.value
+            accountsStore = .unlocked(store)
+
+            // TODO: load accounts and start enabled clients here.
+            // try await loadAccountsAndStartClients()
+
+            // TODO: restore background reconnect after runtime split.
+            // if pendingBackgroundWarmup {
+            //     pendingBackgroundWarmup = false
+            //     await reconnectEnabledClients()
+            // }
+
+            await refreshAppState()
+            return nil
+        } catch {
+            accountsStore = .locked
+            rootState = .locked
+            return error.localizedDescription
+        }
+    }
+
+    func lock() async {
+        // TODO: stop account runtime here.
+        // for task in eventTasks.values {
+        //     task.cancel()
+        // }
+        //
+        // for hub in eventHubs.values {
+        //     await hub.finish()
+        // }
+        //
+        // for client in clients.values {
+        //     await client.dispatch(.disconnect)
+        // }
+        //
+        // clients.removeAll()
+        // eventHubs.removeAll()
+        // eventTasks.removeAll()
+
+        accountsStore = .locked
+        await refreshAppState()
     }
 }
 
@@ -172,75 +266,7 @@ extension AppEnvironment {
 //         }
 //     }
 //
-//     func setupPin(_ pin: String, confirmation: String) async {
-//         lastErrorText = nil
 //
-//         do {
-//             guard let accountsVault else {
-//                 throw AccountsStoreError.invalidVaultState
-//             }
-//
-//             let vault = accountsVault
-//             let store = try await Task.detached(priority: .userInitiated) {
-//                 try vault.setup(pin: pin, confirmation: confirmation)
-//             }.value
-//
-//             accountsStore = store
-//             try await loadAccountsAndStartClients()
-//         } catch AccountsStoreError.invalidPinConfirmation {
-//             lastErrorText = String(describing: AccountsStoreError.invalidPinConfirmation)
-//             rootState = .setupPin
-//         } catch {
-//             fail(error)
-//         }
-//     }
-//
-//     func unlock(pin: String) async {
-//         lastErrorText = nil
-//
-//         do {
-//             guard let accountsVault else {
-//                 throw AccountsStoreError.invalidVaultState
-//             }
-//
-//             let vault = accountsVault
-//             let store = try await Task.detached(priority: .userInitiated) {
-//                 try vault.unlock(pin: pin)
-//             }.value
-//
-//             accountsStore = store
-//             try await loadAccountsAndStartClients()
-//
-//             if pendingBackgroundWarmup {
-//                 pendingBackgroundWarmup = false
-//                 await reconnectEnabledClients()
-//             }
-//         } catch AccountsStoreError.invalidPin {
-//             lastErrorText = String(describing: AccountsStoreError.invalidPin)
-//             rootState = .locked
-//         } catch {
-//             fail(error)
-//         }
-//     }
-//
-//     func lock() async {
-//         for task in eventTasks.values {
-//             task.cancel()
-//         }
-//         for hub in eventHubs.values {
-//             await hub.finish()
-//         }
-//
-//         for client in clients.values {
-//             await client.dispatch(.disconnect)
-//         }
-//
-//         accountsStore = nil
-//         clients.removeAll()
-//         eventHubs.removeAll()
-//         eventTasks.removeAll()
-//         rootState = .locked
-//     }
 //
 //     func client(for bareJid: BareJID) -> XMPPClientProto? {
 //         clients[bareJid]

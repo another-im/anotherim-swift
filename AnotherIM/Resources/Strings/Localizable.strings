@@ -91,3 +91,22 @@
 "Tabs.Name.contacts" = "Contacts";
 "Tabs.Name.conversations" = "Chats";
 "Tabs.Name.settings" = "Settings";
+
+// MARK: - Contacts
+"Global.cancel" = "Cancel";
+"Global.save" = "Save";
+"Contacts.title" = "Contacts";
+"Contacts.deleteContact" = "Delete contact";
+"Contacts.Delete.message" = "Contact will be removed from roster";
+"Contacts.Add.title" = "Add Contact";
+"Contacts.Add.explanation" = "Contact JID usually looks like name@domain.tld";
+"Contacts.Add.useAccountLabel" = "Use account";
+"Contacts.Add.useAccountPrompt" = "Use account";
+"Contacts.Add.newContactLabel" = "Contact JID";
+"Contacts.Add.newContactPrompt" = "name@domain.tld";
+"Contacts.Add.Error.noAccount" = "No active account";
+"Contacts.Add.Error.invalidJid" = "Enter contact JID in name@domain.tld format";
+"Contacts.Empty.title" = "No Contacts Yet";
+"Contacts.Empty.subtitle" = "Add someone to start a conversation";
+"Contacts.Search.emptyTitle" = "Nothing found";
+"Contacts.Search.emptySubtitle" = "Try changing your search query";

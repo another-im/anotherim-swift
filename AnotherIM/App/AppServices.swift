@@ -162,6 +162,16 @@ final class AppServices: ObservableObject {
         clients[bareJid]
     }
 
+    func activeClients() -> [(owner: BareJID, client: XMPPClientProto)] {
+        clients
+            .map { owner, client in
+                (owner: owner, client: client)
+            }
+            .sorted { left, right in
+                left.owner < right.owner
+            }
+    }
+
     func events(for bareJid: BareJID) async -> AsyncStream<ClientEvent>? {
         await eventHubs[bareJid]?.events()
     }

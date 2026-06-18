@@ -4,6 +4,7 @@ import UIKit
 
 struct RegistrationScreen: View {
     @Environment(\.router) private var router
+    @EnvironmentObject private var env: AppEnvironment
     @StateObject private var viewModel: RegistrationViewModel
 
     enum Field: Hashable {
@@ -16,14 +17,254 @@ struct RegistrationScreen: View {
     }
 
     @FocusState private var focus: Field?
-    // @State private var scrollTarget: Field?
+    @State private var scrollTarget: Field?
 
     init(viewModel: RegistrationViewModel) {
         _viewModel = StateObject(wrappedValue: viewModel)
     }
 
     var body: some View {
-        Text("HELP")
+        VStack {
+            ScrollView {
+                VStack(spacing: UIConstants.defaultPadding) {
+                    // content
+                    VStack(alignment: .center, spacing: 32) {
+                        // texts
+                        VStack(spacing: UIConstants.defaultSpacing) {
+                            Text(L10n.Registration.title)
+                                .font(.head1semibold)
+                                .foregroundStyle(Color.Material.Text.main)
+                                .fixedSize(horizontal: true, vertical: false)
+
+                            Text(L10n.Registration.subtitle)
+                                .font(.body2)
+                                .foregroundStyle(Color.Material.Text.sub)
+                                .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
+
+                            HStack(spacing: UIConstants.mediumSpacing) {
+                                Text(L10n.Registration.alreadyHaveAccount)
+                                    .font(.body2)
+                                    .foregroundStyle(Color.Material.Text.main)
+
+                                Button {
+                                    router.showScreen(.push) { _ in
+                                        LoginScreen(viewModel: .init(appEnv: env))
+                                    }
+                                } label: {
+                                    Text(L10n.Registration.signIn)
+                                        .font(.body2)
+                                        .underline()
+                                        .foregroundStyle(Color.Material.Text.sub)
+                                        .contentShape(Rectangle())
+                                }
+                            }
+                        }
+
+                        // fields
+                        LazyVStack(spacing: UIConstants.inputExternalPadding) {
+                            // server
+                            // SharedInputView(
+                            //     header: L10n.Registration.Server.label
+                            // ) {
+                            //     UniversalInputCollection.DropDownMenu(
+                            //         prompt: L10n.Registration.Server.label,
+                            //         elements: availableServers,
+                            //         selected: $selectedServer,
+                            //         focus: $focus,
+                            //         fieldType: .server
+                            //     )
+                            // }
+
+                            // manual server
+                            // if selectedServer == customServerSentinel {
+                            //     SharedInputView(
+                            //         header: L10n.Registration.ManualServer.label,
+                            //         info: L10n.Registration.ManualServer.requirements
+                            //     ) {
+                            //         UniversalInputCollection.TextField(
+                            //             prompt: L10n.Registration.ManualServer.hint,
+                            //             text: $customServer,
+                            //             focus: $focus,
+                            //             fieldType: .customServer,
+                            //             contentType: .URL,
+                            //             keyboardType: .URL,
+                            //             submitLabel: .next,
+                            //             error: $customServerError,
+                            //             action: {
+                            //                 focus = .username
+                            //             }
+                            //         )
+                            //         .onChange(of: customServer) { _, server in
+                            //             validate(field: .customServer, value: server)
+                            //         }
+                            //     }
+                            // }
+
+                            // username
+                            SharedInputView(
+                                header: L10n.Registration.Username.label,
+                                info: L10n.Registration.Username.requirements
+                            ) {
+                                UniversalInputCollection.TextField(
+                                    prompt: L10n.Registration.Username.hint,
+                                    text: $viewModel.username,
+                                    focus: $focus,
+                                    fieldType: .username,
+                                    contentType: .username,
+                                    keyboardType: .default,
+                                    submitLabel: .next,
+                                    error: $viewModel.usernameError,
+                                    action: {
+                                        focus = .password
+                                    }
+                                )
+                                .id(Field.username)
+                                .onChange(of: viewModel.username) { _, _ in
+                                    viewModel.validateUsername()
+                                }
+                            }
+
+                            // password
+                            SharedInputView(
+                                header: L10n.Registration.Password.label,
+                                info: L10n.Registration.Password.requirements
+                            ) {
+                                UniversalInputCollection.SecureField(
+                                    prompt: L10n.Registration.Password.hint,
+                                    text: $viewModel.password,
+                                    focus: $focus,
+                                    fieldType: .password,
+                                    submitLabel: .next,
+                                    error: $viewModel.passwordError,
+                                    isNewPassword: true,
+                                    action: {
+                                        focus = .confirmPassword
+                                    }
+                                )
+                                .id(Field.password)
+                                .onChange(of: viewModel.password) { _, _ in
+                                    viewModel.validatePassword()
+                                    viewModel.validateConfirmPassword()
+                                }
+                            }
+
+                            // confirm password
+                            SharedInputView(
+                                header: L10n.Registration.ConfirmPassword.label
+                            ) {
+                                UniversalInputCollection.SecureField(
+                                    prompt: L10n.Registration.ConfirmPassword.hint,
+                                    text: $viewModel.confirmPassword,
+                                    focus: $focus,
+                                    fieldType: .confirmPassword,
+                                    submitLabel: .done,
+                                    error: $viewModel.confirmPasswordError,
+                                    isNewPassword: true,
+                                    action: {
+                                        focus = nil
+                                    }
+                                )
+                                .id(Field.confirmPassword)
+                                .onChange(of: viewModel.confirmPassword) { _, _ in
+                                    viewModel.validateConfirmPassword()
+                                }
+                            }
+
+                            // captcha
+                            // if let captchaImageUrl {
+                            //     SharedInputView(
+                            //         header: L10n.Registration.Captcha.label
+                            //     ) {
+                            //         CaptchaView(
+                            //             imageUrl: captchaImageUrl
+                            //         )
+                            //
+                            //         UniversalInputCollection.TextField(
+                            //             prompt: L10n.Registration.Captcha.hint,
+                            //             text: $captcha,
+                            //             focus: $focus,
+                            //             fieldType: .captcha,
+                            //             contentType: .oneTimeCode,
+                            //             keyboardType: .default,
+                            //             submitLabel: .done,
+                            //             error: $captchaError,
+                            //             action: {
+                            //                 focus = nil
+                            //             }
+                            //         )
+                            //         .id(Field.captcha)
+                            //     }
+                            // }
+                        }
+
+                        // main button
+                        // Button {
+                        //     register()
+                        // } label: {
+                        //     Text(L10n.Registration.btn)
+                        // }
+                        // .buttonStyle(PrimaryButtonStyle())
+                        // .disabled(!inputValid)
+                        // .padding(.top)
+
+                        Spacer()
+                    }
+                }
+                .padding(.horizontal, UIConstants.defaultPadding)
+                .scrollTargetLayout()
+            }
+            .scrollPosition(id: $scrollTarget)
+            .ignoresSafeArea(.keyboard, edges: .bottom)
+            .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 50) }
+            // .onChange(of: focus) { _, field in
+            //     guard let field else { return }
+            //     var transaction = Transaction()
+            //     transaction.disablesAnimations = true
+            //     withTransaction(transaction) { scrollTarget = field }
+            // }
+        }
+        // .skeleton { registerStep == .inProgress }
+        .navigationBarBackButtonHidden()
+        .navigationBarBackButtonHidden()
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            SharedNavBarButton(
+                placement: .navigation,
+                image: Image(systemName: "chevron.left")
+            ) {
+                router.dismissScreen()
+            }
+        }
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .background(
+            Color.Material.Background.light
+                .ignoresSafeArea()
+        )
+        // .task {
+        //     for await state in await appStore.stateStream() {
+        //         registerStep = state.registration.registrationStep
+        //         availableServers = state.registration.availableServers + [customServerSentinel]
+        //     }
+        // }
+        // .onChange(of: registerStep) { _, newStep in
+        //     if case .error(let field, let message) = newStep {
+        //         setError(field: field, error: message)
+        //     } else if case .captchaRequired(let imageUrl) = newStep {
+        //         focus = .captcha
+        //         captchaImageUrl = imageUrl
+        //     } else if case .failure(let message) = newStep {
+        //         password = ""
+        //         confirmPassword = ""
+        //         captcha = ""
+        //         captchaImageUrl = nil
+        //         router.showAlert(
+        //             .alert,
+        //             title: L10n.Global.Error.title,
+        //             subtitle: message
+        //         ) {}
+        //     }
+        // }
     }
 }
 

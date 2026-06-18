@@ -56,22 +56,11 @@
 "Certificate.Mode.startTls" = "STARTTLS";
 "Certificate.Mode.directTls" = "Direct TLS";
 
-
-
-//// MARK: - Auth
-//"Auth.Error.invalidAccountJid" = "JID must include username";
-//"Auth.Error.invalidCredentials" = "Invalid username or password";
-//"Auth.Error.certificateRejected" = "Certificate was rejected";
-//"Auth.Error.certificateApprovalFailed" = "Could not approve certificate";
-//"Auth.Error.connectionFailed" = "Connection failed. Check internet connection, JID and password";
-//"Auth.Error.streamClosed" = "Connection was closed";
-//"Auth.Error.unknown" = "Could not log in";
-
 // MARK: - Registration
-//"Registration.title" = "Create new account";
-//"Registration.subtitle" = "Welcome! Let's set up your account";
-//"Registration.alreadyHaveAccount" = "Already have an account?";
-//"Registration.signIn" = "Sign in";
+"Registration.title" = "Create new account";
+"Registration.subtitle" = "Welcome! Let's set up your account";
+"Registration.alreadyHaveAccount" = "Already have an account?";
+"Registration.signIn" = "Sign in";
 //"Registration.btn" = "Register";
 //"Registration.server.label" = "Choose a server";
 //"Registration.server.manual" = "Manual input";
@@ -79,23 +68,23 @@
 //"Registration.manualServer.hint" = "Custom server";
 //"Registration.manualServer.requirements" = "example.com or example.com:5222";
 //"Registration.manualServer.error.invalid" = "Invalid server";
-//"Registration.username.label" = "Username";
-//"Registration.username.hint" = "Your username";
-//"Registration.username.requirements" = "Username can contain letters,\nnumbers, dots, dashes and underscores,\nbut not @, slashes or spaces";
+"Registration.username.label" = "Username";
+"Registration.username.requirements" = "Username can contain letters,\nnumbers, dots, dashes and underscores,\nbut not @, slashes or spaces";
+"Registration.username.hint" = "Your username";
+"Registration.username.error.symbols" = "Check username requirements";
 //"Registration.username.error.inUse" = "This username is already taken";
-//"Registration.username.error.symbols" = "Check username requirements";
-//"Registration.password.label" = "Password";
-//"Registration.password.hint" = "Your password";
-//"Registration.password.requirements" = "Password must include:\n- 8+ characters\n- A number\n- An uppercase letter\n- A lowercase letter\n- A special character";
-//"Registration.password.error.validation.title" = "Password does not meet the requirements:";
-//"Registration.password.error.validation.characters" = "\n- 8+ characters";
-//"Registration.password.error.validation.number" = "\n- A number";
-//"Registration.password.error.validation.uppercase" = "\n- An uppercase letter";
-//"Registration.password.error.validation.lowercase" = "\n- A lowercase letter";
-//"Registration.password.error.validation.specialChar" = "\n- A special character";
-//"Registration.confirmPassword.label" = "Confirm password";
-//"Registration.confirmPassword.hint" = "Repeat your password";
-//"Registration.confirmPassword.error" = "Passwords do not match";
+"Registration.password.label" = "Password";
+"Registration.password.hint" = "Your password";
+"Registration.password.requirements" = "Password must include:\n- 8+ characters\n- A number\n- An uppercase letter\n- A lowercase letter\n- A special character";
+"Registration.password.error.validation.title" = "Password does not meet the requirements:";
+"Registration.password.error.validation.characters" = "\n- 8+ characters";
+"Registration.password.error.validation.number" = "\n- A number";
+"Registration.password.error.validation.uppercase" = "\n- An uppercase letter";
+"Registration.password.error.validation.lowercase" = "\n- A lowercase letter";
+"Registration.password.error.validation.specialChar" = "\n- A special character";
+"Registration.confirmPassword.label" = "Confirm password";
+"Registration.confirmPassword.hint" = "Repeat your password";
+"Registration.confirmPassword.error" = "Passwords do not match";
 //"Registration.challenge.title" = "Verification";
 //"Registration.challenge.subtitle" = "The server requires additional information";
 //"Registration.challenge.btn" = "Continue";
@@ -115,6 +104,17 @@
 "Tabs.Name.conversations" = "Chats";
 "Tabs.Name.settings" = "Settings";
 
+
+
+
+//// MARK: - Auth
+//"Auth.Error.invalidAccountJid" = "JID must include username";
+//"Auth.Error.invalidCredentials" = "Invalid username or password";
+//"Auth.Error.certificateRejected" = "Certificate was rejected";
+//"Auth.Error.certificateApprovalFailed" = "Could not approve certificate";
+//"Auth.Error.connectionFailed" = "Connection failed. Check internet connection, JID and password";
+//"Auth.Error.streamClosed" = "Connection was closed";
+//"Auth.Error.unknown" = "Could not log in";
 
 //
 //

@@ -2,9 +2,14 @@ import another_xmpp
 import Foundation
 import SwiftUI
 
-@MainActor
-final class RegistrationViewModel: ObservableObject, @unchecked Sendable {
+// MARK: - Model
+@MainActor final class RegistrationViewModel: ObservableObject {
     @Published var username = ""
+    @Published var usernameError: String?
+    @Published var password = ""
+    @Published var passwordError: String?
+    @Published var confirmPassword = ""
+    @Published var confirmPasswordError: String?
 
     private let appEnv: AppEnvironment
 
@@ -13,18 +18,69 @@ final class RegistrationViewModel: ObservableObject, @unchecked Sendable {
     }
 }
 
+// MARK: - Validations
+extension RegistrationViewModel {
+    func validateUsername() {
+        guard !username.isEmpty else {
+            usernameError = nil
+            return
+        }
+        let trimmedUsername = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmedUsername.wholeMatch(of: /[A-Za-z0-9._-]+/) != nil else {
+            usernameError = L10n.Registration.Username.Error.symbols
+            return
+        }
+        usernameError = nil
+    }
+
+    func validatePassword() {
+        guard !password.isEmpty else {
+            passwordError = nil
+            return
+        }
+        var errors: [String] = []
+        if password.count < 8 {
+            errors.append(L10n.Registration.Password.Error.Validation.characters)
+        }
+        if password.range(of: #"\d"#, options: .regularExpression) == nil {
+            errors.append(L10n.Registration.Password.Error.Validation.number)
+        }
+        if password.range(of: #"[A-Z]"#, options: .regularExpression) == nil {
+            errors.append(L10n.Registration.Password.Error.Validation.uppercase)
+        }
+        if password.range(of: #"[a-z]"#, options: .regularExpression) == nil {
+            errors.append(L10n.Registration.Password.Error.Validation.lowercase)
+        }
+        if password.range(of: #"[^\w\s]"#, options: .regularExpression) == nil {
+            errors.append(L10n.Registration.Password.Error.Validation.specialChar)
+        }
+        if !errors.isEmpty {
+            errors.insert(L10n.Registration.Password.Error.Validation.title, at: 0)
+            passwordError = errors.joined()
+            return
+        }
+        passwordError = nil
+        validateConfirmPassword()
+    }
+
+    func validateConfirmPassword() {
+        guard !confirmPassword.isEmpty else {
+            confirmPasswordError = nil
+            return
+        }
+        confirmPasswordError =
+            password == confirmPassword ? nil : L10n.Registration.ConfirmPassword.error
+    }
+}
+
 // @MainActor
 // final class RegistrationViewModel: ObservableObject, @unchecked Sendable {
 //     @Published var selectedServer: RegistrationServer?
 //     @Published var customServer = ""
 //     @Published var username = ""
-//     @Published var password = ""
-//     @Published var confirmPassword = ""
 //     @Published var captcha = ""
 //     @Published var customServerError: String?
 //     @Published var usernameError: String?
-//     @Published var passwordError: String?
-//     @Published var confirmPasswordError: String?
 //     @Published var captchaError: String?
 //     @Published var errorText: String?
 //     @Published var certificatePrompt: CertificateApprovalPrompt?
@@ -132,31 +188,6 @@ final class RegistrationViewModel: ObservableObject, @unchecked Sendable {
 //         customServerError = Self.validateCustomServer(customServer)
 //     }
 //
-//     func validateUsername() {
-//         guard !username.isEmpty else {
-//             usernameError = nil
-//             return
-//         }
-//         usernameError = Self.validateUsername(username)
-//     }
-//
-//     func validatePassword() {
-//         guard !password.isEmpty else {
-//             passwordError = nil
-//             return
-//         }
-//         passwordError = Self.validatePassword(password)
-//         validateConfirmPassword()
-//     }
-//
-//     func validateConfirmPassword() {
-//         guard !confirmPassword.isEmpty else {
-//             confirmPasswordError = nil
-//             return
-//         }
-//         confirmPasswordError =
-//             password == confirmPassword ? nil : L10n.Registration.ConfirmPassword.error
-//     }
 // }
 //
 // private extension RegistrationViewModel {
@@ -409,37 +440,7 @@ final class RegistrationViewModel: ObservableObject, @unchecked Sendable {
 //         return nil
 //     }
 //
-//     static func validateUsername(_ username: String) -> String? {
-//         let trimmedUsername = username.trimmingCharacters(in: .whitespacesAndNewlines)
-//         guard trimmedUsername.wholeMatch(of: /[A-Za-z0-9._-]+/) != nil else {
-//             return L10n.Registration.Username.Error.symbols
-//         }
-//         return nil
-//     }
 //
-//     static func validatePassword(_ password: String) -> String? {
-//         var errors: [String] = []
-//
-//         if password.count < 8 {
-//             errors.append(L10n.Registration.Password.Error.Validation.characters)
-//         }
-//         if password.range(of: #"\d"#, options: .regularExpression) == nil {
-//             errors.append(L10n.Registration.Password.Error.Validation.number)
-//         }
-//         if password.range(of: #"[A-Z]"#, options: .regularExpression) == nil {
-//             errors.append(L10n.Registration.Password.Error.Validation.uppercase)
-//         }
-//         if password.range(of: #"[a-z]"#, options: .regularExpression) == nil {
-//             errors.append(L10n.Registration.Password.Error.Validation.lowercase)
-//         }
-//         if password.range(of: #"[^\w\s]"#, options: .regularExpression) == nil {
-//             errors.append(L10n.Registration.Password.Error.Validation.specialChar)
-//         }
-//
-//         guard !errors.isEmpty else { return nil }
-//         errors.insert(L10n.Registration.Password.Error.Validation.title, at: 0)
-//         return errors.joined()
-//     }
 // }
 //
 // struct RegistrationServer: Identifiable, Equatable, Hashable, UniversalInputSelectionElement {

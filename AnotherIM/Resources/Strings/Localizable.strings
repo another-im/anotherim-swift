@@ -3,6 +3,8 @@
 "Global.ok" = "Ok";
 "Global.error" = "Error";
 "Global.retry" = "Retry";
+"Global.cancel" = "Cancel";
+"Global.save" = "Save";
 "Global.startupError" = "Startup failed. Probably this device not supported yet.";
 
 // MARK: - Pin code
@@ -104,6 +106,27 @@
 "Tabs.Name.conversations" = "Chats";
 "Tabs.Name.settings" = "Settings";
 
+// MARK: - Contacts
+"Contacts.title" = "Contacts";
+"Contacts.Empty.title" = "No Contacts Yet";
+"Contacts.Empty.subtitle" = "Add someone to start a conversation";
+"Contacts.Search.emptyTitle" = "Nothing found";
+"Contacts.Search.emptySubtitle" = "Try changing your search query";
+"Contacts.Action.sendMessage" = "Send message";
+"Contacts.Action.editContact" = "Edit contact";
+"Contacts.Action.selectContact" = "Select contact";
+"Contacts.Action.deleteContact" = "Delete contact";
+//"Contacts.Add.title" = "Add Contact";
+//"Contacts.Add.explanation" = "Contact JID usually looks like name@domain.tld";
+//"Contacts.Add.useAccountLabel" = "Use account";
+//"Contacts.Add.useAccountPrompt" = "Use account";
+//"Contacts.Add.newContactLabel" = "Contact JID";
+//"Contacts.Add.newContactPrompt" = "name@domain.tld";
+//"Contacts.Add.Error.noAccount" = "No active account";
+//"Contacts.Add.Error.invalidJid" = "Enter contact JID in name@domain.tld format";
+"Contacts.Delete.message" = "Contact will be removed from roster";
+
+
 
 
 
@@ -116,23 +139,3 @@
 //"Auth.Error.streamClosed" = "Connection was closed";
 //"Auth.Error.unknown" = "Could not log in";
 
-//
-//
-//// MARK: - Contacts
-//"Global.cancel" = "Cancel";
-//"Global.save" = "Save";
-//"Contacts.title" = "Contacts";
-//"Contacts.deleteContact" = "Delete contact";
-//"Contacts.Delete.message" = "Contact will be removed from roster";
-//"Contacts.Add.title" = "Add Contact";
-//"Contacts.Add.explanation" = "Contact JID usually looks like name@domain.tld";
-//"Contacts.Add.useAccountLabel" = "Use account";
-//"Contacts.Add.useAccountPrompt" = "Use account";
-//"Contacts.Add.newContactLabel" = "Contact JID";
-//"Contacts.Add.newContactPrompt" = "name@domain.tld";
-//"Contacts.Add.Error.noAccount" = "No active account";
-//"Contacts.Add.Error.invalidJid" = "Enter contact JID in name@domain.tld format";
-//"Contacts.Empty.title" = "No Contacts Yet";
-//"Contacts.Empty.subtitle" = "Add someone to start a conversation";
-//"Contacts.Search.emptyTitle" = "Nothing found";
-//"Contacts.Search.emptySubtitle" = "Try changing your search query";

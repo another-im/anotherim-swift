@@ -51,15 +51,14 @@ enum MainTab: SharedTabBarItem {
 
     @ViewBuilder
     @MainActor
-    func rootView(env _: AppEnvironment) -> some View {
+    func rootView(env: AppEnvironment) -> some View {
         switch self {
         case .chats:
             // ChatsListScreen()
             StartScreen()
 
         case .contacts:
-            // ContactsScreen(viewModel: ContactsViewModel(services: services))
-            StartScreen()
+            ContactsListScreen(viewModel: .init(appEnv: env))
 
         case .settings:
             // SettingsScreen()

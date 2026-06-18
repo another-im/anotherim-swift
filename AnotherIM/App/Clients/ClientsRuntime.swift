@@ -133,3 +133,16 @@ private extension ClientsRuntime {
         sendBroadcast(ClientRuntimeEvent(owner: owner, event: event))
     }
 }
+
+// MARK: Snapshots
+extension ClientsRuntime {
+    func rosterSnapshots() async -> [BareJID: [RosterItem]] {
+        var snapshots: [BareJID: [RosterItem]] = [:]
+
+        for (bareJid, session) in sessions {
+            snapshots[bareJid] = (try? await session.client.rosterSnapshot()) ?? []
+        }
+
+        return snapshots
+    }
+}

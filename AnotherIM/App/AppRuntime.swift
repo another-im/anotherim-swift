@@ -2,10 +2,25 @@ import another_logger_swift
 import another_xmpp
 import Foundation
 
-enum ClientsAvailability: Equatable {
+// MARK: - Enums
+enum AccountsAvailability: Equatable {
     case noAccounts
     case allDisabled
     case ready
+}
+
+struct ClientRuntimeEvent {
+    let owner: BareJID
+    let event: ClientEvent
+}
+
+enum ClientsRuntimeError: Error, Equatable {
+    case clientNotFound(BareJID)
+}
+
+private struct ClientSession {
+    let client: XMPPClientProto
+    let eventTask: Task<Void, Never>
 }
 
 // MARK: - App runtime
@@ -15,16 +30,8 @@ final actor AppRuntime {
     private let userAgent: UserAgent
     private let logger: LogSink
 
-    // private struct ClientSession {
-    //     let client: XMPPClientProto
-    //     let hub: ClientEventHub
-    //     let eventsTask: Task<Void, Never>
-    // }
-    //
-    //
-    // private var accounts: [AccountRecord] = []
-    // private var sessions: [BareJID: ClientSession] = [:]
-    //
+    private var accounts: [AccountRecord] = []
+    private var sessions: [BareJID: ClientSession] = [:]
 
     init(
         store: AccountsStore,
@@ -41,10 +48,10 @@ final actor AppRuntime {
     func start() async {}
     func stop() async {}
 
-    var availability: ClientsAvailability {
-        // guard !accounts.isEmpty else { return .noAccounts }
-        // guard accounts.contains(where: \.enabled) else { return .allDisabled }
-        .ready
+    var availability: AccountsAvailability {
+        guard !accounts.isEmpty else { return .noAccounts }
+        guard accounts.contains(where: \.enabled) else { return .allDisabled }
+        return .ready
     }
 }
 

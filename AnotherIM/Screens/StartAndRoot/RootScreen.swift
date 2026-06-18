@@ -5,7 +5,7 @@ enum RootState: Equatable {
     case loading
     case setupPin
     case locked
-    case welcome(ClientsAvailability)
+    case welcome(AccountsAvailability)
     case main
     case failed(String)
 }

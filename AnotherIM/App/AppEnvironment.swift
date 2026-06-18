@@ -197,7 +197,7 @@ extension AppEnvironment {
                 levelMap: ["*": .debug],
                 allow: [],
                 deny: [
-                    "*state*"
+                    "*.state"
                     // "app.xmpp.db.trace",
                     // "app.xmpp.omemo.db.trace"
                 ],

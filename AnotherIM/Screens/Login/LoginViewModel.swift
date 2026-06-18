@@ -83,11 +83,20 @@ enum LoginError: Error, Equatable {
             loginPhase = .error(L10n.Login.Error.invalidCredentials)
             return
         }
+        guard let store = appEnv.store else {
+            loginPhase = .error(L10n.Login.Error.unknown)
+            return
+        }
 
         loginPhase = .startLogin
         do {
             let ctx = try appEnv.clientsContext()
-            try await worker.tryLogin(bareJid: bareJid, password: password, ctx: ctx) { [weak self] phase in
+            try await worker.tryLogin(
+                bareJid: bareJid,
+                password: password,
+                store: store,
+                ctx: ctx
+            ) { [weak self] phase in
                 self?.loginPhase = phase
             }
             await appEnv.refreshAppState()
@@ -136,6 +145,7 @@ private final actor LoginWorker {
     func tryLogin(
         bareJid: BareJID,
         password: String,
+        store: AccountsStore,
         ctx: ClientsRuntimeContext,
         setPhase: @escaping @MainActor @Sendable (LoginPhase) -> Void
     ) async throws {
@@ -143,8 +153,14 @@ private final actor LoginWorker {
         let client = try await runtime.makeLoginClient(bareJid: bareJid, password: password, ctx: ctx)
         self.client = client
 
-        let approvedCertsChallengeId = try await authenticate(client: client, setPhase: setPhase)
-        _ = try await runtime.saveAccountAndStartClient(bareJid: bareJid, password: password, approvedCerts: approvedCerts) // TODO: !!!
+        let trustedCertificateFingerprints = try await authenticate(client: client, setPhase: setPhase)
+        _ = try await runtime.saveAccountAndStartClient(
+            bareJid: bareJid,
+            password: password,
+            store: store,
+            ctx: ctx,
+            trustedFingerprints: trustedCertificateFingerprints
+        )
         self.client = nil
     }
 
@@ -159,8 +175,8 @@ private final actor LoginWorker {
     }
 
     // MARK: private part
-    func authenticate(client: XMPPClientProto, setPhase: @escaping @MainActor @Sendable (LoginPhase) -> Void) async throws -> String? {
-        let challengeId: String?
+    func authenticate(client: XMPPClientProto, setPhase: @escaping @MainActor @Sendable (LoginPhase) -> Void) async throws -> Set<String> {
+        var approvedFingerprints = Set<String>()
         let events = await client.events
 
         await client.dispatch(.connect)
@@ -170,7 +186,7 @@ private final actor LoginWorker {
             switch event {
             case .connection(.online):
                 await client.dispatch(.disconnect)
-                return challengeId
+                return approvedFingerprints
 
             case let .connection(.failed(reason)):
                 await client.dispatch(.disconnect)
@@ -187,8 +203,7 @@ private final actor LoginWorker {
 
                 if approved {
                     await setPhase(.startLogin)
-                    challengeId = challenge.id
-                    // approvedCerts.append(ApprovedCertificate(challenge))
+                    approvedFingerprints.insert(challenge.fingerprintSHA256)
                     await client.dispatch(
                         .security(.approveTemporaryCertificate(challengeId: challenge.id))
                     )

@@ -22,6 +22,7 @@ private struct ClientRuntimeSession {
 final actor ClientsRuntime {
     private var subscribers: [UUID: AsyncStream<ClientRuntimeEvent>.Continuation] = [:]
     private var sessions: [BareJID: ClientRuntimeSession] = [:]
+    private var tempCertsFingerprints: [BareJID: Set<String>] = [:]
 
     init() {}
 
@@ -71,6 +72,11 @@ final actor ClientsRuntime {
         }
         await session.client.dispatch(action.action)
     }
+
+    func trustCertificateFingerprints(_ fingerprints: Set<String>, for owner: BareJID) {
+        guard !fingerprints.isEmpty else { return }
+        tempCertsFingerprints[owner, default: []].formUnion(fingerprints)
+    }
 }
 
 // MARK: - Clients runtime events
@@ -106,12 +112,24 @@ private extension ClientsRuntime {
     func makeEventPump(owner: BareJID, client: another_xmpp.XMPPClientProto) -> Task<Void, Never> {
         Task.detached { [weak self] in
             let stream = await client.events
+
             for await event in stream {
                 guard !Task.isCancelled else { break }
-                await self?.sendBroadcast(
-                    ClientRuntimeEvent(owner: owner, event: event)
-                )
+                await self?.handleEvent(owner: owner, client: client, event: event)
             }
         }
+    }
+
+    func handleEvent(owner: BareJID, client: another_xmpp.XMPPClientProto, event: another_xmpp.ClientEvent) async {
+        if
+            case let .security(.certificateTrustApprovalRequested(challenge)) = event,
+            tempCertsFingerprints[owner]?.contains(challenge.fingerprintSHA256) == true
+        // swiftlint:disable:next opening_brace
+        {
+            await client.dispatch(.security(.approveTemporaryCertificate(challengeId: challenge.id)))
+            return
+        }
+
+        sendBroadcast(ClientRuntimeEvent(owner: owner, event: event))
     }
 }

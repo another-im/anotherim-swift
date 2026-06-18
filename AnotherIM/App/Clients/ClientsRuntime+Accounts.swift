@@ -38,8 +38,17 @@ extension ClientsRuntime {
         }
     }
 
-    func saveAccountAndStartClient(bareJid: BareJID, password: String, store: AccountsStore, ctx: ClientsRuntimeContext) async throws {
+    func saveAccountAndStartClient(
+        bareJid: BareJID,
+        password: String,
+        store: AccountsStore,
+        ctx: ClientsRuntimeContext,
+        trustedFingerprints: Set<String> = []
+    ) async throws {
         let account = try await store.saveAccount(bareJid: bareJid, password: password)
+
+        trustCertificateFingerprints(trustedFingerprints, for: account.bareJid)
+
         let client = try makePersistentClient(account: account, ctx: ctx)
         try? await removeClient(owner: account.bareJid)
         try await appendClient(owner: account.bareJid, client: client)

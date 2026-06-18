@@ -135,7 +135,9 @@ struct LoginScreen: View {
                     subtitle: err
                 ) {
                     Button(L10n.Global.ok, role: .cancel) {
-                        viewModel.reset()
+                        Task {
+                            await viewModel.reset()
+                        }
                     }
                 }
 

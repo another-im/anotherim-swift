@@ -2,6 +2,11 @@ import another_xmpp
 import Foundation
 import SwiftUI
 
+// MARK: - Enums
+enum RegistrationPhase {
+    case idle
+}
+
 // MARK: - Model
 @MainActor final class RegistrationViewModel: ObservableObject {
     @Published var username = ""
@@ -16,6 +21,10 @@ import SwiftUI
     init(appEnv: AppEnvironment) {
         self.appEnv = appEnv
     }
+}
+
+extension RegistrationViewModel {
+    func tryRegister() async {}
 }
 
 // MARK: - Validations

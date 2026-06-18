@@ -61,7 +61,7 @@
 "Registration.subtitle" = "Welcome! Let's set up your account";
 "Registration.alreadyHaveAccount" = "Already have an account?";
 "Registration.signIn" = "Sign in";
-//"Registration.btn" = "Register";
+"Registration.btn" = "Register";
 //"Registration.server.label" = "Choose a server";
 //"Registration.server.manual" = "Manual input";
 //"Registration.manualServer.label" = "Enter a server";

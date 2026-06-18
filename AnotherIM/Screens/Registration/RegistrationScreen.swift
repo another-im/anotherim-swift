@@ -199,14 +199,16 @@ struct RegistrationScreen: View {
                         }
 
                         // main button
-                        // Button {
-                        //     register()
-                        // } label: {
-                        //     Text(L10n.Registration.btn)
-                        // }
-                        // .buttonStyle(PrimaryButtonStyle())
+                        Button {
+                            Task {
+                                await viewModel.tryRegister()
+                            }
+                        } label: {
+                            Text(L10n.Registration.btn)
+                        }
+                        .buttonStyle(PrimaryButtonStyle())
                         // .disabled(!inputValid)
-                        // .padding(.top)
+                        .padding(.top)
 
                         Spacer()
                     }

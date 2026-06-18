@@ -24,22 +24,34 @@
 "Accounts.Disabled.title" = "All accounts are disabled";
 "Accounts.Disabled.message" = "Account management is not restored yet. Use login to add or refresh an account.";
 
+// MARK: - Login
+"Login.title" = "Let\'s go!";
+"Login.subtitle" = "Enter your JID, it should looks like email address";
+"Login.label.jid" = "JID";
+"Login.label.password" = "Password";
+"Login.Hint.jid" = "user@domain.im";
+"Login.Hint.password" = "password";
+"Login.btn" = "Continue";
+"Login.noAccount" = "Don't have an account?";
+"Login.createNew" = "Create new";
 
-//// MARK: - Certificate
-//"Certificate.title" = "Certificate warning";
-//"Certificate.message" = "The server certificate could not be verified. Trust it only if you recognize this server and fingerprint. Certificate will be treated as valid for next 7 days";
-//"Certificate.domain" = "Domain";
-//"Certificate.port" = "Port";
-//"Certificate.securityMode" = "Security mode";
-//"Certificate.subject" = "Subject";
-//"Certificate.issuer" = "Issuer";
-//"Certificate.problems" = "Problems";
-//"Certificate.fingerprint" = "SHA-256 fingerprint";
-//"Certificate.approveTemporary" = "Trust temporarily";
-//"Certificate.reject" = "Reject";
-//"Certificate.Mode.startTls" = "STARTTLS";
-//"Certificate.Mode.directTls" = "Direct TLS";
-//
+// MARK: - Certificate
+"Certificate.title" = "Certificate warning";
+"Certificate.message" = "The server certificate could not be verified. Trust it only if you recognize this server and fingerprint. Certificate will be treated as valid for next 7 days";
+"Certificate.domain" = "Domain";
+"Certificate.port" = "Port";
+"Certificate.securityMode" = "Security mode";
+"Certificate.subject" = "Subject";
+"Certificate.issuer" = "Issuer";
+"Certificate.problems" = "Problems";
+"Certificate.fingerprint" = "SHA-256 fingerprint";
+"Certificate.approveTemporary" = "Trust temporarily";
+"Certificate.reject" = "Reject";
+"Certificate.Mode.startTls" = "STARTTLS";
+"Certificate.Mode.directTls" = "Direct TLS";
+
+
+
 //// MARK: - Auth
 //"Auth.Error.invalidAccountJid" = "JID must include username";
 //"Auth.Error.invalidCredentials" = "Invalid username or password";
@@ -48,18 +60,6 @@
 //"Auth.Error.connectionFailed" = "Connection failed. Check internet connection, JID and password";
 //"Auth.Error.streamClosed" = "Connection was closed";
 //"Auth.Error.unknown" = "Could not log in";
-//
-//// MARK: - Login
-//"Login.title" = "Let\'s go!";
-//"Login.subtitle" = "Enter your JID, it should looks like email address";
-//"Login.label.jid" = "JID";
-//"Login.label.password" = "Password";
-//"Login.Hint.jid" = "user@domain.im";
-//"Login.Hint.password" = "password";
-//"Login.btn" = "Continue";
-//"Login.error" = "Check internet connection, and make sure that JID and password are correct";
-//"Login.noAccount" = "Don't have an account?";
-//"Login.createNew" = "Create new";
 
 // MARK: - Registration
 //"Registration.title" = "Create new account";

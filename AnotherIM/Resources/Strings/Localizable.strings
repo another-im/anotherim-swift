@@ -34,6 +34,12 @@
 "Login.btn" = "Continue";
 "Login.noAccount" = "Don't have an account?";
 "Login.createNew" = "Create new";
+"Login.Error.invalidCredentials" = "Invalid username or password";
+"Login.Error.certificateRejected" = "Certificate was rejected";
+"Login.Error.connectionFailed" = "Connection failed. Check internet connection, JID and password";
+"Login.Error.certificateApprovalFailed" = "Could not approve certificate";
+"Login.Error.streamClosed" = "Connection was closed";
+"Login.Error.unknown" = "Unknown error";
 
 // MARK: - Certificate
 "Certificate.title" = "Certificate warning";

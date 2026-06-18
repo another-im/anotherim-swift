@@ -121,26 +121,3 @@ private extension ClientsRuntime {
         )
     }
 }
-
-// Will uncomment this a little bit later
-// // MARK: - For new clients
-// extension AppEnvironment {
-//     func saveAccountAndStartClient(bareJid: BareJID, password: String) async throws {
-//         guard let store else {
-//             throw AccountsStoreError.missingAccountsStore
-//         }
-//
-//         let applicationSupportURL = try vault.applicationSupportURL
-//
-//         try await clients.saveAccountAndStartClient(
-//             bareJid: bareJid,
-//             password: password,
-//             store: store,
-//             applicationSupportURL: applicationSupportURL,
-//             userAgent: userAgent,
-//             logger: logger
-//         )
-//
-//         await refreshAppState()
-//     }
-// }

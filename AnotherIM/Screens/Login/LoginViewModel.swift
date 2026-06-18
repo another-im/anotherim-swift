@@ -1,6 +1,7 @@
 import another_xmpp
 import SwiftUI
 
+// MARK: - Enums
 enum LoginPhase: Equatable {
     case idle
     case startLogin
@@ -8,15 +9,62 @@ enum LoginPhase: Equatable {
     case error(String)
 }
 
+enum LoginError: Error, Equatable {
+    case invalidCredentials
+    case certificateRejected
+    case connectionFailed
+    case certificateApprovalFailed
+    case streamClosed
+    case unknown
+
+    var localizedText: String {
+        switch self {
+        case .invalidCredentials:
+            L10n.Login.Error.invalidCredentials
+
+        case .certificateRejected:
+            L10n.Login.Error.certificateRejected
+
+        case .connectionFailed:
+            L10n.Login.Error.connectionFailed
+
+        case .certificateApprovalFailed:
+            L10n.Login.Error.certificateApprovalFailed
+
+        case .streamClosed:
+            L10n.Login.Error.streamClosed
+
+        case .unknown:
+            L10n.Login.Error.unknown
+        }
+    }
+
+    init(reason: String) {
+        let normalizedReason = reason.lowercased()
+        if normalizedReason.contains("not-authorized") || normalizedReason.contains("invalid username or password") {
+            self = .invalidCredentials
+        } else if normalizedReason.contains("certificate rejected") {
+            self = .certificateRejected
+        } else if normalizedReason.contains("connectionunavailable") || normalizedReason.contains("connection unavailable") {
+            self = .connectionFailed
+        } else {
+            self = .unknown
+        }
+    }
+}
+
+// MARK: - Model
 @MainActor final class LoginViewModel: ObservableObject {
     @Published var jidText = ""
     @Published var password = ""
     @Published private(set) var loginPhase: LoginPhase = .idle
 
     private let appEnv: AppEnvironment
+    private let worker: LoginWorker
 
     init(appEnv: AppEnvironment) {
         self.appEnv = appEnv
+        worker = LoginWorker(runtime: appEnv.clients)
     }
 
     var isInputValid: Bool {
@@ -24,18 +72,49 @@ enum LoginPhase: Equatable {
     }
 
     var isLoading: Bool {
-        loginPhase != .idle
+        switch loginPhase {
+        case .startLogin, .certApprovalRequested: true
+        case .idle, .error: false
+        }
     }
-}
 
-extension LoginViewModel {
-    func approveCert() async {}
-    func rejectCert() async {}
-    func tryLogin() async {}
-    func reset() {}
-}
+    func tryLogin() async {
+        guard let bareJid = Self.makeBareJid(from: jidText), !password.isEmpty else {
+            loginPhase = .error(L10n.Login.Error.invalidCredentials)
+            return
+        }
 
-private extension LoginViewModel {
+        loginPhase = .startLogin
+        do {
+            let ctx = try appEnv.clientsContext()
+            try await worker.tryLogin(bareJid: bareJid, password: password, ctx: ctx) { [weak self] phase in
+                self?.loginPhase = phase
+            }
+            await appEnv.refreshAppState()
+            loginPhase = .idle
+            await worker.reset()
+        } catch let failure as LoginError {
+            loginPhase = .error(failure.localizedText)
+            await worker.reset()
+        } catch {
+            loginPhase = .error(LoginError.unknown.localizedText)
+            await worker.reset()
+        }
+    }
+
+    func approveCert() async {
+        await worker.finishCertChallenge(approved: true)
+    }
+
+    func rejectCert() async {
+        await worker.finishCertChallenge(approved: false)
+    }
+
+    func reset() async {
+        await worker.reset()
+        loginPhase = .idle
+    }
+
     static func makeBareJid(from text: String) -> BareJID? {
         let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let bareJid = try? BareJID(trimmedText)
@@ -44,156 +123,105 @@ private extension LoginViewModel {
     }
 }
 
-// @MainActor
-// final class LoginViewModel: ObservableObject, @unchecked Sendable {
-//     @Published var jidText = ""
-//     @Published var password = ""
-//     @Published var errorText: String?
-//     @Published var certificatePrompt: CertificateApprovalPrompt?
-//     @Published private(set) var isLoading = false
-//
-//     private let appEnv: AppEnvironment
-//     private var certificateContinuation: CheckedContinuation<Bool, Never>?
-//     private var pendingCertificateChallenge: ClientCertificateTrustChallenge?
-//
-//
-//     init(appEnv: AppEnvironment) {
-//         self.appEnv = appEnv
-//     }
-//
-//     func login() async {
-//         guard let bareJid = Self.makeBareJid(from: jidText), !password.isEmpty else {
-//             return
-//         }
-//
-//         let password = password
-//
-//         errorText = nil
-//         certificatePrompt = nil
-//         pendingCertificateChallenge = nil
-//         certificateContinuation = nil
-//         isLoading = true
-//
-//         await Task.yield()
-//
-//         do {
-//             guard case .unlocked(let runtime) = appEnv.runtime else {
-//                 throw AuthFlowFailure.connectionFailed
-//             }
-//
-//             let client = try appEnv.bootstrapClientFactory.makeLoginClient(
-//                 bareJid: bareJid,
-//                 password: password
-//             )
-//             let approvedCerts = try await Self.authenticate(
-//                 client,
-//                 approveCertificate: { [weak self] challenge in
-//                     guard let self else { return false }
-//                     return await self.requestCertificateApproval(challenge)
-//                 }
-//             )
-//
-//             _ = try await runtime.saveAccountAndStartClient(
-//                 bareJid: bareJid,
-//                 password: password,
-//                 approvedCerts: approvedCerts
-//             )
-//
-//             await appEnv.refreshAppState()
-//             isLoading = false
-//         } catch let failure as AuthFlowFailure {
-//             clearCertificatePrompt()
-//             errorText = failure.localizedText
-//             isLoading = false
-//         } catch {
-//             clearCertificatePrompt()
-//             errorText = L10n.Auth.Error.unknown
-//             isLoading = false
-//         }
-//     }
-//
-//     func approveCertificate() {
-//         certificatePrompt = nil
-//         pendingCertificateChallenge = nil
-//         certificateContinuation?.resume(returning: true)
-//         certificateContinuation = nil
-//     }
-//
-//     func rejectCertificate() {
-//         certificatePrompt = nil
-//         pendingCertificateChallenge = nil
-//         certificateContinuation?.resume(returning: false)
-//         certificateContinuation = nil
-//     }
-// }
-//
-// private extension LoginViewModel {
-//     nonisolated static func authenticate(
-//         _ client: XMPPClientProto,
-//         approveCertificate: @escaping @MainActor (ClientCertificateTrustChallenge) async -> Bool
-//     ) async throws -> [ApprovedCertificate] {
-//         var approvedCerts: [ApprovedCertificate] = []
-//         let events = await client.events
-//
-//         await client.dispatch(.connect)
-//
-//         for await event in events {
-//             switch event {
-//             case .connection(.online):
-//                 await client.dispatch(.disconnect)
-//                 return approvedCerts
-//
-//             case let .connection(.failed(reason)):
-//                 await client.dispatch(.disconnect)
-//                 throw AuthFlowFailure(reason: reason)
-//
-//             case let .connection(.disconnected(reason)):
-//                 await client.dispatch(.disconnect)
-//                 throw AuthFlowFailure(reason: reason)
-//
-//             case let .security(.certificateTrustApprovalRequested(challenge)):
-//                 let approved = await approveCertificate(challenge)
-//
-//                 if approved {
-//                     approvedCerts.append(ApprovedCertificate(challenge))
-//                     await client.dispatch(
-//                         .security(.approveTemporaryCertificate(challengeId: challenge.id))
-//                     )
-//                 } else {
-//                     await client.dispatch(
-//                         .security(.rejectCertificate(challengeId: challenge.id))
-//                     )
-//                     throw AuthFlowFailure.certificateRejected
-//                 }
-//
-//             case .security(.certificateTrustDecisionFailed):
-//                 await client.dispatch(.disconnect)
-//                 throw AuthFlowFailure.certificateApprovalFailed
-//
-//             default:
-//                 break
-//             }
-//         }
-//
-//         await client.dispatch(.disconnect)
-//         throw AuthFlowFailure.streamClosed
-//     }
-//
-//     func requestCertificateApproval(_ challenge: ClientCertificateTrustChallenge) async -> Bool {
-//         certificateContinuation?.resume(returning: false)
-//         pendingCertificateChallenge = challenge
-//         certificatePrompt = CertificateApprovalPrompt(challenge)
-//
-//         return await withCheckedContinuation { continuation in
-//             certificateContinuation = continuation
-//         }
-//     }
-//
-//     func clearCertificatePrompt() {
-//         certificatePrompt = nil
-//         pendingCertificateChallenge = nil
-//         certificateContinuation?.resume(returning: false)
-//         certificateContinuation = nil
-//     }
-//
-// }
+// MARK: - Worker
+private final actor LoginWorker {
+    private let runtime: ClientsRuntime
+    private var client: XMPPClientProto?
+    private var certificateContinuation: CheckedContinuation<Bool, Never>?
+
+    init(runtime: ClientsRuntime) {
+        self.runtime = runtime
+    }
+
+    func tryLogin(
+        bareJid: BareJID,
+        password: String,
+        ctx: ClientsRuntimeContext,
+        setPhase: @escaping @MainActor @Sendable (LoginPhase) -> Void
+    ) async throws {
+        resetCertificate(false)
+        let client = try await runtime.makeLoginClient(bareJid: bareJid, password: password, ctx: ctx)
+        self.client = client
+
+        let approvedCertsChallengeId = try await authenticate(client: client, setPhase: setPhase)
+        _ = try await runtime.saveAccountAndStartClient(bareJid: bareJid, password: password, approvedCerts: approvedCerts) // TODO: !!!
+        self.client = nil
+    }
+
+    func finishCertChallenge(approved: Bool) {
+        resetCertificate(approved)
+    }
+
+    func reset() async {
+        resetCertificate(false)
+        await client?.dispatch(.disconnect)
+        client = nil
+    }
+
+    // MARK: private part
+    func authenticate(client: XMPPClientProto, setPhase: @escaping @MainActor @Sendable (LoginPhase) -> Void) async throws -> String? {
+        let challengeId: String?
+        let events = await client.events
+
+        await client.dispatch(.connect)
+
+        for await event in events {
+            try Task.checkCancellation()
+            switch event {
+            case .connection(.online):
+                await client.dispatch(.disconnect)
+                return challengeId
+
+            case let .connection(.failed(reason)):
+                await client.dispatch(.disconnect)
+                throw LoginError(reason: reason)
+
+            case let .connection(.disconnected(reason)):
+                await client.dispatch(.disconnect)
+                throw LoginError(reason: reason)
+
+            case let .security(.certificateTrustApprovalRequested(challenge)):
+                await setPhase(.certApprovalRequested(challenge))
+
+                let approved = await waitCertificateDecision()
+
+                if approved {
+                    await setPhase(.startLogin)
+                    challengeId = challenge.id
+                    // approvedCerts.append(ApprovedCertificate(challenge))
+                    await client.dispatch(
+                        .security(.approveTemporaryCertificate(challengeId: challenge.id))
+                    )
+                } else {
+                    await client.dispatch(
+                        .security(.rejectCertificate(challengeId: challenge.id))
+                    )
+                    throw LoginError.certificateRejected
+                }
+
+            case .security(.certificateTrustDecisionFailed):
+                await client.dispatch(.disconnect)
+                throw LoginError.certificateApprovalFailed
+
+            default:
+                break
+            }
+        }
+
+        await client.dispatch(.disconnect)
+        throw LoginError.streamClosed
+    }
+
+    private func waitCertificateDecision() async -> Bool {
+        resetCertificate(false)
+
+        return await withCheckedContinuation { continuation in
+            certificateContinuation = continuation
+        }
+    }
+
+    private func resetCertificate(_ approved: Bool) {
+        certificateContinuation?.resume(returning: approved)
+        certificateContinuation = nil
+    }
+}

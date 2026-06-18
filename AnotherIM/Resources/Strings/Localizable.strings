@@ -15,6 +15,16 @@
 "PinCode.notMatch" = "PINs do not match";
 "PinCode.wrong" = "Wrong PIN";
 
+// MARK: - Welcome
+"Start.subtitle" = "Free and secure messaging and calls.";
+"Start.Btn.login" = "Enter with JID";
+"Start.Btn.register" = "New Account";
+
+// MARK: - Accounts
+"Accounts.Disabled.title" = "All accounts are disabled";
+"Accounts.Disabled.message" = "Account management is not restored yet. Use login to add or refresh an account.";
+
+
 //// MARK: - Certificate
 //"Certificate.title" = "Certificate warning";
 //"Certificate.message" = "The server certificate could not be verified. Trust it only if you recognize this server and fingerprint. Certificate will be treated as valid for next 7 days";
@@ -38,15 +48,6 @@
 //"Auth.Error.connectionFailed" = "Connection failed. Check internet connection, JID and password";
 //"Auth.Error.streamClosed" = "Connection was closed";
 //"Auth.Error.unknown" = "Could not log in";
-//
-//// MARK: - Welcome
-//"Start.subtitle" = "Free and secure messaging and calls.";
-//"Start.Btn.login" = "Enter with JID";
-//"Start.Btn.register" = "New Account";
-//
-//// MARK: - Accounts
-//"Accounts.Disabled.title" = "All accounts are disabled";
-//"Accounts.Disabled.message" = "Account management is not restored yet. Use login to add or refresh an account.";
 //
 //// MARK: - Login
 //"Login.title" = "Let\'s go!";

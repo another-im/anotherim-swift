@@ -141,7 +141,7 @@ extension AppEnvironment {
             }.value
 
             self.store = store
-            let ctx = try makeClientsContext()
+            let ctx = try clientsContext()
 
             try await clients.startEnabledClients(from: store, ctx: ctx)
             await refreshAppState()
@@ -164,7 +164,7 @@ extension AppEnvironment {
 // MARK: - Env factory
 @MainActor
 extension AppEnvironment {
-    func makeClientsContext() throws -> ClientsRuntimeContext {
+    func clientsContext() throws -> ClientsRuntimeContext {
         try ClientsRuntimeContext(
             applicationSupportURL: vault.applicationSupportURL,
             userAgent: userAgent,

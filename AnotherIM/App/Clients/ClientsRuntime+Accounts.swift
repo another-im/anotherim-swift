@@ -46,6 +46,22 @@ extension ClientsRuntime {
     }
 }
 
+// MARK: - For bootstrap clients
+extension ClientsRuntime {
+    enum BootstrapMode {
+        case authenticate
+        case register
+    }
+
+    func makeLoginClient(bareJid: BareJID, password: String, ctx: ClientsRuntimeContext) throws -> XMPPClientProto {
+        try makeInMemoryClient(bareJid: bareJid, password: password, mode: .authenticate, ctx: ctx)
+    }
+
+    func makeRegistrationClient(bareJid: BareJID, password: String, ctx: ClientsRuntimeContext) throws -> XMPPClientProto {
+        try makeInMemoryClient(bareJid: bareJid, password: password, mode: .register, ctx: ctx)
+    }
+}
+
 // MARK: - Persistent client factory
 private extension ClientsRuntime {
     func makePersistentClient(account: AccountRecord, ctx: ClientsRuntimeContext) throws -> XMPPClientProto {
@@ -69,6 +85,38 @@ private extension ClientsRuntime {
 
         return try makeXmppClient(
             jid: account.bareJid.rawValue,
+            config: config
+        )
+    }
+
+    func makeInMemoryClient(bareJid: BareJID, password: String, mode: BootstrapMode, ctx: ClientsRuntimeContext) throws -> XMPPClientProto {
+        guard let localpart = bareJid.localpart else {
+            throw ClientsRuntimeError.invalidAccountJid(bareJid)
+        }
+        let credentials = ClientCredentials(
+            username: localpart.rawValue,
+            password: password
+        )
+
+        let bootstrapMode: another_xmpp.BootstrapMode = switch mode {
+        case .authenticate:
+            .authenticate(credentials)
+
+        case .register:
+            .register(
+                RegistrationRequest(username: localpart.rawValue, password: password)
+            )
+        }
+
+        let config = XMPPClientConfig(
+            userAgent: ctx.userAgent,
+            storageType: .inMemory,
+            bootstrapMode: bootstrapMode,
+            logger: ctx.logger.scoped("xmpp-bootstrap", nil)
+        )
+
+        return try makeXmppClient(
+            jid: bareJid.rawValue,
             config: config
         )
     }

@@ -2,7 +2,7 @@ import another_logger_swift
 import another_xmpp
 import SwiftUI
 
-// MARK: - Services states enums
+// MARK: - Vault state
 enum AccountsVaultState {
     case ready(AccountsVault)
     case failed(Error)
@@ -20,38 +20,26 @@ enum AccountsVaultState {
     }
 }
 
-enum AppRuntimeState {
-    case locked
-    case unlocked(AppRuntime)
-}
-
 // MARK: - Environment
 @MainActor
 final class AppEnvironment: ObservableObject {
     @Published private(set) var rootState: RootState
-    // let bootstrapClientFactory: BootstrapClientFactory
+    let clients = ClientsRuntime()
 
     private(set) var vault: AccountsVaultState
-    private(set) var runtime: AppRuntimeState
+    private(set) var store: AccountsStore?
     private let userAgent: UserAgent
     private let logger: LogSink
 
     private init() {
         userAgent = Self.makeUserAgent()
         logger = Self.makeLogger()
-        // bootstrapClientFactory = .init(
-        //     userAgent: userAgent,
-        //     logger: logger.scoped("bootstrap", nil)
-        // )
 
         do {
-            let vault = try AccountsVault.makeDefault()
-            self.vault = .ready(vault)
-            runtime = .locked
+            vault = try .ready(AccountsVault.makeDefault())
             rootState = .loading
         } catch {
             vault = .failed(error)
-            runtime = .locked
             rootState = .failed(error.localizedDescription)
         }
     }
@@ -83,28 +71,22 @@ extension AppEnvironment {
             return .failed(error.localizedDescription)
 
         case .ready(let vault):
-            switch vault.state() {
-            case .needsSetup:
+            if vault.state() == .needsSetup {
                 return .setupPin
-
-            case .locked:
-                return try await resolveExistingVaultState()
             }
+
+            guard let store else {
+                return .locked
+            }
+
+            return try await makeRootState(store: store)
         }
     }
 
-    private func resolveExistingVaultState() async throws -> RootState {
-        switch runtime {
-        case .locked:
-            return .locked
+    private func makeRootState(store: AccountsStore) async throws -> RootState {
+        let accounts = try await store.accounts()
+        let availability = AccountsAvailability(accounts: accounts)
 
-        case .unlocked(let runtime):
-            return try await makeRootState(for: runtime)
-        }
-    }
-
-    private func makeRootState(for runtime: AppRuntime) async throws -> RootState {
-        let availability = await runtime.availability
         switch availability {
         case .noAccounts:
             return .welcome(.noAccounts)
@@ -112,7 +94,7 @@ extension AppEnvironment {
         case .allDisabled:
             return .welcome(.allDisabled)
 
-        case .ready:
+        case .someEnabled:
             return .main
         }
     }
@@ -133,9 +115,7 @@ extension AppEnvironment {
                 try vault.setup(pin: pin)
             }.value
 
-            let runtime = try makeRuntime(store: store)
-            _ = try await runtime.start()
-            self.runtime = .unlocked(runtime)
+            self.store = store
             await refreshAppState()
             return nil
         } catch {
@@ -160,36 +140,33 @@ extension AppEnvironment {
                 try vault.unlock(pin: pin)
             }.value
 
-            let runtime = try makeRuntime(store: store)
-            _ = try await runtime.start()
-            self.runtime = .unlocked(runtime)
+            self.store = store
+            let ctx = try makeClientsContext()
+
+            try await clients.startEnabledClients(from: store, ctx: ctx)
             await refreshAppState()
             return nil
         } catch {
-            runtime = .locked
+            store = nil
+            await clients.removeAllClients()
             rootState = .locked
             return error.localizedDescription
         }
     }
 
     func lock() async {
-        if case .unlocked(let runtime) = runtime {
-            await runtime.stop()
-        }
-
-        runtime = .locked
+        await clients.removeAllClients()
+        store = nil
         await refreshAppState()
     }
 }
 
-// MARK: - Runtime factory
+// MARK: - Env factory
 @MainActor
 extension AppEnvironment {
-    private func makeRuntime(store: AccountsStore) throws -> AppRuntime {
-        let applicationSupportURL = try vault.applicationSupportURL
-        return AppRuntime(
-            store: store,
-            applicationSupportURL: applicationSupportURL,
+    func makeClientsContext() throws -> ClientsRuntimeContext {
+        try ClientsRuntimeContext(
+            applicationSupportURL: vault.applicationSupportURL,
             userAgent: userAgent,
             logger: logger
         )

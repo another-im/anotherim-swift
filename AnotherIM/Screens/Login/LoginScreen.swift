@@ -3,7 +3,7 @@ import SwiftUI
 
 struct LoginScreen: View {
     @Environment(\.router) private var router
-    /// @EnvironmentObject private var env: AppEnvironment
+    @EnvironmentObject private var env: AppEnvironment
     @StateObject private var viewModel: LoginViewModel
 
     enum Field: Hashable {
@@ -45,10 +45,9 @@ struct LoginScreen: View {
 
                     Button {
                         router.showScreen(.push) { _ in
-                            Text("FIX ME")
-                            // RegistrationScreen(
-                            //     viewModel: RegistrationViewModel(appEnv: env)
-                            // )
+                            RegistrationScreen(
+                                viewModel: RegistrationViewModel(appEnv: env)
+                            )
                         }
                     } label: {
                         Text(L10n.Login.createNew)

@@ -143,7 +143,32 @@
 //"ChatList.tab.invites" = "Invites";
 //"Chats.Create.Main.title" = "Create";
 
+// MARK: - Chat
+"Chat.textfieldPrompt" = "Type a message";
+"Chat.date.today" = "Today";
+"Chat.date.yesterday" = "Yesterday";
+//"Chat.message.actions.reply" = "Reply";
+"Chat.message.actions.copy" = "Copy";
+//"Chat.message.actions.edit" = "Edit";
+//"Chat.message.actions.select" = "Select";
+"Chat.message.actions.delete" = "Delete";
+"Chat.message.actions.retry" = "Retry Sending";
+//"Chat.message.status.copied" = "Text of message is copied";
+//"Chat.message.status.sending" = "Sending...";
+//"Chat.reply.title" = "Reply to %@";
+//"Chat.reply.attachment" = "Attachment";
+//"Chat.reply.discard" = "Discard Reply";
+//"Chat.status.loading" = "loading...";
+//"Chat.status.ended" = "All messages has been loaded";
+//"Chat.status.lastSeen.recently" = "last seen recently";
 
+
+
+
+
+// ===============================================================================================
+// ===============================================================================================
+// ===============================================================================================
 // ===============================================================================================
 //// MARK: - Auth
 //"Auth.Error.invalidAccountJid" = "JID must include username";

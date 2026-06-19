@@ -1,8 +1,8 @@
 import SwiftUI
 
 // MARK: - Row
-struct ConversationScreenViewMessage: View {
-    let container: ConversationMessageContainerItem
+struct ChatScreenViewMessage: View {
+    let container: ChatMessageContainerItem
     // var onRetry: (Message) -> Void = { _ in }
     // var onCopy: (Message) -> Void = { _ in }
     // var onDelete: (Message) -> Void = { _ in }
@@ -40,7 +40,7 @@ struct ConversationScreenViewMessage: View {
 }
 
 // MARK: - Layout Parts
-private extension ConversationScreenViewMessage {
+private extension ChatScreenViewMessage {
     @ViewBuilder
     var leadingAccessory: some View {
         if !isOwn && container.config.reservesAvatarSpace {
@@ -64,8 +64,8 @@ private extension ConversationScreenViewMessage {
             metaRow
         }
         .background(bubbleBackground)
-        .clipShape(ConversationMessageBubble(isOwn: isOwn))
-        .contentShape(ConversationMessageBubble(isOwn: isOwn))
+        .clipShape(ChatMessageBubble(isOwn: isOwn))
+        .contentShape(ChatMessageBubble(isOwn: isOwn))
         .frame(maxWidth: maxWidth, alignment: isOwn ? .trailing : .leading)
         .contextMenu {
             menuView
@@ -74,7 +74,7 @@ private extension ConversationScreenViewMessage {
 }
 
 // MARK: - Bubble Content
-private extension ConversationScreenViewMessage {
+private extension ChatScreenViewMessage {
     @ViewBuilder
     var senderNameView: some View {
         if container.config.showsSenderName && !isOwn {
@@ -155,7 +155,7 @@ private extension ConversationScreenViewMessage {
 }
 
 // MARK: - Bubble Meta
-private extension ConversationScreenViewMessage {
+private extension ChatScreenViewMessage {
     var metaRow: some View {
         HStack(spacing: UIConstants.smallSpacing) {
             Text(ChatDateFormatting.chatBubbleTimeString(for: container.message.timestamp.unixTsMilliseconds))
@@ -206,7 +206,7 @@ private extension ConversationScreenViewMessage {
 }
 
 // MARK: - Avatar
-private extension ConversationScreenViewMessage {
+private extension ChatScreenViewMessage {
     var avatarView: some View {
         SharedAvatarView(
             iconType: .charCircle(container.config.senderDisplayName),
@@ -233,7 +233,7 @@ private extension ConversationScreenViewMessage {
 }
 
 // MARK: - Menu
-private extension ConversationScreenViewMessage {
+private extension ChatScreenViewMessage {
     @ViewBuilder
     var menuView: some View {
         if container.message.delivery == .failed {
@@ -253,7 +253,7 @@ private extension ConversationScreenViewMessage {
 }
 
 // MARK: - Derived Values
-private extension ConversationScreenViewMessage {
+private extension ChatScreenViewMessage {
     var isOwn: Bool {
         container.message.direction == .outgoing
     }
@@ -314,7 +314,7 @@ private extension ConversationScreenViewMessage {
     }
 }
 
-private struct ConversationMessageBubble: Shape {
+private struct ChatMessageBubble: Shape {
     let isOwn: Bool
 
     func path(in rect: CGRect) -> Path {

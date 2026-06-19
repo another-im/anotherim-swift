@@ -5,9 +5,9 @@ import Foundation
 import SwiftUI
 
 // MARK: Item - a universal type for using with ChatLayout
-enum ConversationScreenItem: Identifiable, Equatable {
-    case message(ConversationMessageContainerItem)
-    case daySeparator(ConversationDaySeparatorItem)
+enum ChatScreenItem: Identifiable, Equatable {
+    case message(ChatMessageContainerItem)
+    case daySeparator(ChatDaySeparatorItem)
 
     var id: String {
         switch self {
@@ -37,25 +37,25 @@ enum ConversationScreenItem: Identifiable, Equatable {
     private var content: some View {
         switch self {
         case .message(let container):
-            ConversationScreenViewMessage(container: container)
+            ChatScreenViewMessage(container: container)
 
         case .daySeparator(let separator):
-            ConversationScreenRowViewDateSeparator(separator: separator)
+            ChatScreenRowViewDateSeparator(separator: separator)
         }
     }
 }
 
-extension ConversationScreenItem: Differentiable {
+extension ChatScreenItem: Differentiable {
     var differenceIdentifier: String {
         id
     }
 
-    func isContentEqual(to source: ConversationScreenItem) -> Bool {
+    func isContentEqual(to source: ChatScreenItem) -> Bool {
         self == source
     }
 }
 
-extension ConversationScreenItem: ScrollEngineItemAlignment {
+extension ChatScreenItem: ScrollEngineItemAlignment {
     var alignment: ChatLayout.ChatItemAlignment {
         switch self {
         case .message(let container):
@@ -68,7 +68,7 @@ extension ConversationScreenItem: ScrollEngineItemAlignment {
 }
 
 // MARK: - Container - wraps message with some additional info
-struct ConversationMessageContainerItem: Equatable {
+struct ChatMessageContainerItem: Equatable {
     struct Config: Equatable {
         let senderDisplayName: String
         let showsSenderName: Bool
@@ -81,7 +81,7 @@ struct ConversationMessageContainerItem: Equatable {
 }
 
 // MARK: - Day separator
-struct ConversationDaySeparatorItem: Identifiable, Equatable {
+struct ChatDaySeparatorItem: Identifiable, Equatable {
     private static let formatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.calendar = .current
@@ -103,6 +103,6 @@ struct ConversationDaySeparatorItem: Identifiable, Equatable {
         if Calendar.current.isDateInYesterday(date) {
             return L10n.Chat.Date.yesterday
         }
-        return ConversationDaySeparatorItem.formatter.string(from: date)
+        return ChatDaySeparatorItem.formatter.string(from: date)
     }
 }

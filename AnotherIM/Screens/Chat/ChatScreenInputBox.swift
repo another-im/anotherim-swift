@@ -1,7 +1,7 @@
 import another_xmpp
 import SwiftUI
 
-struct ConversationScreenInputBox: View {
+struct ChatScreenInputBox: View {
     @State private var _msgToSend = ""
     @FocusState.Binding var isFocused: Bool
 
@@ -45,7 +45,7 @@ struct ConversationScreenInputBox: View {
 }
 
 // MARK: - InputBox actions
-private extension ConversationScreenInputBox {
+private extension ChatScreenInputBox {
     func sendMessage() {
         guard !msgToSend.isEmpty else { return }
         let msg = msgToSend // local copy

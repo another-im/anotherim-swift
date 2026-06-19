@@ -1,12 +1,12 @@
 import SwiftUI
 
-struct ConversationScreenRowViewDateSeparator: View {
+struct ChatScreenRowViewDateSeparator: View {
     enum Size {
         static let height: CGFloat = 25
         static let padding: CGFloat = 12
     }
 
-    let separator: ConversationDaySeparatorItem
+    let separator: ChatDaySeparatorItem
 
     var body: some View {
         HStack {

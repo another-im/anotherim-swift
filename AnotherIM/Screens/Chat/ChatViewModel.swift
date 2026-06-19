@@ -11,7 +11,7 @@ enum ChatPhase {
 
 // MARK: - Model
 @MainActor final class ChatViewModel: ObservableObject {
-    @Published private(set) var items: [ConversationScreenItem] = []
+    @Published private(set) var items: [ChatScreenItem] = []
     @Published private(set) var chatPhase: ChatPhase = .idle
 
     private let appEnv: AppEnvironment
@@ -163,7 +163,7 @@ private extension ChatViewModel {
     }
 
     func rebuildItems() {
-        items = ConversationScreenLayout.buildItems(messages)
+        items = ChatScreenLayout.buildItems(messages)
     }
 
     func merge(_ incomingMessages: [Message], replaceExisting: Bool) {
@@ -215,7 +215,7 @@ private extension ChatViewModel {
 }
 
 // MARK: - Build
-enum ConversationScreenLayout {
+enum ChatScreenLayout {
     private enum GroupPosition {
         case single
         case middle
@@ -225,10 +225,10 @@ enum ConversationScreenLayout {
 
     private static let calendar = Calendar.autoupdatingCurrent
 
-    static func buildItems(_ messages: [Message]) -> [ConversationScreenItem] {
+    static func buildItems(_ messages: [Message]) -> [ChatScreenItem] {
         guard !messages.isEmpty else { return [] }
 
-        var items: [ConversationScreenItem] = []
+        var items: [ChatScreenItem] = []
         items.reserveCapacity(messages.count * 2)
 
         for index in messages.indices {
@@ -251,7 +251,7 @@ enum ConversationScreenLayout {
             let isOwn = current.direction == .outgoing
 
             items.append(.message(
-                ConversationMessageContainerItem(
+                ChatMessageContainerItem(
                     message: current,
                     config: .init(
                         senderDisplayName: current.senderId,
@@ -296,9 +296,9 @@ enum ConversationScreenLayout {
         return dayKey(for: previous.timestamp) != dayKey(for: current.timestamp)
     }
 
-    private static func makeDaySeparator(for msg: Message) -> ConversationDaySeparatorItem {
+    private static func makeDaySeparator(for msg: Message) -> ChatDaySeparatorItem {
         let dayKey = dayKey(for: msg.timestamp)
-        return ConversationDaySeparatorItem(
+        return ChatDaySeparatorItem(
             id: "day-\(dayKey)",
             ts: startOfDay(for: msg.timestamp)
         )

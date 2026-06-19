@@ -145,4 +145,14 @@ extension ClientsRuntime {
 
         return snapshots
     }
+
+    func chatsSnapshots() async -> [BareJID: [ChatSummary]] {
+        var snapshots: [BareJID: [ChatSummary]] = [:]
+
+        for (bareJid, session) in sessions {
+            snapshots[bareJid] = (try? await session.client.chatSummariesSnapshot(limit: 999)) ?? []
+        }
+
+        return snapshots
+    }
 }

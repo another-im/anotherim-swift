@@ -32,8 +32,7 @@ struct ContactsListScreen: View {
                 image: Image(systemName: "plus")
             ) {
                 router.showScreen(.fullScreenCover) { _ in
-                    // AddContactOrChannelScreen()
-                    Text("ADD HERE")
+                    AddContactScreen(viewModel: .init(appEnv: env))
                 }
             }
         }
@@ -43,32 +42,19 @@ struct ContactsListScreen: View {
             text: $viewModel.searchString,
             placement: .navigationBarDrawer(displayMode: .automatic)
         )
-        // .onChange(of: changingStep) { _, new in
-        //     if new == .failure {
-        //         router.showAlert(
-        //             .alert,
-        //             title: L10n.Global.Error.title,
-        //             subtitle: L10n.Contacts.Performing.error
-        //         ) {
-        //             Button(L10n.Global.ok, role: .cancel) {
-        //                 Task {
-        //                     await appStore.send(.roster(.resetStep))
-        //                 }
-        //             }
-        //         }
-        //     } else if new == .done {
-        //         Task {
-        //             await appStore.send(.roster(.resetStep))
-        //         }
-        //     }
-        // }
-        // .task {
-        //     for await state in await appStore.stateStream() {
-        //         activeAccounts = state.accounts.list.filter { $0.isActive }.count
-        //         rosterItems = state.roster.items
-        //         changingStep = state.roster.changeStep
-        //     }
-        // }
+        .onChange(of: viewModel.changingPhase) { _, new in
+            if case .changingError = new {
+                router.showAlert(
+                    .alert,
+                    title: L10n.Global.error,
+                    subtitle: L10n.Contacts.Performing.error
+                ) {
+                    Button(L10n.Global.ok, role: .cancel) {
+                        viewModel.resetPhase()
+                    }
+                }
+            }
+        }
         .task {
             await viewModel.start()
         }
@@ -86,13 +72,17 @@ struct ContactsListScreen: View {
                 }
                 let items = viewModel.contacts[jid] ?? []
                 ForEach(items) { item in
-                    ContactsScreenRow(owner: jid, item: item)
+                    ContactsScreenRow(owner: jid, item: item) {
+                        Task {
+                            await viewModel.removeContact(owner: jid, item: item)
+                        }
+                    }
                 }
             }
         }
         .listStyle(.plain)
         .background(Color.Material.Background.light)
-        // .skeleton { changingStep == .inProgress }
+        .skeleton { viewModel.changingPhase != .idle }
     }
 
     private var emptyContactsView: some View {
@@ -115,6 +105,7 @@ struct ContactsListScreen: View {
 }
 
 private struct ContactsScreenRow: View {
+    @EnvironmentObject private var env: AppEnvironment
     @Environment(\.router) var router
 
     var owner: another_xmpp.BareJID
@@ -122,6 +113,8 @@ private struct ContactsScreenRow: View {
     var name: String {
         item.name ?? item.jid.rawValue
     }
+
+    let onDelete: () -> Void
 
     var body: some View {
         SharedActionListRow(
@@ -182,10 +175,7 @@ private struct ContactsScreenRow: View {
                 Text(L10n.Global.cancel)
             }
             Button(role: .destructive) {
-                print("remove here")
-                // Task.detached {
-                //     await appStore.send(.roster(.removeContact(owner: owner, jid: item.jid)))
-                // }
+                onDelete()
             } label: {
                 Text(L10n.Global.ok)
             }
@@ -193,11 +183,18 @@ private struct ContactsScreenRow: View {
     }
 
     private func startChat() {
-        // Task {
-        //     await appStore.send(.conversationsList(.makeAndOpenConversation(with: item.jid)))
-        // }
-        // router.showScreen(.push) { _ in
-        //     ConversationScreen()
-        // }
+        router.showScreen(.push) { _ in
+            ChatScreen(
+                viewModel: .init(
+                    appEnv: env,
+                    owner: owner,
+                    chat: .init(
+                        source: .direct(item.jid),
+                        title: name,
+                        lastMessage: nil
+                    )
+                )
+            )
+        }
     }
 }

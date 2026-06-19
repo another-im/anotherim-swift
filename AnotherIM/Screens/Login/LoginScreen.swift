@@ -45,9 +45,10 @@ struct LoginScreen: View {
 
                     Button {
                         router.showScreen(.push) { _ in
-                            RegistrationScreen(
-                                viewModel: RegistrationViewModel(appEnv: env)
-                            )
+                            Text("WAIT ME")
+                            // RegistrationScreen(
+                            //     viewModel: RegistrationViewModel(appEnv: env)
+                            // )
                         }
                     } label: {
                         Text(L10n.Login.createNew)
@@ -108,14 +109,14 @@ struct LoginScreen: View {
         .skeleton { viewModel.isLoading }
         .navigationBarBackButtonHidden()
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            SharedNavBarButton(
-                placement: .navigation,
-                image: Image(systemName: "chevron.left")
-            ) {
-                router.dismissScreen()
-            }
-        }
+        // .toolbar {
+        //     SharedNavBarButton(
+        //         placement: .navigation,
+        //         image: Image(systemName: "chevron.left")
+        //     ) {
+        //         router.dismissScreen()
+        //     }
+        // }
         .toolbarBackground(.hidden, for: .navigationBar)
         .background(
             Color.Material.Background.light

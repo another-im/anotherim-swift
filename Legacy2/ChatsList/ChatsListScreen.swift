@@ -3,8 +3,8 @@ import SwiftfulRouting
 import SwiftUI
 
 struct ChatsListScreen: View {
-    @Environment(\.router) private var router
     @EnvironmentObject private var env: AppEnvironment
+    @Environment(\.router) private var router
     @StateObject private var viewModel: ChatsListViewModel
 
     init(viewModel: ChatsListViewModel) {
@@ -16,15 +16,34 @@ struct ChatsListScreen: View {
         VStack(spacing: 0) {
             List {
                 if !viewModel.chats.isEmpty {
-                    ForEach(viewModel.chats.values.flatMap { $0 }) { chat in
-                        ConversationsRow(
-                            chat: chat,
-                            userJid: chat.title ?? "wut?!"
-                        ) {
-                            print("no action here")
-                            // refresh.toggle()
+                    ForEach(viewModel.chats.keys.sorted(), id: \.self) { jid in
+                        if viewModel.chats.keys.count > 1 {
+                            SharedSectionTitle(text: "tete")
+                        }
+                        ForEach(viewModel.chats[jid] ?? []) { chat in
+                            ConversationsRow(
+                                owner: jid,
+                                chat: chat,
+                                userJid: chat.title ?? "wut?!"
+                            ) {
+                                print("no action here")
+                                // refresh.toggle()
+                            }
                         }
                     }
+
+                    // ForEach(viewModel.chats.values.flatMap { $0 }) { chat in
+                    //     ConversationsRow(
+                    //         owner: chat.source,
+                    //         chat: chat,
+                    //         userJid: chat.title ?? "wut?!"
+                    //     ) {
+                    //         print("no action here")
+                    //         // refresh.toggle()
+                    //     }
+                    // }
+                    //
+                    //
                     // Section {
                     //     switch selectedTab {
                     //     // Chats list
@@ -81,7 +100,7 @@ struct ChatsListScreen: View {
         .navigationTitle(L10n.ChatsList.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            // // TODO: hide/remove when testing is over
+            // // Temporary log button disabled while chat list is being rebuilt
             // SharedNavBarButton(
             //     placement: .topBarLeading,
             //     image: Image(systemName: "doc.text")
@@ -145,8 +164,10 @@ struct ChatsListScreen: View {
 }
 
 private struct ConversationsRow: View {
+    @EnvironmentObject private var env: AppEnvironment
     @Environment(\.router) var router
 
+    let owner: BareJID
     let chat: another_xmpp.ChatSummary
     let userJid: String
     var onChanged: () -> Void
@@ -159,10 +180,12 @@ private struct ConversationsRow: View {
     @State private var needShowPinAlert: Bool = false
 
     init(
+        owner: BareJID,
         chat: another_xmpp.ChatSummary,
         userJid: String,
         onChanged: @escaping () -> Void
     ) {
+        self.owner = owner
         self.chat = chat
         self.userJid = userJid
         self.onChanged = onChanged
@@ -192,13 +215,7 @@ private struct ConversationsRow: View {
             menuItems: {
                 Section {
                     Button(L10n.ChatsList.Actions.sendMessage, systemImage: "message") {
-                        print("FIX ME")
-                        // Task {
-                        //     await appStore.send(.conversationsList(.openConversation(id: conversation.id)))
-                        // }
-                        // router.showScreen(.push) { _ in
-                        //     ConversationScreen()
-                        // }
+                        openChat()
                     }
                 }
 
@@ -237,19 +254,25 @@ private struct ConversationsRow: View {
             // }
         )
         .onTapGesture {
-            print("FIX ME")
-            // Task {
-            //     await appStore.send(.conversationsList(.openConversation(id: conversation.id)))
-            // }
-            // router.showScreen(.push) { _ in
-            //     ConversationScreen()
-            // }
+            openChat()
         }
         // .onChange(of: needShowPinAlert) { _, newValue in
         //     guard newValue else { return }
         //     router.showBasicAlert(text: L10n.ChatsList.Alert.pinWarning)
         //     needShowPinAlert = false
         // }
+    }
+
+    private func openChat() {
+        router.showScreen(.push) { _ in
+            ChatScreen(
+                viewModel: .init(
+                    appEnv: env,
+                    owner: owner,
+                    chat: chat
+                )
+            )
+        }
     }
 
     private func setPin(_ pin: Bool) {
@@ -390,7 +413,7 @@ private struct ConversationsRow: View {
 //         .navigationTitle(L10n.ChatsList.title)
 //         .navigationBarTitleDisplayMode(.inline)
 //         .toolbar {
-//             // TODO: hide/remove when testing is over
+//             // Temporary log button disabled while chat list is being rebuilt
 //             SharedNavBarButton(
 //                 placement: .topBarLeading,
 //                 image: Image(systemName: "doc.text")

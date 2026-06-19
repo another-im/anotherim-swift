@@ -56,9 +56,10 @@ struct WelcomeScreen: View {
                 VStack(spacing: 16) {
                     Button {
                         router.showScreen(.push) { _ in
-                            LoginScreen(
-                                viewModel: LoginViewModel(appEnv: env)
-                            )
+                            Text("HERE")
+                            // LoginScreen(
+                            //     viewModel: LoginViewModel(appEnv: env)
+                            // )
                         }
                     } label: {
                         Text(L10n.Start.Btn.login)
@@ -67,9 +68,10 @@ struct WelcomeScreen: View {
 
                     Button {
                         router.showScreen(.push) { _ in
-                            RegistrationScreen(
-                                viewModel: RegistrationViewModel(appEnv: env)
-                            )
+                            Text("HERE")
+                            // RegistrationScreen(
+                            //     viewModel: RegistrationViewModel(appEnv: env)
+                            // )
                         }
                     } label: {
                         Text(L10n.Start.Btn.register)

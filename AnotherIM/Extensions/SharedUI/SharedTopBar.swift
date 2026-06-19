@@ -1,0 +1,258 @@
+import SwiftUI
+
+enum SharedTopBarBackground {
+    case clear
+    case color(Color)
+    case material(Material)
+
+    @ViewBuilder var view: some View {
+        switch self {
+        case .clear:
+            Color.clear
+
+        case let .color(color):
+            color
+
+        case let .material(material):
+            Rectangle().fill(material)
+        }
+    }
+}
+
+enum SharedTopBarPullTarget {
+    case none
+    case search
+    case actions
+}
+
+struct SharedTopBarSearch {
+    let text: Binding<String>
+    let placeholder: String
+    let cancelTitle: String
+
+    init(
+        text: Binding<String>,
+        placeholder: String,
+        cancelTitle: String = "Cancel"
+    ) {
+        self.text = text
+        self.placeholder = placeholder
+        self.cancelTitle = cancelTitle
+    }
+}
+
+extension View {
+    func sharedTopBar<Leading: View, Trailing: View, Actions: View>(
+        title: String? = nil,
+        subtitle: String? = nil,
+        background: SharedTopBarBackground = .material(.ultraThin),
+        search: SharedTopBarSearch? = nil,
+        searchPresented: Binding<Bool> = .constant(false),
+        actionsPresented: Binding<Bool> = .constant(false),
+        pullTarget: SharedTopBarPullTarget = .none,
+        @ViewBuilder leading: @escaping () -> Leading,
+        @ViewBuilder trailing: @escaping () -> Trailing,
+        @ViewBuilder actions: @escaping () -> Actions
+    ) -> some View {
+        modifier(
+            SharedTopBarModifier(
+                title: title,
+                subtitle: subtitle,
+                background: background,
+                search: search,
+                searchPresented: searchPresented,
+                actionsPresented: actionsPresented,
+                pullTarget: pullTarget,
+                leading: leading,
+                trailing: trailing,
+                actions: actions
+            )
+        )
+    }
+}
+
+private struct SharedTopBarModifier<Leading: View, Trailing: View, Actions: View>: ViewModifier {
+    let title: String?
+    let subtitle: String?
+    let background: SharedTopBarBackground
+    let search: SharedTopBarSearch?
+    @Binding var searchPresented: Bool
+    @Binding var actionsPresented: Bool
+    let pullTarget: SharedTopBarPullTarget
+    let leading: () -> Leading
+    let trailing: () -> Trailing
+    let actions: () -> Actions
+
+    @State private var pullProgress: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .toolbar(.hidden, for: .navigationBar)
+            .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                max(0, -(geometry.contentOffset.y + geometry.contentInsets.top))
+            } action: { _, overscroll in
+                pullProgress = min(overscroll / 52, 1)
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                SharedTopBarView(
+                    title: title,
+                    subtitle: subtitle,
+                    background: background,
+                    search: search,
+                    searchProgress: searchProgress,
+                    actionsProgress: actionsProgress,
+                    searchPresented: $searchPresented,
+                    actionsPresented: $actionsPresented,
+                    leading: leading,
+                    trailing: trailing,
+                    actions: actions
+                )
+            }
+            .animation(.snappy(duration: 0.18), value: searchPresented)
+            .animation(.snappy(duration: 0.18), value: actionsPresented)
+            .animation(.snappy(duration: 0.18), value: pullProgress)
+    }
+
+    private var searchProgress: CGFloat {
+        if searchPresented {
+            return 1
+        }
+
+        return pullTarget == .search ? pullProgress : 0
+    }
+
+    private var actionsProgress: CGFloat {
+        if actionsPresented {
+            return 1
+        }
+
+        return pullTarget == .actions ? pullProgress : 0
+    }
+}
+
+private struct SharedTopBarView<Leading: View, Trailing: View, Actions: View>: View {
+    let title: String?
+    let subtitle: String?
+    let background: SharedTopBarBackground
+    let search: SharedTopBarSearch?
+    let searchProgress: CGFloat
+    let actionsProgress: CGFloat
+    @Binding var searchPresented: Bool
+    @Binding var actionsPresented: Bool
+    let leading: () -> Leading
+    let trailing: () -> Trailing
+    let actions: () -> Actions
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: UIConstants.smallSpacing) {
+                HStack(spacing: UIConstants.smallSpacing) {
+                    leading()
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                titleView
+                    .frame(maxWidth: .infinity)
+
+                HStack(spacing: UIConstants.smallSpacing) {
+                    trailing()
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .frame(height: 52)
+            .padding(.horizontal, UIConstants.defaultPadding)
+
+            if let search {
+                SharedTopBarSearchView(
+                    search: search,
+                    isPresented: $searchPresented
+                )
+                .frame(height: 52 * searchProgress, alignment: .top)
+                .clipped()
+            }
+
+            actions()
+                .frame(height: 44 * actionsProgress, alignment: .top)
+                .clipped()
+        }
+        .background(background.view)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(Color.Material.Shape.separator)
+                .frame(height: 1)
+        }
+    }
+
+    private var titleView: some View {
+        VStack(spacing: 0) {
+            if let title {
+                Text(title)
+                    .font(.body2semibold)
+                    .foregroundStyle(Color.Material.Text.main)
+                    .lineLimit(1)
+            }
+
+            if let subtitle {
+                Text(subtitle)
+                    .font(.sub1)
+                    .foregroundStyle(Color.Material.Text.sub)
+                    .lineLimit(1)
+            }
+        }
+    }
+}
+
+private struct SharedTopBarSearchView: View {
+    let search: SharedTopBarSearch
+    @Binding var isPresented: Bool
+
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        HStack(spacing: UIConstants.smallSpacing) {
+            HStack(spacing: UIConstants.smallSpacing) {
+                Image(systemName: "magnifyingglass")
+                    .font(.body2)
+                    .foregroundStyle(Color.Material.Text.sub)
+
+                TextField(search.placeholder, text: search.text)
+                    .font(.body2)
+                    .foregroundStyle(Color.Material.Text.main)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .focused($isFocused)
+
+                if !search.text.wrappedValue.isEmpty {
+                    Button {
+                        search.text.wrappedValue = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.body2)
+                            .foregroundStyle(Color.Material.Elements.inactive)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, UIConstants.mediumPadding)
+            .frame(height: 36)
+            .background(Color.Material.Background.light)
+            .clipShape(RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius, style: .continuous))
+
+            if isFocused {
+                Button(search.cancelTitle) {
+                    search.text.wrappedValue = ""
+                    isFocused = false
+                    isPresented = false
+                }
+                .font(.body2)
+                .foregroundStyle(Color.Material.Elements.active)
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, UIConstants.defaultPadding)
+        .padding(.bottom, UIConstants.smallPadding)
+        .onChange(of: isPresented) { _, value in
+            isFocused = value
+        }
+    }
+}

@@ -1,8 +1,15 @@
 import another_xmpp
 import SwiftUI
 
+enum ContactsListScreenChangingPhase: Equatable {
+    case idle
+    case startChanging
+    case changingError
+}
+
 @MainActor final class ContactsListViewModel: ObservableObject {
     @Published private(set) var contacts: [BareJID: [RosterItem]] = [:] // Visible
+    @Published private(set) var changingPhase: ContactsListScreenChangingPhase = .idle
     @Published var searchString = "" {
         didSet {
             guard searchString != oldValue else { return }
@@ -33,9 +40,14 @@ import SwiftUI
         eventsTask = Task {
             let events = await appEnv.clients.eventsStream()
             for await runtimeEvent in events {
+                if case .roster(.changingFailed) = runtimeEvent.event {
+                    changingPhase = .changingError
+                    continue
+                }
                 guard case let .roster(.rosterUpdated(items)) = runtimeEvent.event else {
                     continue
                 }
+                changingPhase = .idle
                 updateContacts(items: items, for: runtimeEvent.owner)
             }
         }
@@ -44,6 +56,24 @@ import SwiftUI
     func stop() {
         eventsTask?.cancel()
         eventsTask = nil
+    }
+
+    func resetPhase() {
+        changingPhase = .idle
+    }
+
+    func removeContact(owner: BareJID, item: RosterItem) async {
+        changingPhase = .startChanging
+        await Task.yield()
+
+        let clients = appEnv.clients
+        let jid = item.jid
+
+        do {
+            try await clients.send(.init(owner: owner, action: .roster(.removeItem(jid))))
+        } catch {
+            changingPhase = .changingError
+        }
     }
 
     private func updateContacts(items: [RosterItem], for owner: BareJID) {

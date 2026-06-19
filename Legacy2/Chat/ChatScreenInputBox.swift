@@ -4,6 +4,7 @@ import SwiftUI
 struct ChatScreenInputBox: View {
     @State private var _msgToSend = ""
     @FocusState.Binding var isFocused: Bool
+    let onSend: (String) -> Void
 
     var body: some View {
         HStack(alignment: .bottom, spacing: UIConstants.mediumSpacing) {
@@ -48,11 +49,9 @@ struct ChatScreenInputBox: View {
 private extension ChatScreenInputBox {
     func sendMessage() {
         guard !msgToSend.isEmpty else { return }
-        let msg = msgToSend // local copy
+        let message = msgToSend
         _msgToSend = ""
-        // Task {
-        //     await appStore.send(.conversation(.sendText(msg)))
-        // }
+        onSend(message)
     }
 
     func showAttachmentPicker() {

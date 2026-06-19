@@ -35,14 +35,16 @@ struct RootScreen: View {
             )
 
         case let .welcome(availability):
-            RouterView { _ in
-                WelcomeScreen(availability: availability)
-            }
+            StartScreen()
+            // RouterView { _ in
+            //     WelcomeScreen(availability: availability)
+            // }
 
         case .main:
-            RouterView { _ in
-                MainTabScreen()
-            }
+            StartScreen()
+            // RouterView { _ in
+            //     MainTabScreen()
+            // }
 
         case let .failed(reason):
             VStack(spacing: 16) {

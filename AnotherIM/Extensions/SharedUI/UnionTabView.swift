@@ -33,7 +33,7 @@ struct UnionTabView<Tab: Hashable, Content: View, TabItemContent: View>: View {
             .background(Color.Material.Background.dark)
             .clipShape(Capsule())
             .padding(2)
-            .padding(.horizontal, UIConstants.defaultPadding)
+            .padding(.horizontal, UIConstants.Padding.default)
         }
     }
 }

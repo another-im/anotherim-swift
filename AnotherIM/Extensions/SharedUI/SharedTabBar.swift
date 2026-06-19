@@ -10,19 +10,13 @@ struct SharedTabBar<Item: SharedTabBarItem, TabViews: View>: View {
     @Binding var selectedTab: Item
     private let tabViews: TabViews
 
-    init(
-        selectedTab: Binding<Item>,
-        @ViewBuilder tabViews: () -> TabViews
-    ) {
+    init(selectedTab: Binding<Item>, @ViewBuilder tabViews: () -> TabViews) {
         _selectedTab = selectedTab
         self.tabViews = tabViews()
     }
 
     var body: some View {
-        UnionTabView(
-            selection: $selectedTab,
-            tabs: Array(Item.allCases)
-        ) {
+        UnionTabView(selection: $selectedTab, tabs: Array(Item.allCases)) {
             tabViews
         } item: { tab in
             SharedTabBarButton(

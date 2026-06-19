@@ -26,11 +26,11 @@ struct RegistrationScreen: View {
     var body: some View {
         VStack {
             ScrollView {
-                VStack(spacing: UIConstants.defaultPadding) {
+                VStack(spacing: UIConstants.Padding.default) {
                     // content
                     VStack(alignment: .center, spacing: 32) {
                         // texts
-                        VStack(spacing: UIConstants.defaultSpacing) {
+                        VStack(spacing: UIConstants.Spacing.default) {
                             Text(L10n.Registration.title)
                                 .font(.head1semibold)
                                 .foregroundStyle(Color.Material.Text.main)
@@ -42,7 +42,7 @@ struct RegistrationScreen: View {
                                 .multilineTextAlignment(.center)
                                 .fixedSize(horizontal: false, vertical: true)
 
-                            HStack(spacing: UIConstants.mediumSpacing) {
+                            HStack(spacing: UIConstants.Spacing.medium) {
                                 Text(L10n.Registration.alreadyHaveAccount)
                                     .font(.body2)
                                     .foregroundStyle(Color.Material.Text.main)
@@ -62,7 +62,7 @@ struct RegistrationScreen: View {
                         }
 
                         // fields
-                        LazyVStack(spacing: UIConstants.inputExternalPadding) {
+                        LazyVStack(spacing: UIConstants.Input.externalPadding) {
                             // server
                             // SharedInputView(
                             //     header: L10n.Registration.Server.label
@@ -213,7 +213,7 @@ struct RegistrationScreen: View {
                         Spacer()
                     }
                 }
-                .padding(.horizontal, UIConstants.defaultPadding)
+                .padding(.horizontal, UIConstants.Padding.default)
                 .scrollTargetLayout()
             }
             .scrollPosition(id: $scrollTarget)
@@ -228,17 +228,28 @@ struct RegistrationScreen: View {
         }
         // .skeleton { registerStep == .inProgress }
         .navigationBarBackButtonHidden()
-        .navigationBarBackButtonHidden()
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            SharedNavBarButton(
-                placement: .navigation,
-                image: Image(systemName: "chevron.left")
-            ) {
-                router.dismissScreen()
-            }
-        }
-        .toolbarBackground(.hidden, for: .navigationBar)
+        // .navigationBarTitleDisplayMode(.inline)
+        // .toolbarBackground(.hidden, for: .navigationBar)
+        .sharedTopBar(
+            title: nil,
+            subtitle: nil,
+            background: .clear,
+            showsSeparator: false,
+            search: nil,
+            searchPresented: .constant(false),
+            actionsPresented: .constant(false),
+            pullTarget: .none,
+            leading: {
+                SharedTopBarButton(
+                    image: Image(systemName: "chevron.left"),
+                    action: {
+                        router.dismissScreen()
+                    }
+                )
+            },
+            trailing: {},
+            actions: {}
+        )
         .background(
             Color.Material.Background.light
                 .ignoresSafeArea()
@@ -994,4 +1005,5 @@ struct RegistrationScreen: View {
 //             }
 //         }
 //     }
+// swiftlint:disable:next file_length
 // }

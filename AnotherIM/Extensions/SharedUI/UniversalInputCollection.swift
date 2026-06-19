@@ -44,7 +44,7 @@ public enum UniversalInputCollection {
 extension UniversalInputCollection.TextField: View {
     var body: some View {
         TextField("", text: $text)
-            .padding(.horizontal, UIConstants.inputPadding)
+            .padding(.horizontal, UIConstants.Input.padding)
             .focused(focus, equals: fieldType)
             .font(.body2)
             .foregroundStyle(Color.Material.Text.main)
@@ -80,7 +80,7 @@ extension UniversalInputCollection.SecureField: View {
             TextField("", text: $text)
                 .opacity(isSecured ? 0 : 1)
         }
-        .padding(.horizontal, UIConstants.inputPadding)
+        .padding(.horizontal, UIConstants.Input.padding)
         .focused(focus, equals: fieldType)
         .font(.body2)
         .foregroundStyle(Color.Material.Text.main)
@@ -106,7 +106,7 @@ extension UniversalInputCollection.SecureField: View {
             } label: {
                 Image(systemName: isSecured ? "eye.slash.fill" : "eye")
                     .foregroundStyle(Color.gray)
-                    .padding(.horizontal, UIConstants.inputPadding)
+                    .padding(.horizontal, UIConstants.Input.padding)
                     .padding(.vertical, 14)
                     .contentShape(Rectangle())
             }
@@ -125,7 +125,7 @@ extension UniversalInputCollection.DropDownMenu: View {
                 Text(text)
                     .font(.body2)
                     .foregroundStyle(Color.Material.Text.main)
-                    .padding(.leading, UIConstants.inputPadding)
+                    .padding(.leading, UIConstants.Input.padding)
                 Spacer()
             }
             .modifier(UniversalInputModifier(
@@ -180,7 +180,7 @@ private struct UniversalInputModifier<T: Hashable>: ViewModifier {
                     Text(isActive ? "" : prompt)
                         .font(.body2)
                         .foregroundStyle(Color.Material.Text.placeholder)
-                        .padding(UIConstants.inputPadding)
+                        .padding(UIConstants.Input.padding)
                     Spacer()
                 }
                 content
@@ -189,9 +189,9 @@ private struct UniversalInputModifier<T: Hashable>: ViewModifier {
             .frame(height: 48)
             .background {
                 ZStack {
-                    RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius)
+                    RoundedRectangle(cornerRadius: UIConstants.CornerRadius.default)
                         .foregroundStyle(Color.Material.Background.dark)
-                    RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius)
+                    RoundedRectangle(cornerRadius: UIConstants.CornerRadius.default)
                         .stroke(error?.wrappedValue != nil ? Color.Rainbow.red800 : Color.Material.Shape.lightBorder)
                 }
             }

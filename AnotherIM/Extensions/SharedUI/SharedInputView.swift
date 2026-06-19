@@ -18,7 +18,7 @@ struct SharedInputView<Content: View>: View {
     }
 
     var body: some View {
-        VStack(spacing: UIConstants.inputPadding) {
+        VStack(spacing: UIConstants.Input.padding) {
             HStack(spacing: 0) {
                 Text(header)
                     .font(.body2semibold)
@@ -46,7 +46,7 @@ struct SharedInputView<Content: View>: View {
                                     .font(.body3)
                                     .foregroundStyle(Color.Material.Text.main)
                                     .multilineTextAlignment(.center)
-                                    .padding(UIConstants.inputPadding)
+                                    .padding(UIConstants.Input.padding)
                                     .presentationCompactAdaptation(.none)
                             }
                     }

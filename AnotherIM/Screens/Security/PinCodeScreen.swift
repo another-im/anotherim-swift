@@ -33,7 +33,7 @@ struct PinCodeScreen: View {
                             .padding(.horizontal, 16)
                     }
 
-                    HStack(spacing: UIConstants.bigSpacing) {
+                    HStack(spacing: UIConstants.Spacing.big) {
                         ForEach(0 ..< 6, id: \.self) { index in
                             PinDotView(isFilled: index < viewModel.pinCode.count)
                         }
@@ -50,7 +50,7 @@ struct PinCodeScreen: View {
 
                 Spacer()
             }
-            .padding(UIConstants.defaultPadding)
+            .padding(UIConstants.Padding.default)
             .disabled(viewModel.isBusy)
             .skeleton { viewModel.isBusy }
         }
@@ -90,7 +90,7 @@ private struct PinKeyboardView: View {
 
     var body: some View {
         // Pin Keyboard
-        VStack(spacing: UIConstants.bigSpacing) {
+        VStack(spacing: UIConstants.Spacing.big) {
             // Buttons 1-9
             ForEach(0 ..< 3) { row in
                 HStack(spacing: Style.buttonSpacing) {

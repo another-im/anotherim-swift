@@ -56,10 +56,9 @@ struct WelcomeScreen: View {
                 VStack(spacing: 16) {
                     Button {
                         router.showScreen(.push) { _ in
-                            Text("HERE")
-                            // LoginScreen(
-                            //     viewModel: LoginViewModel(appEnv: env)
-                            // )
+                            LoginScreen(
+                                viewModel: LoginViewModel(appEnv: env)
+                            )
                         }
                     } label: {
                         Text(L10n.Start.Btn.login)
@@ -79,7 +78,7 @@ struct WelcomeScreen: View {
                     .buttonStyle(PrimaryButtonStyle())
                 }
             }
-            .padding(.horizontal, UIConstants.defaultPadding)
+            .padding(.horizontal, UIConstants.Padding.default)
         }
         .navigationBarHidden(true)
         .alert(

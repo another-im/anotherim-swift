@@ -7,7 +7,7 @@ struct CertificateApprovalSheet: View {
     let reject: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: UIConstants.defaultSpacing) {
+        VStack(alignment: .leading, spacing: UIConstants.Spacing.default) {
             Text(L10n.Certificate.title)
                 .font(.head1semibold)
                 .foregroundStyle(Color.Material.Text.main)
@@ -17,7 +17,7 @@ struct CertificateApprovalSheet: View {
                 .foregroundStyle(Color.Material.Text.sub)
                 .fixedSize(horizontal: false, vertical: true)
 
-            VStack(alignment: .leading, spacing: UIConstants.inputPadding) {
+            VStack(alignment: .leading, spacing: UIConstants.Input.padding) {
                 row(L10n.Certificate.domain, challenge.domain.rawValue)
                 row(L10n.Certificate.port, String(challenge.port))
                 row(L10n.Certificate.securityMode, securityModeText)
@@ -48,7 +48,7 @@ struct CertificateApprovalSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            Spacer(minLength: UIConstants.defaultSpacing)
+            Spacer(minLength: UIConstants.Spacing.default)
 
             Button(L10n.Certificate.approveTemporary, action: approve)
                 .buttonStyle(PrimaryButtonStyle())
@@ -58,7 +58,7 @@ struct CertificateApprovalSheet: View {
                     .frame(maxWidth: .infinity)
             }
         }
-        .padding(UIConstants.defaultPadding)
+        .padding(UIConstants.Padding.default)
         .presentationDetents([.medium, .large])
         .interactiveDismissDisabled()
     }

@@ -33,7 +33,7 @@ struct SharedTopBarSearch {
     init(
         text: Binding<String>,
         placeholder: String,
-        cancelTitle: String = "Cancel"
+        cancelTitle: String = L10n.Global.cancel
     ) {
         self.text = text
         self.placeholder = placeholder
@@ -91,7 +91,7 @@ private struct SharedTopBarModifier<Leading: View, Trailing: View, Actions: View
             .onScrollGeometryChange(for: CGFloat.self) { geometry in
                 max(0, -(geometry.contentOffset.y + geometry.contentInsets.top))
             } action: { _, overscroll in
-                pullProgress = min(overscroll / 52, 1)
+                pullProgress = min(overscroll / UIConstants.TopBar.searchPullDistance, 1)
             }
             .safeAreaInset(edge: .top, spacing: 0) {
                 SharedTopBarView(
@@ -145,8 +145,8 @@ private struct SharedTopBarView<Leading: View, Trailing: View, Actions: View>: V
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: UIConstants.smallSpacing) {
-                HStack(spacing: UIConstants.smallSpacing) {
+            HStack(spacing: UIConstants.Spacing.small) {
+                HStack(spacing: UIConstants.Spacing.small) {
                     leading()
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -154,25 +154,25 @@ private struct SharedTopBarView<Leading: View, Trailing: View, Actions: View>: V
                 titleView
                     .frame(maxWidth: .infinity)
 
-                HStack(spacing: UIConstants.smallSpacing) {
+                HStack(spacing: UIConstants.Spacing.small) {
                     trailing()
                 }
                 .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .frame(height: 52)
-            .padding(.horizontal, UIConstants.defaultPadding)
+            .frame(height: UIConstants.TopBar.height)
+            .padding(.horizontal, UIConstants.Padding.default)
 
             if let search {
                 SharedTopBarSearchView(
                     search: search,
                     isPresented: $searchPresented
                 )
-                .frame(height: 52 * searchProgress, alignment: .top)
+                .frame(height: UIConstants.TopBar.searchHeight * searchProgress, alignment: .top)
                 .clipped()
             }
 
             actions()
-                .frame(height: 44 * actionsProgress, alignment: .top)
+                .frame(height: UIConstants.TopBar.actionsHeight * actionsProgress, alignment: .top)
                 .clipped()
         }
         .background(background.view)
@@ -209,8 +209,8 @@ private struct SharedTopBarSearchView: View {
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        HStack(spacing: UIConstants.smallSpacing) {
-            HStack(spacing: UIConstants.smallSpacing) {
+        HStack(spacing: UIConstants.Spacing.small) {
+            HStack(spacing: UIConstants.Spacing.small) {
                 Image(systemName: "magnifyingglass")
                     .font(.body2)
                     .foregroundStyle(Color.Material.Text.sub)
@@ -233,10 +233,10 @@ private struct SharedTopBarSearchView: View {
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, UIConstants.mediumPadding)
-            .frame(height: 36)
+            .padding(.horizontal, UIConstants.Padding.medium)
+            .frame(height: UIConstants.TopBar.searchHeight)
             .background(Color.Material.Background.light)
-            .clipShape(RoundedRectangle(cornerRadius: UIConstants.defaultCornerRadius, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: UIConstants.CornerRadius.default, style: .continuous))
 
             if isFocused {
                 Button(search.cancelTitle) {
@@ -249,10 +249,39 @@ private struct SharedTopBarSearchView: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, UIConstants.defaultPadding)
-        .padding(.bottom, UIConstants.smallPadding)
+        .padding(.horizontal, UIConstants.Padding.default)
+        .padding(.bottom, UIConstants.Padding.small)
         .onChange(of: isPresented) { _, value in
             isFocused = value
         }
+    }
+}
+
+struct SharedTopBarButton: View {
+    let image: Image
+    let isEnabled: Bool
+    let action: () -> Void
+
+    init(image: Image, isEnabled: Bool = true, action: @escaping () -> Void) {
+        self.image = image
+        self.isEnabled = isEnabled
+        self.action = action
+    }
+
+    var body: some View {
+        Button {
+            action()
+        } label: {
+            image
+                .resizable()
+                .scaledToFit()
+                .symbolRenderingMode(.hierarchical)
+                .frame(height: 20, alignment: .center)
+                .padding(6)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Color.Material.Elements.active)
+        .disabled(!isEnabled)
     }
 }

@@ -27,7 +27,7 @@ struct LoginScreen: View {
                 .frame(width: 120, height: 120)
 
             // texts
-            VStack(spacing: UIConstants.defaultSpacing) {
+            VStack(spacing: UIConstants.Spacing.default) {
                 Text(L10n.Login.title)
                     .font(.head1semibold)
                     .foregroundStyle(Color.Material.Text.main)
@@ -38,7 +38,7 @@ struct LoginScreen: View {
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
 
-                HStack(spacing: UIConstants.mediumSpacing) {
+                HStack(spacing: UIConstants.Spacing.medium) {
                     Text(L10n.Login.noAccount)
                         .font(.body2)
                         .foregroundStyle(Color.Material.Text.main)
@@ -60,7 +60,7 @@ struct LoginScreen: View {
                 }
             }
 
-            VStack(spacing: UIConstants.inputExternalPadding) {
+            VStack(spacing: UIConstants.Input.externalPadding) {
                 // login
                 SharedInputView(header: L10n.Login.Label.jid) {
                     UniversalInputCollection.TextField(
@@ -105,10 +105,10 @@ struct LoginScreen: View {
 
             Spacer()
         }
-        .padding(.horizontal, UIConstants.defaultPadding)
+        .padding(.horizontal, UIConstants.Padding.default)
         .skeleton { viewModel.isLoading }
         .navigationBarBackButtonHidden()
-        .navigationBarTitleDisplayMode(.inline)
+        // .navigationBarTitleDisplayMode(.inline)
         // .toolbar {
         //     SharedNavBarButton(
         //         placement: .navigation,
@@ -117,7 +117,26 @@ struct LoginScreen: View {
         //         router.dismissScreen()
         //     }
         // }
-        .toolbarBackground(.hidden, for: .navigationBar)
+        // .toolbarBackground(.hidden, for: .navigationBar)
+        .sharedTopBar(
+            title: nil,
+            subtitle: nil,
+            background: .clear,
+            search: nil,
+            searchPresented: .constant(false),
+            actionsPresented: .constant(false),
+            pullTarget: .none,
+            leading: {
+                SharedTopBarButton(
+                    image: Image(systemName: "chevron.left"),
+                    action: {
+                        router.dismissScreen()
+                    }
+                )
+            },
+            trailing: {},
+            actions: {}
+        )
         .background(
             Color.Material.Background.light
                 .ignoresSafeArea()

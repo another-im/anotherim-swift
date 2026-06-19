@@ -46,6 +46,7 @@ extension View {
         title: String? = nil,
         subtitle: String? = nil,
         background: SharedTopBarBackground = .material(.ultraThin),
+        showsSeparator: Bool = true,
         search: SharedTopBarSearch? = nil,
         searchPresented: Binding<Bool> = .constant(false),
         actionsPresented: Binding<Bool> = .constant(false),
@@ -59,6 +60,7 @@ extension View {
                 title: title,
                 subtitle: subtitle,
                 background: background,
+                showSeparator: showsSeparator,
                 search: search,
                 searchPresented: searchPresented,
                 actionsPresented: actionsPresented,
@@ -75,6 +77,7 @@ private struct SharedTopBarModifier<Leading: View, Trailing: View, Actions: View
     let title: String?
     let subtitle: String?
     let background: SharedTopBarBackground
+    let showSeparator: Bool
     let search: SharedTopBarSearch?
     @Binding var searchPresented: Bool
     @Binding var actionsPresented: Bool
@@ -98,6 +101,7 @@ private struct SharedTopBarModifier<Leading: View, Trailing: View, Actions: View
                     title: title,
                     subtitle: subtitle,
                     background: background,
+                    showSeparator: showSeparator,
                     search: search,
                     searchProgress: searchProgress,
                     actionsProgress: actionsProgress,
@@ -134,6 +138,7 @@ private struct SharedTopBarView<Leading: View, Trailing: View, Actions: View>: V
     let title: String?
     let subtitle: String?
     let background: SharedTopBarBackground
+    let showSeparator: Bool
     let search: SharedTopBarSearch?
     let searchProgress: CGFloat
     let actionsProgress: CGFloat
@@ -177,9 +182,11 @@ private struct SharedTopBarView<Leading: View, Trailing: View, Actions: View>: V
         }
         .background(background.view)
         .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(Color.Material.Shape.separator)
-                .frame(height: 1)
+            if showSeparator {
+                Rectangle()
+                    .fill(Color.Material.Shape.separator)
+                    .frame(height: 1)
+            }
         }
     }
 
@@ -262,7 +269,11 @@ struct SharedTopBarButton: View {
     let isEnabled: Bool
     let action: () -> Void
 
-    init(image: Image, isEnabled: Bool = true, action: @escaping () -> Void) {
+    init(
+        image: Image,
+        isEnabled: Bool = true,
+        action: @escaping () -> Void
+    ) {
         self.image = image
         self.isEnabled = isEnabled
         self.action = action
@@ -273,15 +284,29 @@ struct SharedTopBarButton: View {
             action()
         } label: {
             image
-                .resizable()
-                .scaledToFit()
+                .font(.head2semibold)
                 .symbolRenderingMode(.hierarchical)
-                .frame(height: 20, alignment: .center)
-                .padding(6)
+                .foregroundStyle(Color.Material.Elements.active)
+                .frame(
+                    width: UIConstants.TopBar.actionsHeight,
+                    height: UIConstants.TopBar.actionsHeight
+                )
+                .background {
+                    Circle()
+                        .fill(Color.Material.Shape.white)
+                        .shadow(
+                            color: .black.opacity(0.08),
+                            radius: 10,
+                            x: 0,
+                            y: 4
+                        )
+                }
+                .contentShape(Circle())
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(Color.Material.Elements.active)
         .disabled(!isEnabled)
+        .lightShadow()
+        .opacity(isEnabled ? 1 : 0.4)
     }
 }

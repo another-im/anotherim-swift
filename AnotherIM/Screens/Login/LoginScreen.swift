@@ -122,6 +122,7 @@ struct LoginScreen: View {
             title: nil,
             subtitle: nil,
             background: .clear,
+            showsSeparator: false,
             search: nil,
             searchPresented: .constant(false),
             actionsPresented: .constant(false),

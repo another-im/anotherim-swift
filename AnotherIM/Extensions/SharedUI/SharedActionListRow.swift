@@ -12,7 +12,7 @@ struct SharedActionListRow: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: UIConstants.defaultSpacing) {
+            HStack(spacing: UIConstants.Spacing.default) {
                 // Icon
                 SharedAvatarView(
                     iconType: iconType,
@@ -32,8 +32,8 @@ struct SharedActionListRow: View {
                     controlType: controlType
                 )
             }
-            .padding(.horizontal, UIConstants.defaultPadding)
-            .padding(.vertical, UIConstants.smallPadding)
+            .padding(.horizontal, UIConstants.Padding.default)
+            .padding(.vertical, UIConstants.Padding.small)
 
             Rectangle()
                 .frame(maxWidth: .infinity)

@@ -22,26 +22,48 @@ struct ContactsListScreen: View {
                 contactsView
             }
         }
-        .background(Color.Material.Background.light)
-        .navigationTitle(L10n.Contacts.title)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            // potentially add sort
-            SharedNavBarButton(
-                placement: .topBarTrailing,
-                image: Image(systemName: "plus")
-            ) {
-                router.showScreen(.fullScreenCover) { _ in
-                    AddContactScreen(viewModel: .init(appEnv: env))
-                }
-            }
-        }
-        .toolbarBackground(Material.ultraThin, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
-        .searchable(
-            text: $viewModel.searchString,
-            placement: .navigationBarDrawer(displayMode: .automatic)
+        .sharedTopBar(
+            title: L10n.Contacts.title,
+            subtitle: nil,
+            background: .material(.ultraThick),
+            showsSeparator: true,
+            search: nil,
+            searchPresented: .constant(false),
+            actionsPresented: .constant(false),
+            pullTarget: .none,
+            leading: {},
+            trailing: {
+                SharedTopBarButton(
+                    image: Image(systemName: "plus"),
+                    action: {
+                        router.showScreen(.fullScreenCover) { _ in
+                            AddContactScreen(viewModel: .init(appEnv: env))
+                        }
+                    }
+                )
+            },
+            actions: {}
         )
+        .background(Color.Material.Background.light)
+        // .navigationTitle(L10n.Contacts.title)
+        // .navigationBarTitleDisplayMode(.inline)
+        // .toolbar {
+        //     // potentially add sort
+        //     SharedNavBarButton(
+        //         placement: .topBarTrailing,
+        //         image: Image(systemName: "plus")
+        //     ) {
+        //         router.showScreen(.fullScreenCover) { _ in
+        //             AddContactScreen(viewModel: .init(appEnv: env))
+        //         }
+        //     }
+        // }
+        // .toolbarBackground(Material.ultraThin, for: .navigationBar)
+        // .toolbarBackground(.visible, for: .navigationBar)
+        // .searchable(
+        //     text: $viewModel.searchString,
+        //     placement: .navigationBarDrawer(displayMode: .automatic)
+        // )
         .onChange(of: viewModel.changingPhase) { _, new in
             if case .changingError = new {
                 router.showAlert(
@@ -183,18 +205,18 @@ private struct ContactsScreenRow: View {
     }
 
     private func startChat() {
-        router.showScreen(.push) { _ in
-            ChatScreen(
-                viewModel: .init(
-                    appEnv: env,
-                    owner: owner,
-                    chat: .init(
-                        source: .direct(item.jid),
-                        title: name,
-                        lastMessage: nil
-                    )
-                )
-            )
-        }
+        // router.showScreen(.push) { _ in
+        //     ChatScreen(
+        //         viewModel: .init(
+        //             appEnv: env,
+        //             owner: owner,
+        //             chat: .init(
+        //                 source: .direct(item.jid),
+        //                 title: name,
+        //                 lastMessage: nil
+        //             )
+        //         )
+        //     )
+        // }
     }
 }

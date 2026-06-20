@@ -1,4 +1,5 @@
 import another_xmpp
+import Collections
 import SwiftUI
 
 enum ContactsListScreenChangingPhase: Equatable {
@@ -8,7 +9,7 @@ enum ContactsListScreenChangingPhase: Equatable {
 }
 
 @MainActor final class ContactsListViewModel: ObservableObject {
-    @Published private(set) var contacts: [BareJID: [RosterItem]] = [:] // Visible
+    @Published private(set) var contacts: OrderedDictionary<BareJID, [RosterItem]> = [:] // Visible
     @Published private(set) var avatars: [BareJID: [BareJID: AvatarImage]] = [:]
     @Published private(set) var changingPhase: ContactsListScreenChangingPhase = .idle
     @Published var searchString = "" {
@@ -19,7 +20,7 @@ enum ContactsListScreenChangingPhase: Equatable {
     }
 
     private let appEnv: AppEnvironment
-    private var allContacts: [BareJID: [RosterItem]] = [:]
+    private var allContacts: OrderedDictionary<BareJID, [RosterItem]> = [:]
     private var eventsTask: Task<Void, Never>?
 
     init(appEnv: AppEnvironment) {
@@ -99,7 +100,7 @@ enum ContactsListScreenChangingPhase: Equatable {
     }
 
     private func updateContacts(items: [RosterItem], for owner: BareJID) {
-        allContacts[owner] = items
+        allContacts[owner] = items.sorted()
         applyFilter()
     }
 

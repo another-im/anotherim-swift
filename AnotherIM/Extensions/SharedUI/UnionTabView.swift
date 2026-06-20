@@ -19,21 +19,20 @@ struct UnionTabView<Tab: Hashable, Content: View, TabItemContent: View>: View {
     }
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            content
-
-            HStack(spacing: 0) {
-                ForEach(tabs, id: \.self) { tab in
-                    tabItemView(tab)
-                        .padding(.vertical, 4)
-                        .frame(minWidth: 80)
-                        .frame(height: 58)
+        content
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                HStack(spacing: 0) {
+                    ForEach(tabs, id: \.self) { tab in
+                        tabItemView(tab)
+                            .padding(.vertical, 4)
+                            .frame(minWidth: 80)
+                            .frame(height: 58)
+                    }
                 }
+                .background(Color.Material.Background.dark)
+                .clipShape(Capsule())
+                .padding(2)
+                .padding(.horizontal, UIConstants.Padding.default)
             }
-            .background(Color.Material.Background.dark)
-            .clipShape(Capsule())
-            .padding(2)
-            .padding(.horizontal, UIConstants.Padding.default)
-        }
     }
 }

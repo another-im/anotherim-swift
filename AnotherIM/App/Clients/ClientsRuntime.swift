@@ -1,5 +1,6 @@
 import another_logger_swift
 import another_xmpp
+import Collections
 import Foundation
 
 // MARK: - Enums
@@ -136,23 +137,21 @@ private extension ClientsRuntime {
 
 // MARK: Snapshots
 extension ClientsRuntime {
-    func rosterSnapshots() async -> [BareJID: [RosterItem]] {
-        var snapshots: [BareJID: [RosterItem]] = [:]
+    func rosterSnapshots() async -> OrderedDictionary<BareJID, [RosterItem]> {
+        var snapshots: OrderedDictionary<BareJID, [RosterItem]> = [:]
 
         for (bareJid, session) in sessions {
-            snapshots[bareJid] = (try? await session.client.rosterSnapshot()) ?? []
+            snapshots[bareJid] = (try? await session.client.rosterSnapshot().sorted()) ?? []
         }
-
         return snapshots
     }
 
-    func chatsSnapshots() async -> [BareJID: [ChatSummary]] {
-        var snapshots: [BareJID: [ChatSummary]] = [:]
+    func chatsSnapshots() async -> OrderedDictionary<BareJID, [ChatSummary]> {
+        var snapshots: OrderedDictionary<BareJID, [ChatSummary]> = [:]
 
         for (bareJid, session) in sessions {
             snapshots[bareJid] = (try? await session.client.chatSummariesSnapshot(limit: 999)) ?? []
         }
-
         return snapshots
     }
 

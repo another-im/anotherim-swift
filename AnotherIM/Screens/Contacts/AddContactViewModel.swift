@@ -10,9 +10,9 @@ enum AddContactPhase: Equatable {
 
 @MainActor final class AddContactViewModel: ObservableObject {
     @Published private(set) var addPhase: AddContactPhase = .idle
-    @State private(set) var activeAccounts: [BareJID] = []
-    @State var ownerCredentials: BareJID?
-    @State var contactJID: String = ""
+    @Published private(set) var activeAccounts: [BareJID] = []
+    @Published var ownerCredentials: BareJID?
+    @Published var contactJID: String = ""
 
     private let appEnv: AppEnvironment
     private var eventsTask: Task<Void, Never>?
@@ -34,7 +34,7 @@ enum AddContactPhase: Equatable {
     func start() async {
         guard eventsTask == nil else { return }
 
-        activeAccounts = await appEnv.clients.activeOwners()
+        activeAccounts = await appEnv.clients.activeOwners().sorted()
         ownerCredentials = ownerCredentials ?? activeAccounts.first
 
         let events = await appEnv.clients.eventsStream()

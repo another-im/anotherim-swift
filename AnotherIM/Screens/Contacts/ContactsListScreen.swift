@@ -52,7 +52,7 @@ struct ContactsListScreen: View {
                 router.showAlert(
                     .alert,
                     title: L10n.Global.error,
-                    subtitle: L10n.Contacts.Performing.error
+                    subtitle: L10n.Contacts.Add.Error.performing
                 ) {
                     Button(L10n.Global.ok, role: .cancel) {
                         viewModel.resetPhase()

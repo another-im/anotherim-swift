@@ -117,15 +117,15 @@
 "Contacts.Action.editContact" = "Edit contact";
 "Contacts.Action.selectContact" = "Select contact";
 "Contacts.Action.deleteContact" = "Delete contact";
-//"Contacts.Add.title" = "Add Contact";
-//"Contacts.Add.explanation" = "Contact JID usually looks like name@domain.tld";
-//"Contacts.Add.useAccountLabel" = "Use account";
-//"Contacts.Add.useAccountPrompt" = "Use account";
-//"Contacts.Add.newContactLabel" = "Contact JID";
-//"Contacts.Add.newContactPrompt" = "name@domain.tld";
-//"Contacts.Add.Error.noAccount" = "No active account";
-//"Contacts.Add.Error.invalidJid" = "Enter contact JID in name@domain.tld format";
-"Contacts.Performing.error" = "Operation is not performed. Server returns error.";
+"Contacts.Add.title" = "Add Contact";
+"Contacts.Add.explanation" = "Contact JID usually looks like name@domain.tld";
+"Contacts.Add.useAccountLabel" = "Use account";
+"Contacts.Add.useAccountPrompt" = "Use account";
+"Contacts.Add.newContactLabel" = "Contact JID";
+"Contacts.Add.newContactPrompt" = "name@domain.tld";
+"Contacts.Add.Error.noAccount" = "No active account";
+"Contacts.Add.Error.invalidJid" = "Enter contact JID in name@domain.tld format";
+"Contacts.Add.Error.performing" = "Operation is not performed. Server returns error.";
 "Contacts.Delete.message" = "Contact will be removed from roster";
 
 // MARK: - Chats list screen

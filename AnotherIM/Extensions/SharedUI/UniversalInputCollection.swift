@@ -135,20 +135,22 @@ extension UniversalInputCollection.DropDownMenu: View {
                 isActive: selected != nil
             ))
 
-            Menu {
-                ForEach(elements, id: \.self.id) { element in
-                    Button {
-                        selected = element
-                    } label: {
-                        Text(element.text ?? "")
+            if !elements.isEmpty {
+                Menu {
+                    ForEach(elements, id: \.self.id) { element in
+                        Button {
+                            selected = element
+                        } label: {
+                            Text(element.text ?? "")
+                        }
                     }
+                } label: {
+                    Label("", image: "")
+                        .labelStyle(TitleOnlyLabelStyle())
+                        .padding(.vertical)
+                        .frame(height: 48)
+                        .frame(maxWidth: .infinity)
                 }
-            } label: {
-                Label("", image: "")
-                    .labelStyle(TitleOnlyLabelStyle())
-                    .padding(.vertical)
-                    .frame(height: 48)
-                    .frame(maxWidth: .infinity)
             }
         }
     }

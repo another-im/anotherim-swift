@@ -27,6 +27,7 @@ enum UIConstants {
     enum Spacing {
         static let big: CGFloat = 16
         static let `default`: CGFloat = 12
+        static let halfBig: CGFloat = 8
         static let medium: CGFloat = 6
         static let small: CGFloat = 4
     }

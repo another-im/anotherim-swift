@@ -5,6 +5,7 @@
 "Global.retry" = "Retry";
 "Global.cancel" = "Cancel";
 "Global.save" = "Save";
+"Global.search" = "Search";
 "Global.startupError" = "Startup failed. Probably this device not supported yet.";
 
 // MARK: - Pin code

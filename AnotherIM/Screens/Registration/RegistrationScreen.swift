@@ -212,6 +212,7 @@ struct RegistrationScreen: View {
 
                         Spacer()
                     }
+                    .padding(.top, UIConstants.TopBar.height)
                 }
                 .padding(.horizontal, UIConstants.Padding.default)
                 .scrollTargetLayout()
@@ -234,11 +235,6 @@ struct RegistrationScreen: View {
             title: nil,
             subtitle: nil,
             background: .clear,
-            showsSeparator: false,
-            search: nil,
-            searchPresented: .constant(false),
-            actionsPresented: .constant(false),
-            pullTarget: .none,
             leading: {
                 SharedTopBarButton(
                     image: Image(systemName: "chevron.left"),
@@ -246,9 +242,7 @@ struct RegistrationScreen: View {
                         router.dismissScreen()
                     }
                 )
-            },
-            trailing: {},
-            actions: {}
+            }
         )
         .background(
             Color.Material.Background.light

@@ -11,27 +11,31 @@ struct ContactsListScreen: View {
     }
 
     var body: some View {
-        VStack(alignment: .center, spacing: 0) {
-            if viewModel.contacts.values.flatMap({ $0 }).isEmpty {
-                if viewModel.searchString.isEmpty {
-                    emptyContactsView
+        SharedRevealScrollView(
+            revealHeight: UIConstants.TopBar.searchHeight,
+            canKeepRevealPresented: {
+                !viewModel.searchString.isEmpty
+            },
+            reveal: {
+                SharedSearchBar(text: $viewModel.searchString)
+                    .padding(.horizontal, UIConstants.Padding.default)
+                    .padding(.vertical, UIConstants.Padding.medium)
+            },
+            content: {
+                if viewModel.contacts.values.flatMap({ $0 }).isEmpty {
+                    if viewModel.searchString.isEmpty {
+                        emptyContactsView
+                    } else {
+                        emptySearchResultsView
+                    }
                 } else {
-                    emptySearchResultsView
+                    contactsView
                 }
-            } else {
-                contactsView
             }
-        }
+        )
         .sharedTopBar(
             title: L10n.Contacts.title,
             subtitle: nil,
-            background: .material(.ultraThick),
-            showsSeparator: true,
-            search: nil,
-            searchPresented: .constant(false),
-            actionsPresented: .constant(false),
-            pullTarget: .none,
-            leading: {},
             trailing: {
                 SharedTopBarButton(
                     image: Image(systemName: "plus"),
@@ -41,29 +45,9 @@ struct ContactsListScreen: View {
                         }
                     }
                 )
-            },
-            actions: {}
+            }
         )
         .background(Color.Material.Background.light)
-        // .navigationTitle(L10n.Contacts.title)
-        // .navigationBarTitleDisplayMode(.inline)
-        // .toolbar {
-        //     // potentially add sort
-        //     SharedNavBarButton(
-        //         placement: .topBarTrailing,
-        //         image: Image(systemName: "plus")
-        //     ) {
-        //         router.showScreen(.fullScreenCover) { _ in
-        //             AddContactScreen(viewModel: .init(appEnv: env))
-        //         }
-        //     }
-        // }
-        // .toolbarBackground(Material.ultraThin, for: .navigationBar)
-        // .toolbarBackground(.visible, for: .navigationBar)
-        // .searchable(
-        //     text: $viewModel.searchString,
-        //     placement: .navigationBarDrawer(displayMode: .automatic)
-        // )
         .onChange(of: viewModel.changingPhase) { _, new in
             if case .changingError = new {
                 router.showAlert(
@@ -87,7 +71,7 @@ struct ContactsListScreen: View {
 
     // MARK: - Subview
     private var contactsView: some View {
-        List {
+        LazyVStack(spacing: 0) {
             ForEach(viewModel.contacts.keys.sorted(), id: \.self) { jid in
                 if viewModel.contacts.count > 1 {
                     SharedSectionTitle(text: jid.rawValue)
@@ -102,7 +86,6 @@ struct ContactsListScreen: View {
                 }
             }
         }
-        .listStyle(.plain)
         .background(Color.Material.Background.light)
         .skeleton { viewModel.changingPhase != .idle }
     }

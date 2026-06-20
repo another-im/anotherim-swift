@@ -111,11 +111,6 @@ struct LoginScreen: View {
             title: nil,
             subtitle: nil,
             background: .clear,
-            showsSeparator: false,
-            search: nil,
-            searchPresented: .constant(false),
-            actionsPresented: .constant(false),
-            pullTarget: .none,
             leading: {
                 SharedTopBarButton(
                     image: Image(systemName: "chevron.left"),
@@ -123,9 +118,7 @@ struct LoginScreen: View {
                         router.dismissScreen()
                     }
                 )
-            },
-            trailing: {},
-            actions: {}
+            }
         )
         .background(
             Color.Material.Background.light

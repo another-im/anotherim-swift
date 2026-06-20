@@ -177,7 +177,6 @@ private final actor LoginWorker {
     // MARK: private part
     func authenticate(client: XMPPClientProto, setPhase: @escaping @MainActor @Sendable (LoginPhase) -> Void) async throws -> Set<String> {
         var approvedFingerprints = Set<String>()
-        var isWaitingForDisconnectAfterOnline = false
         let events = await client.events
 
         await client.dispatch(.connect)
@@ -186,17 +185,14 @@ private final actor LoginWorker {
             try Task.checkCancellation()
             switch event {
             case .connection(.online):
-                isWaitingForDisconnectAfterOnline = true
                 await client.dispatch(.disconnect)
+                return approvedFingerprints
 
             case let .connection(.failed(reason)):
                 await client.dispatch(.disconnect)
                 throw LoginError(reason: reason)
 
             case let .connection(.disconnected(reason)):
-                guard !isWaitingForDisconnectAfterOnline else {
-                    return approvedFingerprints
-                }
                 throw LoginError(reason: reason)
 
             case let .security(.certificateTrustApprovalRequested(challenge)):

@@ -155,4 +155,14 @@ extension ClientsRuntime {
 
         return snapshots
     }
+
+    func avatarSnapshots() async -> [BareJID: [BareJID: AvatarImage]] {
+        var snapshots: [BareJID: [BareJID: AvatarImage]] = [:]
+
+        for (bareJid, session) in sessions {
+            snapshots[bareJid] = (try? await session.client.avatarSnapshot()) ?? [:]
+        }
+
+        return snapshots
+    }
 }

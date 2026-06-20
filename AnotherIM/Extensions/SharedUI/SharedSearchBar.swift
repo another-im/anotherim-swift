@@ -24,6 +24,12 @@ struct SharedSearchBar: View {
     var body: some View {
         HStack(spacing: UIConstants.Spacing.halfBig) {
             fieldView
+                .frame(height: UIConstants.SearchBar.fieldHeight)
+                .background(Material.ultraThinMaterial)
+                .clipShape(RoundedRectangle(
+                    cornerRadius: UIConstants.SearchBar.fieldHeight / 2.0,
+                    style: .continuous
+                ))
 
             if isFocused {
                 Button(cancelTitle) {
@@ -33,22 +39,24 @@ struct SharedSearchBar: View {
                 }
                 .font(.body1)
                 .foregroundStyle(Color.Material.Elements.active)
-                // .buttonStyle(.plain)
+                .buttonStyle(.plain)
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
+        .padding(.horizontal, UIConstants.Padding.default)
+        .padding(.vertical, UIConstants.Padding.medium)
         .animation(.snappy(duration: 0.18), value: isFocused)
     }
 
     private var fieldView: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: UIConstants.Spacing.halfBig) {
             Image(systemName: "magnifyingglass")
-                .font(.body2)
+                .font(.body1)
                 .foregroundStyle(Color.Material.Text.sub)
 
             TextField(placeholder, text: $text)
                 .font(.body1)
-                .foregroundStyle(Color.Material.Text.primaryButton)
+                .foregroundStyle(Color.Material.Text.sub)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .focused($isFocused)
@@ -58,15 +66,12 @@ struct SharedSearchBar: View {
                     text = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 16, weight: .regular))
-                        .foregroundStyle(.secondary)
+                        .font(.body1)
+                        .foregroundStyle(Color.Material.Text.sub)
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 8)
-        .frame(height: 36)
-        .background(Color(.systemGray5))
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .padding(.horizontal, UIConstants.Padding.small)
     }
 }

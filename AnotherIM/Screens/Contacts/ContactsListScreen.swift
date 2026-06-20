@@ -1,5 +1,6 @@
 import another_xmpp
 import SwiftUI
+import UIKit
 
 struct ContactsListScreen: View {
     @Environment(\.router) private var router
@@ -12,14 +13,12 @@ struct ContactsListScreen: View {
 
     var body: some View {
         SharedRevealScrollView(
-            revealHeight: UIConstants.TopBar.searchHeight,
+            revealHeight: UIConstants.SearchBar.height,
             canKeepRevealPresented: {
                 !viewModel.searchString.isEmpty
             },
             reveal: {
                 SharedSearchBar(text: $viewModel.searchString)
-                    .padding(.horizontal, UIConstants.Padding.default)
-                    .padding(.vertical, UIConstants.Padding.medium)
             },
             content: {
                 if viewModel.contacts.values.flatMap({ $0 }).isEmpty {
@@ -78,7 +77,11 @@ struct ContactsListScreen: View {
                 }
                 let items = viewModel.contacts[jid] ?? []
                 ForEach(items) { item in
-                    ContactsScreenRow(owner: jid, item: item) {
+                    ContactsScreenRow(
+                        owner: jid,
+                        item: item,
+                        avatar: viewModel.avatars[jid]?[item.jid]
+                    ) {
                         Task {
                             await viewModel.removeContact(owner: jid, item: item)
                         }
@@ -115,15 +118,23 @@ private struct ContactsScreenRow: View {
 
     var owner: another_xmpp.BareJID
     var item: another_xmpp.RosterItem
+    var avatar: another_xmpp.AvatarImage?
     var name: String {
         item.name ?? item.jid.rawValue
     }
 
     let onDelete: () -> Void
 
+    private var iconType: SharedListRowIconType {
+        guard let avatar, let image = UIImage(data: avatar.data) else {
+            return .charCircle(name.firstLetter)
+        }
+        return .image(Image(uiImage: image), .clear)
+    }
+
     var body: some View {
         SharedActionListRow(
-            iconType: .charCircle(name.firstLetter),
+            iconType: iconType,
             text: name,
             controlType: .none
         )

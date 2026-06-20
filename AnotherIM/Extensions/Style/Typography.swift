@@ -10,6 +10,7 @@ extension Font {
     static let title1 = Font.system(size: 18, weight: .semibold, design: .default)
     static let title2semibold = Font.system(size: 16, weight: .semibold, design: .rounded)
     static let body1 = Font.system(size: 18, weight: .regular, design: .rounded)
+    static let body1semibold = Font.system(size: 18, weight: .semibold, design: .rounded)
     static let body2 = Font.system(size: 16, weight: .regular, design: .rounded)
     static let body2semibold = Font.system(size: 16, weight: .semibold, design: .rounded)
     static let body3 = Font.system(size: 14, weight: .regular, design: .rounded)

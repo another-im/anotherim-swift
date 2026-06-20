@@ -10,6 +10,7 @@ struct SharedRevealScrollView<Reveal: View, Content: View>: View {
 
     @State private var offsetY: CGFloat = 0
     @State private var progress: CGFloat = 0
+    @State private var isInteracting = false
     @State private var isPinned = false
 
     init(
@@ -30,12 +31,8 @@ struct SharedRevealScrollView<Reveal: View, Content: View>: View {
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: showsIndicators) {
-            VStack(spacing: 0) {
-                Color.clear
-                    .frame(height: revealHeight * progress)
-
-                content()
-            }
+            content()
+                .offset(y: isPinned ? revealHeight * progress : 0)
         }
         .scrollBounceBehavior(.always, axes: .vertical)
         .onScrollGeometryChange(for: CGFloat.self) { geometry in
@@ -44,11 +41,19 @@ struct SharedRevealScrollView<Reveal: View, Content: View>: View {
             offsetY = newValue
             updateReveal(offsetY: newValue)
         }
+        .onScrollPhaseChange { _, newPhase in
+            isInteracting = newPhase == .tracking || newPhase == .interacting
+            if !isInteracting {
+                settleReveal()
+            }
+        }
         .overlay(alignment: .top) {
             reveal()
-                .frame(height: revealHeight * progress)
+                .frame(height: revealHeight)
+                .offset(y: -revealHeight * (1 - progress))
+                .frame(height: revealHeight * progress, alignment: .top)
                 .clipped()
-                .allowsHitTesting(progress > 0)
+                .allowsHitTesting(isPinned && progress >= 1)
         }
     }
 
@@ -69,14 +74,7 @@ struct SharedRevealScrollView<Reveal: View, Content: View>: View {
     private func updatePulling(offsetY: CGFloat) {
         let overscroll = max(0, -offsetY)
         let nextProgress = min(overscroll / revealHeight, 1)
-
-        guard nextProgress >= revealThreshold else {
-            setProgress(nextProgress, animated: false)
-            return
-        }
-
-        isPinned = true
-        setProgress(1, animated: true)
+        setProgress(nextProgress, animated: false)
     }
 
     private func updatePinned(offsetY: CGFloat) {
@@ -86,9 +84,7 @@ struct SharedRevealScrollView<Reveal: View, Content: View>: View {
         }
 
         let nextProgress = max(0, 1 - offsetY / revealHeight)
-
         setProgress(nextProgress, animated: false)
-
         if nextProgress <= 0 {
             isPinned = false
         }
@@ -99,11 +95,20 @@ struct SharedRevealScrollView<Reveal: View, Content: View>: View {
         let changes = {
             progress = clampedValue
         }
-
         if animated {
             withAnimation(.snappy(duration: 0.18), changes)
         } else {
             changes()
+        }
+    }
+
+    private func settleReveal() {
+        guard !isPinned else { return }
+        if canKeepRevealPresented() || progress >= revealThreshold {
+            isPinned = true
+            setProgress(1, animated: true)
+        } else {
+            setProgress(0, animated: true)
         }
     }
 }

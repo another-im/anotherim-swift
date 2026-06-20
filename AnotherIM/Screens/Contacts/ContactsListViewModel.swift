@@ -9,6 +9,7 @@ enum ContactsListScreenChangingPhase: Equatable {
 
 @MainActor final class ContactsListViewModel: ObservableObject {
     @Published private(set) var contacts: [BareJID: [RosterItem]] = [:] // Visible
+    @Published private(set) var avatars: [BareJID: [BareJID: AvatarImage]] = [:]
     @Published private(set) var changingPhase: ContactsListScreenChangingPhase = .idle
     @Published var searchString = "" {
         didSet {
@@ -34,23 +35,36 @@ enum ContactsListScreenChangingPhase: Equatable {
 
         // pre-load
         allContacts = await appEnv.clients.rosterSnapshots()
+        avatars = await appEnv.clients.avatarSnapshots()
         applyFilter()
 
         // events
+        let events = await appEnv.clients.eventsStream()
         eventsTask = Task {
-            let events = await appEnv.clients.eventsStream()
             for await runtimeEvent in events {
                 if case .roster(.changingFailed) = runtimeEvent.event {
                     changingPhase = .changingError
                     continue
                 }
-                guard case let .roster(.rosterUpdated(items)) = runtimeEvent.event else {
-                    continue
+
+                switch runtimeEvent.event {
+                case let .roster(.rosterUpdated(items)):
+                    changingPhase = .idle
+                    updateContacts(items: items, for: runtimeEvent.owner)
+
+                case let .avatars(.imageUpdated(image)):
+                    avatars[runtimeEvent.owner, default: [:]][image.jid] = image
+
+                case let .avatars(.avatarRemoved(jid)):
+                    avatars[runtimeEvent.owner]?[jid] = nil
+
+                default:
+                    break
                 }
-                changingPhase = .idle
-                updateContacts(items: items, for: runtimeEvent.owner)
             }
         }
+
+        await refreshRosterAvatars()
     }
 
     func stop() {
@@ -73,6 +87,14 @@ enum ContactsListScreenChangingPhase: Equatable {
             try await clients.send(.init(owner: owner, action: .roster(.removeItem(jid))))
         } catch {
             changingPhase = .changingError
+        }
+    }
+
+    private func refreshRosterAvatars() async {
+        let owners = await appEnv.clients.activeOwners()
+
+        for owner in owners {
+            try? await appEnv.clients.send(.init(owner: owner, action: .avatars(.refreshRoster)))
         }
     }
 

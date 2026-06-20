@@ -11,9 +11,11 @@ enum UIConstants {
     enum TopBar {
         static let height: CGFloat = 52
         static let actionsHeight: CGFloat = 44
-        static let searchHeight: CGFloat = 52
-        static let searchFieldHeight: CGFloat = 36
-        static let searchPullDistance: CGFloat = 52
+    }
+
+    enum SearchBar {
+        static let height: CGFloat = 60
+        static let fieldHeight: CGFloat = 44
     }
 
     // MARK: - Paddings

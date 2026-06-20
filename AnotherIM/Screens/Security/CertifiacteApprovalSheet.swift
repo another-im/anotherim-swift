@@ -2,6 +2,7 @@ import another_xmpp
 import SwiftUI
 
 struct CertificateApprovalSheet: View {
+    @Environment(\.router) private var router
     let challenge: another_xmpp.ClientCertificateTrustChallenge
     let approve: () -> Void
     let reject: () -> Void
@@ -50,10 +51,18 @@ struct CertificateApprovalSheet: View {
 
             Spacer(minLength: UIConstants.Spacing.default)
 
-            Button(L10n.Certificate.approveTemporary, action: approve)
-                .buttonStyle(PrimaryButtonStyle())
+            Button {
+                router.dismissScreen()
+                approve()
+            } label: {
+                Text(L10n.Certificate.approveTemporary)
+            }
+            .buttonStyle(PrimaryButtonStyle())
 
-            Button(role: .destructive, action: reject) {
+            Button(role: .destructive) {
+                router.dismissScreen()
+                reject()
+            } label: {
                 Text(L10n.Certificate.reject)
                     .frame(maxWidth: .infinity)
             }

@@ -130,8 +130,10 @@
 
 // MARK: - Chats list screen
 "ChatsList.title" = "Chats";
-//"ChatList.empty.title" = "No Chats Yet";
-//"ChatList.empty.subtitle" = "Start a conversation with someone";
+"ChatsList.Empty.title" = "No Chats Yet";
+"ChatsList.Empty.subtitle" = "Start a conversation with someone";
+"ChatsList.Search.emptyTitle" = "Nothing found";
+"ChatsList.Search.emptySubtitle" = "Try changing your search query";
 "ChatsList.actions.pin" = "Pin";
 "ChatsList.actions.unpin" = "Unpin";
 "ChatsList.actions.mute" = "Mute";
@@ -144,6 +146,8 @@
 //"ChatList.tab.chats" = "Chats";
 //"ChatList.tab.invites" = "Invites";
 //"Chats.Create.Main.title" = "Create";
+"ChatsList.lastMsg.noMessages" = "No messages yet";
+"ChatsList.lastMsg.attachment" = "Attachment";
 
 // MARK: - Chat
 "Chat.textfieldPrompt" = "Type a message";

@@ -275,7 +275,6 @@ struct RegistrationScreen: View {
     }
 }
 
-// // swiftlint:disable:next type_body_length
 // struct RegistrationScreen: View {
 //     @Environment(\.router) private var router
 //     @FocusState private var focus: Field?
@@ -607,7 +606,6 @@ struct RegistrationScreen: View {
 // ========================================================================
 // import SwiftUI
 //
-// // swiftlint:disable:next type_body_length
 // struct RegistrationScreen: View {
 //     @Environment(\.router) var router
 //

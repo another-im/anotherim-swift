@@ -148,11 +148,7 @@ struct SharedTopBarButton: View {
     let isEnabled: Bool
     let action: () -> Void
 
-    init(
-        image: Image,
-        isEnabled: Bool = true,
-        action: @escaping () -> Void
-    ) {
+    init(image: Image, isEnabled: Bool = true, action: @escaping () -> Void) {
         self.image = image
         self.isEnabled = isEnabled
         self.action = action

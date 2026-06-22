@@ -40,14 +40,25 @@ enum ChatPhase {
         chatPhase == .loadingOlder
     }
 
+    var title: String {
+        chat.title ?? "Chat"
+    }
+
+    var subtitle: String {
+        "active"
+    }
+
     func start() async {
         guard eventsTask == nil else { return }
+
         chatPhase = .initialLoading
         shouldConsumeHistoryExtension = false
         messages = []
         rebuildItems()
 
-        startListeningEvents()
+        let events = await appEnv.clients.eventsStream()
+        startListeningEvents(events)
+
         await loadInitial()
     }
 
@@ -88,13 +99,10 @@ enum ChatPhase {
 
 // MARK: - Loading and events
 private extension ChatViewModel {
-    func startListeningEvents() {
-        let appClients = appEnv.clients
+    func startListeningEvents(_ events: AsyncStream<ClientRuntimeEvent>) {
         let owner = owner
 
-        eventsTask = Task { [weak self, appClients, owner] in
-            let events = await appClients.eventsStream()
-
+        eventsTask = Task { [weak self, owner] in
             for await runtimeEvent in events {
                 guard runtimeEvent.owner == owner else { continue }
                 await self?.handle(runtimeEvent.event)
@@ -104,6 +112,7 @@ private extension ChatViewModel {
 
     func loadInitial() async {
         guard chatPhase != .loadingOlder else { return }
+        chatPhase = .initialLoading
         await requestMessages(anchor: nil, type: .older)
     }
 

@@ -1,5 +1,54 @@
 import SwiftUI
 
+// MARK: - MAterial background
+extension View {
+    func materialBackground(cornerRadius: CGFloat = UIConstants.CornerRadius.medium) -> some View {
+        modifier(
+            MaterialBackgroundView(
+                cornerRadius: cornerRadius
+            )
+        )
+    }
+}
+
+private struct MaterialBackgroundView: ViewModifier {
+    let cornerRadius: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                    .background(
+                        LinearGradient(
+                            colors: [
+                                Color.Material.Background.light.opacity(0.4),
+                                Color.Material.Background.light.opacity(0.1),
+                                .clear
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: cornerRadius)
+                            .stroke(Color.Material.Shape.lightBorder.opacity(0.6), lineWidth: 1)
+                    )
+                    .lightShadow()
+            }
+    }
+}
+
+// MARK: - Gradient background
+extension View {
+    func gradientBackground() -> some View {
+        modifier(
+            GradientBackgroundView()
+        )
+    }
+}
+
 private struct GradientBackgroundView: ViewModifier {
     func body(content: Content) -> some View {
         content
@@ -73,13 +122,5 @@ private struct GradientBackgroundView: ViewModifier {
                     .ignoresSafeArea()
                 }
             }
-    }
-}
-
-extension View {
-    func gradientBackground() -> some View {
-        modifier(
-            GradientBackgroundView()
-        )
     }
 }

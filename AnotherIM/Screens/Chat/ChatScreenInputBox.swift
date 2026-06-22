@@ -7,7 +7,7 @@ struct ChatScreenInputBox: View {
     let onSend: (String) -> Void
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: UIConstants.mediumSpacing) {
+        HStack(alignment: .bottom, spacing: UIConstants.Spacing.medium) {
             TextInputActionButton(
                 iconName: "paperclip",
                 foregroundStyle: Color.Material.Elements.active,
@@ -26,8 +26,8 @@ struct ChatScreenInputBox: View {
             .accentColor(.Material.Shape.black)
             .focused($isFocused)
             .lineLimit(1 ... 10)
-            .padding(.horizontal, UIConstants.mediumPadding)
-            .padding(.vertical, UIConstants.smallPadding)
+            .padding(.horizontal, UIConstants.Padding.medium)
+            .padding(.vertical, UIConstants.Padding.small)
             .materialBackground()
 
             TextInputActionButton(
@@ -80,7 +80,7 @@ private struct TextInputActionButton: View {
                 .symbolRenderingMode(.monochrome)
                 .contentShape(Rectangle())
         }
-        .padding(UIConstants.smallPadding)
+        .padding(UIConstants.Padding.small)
         .materialBackground()
     }
 }

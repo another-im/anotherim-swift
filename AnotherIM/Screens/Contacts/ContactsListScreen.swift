@@ -199,18 +199,18 @@ private struct ContactsScreenRow: View {
     }
 
     private func startChat() {
-        // router.showScreen(.push) { _ in
-        //     ChatScreen(
-        //         viewModel: .init(
-        //             appEnv: env,
-        //             owner: owner,
-        //             chat: .init(
-        //                 source: .direct(item.jid),
-        //                 title: name,
-        //                 lastMessage: nil
-        //             )
-        //         )
-        //     )
-        // }
+        router.showScreen(.push) { _ in
+            ChatScreen(
+                viewModel: .init(
+                    appEnv: env,
+                    owner: owner,
+                    chat: .init(
+                        source: .direct(item.jid),
+                        title: name,
+                        lastMessage: nil
+                    )
+                )
+            )
+        }
     }
 }

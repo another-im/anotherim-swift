@@ -54,6 +54,7 @@ struct ChatsListScreen: View {
                 }
                 ForEach(viewModel.chats[jid] ?? []) { chat in
                     ChatListRow(
+                        owner: jid,
                         chatSummary: chat,
                         iconType: .charCircle("F")
                     )

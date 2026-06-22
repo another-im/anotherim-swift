@@ -5,6 +5,7 @@ struct ChatListRow: View {
     @EnvironmentObject private var env: AppEnvironment
     @Environment(\.router) var router
 
+    let owner: BareJID
     let chatSummary: ChatSummary
     let iconType: SharedListRowIconType
 
@@ -75,7 +76,7 @@ struct ChatListRow: View {
             menuItems: {
                 Section {
                     Button(L10n.ChatsList.Actions.sendMessage, systemImage: "message") {
-                        openChat()
+                        openChat(owner: owner, chat: chatSummary)
                     }
                 }
                 Section {
@@ -111,7 +112,7 @@ struct ChatListRow: View {
             // }
         )
         .onTapGesture {
-            openChat()
+            openChat(owner: owner, chat: chatSummary)
         }
     }
 
@@ -133,16 +134,16 @@ struct ChatListRow: View {
         }
     }
 
-    private func openChat() {
-        // router.showScreen(.push) { _ in
-        //     ChatScreen(
-        //         viewModel: .init(
-        //             appEnv: env,
-        //             owner: owner,
-        //             chat: chat
-        //         )
-        //     )
-        // }
+    private func openChat(owner: BareJID, chat: ChatSummary) {
+        router.showScreen(.push) { _ in
+            ChatScreen(
+                viewModel: .init(
+                    appEnv: env,
+                    owner: owner,
+                    chat: chat
+                )
+            )
+        }
     }
 
     private func setPin(_ pin: Bool) {

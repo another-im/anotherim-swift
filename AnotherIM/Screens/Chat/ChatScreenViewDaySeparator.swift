@@ -18,7 +18,7 @@ struct ChatScreenRowViewDateSeparator: View {
                 .padding(.vertical, 4)
                 .padding(.horizontal, 8)
                 .materialBackground(
-                    cornerRadius: UIConstants.bigCornerRadius
+                    cornerRadius: UIConstants.CornerRadius.big
                 )
 
             Spacer()

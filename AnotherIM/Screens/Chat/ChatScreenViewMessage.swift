@@ -10,7 +10,7 @@ struct ChatScreenViewMessage: View {
     // var loadAttachment: (Message) async throws -> UIImage? = { _ in nil }
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: UIConstants.smallSpacing) {
+        HStack(alignment: .bottom, spacing: UIConstants.Spacing.small) {
             if isOwn {
                 Spacer(minLength: 0)
             }
@@ -20,7 +20,7 @@ struct ChatScreenViewMessage: View {
                 Spacer(minLength: 0)
             }
         }
-        .padding(.horizontal, UIConstants.smallPadding)
+        .padding(.horizontal, UIConstants.Padding.small)
         .padding(.vertical, 4)
         .frame(maxWidth: .infinity, alignment: isOwn ? .trailing : .leading)
         // .task(id: message.anchor) {
@@ -157,7 +157,7 @@ private extension ChatScreenViewMessage {
 // MARK: - Bubble Meta
 private extension ChatScreenViewMessage {
     var metaRow: some View {
-        HStack(spacing: UIConstants.smallSpacing) {
+        HStack(spacing: UIConstants.Spacing.small) {
             Text(ChatDateFormatting.chatBubbleTimeString(for: container.message.timestamp.unixTsMilliseconds))
                 .font(.sub1)
                 .foregroundStyle(metaColor)
@@ -325,8 +325,8 @@ private struct ChatMessageBubble: Shape {
                     ? [.topLeft, .topRight, .bottomLeft]
                     : [.topLeft, .topRight, .bottomRight],
                 cornerRadii: .init(
-                    width: UIConstants.defaultCornerRadius,
-                    height: UIConstants.defaultCornerRadius
+                    width: UIConstants.CornerRadius.default,
+                    height: UIConstants.CornerRadius.default
                 )
             ).cgPath
         )

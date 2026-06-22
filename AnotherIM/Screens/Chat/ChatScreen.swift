@@ -6,6 +6,7 @@ struct ChatScreen: View {
     @EnvironmentObject private var env: AppEnvironment
     @StateObject private var viewModel: ChatViewModel
 
+    @State private var inputHeight: CGFloat = 0
     @State private var scrollCommand: ScrollEngineScrollCommand<ChatScreenItem.ID> = .none
     @State private var scrollCommandToken: UInt64 = 0
     @State private var showJumpButton: Bool = false
@@ -18,7 +19,7 @@ struct ChatScreen: View {
     }
 
     var body: some View {
-        ZStack(alignment: .bottomTrailing) {
+        VStack(spacing: 0) {
             ScrollEngineListView(
                 items: viewModel.items,
                 cellContent: { item in item.body },
@@ -38,36 +39,19 @@ struct ChatScreen: View {
                     }
                 }
             )
-            VStack {
-                Spacer()
-                if showJumpButton {
-                    HStack {
-                        Spacer()
-                        Button {
-                            scrollCommand = .scrollToBottom(animated: true)
-                            scrollCommandToken &+= 1
-                        } label: {
-                            Image(systemName: "arrow.down")
-                                .foregroundStyle(Color.Material.Elements.active)
-                                .frame(width: 44, height: 44)
-                                .materialBackground(cornerRadius: UIConstants.CornerRadius.big)
-                        }
-                        .padding(.trailing, UIConstants.Padding.default)
-                        .padding(.bottom, UIConstants.Padding.small)
-                        .animation(.easeOut(duration: 0.2), value: showJumpButton)
-                    }
-                }
-            }
         }
-        .task {
-            await viewModel.start()
-        }
+        .ignoresSafeArea(.container, edges: [.top, .bottom])
         .safeAreaInset(edge: .bottom, spacing: 0) {
             ChatScreenInputBox(isFocused: $isInputFocused) { text in
                 viewModel.sendText(text)
             }
             .padding(.horizontal, UIConstants.Padding.default)
             .padding(.vertical, UIConstants.Padding.small)
+            .onGeometryChange(for: CGFloat.self) { geometry in
+                geometry.size.height
+            } action: { newHeight in
+                inputHeight = newHeight
+            }
         }
         .gradientBackground()
         .sharedTopBar(
@@ -83,12 +67,86 @@ struct ChatScreen: View {
                 )
             }
         )
-        // .navigationBarBackButtonHidden()
-        // .navigationBarTitleDisplayMode(.inline)
-        // .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
-        // .toolbarBackground(.visible, for: .navigationBar)
-        // .toolbar { toolbarContent }
+        .task {
+            await viewModel.start()
+        }
+        .onDisappear {
+            viewModel.stop()
+        }
     }
+
+    // var body: some View {
+    //     ZStack(alignment: .bottomTrailing) {
+    //         ScrollEngineListView(
+    //             items: viewModel.items,
+    //             cellContent: { item in item.body },
+    //             isLoadingOlder: viewModel.isLoadingOlder,
+    //             scrollCommand: scrollCommand,
+    //             scrollCommandToken: scrollCommandToken,
+    //             onReachedTop: {
+    //                 viewModel.loadOlder()
+    //             },
+    //             onIsAtBottomChanged: { isAtBottom in
+    //                 let shouldShowJumpButton = !isAtBottom
+    //                 DispatchQueue.main.async {
+    //                     guard showJumpButton != shouldShowJumpButton else { return }
+    //                     withAnimation(.easeOut(duration: 0.2)) {
+    //                         showJumpButton = shouldShowJumpButton
+    //                     }
+    //                 }
+    //             }
+    //         )
+    //         VStack {
+    //             Spacer()
+    //             if showJumpButton {
+    //                 HStack {
+    //                     Spacer()
+    //                     Button {
+    //                         scrollCommand = .scrollToBottom(animated: true)
+    //                         scrollCommandToken &+= 1
+    //                     } label: {
+    //                         Image(systemName: "arrow.down")
+    //                             .foregroundStyle(Color.Material.Elements.active)
+    //                             .frame(width: 44, height: 44)
+    //                             .materialBackground(cornerRadius: UIConstants.CornerRadius.big)
+    //                     }
+    //                     .padding(.trailing, UIConstants.Padding.default)
+    //                     .padding(.bottom, UIConstants.Padding.small)
+    //                     .animation(.easeOut(duration: 0.2), value: showJumpButton)
+    //                 }
+    //             }
+    //         }
+    //     }
+    //     .task {
+    //         await viewModel.start()
+    //     }
+    //     .safeAreaInset(edge: .bottom, spacing: 0) {
+    //         ChatScreenInputBox(isFocused: $isInputFocused) { text in
+    //             viewModel.sendText(text)
+    //         }
+    //         .padding(.horizontal, UIConstants.Padding.default)
+    //         .padding(.vertical, UIConstants.Padding.small)
+    //     }
+    //     .gradientBackground()
+    //     .sharedTopBar(
+    //         title: "BUBUB",
+    //         subtitle: "fofo",
+    //         background: .material(.ultraThinMaterial),
+    //         leading: {
+    //             SharedTopBarButton(
+    //                 image: Image(systemName: "chevron.left"),
+    //                 action: {
+    //                     router.dismissScreen()
+    //                 }
+    //             )
+    //         }
+    //     )
+    //     // .navigationBarBackButtonHidden()
+    //     // .navigationBarTitleDisplayMode(.inline)
+    //     // .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
+    //     // .toolbarBackground(.visible, for: .navigationBar)
+    //     // .toolbar { toolbarContent }
+    // }
 }
 
 // private extension ChatScreen {

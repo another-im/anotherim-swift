@@ -91,7 +91,7 @@ protocol ScrollEngineItemAlignment {
     }
 }
 
-@MainActor struct ScrollEngineListView<Item: Identifiable & Equatable & ScrollEngineItemAlignment, CellContent: View>: UIViewControllerRepresentable where Item.ID: Hashable {
+@MainActor struct ScrollEngineListView<Item: Identifiable & Equatable & ScrollEngineItemAlignment & Sendable, CellContent: View>: UIViewControllerRepresentable where Item.ID: Hashable {
     // required
     var items: [Item]
     var cellContent: (Item) -> CellContent
@@ -122,7 +122,7 @@ protocol ScrollEngineItemAlignment {
     }
 }
 
-private struct ScrollEngineDiffItem<Base: Identifiable & Equatable>: Differentiable where Base.ID: Hashable {
+private struct ScrollEngineDiffItem<Base: Identifiable & Equatable>: Differentiable, @unchecked Sendable where Base.ID: Hashable {
     let base: Base
 
     var differenceIdentifier: Base.ID {
@@ -134,7 +134,7 @@ private struct ScrollEngineDiffItem<Base: Identifiable & Equatable>: Differentia
     }
 }
 
-@MainActor final class ScrollEngineCoordinator<Item: Identifiable & Equatable & ScrollEngineItemAlignment, CellContent: View>: NSObject, UICollectionViewDelegate, UICollectionViewDataSource {
+@MainActor final class ScrollEngineCoordinator<Item: Identifiable & Equatable & ScrollEngineItemAlignment & Sendable, CellContent: View>: NSObject, UICollectionViewDelegate, UICollectionViewDataSource {
     typealias Props = ScrollEngineListView<Item, CellContent>
 
     var parent: Props

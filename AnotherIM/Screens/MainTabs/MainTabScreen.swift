@@ -60,9 +60,7 @@ enum MainTab: SharedTabBarItem {
             ContactsListScreen(viewModel: .init(appEnv: env))
 
         case .settings:
-            // SettingsScreen()
-            //     .environment(\.settingsParent, .main)
-            StartScreen()
+            SettingsScreen(viewModel: .init(appEnv: env, from: .main))
         }
     }
 }

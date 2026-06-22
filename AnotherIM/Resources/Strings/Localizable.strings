@@ -168,6 +168,35 @@
 //"Chat.status.ended" = "All messages has been loaded";
 //"Chat.status.lastSeen.recently" = "last seen recently";
 
+//// MARK: - Settings
+"Settings.Main.title" = "Settings";
+"Settings.Profile.edit" = "Edit Profile";
+//"Settings.Profile.copyJid.title" = "Copy my JID";
+"Settings.Profile.copyJid.confirmation" = "JID copied to clipboard";
+"Settings.Accounts.manage" = "Manage Accounts";
+//"Settings.Accounts.header" = "Accounts";
+//"Settings.Accounts.new" = "Add Another Account";
+//"Settings.Accounts.actions.login" = "Login in an existing account";
+//"Settings.Accounts.actions.register" = "Register a new account";
+//"Settings.Accounts.actions.alert.warning" = "You will be logged out";
+//"Settings.Accounts.actions.alert.disable" = "Yes, disable account";
+"Settings.General.header" = "General";
+"Settings.General.security" = "Security & Encryption";
+"Settings.General.privacy" = "Privacy & Visibility";
+"Settings.General.ios" = "System Settings";
+"Settings.Preferences.header" = "Preferences";
+"Settings.Preferences.interface" = "Interface";
+"Settings.Preferences.notifications" = "Notifications";
+"Settings.Preferences.attachments" = "Attachments";
+"Settings.Support.header" = "Support";
+"Settings.Support.help" = "Get Help";
+"Settings.Support.faq" = "FAQ";
+"Settings.About.header" = "About";
+"Settings.About.application" = "Application";
+"Settings.About.opensource" = "Open Source Code";
+"Settings.About.privacy" = "Privacy Policy";
+"Settings.About.rate" = "Rate This App";
+
 
 
 

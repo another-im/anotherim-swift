@@ -1,8 +1,8 @@
 import AVFoundation
-import WebRTC
+@preconcurrency import WebRTC
 
 final actor WebRTCWrapper {
-    struct Ice: Sendable {
+    struct Ice {
         let sdp: String
         let mid: String?
         let index: Int32
@@ -16,7 +16,7 @@ final actor WebRTCWrapper {
         }
     }
 
-    enum ConnectionState: Sendable {
+    enum ConnectionState {
         case connected
         case failed
         case other
@@ -35,7 +35,7 @@ final actor WebRTCWrapper {
         }
     }
 
-    enum Event: Sendable {
+    enum Event {
         case localOffer(CallSessionIdentity, String)
         case localAnswer(CallSessionIdentity, String)
         case localIce(CallSessionIdentity, Ice)
@@ -154,7 +154,7 @@ final actor WebRTCWrapper {
             remoteIce.append(ice)
             return
         }
-        connection?.add(ice.rtc())
+        connection?.add(ice.rtc()) { _ in }
     }
 
     func localCandidate(_ ice: Ice) {
@@ -304,7 +304,7 @@ private extension WebRTCWrapper {
         let candidates = remoteIce
         remoteIce.removeAll()
         for ice in candidates {
-            connection?.add(ice.rtc())
+            connection?.add(ice.rtc()) { _ in }
         }
     }
 

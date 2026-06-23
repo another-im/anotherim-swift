@@ -9,41 +9,44 @@ final class WebRTCPeerConnectionDelegate: NSObject, RTCPeerConnectionDelegate {
     }
 
     func peerConnection(_: RTCPeerConnection, didGenerate candidate: RTCIceCandidate) {
-        let candidate = WebRTCWrapper.Ice.from(candidate)
+        guard let wrapper else { return }
+        let ice = WebRTCWrapper.Ice.from(candidate)
         Task {
-            await wrapper?.localCandidate(candidate)
+            await wrapper.localCandidate(ice)
         }
     }
 
     func peerConnection(_: RTCPeerConnection, didChange state: RTCPeerConnectionState) {
-        let state = WebRTCWrapper.ConnectionState.from(state)
+        guard let wrapper else { return }
+        let connectionState = WebRTCWrapper.ConnectionState.from(state)
         Task {
-            await wrapper?.connectionChanged(state)
+            await wrapper.connectionChanged(connectionState)
         }
     }
 
-    func peerConnection(_: RTCPeerConnection, didAdd stream: RTCMediaStream) {
-        Task {
-            await wrapper?.refreshRemoteVideo()
-        }
+    func peerConnection(_: RTCPeerConnection, didAdd _: RTCMediaStream) {
+        refreshRemoteVideo()
     }
 
-    func peerConnection(_: RTCPeerConnection, didRemove stream: RTCMediaStream) {
-        Task {
-            await wrapper?.refreshRemoteVideo()
-        }
+    func peerConnection(_: RTCPeerConnection, didRemove _: RTCMediaStream) {
+        refreshRemoteVideo()
     }
 
-    func peerConnection(_: RTCPeerConnection, didStartReceivingOn transceiver: RTCRtpTransceiver) {
-        Task {
-            await wrapper?.refreshRemoteVideo()
-        }
+    func peerConnection(_: RTCPeerConnection, didStartReceivingOn _: RTCRtpTransceiver) {
+        refreshRemoteVideo()
     }
 
-    func peerConnection(_: RTCPeerConnection, didChange stateChanged: RTCSignalingState) {}
-    func peerConnection(_: RTCPeerConnection, didChange newState: RTCIceConnectionState) {}
-    func peerConnection(_: RTCPeerConnection, didChange newState: RTCIceGatheringState) {}
-    func peerConnection(_: RTCPeerConnection, didRemove candidates: [RTCIceCandidate]) {}
+    func peerConnection(_: RTCPeerConnection, didChange _: RTCSignalingState) {}
+    func peerConnection(_: RTCPeerConnection, didChange _: RTCIceConnectionState) {}
+    func peerConnection(_: RTCPeerConnection, didChange _: RTCIceGatheringState) {}
+    func peerConnection(_: RTCPeerConnection, didRemove _: [RTCIceCandidate]) {}
     func peerConnectionShouldNegotiate(_: RTCPeerConnection) {}
-    func peerConnection(_: RTCPeerConnection, didOpen dataChannel: RTCDataChannel) {}
+    func peerConnection(_: RTCPeerConnection, didOpen _: RTCDataChannel) {}
+
+    private func refreshRemoteVideo() {
+        guard let wrapper else { return }
+        Task {
+            await wrapper.refreshRemoteVideo()
+        }
+    }
 }

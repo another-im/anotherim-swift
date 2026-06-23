@@ -2,7 +2,7 @@ import CallKit
 import Foundation
 
 final class CallKitController: NSObject, CXProviderDelegate {
-    enum Event: Sendable {
+    enum Event {
         case start(UUID)
         case answer(UUID)
         case end(UUID)
@@ -31,30 +31,31 @@ final class CallKitController: NSObject, CXProviderDelegate {
         provider.setDelegate(self, queue: nil)
     }
 
-    func start(_ call: Call) async {
+    func start(_ call: Call) {
         let action = CXStartCallAction(call: call.id, handle: handle(for: call))
         action.isVideo = call.isVideo
         action.contactIdentifier = call.peer.rawValue
-        await request(CXTransaction(action: action), call.id)
+        request(CXTransaction(action: action), call.id)
     }
 
-    func answer(_ call: Call) async {
-        await request(CXTransaction(action: CXAnswerCallAction(call: call.id)), call.id)
+    func answer(_ call: Call) {
+        request(CXTransaction(action: CXAnswerCallAction(call: call.id)), call.id)
     }
 
-    func end(_ call: Call) async {
-        await request(CXTransaction(action: CXEndCallAction(call: call.id)), call.id)
+    func end(_ call: Call) {
+        request(CXTransaction(action: CXEndCallAction(call: call.id)), call.id)
     }
 
-    func reportIncoming(_ call: Call) async {
+    func reportIncoming(_ call: Call) {
         let update = CXCallUpdate()
         update.remoteHandle = handle(for: call)
         update.hasVideo = call.isVideo
+        let continuation = continuation
 
-        do {
-            try await provider.reportNewIncomingCall(with: call.id, update: update)
-        } catch {
-            continuation.yield(.failed(call.id, String(describing: error)))
+        provider.reportNewIncomingCall(with: call.id, update: update) { error in
+            if let error {
+                continuation.yield(.failed(call.id, String(describing: error)))
+            }
         }
     }
 
@@ -96,11 +97,12 @@ final class CallKitController: NSObject, CXProviderDelegate {
         continuation.yield(.failed(action.callUUID, "CallKit action timed out"))
     }
 
-    private func request(_ transaction: CXTransaction, _ callId: UUID) async {
-        do {
-            try await controller.request(transaction)
-        } catch {
-            continuation.yield(.failed(callId, String(describing: error)))
+    private func request(_ transaction: CXTransaction, _ callId: UUID) {
+        let continuation = continuation
+        controller.request(transaction) { error in
+            if let error {
+                continuation.yield(.failed(callId, String(describing: error)))
+            }
         }
     }
 

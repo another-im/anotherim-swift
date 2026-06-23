@@ -111,7 +111,7 @@ targets:
       - sdk: Security.framework
       - sdk: CryptoKit.framework
       - sdk: CallKit.framework
-      - sdk: PushKit.framework
+      # - sdk: PushKit.framework
       - package: SwiftfulRouting
         link: true
       - package: SQLiteDB

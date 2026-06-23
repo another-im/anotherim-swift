@@ -26,10 +26,10 @@ final class CallsModel: ObservableObject {
                 await handle(event)
             }
         }
+        let kitEvents = kit.events
         kitEventsTask = Task { [weak self] in
-            guard let self else { return }
-            for await event in kit.events {
-                await handle(event)
+            for await event in kitEvents {
+                await self?.handle(event)
             }
         }
         rtcEventsTask = Task { [weak self] in
@@ -67,23 +67,17 @@ final class CallsModel: ObservableObject {
             isVideoEnabled: media == .video
         )
         activeCall = call
-        Task {
-            await kit.start(call)
-        }
+        kit.start(call)
     }
 
     func answer(_ callId: UUID) {
         guard let call = activeCall, call.id == callId else { return }
-        Task {
-            await kit.answer(call)
-        }
+        kit.answer(call)
     }
 
     func end(_ callId: UUID) {
         guard let call = activeCall, call.id == callId else { return }
-        Task {
-            await kit.end(call)
-        }
+        kit.end(call)
     }
 
     func toggleMute() {
@@ -265,7 +259,7 @@ private extension CallsModel {
             isVideoEnabled: media == .video
         )
         activeCall = call
-        await kit.reportIncoming(call)
+        kit.reportIncoming(call)
         try? await clients.send(.init(owner: owner, action: .jingle(.reportIncomingRinging(sid: sid))))
     }
 

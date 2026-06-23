@@ -99,6 +99,7 @@ enum LoginError: Error, Equatable {
             ) { [weak self] phase in
                 self?.loginPhase = phase
             }
+            await appEnv.syncPushRegistrations()
             await appEnv.refreshAppState()
             loginPhase = .idle
             await worker.reset()

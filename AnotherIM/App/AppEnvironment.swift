@@ -146,6 +146,7 @@ extension AppEnvironment {
             let ctx = try clientsContext()
 
             try await clients.startEnabledClients(from: store, ctx: ctx)
+            await syncPushRegistrations()
             await refreshAppState()
             return nil
         } catch {

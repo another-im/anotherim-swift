@@ -32,7 +32,13 @@ struct ClientsRuntimeContext {
 extension ClientsRuntime {
     func startEnabledClients(from store: AccountsStore, ctx: ClientsRuntimeContext) async throws {
         let accounts = try await store.enabledAccounts()
+        let owners = activeOwners()
+
         for account in accounts {
+            guard !owners.contains(account.bareJid) else {
+                continue
+            }
+
             let client = try makePersistentClient(account: account, ctx: ctx)
             try await appendClient(owner: account.bareJid, client: client)
         }

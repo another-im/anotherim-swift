@@ -6,7 +6,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     private let notificationDelegate = AppNotificationDelegate()
 
     func bind(env: AppEnvironment) {
-        PushWakeRecovery.bind(env: env)
+        PushAppBridge.bind(env: env)
     }
 
     func application(_: UIApplication, didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
@@ -14,12 +14,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         return true
     }
 
-    func application(_: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken _: Data) {}
+    func application(_: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
+        PushAppBridge.register(token: token)
+    }
 
     func application(_: UIApplication, didFailToRegisterForRemoteNotificationsWithError _: Error) {}
 
     func application(_: UIApplication, didReceiveRemoteNotification _: [AnyHashable: Any], fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
-        PushWakeRecovery.recover()
+        PushAppBridge.handleWake()
         completionHandler(.newData)
     }
 }
@@ -27,7 +29,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 private final class AppNotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
     func userNotificationCenter(_: UNUserNotificationCenter, didReceive _: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
         Task { @MainActor in
-            PushWakeRecovery.recover()
+            PushAppBridge.handleWake()
         }
         completionHandler()
     }
@@ -38,29 +40,46 @@ private final class AppNotificationDelegate: NSObject, UNUserNotificationCenterD
 }
 
 @MainActor
-private enum PushWakeRecovery {
+private enum PushAppBridge {
     private weak static var env: AppEnvironment?
-    private static var hasPendingRecovery = false
+    private static var pendingToken: Data?
+    private static var hasPendingWake = false
 
     static func bind(env: AppEnvironment) {
         self.env = env
 
-        guard hasPendingRecovery else {
+        if let token = pendingToken {
+            pendingToken = nil
+            register(token: token)
+        }
+
+        guard hasPendingWake else {
             return
         }
 
-        hasPendingRecovery = false
-        recover()
+        hasPendingWake = false
+        handleWake()
     }
 
-    static func recover() {
+    static func register(token: Data) {
         guard let env else {
-            hasPendingRecovery = true
+            pendingToken = token
             return
         }
 
         Task { @MainActor in
-            await env.recoverCallsAfterPushWake()
+            await env.registerPushToken(token)
+        }
+    }
+
+    static func handleWake() {
+        guard let env else {
+            hasPendingWake = true
+            return
+        }
+
+        Task { @MainActor in
+            await env.handlePushWake()
         }
     }
 }

@@ -9,6 +9,7 @@ final class CallsModel: ObservableObject {
     private let clients: ClientsRuntime
     private let kit = CallKitController()
     private let rtc = WebRTCWrapper()
+    private var admissionFilter = CallAdmissionFilter()
     private var clientEventsTask: Task<Void, Never>?
     private var kitEventsTask: Task<Void, Never>?
     private var rtcEventsTask: Task<Void, Never>?
@@ -112,6 +113,10 @@ final class CallsModel: ObservableObject {
         Task {
             await rtc.switchCamera()
         }
+    }
+
+    func updateAdmissionSettings(_ settings: CallAdmissionSettingsSnapshot) {
+        admissionFilter = CallAdmissionFilter(settings: settings)
     }
 
     func attachRenderers() {
@@ -249,6 +254,10 @@ private extension CallsModel {
         }
         let peerRaw = from.components(separatedBy: "/").first ?? from
         guard let peer = try? BareJID(peerRaw) else { return }
+        guard admissionFilter.shouldRing(owner: owner, peer: peer, media: media) else {
+            try? await clients.send(.init(owner: owner, action: .jingle(.declineIncoming(sid: sid))))
+            return
+        }
 
         let call = Call(
             id: UUID(),

@@ -38,18 +38,36 @@ extension AppEnvironment {
     }
 
     func handlePushWake() async {
-        await recoverCallsAfterPushWake()
+        if let pushWakeTask {
+            await pushWakeTask.value
+            return
+        }
 
+        let task = Task { @MainActor in
+            await runPushWakePipeline()
+        }
+        pushWakeTask = task
+        await task.value
+        pushWakeTask = nil
+    }
+
+    private func runPushWakePipeline() async {
         guard let store else {
             return
         }
 
-        for owner in await clients.activeOwners() {
-            try? await clients.send(.init(owner: owner, action: .connect))
-        }
-
         do {
-            try await clients.startEnabledClients(from: store, ctx: clientsContext())
+            try await clients.startEnabledClients(
+                from: store,
+                ctx: clientsContext(),
+                connect: false
+            )
+            await recoverCallsAfterPushWake(ttlSeconds: 60)
+
+            for owner in await clients.activeOwners() {
+                try? await clients.send(.init(owner: owner, action: .connect))
+            }
+
             await syncPushRegistrations()
         } catch {}
     }

@@ -26,16 +26,19 @@ final class AppEnvironment: ObservableObject {
     @Published private(set) var rootState: RootState
     let clients = ClientsRuntime()
     let calls: CallsModel
+    let notifications: AppNotificationModel
 
     private(set) var vault: AccountsVaultState
     private(set) var store: AccountsStore?
     private let userAgent: UserAgent
     private let logger: LogSink
+    var pushWakeTask: Task<Void, Never>?
 
     private init() {
         userAgent = Self.makeUserAgent()
         logger = Self.makeLogger()
         calls = CallsModel(clients: clients)
+        notifications = AppNotificationModel(clients: clients)
 
         do {
             vault = try .ready(AccountsVault.makeDefault())
@@ -146,6 +149,8 @@ extension AppEnvironment {
             let ctx = try clientsContext()
 
             try await clients.startEnabledClients(from: store, ctx: ctx)
+            calls.start()
+            notifications.start()
             await syncPushRegistrations()
             await refreshAppState()
             return nil

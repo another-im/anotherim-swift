@@ -20,6 +20,7 @@ struct RootScreen: View {
             }
             .task {
                 env.calls.start()
+                env.notifications.start()
             }
     }
 

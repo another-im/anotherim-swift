@@ -1,6 +1,5 @@
 import another_xmpp
 import Foundation
-import UserNotifications
 
 @MainActor
 final class AppNotificationModel {
@@ -19,6 +18,7 @@ final class AppNotificationModel {
         eventsTask = Task { [weak self] in
             guard let self else { return }
             let events = await clients.eventsStream()
+
             for await event in events {
                 await handle(event)
             }
@@ -34,8 +34,10 @@ final class AppNotificationModel {
     func updateSettings(_ settings: AppNotificationSettingsSnapshot) {
         self.settings = settings
     }
+}
 
-    private func handle(_ runtimeEvent: ClientRuntimeEvent) async {
+private extension AppNotificationModel {
+    func handle(_ runtimeEvent: ClientRuntimeEvent) async {
         guard case let .messages(event) = runtimeEvent.event else { return }
 
         switch event {
@@ -52,7 +54,7 @@ final class AppNotificationModel {
         }
     }
 
-    private func handleMessage(owner: BareJID, message: Message) async {
+    func handleMessage(owner: BareJID, message: Message) async {
         let key = AppMessageNotificationKey(owner: owner, messageId: message.id)
         guard !shownMessages.contains(key) else { return }
         let filter = AppNotificationFilter(settings: settings)
@@ -60,85 +62,5 @@ final class AppNotificationModel {
 
         shownMessages.insert(key)
         await presenter.show(owner: owner, message: message)
-    }
-}
-
-struct AppMessageNotificationKey: Hashable, Sendable {
-    let owner: BareJID
-    let messageId: String
-}
-
-struct AppNotificationDialogKey: Hashable, Sendable {
-    let owner: BareJID
-    let dialogId: BareJID
-}
-
-struct AppNotificationContactKey: Hashable, Sendable {
-    let owner: BareJID
-    let contact: BareJID
-}
-
-struct AppNotificationSettingsSnapshot: Sendable {
-    var disabledAccounts: Set<BareJID> = []
-    var mutedDialogs: Set<AppNotificationDialogKey> = []
-    var mutedContacts: Set<AppNotificationContactKey> = []
-
-    func isEnabled(owner: BareJID) -> Bool {
-        !disabledAccounts.contains(owner)
-    }
-
-    func isEnabled(owner: BareJID, dialogId: BareJID) -> Bool {
-        !mutedDialogs.contains(.init(owner: owner, dialogId: dialogId))
-    }
-
-    func isEnabled(owner: BareJID, contact: BareJID) -> Bool {
-        !mutedContacts.contains(.init(owner: owner, contact: contact))
-    }
-}
-
-struct AppNotificationFilter: Sendable {
-    let settings: AppNotificationSettingsSnapshot
-
-    func shouldShow(owner: BareJID, message: Message) -> Bool {
-        guard message.direction == .incoming else { return false }
-        guard message.retractedAt == nil else { return false }
-        guard message.body?.isEmpty == false || message.attachment != nil else { return false }
-        guard settings.isEnabled(owner: owner) else { return false }
-        guard settings.isEnabled(owner: owner, dialogId: message.dialogId) else { return false }
-        guard let sender = try? BareJID(message.senderId) else { return false }
-        guard settings.isEnabled(owner: owner, contact: sender) else { return false }
-        return true
-    }
-}
-
-@MainActor
-struct LocalNotificationPresenter {
-    func show(owner: BareJID, message: Message) async {
-        let content = UNMutableNotificationContent()
-        content.title = message.dialogId.rawValue
-        content.body = body(for: message)
-        content.threadIdentifier = "message:\(owner.rawValue):\(message.dialogId.rawValue)"
-        content.userInfo = [
-            "owner": owner.rawValue,
-            "dialogId": message.dialogId.rawValue,
-            "messageId": message.id
-        ]
-
-        let request = UNNotificationRequest(
-            identifier: "message:\(owner.rawValue):\(message.id)",
-            content: content,
-            trigger: nil
-        )
-        try? await UNUserNotificationCenter.current().add(request)
-    }
-
-    private func body(for message: Message) -> String {
-        if let body = message.body, !body.isEmpty {
-            return body
-        }
-        if message.attachment != nil {
-            return "Attachment"
-        }
-        return "New message"
     }
 }

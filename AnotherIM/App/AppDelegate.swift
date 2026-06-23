@@ -6,7 +6,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     private let notificationDelegate = AppNotificationDelegate()
 
     func bind(env: AppEnvironment) {
-        PushAppBridge.bind(env: env)
+        RemoteNotificationBridge.bind(env: env)
     }
 
     func application(_: UIApplication, didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
@@ -15,13 +15,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     }
 
     func application(_: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
-        PushAppBridge.register(token: token)
+        RemoteNotificationBridge.register(token: token)
     }
 
     func application(_: UIApplication, didFailToRegisterForRemoteNotificationsWithError _: Error) {}
 
     func application(_: UIApplication, didReceiveRemoteNotification _: [AnyHashable: Any], fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
-        PushAppBridge.handleWake()
+        RemoteNotificationBridge.handleWake()
         completionHandler(.newData)
     }
 }
@@ -29,7 +29,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 private final class AppNotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
     func userNotificationCenter(_: UNUserNotificationCenter, didReceive _: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
         Task { @MainActor in
-            PushAppBridge.handleWake()
+            RemoteNotificationBridge.handleWake()
         }
         completionHandler()
     }
@@ -40,7 +40,7 @@ private final class AppNotificationDelegate: NSObject, UNUserNotificationCenterD
 }
 
 @MainActor
-private enum PushAppBridge {
+private enum RemoteNotificationBridge {
     private weak static var env: AppEnvironment?
     private static var pendingToken: Data?
     private static var hasPendingWake = false

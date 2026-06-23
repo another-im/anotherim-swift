@@ -27,12 +27,12 @@ final class AppEnvironment: ObservableObject {
     let clients = ClientsRuntime()
     let calls: CallsModel
     let notifications: AppNotificationModel
+    let notificationWakeCoordinator = NotificationWakeCoordinator()
 
     private(set) var vault: AccountsVaultState
     private(set) var store: AccountsStore?
     private let userAgent: UserAgent
     private let logger: LogSink
-    var pushWakeTask: Task<Void, Never>?
 
     private init() {
         userAgent = Self.makeUserAgent()
@@ -164,6 +164,7 @@ extension AppEnvironment {
 
     func lock() async {
         calls.stop()
+        notifications.stop()
         await clients.removeAllClients()
         store = nil
         await refreshAppState()

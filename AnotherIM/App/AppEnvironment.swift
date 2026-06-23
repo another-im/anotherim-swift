@@ -25,6 +25,7 @@ enum AccountsVaultState {
 final class AppEnvironment: ObservableObject {
     @Published private(set) var rootState: RootState
     let clients = ClientsRuntime()
+    let calls: CallsModel
 
     private(set) var vault: AccountsVaultState
     private(set) var store: AccountsStore?
@@ -34,6 +35,7 @@ final class AppEnvironment: ObservableObject {
     private init() {
         userAgent = Self.makeUserAgent()
         logger = Self.makeLogger()
+        calls = CallsModel(clients: clients)
 
         do {
             vault = try .ready(AccountsVault.makeDefault())
@@ -155,9 +157,20 @@ extension AppEnvironment {
     }
 
     func lock() async {
+        calls.stop()
         await clients.removeAllClients()
         store = nil
         await refreshAppState()
+    }
+
+    func recoverCallsAfterPushWake(ttlSeconds: Int = 30) async {
+        let owners = await clients.activeOwners()
+        for owner in owners {
+            try? await clients.send(.init(
+                owner: owner,
+                action: .jingle(.wakeRecoveryStarted(ttlSeconds: ttlSeconds))
+            ))
+        }
     }
 }
 

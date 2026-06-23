@@ -1,3 +1,4 @@
+import another_xmpp
 import Foundation
 import SwiftUI
 
@@ -94,6 +95,24 @@ struct ChatScreen: View {
                         router.dismissScreen()
                     }
                 )
+            },
+            trailing: {
+                if viewModel.canStartCall {
+                    HStack(spacing: UIConstants.Spacing.small) {
+                        SharedTopBarButton(
+                            image: Image(systemName: "phone"),
+                            action: {
+                                viewModel.startCall(media: .audio)
+                            }
+                        )
+                        SharedTopBarButton(
+                            image: Image(systemName: "video"),
+                            action: {
+                                viewModel.startCall(media: .video)
+                            }
+                        )
+                    }
+                }
             }
             // trailing: {
             //     SharedTopBarButton(

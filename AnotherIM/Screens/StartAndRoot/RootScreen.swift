@@ -14,6 +14,17 @@ struct RootScreen: View {
     @EnvironmentObject private var env: AppEnvironment
 
     var body: some View {
+        content
+            .overlay {
+                CallOverlay(calls: env.calls)
+            }
+            .task {
+                env.calls.start()
+            }
+    }
+
+    @ViewBuilder
+    private var content: some View {
         switch env.rootState {
         case .loading:
             StartScreen()
@@ -58,6 +69,19 @@ struct RootScreen: View {
                 }
             }
             .padding()
+        }
+    }
+}
+
+private struct CallOverlay: View {
+    @ObservedObject var calls: CallsModel
+
+    var body: some View {
+        if let call = calls.activeCall {
+            CallScreen(call: call, calls: calls)
+                .id(call.id)
+                .transition(.opacity)
+                .zIndex(1000)
         }
     }
 }

@@ -3,6 +3,7 @@ import UIKit
 
 @main
 struct AnotherIMApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var env = AppEnvironment.makeDefault()
 
     init() {
@@ -16,6 +17,7 @@ struct AnotherIMApp: App {
                 .environmentObject(env)
                 .task {
                     await env.bootstrap()
+                    appDelegate.bind(env: env)
                 }
         }
     }

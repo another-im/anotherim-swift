@@ -48,6 +48,20 @@ enum ChatPhase {
         "active"
     }
 
+    var canStartCall: Bool {
+        directPeer != nil
+    }
+
+    func startCall(media: JingleMedia) {
+        guard let peer = directPeer else { return }
+        appEnv.calls.startOutgoing(
+            owner: owner,
+            peer: peer,
+            name: title,
+            media: media
+        )
+    }
+
     func start() async {
         guard eventsTask == nil else { return }
 
@@ -174,6 +188,13 @@ private extension ChatViewModel {
 
 // MARK: - Messages merging
 private extension ChatViewModel {
+    var directPeer: BareJID? {
+        if case let .direct(jid) = chat.source {
+            return jid
+        }
+        return nil
+    }
+
     var dialogId: BareJID? {
         switch chat.source {
         case let .direct(jid):

@@ -1,3 +1,4 @@
+import AVFoundation
 import CallKit
 import Foundation
 
@@ -7,6 +8,7 @@ final class CallKitController: NSObject, CXProviderDelegate {
         case answer(UUID)
         case end(UUID)
         case failed(UUID, String)
+        case audioSession(Bool)
         case reset
     }
 
@@ -86,6 +88,14 @@ final class CallKitController: NSObject, CXProviderDelegate {
     func provider(_: CXProvider, perform action: CXEndCallAction) {
         action.fulfill()
         continuation.yield(.end(action.callUUID))
+    }
+
+    func provider(_: CXProvider, didActivate _: AVAudioSession) {
+        continuation.yield(.audioSession(true))
+    }
+
+    func provider(_: CXProvider, didDeactivate _: AVAudioSession) {
+        continuation.yield(.audioSession(false))
     }
 
     func providerDidReset(_: CXProvider) {

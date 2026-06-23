@@ -190,6 +190,9 @@ private extension CallsModel {
             }
             await finish(reason: .failed, report: false)
 
+        case let .audioSession(enabled):
+            await rtc.configureAudioSession(enabled: enabled)
+
         case .reset:
             if let call = activeCall {
                 await rtc.stop(session: call.session)

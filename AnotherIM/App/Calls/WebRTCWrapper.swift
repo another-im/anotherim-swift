@@ -103,6 +103,7 @@ final actor WebRTCWrapper {
         }
 
         stopCapture()
+        detachRenderers()
         connection?.close()
         connection = nil
         delegate = nil
@@ -224,6 +225,17 @@ final actor WebRTCWrapper {
         yieldCurrent { .speaker($0, enabled) }
     }
 
+    func configureAudioSession(enabled: Bool) {
+        let session = RTCAudioSession.sharedInstance()
+        session.lockForConfiguration()
+        defer { session.unlockForConfiguration() }
+        try? session.setCategory(.playAndRecord)
+        try? session.setMode(.voiceChat)
+        try? session.setActive(enabled)
+        session.useManualAudio = false
+        session.isAudioEnabled = enabled
+    }
+
     func setVideo(_ enabled: Bool) {
         if enabled {
             startCapture(position: cameraPosition)
@@ -244,6 +256,21 @@ private extension WebRTCWrapper {
 
         init(_ value: Value) {
             self.value = value
+        }
+    }
+
+    func detachRenderers() {
+        let localTrack = localVideoTrack.map(Box.init)
+        let remoteTrack = remoteVideoTrack.map(Box.init)
+
+        Task { @MainActor in
+            if let view = VideoRenderRegistry.local {
+                localTrack?.value.remove(view)
+            }
+
+            if let view = VideoRenderRegistry.remote {
+                remoteTrack?.value.remove(view)
+            }
         }
     }
 
@@ -286,7 +313,7 @@ private extension WebRTCWrapper {
 
     func makeAnswer(session: CallSessionIdentity) {
         guard self.session == session, let connection else { return }
-        let constraints = RTCMediaConstraints(mandatoryConstraints: offerConstraints(video: true), optionalConstraints: nil)
+        let constraints = RTCMediaConstraints(mandatoryConstraints: offerConstraints(video: wantsVideo), optionalConstraints: nil)
         connection.answer(for: constraints) { [weak self] description, _ in
             guard let self, let description else { return }
             let sdp = description.sdp

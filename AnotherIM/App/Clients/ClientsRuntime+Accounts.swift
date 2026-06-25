@@ -63,17 +63,16 @@ extension ClientsRuntime {
 
 // MARK: - For bootstrap clients
 extension ClientsRuntime {
-    enum BootstrapMode {
-        case authenticate
-        case register
-    }
-
     func makeLoginClient(bareJid: BareJID, password: String, ctx: ClientsRuntimeContext) throws -> XMPPClientProto {
-        try makeInMemoryClient(bareJid: bareJid, password: password, mode: .authenticate, ctx: ctx)
+        try makeInMemoryClient(bareJid: bareJid, password: password, ctx: ctx) { credentials in
+            .login(credentials)
+        }
     }
 
     func makeRegistrationClient(bareJid: BareJID, password: String, ctx: ClientsRuntimeContext) throws -> XMPPClientProto {
-        try makeInMemoryClient(bareJid: bareJid, password: password, mode: .register, ctx: ctx)
+        try makeInMemoryClient(bareJid: bareJid, password: password, ctx: ctx) { credentials in
+            .registration(credentials)
+        }
     }
 }
 
@@ -84,17 +83,14 @@ private extension ClientsRuntime {
             throw ClientsRuntimeError.invalidAccountJid(account.bareJid)
         }
 
-        let credentials = ClientCredentials(
-            username: localpart.rawValue,
-            password: account.password
-        )
+        let credentials = ClientCredentials.userPassword(localpart.rawValue, account.password)
         let storageMaterial = try account.persistentStorageMaterial(
             applicationSupportURL: ctx.applicationSupportURL
         )
         let config = XMPPClientConfig(
             userAgent: ctx.userAgent,
             storageType: .sqlCipher(storageMaterial),
-            bootstrapMode: .authenticate(credentials),
+            bootstrapMode: .regular(credentials),
             logger: ctx.logger.scoped("xmpp", nil)
         )
 
@@ -104,29 +100,20 @@ private extension ClientsRuntime {
         )
     }
 
-    func makeInMemoryClient(bareJid: BareJID, password: String, mode: BootstrapMode, ctx: ClientsRuntimeContext) throws -> XMPPClientProto {
+    func makeInMemoryClient(
+        bareJid: BareJID,
+        password: String,
+        ctx: ClientsRuntimeContext,
+        mode: (ClientCredentials) -> another_xmpp.BootstrapMode
+    ) throws -> XMPPClientProto {
         guard let localpart = bareJid.localpart else {
             throw ClientsRuntimeError.invalidAccountJid(bareJid)
-        }
-        let credentials = ClientCredentials(
-            username: localpart.rawValue,
-            password: password
-        )
-
-        let bootstrapMode: another_xmpp.BootstrapMode = switch mode {
-        case .authenticate:
-            .authenticate(credentials)
-
-        case .register:
-            .register(
-                RegistrationRequest(username: localpart.rawValue, password: password)
-            )
         }
 
         let config = XMPPClientConfig(
             userAgent: ctx.userAgent,
             storageType: .inMemory,
-            bootstrapMode: bootstrapMode,
+            bootstrapMode: mode(.userPassword(localpart.rawValue, password)),
             logger: ctx.logger.scoped("xmpp-bootstrap", nil)
         )
 

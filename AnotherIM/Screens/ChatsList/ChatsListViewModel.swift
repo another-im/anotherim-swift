@@ -80,7 +80,9 @@ import SwiftUI
         case .messages(.queued),
              .messages(.received),
              .messages(.updated),
-             .messages(.pageLoaded):
+             .messages(.pageLoaded),
+             .messages(.historyExtended),
+             .messages(.catchUpLoaded):
             true
 
         case .roster(.rosterUpdated),

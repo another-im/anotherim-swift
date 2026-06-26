@@ -90,11 +90,18 @@ targets:
         CFBundleDisplayName: another.im
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ANOTHERIM_APP_GROUP_IDENTIFIER: group.im.narayana.anotherim.ios
+        ANOTHERIM_KEYCHAIN_ACCESS_GROUP: $(AppIdentifierPrefix)im.narayana.anotherim.shared
 
     entitlements:
       path: AnotherIM/AnotherIM.entitlements
       properties:
         aps-environment: development
+        com.apple.security.application-groups:
+          - group.im.narayana.anotherim.ios
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)im.narayana.anotherim.ios
+          - $(AppIdentifierPrefix)im.narayana.anotherim.shared
         com.apple.developer.associated-domains:
           - webcredentials:another.im
     sources:
@@ -104,6 +111,7 @@ targets:
           - .nvim
           - xmls
           - Legacy
+      - path: AnotherIMShared
     settings:
       groups:
         - sharedVersioning
@@ -201,28 +209,35 @@ targets:
     type: app-extension
     platform: iOS
     deploymentTarget: 18.1
-    # TODO: needs apple approval
-    # entitlements:
-    #   path: AnotherIMNotificationService/AnotherIMNotificationService.entitlements
-    #   properties:
-    #     com.apple.developer.usernotifications.filtering: true
     info:
       path: AnotherIMNotificationService/Info.plist
       properties:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ANOTHERIM_APP_GROUP_IDENTIFIER: group.im.narayana.anotherim.ios
+        ANOTHERIM_KEYCHAIN_ACCESS_GROUP: $(AppIdentifierPrefix)im.narayana.anotherim.shared
         NSExtension:
           NSExtensionPointIdentifier: com.apple.usernotifications.service
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+    entitlements:
+      path: AnotherIMNotificationService/AnotherIMNotificationService.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.im.narayana.anotherim.ios
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)im.narayana.anotherim.ios.NotificationService
+          - $(AppIdentifierPrefix)im.narayana.anotherim.shared
+        # Requires Apple approval. Keep disabled until provisioning includes it.
+        # com.apple.developer.usernotifications.filtering: true
     sources:
       - path: AnotherIMNotificationService
+      - path: AnotherIMShared
     settings:
       groups:
         - sharedVersioning
       base:
         PRODUCT_BUNDLE_IDENTIFIER: im.narayana.anotherim.ios.NotificationService
-        # TODO: needs apple approval
-        # CODE_SIGN_ENTITLEMENTS: AnotherIMNotificationService/AnotherIMNotificationService.entitlements
+        CODE_SIGN_ENTITLEMENTS: AnotherIMNotificationService/AnotherIMNotificationService.entitlements
         SWIFT_VERSION: "6"
         APPLICATION_EXTENSION_API_ONLY: true
 

@@ -48,9 +48,19 @@ final class NotificationService: UNNotificationServiceExtension {
         request _: UNNotificationRequest,
         originalContent _: UNMutableNotificationContent
     ) -> NotificationInterceptionDecision {
-        // Mock classifier. Until the extension can open shared vault/storage,
-        // it cannot distinguish message/call/presence noise.
-        .suppress(reason: .vaultUnavailable)
+        let probe = AppBackgroundVaultAccess.probe()
+        logger.info(
+            "NSE vault probe header=\(probe.hasHeader) backgroundKey=\(probe.hasBackgroundVaultKey) keySize=\(probe.backgroundVaultKeySize ?? 0)"
+        )
+
+        guard probe.isReadyForBackgroundUnlock else {
+            return .suppress(reason: .vaultUnavailable)
+        }
+
+        return .showMessage(
+            title: "[MOCK VAULT OK]",
+            body: "NSE can read shared vault material"
+        )
     }
 
     private func finish(

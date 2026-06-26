@@ -11,6 +11,7 @@ enum AccountsVaultError: Error, Equatable {
     case randomGenerationFailed(OSStatus)
     case keychainReadFailed(OSStatus)
     case keychainWriteFailed(OSStatus)
+    case backgroundUnlockUnavailable
     case keyDerivationFailed(CCCryptorStatus)
     case unsupportedVaultVersion(Int)
 }
@@ -63,6 +64,7 @@ extension AccountsVault {
 
         do {
             let vaultKey = try AES.GCM.open(sealedBox, using: wrappingKey)
+            try? saveBackgroundVaultKey(vaultKey)
             return try openStore(header: header, vaultKey: vaultKey)
         } catch {
             throw AccountsVaultError.invalidPin
@@ -79,26 +81,14 @@ extension AccountsVault {
 // MARK: - Initialization
 extension AccountsVault {
     static func makeDefault() throws -> AccountsVault {
-        let fileManager = FileManager.default
-        let applicationSupportURL = try fileManager.url(
-            for: .applicationSupportDirectory,
-            in: .userDomainMask,
-            appropriateFor: nil,
-            create: true
-        )
-        .appendingPathComponent("anotherim", isDirectory: true)
-
-        let rootURL = applicationSupportURL.appendingPathComponent("data", isDirectory: true)
-        try fileManager.createDirectory(at: rootURL, withIntermediateDirectories: true)
-        try fileManager.setAttributes(
-            [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
-            ofItemAtPath: rootURL.path
-        )
+        let applicationSupportURL = try AppSharedPaths.applicationSupportURL()
+        try AppSharedPaths.migrateLegacyApplicationSupportIfNeeded(to: applicationSupportURL)
+        let rootURL = try AppSharedPaths.dataRootURL(applicationSupportURL: applicationSupportURL)
 
         return AccountsVault(
             applicationSupportURL: applicationSupportURL,
             rootURL: rootURL,
-            headerURL: rootURL.appendingPathComponent("v")
+            headerURL: AppSharedPaths.vaultHeaderURL(rootURL: rootURL)
         )
     }
 
@@ -130,7 +120,44 @@ extension AccountsVault {
             wrappedKey: wrappedKey
         )
         try writeHeader(header)
+        try? saveBackgroundVaultKey(vaultKey)
         return try openStore(header: header, vaultKey: vaultKey)
+    }
+}
+
+// MARK: - Background unlock
+extension AccountsVault {
+    func unlockForBackground() throws -> AccountsStore {
+        let header = try readHeader()
+
+        guard header.version == Header.currentVersion else {
+            throw AccountsVaultError.unsupportedVaultVersion(header.version)
+        }
+        guard let vaultKey = try loadBackgroundVaultKey() else {
+            throw AccountsVaultError.backgroundUnlockUnavailable
+        }
+
+        return try openStore(header: header, vaultKey: vaultKey)
+    }
+
+    func backgroundVaultProbe() -> AppBackgroundVaultProbe {
+        AppBackgroundVaultAccess.probe()
+    }
+
+    private func loadBackgroundVaultKey() throws -> Data? {
+        do {
+            return try AppBackgroundVaultAccess.loadVaultKey()
+        } catch let error as AppSharedKeychainError {
+            throw accountsVaultError(from: error)
+        }
+    }
+
+    private func saveBackgroundVaultKey(_ vaultKey: Data) throws {
+        do {
+            try AppBackgroundVaultAccess.saveVaultKey(vaultKey)
+        } catch let error as AppSharedKeychainError {
+            throw accountsVaultError(from: error)
+        }
     }
 }
 
@@ -176,46 +203,44 @@ private extension AccountsVault {
     }
 
     func loadDeviceSecret() throws -> Data? {
-        var query = keychainQuery()
-        query[kSecReturnData as String] = kCFBooleanTrue
-        query[kSecMatchLimit as String] = kSecMatchLimitOne
-
-        var item: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &item)
-
-        if status == errSecItemNotFound {
-            return nil
+        do {
+            return try AppSharedKeychain.loadData(
+                service: Self.keychainService,
+                account: Self.keychainAccount
+            )
+        } catch let error as AppSharedKeychainError {
+            throw accountsVaultError(from: error)
         }
-        guard status == errSecSuccess else {
-            throw AccountsVaultError.keychainReadFailed(status)
-        }
-
-        return item as? Data
     }
 
     func saveDeviceSecret(_ secret: Data) throws {
-        var query = keychainQuery()
-        query[kSecValueData as String] = secret
-        #if targetEnvironment(simulator)
-            query[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        #else
-            query[kSecAttrAccessible as String] = kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly
-        #endif
-
-        let status = SecItemAdd(query as CFDictionary, nil)
-
-        guard status == errSecSuccess else {
-            throw AccountsVaultError.keychainWriteFailed(status)
+        do {
+            try AppSharedKeychain.saveData(
+                secret,
+                service: Self.keychainService,
+                account: Self.keychainAccount,
+                accessibility: deviceSecretAccessibility
+            )
+        } catch let error as AppSharedKeychainError {
+            throw accountsVaultError(from: error)
         }
     }
 
-    func keychainQuery() -> [String: Any] {
-        [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: Self.keychainService,
-            kSecAttrAccount as String: Self.keychainAccount,
-            kSecAttrSynchronizable as String: kCFBooleanFalse as Any
-        ]
+    var deviceSecretAccessibility: CFString {
+        #if targetEnvironment(simulator)
+            kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        #else
+            kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly
+        #endif
+    }
+
+    func accountsVaultError(from error: AppSharedKeychainError) -> AccountsVaultError {
+        switch error {
+        case .readFailed(let status):
+            .keychainReadFailed(status)
+        case .writeFailed(let status):
+            .keychainWriteFailed(status)
+        }
     }
 }
 

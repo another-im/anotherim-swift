@@ -6,7 +6,7 @@ import os
 struct NotificationExtensionSyncWorker {
     private let accountTimeoutNanoseconds: UInt64 = 8_000_000_000
     private let callSettleNanoseconds: UInt64 = 1_500_000_000
-    private let messageSettleNanoseconds: UInt64 = 800_000_000
+    private let messageSettleNanoseconds: UInt64 = 2_500_000_000
     private let idlePollNanoseconds: UInt64 = 250_000_000
     private let totalTimeoutNanoseconds: UInt64 = 22_000_000_000
     private let jingleWakeRecoveryTTLSeconds = 60

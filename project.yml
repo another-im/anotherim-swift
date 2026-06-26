@@ -245,6 +245,7 @@ targets:
     dependencies:
       - sdk: Security.framework
       - sdk: CryptoKit.framework
+      - sdk: CallKit.framework
       - package: SQLiteDB
         link: true
       - package: another-logger-swift

@@ -3,8 +3,11 @@ import another_xmpp
 import Foundation
 import os
 
-struct NotificationExtensionSyncWorker: Sendable {
-    private let accountTimeoutNanoseconds: UInt64 = 10_000_000_000
+struct NotificationExtensionSyncWorker {
+    private let accountTimeoutNanoseconds: UInt64 = 8_000_000_000
+    private let callSettleNanoseconds: UInt64 = 1_500_000_000
+    private let messageSettleNanoseconds: UInt64 = 800_000_000
+    private let idlePollNanoseconds: UInt64 = 250_000_000
     private let totalTimeoutNanoseconds: UInt64 = 22_000_000_000
     private let jingleWakeRecoveryTTLSeconds = 60
 
@@ -54,26 +57,12 @@ struct NotificationExtensionSyncWorker: Sendable {
     }
 
     private func sync(account: AccountRecord, applicationSupportURL: URL) async -> NotificationExtensionSyncResult {
-        await withTaskGroup(of: NotificationExtensionSyncResult.self) { group in
-            let accumulator = NotificationExtensionAccountAccumulator(owner: account.bareJid.rawValue)
-
-            group.addTask {
-                await runClient(
-                    account: account,
-                    applicationSupportURL: applicationSupportURL,
-                    accumulator: accumulator
-                )
-            }
-
-            group.addTask {
-                try? await Task.sleep(nanoseconds: accountTimeoutNanoseconds)
-                return await accumulator.snapshot()
-            }
-
-            let result = await group.next() ?? NotificationExtensionSyncResult()
-            group.cancelAll()
-            return result
-        }
+        let accumulator = NotificationExtensionAccountAccumulator(owner: account.bareJid.rawValue)
+        return await runClient(
+            account: account,
+            applicationSupportURL: applicationSupportURL,
+            accumulator: accumulator
+        )
     }
 
     private func runClient(
@@ -93,21 +82,41 @@ struct NotificationExtensionSyncWorker: Sendable {
                 applicationSupportURL: applicationSupportURL
             )
             let events = await client.events
+            let eventTask = Task {
+                for await event in events {
+                    guard !Task.isCancelled else { break }
+                    _ = await handle(event: event, owner: account.bareJid.rawValue, accumulator: accumulator)
+                }
+            }
 
             await client.dispatch(.jingle(.wakeRecoveryStarted(ttlSeconds: jingleWakeRecoveryTTLSeconds)))
             await client.dispatch(.connect)
+            await waitForAccountEvents(accumulator: accumulator)
 
-            for await event in events {
-                guard !Task.isCancelled else { break }
-                let shouldStop = await handle(event: event, owner: account.bareJid.rawValue, accumulator: accumulator)
-                if shouldStop { break }
-            }
-
+            eventTask.cancel()
             await client.dispatch(.disconnect)
             return await accumulator.snapshot()
         } catch {
             await accumulator.appendFailure(String(describing: error))
             return await accumulator.snapshot()
+        }
+    }
+
+    private func waitForAccountEvents(accumulator: NotificationExtensionAccountAccumulator) async {
+        let startedAt = DispatchTime.now().uptimeNanoseconds
+
+        while DispatchTime.now().uptimeNanoseconds - startedAt < accountTimeoutNanoseconds {
+            if await accumulator.hasCalls {
+                try? await Task.sleep(nanoseconds: callSettleNanoseconds)
+                return
+            }
+
+            if await accumulator.hasMessages {
+                try? await Task.sleep(nanoseconds: messageSettleNanoseconds)
+                return
+            }
+
+            try? await Task.sleep(nanoseconds: idlePollNanoseconds)
         }
     }
 
@@ -117,9 +126,9 @@ struct NotificationExtensionSyncWorker: Sendable {
         applicationSupportURL: URL
     ) throws -> XMPPClientProto {
         let credentials = ClientCredentials.userPassword(localpart, account.password)
-        let config = XMPPClientConfig(
+        let config = try XMPPClientConfig(
             userAgent: userAgent(),
-            storageType: .sqlCipher(try account.persistentStorageMaterial(applicationSupportURL: applicationSupportURL)),
+            storageType: .sqlCipher(account.persistentStorageMaterial(applicationSupportURL: applicationSupportURL)),
             bootstrapMode: .regular(credentials),
             logger: xmppLogger().scoped("xmpp-nse", nil)
         )
@@ -131,34 +140,43 @@ struct NotificationExtensionSyncWorker: Sendable {
         event: ClientEvent,
         owner: String,
         accumulator: NotificationExtensionAccountAccumulator
-    ) async -> Bool {
+    ) async -> NotificationExtensionAccountEventOutcome {
         switch event {
         case .connection(.authenticated),
              .connection(.online):
             logger.info("NSE client connected owner=\(owner, privacy: .public)")
-            return false
+            return .none
 
         case let .messages(.received(message)):
             await accumulator.append(message: makeMessageCandidate(owner: owner, message: message))
-            return false
+            return .none
 
         case let .messages(.catchUpLoaded(messages)):
             for message in messages {
                 await accumulator.append(message: makeMessageCandidate(owner: owner, message: message))
             }
-            return false
+            return .none
 
         case let .jingle(.incomingProposal(from, sid, media)):
             await accumulator.append(call: .init(
                 owner: owner,
                 from: from,
                 sid: sid,
-                media: String(describing: media)
+                media: media.rawValue
             ))
-            return true
+            return .callCandidateChanged
+
+        case let .jingle(.ended(_, sid, _)),
+             let .jingle(.acceptedElsewhere(sid, _)):
+            await accumulator.removeCall(sid: sid)
+            return .callCandidateChanged
+
+        case .jingle(.failed(let reason)):
+            await accumulator.appendFailure(reason)
+            return .none
 
         default:
-            return false
+            return .none
         }
     }
 
@@ -209,18 +227,35 @@ struct NotificationExtensionSyncWorker: Sendable {
     }
 }
 
+private enum NotificationExtensionAccountEventOutcome {
+    case none
+    case callCandidateChanged
+}
+
 private actor NotificationExtensionAccountAccumulator {
     private let owner: String
-    private var calls: [NotificationExtensionCallCandidate] = []
+    private var calls: [String: NotificationExtensionCallCandidate] = [:]
     private var messages: Set<NotificationExtensionMessageCandidate> = []
     private var failures: [NotificationExtensionSyncFailure] = []
+
+    var hasCalls: Bool {
+        !calls.isEmpty
+    }
+
+    var hasMessages: Bool {
+        !messages.isEmpty
+    }
 
     init(owner: String) {
         self.owner = owner
     }
 
     func append(call: NotificationExtensionCallCandidate) {
-        calls.append(call)
+        calls[call.sid] = call
+    }
+
+    func removeCall(sid: String) {
+        calls.removeValue(forKey: sid)
     }
 
     func append(message: NotificationExtensionMessageCandidate?) {
@@ -234,7 +269,7 @@ private actor NotificationExtensionAccountAccumulator {
 
     func snapshot(timeoutReason: String? = nil) -> NotificationExtensionSyncResult {
         var result = NotificationExtensionSyncResult(
-            calls: calls,
+            calls: Array(calls.values),
             messages: Array(messages),
             failures: failures
         )

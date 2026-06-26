@@ -68,12 +68,16 @@ final class CallsModel: ObservableObject {
             isVideoEnabled: media == .video
         )
         activeCall = call
-        kit.start(call)
+        Task {
+            await requestOutgoingStart(call)
+        }
     }
 
     func answer(_ callId: UUID) {
         guard let call = activeCall, call.id == callId else { return }
-        kit.answer(call)
+        Task {
+            await requestIncomingAnswer(call)
+        }
     }
 
     func end(_ callId: UUID) {
@@ -161,16 +165,16 @@ private extension CallsModel {
             )
             await rtc.addRemoteIce(session: call.session, ice: ice)
 
-        case let .ended(_, sid, reason):
+        case let .ended(from, sid, reason):
+            guard isOwnJid(from, owner: runtimeEvent.owner) == false else { return }
             await finish(sid: sid, reason: finishReason(reason), report: true)
 
         case let .acceptedElsewhere(sid, _):
             await finish(sid: sid, reason: .acceptedElsewhere, report: true)
 
         case .failed:
-            if let call = activeCall {
-                await finish(sid: call.sid, reason: .failed, report: true)
-            }
+            guard let call = activeCall, call.owner == runtimeEvent.owner else { return }
+            await finish(sid: call.sid, reason: .failed, report: true)
         }
     }
 
@@ -229,6 +233,8 @@ private extension CallsModel {
             }
 
         case let .failed(session):
+            guard let call = activeCall, call.session == session else { return }
+            try? await clients.send(.init(owner: call.owner, action: .jingle(.hangup(sid: call.sid))))
             await finish(sid: session.sid, reason: .failed, report: true)
 
         case let .localVideo(session, available):
@@ -275,17 +281,40 @@ private extension CallsModel {
         try? await clients.send(.init(owner: owner, action: .jingle(.reportIncomingRinging(sid: sid))))
     }
 
-    func startActiveOutgoingCall() async {
-        guard var call = activeCall else { return }
+    func requestIncomingAnswer(_ call: Call) async {
+        guard activeCall?.id == call.id else { return }
         guard await CallPermissions.check(video: call.isVideo) else {
-            await finish(reason: .permissionDenied, report: true)
+            try? await clients.send(.init(owner: call.owner, action: .jingle(.declineIncoming(sid: call.sid))))
+            await finish(sid: call.sid, reason: .permissionDenied, report: true)
             return
         }
+
+        guard activeCall?.id == call.id else { return }
+        kit.answer(call)
+    }
+
+    func requestOutgoingStart(_ call: Call) async {
+        guard activeCall?.id == call.id else { return }
+        guard await CallPermissions.check(video: call.isVideo) else {
+            await finish(sid: call.sid, reason: .permissionDenied, report: false)
+            return
+        }
+
+        guard activeCall?.id == call.id else { return }
+        kit.start(call)
+    }
+
+    func startActiveOutgoingCall() async {
+        guard var call = activeCall else { return }
 
         call.phase = .ringing
         activeCall = call
         kit.reportConnecting(call)
         await rtc.start(session: call.session, video: call.isVideo)
+        try? await clients.send(.init(
+            owner: call.owner,
+            action: .jingle(.reset)
+        ))
         try? await clients.send(.init(
             owner: call.owner,
             action: .jingle(.startOutgoing(to: call.peer, sid: call.sid, media: call.media))
@@ -351,6 +380,11 @@ private extension CallsModel {
         guard var call = activeCall, call.sid == sid else { return }
         mutate(&call)
         activeCall = call
+    }
+
+    func isOwnJid(_ jid: String, owner: BareJID) -> Bool {
+        let bare = jid.components(separatedBy: "/").first ?? jid
+        return bare == owner.rawValue
     }
 
     func finishReason(_ reason: String) -> Call.FinishReason {

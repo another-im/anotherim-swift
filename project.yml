@@ -76,8 +76,8 @@ targets:
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
         NSPhotoLibraryUsageDescription: Allow app to send photo from gallery in attachments
-        NSCameraUsageDescription: Allow app to take picture from camera and send it in atachments
-        NSMicrophoneUsageDescription: Allow app to take sound from microphone for attachment video
+        NSCameraUsageDescription: Allow app to use camera for video calls and attachments
+        NSMicrophoneUsageDescription: Allow app to use microphone for audio and video calls
         NSLocationWhenInUseUsageDescription: Allow app to take your geo to send it in attachment
         NSLocationAlwaysAndWhenInUseUsageDescription: Allow app to take your geo to send it in attachment
         UISupportsDocumentBrowser: true
@@ -87,6 +87,7 @@ targets:
         # UIUserInterfaceStyle: Light
         UIBackgroundModes:
           - remote-notification
+          - voip
         CFBundleDisplayName: another.im
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)

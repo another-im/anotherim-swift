@@ -12,7 +12,6 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
     private let finishLock = NSLock()
 
     private var contentHandler: ((UNNotificationContent) -> Void)?
-    private var callKitReporter: NotificationExtensionCallKitReporter?
     private var bestAttemptContent: UNMutableNotificationContent?
     private var didFinish = false
 
@@ -105,53 +104,14 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
             logger.info("NSE decision show subscription")
             handler(replacedContent(title: title, body: body, originalContent: originalContent))
 
-        case .reportCall(let call):
-            logger.info("NSE decision report CallKit")
-            reportCall(call, handler: handler, originalContent: originalContent)
-        }
-    }
-
-    private func reportCall(
-        _ call: NotificationExtensionCallCandidate,
-        handler: @escaping (UNNotificationContent) -> Void,
-        originalContent: UNMutableNotificationContent
-    ) {
-        let reporter = NotificationExtensionCallKitReporter()
-        let handlerBox = NotificationContentHandlerBox(handler)
-        let contentBox = NotificationMutableContentBox(originalContent)
-        callKitReporter = reporter
-
-        Task { [weak self, reporter, handlerBox, contentBox] in
-            let error = await reporter.report(call)
-            self?.finishCallReport(
-                error: error,
-                call: call,
-                handlerBox: handlerBox,
-                contentBox: contentBox
-            )
-        }
-    }
-
-    private func finishCallReport(
-        error: String?,
-        call: NotificationExtensionCallCandidate,
-        handlerBox: NotificationContentHandlerBox,
-        contentBox: NotificationMutableContentBox
-    ) {
-        callKitReporter = nil
-
-        if let error {
-            logger.error("NSE CallKit report failed: \(error, privacy: .public)")
-            handlerBox.handler(replacedContent(
-                title: "Incoming call",
-                body: "\(call.from) · \(call.media)",
-                originalContent: contentBox.content
+        case .reportCall:
+            logger.info("NSE decision show mocked incoming call")
+            handler(replacedContent(
+                title: "IncomingCall",
+                body: "IncomingCall",
+                originalContent: originalContent
             ))
-            return
         }
-
-        logger.info("NSE CallKit report succeeded")
-        handlerBox.handler(UNMutableNotificationContent())
     }
 
     private func suppressedContent(
@@ -180,21 +140,5 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
         content.subtitle = ""
         content.body = body
         return content
-    }
-}
-
-private final class NotificationContentHandlerBox: @unchecked Sendable {
-    let handler: (UNNotificationContent) -> Void
-
-    init(_ handler: @escaping (UNNotificationContent) -> Void) {
-        self.handler = handler
-    }
-}
-
-private final class NotificationMutableContentBox: @unchecked Sendable {
-    let content: UNMutableNotificationContent
-
-    init(_ content: UNMutableNotificationContent) {
-        self.content = content
     }
 }

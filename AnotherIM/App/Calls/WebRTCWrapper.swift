@@ -18,7 +18,10 @@ final actor WebRTCWrapper {
 
     enum ConnectionState {
         case connected
+        case connecting
+        case disconnected
         case failed
+        case closed
         case other
 
         static func from(_ state: RTCPeerConnectionState) -> ConnectionState {
@@ -26,8 +29,17 @@ final actor WebRTCWrapper {
             case .connected:
                 return .connected
 
-            case .failed, .closed, .disconnected:
+            case .connecting:
+                return .connecting
+
+            case .disconnected:
+                return .disconnected
+
+            case .failed:
                 return .failed
+
+            case .closed:
+                return .closed
 
             default:
                 return .other
@@ -60,6 +72,8 @@ final actor WebRTCWrapper {
     private var capturer: RTCCameraVideoCapturer?
     private var cameraPosition: AVCaptureDevice.Position = .front
     private var wantsVideo = false
+    private var disconnectTask: Task<Void, Never>?
+    private var hasEverConnected = false
 
     var events: AsyncStream<Event> {
         stream
@@ -81,6 +95,9 @@ final actor WebRTCWrapper {
         wantsVideo = video
         remoteDescriptionApplied = false
         remoteIce.removeAll()
+        disconnectTask?.cancel()
+        disconnectTask = nil
+        hasEverConnected = false
 
         let config = RTCConfiguration()
         config.sdpSemantics = .unifiedPlan
@@ -102,9 +119,13 @@ final actor WebRTCWrapper {
             return
         }
 
+        disconnectTask?.cancel()
+        disconnectTask = nil
+        hasEverConnected = false
+        let currentConnection = connection
+
         stopCapture()
         detachRenderers()
-        connection?.close()
         connection = nil
         delegate = nil
         self.session = nil
@@ -112,6 +133,7 @@ final actor WebRTCWrapper {
         remoteVideoTrack = nil
         remoteIce.removeAll()
         remoteDescriptionApplied = false
+        currentConnection?.close()
     }
 
     func makeOffer(session: CallSessionIdentity) {
@@ -168,13 +190,32 @@ final actor WebRTCWrapper {
 
         switch state {
         case .connected:
+            hasEverConnected = true
+            disconnectTask?.cancel()
+            disconnectTask = nil
             continuation.yield(.connected(session))
 
+        case .connecting:
+            disconnectTask?.cancel()
+            disconnectTask = nil
+
+        case .disconnected:
+            disconnectTask?.cancel()
+            let grace: Duration = hasEverConnected ? .seconds(8) : .seconds(15)
+            disconnectTask = Task { [weak self, session] in
+                try? await Task.sleep(for: grace)
+                guard Task.isCancelled == false else { return }
+                await self?.failIfCurrent(session)
+            }
+
         case .failed:
+            disconnectTask?.cancel()
+            disconnectTask = nil
             continuation.yield(.failed(session))
 
-        case .other:
-            break
+        case .closed, .other:
+            disconnectTask?.cancel()
+            disconnectTask = nil
         }
     }
 
@@ -340,6 +381,11 @@ private extension WebRTCWrapper {
             kRTCMediaConstraintsOfferToReceiveAudio: kRTCMediaConstraintsValueTrue,
             kRTCMediaConstraintsOfferToReceiveVideo: video ? kRTCMediaConstraintsValueTrue : kRTCMediaConstraintsValueFalse
         ]
+    }
+
+    func failIfCurrent(_ session: CallSessionIdentity) {
+        guard self.session == session else { return }
+        continuation.yield(.failed(session))
     }
 
     func yield(session: CallSessionIdentity, _ event: Event) {

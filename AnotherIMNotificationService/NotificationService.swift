@@ -39,7 +39,7 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
 
     override func serviceExtensionTimeWillExpire() {
         logger.warning("NSE time will expire")
-        finish(decision: .showOriginal)
+        finish(decision: .suppress(reason: .timeout))
     }
 
     private func classify() async -> NotificationInterceptionDecision {
@@ -52,18 +52,11 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
             return .suppress(reason: .vaultUnavailable)
         }
 
-        do {
-            let vault = try AccountsVault.makeDefault()
-            let accountsCount = try await vault.backgroundAccountsCount()
-            logger.info("NSE background unlock succeeded accounts=\(accountsCount)")
-            return .showMessage(
-                title: "[MOCK ACCOUNTS OK]",
-                body: "accounts: \(accountsCount)"
-            )
-        } catch {
-            logger.error("NSE background unlock failed: \(String(describing: error), privacy: .public)")
-            return .suppress(reason: .backgroundUnlockFailed(String(describing: error)))
-        }
+        let result = await NotificationExtensionSyncWorker().run()
+        logger.info(
+            "NSE sync result calls=\(result.calls.count) messages=\(result.messages.count) subscriptions=\(result.subscriptionRequests.count) failures=\(result.failures.count)"
+        )
+        return NotificationExtensionClassifier().classify(result)
     }
 
     private func finish(decision: NotificationInterceptionDecision) {
@@ -99,20 +92,24 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
             logger.info("NSE decision show original")
             handler(originalContent)
 
-        case .showMessage(let title, let body):
+        case .showMessage(let replacement):
             logger.info("NSE decision show message")
-            handler(replacedContent(title: title, body: body, originalContent: originalContent))
+            handler(replacedContent(
+                title: replacement.title,
+                body: replacement.body,
+                originalContent: originalContent
+            ))
 
         case .showSubscription(let title, let body):
             logger.info("NSE decision show subscription")
             handler(replacedContent(title: title, body: body, originalContent: originalContent))
 
-        case .reportCall:
-            // Real CallKit reporting will be added after background unlock/runtime exists.
+        case .reportCall(let call):
+            // Real CallKit reporting will be added after the sync classifier proves stable.
             logger.info("NSE decision report call mock")
             handler(replacedContent(
-                title: "[MOCK CALL]",
-                body: "Incoming call classification branch reached",
+                title: "Incoming call",
+                body: "\(call.from) · \(call.media)",
                 originalContent: originalContent
             ))
         }
@@ -144,36 +141,5 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
         content.subtitle = ""
         content.body = body
         return content
-    }
-}
-
-private enum NotificationInterceptionDecision {
-    case suppress(reason: NotificationSuppressionReason)
-    case showOriginal
-    case showMessage(title: String, body: String)
-    case showSubscription(title: String, body: String)
-    case reportCall
-}
-
-private enum NotificationSuppressionReason: CustomStringConvertible {
-    case vaultUnavailable
-    case backgroundUnlockFailed(String)
-    case noImportantChanges
-    case timeout
-
-    var description: String {
-        switch self {
-        case .vaultUnavailable:
-            "Vault unavailable"
-
-        case .backgroundUnlockFailed(let message):
-            "Background unlock failed: \(message)"
-
-        case .noImportantChanges:
-            "No important changes"
-
-        case .timeout:
-            "Classification timed out"
-        }
     }
 }

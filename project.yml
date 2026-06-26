@@ -247,6 +247,8 @@ targets:
       - sdk: CryptoKit.framework
       - package: SQLiteDB
         link: true
+      - package: another-logger-swift
+        link: true
       - package: another-xmpp
         link: true
 

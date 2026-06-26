@@ -201,6 +201,11 @@ targets:
     type: app-extension
     platform: iOS
     deploymentTarget: 18.1
+    # TODO: needs apple approval
+    # entitlements:
+    #   path: AnotherIMNotificationService/AnotherIMNotificationService.entitlements
+    #   properties:
+    #     com.apple.developer.usernotifications.filtering: true
     info:
       path: AnotherIMNotificationService/Info.plist
       properties:
@@ -216,6 +221,8 @@ targets:
         - sharedVersioning
       base:
         PRODUCT_BUNDLE_IDENTIFIER: im.narayana.anotherim.ios.NotificationService
+        # TODO: needs apple approval
+        # CODE_SIGN_ENTITLEMENTS: AnotherIMNotificationService/AnotherIMNotificationService.entitlements
         SWIFT_VERSION: "6"
         APPLICATION_EXTENSION_API_ONLY: true
 

@@ -166,7 +166,15 @@ private extension ChatViewModel {
 
             shouldConsumeHistoryExtension = false
             chatPhase = .loadingOlder
-            await requestMessages(anchor: anchor, type: direction)
+
+            let pageAnchor: MessageAnchor?
+            if direction == .older {
+                pageAnchor = messages.first?.anchor
+            } else {
+                pageAnchor = anchor
+            }
+
+            await requestMessages(anchor: pageAnchor, type: direction)
 
         case let .messages(.queued(message)):
             guard message.dialogId == currentDialogId else { return }

@@ -232,8 +232,10 @@ private extension ChatViewModel {
     }
 
     func applyUpdatedMessage(_ message: Message) {
-        guard messages.contains(where: { $0.anchor == message.anchor }) else { return }
-        merge([message], replaceExisting: true)
+        guard let index = messages.firstIndex(where: { $0.id == message.id }) else { return }
+        messages[index] = message
+        messages.sort { $0.anchor < $1.anchor }
+        rebuildItems()
     }
 
     func rebuildItems() {

@@ -37,6 +37,16 @@ extension AccountsStore {
         try fetchAccounts(whereClause: "1 = 1")
     }
 
+    func accountsCount() throws -> Int {
+        let statement = try connection.prepare("SELECT COUNT(*) FROM accounts")
+        for row in statement {
+            if let count = row[0] as? Int64 {
+                return Int(count)
+            }
+        }
+        return 0
+    }
+
     func enabledAccounts() throws -> [AccountRecord] {
         try fetchAccounts(whereClause: "enabled = 1")
     }

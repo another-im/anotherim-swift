@@ -140,6 +140,11 @@ extension AccountsVault {
         return try openStore(header: header, vaultKey: vaultKey)
     }
 
+    func backgroundAccountsCount() async throws -> Int {
+        let store = try unlockForBackground()
+        return try await store.accountsCount()
+    }
+
     func backgroundVaultProbe() -> AppBackgroundVaultProbe {
         AppBackgroundVaultAccess.probe()
     }

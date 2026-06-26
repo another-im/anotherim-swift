@@ -232,6 +232,8 @@ targets:
     sources:
       - path: AnotherIMNotificationService
       - path: AnotherIMShared
+      - path: AnotherIM/App/Accounts
+      - path: AnotherIM/Extensions/Foundation
     settings:
       groups:
         - sharedVersioning
@@ -240,5 +242,12 @@ targets:
         CODE_SIGN_ENTITLEMENTS: AnotherIMNotificationService/AnotherIMNotificationService.entitlements
         SWIFT_VERSION: "6"
         APPLICATION_EXTENSION_API_ONLY: true
+    dependencies:
+      - sdk: Security.framework
+      - sdk: CryptoKit.framework
+      - package: SQLiteDB
+        link: true
+      - package: another-xmpp
+        link: true
 
 parallelizeBuild: true

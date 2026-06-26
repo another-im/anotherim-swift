@@ -1,13 +1,15 @@
+import Foundation
 import os
 import UserNotifications
 
-final class NotificationService: UNNotificationServiceExtension {
+final class NotificationService: UNNotificationServiceExtension, @unchecked Sendable {
     private static let realFilteringEnabled = false
 
     private let logger = Logger(
         subsystem: "im.narayana.anotherim.ios.NotificationService",
         category: "NotificationService"
     )
+    private let finishLock = NSLock()
 
     private var contentHandler: ((UNNotificationContent) -> Void)?
     private var bestAttemptContent: UNMutableNotificationContent?
@@ -22,32 +24,25 @@ final class NotificationService: UNNotificationServiceExtension {
 
         guard let bestAttemptContent = request.content.mutableCopy() as? UNMutableNotificationContent else {
             logger.warning("NSE failed to create mutable notification content")
-            didFinish = true
-            contentHandler(request.content)
+            finish(decision: .showOriginal)
             return
         }
 
         self.bestAttemptContent = bestAttemptContent
 
-        let decision = classify(request: request, originalContent: bestAttemptContent)
-        finish(decision: decision, originalContent: bestAttemptContent)
+        Task { [weak self] in
+            guard let self else { return }
+            let decision = await self.classify()
+            self.finish(decision: decision)
+        }
     }
 
     override func serviceExtensionTimeWillExpire() {
         logger.warning("NSE time will expire")
-
-        guard let bestAttemptContent else {
-            finish(decision: .showOriginal, originalContent: UNMutableNotificationContent())
-            return
-        }
-
-        finish(decision: .showOriginal, originalContent: bestAttemptContent)
+        finish(decision: .showOriginal)
     }
 
-    private func classify(
-        request _: UNNotificationRequest,
-        originalContent _: UNMutableNotificationContent
-    ) -> NotificationInterceptionDecision {
+    private func classify() async -> NotificationInterceptionDecision {
         let probe = AppBackgroundVaultAccess.probe()
         logger.info(
             "NSE vault probe header=\(probe.hasHeader) backgroundKey=\(probe.hasBackgroundVaultKey) keySize=\(probe.backgroundVaultKeySize ?? 0)"
@@ -57,49 +52,65 @@ final class NotificationService: UNNotificationServiceExtension {
             return .suppress(reason: .vaultUnavailable)
         }
 
-        return .showMessage(
-            title: "[MOCK VAULT OK]",
-            body: "NSE can read shared vault material"
-        )
+        do {
+            let vault = try AccountsVault.makeDefault()
+            let accountsCount = try await vault.backgroundAccountsCount()
+            logger.info("NSE background unlock succeeded accounts=\(accountsCount)")
+            return .showMessage(
+                title: "[MOCK ACCOUNTS OK]",
+                body: "accounts: \(accountsCount)"
+            )
+        } catch {
+            logger.error("NSE background unlock failed: \(String(describing: error), privacy: .public)")
+            return .suppress(reason: .backgroundUnlockFailed(String(describing: error)))
+        }
     }
 
-    private func finish(
-        decision: NotificationInterceptionDecision,
-        originalContent: UNMutableNotificationContent
-    ) {
+    private func finish(decision: NotificationInterceptionDecision) {
+        let handler: ((UNNotificationContent) -> Void)?
+        let originalContent: UNMutableNotificationContent
+
+        finishLock.lock()
+
         guard !didFinish else {
+            finishLock.unlock()
             logger.warning("NSE finish ignored because content was already delivered")
             return
         }
 
-        guard let contentHandler else {
+        didFinish = true
+        handler = contentHandler
+        originalContent = bestAttemptContent?.mutableCopy() as? UNMutableNotificationContent
+            ?? UNMutableNotificationContent()
+
+        finishLock.unlock()
+
+        guard let handler else {
             logger.warning("NSE finish ignored because content handler is missing")
             return
         }
 
-        didFinish = true
-
         switch decision {
         case .suppress(let reason):
             logger.info("NSE decision suppress: \(reason.description, privacy: .public)")
-            contentHandler(suppressedContent(reason: reason, originalContent: originalContent))
+            handler(suppressedContent(reason: reason, originalContent: originalContent))
 
         case .showOriginal:
             logger.info("NSE decision show original")
-            contentHandler(originalContent)
+            handler(originalContent)
 
         case .showMessage(let title, let body):
             logger.info("NSE decision show message")
-            contentHandler(replacedContent(title: title, body: body, originalContent: originalContent))
+            handler(replacedContent(title: title, body: body, originalContent: originalContent))
 
         case .showSubscription(let title, let body):
             logger.info("NSE decision show subscription")
-            contentHandler(replacedContent(title: title, body: body, originalContent: originalContent))
+            handler(replacedContent(title: title, body: body, originalContent: originalContent))
 
         case .reportCall:
             // Real CallKit reporting will be added after background unlock/runtime exists.
             logger.info("NSE decision report call mock")
-            contentHandler(replacedContent(
+            handler(replacedContent(
                 title: "[MOCK CALL]",
                 body: "Incoming call classification branch reached",
                 originalContent: originalContent
@@ -146,6 +157,7 @@ private enum NotificationInterceptionDecision {
 
 private enum NotificationSuppressionReason: CustomStringConvertible {
     case vaultUnavailable
+    case backgroundUnlockFailed(String)
     case noImportantChanges
     case timeout
 
@@ -153,8 +165,13 @@ private enum NotificationSuppressionReason: CustomStringConvertible {
         switch self {
         case .vaultUnavailable:
             "Vault unavailable"
+
+        case .backgroundUnlockFailed(let message):
+            "Background unlock failed: \(message)"
+
         case .noImportantChanges:
             "No important changes"
+
         case .timeout:
             "Classification timed out"
         }

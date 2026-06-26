@@ -1,34 +1,78 @@
 import another_xmpp
 import Foundation
 
+enum NotificationWakeResult {
+    case skippedLocked
+    case started
+    case failed
+
+    func merged(with result: NotificationWakeResult) -> NotificationWakeResult {
+        switch (self, result) {
+        case (.failed, _), (_, .failed):
+            return .failed
+
+        case (.started, _), (_, .started):
+            return .started
+
+        case (.skippedLocked, .skippedLocked):
+            return .skippedLocked
+        }
+    }
+}
+
 @MainActor
 final class NotificationWakeCoordinator {
-    private var task: Task<Void?, Never>?
+    private let debounceNanoseconds: UInt64 = 1_000_000_000
 
-    func handleWake(env: AppEnvironment) async {
+    private var task: Task<NotificationWakeResult, Never>?
+    private var receivedRevision = 0
+    private var completedRevision = 0
+
+    func handleWake(env: AppEnvironment) async -> NotificationWakeResult {
+        receivedRevision += 1
+        env.notifications.beginPushWakeWindow()
+
         if let task {
-            await task.value
-            return
+            return await task.value
         }
 
-        let task = Task { @MainActor [weak env] in
-            await env?.runNotificationWakePipeline()
+        let task = Task { [weak self, weak env] () -> NotificationWakeResult in
+            guard let self else { return .failed }
+            defer { self.task = nil }
+
+            var mergedResult: NotificationWakeResult = .skippedLocked
+
+            while completedRevision < receivedRevision {
+                let targetRevision = receivedRevision
+                try? await Task.sleep(nanoseconds: debounceNanoseconds)
+
+                guard let env else {
+                    return mergedResult.merged(with: .failed)
+                }
+
+                env.notifications.beginPushWakeWindow()
+                let result = await env.runNotificationWakePipeline()
+                mergedResult = mergedResult.merged(with: result)
+                completedRevision = targetRevision
+            }
+
+            return mergedResult
         }
+
         self.task = task
-        await task.value
-        self.task = nil
+        return await task.value
     }
 }
 
 @MainActor
 extension AppEnvironment {
-    func handlePushWake() async {
+    func handlePushWake() async -> NotificationWakeResult {
         await notificationWakeCoordinator.handleWake(env: self)
     }
 
-    func runNotificationWakePipeline() async {
+    func runNotificationWakePipeline() async -> NotificationWakeResult {
         guard let store else {
-            return
+            return .skippedLocked
         }
 
         do {
@@ -40,7 +84,10 @@ extension AppEnvironment {
             await recoverCallsAfterPushWake(ttlSeconds: 60)
             await connectActiveClients()
             await syncPushRegistrations()
-        } catch {}
+            return .started
+        } catch {
+            return .failed
+        }
     }
 
     private func connectActiveClients() async {

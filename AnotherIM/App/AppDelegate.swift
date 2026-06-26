@@ -21,15 +21,17 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_: UIApplication, didFailToRegisterForRemoteNotificationsWithError _: Error) {}
 
     func application(_: UIApplication, didReceiveRemoteNotification _: [AnyHashable: Any], fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
-        RemoteNotificationBridge.handleWake()
-        completionHandler(.newData)
+        Task { @MainActor in
+            let result = await RemoteNotificationBridge.handleWake()
+            completionHandler(result.backgroundFetchResult)
+        }
     }
 }
 
 private final class AppNotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
     func userNotificationCenter(_: UNUserNotificationCenter, didReceive _: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
         Task { @MainActor in
-            RemoteNotificationBridge.handleWake()
+            _ = await RemoteNotificationBridge.handleWake()
         }
         completionHandler()
     }
@@ -58,7 +60,9 @@ private enum RemoteNotificationBridge {
         }
 
         hasPendingWake = false
-        handleWake()
+        Task { @MainActor in
+            _ = await handleWake()
+        }
     }
 
     static func register(token: Data) {
@@ -72,14 +76,27 @@ private enum RemoteNotificationBridge {
         }
     }
 
-    static func handleWake() {
+    static func handleWake() async -> NotificationWakeResult {
         guard let env else {
             hasPendingWake = true
-            return
+            return .skippedLocked
         }
 
-        Task { @MainActor in
-            await env.handlePushWake()
+        return await env.handlePushWake()
+    }
+}
+
+private extension NotificationWakeResult {
+    var backgroundFetchResult: UIBackgroundFetchResult {
+        switch self {
+        case .skippedLocked:
+            return .noData
+
+        case .started:
+            return .newData
+
+        case .failed:
+            return .failed
         }
     }
 }

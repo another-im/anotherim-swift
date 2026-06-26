@@ -24,8 +24,6 @@ options:
     rm -rf ./AnotherIM.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
     swiftgen
 
-
-
 packages:
   SwiftfulRouting:
     url: https://github.com/SwiftfulThinking/SwiftfulRouting
@@ -55,6 +53,13 @@ packages:
 settings:
   DEVELOPMENT_TEAM: K78H7BT98L
 
+settingGroups:
+  sharedVersioning:
+    base:
+      MARKETING_VERSION: "0.1.0"
+      CURRENT_PROJECT_VERSION: 41
+
+
 targets:
   # iOS App
   AnotherIM:
@@ -83,8 +88,8 @@ targets:
         UIBackgroundModes:
           - remote-notification
         CFBundleDisplayName: another.im
-        CFBundleShortVersionString: "0.1.0"
-        CFBundleVersion: "41"
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
 
     entitlements:
       path: AnotherIM/AnotherIM.entitlements
@@ -100,17 +105,22 @@ targets:
           - xmls
           - Legacy
     settings:
-      TARGETED_DEVICE_FAMILY: 1
-      DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
-      PRODUCT_BUNDLE_IDENTIFIER: im.narayana.anotherim.ios
-      CODE_SIGN_ENTITLEMENTS: AnotherIM/AnotherIM.entitlements
-      DEAD_CODE_STRIPPING: true
-      SWIFT_VERSION: "6"
+      groups:
+        - sharedVersioning
+      base:
+        TARGETED_DEVICE_FAMILY: 1
+        DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
+        PRODUCT_BUNDLE_IDENTIFIER: im.narayana.anotherim.ios
+        CODE_SIGN_ENTITLEMENTS: AnotherIM/AnotherIM.entitlements
+        DEAD_CODE_STRIPPING: true
+        SWIFT_VERSION: "6"
     dependencies:
       - sdk: Security.framework
       - sdk: CryptoKit.framework
       - sdk: CallKit.framework
       # - sdk: PushKit.framework
+      - target: AnotherIMNotificationService
+        embed: true
       - package: SwiftfulRouting
         link: true
       - package: SQLiteDB
@@ -185,5 +195,28 @@ targets:
       associatedDomains:
         domains:
           - webcredentials:another.im
+
+
+  AnotherIMNotificationService:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: 18.1
+    info:
+      path: AnotherIMNotificationService/Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+    sources:
+      - path: AnotherIMNotificationService
+    settings:
+      groups:
+        - sharedVersioning
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: im.narayana.anotherim.ios.NotificationService
+        SWIFT_VERSION: "6"
+        APPLICATION_EXTENSION_API_ONLY: true
 
 parallelizeBuild: true

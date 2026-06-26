@@ -117,7 +117,7 @@ xcuserdata
 #
 *.moved-aside
 *.xcodeproj
-/Info.plist
+*Info.plist
 /.nvim
 /buildServer.json
 /xmls

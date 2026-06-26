@@ -440,12 +440,36 @@ private extension ScrollEngineCoordinator {
             parent.items.count > renderedItems.count &&
             parent.items.first?.id != renderedItems.first?.id
 
-        let animated = !isUserInitiatedScrolling(controller)
+        let didAppendAtBottom =
+            parent.items.count > renderedItems.count &&
+            parent.items.first?.id == renderedItems.first?.id &&
+            parent.items.last?.id != renderedItems.last?.id
+
+        let wasAtBottom = isAtBottom(controller.collectionView)
+        let shouldStickToBottom = didAppendAtBottom && wasAtBottom && !isUserInitiatedScrolling(controller)
+        let shouldKeepPosition = !shouldStickToBottom && !isUserInitiatedScrolling(controller)
+        let positionSnapshot = shouldKeepPosition ? stableSnapshot(for: controller) : nil
+        let animated = shouldKeepPosition
         isApplyingUpdate = true
 
         CATransaction.begin()
         CATransaction.setCompletionBlock { [weak self, weak controller] in
             guard let self, let controller else { return }
+
+            controller.collectionView.collectionViewLayout.invalidateLayout()
+            controller.collectionView.layoutIfNeeded()
+
+            if shouldStickToBottom {
+                UIView.performWithoutAnimation {
+                    controller.collectionView.contentOffset = self.bottomContentOffset(
+                        for: controller.collectionView,
+                        layout: controller.layout
+                    )
+                    controller.collectionView.layoutIfNeeded()
+                }
+            } else if shouldKeepPosition, let positionSnapshot {
+                controller.layout.restoreContentOffset(with: positionSnapshot)
+            }
 
             self.isApplyingUpdate = false
             self.publishViewportSignals(controller.collectionView)

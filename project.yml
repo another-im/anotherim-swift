@@ -56,8 +56,9 @@ settings:
 settingGroups:
   sharedVersioning:
     base:
-      MARKETING_VERSION: "0.1.0"
-      CURRENT_PROJECT_VERSION: 41
+      PROJECT_NAME: another.im
+      MARKETING_VERSION: "0.2.0"
+      CURRENT_PROJECT_VERSION: 42
 
 
 targets:
@@ -88,7 +89,7 @@ targets:
         UIBackgroundModes:
           - remote-notification
           - voip
-        CFBundleDisplayName: another.im
+        CFBundleDisplayName: $(PROJECT_NAME)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ANOTHERIM_APP_GROUP_IDENTIFIER: group.im.narayana.anotherim.ios
@@ -213,6 +214,7 @@ targets:
     info:
       path: AnotherIMNotificationService/Info.plist
       properties:
+        CFBundleDisplayName: $(PROJECT_NAME)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ANOTHERIM_APP_GROUP_IDENTIFIER: group.im.narayana.anotherim.ios

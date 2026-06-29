@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 
-struct NotificationExtensionSyncResult: Sendable {
+struct NotificationExtensionSyncResult {
     var calls: [NotificationExtensionCallCandidate] = []
     var messages: [NotificationExtensionMessageCandidate] = []
     var subscriptionRequests: [NotificationExtensionSubscriptionCandidate] = []
@@ -19,7 +19,7 @@ struct NotificationExtensionSyncResult: Sendable {
     }
 }
 
-struct NotificationExtensionCallCandidate: Sendable {
+struct NotificationExtensionCallCandidate {
     let owner: String
     let from: String
     let sid: String
@@ -51,19 +51,20 @@ struct NotificationExtensionCallCandidate: Sendable {
     }
 }
 
-struct NotificationExtensionMessageCandidate: Sendable, Hashable {
+struct NotificationExtensionMessageCandidate: Hashable {
     let owner: String
     let dialogId: String
     let messageId: String
     let body: String
 }
 
-struct NotificationExtensionSubscriptionCandidate: Sendable {
+// swiftlint:disable:next type_name
+struct NotificationExtensionSubscriptionCandidate {
     let owner: String
     let from: String
 }
 
-struct NotificationExtensionSyncFailure: Sendable {
+struct NotificationExtensionSyncFailure {
     let owner: String
     let reason: String
 }

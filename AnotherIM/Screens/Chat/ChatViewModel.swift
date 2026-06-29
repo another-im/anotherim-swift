@@ -14,6 +14,8 @@ enum ChatPhase {
     @Published private(set) var chatPhase: ChatPhase = .idle
     @Published private(set) var initialPageLoadedToken: UInt64 = 0
 
+    @Published private(set) var subtitle: String = "inactive"
+
     private let appEnv: AppEnvironment
     private let owner: BareJID
     private let chat: ChatSummary
@@ -42,10 +44,6 @@ enum ChatPhase {
 
     var title: String {
         chat.title ?? "Chat"
-    }
-
-    var subtitle: String {
-        "active"
     }
 
     var canStartCall: Bool {
@@ -187,6 +185,13 @@ private extension ChatViewModel {
         case let .messages(.updated(message)):
             guard message.dialogId == currentDialogId else { return }
             applyUpdatedMessage(message)
+
+        case let .messages(.chatStateChanged(_, state)):
+            switch state {
+            case .active: subtitle = L10n.Chat.Status.active
+            case .composing: subtitle = L10n.Chat.Status.composing
+            default: subtitle = L10n.Chat.Status.inactive
+            }
 
         default:
             break

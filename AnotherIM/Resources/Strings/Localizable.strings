@@ -163,6 +163,9 @@
 //"Chat.status.loading" = "loading...";
 //"Chat.status.ended" = "All messages has been loaded";
 //"Chat.status.lastSeen.recently" = "last seen recently";
+"Chat.status.active" = "active";
+"Chat.status.composing" = "... composing";
+"Chat.status.inactive" = "inactive";
 
 //// MARK: - Settings
 "Settings.Main.title" = "Settings";

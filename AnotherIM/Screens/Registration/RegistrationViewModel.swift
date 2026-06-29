@@ -525,6 +525,7 @@ struct RegistrationCaptchaState: Equatable {
         for field in challenge.dataForm?.fields ?? [] {
             for uri in field.media.flatMap(\.uris)
                 where uri.type.hasPrefix("image/") && uri.uri.lowercased().hasPrefix("cid:")
+            // swiftlint:disable:next opening_brace
             {
                 if let data = challenge.bitsOfBinaryData(forURI: uri.uri)?.data {
                     return data

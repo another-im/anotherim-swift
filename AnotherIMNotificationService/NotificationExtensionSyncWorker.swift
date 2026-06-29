@@ -142,6 +142,7 @@ struct NotificationExtensionSyncWorker {
         accumulator: NotificationExtensionAccountAccumulator
     ) async -> NotificationExtensionAccountEventOutcome {
         switch event {
+        // swiftlint:disable indentation_width
         case .connection(.authenticated),
              .connection(.online):
             logger.info("NSE client connected owner=\(owner, privacy: .public)")
@@ -177,6 +178,7 @@ struct NotificationExtensionSyncWorker {
 
         default:
             return .none
+            // swiftlint:enable indentation_width
         }
     }
 

@@ -14,6 +14,7 @@ enum AppSharedPaths {
         if
             let appGroupIdentifier = AppSharedConfiguration.appGroupIdentifier,
             let appGroupURL = fileManager.containerURL(forSecurityApplicationGroupIdentifier: appGroupIdentifier)
+        // swiftlint:disable:next opening_brace
         {
             baseURL = appGroupURL
         } else {

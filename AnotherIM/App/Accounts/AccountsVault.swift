@@ -243,6 +243,7 @@ private extension AccountsVault {
         switch error {
         case .readFailed(let status):
             .keychainReadFailed(status)
+            
         case .writeFailed(let status):
             .keychainWriteFailed(status)
         }

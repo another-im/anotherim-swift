@@ -8,6 +8,7 @@ struct ChatScreen: View {
     @StateObject private var viewModel: ChatViewModel
 
     @State private var inputHeight: CGFloat = 0
+    @State private var securityStatusHeight: CGFloat = 0
     @State private var scrollCommand: ScrollEngineScrollCommand<ChatScreenItem.ID> = .none
     @State private var scrollCommandToken: UInt64 = 0
     @State private var showJumpButton: Bool = false
@@ -26,7 +27,7 @@ struct ChatScreen: View {
                 cellContent: { item in item.body },
                 isLoadingOlder: viewModel.isLoadingOlder,
                 contentInsets: .init(
-                    top: UIConstants.TopBar.height,
+                    top: UIConstants.TopBar.height + securityStatusHeight,
                     left: 0,
                     bottom: inputHeight,
                     right: 0
@@ -113,6 +114,9 @@ struct ChatScreen: View {
                         )
                     }
                 }
+            },
+            expandable: { _ in
+                securityStatusSurface
             }
             // trailing: {
             //     SharedTopBarButton(
@@ -127,8 +131,25 @@ struct ChatScreen: View {
         .task {
             await viewModel.start()
         }
+        .animation(.spring(response: 0.32, dampingFraction: 0.9), value: viewModel.securityStatus)
+        .onChange(of: viewModel.securityStatus) { _, status in
+            guard status == nil else { return }
+            securityStatusHeight = 0
+        }
         .onDisappear {
             viewModel.stop()
+        }
+    }
+
+    @ViewBuilder private var securityStatusSurface: some View {
+        if let securityStatus = viewModel.securityStatus {
+            ChatScreenSecurityStatusView(securityStatus: securityStatus)
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .onGeometryChange(for: CGFloat.self) { geometry in
+                    geometry.size.height
+                } action: { newHeight in
+                    securityStatusHeight = newHeight
+                }
         }
     }
 

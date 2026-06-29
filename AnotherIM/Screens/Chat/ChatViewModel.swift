@@ -8,11 +8,23 @@ enum ChatPhase {
     case loadingOlder
 }
 
+// MARK: - Security
+enum ChatSecurityStatus: Equatable {
+    case syncing
+    case settingUp
+    case plaintextByPolicy
+    case plaintextFallback
+    case unavailable
+    case reviewKeys
+    case failed(String)
+}
+
 // MARK: - Model
 @MainActor final class ChatViewModel: ObservableObject {
     @Published private(set) var items: [ChatScreenItem] = []
     @Published private(set) var chatPhase: ChatPhase = .idle
     @Published private(set) var initialPageLoadedToken: UInt64 = 0
+    @Published private(set) var securityStatus: ChatSecurityStatus?
 
     @Published private(set) var subtitle: String = "inactive"
 
@@ -21,8 +33,12 @@ enum ChatPhase {
     private let chat: ChatSummary
     private var eventsTask: Task<Void, Never>?
     private var messages: [Message] = []
-    private var shouldConsumeHistoryExtension = false
+    private var encryptionStatus: MessageEncryptionStatus?
+    private var isKeySyncing = false
+    private var didRequestKeySync = false
+    private var keySyncFailure: String?
     private let pageSize = 50
+    private var shouldConsumeHistoryExtension = false
 
     init(appEnv: AppEnvironment, owner: BareJID, chat: ChatSummary) {
         self.appEnv = appEnv
@@ -72,6 +88,7 @@ enum ChatPhase {
         startListeningEvents(events)
 
         await loadInitial()
+        await refreshSecuritySnapshot()
     }
 
     func stop() {
@@ -193,9 +210,125 @@ private extension ChatViewModel {
             default: subtitle = L10n.Chat.Status.inactive
             }
 
+        case let .messages(.encryptionStatusChanged(dialogId, status)):
+            guard dialogId == currentDialogId else { return }
+            encryptionStatus = status
+            if status != .settingUp {
+                keySyncFailure = nil
+            }
+            emitSecurityStatus(for: status)
+            if shouldSyncKeys(for: status) {
+                await syncSecurityKeys()
+            }
+
+        case let .messages(.encryptionPolicyChanged(dialogId, _)):
+            guard dialogId == currentDialogId else { return }
+            didRequestKeySync = false
+            await refreshSecuritySnapshot()
+
+        case let .keys(.syncStarted(contactJid)):
+            guard contactJid == directPeer else { return }
+            isKeySyncing = true
+            keySyncFailure = nil
+            showSecurityStatus(.syncing)
+
+        case let .keys(.syncFinished(contactJid)):
+            guard contactJid == directPeer else { return }
+            isKeySyncing = false
+            keySyncFailure = nil
+            await refreshSecuritySnapshot()
+
+        case let .keys(.syncFailed(contactJid, reason)):
+            guard contactJid == nil || contactJid == directPeer else { return }
+            isKeySyncing = false
+            keySyncFailure = reason
+            showSecurityStatus(.failed(reason))
+
+        case let .keys(.keyInfoLoaded(contactJid, _)):
+            guard contactJid == directPeer else { return }
+            keySyncFailure = nil
+
+        case let .keys(.trustUpdated(contactJid, _, _, _)):
+            guard contactJid == directPeer else { return }
+            await refreshSecuritySnapshot()
+
         default:
             break
         }
+    }
+}
+
+// MARK: - Security
+private extension ChatViewModel {
+    func refreshSecuritySnapshot() async {
+        guard let peer = directPeer else { return }
+
+        do {
+            try await appEnv.clients.send(.init(
+                owner: owner,
+                action: .messages(.refreshEncryptionStatus(peer))
+            ))
+            try await appEnv.clients.send(.init(
+                owner: owner,
+                action: .keys(.fetchKeyInfo(peer))
+            ))
+        } catch {
+            keySyncFailure = String(describing: error)
+            showSecurityStatus(.failed(String(describing: error)))
+        }
+    }
+
+    func syncSecurityKeys() async {
+        guard let peer = directPeer else { return }
+
+        didRequestKeySync = true
+        isKeySyncing = true
+        showSecurityStatus(.syncing)
+
+        do {
+            try await appEnv.clients.send(.init(
+                owner: owner,
+                action: .keys(.sync(peer))
+            ))
+        } catch {
+            isKeySyncing = false
+            keySyncFailure = String(describing: error)
+            showSecurityStatus(.failed(String(describing: error)))
+        }
+    }
+
+    func emitSecurityStatus(for status: MessageEncryptionStatus) {
+        guard directPeer != nil else { return }
+
+        switch status {
+        case .plaintextByPolicy:
+            showSecurityStatus(.plaintextByPolicy)
+
+        case .plaintextFallback:
+            showSecurityStatus(.plaintextFallback)
+
+        case .untrustedKeys:
+            showSecurityStatus(.reviewKeys)
+
+        case .unavailable:
+            showSecurityStatus(.unavailable)
+
+        case .settingUp:
+            showSecurityStatus(isKeySyncing ? .syncing : .settingUp)
+
+        case .encrypted:
+            securityStatus = nil
+        }
+    }
+
+    func showSecurityStatus(_ status: ChatSecurityStatus) {
+        securityStatus = status
+    }
+
+    func shouldSyncKeys(for status: MessageEncryptionStatus) -> Bool {
+        guard !isKeySyncing else { return false }
+        guard !didRequestKeySync else { return false }
+        return status == .settingUp || status == .unavailable
     }
 }
 

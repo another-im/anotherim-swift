@@ -1,5 +1,6 @@
 import another_xmpp
 import SwiftUI
+import UIKit
 
 struct ChatListRow: View {
     @EnvironmentObject private var env: AppEnvironment
@@ -7,7 +8,7 @@ struct ChatListRow: View {
 
     let owner: BareJID
     let chatSummary: ChatSummary
-    let iconType: SharedListRowIconType
+    let avatar: AvatarImage?
 
     @State private var isPinned: Bool = false
     @State private var isMuted: Bool = false
@@ -22,11 +23,12 @@ struct ChatListRow: View {
                     iconSize: .medium
                 )
 
-                // Text and marks
+                // Title and preview
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 4) {
                         Text(chatSummary.rawTitle)
                             .foregroundStyle(Color.Material.Text.main)
+                            .font(.title2semibold)
                             .lineLimit(1)
 
                         if isMuted {
@@ -39,9 +41,8 @@ struct ChatListRow: View {
                                 .foregroundStyle(Color.Rainbow.red800)
                         }
                     }
-                    .font(.title2semibold)
 
-                    // Text
+                    // Preview
                     Text(msgStr)
                         .foregroundStyle(Color.Material.Text.sub)
                         .font(.body2)
@@ -120,7 +121,7 @@ struct ChatListRow: View {
         if let date = chatSummary.lastMessage?.timestamp {
             return date.chatListDateString()
         } else {
-            return "-"
+            return ""
         }
     }
 
@@ -132,6 +133,14 @@ struct ChatListRow: View {
         } else {
             return L10n.ChatsList.LastMsg.noMessages
         }
+    }
+
+    private var iconType: SharedListRowIconType {
+        guard let avatar, let image = UIImage(data: avatar.data) else {
+            return .charCircle(chatSummary.rawTitle)
+        }
+
+        return .image(Image(uiImage: image), .clear)
     }
 
     private func openChat(owner: BareJID, chat: ChatSummary) {

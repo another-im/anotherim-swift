@@ -56,12 +56,22 @@ struct ChatsListScreen: View {
                     ChatListRow(
                         owner: jid,
                         chatSummary: chat,
-                        iconType: .charCircle("F")
+                        avatar: avatar(for: chat, owner: jid)
                     )
                 }
             }
         }
         .background(Color.Material.Background.light)
+    }
+
+    private func avatar(for chat: ChatSummary, owner: BareJID) -> AvatarImage? {
+        switch chat.source {
+        case let .direct(jid):
+            return viewModel.avatars[owner]?[jid]
+
+        default:
+            return nil
+        }
     }
 
     private var emptyChatsView: some View {

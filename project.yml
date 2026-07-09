@@ -36,7 +36,7 @@ packages:
     branch: master
   another-xmpp:
     url: https://dev.narayana.im/anotherim/another-xmpp-swift.git
-    branch: fmodf-modular-runtime-2
+    branch: fmodf-sidecar
   Collections:
     url: "https://github.com/apple/swift-collections.git"
     majorVersion: 1.3.0

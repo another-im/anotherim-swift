@@ -33,6 +33,8 @@ final class AppEnvironment: ObservableObject {
     private(set) var store: AccountsStore?
     private let userAgent: UserAgent
     private let logger: LogSink
+    private var bootstrapTask: Task<Void, Never>?
+    private var lifecycleRevision = 0
 
     private init() {
         userAgent = Self.makeUserAgent()
@@ -54,8 +56,21 @@ final class AppEnvironment: ObservableObject {
     }
 
     func bootstrap() async {
-        guard rootState == .loading else { return }
-        await refreshAppState()
+        if let bootstrapTask {
+            await bootstrapTask.value
+            return
+        }
+
+        guard rootState == .loading else {
+            return
+        }
+
+        let task = Task { @MainActor in
+            await self.refreshAppState()
+        }
+        bootstrapTask = task
+        await task.value
+        bootstrapTask = nil
     }
 }
 
@@ -237,5 +252,73 @@ extension AppEnvironment {
         #endif
 
         return another_logger_swift.makeLogger(prefix: "app", config: config)
+    }
+}
+
+// MARK: - App lifecycle
+@MainActor
+extension AppEnvironment {
+    func handleScenePhase(_ phase: ScenePhase) async {
+        switch phase {
+        case .active:
+            let revision = nextLifecycleRevision()
+            await bootstrap()
+            await resumeActiveClients(revision: revision)
+            guard revision == lifecycleRevision else {
+                return
+            }
+            await syncPushRegistrations()
+
+        case .background:
+            let revision = nextLifecycleRevision()
+            await disconnectActiveClients(revision: revision)
+
+        case .inactive:
+            break
+
+        @unknown default:
+            break
+        }
+    }
+
+    private func nextLifecycleRevision() -> Int {
+        lifecycleRevision += 1
+        return lifecycleRevision
+    }
+
+    private func resumeActiveClients(revision: Int) async {
+        guard rootState == .main else {
+            return
+        }
+
+        let owners = await clients.activeOwners()
+        for owner in owners {
+            guard revision == lifecycleRevision else {
+                return
+            }
+
+            try? await clients.send(.init(
+                owner: owner,
+                action: .resume
+            ))
+        }
+    }
+
+    private func disconnectActiveClients(revision: Int) async {
+        guard rootState == .main else {
+            return
+        }
+
+        let owners = await clients.activeOwners()
+        for owner in owners {
+            guard revision == lifecycleRevision else {
+                return
+            }
+
+            try? await clients.send(.init(
+                owner: owner,
+                action: .disconnect
+            ))
+        }
     }
 }

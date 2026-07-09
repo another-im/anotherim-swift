@@ -182,6 +182,22 @@ struct SettingsScreen: View {
                     }
                 }
 
+                // Diagnostics
+                Section(
+                    header: Text("Diagnostics")
+                ) {
+                    SharedListAttributedRow(
+                        iconName: "doc.text.magnifyingglass",
+                        title: "Log Actions",
+                        actionIconType: .app
+                    ) {
+                        router.showScreen(.push) { _ in
+                            LogActionsScreen()
+                                .environmentObject(env)
+                        }
+                    }
+                }
+
                 Spacer()
                     .listRowBackground(Color.clear)
             }

@@ -241,20 +241,32 @@ extension AppEnvironment {
                 ],
                 trim: [],
                 untrim: [],
-                enabledBackends: [.os]
+                enabledBackends: [.os, .file]
             )
         #else
             let config = LoggerConfig(
-                levelMap: ["*": .error],
+                levelMap: ["*": .debug],
                 allow: [],
-                deny: ["*"],
+                deny: [
+                    "*.state",
+                    "app.xmpp.db.trace",
+                    "app.xmpp.omemo.db.trace"
+                ],
                 trim: ["*"],
                 untrim: [],
-                enabledBackends: []
+                enabledBackends: [.file]
             )
         #endif
 
         return another_logger_swift.makeLogger(prefix: "app", config: config)
+    }
+
+    func exportLogURL() async throws -> URL? {
+        try await logger.exportLogURL()
+    }
+
+    func clearLogs() async throws {
+        try await logger.clearLogs()
     }
 }
 

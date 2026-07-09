@@ -171,6 +171,10 @@ private extension ChatViewModel {
         guard let currentDialogId = dialogId else { return }
 
         switch event {
+        case .connection(.online):
+            didRequestKeySync = false
+            await refreshSecuritySnapshot()
+
         case let .messages(.pageLoaded(dialogId, messages, direction)):
             guard dialogId == currentDialogId else { return }
             applyFetchedMessages(messages, type: direction)
@@ -262,6 +266,7 @@ private extension ChatViewModel {
 private extension ChatViewModel {
     func refreshSecuritySnapshot() async {
         guard let peer = directPeer else { return }
+        guard await appEnv.clients.isOnline(owner) else { return }
 
         do {
             try await appEnv.clients.send(.init(
@@ -280,6 +285,7 @@ private extension ChatViewModel {
 
     func syncSecurityKeys() async {
         guard let peer = directPeer else { return }
+        guard await appEnv.clients.isOnline(owner) else { return }
 
         didRequestKeySync = true
         isKeySyncing = true

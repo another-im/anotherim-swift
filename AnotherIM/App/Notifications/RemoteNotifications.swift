@@ -29,17 +29,29 @@ extension AppEnvironment {
         await syncPushRegistrations(tokenHex: tokenHex)
     }
 
+    func syncPushRegistration(for owner: BareJID) async {
+        guard let tokenHex = UserDefaults.standard.string(forKey: AppNotificationConfig.tokenKey) else {
+            return
+        }
+
+        await syncPushRegistration(tokenHex: tokenHex, for: owner)
+    }
+
     private func syncPushRegistrations(tokenHex: String) async {
+        let owners = await clients.onlineOwners()
+        for owner in owners {
+            await syncPushRegistration(tokenHex: tokenHex, for: owner)
+        }
+    }
+
+    private func syncPushRegistration(tokenHex: String, for owner: BareJID) async {
         guard let registration = AppNotificationConfig.pushRegistration(tokenHex: tokenHex) else {
             return
         }
 
-        let owners = await clients.activeOwners()
-        for owner in owners {
-            try? await clients.send(.init(
-                owner: owner,
-                action: .push(.sync([registration]))
-            ))
-        }
+        try? await clients.sendIfOnline(.init(
+            owner: owner,
+            action: .push(.sync([registration]))
+        ))
     }
 }

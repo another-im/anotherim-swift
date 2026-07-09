@@ -21,6 +21,7 @@ enum ContactsListScreenChangingPhase: Equatable {
 
     private let appEnv: AppEnvironment
     private var allContacts: OrderedDictionary<BareJID, [RosterItem]> = [:]
+    private var avatarRefreshOwners: Set<BareJID> = []
     private var eventsTask: Task<Void, Never>?
 
     init(appEnv: AppEnvironment) {
@@ -49,6 +50,9 @@ enum ContactsListScreenChangingPhase: Equatable {
                 }
 
                 switch runtimeEvent.event {
+                case .connection(.online):
+                    await refreshRosterAvatar(for: runtimeEvent.owner)
+
                 case let .roster(.rosterUpdated(items)):
                     changingPhase = .idle
                     updateContacts(items: items, for: runtimeEvent.owner)
@@ -65,7 +69,7 @@ enum ContactsListScreenChangingPhase: Equatable {
             }
         }
 
-        await refreshRosterAvatars()
+        await refreshOnlineRosterAvatars()
     }
 
     func stop() {
@@ -91,12 +95,23 @@ enum ContactsListScreenChangingPhase: Equatable {
         }
     }
 
-    private func refreshRosterAvatars() async {
-        let owners = await appEnv.clients.activeOwners()
-
+    private func refreshOnlineRosterAvatars() async {
+        let owners = await appEnv.clients.onlineOwners()
         for owner in owners {
-            try? await appEnv.clients.send(.init(owner: owner, action: .avatars(.refreshRoster)))
+            await refreshRosterAvatar(for: owner)
         }
+    }
+
+    private func refreshRosterAvatar(for owner: BareJID) async {
+        guard !avatarRefreshOwners.contains(owner) else {
+            return
+        }
+
+        avatarRefreshOwners.insert(owner)
+        try? await appEnv.clients.sendIfOnline(.init(
+            owner: owner,
+            action: .avatars(.refreshRoster)
+        ))
     }
 
     private func updateContacts(items: [RosterItem], for owner: BareJID) {

@@ -129,6 +129,7 @@ private extension RegistrationViewModel {
 
         do {
             let context = try appEnv.clientsContext()
+            appEnv.startClientLifecycleObserver()
             try await worker.tryRegister(
                 bareJid: bareJid,
                 password: password,

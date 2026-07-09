@@ -34,6 +34,7 @@ final class AppEnvironment: ObservableObject {
     private let userAgent: UserAgent
     private let logger: LogSink
     private var bootstrapTask: Task<Void, Never>?
+    private var clientLifecycleTask: Task<Void, Never>?
     private var lifecycleRevision = 0
 
     private init() {
@@ -163,13 +164,14 @@ extension AppEnvironment {
             self.store = store
             let ctx = try clientsContext()
 
+            startClientLifecycleObserver()
             try await clients.startEnabledClients(from: store, ctx: ctx)
             calls.start()
             notifications.start()
-            await syncPushRegistrations()
             await refreshAppState()
             return nil
         } catch {
+            stopClientLifecycleObserver()
             store = nil
             await clients.removeAllClients()
             rootState = .locked
@@ -178,6 +180,7 @@ extension AppEnvironment {
     }
 
     func lock() async {
+        stopClientLifecycleObserver()
         calls.stop()
         notifications.stop()
         await clients.removeAllClients()
@@ -186,9 +189,9 @@ extension AppEnvironment {
     }
 
     func recoverCallsAfterPushWake(ttlSeconds: Int = 30) async {
-        let owners = await clients.activeOwners()
+        let owners = await clients.onlineOwners()
         for owner in owners {
-            try? await clients.send(.init(
+            try? await clients.sendIfOnline(.init(
                 owner: owner,
                 action: .jingle(.wakeRecoveryStarted(ttlSeconds: ttlSeconds))
             ))
@@ -263,15 +266,17 @@ extension AppEnvironment {
         case .active:
             let revision = nextLifecycleRevision()
             await bootstrap()
-            await resumeActiveClients(revision: revision)
+            guard revision == lifecycleRevision else {
+                return
+            }
+            await resumeOfflineClients()
             guard revision == lifecycleRevision else {
                 return
             }
             await syncPushRegistrations()
 
         case .background:
-            let revision = nextLifecycleRevision()
-            await disconnectActiveClients(revision: revision)
+            _ = nextLifecycleRevision()
 
         case .inactive:
             break
@@ -281,44 +286,38 @@ extension AppEnvironment {
         }
     }
 
+    func startClientLifecycleObserver() {
+        guard clientLifecycleTask == nil else { return }
+
+        let clients = clients
+        clientLifecycleTask = Task { [weak self] in
+            let events = await clients.eventsStream()
+
+            for await runtimeEvent in events {
+                guard case .connection(.online) = runtimeEvent.event else {
+                    continue
+                }
+
+                await self?.syncPushRegistration(for: runtimeEvent.owner)
+            }
+        }
+    }
+
+    private func stopClientLifecycleObserver() {
+        clientLifecycleTask?.cancel()
+        clientLifecycleTask = nil
+    }
+
     private func nextLifecycleRevision() -> Int {
         lifecycleRevision += 1
         return lifecycleRevision
     }
 
-    private func resumeActiveClients(revision: Int) async {
+    private func resumeOfflineClients() async {
         guard rootState == .main else {
             return
         }
 
-        let owners = await clients.activeOwners()
-        for owner in owners {
-            guard revision == lifecycleRevision else {
-                return
-            }
-
-            try? await clients.send(.init(
-                owner: owner,
-                action: .resume
-            ))
-        }
-    }
-
-    private func disconnectActiveClients(revision: Int) async {
-        guard rootState == .main else {
-            return
-        }
-
-        let owners = await clients.activeOwners()
-        for owner in owners {
-            guard revision == lifecycleRevision else {
-                return
-            }
-
-            try? await clients.send(.init(
-                owner: owner,
-                action: .disconnect
-            ))
-        }
+        await clients.resumeOfflineClients()
     }
 }

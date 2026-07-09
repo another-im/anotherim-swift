@@ -91,6 +91,7 @@ enum LoginError: Error, Equatable {
         loginPhase = .startLogin
         do {
             let ctx = try appEnv.clientsContext()
+            appEnv.startClientLifecycleObserver()
             try await worker.tryLogin(
                 bareJid: bareJid,
                 password: password,

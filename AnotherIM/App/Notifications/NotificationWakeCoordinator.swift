@@ -76,13 +76,14 @@ extension AppEnvironment {
         }
 
         do {
+            startClientLifecycleObserver()
             try await clients.startEnabledClients(
                 from: store,
                 ctx: clientsContext(),
                 connect: false
             )
+            await clients.resumeOfflineClients()
             await recoverCallsAfterPushWake(ttlSeconds: 60)
-            await connectActiveClients()
             await syncPushRegistrations()
             return .started
         } catch {
@@ -90,9 +91,4 @@ extension AppEnvironment {
         }
     }
 
-    private func connectActiveClients() async {
-        for owner in await clients.activeOwners() {
-            try? await clients.send(.init(owner: owner, action: .connect))
-        }
-    }
 }

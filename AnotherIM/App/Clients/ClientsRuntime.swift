@@ -19,10 +19,17 @@ private struct ClientRuntimeSession {
     let eventPump: Task<Void, Never>
 }
 
+private enum ClientRuntimeConnectionState {
+    case offline
+    case connecting
+    case online
+}
+
 // MARK: - Clients runtime
 final actor ClientsRuntime {
     private var subscribers: [UUID: AsyncStream<ClientRuntimeEvent>.Continuation] = [:]
     private var sessions: [BareJID: ClientRuntimeSession] = [:]
+    private var connectionStates: [BareJID: ClientRuntimeConnectionState] = [:]
     private var tempCertsFingerprints: [BareJID: Set<String>] = [:]
 
     init() {}
@@ -32,6 +39,7 @@ final actor ClientsRuntime {
             throw ClientsRuntimeError.clientAlreadyExists(owner)
         }
 
+        connectionStates[owner] = connect ? .connecting : .offline
         let eventPump = makeEventPump(owner: owner, client: client)
         sessions[owner] = ClientRuntimeSession(client: client, eventPump: eventPump)
         if connect {
@@ -44,6 +52,7 @@ final actor ClientsRuntime {
             throw ClientsRuntimeError.clientNotFound(owner)
         }
 
+        connectionStates[owner] = nil
         session.eventPump.cancel()
         if disconnect {
             await session.client.dispatch(.disconnect)
@@ -53,6 +62,7 @@ final actor ClientsRuntime {
     func removeAllClients(disconnect: Bool = true) async {
         let sessions = Array(sessions.values)
         self.sessions.removeAll()
+        connectionStates.removeAll()
         for session in sessions {
             session.eventPump.cancel()
             if disconnect {
@@ -67,11 +77,44 @@ final actor ClientsRuntime {
         }
     }
 
+    func onlineOwners() -> [BareJID] {
+        connectionStates
+            .filter { _, state in state == .online }
+            .map { owner, _ in owner }
+            .sorted { left, right in
+                left.rawValue < right.rawValue
+            }
+    }
+
+    func isOnline(_ owner: BareJID) -> Bool {
+        connectionStates[owner] == .online
+    }
+
     func send(_ action: ClientRuntimeAction) async throws {
         guard let session = sessions[action.owner] else {
             throw ClientsRuntimeError.clientNotFound(action.owner)
         }
         await session.client.dispatch(action.action)
+    }
+
+    @discardableResult
+    func sendIfOnline(_ action: ClientRuntimeAction) async throws -> Bool {
+        guard connectionStates[action.owner] == .online else {
+            return false
+        }
+        try await send(action)
+        return true
+    }
+
+    func resumeOfflineClients() async {
+        let sessions = sessions.filter { owner, _ in
+            connectionStates[owner] == .offline
+        }
+
+        for (owner, session) in sessions {
+            connectionStates[owner] = .connecting
+            await session.client.dispatch(.resume)
+        }
     }
 
     func trustCertificateFingerprints(_ fingerprints: Set<String>, for owner: BareJID) {
@@ -122,6 +165,8 @@ private extension ClientsRuntime {
     }
 
     func handleEvent(owner: BareJID, client: another_xmpp.XMPPClientProto, event: another_xmpp.ClientEvent) async {
+        updateConnectionState(owner: owner, event: event)
+
         if
             case let .security(.certificateTrustApprovalRequested(challenge)) = event,
             tempCertsFingerprints[owner]?.contains(challenge.fingerprintSHA256) == true
@@ -132,6 +177,25 @@ private extension ClientsRuntime {
         }
 
         sendBroadcast(ClientRuntimeEvent(owner: owner, event: event))
+    }
+
+    func updateConnectionState(owner: BareJID, event: another_xmpp.ClientEvent) {
+        switch event {
+        case .connection(.online):
+            connectionStates[owner] = .online
+
+        case .connection(.connecting),
+             .connection(.connected),
+             .connection(.authenticated):
+            connectionStates[owner] = .connecting
+
+        case .connection(.disconnected),
+             .connection(.failed):
+            connectionStates[owner] = .offline
+
+        default:
+            break
+        }
     }
 }
 

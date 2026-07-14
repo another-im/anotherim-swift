@@ -25,6 +25,8 @@ options:
     swiftgen
 
 packages:
+  AnotherXMPPC:
+    path: ../../../another-xmpp-c
   SwiftfulRouting:
     url: https://github.com/SwiftfulThinking/SwiftfulRouting
     majorVersion: 5.3.5
@@ -128,6 +130,9 @@ targets:
       - sdk: Security.framework
       - sdk: CryptoKit.framework
       - sdk: CallKit.framework
+      - package: AnotherXMPPC
+        product: AnotherXMPPC
+        link: true
       # - sdk: PushKit.framework
       - target: AnotherIMNotificationService
         embed: true
@@ -249,6 +254,9 @@ targets:
       - sdk: Security.framework
       - sdk: CryptoKit.framework
       - sdk: CallKit.framework
+      - package: AnotherXMPPC
+        product: AnotherXMPPC
+        link: true
       - package: SQLiteDB
         link: true
       - package: another-logger-swift

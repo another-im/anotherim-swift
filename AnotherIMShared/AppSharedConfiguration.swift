@@ -1,4 +1,3 @@
-import AnotherXMPPC
 import Foundation
 
 // MARK: - Shared configuration

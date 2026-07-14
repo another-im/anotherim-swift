@@ -15,13 +15,6 @@ struct RootScreen: View {
 
     var body: some View {
         content
-            .overlay {
-                CallOverlay(calls: env.calls)
-            }
-            .task {
-                env.calls.start()
-                env.notifications.start()
-            }
     }
 
     @ViewBuilder
@@ -31,22 +24,12 @@ struct RootScreen: View {
             StartScreen()
 
         case .setupPin:
-            PinCodeScreen(
-                viewModel: PinCodeViewModel(
-                    mode: .setup,
-                    env: env
-                )
-            )
+            PinCodeScreen(viewModel: PinCodeViewModel(mode: .setup, env: env))
 
         case .locked:
-            PinCodeScreen(
-                viewModel: PinCodeViewModel(
-                    mode: .unlock,
-                    env: env
-                )
-            )
+            PinCodeScreen(viewModel: PinCodeViewModel(mode: .unlock, env: env))
 
-        case let .welcome(availability):
+        case .welcome(let availability):
             RouterView { _ in
                 WelcomeScreen(availability: availability)
             }
@@ -56,7 +39,7 @@ struct RootScreen: View {
                 MainTabScreen()
             }
 
-        case let .failed(reason):
+        case .failed(let reason):
             VStack(spacing: 16) {
                 Text(L10n.Global.startupError)
                     .font(.headline)
@@ -65,7 +48,7 @@ struct RootScreen: View {
                     .multilineTextAlignment(.center)
                 Button(L10n.Global.retry) {
                     Task {
-                        await env.bootstrap()
+                        await env.retryBootstrap()
                     }
                 }
             }
@@ -74,6 +57,8 @@ struct RootScreen: View {
     }
 }
 
+#if false
+// TODO: Restore after Jingle integration in another-xmpp-c.
 private struct CallOverlay: View {
     @ObservedObject var calls: CallsModel
 
@@ -86,3 +71,4 @@ private struct CallOverlay: View {
         }
     }
 }
+#endif

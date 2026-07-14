@@ -24,16 +24,14 @@ final class AccountsVault: Sendable {
     }
 
     private static let keychainService = "im.narayana.anotherim.vault"
-    private static let keychainAccount = "device-secret-v1"
+    private static let keychainAccount = "device-secret-v2"
     private static let iterations = 600_000
 
     let applicationSupportURL: URL
     private let headerURL: URL
-    private let rootURL: URL
 
-    init(applicationSupportURL: URL, rootURL: URL, headerURL: URL) {
+    init(applicationSupportURL: URL, headerURL: URL) {
         self.applicationSupportURL = applicationSupportURL
-        self.rootURL = rootURL
         self.headerURL = headerURL
     }
 
@@ -42,53 +40,20 @@ final class AccountsVault: Sendable {
     }
 }
 
-// MARK: - Unlocking
-extension AccountsVault {
-    func unlock(pin: String) throws -> AccountsStore {
-        let header = try readHeader()
-
-        guard header.version == Header.currentVersion else {
-            throw AccountsVaultError.unsupportedVaultVersion(header.version)
-        }
-        guard let deviceSecret = try loadDeviceSecret() else {
-            throw AccountsVaultError.invalidPin
-        }
-
-        let wrappingKey = try makeWrappingKey(
-            pin: pin,
-            deviceSecret: deviceSecret,
-            salt: header.salt,
-            iterations: header.iterations
-        )
-        let sealedBox = try AES.GCM.SealedBox(combined: header.wrappedKey)
-
-        do {
-            let vaultKey = try AES.GCM.open(sealedBox, using: wrappingKey)
-            try? saveBackgroundVaultKey(vaultKey)
-            return try openStore(header: header, vaultKey: vaultKey)
-        } catch {
-            throw AccountsVaultError.invalidPin
-        }
-    }
-
-    private func openStore(header: Header, vaultKey: Data) throws -> AccountsStore {
-        let databaseKey = try makeDatabaseKey(vaultKey: vaultKey)
-        let databaseURL = rootURL.appendingPathComponent(header.databaseName)
-        return try AccountsStore(databaseURL: databaseURL, key: databaseKey)
-    }
-}
-
 // MARK: - Initialization
 extension AccountsVault {
     static func makeDefault() throws -> AccountsVault {
         let applicationSupportURL = try AppSharedPaths.applicationSupportURL()
-        try AppSharedPaths.migrateLegacyApplicationSupportIfNeeded(to: applicationSupportURL)
-        let rootURL = try AppSharedPaths.dataRootURL(applicationSupportURL: applicationSupportURL)
+        let didReset = try AppSharedPaths.prepareCurrentStorage(
+            applicationSupportURL: applicationSupportURL
+        )
+        if didReset {
+            AppBackgroundVaultAccess.reset()
+        }
 
         return AccountsVault(
             applicationSupportURL: applicationSupportURL,
-            rootURL: rootURL,
-            headerURL: AppSharedPaths.vaultHeaderURL(rootURL: rootURL)
+            headerURL: AppSharedPaths.vaultHeaderURL(applicationSupportURL: applicationSupportURL)
         )
     }
 
@@ -107,21 +72,66 @@ extension AccountsVault {
             iterations: Self.iterations
         )
         let sealedBox = try AES.GCM.seal(vaultKey, using: wrappingKey)
-
         guard let wrappedKey = sealedBox.combined else {
             throw AccountsVaultError.invalidVaultState
         }
 
-        let header = try Header(
+        let header = Header(
             version: Header.currentVersion,
-            databaseName: Data.randomBytes(count: 18).lowerHexString,
             salt: salt,
             iterations: Self.iterations,
             wrappedKey: wrappedKey
         )
         try writeHeader(header)
-        try? saveBackgroundVaultKey(vaultKey)
-        return try openStore(header: header, vaultKey: vaultKey)
+        #if false
+            // TODO: Restore only with the dedicated NSE profile and a reviewed background key policy.
+            try? saveBackgroundVaultKey(vaultKey)
+        #endif
+        return try openStore(vaultKey: vaultKey)
+    }
+}
+
+// MARK: - Unlocking
+extension AccountsVault {
+    func unlock(pin: String) throws -> AccountsStore {
+        let header = try readHeader()
+        guard header.version == Header.currentVersion else {
+            throw AccountsVaultError.unsupportedVaultVersion(header.version)
+        }
+        guard let deviceSecret = try loadDeviceSecret() else {
+            throw AccountsVaultError.invalidPin
+        }
+
+        let wrappingKey = try makeWrappingKey(
+            pin: pin,
+            deviceSecret: deviceSecret,
+            salt: header.salt,
+            iterations: header.iterations
+        )
+        let sealedBox = try AES.GCM.SealedBox(combined: header.wrappedKey)
+
+        let vaultKey: Data
+        do {
+            vaultKey = try AES.GCM.open(sealedBox, using: wrappingKey)
+        } catch {
+            throw AccountsVaultError.invalidPin
+        }
+
+        #if false
+            // TODO: Restore only with the dedicated NSE profile and a reviewed background key policy.
+            try? saveBackgroundVaultKey(vaultKey)
+        #endif
+        return try openStore(vaultKey: vaultKey)
+    }
+
+    private func openStore(vaultKey: Data) throws -> AccountsStore {
+        let databaseKey = try makeDatabaseKey(vaultKey: vaultKey)
+        return try AccountsStore(
+            databaseURL: AppSharedPaths.accountsDatabaseURL(
+                applicationSupportURL: applicationSupportURL
+            ),
+            key: databaseKey
+        )
     }
 }
 
@@ -129,15 +139,13 @@ extension AccountsVault {
 extension AccountsVault {
     func unlockForBackground() throws -> AccountsStore {
         let header = try readHeader()
-
         guard header.version == Header.currentVersion else {
             throw AccountsVaultError.unsupportedVaultVersion(header.version)
         }
         guard let vaultKey = try loadBackgroundVaultKey() else {
             throw AccountsVaultError.backgroundUnlockUnavailable
         }
-
-        return try openStore(header: header, vaultKey: vaultKey)
+        return try openStore(vaultKey: vaultKey)
     }
 
     func backgroundAccountsCount() async throws -> Int {
@@ -148,31 +156,14 @@ extension AccountsVault {
     func backgroundVaultProbe() -> AppBackgroundVaultProbe {
         AppBackgroundVaultAccess.probe()
     }
-
-    private func loadBackgroundVaultKey() throws -> Data? {
-        do {
-            return try AppBackgroundVaultAccess.loadVaultKey()
-        } catch let error as AppSharedKeychainError {
-            throw accountsVaultError(from: error)
-        }
-    }
-
-    private func saveBackgroundVaultKey(_ vaultKey: Data) throws {
-        do {
-            try AppBackgroundVaultAccess.saveVaultKey(vaultKey)
-        } catch let error as AppSharedKeychainError {
-            throw accountsVaultError(from: error)
-        }
-    }
 }
 
 // MARK: - Header
 private extension AccountsVault {
     struct Header: Codable {
-        static let currentVersion = 1
+        static let currentVersion = 2
 
         let version: Int
-        let databaseName: String
         let salt: Data
         let iterations: Int
         let wrappedKey: Data
@@ -201,7 +192,6 @@ private extension AccountsVault {
         if let secret = try loadDeviceSecret() {
             return secret
         }
-
         let secret = try Data.randomBytes(count: 32)
         try saveDeviceSecret(secret)
         return secret
@@ -239,11 +229,26 @@ private extension AccountsVault {
         #endif
     }
 
+    func loadBackgroundVaultKey() throws -> Data? {
+        do {
+            return try AppBackgroundVaultAccess.loadVaultKey()
+        } catch let error as AppSharedKeychainError {
+            throw accountsVaultError(from: error)
+        }
+    }
+
+    func saveBackgroundVaultKey(_ vaultKey: Data) throws {
+        do {
+            try AppBackgroundVaultAccess.saveVaultKey(vaultKey)
+        } catch let error as AppSharedKeychainError {
+            throw accountsVaultError(from: error)
+        }
+    }
+
     func accountsVaultError(from error: AppSharedKeychainError) -> AccountsVaultError {
         switch error {
         case .readFailed(let status):
             .keychainReadFailed(status)
-            
         case .writeFailed(let status):
             .keychainWriteFailed(status)
         }
@@ -252,7 +257,12 @@ private extension AccountsVault {
 
 // MARK: - Keys
 private extension AccountsVault {
-    private func makeWrappingKey(pin: String, deviceSecret: Data, salt: Data, iterations: Int) throws -> SymmetricKey {
+    func makeWrappingKey(
+        pin: String,
+        deviceSecret: Data,
+        salt: Data,
+        iterations: Int
+    ) throws -> SymmetricKey {
         var input = Data(pin.utf8)
         input.append(deviceSecret)
         var output = [UInt8](repeating: 0, count: 32)
@@ -277,18 +287,17 @@ private extension AccountsVault {
         return SymmetricKey(data: Data(output))
     }
 
-    private func makeDatabaseKey(vaultKey: Data) throws -> Data {
+    func makeDatabaseKey(vaultKey: Data) throws -> Data {
         guard vaultKey.count == 32 else {
             throw AccountsVaultError.invalidKeySize(vaultKey.count)
         }
 
         let key = HKDF<SHA256>.deriveKey(
             inputKeyMaterial: SymmetricKey(data: vaultKey),
-            salt: Data("accounts-store-v1".utf8),
+            salt: Data("accounts-store-v2".utf8),
             info: Data("sqlcipher".utf8),
             outputByteCount: 32
         )
-
         return key.withUnsafeBytes { Data($0) }
     }
 }

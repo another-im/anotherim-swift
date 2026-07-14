@@ -1,5 +1,6 @@
+import AnotherXMPPC
 import another_logger_swift
-import another_xmpp
+import os
 import SwiftUI
 
 // MARK: - Vault state
@@ -12,7 +13,6 @@ enum AccountsVaultState {
             switch self {
             case .ready(let vault):
                 return vault.applicationSupportURL
-
             case .failed(let error):
                 throw error
             }
@@ -24,36 +24,44 @@ enum AccountsVaultState {
 @MainActor
 final class AppEnvironment: ObservableObject {
     @Published private(set) var rootState: RootState
-    let clients = ClientsRuntime()
-    let calls: CallsModel
-    let notifications: AppNotificationModel
-    let notificationWakeCoordinator = NotificationWakeCoordinator()
 
     private(set) var vault: AccountsVaultState
     private(set) var store: AccountsStore?
-    private let userAgent: UserAgent
+    private let runtime: XMPPRuntime?
+    private let runtimeCreationError: Error?
     private let logger: LogSink
+    private let systemLogger = Logger(subsystem: "im.narayana.anotherim", category: "AppEnvironment")
     private var bootstrapTask: Task<Void, Never>?
-    private var clientLifecycleTask: Task<Void, Never>?
-    private var lifecycleRevision = 0
 
-    private init() {
-        userAgent = Self.makeUserAgent()
+    private init(
+        vault: AccountsVaultState,
+        runtime: XMPPRuntime?,
+        runtimeCreationError: Error?,
+        rootState: RootState
+    ) {
+        self.vault = vault
+        self.runtime = runtime
+        self.runtimeCreationError = runtimeCreationError
+        self.rootState = rootState
         logger = Self.makeLogger()
-        calls = CallsModel(clients: clients)
-        notifications = AppNotificationModel(clients: clients)
-
-        do {
-            vault = try .ready(AccountsVault.makeDefault())
-            rootState = .loading
-        } catch {
-            vault = .failed(error)
-            rootState = .failed(error.localizedDescription)
-        }
     }
 
     static func makeDefault() -> AppEnvironment {
-        AppEnvironment()
+        do {
+            return AppEnvironment(
+                vault: .ready(try AccountsVault.makeDefault()),
+                runtime: try XMPPRuntime(),
+                runtimeCreationError: nil,
+                rootState: .loading
+            )
+        } catch {
+            return AppEnvironment(
+                vault: .failed(error),
+                runtime: nil,
+                runtimeCreationError: error,
+                rootState: .failed(error.localizedDescription)
+            )
+        }
     }
 
     func bootstrap() async {
@@ -61,22 +69,38 @@ final class AppEnvironment: ObservableObject {
             await bootstrapTask.value
             return
         }
-
-        guard rootState == .loading else {
-            return
-        }
+        guard rootState == .loading else { return }
 
         let task = Task { @MainActor in
-            await self.refreshAppState()
+            do {
+                guard let runtime else {
+                    throw runtimeCreationError ?? XMPPError.from(code: AXC_ERROR_INTERNAL)
+                }
+                try await runtime.start()
+                await refreshAppState()
+            } catch {
+                rootState = .failed(error.localizedDescription)
+            }
         }
         bootstrapTask = task
         await task.value
         bootstrapTask = nil
     }
+
+    func retryBootstrap() async {
+        rootState = .loading
+        await bootstrap()
+    }
+
+    func xmppRuntime() throws -> XMPPRuntime {
+        guard let runtime else {
+            throw runtimeCreationError ?? XMPPError.from(code: AXC_ERROR_NOT_INITIALIZED)
+        }
+        return runtime
+    }
 }
 
-// MARK: - AppState changing
-@MainActor
+// MARK: - App state
 extension AppEnvironment {
     func refreshAppState() async {
         do {
@@ -90,39 +114,22 @@ extension AppEnvironment {
         switch vault {
         case .failed(let error):
             return .failed(error.localizedDescription)
-
         case .ready(let vault):
             if vault.state() == .needsSetup {
                 return .setupPin
             }
-
             guard let store else {
                 return .locked
             }
 
-            return try await makeRootState(store: store)
-        }
-    }
-
-    private func makeRootState(store: AccountsStore) async throws -> RootState {
-        let accounts = try await store.accounts()
-        let availability = AccountsAvailability(accounts: accounts)
-
-        switch availability {
-        case .noAccounts:
-            return .welcome(.noAccounts)
-
-        case .allDisabled:
-            return .welcome(.allDisabled)
-
-        case .someEnabled:
-            return .main
+            let accounts = try await store.accounts()
+            let availability = AccountsAvailability(accounts: accounts)
+            return availability == .someEnabled ? .main : .welcome(availability)
         }
     }
 }
 
-// MARK: - Pin setup
-@MainActor
+// MARK: - PIN
 extension AppEnvironment {
     @discardableResult
     func setupPin(_ pin: String) async -> String? {
@@ -132,11 +139,9 @@ extension AppEnvironment {
         }
 
         do {
-            let store = try await Task.detached(priority: .userInitiated) {
+            store = try await Task.detached(priority: .userInitiated) {
                 try vault.setup(pin: pin)
             }.value
-
-            self.store = store
             await refreshAppState()
             return nil
         } catch {
@@ -144,11 +149,7 @@ extension AppEnvironment {
             return error.localizedDescription
         }
     }
-}
 
-// MARK: Lock/Unlock
-@MainActor
-extension AppEnvironment {
     @discardableResult
     func unlock(pin: String) async -> String? {
         guard case .ready(let vault) = vault else {
@@ -160,104 +161,128 @@ extension AppEnvironment {
             let store = try await Task.detached(priority: .userInitiated) {
                 try vault.unlock(pin: pin)
             }.value
-
             self.store = store
-            let ctx = try clientsContext()
 
-            startClientLifecycleObserver()
-            try await clients.startEnabledClients(from: store, ctx: ctx)
-            calls.start()
-            notifications.start()
+            let runtime = try xmppRuntime()
+            let accounts = try await store.enabledAccounts()
+            for account in accounts {
+                do {
+                    let clientID = try await runtime.addAccount(
+                        account,
+                        applicationSupportURL: vault.applicationSupportURL
+                    )
+                    _ = try await runtime.connect(clientID)
+                } catch {
+                    systemLogger.error(
+                        "Account bootstrap failed jid=\(account.bareJID.rawValue, privacy: .public) error=\(error.localizedDescription, privacy: .public)"
+                    )
+                }
+            }
+
             await refreshAppState()
             return nil
         } catch {
-            stopClientLifecycleObserver()
+            if let runtime {
+                await runtime.removeAllClients()
+            }
             store = nil
-            await clients.removeAllClients()
             rootState = .locked
             return error.localizedDescription
         }
     }
 
     func lock() async {
-        stopClientLifecycleObserver()
-        calls.stop()
-        notifications.stop()
-        await clients.removeAllClients()
+        if let runtime {
+            await runtime.removeAllClients()
+        }
         store = nil
         await refreshAppState()
     }
+}
 
-    func recoverCallsAfterPushWake(ttlSeconds: Int = 30) async {
-        let owners = await clients.onlineOwners()
-        for owner in owners {
-            try? await clients.sendIfOnline(.init(
-                owner: owner,
-                action: .jingle(.wakeRecoveryStarted(ttlSeconds: ttlSeconds))
-            ))
+// MARK: - Account cutover
+extension AppEnvironment {
+    func saveAndStartAccount(
+        _ provisionalAccount: AccountRecord,
+        provisionalClientID: XMPPClientID
+    ) async throws {
+        guard let store else {
+            throw AccountsStoreError.missingAccount(provisionalAccount.bareJID.rawValue)
+        }
+        let applicationSupportURL = try vault.applicationSupportURL
+        let runtime = try xmppRuntime()
+        let clientID = try await runtime.promoteClient(
+            provisionalClientID,
+            to: provisionalAccount,
+            applicationSupportURL: applicationSupportURL
+        )
+
+        do {
+            _ = try await store.saveAccount(provisionalAccount)
+            _ = try await runtime.connect(clientID)
+        } catch {
+            await runtime.removeClient(clientID)
+            try? await store.removeAccount(provisionalAccount.bareJID)
+            try? provisionalAccount.removeStorage(applicationSupportURL: applicationSupportURL)
+            throw error
+        }
+        await refreshAppState()
+    }
+
+    func discardProvisionalAccount(
+        _ account: AccountRecord,
+        clientID: XMPPClientID?
+    ) async {
+        if let clientID, let runtime {
+            await runtime.removeClient(clientID)
+        }
+        try? account.removeStorage(applicationSupportURL: vault.applicationSupportURL)
+    }
+}
+
+// MARK: - Lifecycle
+extension AppEnvironment {
+    func handleScenePhase(_ phase: ScenePhase) async {
+        switch phase {
+        case .active:
+            await bootstrap()
+            if let runtime {
+                await runtime.resumeAccounts()
+            }
+        case .background:
+            if let runtime {
+                await runtime.suspendAccounts()
+            }
+        case .inactive:
+            break
+        @unknown default:
+            break
         }
     }
 }
 
-// MARK: - Env factory
-@MainActor
+// MARK: - Logs
 extension AppEnvironment {
-    func clientsContext() throws -> ClientsRuntimeContext {
-        try ClientsRuntimeContext(
-            applicationSupportURL: vault.applicationSupportURL,
-            userAgent: userAgent,
-            logger: logger
-        )
-    }
-
-    private static func makeUserAgent() -> UserAgent {
-        let defaults = UserDefaults.standard
-        let key = "anotherim.userAgent.uuid"
-        let uuid: String
-
-        if let storedUUID = defaults.string(forKey: key) {
-            uuid = storedUUID
-        } else {
-            uuid = UUID().uuidString
-            defaults.set(uuid, forKey: key)
-        }
-
-        return UserAgent(
-            uuid: uuid,
-            software: "another.im iOS",
-            device: UIDevice.current.model
-        )
-    }
-
     private static func makeLogger() -> LogSink {
         #if DEBUG
             let config = LoggerConfig(
                 levelMap: ["*": .debug],
                 allow: [],
-                deny: [
-                    "*.state"
-                    // "app.xmpp.db.trace",
-                    // "app.xmpp.omemo.db.trace"
-                ],
+                deny: [],
                 trim: [],
-                untrim: [],
+                untrim: ["*"],
                 enabledBackends: [.os, .file]
             )
         #else
             let config = LoggerConfig(
-                levelMap: ["*": .debug],
+                levelMap: ["*": .info],
                 allow: [],
-                deny: [
-                    "*.state",
-                    "app.xmpp.db.trace",
-                    "app.xmpp.omemo.db.trace"
-                ],
+                deny: [],
                 trim: ["*"],
                 untrim: [],
                 enabledBackends: [.file]
             )
         #endif
-
         return another_logger_swift.makeLogger(prefix: "app", config: config)
     }
 
@@ -267,69 +292,5 @@ extension AppEnvironment {
 
     func clearLogs() async throws {
         try await logger.clearLogs()
-    }
-}
-
-// MARK: - App lifecycle
-@MainActor
-extension AppEnvironment {
-    func handleScenePhase(_ phase: ScenePhase) async {
-        switch phase {
-        case .active:
-            let revision = nextLifecycleRevision()
-            await bootstrap()
-            guard revision == lifecycleRevision else {
-                return
-            }
-            await resumeOfflineClients()
-            guard revision == lifecycleRevision else {
-                return
-            }
-            await syncPushRegistrations()
-
-        case .background:
-            _ = nextLifecycleRevision()
-
-        case .inactive:
-            break
-
-        @unknown default:
-            break
-        }
-    }
-
-    func startClientLifecycleObserver() {
-        guard clientLifecycleTask == nil else { return }
-
-        let clients = clients
-        clientLifecycleTask = Task { [weak self] in
-            let events = await clients.eventsStream()
-
-            for await runtimeEvent in events {
-                guard case .connection(.online) = runtimeEvent.event else {
-                    continue
-                }
-
-                await self?.syncPushRegistration(for: runtimeEvent.owner)
-            }
-        }
-    }
-
-    private func stopClientLifecycleObserver() {
-        clientLifecycleTask?.cancel()
-        clientLifecycleTask = nil
-    }
-
-    private func nextLifecycleRevision() -> Int {
-        lifecycleRevision += 1
-        return lifecycleRevision
-    }
-
-    private func resumeOfflineClients() async {
-        guard rootState == .main else {
-            return
-        }
-
-        await clients.resumeOfflineClients()
     }
 }

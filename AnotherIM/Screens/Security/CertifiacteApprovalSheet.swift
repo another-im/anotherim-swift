@@ -1,9 +1,8 @@
-import another_xmpp
 import SwiftUI
 
 struct CertificateApprovalSheet: View {
     @Environment(\.router) private var router
-    let challenge: another_xmpp.ClientCertificateTrustChallenge
+    let challenge: CertificateChallenge
     let approve: () -> Void
     let reject: () -> Void
 
@@ -19,7 +18,7 @@ struct CertificateApprovalSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             VStack(alignment: .leading, spacing: UIConstants.Input.padding) {
-                row(L10n.Certificate.domain, challenge.domain.rawValue)
+                row(L10n.Certificate.domain, challenge.domain)
                 row(L10n.Certificate.port, String(challenge.port))
                 row(L10n.Certificate.securityMode, securityModeText)
                 optionalRow(L10n.Certificate.subject, challenge.subjectSummary)
@@ -73,11 +72,10 @@ struct CertificateApprovalSheet: View {
     }
 
     private var securityModeText: String {
-        switch challenge.securityMode {
-        case .startTls:
+        switch challenge.tlsMode {
+        case .startTLS:
             L10n.Certificate.Mode.startTls
-
-        case .directTls:
+        case .directTLS:
             L10n.Certificate.Mode.directTls
         }
     }

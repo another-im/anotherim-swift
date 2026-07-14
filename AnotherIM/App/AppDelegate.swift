@@ -3,6 +3,23 @@ import UserNotifications
 
 @MainActor
 final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(
+        _: UIApplication,
+        didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        // TODO: Restore remote notification registration after XEP-0357 lands in another-xmpp-c.
+        UNUserNotificationCenter.current().delegate = nil
+        return true
+    }
+}
+
+#if false
+// TODO: Restore after pure-C XEP-0357 integration.
+import UIKit
+import UserNotifications
+
+@MainActor
+final class AppDelegate: NSObject, UIApplicationDelegate {
     private let notificationDelegate = AppNotificationDelegate()
 
     func bind(env: AppEnvironment) {
@@ -100,3 +117,4 @@ private extension NotificationWakeResult {
         }
     }
 }
+#endif

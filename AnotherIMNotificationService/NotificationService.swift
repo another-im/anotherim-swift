@@ -1,3 +1,19 @@
+import UserNotifications
+
+final class NotificationService: UNNotificationServiceExtension {
+    override func didReceive(
+        _ request: UNNotificationRequest,
+        withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void
+    ) {
+        // TODO: Restore XMPP quick-fetch after XEP-0357 and the dedicated NSE profile land in another-xmpp-c.
+        contentHandler(request.content)
+    }
+
+    override func serviceExtensionTimeWillExpire() {}
+}
+
+#if false
+// TODO: Restore after XEP-0357 and the dedicated pure-C NSE profile land.
 import Foundation
 import os
 import UserNotifications
@@ -142,3 +158,4 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
         return content
     }
 }
+#endif

@@ -1,4 +1,4 @@
-import another_xmpp
+import AnotherXMPPC
 import Foundation
 import SwiftUI
 
@@ -7,12 +7,13 @@ enum RegistrationPhase: Equatable {
     case idle
     case inProgress
     case captchaRequired(RegistrationCaptchaState)
-    case certApprovalRequested(another_xmpp.ClientCertificateTrustChallenge)
+    case certApprovalRequested(CertificateChallenge)
     case error(String)
 }
 
 // MARK: - Model
-@MainActor final class RegistrationViewModel: ObservableObject {
+@MainActor
+final class RegistrationViewModel: ObservableObject {
     @Published var selectedServer: RegistrationServer?
     @Published var customServer = ""
     @Published var customServerError: String?
@@ -30,7 +31,7 @@ enum RegistrationPhase: Equatable {
     let availableServers: [RegistrationServer] = [.anotherIM, .conversationsIM, .manual]
 
     private let appEnv: AppEnvironment
-    private let worker: RegistrationWorker
+    private let worker = RegistrationWorker()
     private var attemptNumber = 0
     private var challengeUsername = ""
     private var challengePassword = ""
@@ -38,7 +39,6 @@ enum RegistrationPhase: Equatable {
     init(appEnv: AppEnvironment) {
         self.appEnv = appEnv
         selectedServer = .anotherIM
-        worker = RegistrationWorker(runtime: appEnv.clients)
     }
 
     var isManualServer: Bool {
@@ -46,7 +46,7 @@ enum RegistrationPhase: Equatable {
     }
 
     var isInputValid: Bool {
-        makeBareJid() != nil
+        makeBareJID() != nil
             && (!isManualServer || customServerError == nil)
             && !password.isEmpty
             && !confirmPassword.isEmpty
@@ -59,7 +59,6 @@ enum RegistrationPhase: Equatable {
         switch registrationPhase {
         case .inProgress, .certApprovalRequested:
             true
-
         case .idle, .captchaRequired, .error:
             false
         }
@@ -83,11 +82,11 @@ extension RegistrationViewModel {
     }
 
     func approveCert() async {
-        await worker.finishCertChallenge(approved: true)
+        await worker.finishCertificateChallenge(approved: true)
     }
 
     func rejectCert() async {
-        await worker.finishCertChallenge(approved: false)
+        await worker.finishCertificateChallenge(approved: false)
     }
 
     func reset() async {
@@ -102,7 +101,7 @@ extension RegistrationViewModel {
 private extension RegistrationViewModel {
     func startRegistration(keepingCaptchaError: Bool) async {
         attemptNumber += 1
-        let currentAttemptNumber = attemptNumber
+        let currentAttempt = attemptNumber
         let savedCaptchaError = captchaError
 
         validateCustomServer()
@@ -110,12 +109,8 @@ private extension RegistrationViewModel {
         validatePassword()
         validateConfirmPassword()
 
-        guard isInputValid, let bareJid = makeBareJid() else {
+        guard isInputValid, let bareJID = makeBareJID() else {
             registrationPhase = .error(RegistrationError.invalidInput.localizedText)
-            return
-        }
-        guard let store = appEnv.store else {
-            registrationPhase = .error(RegistrationError.unknown.localizedText)
             return
         }
 
@@ -128,37 +123,42 @@ private extension RegistrationViewModel {
         registrationPhase = .inProgress
 
         do {
-            let context = try appEnv.clientsContext()
-            appEnv.startClientLifecycleObserver()
-            try await worker.tryRegister(
-                bareJid: bareJid,
-                password: password,
-                store: store,
-                context: context,
-                setPhase: { [weak self] phase in
-                    guard self?.attemptNumber == currentAttemptNumber else { return }
-                    self?.setRegistrationPhase(phase)
-                }
+            let runtime = try appEnv.xmppRuntime()
+            let applicationSupportURL = try appEnv.vault.applicationSupportURL
+            let result = try await worker.register(
+                account: AccountRecord.provisional(bareJID: bareJID, password: password),
+                serviceDomain: serverHost,
+                username: challengeUsername,
+                runtime: runtime,
+                applicationSupportURL: applicationSupportURL
+            ) { [weak self] phase in
+                guard self?.attemptNumber == currentAttempt else { return }
+                self?.setRegistrationPhase(phase)
+            }
+
+            guard attemptNumber == currentAttempt else { return }
+            try await appEnv.saveAndStartAccount(
+                result.account,
+                provisionalClientID: result.clientID
             )
-            guard attemptNumber == currentAttemptNumber else { return }
-            await appEnv.syncPushRegistrations()
-            await appEnv.refreshAppState()
+            await worker.forgetProvisionalClient()
             registrationPhase = .idle
-            await worker.reset()
-        } catch RegistrationError.captchaRejected {
-            guard attemptNumber == currentAttemptNumber else { return }
-            captchaError = L10n.Registration.Captcha.error
-            await worker.reset()
-            await startRegistration(keepingCaptchaError: true)
-        } catch let failure as RegistrationError {
-            guard attemptNumber == currentAttemptNumber else { return }
+        } catch let error as RegistrationError {
+            guard attemptNumber == currentAttempt else { return }
             password = ""
             confirmPassword = ""
             resetChallenge()
-            registrationPhase = .error(failure.localizedText)
+            registrationPhase = .error(error.localizedText)
+            await worker.reset()
+        } catch let error as XMPPError {
+            guard attemptNumber == currentAttempt else { return }
+            password = ""
+            confirmPassword = ""
+            resetChallenge()
+            registrationPhase = .error(RegistrationError(error: error).localizedText)
             await worker.reset()
         } catch {
-            guard attemptNumber == currentAttemptNumber else { return }
+            guard attemptNumber == currentAttempt else { return }
             password = ""
             confirmPassword = ""
             resetChallenge()
@@ -169,8 +169,8 @@ private extension RegistrationViewModel {
 
     func submitCaptcha() async {
         guard let captchaState else { return }
-        let trimmedCaptcha = captcha.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedCaptcha.isEmpty else {
+        let value = captcha.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty else {
             captchaError = L10n.Registration.Captcha.error
             return
         }
@@ -178,10 +178,14 @@ private extension RegistrationViewModel {
         captchaError = nil
         registrationPhase = .inProgress
         var values = captchaState.values
-        values[captchaState.fieldName] = trimmedCaptcha
-        values["username"] = challengeUsername
-        values["password"] = challengePassword
-        await worker.submitRegistrationForm(.init(singleValues: values))
+        values[captchaState.fieldName] = value
+        if values["username"] != nil {
+            values["username"] = challengeUsername
+        }
+        if values["password"] != nil {
+            values["password"] = challengePassword
+        }
+        await worker.submitRegistrationValues(values)
     }
 
     func setRegistrationPhase(_ phase: RegistrationPhase) {
@@ -197,21 +201,19 @@ private extension RegistrationViewModel {
         captchaState = nil
     }
 
-    func makeBareJid() -> BareJID? {
-        let trimmedUsername = username.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedServer = serverHost.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedUsername.contains("@"), !trimmedServer.contains("@") else { return nil }
-        guard !trimmedUsername.isEmpty, !trimmedServer.isEmpty else { return nil }
-        let bareJid = try? BareJID("\(trimmedUsername)@\(trimmedServer)")
-        guard bareJid?.localpart != nil else { return nil }
-        return bareJid
+    func makeBareJID() -> BareJID? {
+        let username = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        let server = serverHost.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !username.contains("@"), !server.contains("@"), !username.isEmpty, !server.isEmpty else {
+            return nil
+        }
+        return try? BareJID("\(username)@\(server)")
     }
 
     var serverHost: String {
-        if isManualServer {
-            return customServer.trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        return selectedServer?.domain ?? ""
+        isManualServer
+            ? customServer.trimmingCharacters(in: .whitespacesAndNewlines)
+            : selectedServer?.domain ?? ""
     }
 }
 
@@ -226,9 +228,9 @@ extension RegistrationViewModel {
             customServerError = nil
             return
         }
-        let trimmedServer = customServer.trimmingCharacters(in: .whitespacesAndNewlines)
-        let pattern = #"^(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}(?::\d{1,5})?$"#
-        customServerError = trimmedServer.range(of: pattern, options: .regularExpression) == nil
+        let server = customServer.trimmingCharacters(in: .whitespacesAndNewlines)
+        let pattern = #"^(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$"#
+        customServerError = server.range(of: pattern, options: .regularExpression) == nil
             ? L10n.Registration.ManualServer.Error.invalid
             : nil
     }
@@ -238,12 +240,10 @@ extension RegistrationViewModel {
             usernameError = nil
             return
         }
-        let trimmedUsername = username.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmedUsername.wholeMatch(of: /[A-Za-z0-9._-]+/) != nil else {
-            usernameError = L10n.Registration.Username.Error.symbols
-            return
-        }
-        usernameError = nil
+        let username = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        usernameError = username.wholeMatch(of: /[A-Za-z0-9._-]+/) == nil
+            ? L10n.Registration.Username.Error.symbols
+            : nil
     }
 
     func validatePassword() {
@@ -251,6 +251,7 @@ extension RegistrationViewModel {
             passwordError = nil
             return
         }
+
         var errors: [String] = []
         if password.count < 8 {
             errors.append(L10n.Registration.Password.Error.Validation.characters)
@@ -267,12 +268,13 @@ extension RegistrationViewModel {
         if password.range(of: #"[^\w\s]"#, options: .regularExpression) == nil {
             errors.append(L10n.Registration.Password.Error.Validation.specialChar)
         }
-        if !errors.isEmpty {
+
+        if errors.isEmpty {
+            passwordError = nil
+        } else {
             errors.insert(L10n.Registration.Password.Error.Validation.title, at: 0)
             passwordError = errors.joined()
-            return
         }
-        passwordError = nil
         validateConfirmPassword()
     }
 
@@ -281,150 +283,201 @@ extension RegistrationViewModel {
             confirmPasswordError = nil
             return
         }
-        confirmPasswordError = password == confirmPassword ? nil : L10n.Registration.ConfirmPassword.error
+        confirmPasswordError = password == confirmPassword
+            ? nil
+            : L10n.Registration.ConfirmPassword.error
     }
 }
 
 // MARK: - Worker
-private final actor RegistrationWorker {
-    private let runtime: ClientsRuntime
-    private var client: XMPPClientProto?
+private actor RegistrationWorker {
+    struct Result {
+        let account: AccountRecord
+        let clientID: XMPPClientID
+    }
+
+    private var runtime: XMPPRuntime?
+    private var provisionalAccount: AccountRecord?
+    private var provisionalClientID: XMPPClientID?
+    private var applicationSupportURL: URL?
     private var certificateContinuation: CheckedContinuation<Bool, Never>?
-    private var registrationContinuation: CheckedContinuation<RegistrationFormSubmission?, Never>?
+    private var registrationContinuation: CheckedContinuation<[String: String]?, Never>?
 
-    init(runtime: ClientsRuntime) {
+    func register(
+        account: AccountRecord,
+        serviceDomain: String,
+        username: String,
+        runtime: XMPPRuntime,
+        applicationSupportURL: URL,
+        setPhase: @escaping @MainActor @Sendable (RegistrationPhase) -> Void
+    ) async throws -> Result {
+        await reset()
+
+        let clientID = try await runtime.addRegistrationClient(
+            account,
+            applicationSupportURL: applicationSupportURL,
+            serviceDomain: serviceDomain,
+            username: username
+        )
         self.runtime = runtime
-    }
+        provisionalAccount = account
+        provisionalClientID = clientID
+        self.applicationSupportURL = applicationSupportURL
 
-    func tryRegister(
-        bareJid: BareJID,
-        password: String,
-        store: AccountsStore,
-        context: ClientsRuntimeContext,
-        setPhase: @escaping @MainActor @Sendable (RegistrationPhase) -> Void
-    ) async throws {
-        resetCertificate(false)
-        resetRegistrationForm(nil)
-        await client?.dispatch(.disconnect)
-        client = nil
-        let client = try await runtime.makeRegistrationClient(
-            bareJid: bareJid,
-            password: password,
-            ctx: context
-        )
-        self.client = client
+        let events = await runtime.events()
+        _ = try await runtime.connect(clientID)
 
-        let trustedFingerprints = try await register(client: client, setPhase: setPhase)
-        try await runtime.saveAccountAndStartClient(
-            bareJid: bareJid,
-            password: password,
-            store: store,
-            ctx: context,
-            trustedFingerprints: trustedFingerprints
-        )
-        self.client = nil
-    }
-
-    func submitRegistrationForm(_ submission: RegistrationFormSubmission) {
-        resetRegistrationForm(submission)
-    }
-
-    func finishCertChallenge(approved: Bool) {
-        resetCertificate(approved)
-    }
-
-    func reset() async {
-        resetCertificate(false)
-        resetRegistrationForm(nil)
-        await client?.dispatch(.disconnect)
-        client = nil
-    }
-
-    private func register(
-        client: XMPPClientProto,
-        setPhase: @escaping @MainActor @Sendable (RegistrationPhase) -> Void
-    ) async throws -> Set<String> {
-        var trustedFingerprints = Set<String>()
-        let events = await client.events
-
-        await client.dispatch(.connect)
-
-        for await event in events {
+        for await event in events where event.clientID == clientID {
             try Task.checkCancellation()
-            switch event {
-            case .registration(.succeeded):
-                await client.dispatch(.disconnect)
-                return trustedFingerprints
 
-            case .registration(.failed(let reason)):
-                await client.dispatch(.disconnect)
-                throw RegistrationError(reason: reason)
+            switch event.kind {
+            case .registrationSucceeded(let success):
+                let registeredJID = try registeredBareJID(
+                    success: success,
+                    fallback: account.bareJID,
+                    serviceDomain: serviceDomain
+                )
+                let registeredAccount = AccountRecord(
+                    bareJID: registeredJID,
+                    password: account.password,
+                    enabled: account.enabled,
+                    storageID: account.storageID,
+                    xmppDatabaseKey: account.xmppDatabaseKey,
+                    createdAt: account.createdAt,
+                    updatedAt: account.updatedAt
+                )
+                return Result(account: registeredAccount, clientID: clientID)
 
-            case .registration(.challengeReceived(let challenge)):
-                await setPhase(.captchaRequired(RegistrationCaptchaState(challenge: challenge)))
-                guard let submission = await waitRegistrationForm() else {
+            case .registrationChallenge(let challenge):
+                guard challenge.kind == .form else {
+                    throw RegistrationError.registrationUnavailable
+                }
+                guard
+                    let values = await requestRegistrationValues(
+                        challenge: challenge,
+                        setPhase: setPhase
+                    )
+                else {
                     throw RegistrationError.streamClosed
                 }
-                await client.dispatch(.registration(.submit(submission)))
+                await setPhase(.inProgress)
+                _ = try await runtime.submitRegistration(values: values, for: clientID)
 
-            case .connection(.failed(let reason)):
-                await client.dispatch(.disconnect)
-                throw RegistrationError(reason: reason)
-
-            case .connection(.disconnected(let reason)):
-                throw RegistrationError(reason: reason)
-
-            case .security(.certificateTrustApprovalRequested(let challenge)):
-                await setPhase(.certApprovalRequested(challenge))
-                let approved = await waitCertificateDecision()
+            case .certificateChallenge(let challenge):
+                let approved = await requestCertificateDecision(
+                    challenge: challenge,
+                    setPhase: setPhase
+                )
                 if approved {
-                    trustedFingerprints.insert(challenge.fingerprintSHA256)
                     await setPhase(.inProgress)
-                    await client.dispatch(
-                        .security(.approveTemporaryCertificate(challengeId: challenge.id))
-                    )
+                    _ = try await runtime.approveCertificate(challenge, for: clientID)
                 } else {
-                    await client.dispatch(
-                        .security(.rejectCertificate(challengeId: challenge.id))
-                    )
+                    _ = try? await runtime.rejectCertificate(challenge, for: clientID)
                     throw RegistrationError.certificateRejected
                 }
 
-            case .security(.certificateTrustDecisionFailed):
-                await client.dispatch(.disconnect)
-                throw RegistrationError.certificateApprovalFailed
+            case .registrationFailed(let error), .error(let error):
+                throw RegistrationError(error: error)
+
+            case .actionResult(let result):
+                if let error = result.error {
+                    throw RegistrationError(error: error)
+                }
+                if result.status == .failed || result.status == .cancelled {
+                    throw RegistrationError.streamClosed
+                }
+
+            case .disconnected(let error):
+                if let error {
+                    throw RegistrationError(error: error)
+                }
+                throw RegistrationError.streamClosed
 
             default:
                 break
             }
         }
 
-        await client.dispatch(.disconnect)
         throw RegistrationError.streamClosed
     }
 
-    private func waitCertificateDecision() async -> Bool {
-        resetCertificate(false)
-        return await withCheckedContinuation { continuation in
-            certificateContinuation = continuation
-        }
+    func submitRegistrationValues(_ values: [String: String]) {
+        registrationContinuation?.resume(returning: values)
+        registrationContinuation = nil
     }
 
-    private func waitRegistrationForm() async -> RegistrationFormSubmission? {
-        resetRegistrationForm(nil)
-        return await withCheckedContinuation { continuation in
-            registrationContinuation = continuation
-        }
-    }
-
-    private func resetCertificate(_ approved: Bool) {
+    func finishCertificateChallenge(approved: Bool) {
         certificateContinuation?.resume(returning: approved)
         certificateContinuation = nil
     }
 
-    private func resetRegistrationForm(_ submission: RegistrationFormSubmission?) {
-        registrationContinuation?.resume(returning: submission)
+    func forgetProvisionalClient() {
+        provisionalAccount = nil
+        provisionalClientID = nil
+        applicationSupportURL = nil
+        runtime = nil
+        finishCertificateChallenge(approved: false)
+        registrationContinuation?.resume(returning: nil)
         registrationContinuation = nil
+    }
+
+    func reset() async {
+        finishCertificateChallenge(approved: false)
+        registrationContinuation?.resume(returning: nil)
+        registrationContinuation = nil
+
+        if let runtime, let provisionalClientID {
+            await runtime.removeClient(provisionalClientID)
+        }
+        if let provisionalAccount, let applicationSupportURL {
+            try? provisionalAccount.removeStorage(applicationSupportURL: applicationSupportURL)
+        }
+
+        provisionalAccount = nil
+        provisionalClientID = nil
+        applicationSupportURL = nil
+        runtime = nil
+    }
+
+    private func registeredBareJID(
+        success: RegistrationSuccess,
+        fallback: BareJID,
+        serviceDomain: String
+    ) throws -> BareJID {
+        if let jid = success.jid, !jid.isEmpty {
+            return try BareJID(jid)
+        }
+        if let username = success.username, !username.isEmpty {
+            return try BareJID("\(username)@\(serviceDomain)")
+        }
+        return fallback
+    }
+
+    private func requestCertificateDecision(
+        challenge: CertificateChallenge,
+        setPhase: @escaping @MainActor @Sendable (RegistrationPhase) -> Void
+    ) async -> Bool {
+        finishCertificateChallenge(approved: false)
+        return await withCheckedContinuation { continuation in
+            certificateContinuation = continuation
+            Task { @MainActor in
+                setPhase(.certApprovalRequested(challenge))
+            }
+        }
+    }
+
+    private func requestRegistrationValues(
+        challenge: RegistrationChallenge,
+        setPhase: @escaping @MainActor @Sendable (RegistrationPhase) -> Void
+    ) async -> [String: String]? {
+        registrationContinuation?.resume(returning: nil)
+        registrationContinuation = nil
+        return await withCheckedContinuation { continuation in
+            registrationContinuation = continuation
+            Task { @MainActor in
+                setPhase(.captchaRequired(RegistrationCaptchaState(challenge: challenge)))
+            }
+        }
     }
 }
 
@@ -435,28 +488,11 @@ struct RegistrationServer: Identifiable, Equatable, Hashable, UniversalInputSele
     let text: String?
     let icon: Image? = nil
 
-    static let anotherIM = RegistrationServer(
-        id: "another.im",
-        domain: "another.im",
-        text: "another.im"
-    )
+    static let anotherIM = RegistrationServer(id: "another.im", domain: "another.im", text: "another.im")
+    static let conversationsIM = RegistrationServer(id: "conversations.im", domain: "conversations.im", text: "conversations.im")
+    static let manual = RegistrationServer(id: "manual", domain: "", text: L10n.Registration.Server.manual)
 
-    static let conversationsIM = RegistrationServer(
-        id: "conversations.im",
-        domain: "conversations.im",
-        text: "conversations.im"
-    )
-
-    static let manual = RegistrationServer(
-        id: "manual",
-        domain: "",
-        text: L10n.Registration.Server.manual
-    )
-
-    static func == (
-        lhs: RegistrationServer,
-        rhs: RegistrationServer
-    ) -> Bool {
+    static func == (lhs: RegistrationServer, rhs: RegistrationServer) -> Bool {
         lhs.id == rhs.id
     }
 
@@ -474,95 +510,39 @@ struct RegistrationCaptchaState: Equatable {
 
     init(challenge: RegistrationChallenge) {
         var values: [String: String] = [:]
-
-        for field in challenge.dataForm?.fields ?? [] {
-            guard let variable = field.variable else { continue }
-            values[variable] = field.values.first ?? field.options.first?.value ?? ""
-        }
-        for field in challenge.legacyFields {
-            values[field.name] = field.value ?? values[field.name] ?? ""
+        for field in challenge.fields where !field.hidden && !field.fixed {
+            values[field.variable] = field.values.first ?? ""
         }
 
         self.values = values
-        fieldName = Self.captchaFieldName(challenge: challenge)
-        imageData = Self.imageData(challenge: challenge)
-        imageURL = Self.imageURL(challenge: challenge)
-        fallbackURL = Self.fallbackURL(challenge: challenge)
+        fieldName = Self.captchaFieldName(challenge.fields)
+        imageData = challenge.fields
+            .flatMap(\.media)
+            .first { $0.mimeType.hasPrefix("image/") && $0.data != nil }?
+            .data
+        imageURL = challenge.fields
+            .flatMap(\.media)
+            .first { $0.mimeType.hasPrefix("image/") && $0.uri.hasPrefix("http") }
+            .flatMap { URL(string: $0.uri) }
+        fallbackURL = challenge.outOfBandURL
     }
 
-    private static func captchaFieldName(challenge: RegistrationChallenge) -> String {
-        let visibleFields = challenge.dataForm?.fields.filter(shouldShowDataFormField) ?? []
-
-        if let field = visibleFields.first(where: hasImage)?.variable {
-            return field
+    private static func captchaFieldName(_ fields: [RegistrationField]) -> String {
+        let visibleFields = fields.filter {
+            !$0.hidden && !$0.fixed && $0.variable != "username" && $0.variable != "password"
         }
-        if let field = visibleFields.first(where: hasCaptchaName)?.variable {
-            return field
+        if let field = visibleFields.first(where: { !$0.media.isEmpty }) {
+            return field.variable
         }
-        if let field = visibleFields.first(where: \.required)?.variable {
-            return field
+        if
+            let field = visibleFields.first(where: {
+                let name = $0.variable.lowercased()
+                return name.contains("captcha") || name.contains("ocr")
+            })
+        {
+            return field.variable
         }
-        if let field = challenge.legacyFields.first(where: hasCaptchaName)?.name {
-            return field
-        }
-        return "ocr"
-    }
-
-    private static func hasImage(_ field: DataFormField) -> Bool {
-        field.media.flatMap(\.uris).contains { $0.type.hasPrefix("image/") }
-    }
-
-    private static func hasCaptchaName(_ field: DataFormField) -> Bool {
-        let variable = field.variable?.lowercased() ?? ""
-        return variable.contains("captcha") || variable.contains("ocr")
-    }
-
-    private static func hasCaptchaName(_ field: LegacyRegistrationField) -> Bool {
-        let name = field.name.lowercased()
-        return name.contains("captcha") || name.contains("ocr")
-    }
-
-    private static func imageData(challenge: RegistrationChallenge) -> Data? {
-        for field in challenge.dataForm?.fields ?? [] {
-            for uri in field.media.flatMap(\.uris)
-                where uri.type.hasPrefix("image/") && uri.uri.lowercased().hasPrefix("cid:")
-            // swiftlint:disable:next opening_brace
-            {
-                if let data = challenge.bitsOfBinaryData(forURI: uri.uri)?.data {
-                    return data
-                }
-            }
-        }
-        return nil
-    }
-
-    private static func imageURL(challenge: RegistrationChallenge) -> URL? {
-        for field in challenge.dataForm?.fields ?? [] {
-            for uri in field.media.flatMap(\.uris) where uri.type.hasPrefix("image/") {
-                let value = uri.uri.lowercased()
-                if value.hasPrefix("http://") || value.hasPrefix("https://") {
-                    return URL(string: uri.uri)
-                }
-            }
-        }
-        return nil
-    }
-
-    private static func fallbackURL(challenge: RegistrationChallenge) -> URL? {
-        if let fallbackURL = challenge.fallbackURL, let url = URL(string: fallbackURL) {
-            return url
-        }
-
-        return challenge.dataForm?.fields
-            .first { $0.variable == "captcha-fallback-url" }
-            .flatMap { $0.values.first }
-            .flatMap { URL(string: $0) }
-    }
-
-    private static func shouldShowDataFormField(_ field: DataFormField) -> Bool {
-        guard let variable = field.variable else { return false }
-        guard field.effectiveType != .fixed, field.effectiveType != .hidden else { return false }
-        return variable != "username" && variable != "password" && variable != "captcha-fallback-url"
+        return visibleFields.first(where: \.required)?.variable ?? "ocr"
     }
 }
 
@@ -582,49 +562,43 @@ private enum RegistrationError: Error, Equatable {
         switch self {
         case .invalidInput:
             L10n.Registration.Error.invalidInput
-
         case .registrationUnavailable:
             L10n.Registration.Error.notAvailable
-
         case .usernameTaken:
             L10n.Registration.Username.Error.inUse
-
         case .tooManyRequests:
             L10n.Registration.Error.tooManyRequests
-
         case .captchaRejected:
             L10n.Registration.Captcha.error
-
         case .certificateRejected:
             L10n.Login.Error.certificateRejected
-
         case .certificateApprovalFailed:
             L10n.Login.Error.certificateApprovalFailed
-
         case .connectionFailed:
             L10n.Login.Error.connectionFailed
-
         case .streamClosed:
             L10n.Login.Error.streamClosed
-
         case .unknown:
             L10n.Registration.Error.unknown
         }
     }
 
-    init(reason: String) {
-        let reason = reason.lowercased()
-        if reason.contains("conflict") || reason.contains("userexists") || reason.contains("already") {
+    init(error: XMPPError) {
+        if error.xmppCondition == Int32(AXC_XMPP_ERROR_CONFLICT.rawValue) {
             self = .usernameTaken
-        } else if reason.contains("policy-violation") || reason.contains("too-many") || reason.contains("resource-constraint") {
+        } else if
+            error.xmppCondition == Int32(AXC_XMPP_ERROR_RESOURCE_CONSTRAINT.rawValue)
+            || error.xmppCondition == Int32(AXC_XMPP_ERROR_POLICY_VIOLATION.rawValue)
+        {
             self = .tooManyRequests
-        } else if reason.contains("captcha") || reason.contains("ocr") {
-            self = .captchaRejected
-        } else if reason.contains("registration") && (reason.contains("not") || reason.contains("unsupported")) {
+        } else if
+            error.code == Int32(AXC_ERROR_REGISTRATION_UNAVAILABLE.rawValue)
+            || error.code == Int32(AXC_ERROR_REGISTRATION_UNSUPPORTED_CHALLENGE.rawValue)
+        {
             self = .registrationUnavailable
-        } else if reason.contains("certificate rejected") {
+        } else if error.code == Int32(AXC_ERROR_CERTIFICATE_REJECTED.rawValue) {
             self = .certificateRejected
-        } else if reason.contains("connectionunavailable") || reason.contains("connection unavailable") {
+        } else if error.category == Int32(AXC_ERROR_CATEGORY_TRANSPORT.rawValue) {
             self = .connectionFailed
         } else {
             self = .unknown

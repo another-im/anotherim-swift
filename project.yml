@@ -36,21 +36,6 @@ packages:
   another-logger-swift:
     url: https://dev.narayana.im/anotherim/another-logger-swift.git
     branch: master
-  another-xmpp:
-    url: https://dev.narayana.im/anotherim/another-xmpp-swift.git
-    branch: fmodf-sidecar
-  Collections:
-    url: "https://github.com/apple/swift-collections.git"
-    majorVersion: 1.3.0
-  WebRTC:
-    url: https://github.com/stasel/WebRTC.git
-    majorVersion: 140.0.0
-  ChatLayout:
-    url: http://github.com/ekazaev/ChatLayout.git
-    branch: master
-  DifferenceKit:
-    url: https://github.com/ra1028/DifferenceKit
-    branch: master
 
 settings:
   DEVELOPMENT_TEAM: K78H7BT98L
@@ -88,9 +73,10 @@ targets:
         # UIStatusBarStyle: UIStatusBarStyleLightContent
         # NSFaceIDUsageDescription: Required for accessing to account info
         # UIUserInterfaceStyle: Light
-        UIBackgroundModes:
-          - remote-notification
-          - voip
+        # TODO: Restore after pure-C XEP-0357 and Jingle integration.
+        # UIBackgroundModes:
+        #   - remote-notification
+        #   - voip
         CFBundleDisplayName: $(PROJECT_NAME)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
@@ -100,7 +86,8 @@ targets:
     entitlements:
       path: AnotherIM/AnotherIM.entitlements
       properties:
-        aps-environment: development
+        # TODO: Restore after pure-C XEP-0357 integration.
+        # aps-environment: development
         com.apple.security.application-groups:
           - group.im.narayana.anotherim.ios
         keychain-access-groups:
@@ -115,6 +102,14 @@ targets:
           - .nvim
           - xmls
           - Legacy
+          - App/Calls
+          - App/Clients
+          - App/Notifications
+          - Screens/Call
+          - Screens/Chat
+          - Screens/ChatsList
+          - Screens/Contacts
+          - Screens/Settings
       - path: AnotherIMShared
     settings:
       groups:
@@ -129,7 +124,6 @@ targets:
     dependencies:
       - sdk: Security.framework
       - sdk: CryptoKit.framework
-      - sdk: CallKit.framework
       - package: AnotherXMPPC
         product: AnotherXMPPC
         link: true
@@ -141,16 +135,6 @@ targets:
       - package: SQLiteDB
         link: true
       - package: another-logger-swift
-        link: true
-      - package: another-xmpp
-        link: true
-      - package: Collections
-        link: true
-      - package: WebRTC
-        link: true
-      - package: ChatLayout
-        link: true
-      - package: DifferenceKit
         link: true
     preBuildScripts:
       - script: |
@@ -239,9 +223,12 @@ targets:
         # com.apple.developer.usernotifications.filtering: true
     sources:
       - path: AnotherIMNotificationService
+        excludes:
+          - NotificationExtensionCallKitReporter.swift
+          - NotificationExtensionClassifier.swift
+          - NotificationExtensionSyncResult.swift
+          - NotificationExtensionSyncWorker.swift
       - path: AnotherIMShared
-      - path: AnotherIM/App/Accounts
-      - path: AnotherIM/Extensions/Foundation
     settings:
       groups:
         - sharedVersioning
@@ -252,16 +239,21 @@ targets:
         APPLICATION_EXTENSION_API_ONLY: true
     dependencies:
       - sdk: Security.framework
-      - sdk: CryptoKit.framework
-      - sdk: CallKit.framework
+
+  AnotherIMTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: 18.1
+    sources:
+      - path: AnotherIMTests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: im.narayana.anotherim.ios.tests
+        SWIFT_VERSION: "6"
+    dependencies:
+      - target: AnotherIM
       - package: AnotherXMPPC
         product: AnotherXMPPC
-        link: true
-      - package: SQLiteDB
-        link: true
-      - package: another-logger-swift
-        link: true
-      - package: another-xmpp
         link: true
 
 parallelizeBuild: true

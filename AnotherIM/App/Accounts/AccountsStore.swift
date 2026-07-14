@@ -1,11 +1,10 @@
-import another_xmpp
 import Foundation
 import SQLiteDB
 
 // MARK: - Store errors
 enum AccountsStoreError: Error, Equatable {
-    case missingAccountsStore
     case missingAccount(String)
+    case invalidAccountRecord(String)
     case unsupportedSchemaVersion(Int32)
 }
 
@@ -26,7 +25,7 @@ final actor AccountsStore {
         connection = try Connection(databaseURL.path)
         try connection.key(key.base64EncodedString())
         try connection.execute("SELECT count(*) FROM sqlite_master")
-        try Self.migrate(connection)
+        try Self.createSchema(connection)
         try Self.protectFile(at: databaseURL)
     }
 }
@@ -34,155 +33,166 @@ final actor AccountsStore {
 // MARK: - Public
 extension AccountsStore {
     func accounts() throws -> [AccountRecord] {
-        try fetchAccounts(whereClause: "1 = 1")
+        try fetchAccounts(connection.prepare("""
+        SELECT
+            bare_jid,
+            password,
+            enabled,
+            storage_id,
+            xmpp_database_key,
+            created_at_ms,
+            updated_at_ms
+        FROM accounts
+        ORDER BY updated_at_ms DESC
+        """))
+    }
+
+    func enabledAccounts() throws -> [AccountRecord] {
+        try fetchAccounts(connection.prepare("""
+        SELECT
+            bare_jid,
+            password,
+            enabled,
+            storage_id,
+            xmpp_database_key,
+            created_at_ms,
+            updated_at_ms
+        FROM accounts
+        WHERE enabled = 1
+        ORDER BY updated_at_ms DESC
+        """))
     }
 
     func accountsCount() throws -> Int {
         let statement = try connection.prepare("SELECT COUNT(*) FROM accounts")
         for row in statement {
-            if let count = row[0] as? Int64 {
-                return Int(count)
-            }
+            return Int(row[0] as? Int64 ?? 0)
         }
         return 0
     }
 
-    func enabledAccounts() throws -> [AccountRecord] {
-        try fetchAccounts(whereClause: "enabled = 1")
+    func saveAccount(_ account: AccountRecord) throws -> AccountRecord {
+        guard account.xmppDatabaseKey.count == 32 else {
+            throw AccountsStoreError.invalidAccountRecord(account.bareJID.rawValue)
+        }
+
+        let statement = try connection.prepare("""
+        INSERT INTO accounts (
+            bare_jid,
+            password,
+            enabled,
+            storage_id,
+            xmpp_database_key,
+            created_at_ms,
+            updated_at_ms
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(bare_jid) DO UPDATE SET
+            password = excluded.password,
+            enabled = excluded.enabled,
+            storage_id = excluded.storage_id,
+            xmpp_database_key = excluded.xmpp_database_key,
+            updated_at_ms = excluded.updated_at_ms
+        """)
+
+        try statement.run(
+            account.bareJID.rawValue,
+            account.password,
+            account.enabled ? 1 : 0,
+            account.storageID,
+            Blob(bytes: Array(account.xmppDatabaseKey)),
+            Int64(account.createdAt.timeIntervalSince1970 * 1000),
+            Int64(Date().timeIntervalSince1970 * 1000)
+        )
+
+        guard let saved = try self.account(for: account.bareJID) else {
+            throw AccountsStoreError.missingAccount(account.bareJID.rawValue)
+        }
+        return saved
     }
 
-    func saveAccount(bareJid: BareJID, password: String, enabled: Bool = true) throws -> AccountRecord {
-        let timestamp = Date().timeIntervalSince1970
-
-        try connection.transaction {
-            let statement = try connection.prepare("""
-            INSERT INTO accounts (
-                bare_jid,
-                password,
-                enabled,
-                storage_name,
-                xmpp_key,
-                omemo_key,
-                attachments_key,
-                created_at,
-                updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(bare_jid) DO UPDATE SET
-                password = excluded.password,
-                enabled = excluded.enabled,
-                updated_at = excluded.updated_at
-            """)
-            try statement.run(
-                bareJid.rawValue,
-                password,
-                enabled ? 1 : 0,
-                Data.randomBytes(count: 18).lowerHexString,
-                Data.randomBytes(count: 32).base64EncodedString(),
-                Data.randomBytes(count: 32).base64EncodedString(),
-                Data.randomBytes(count: 32).base64EncodedString(),
-                timestamp,
-                timestamp
-            )
-        }
-
-        guard let account = try account(for: bareJid) else {
-            throw AccountsStoreError.missingAccount(bareJid.rawValue)
-        }
-
-        return account
+    func removeAccount(_ bareJID: BareJID) throws {
+        let statement = try connection.prepare("DELETE FROM accounts WHERE bare_jid = ?")
+        try statement.run(bareJID.rawValue)
     }
 }
 
 // MARK: - Private
 private extension AccountsStore {
-    private func account(for bareJid: BareJID) throws -> AccountRecord? {
-        let escapedJid = bareJid.rawValue.replacingOccurrences(of: "'", with: "''")
-        return try fetchAccounts(whereClause: "bare_jid = '\(escapedJid)'").first
-    }
-
-    private func fetchAccounts(whereClause: String) throws -> [AccountRecord] {
+    func account(for bareJID: BareJID) throws -> AccountRecord? {
         let statement = try connection.prepare("""
         SELECT
             bare_jid,
             password,
             enabled,
-            storage_name,
-            xmpp_key,
-            omemo_key,
-            attachments_key,
-            created_at,
-            updated_at
+            storage_id,
+            xmpp_database_key,
+            created_at_ms,
+            updated_at_ms
         FROM accounts
-        WHERE \(whereClause)
-        ORDER BY updated_at DESC
+        WHERE bare_jid = ?
         """)
+        return try fetchAccounts(statement.bind(bareJID.rawValue)).first
+    }
 
+    func fetchAccounts(_ statement: Statement) throws -> [AccountRecord] {
         var accounts: [AccountRecord] = []
-
         for row in statement {
             guard
-                let bareJidRawValue = row[0] as? String,
+                let bareJIDValue = row[0] as? String,
                 let password = row[1] as? String,
                 let enabled = row[2] as? Int64,
-                let storageName = row[3] as? String,
-                let xmppKeyString = row[4] as? String,
-                let omemoKeyString = row[5] as? String,
-                let attachmentsKeyString = row[6] as? String,
-                let xmppKey = Data(base64Encoded: xmppKeyString),
-                let omemoKey = Data(base64Encoded: omemoKeyString),
-                let attachmentsKey = Data(base64Encoded: attachmentsKeyString),
-                let createdAt = row[7] as? Double,
-                let updatedAt = row[8] as? Double
+                let storageID = row[3] as? String,
+                let databaseKey = row[4] as? Blob,
+                let createdAtMilliseconds = row[5] as? Int64,
+                let updatedAtMilliseconds = row[6] as? Int64,
+                let bareJID = try? BareJID(bareJIDValue),
+                databaseKey.bytes.count == 32
             else {
-                continue
+                throw AccountsStoreError.invalidAccountRecord(String(describing: row[0]))
             }
 
-            try accounts.append(AccountRecord(
-                bareJid: BareJID(bareJidRawValue),
+            accounts.append(AccountRecord(
+                bareJID: bareJID,
                 password: password,
                 enabled: enabled == 1,
-                storageName: storageName,
-                xmppDatabaseKey: xmppKey,
-                omemoDatabaseKey: omemoKey,
-                attachmentsKey: attachmentsKey,
-                createdAt: Date(timeIntervalSince1970: createdAt),
-                updatedAt: Date(timeIntervalSince1970: updatedAt)
+                storageID: storageID,
+                xmppDatabaseKey: Data(databaseKey.bytes),
+                createdAt: Date(timeIntervalSince1970: Double(createdAtMilliseconds) / 1000),
+                updatedAt: Date(timeIntervalSince1970: Double(updatedAtMilliseconds) / 1000)
             ))
         }
-
         return accounts
     }
 
-    private static func migrate(_ connection: Connection) throws {
+    static func createSchema(_ connection: Connection) throws {
         let version = connection.userVersion ?? 0
-        guard version <= 1 else { throw AccountsStoreError.unsupportedSchemaVersion(version) }
-        guard version < 1 else { return }
+        guard version <= 1 else {
+            throw AccountsStoreError.unsupportedSchemaVersion(version)
+        }
+        guard version == 0 else { return }
+
         try connection.transaction {
             try connection.execute("""
-            CREATE TABLE IF NOT EXISTS accounts (
+            CREATE TABLE accounts (
                 bare_jid TEXT NOT NULL PRIMARY KEY,
                 password TEXT NOT NULL,
-                enabled INTEGER NOT NULL DEFAULT 1,
-                storage_name TEXT NOT NULL,
-                xmpp_key TEXT NOT NULL,
-                omemo_key TEXT NOT NULL,
-                attachments_key TEXT NOT NULL,
-                created_at REAL NOT NULL,
-                updated_at REAL NOT NULL
-            )
+                enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+                storage_id TEXT NOT NULL UNIQUE,
+                xmpp_database_key BLOB NOT NULL CHECK (length(xmpp_database_key) = 32),
+                created_at_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL
+            ) WITHOUT ROWID
             """)
             try connection.execute("""
-            CREATE INDEX IF NOT EXISTS idx_accounts_enabled
-            ON accounts(enabled)
+            CREATE INDEX accounts_enabled_updated_idx
+            ON accounts(enabled, updated_at_ms DESC)
             """)
             connection.userVersion = 1
         }
     }
 
-    private static func protectFile(at url: URL) throws {
-        guard FileManager.default.fileExists(atPath: url.path) else {
-            return
-        }
+    static func protectFile(at url: URL) throws {
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
         try FileManager.default.setAttributes(
             [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
             ofItemAtPath: url.path

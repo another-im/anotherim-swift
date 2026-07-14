@@ -5,7 +5,8 @@ import Security
 
 enum AppBackgroundVaultAccess {
     private static let service = "im.narayana.anotherim.vault.background"
-    private static let account = "background-vault-key-v1"
+    private static let account = "background-vault-key-v2"
+    private static let obsoleteAccount = "background-vault-key-v1"
     static let expectedVaultKeySize = 32
 
     static func loadVaultKey() throws -> Data? {
@@ -26,10 +27,16 @@ enum AppBackgroundVaultAccess {
         )
     }
 
+    static func reset() {
+        delete(account: account)
+        delete(account: obsoleteAccount)
+    }
+
     static func probe() -> AppBackgroundVaultProbe {
         let applicationSupportURL = try? AppSharedPaths.applicationSupportURL()
-        let rootURL = applicationSupportURL.flatMap { try? AppSharedPaths.dataRootURL(applicationSupportURL: $0) }
-        let headerURL = rootURL.map { AppSharedPaths.vaultHeaderURL(rootURL: $0) }
+        let headerURL = applicationSupportURL.map {
+            AppSharedPaths.vaultHeaderURL(applicationSupportURL: $0)
+        }
         let hasHeader = headerURL.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
         let backgroundVaultKey = try? loadVaultKey()
 
@@ -42,6 +49,18 @@ enum AppBackgroundVaultAccess {
 
     static func isValidVaultKey(_ vaultKey: Data) -> Bool {
         vaultKey.count == expectedVaultKeySize
+    }
+
+    private static func delete(account: String) {
+        var query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+        ]
+        if let accessGroup = AppSharedConfiguration.keychainAccessGroup {
+            query[kSecAttrAccessGroup as String] = accessGroup
+        }
+        SecItemDelete(query as CFDictionary)
     }
 }
 

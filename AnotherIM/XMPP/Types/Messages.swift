@@ -216,116 +216,86 @@ extension MessageDirection {
 
 extension MessageKind {
     init(_ value: axc_message_kind_t) {
-        if value == AXC_MESSAGE_KIND_CHAT {
-            self = .chat
-        } else if value == AXC_MESSAGE_KIND_NORMAL {
-            self = .normal
-        } else if value == AXC_MESSAGE_KIND_GROUPCHAT {
-            self = .groupchat
-        } else if value == AXC_MESSAGE_KIND_HEADLINE {
-            self = .headline
-        } else if value == AXC_MESSAGE_KIND_ERROR {
-            self = .error
-        } else {
-            self = .unknown
+        switch value {
+        case AXC_MESSAGE_KIND_CHAT: self = .chat
+        case AXC_MESSAGE_KIND_NORMAL: self = .normal
+        case AXC_MESSAGE_KIND_GROUPCHAT: self = .groupchat
+        case AXC_MESSAGE_KIND_HEADLINE: self = .headline
+        case AXC_MESSAGE_KIND_ERROR: self = .error
+        default: self = .unknown
         }
     }
 }
 
 extension MessageEncryptionState {
     init(_ value: axc_message_encryption_state_t) {
-        if value == AXC_MESSAGE_ENCRYPTION_OMEMO1 {
-            self = .omemo1
-        } else if value == AXC_MESSAGE_ENCRYPTION_OMEMO2 {
-            self = .omemo2
-        } else if value == AXC_MESSAGE_ENCRYPTION_DECRYPTED {
-            self = .decrypted
-        } else if value == AXC_MESSAGE_ENCRYPTION_NOT_FOR_THIS_DEVICE {
-            self = .notForThisDevice
-        } else if value == AXC_MESSAGE_ENCRYPTION_FAILED {
-            self = .failed
-        } else {
-            self = .none
+        switch value {
+        case AXC_MESSAGE_ENCRYPTION_OMEMO1: self = .omemo1
+        case AXC_MESSAGE_ENCRYPTION_OMEMO2: self = .omemo2
+        case AXC_MESSAGE_ENCRYPTION_DECRYPTED: self = .decrypted
+        case AXC_MESSAGE_ENCRYPTION_NOT_FOR_THIS_DEVICE: self = .notForThisDevice
+        case AXC_MESSAGE_ENCRYPTION_FAILED: self = .failed
+        default: self = .none
         }
     }
 }
 
 extension MessageSource {
     init(_ value: axc_message_source_t) {
-        if value == AXC_MESSAGE_SOURCE_MAM {
-            self = .mam
-        } else if value == AXC_MESSAGE_SOURCE_CARBON_RECEIVED {
-            self = .carbonReceived
-        } else if value == AXC_MESSAGE_SOURCE_CARBON_SENT {
-            self = .carbonSent
-        } else {
-            self = .direct
+        switch value {
+        case AXC_MESSAGE_SOURCE_MAM: self = .mam
+        case AXC_MESSAGE_SOURCE_CARBON_RECEIVED: self = .carbonReceived
+        case AXC_MESSAGE_SOURCE_CARBON_SENT: self = .carbonSent
+        default: self = .direct
         }
     }
 }
 
 extension MessageDeliveryState {
     init(_ value: axc_message_delivery_state_t) {
-        if value == AXC_MESSAGE_DELIVERY_PENDING {
-            self = .pending
-        } else if value == AXC_MESSAGE_DELIVERY_SENT {
-            self = .sent
-        } else if value == AXC_MESSAGE_DELIVERY_DELIVERED {
-            self = .delivered
-        } else if value == AXC_MESSAGE_DELIVERY_ARCHIVED {
-            self = .archived
-        } else if value == AXC_MESSAGE_DELIVERY_FAILED {
-            self = .failed
-        } else {
-            self = .received
+        switch value {
+        case AXC_MESSAGE_DELIVERY_PENDING: self = .pending
+        case AXC_MESSAGE_DELIVERY_SENT: self = .sent
+        case AXC_MESSAGE_DELIVERY_DELIVERED: self = .delivered
+        case AXC_MESSAGE_DELIVERY_ARCHIVED: self = .archived
+        case AXC_MESSAGE_DELIVERY_FAILED: self = .failed
+        default: self = .received
         }
     }
 }
 
 extension MessageChangeType {
     init(_ value: axc_message_change_type_t) {
-        if value == AXC_MESSAGE_CHANGE_UPDATED {
-            self = .updated
-        } else if value == AXC_MESSAGE_CHANGE_READ {
-            self = .read
-        } else {
-            self = .inserted
+        switch value {
+        case AXC_MESSAGE_CHANGE_UPDATED: self = .updated
+        case AXC_MESSAGE_CHANGE_READ: self = .read
+        default: self = .inserted
         }
     }
 }
 
 extension MessageSemanticKind {
     init(_ value: axc_message_semantic_kind_t) {
-        if value == AXC_MESSAGE_SEMANTIC_CHAT_COMPOSING {
-            self = .composing
-        } else if value == AXC_MESSAGE_SEMANTIC_CHAT_PAUSED {
-            self = .paused
-        } else if value == AXC_MESSAGE_SEMANTIC_CHAT_INACTIVE {
-            self = .inactive
-        } else if value == AXC_MESSAGE_SEMANTIC_CHAT_GONE {
-            self = .gone
-        } else if value == AXC_MESSAGE_SEMANTIC_RECEIPT_REQUESTED {
-            self = .receiptRequested
-        } else if value == AXC_MESSAGE_SEMANTIC_RECEIPT_RECEIVED {
-            self = .receiptReceived
-        } else if value == AXC_MESSAGE_SEMANTIC_MARKABLE {
-            self = .markable
-        } else if value == AXC_MESSAGE_SEMANTIC_DISPLAYED {
-            self = .displayed
-        } else {
-            self = .active
+        switch value {
+        case AXC_MESSAGE_SEMANTIC_CHAT_COMPOSING: self = .composing
+        case AXC_MESSAGE_SEMANTIC_CHAT_PAUSED: self = .paused
+        case AXC_MESSAGE_SEMANTIC_CHAT_INACTIVE: self = .inactive
+        case AXC_MESSAGE_SEMANTIC_CHAT_GONE: self = .gone
+        case AXC_MESSAGE_SEMANTIC_RECEIPT_REQUESTED: self = .receiptRequested
+        case AXC_MESSAGE_SEMANTIC_RECEIPT_RECEIVED: self = .receiptReceived
+        case AXC_MESSAGE_SEMANTIC_MARKABLE: self = .markable
+        case AXC_MESSAGE_SEMANTIC_DISPLAYED: self = .displayed
+        default: self = .active
         }
     }
 }
 
 extension MessageSyncReason {
     init(_ value: axc_message_sync_reason_t) {
-        if value == AXC_MESSAGE_SYNC_CATCH_UP {
-            self = .catchUp
-        } else if value == AXC_MESSAGE_SYNC_PAGINATION {
-            self = .pagination
-        } else {
-            self = .initial
+        switch value {
+        case AXC_MESSAGE_SYNC_CATCH_UP: self = .catchUp
+        case AXC_MESSAGE_SYNC_PAGINATION: self = .pagination
+        default: self = .initial
         }
     }
 }
@@ -376,6 +346,7 @@ extension MessageDirection {
         switch self {
         case .inbound:
             return AXC_MESSAGE_DIRECTION_INBOUND
+
         case .outbound:
             return AXC_MESSAGE_DIRECTION_OUTBOUND
         }
@@ -387,10 +358,13 @@ extension MessageSource {
         switch self {
         case .direct:
             return AXC_MESSAGE_SOURCE_DIRECT
+
         case .mam:
             return AXC_MESSAGE_SOURCE_MAM
+
         case .carbonReceived:
             return AXC_MESSAGE_SOURCE_CARBON_RECEIVED
+
         case .carbonSent:
             return AXC_MESSAGE_SOURCE_CARBON_SENT
         }
@@ -402,20 +376,28 @@ extension MessageSemanticKind {
         switch self {
         case .active:
             return AXC_MESSAGE_SEMANTIC_CHAT_ACTIVE
+
         case .composing:
             return AXC_MESSAGE_SEMANTIC_CHAT_COMPOSING
+
         case .paused:
             return AXC_MESSAGE_SEMANTIC_CHAT_PAUSED
+
         case .inactive:
             return AXC_MESSAGE_SEMANTIC_CHAT_INACTIVE
+
         case .gone:
             return AXC_MESSAGE_SEMANTIC_CHAT_GONE
+
         case .receiptRequested:
             return AXC_MESSAGE_SEMANTIC_RECEIPT_REQUESTED
+
         case .receiptReceived:
             return AXC_MESSAGE_SEMANTIC_RECEIPT_RECEIVED
+
         case .markable:
             return AXC_MESSAGE_SEMANTIC_MARKABLE
+
         case .displayed:
             return AXC_MESSAGE_SEMANTIC_DISPLAYED
         }

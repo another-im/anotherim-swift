@@ -196,11 +196,7 @@ extension XMPPRuntime {
     }
 
     @discardableResult
-    func setOMEMODialogPolicy(
-        _ policy: OMEMOPolicy,
-        for jid: BareJID,
-        account: BareJID
-    ) throws -> XMPPOperationID {
+    func setOMEMODialogPolicy(_ policy: OMEMOPolicy, for jid: BareJID, account: BareJID) throws -> XMPPOperationID {
         let jidCString = try TemporaryCString(jid.rawValue)
         return try send(requiredAccountClientID(account)) { action, operationID in
             axc_action_make_omemo_set_dialog_policy(

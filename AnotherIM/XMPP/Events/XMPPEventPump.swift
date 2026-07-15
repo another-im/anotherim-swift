@@ -1,8 +1,5 @@
 import AnotherXMPPC
 import Foundation
-#if canImport(os)
-    import os
-#endif
 
 final class OwnedRegistrationSubmission: @unchecked Sendable {
     let pointer: OpaquePointer
@@ -32,6 +29,13 @@ struct CopiedXMPPEvent: @unchecked Sendable {
     let registrationSubmission: OwnedRegistrationSubmission?
     let snapshotHint: XMPPSnapshotHint?
 }
+
+// swiftlint:disable:next large_tuple
+private typealias CopiedEventPayload = (
+    kind: XMPPEventKind,
+    registrationSubmission: OwnedRegistrationSubmission?,
+    snapshotHint: XMPPSnapshotHint?
+)
 
 final class XMPPEventPump: @unchecked Sendable {
     typealias Consumer = @Sendable (CopiedXMPPEvent) -> Void
@@ -108,202 +112,430 @@ final class XMPPEventPump: @unchecked Sendable {
 }
 
 private extension XMPPEventPump {
-    // swiftlint:disable:next function_body_length
     static func copy(event: OpaquePointer) -> CopiedXMPPEvent {
-        let type = axc_event_type(event)
-        let clientID = XMPPClientID(rawValue: axc_event_client_id(event))
-        let sequence = axc_event_sequence(event)
-        let error = eventError(event)
-        var submission: OwnedRegistrationSubmission?
-        var snapshotHint: XMPPSnapshotHint?
-        let kind: XMPPEventKind
+        let payload = copyPayload(
+            event: event,
+            error: eventError(event)
+        )
 
-        if type == AXC_EVENT_STARTED {
-            kind = .started
-        } else if type == AXC_EVENT_STOPPED {
-            kind = .stopped
-        } else if type == AXC_EVENT_ERROR {
-            kind = .error(error)
-        } else if type == AXC_EVENT_DISCONNECTED {
-            kind = .disconnected(error.code == 0 ? nil : error)
-        } else if type == AXC_EVENT_CERTIFICATE_CHALLENGE, let challenge = axc_event_certificate_challenge(event) {
-            kind = .certificateChallenge(copyCertificate(challenge))
-        } else if type == AXC_EVENT_TLS_CONNECTED {
-            kind = .tlsConnected
-        } else if type == AXC_EVENT_SASL_SUCCESS {
-            kind = .saslSucceeded
-        } else if type == AXC_EVENT_SASL_FAILED {
-            kind = .saslFailed(error)
-        } else if type == AXC_EVENT_BOUND {
-            kind = .bound
-        } else if type == AXC_EVENT_SM_ENABLED {
-            kind = .streamManagementEnabled
-        } else if type == AXC_EVENT_SM_FAILED {
-            kind = .streamManagementFailed(error)
-        } else if type == AXC_EVENT_SM_RESUMED {
-            kind = .streamManagementResumed
-        } else if type == AXC_EVENT_SM_RESUME_FAILED {
-            kind = .streamManagementResumeFailed(error)
-        } else if type == AXC_EVENT_SESSION_READY {
-            kind = .sessionReady
-        } else if type == AXC_EVENT_MAM_INITIAL_READY {
-            kind = .mamInitialReady
-        } else if type == AXC_EVENT_INITIAL_SYNC_COMPLETE {
-            kind = .initialSyncComplete
-        } else if type == AXC_EVENT_ROSTER_READY || type == AXC_EVENT_ROSTER_CHANGED {
-            snapshotHint = .roster
-            kind = .ignored(type: type.rawValue)
-        } else if type == AXC_EVENT_PRESENCE_CHANGED {
-            snapshotHint = .presence
-            kind = .ignored(type: type.rawValue)
-        } else if
-            type == AXC_EVENT_SUBSCRIPTION_REQUEST,
-            let presence = axc_event_presence(event),
-            let jid = copyBareJID(presence.pointee.jid)
-        {
-            snapshotHint = .presence
-            kind = .subscriptionRequest(jid)
-        } else if
-            type == AXC_EVENT_SUBSCRIPTION_APPROVED,
-            let presence = axc_event_presence(event),
-            let jid = copyBareJID(presence.pointee.jid)
-        {
-            snapshotHint = .presence
-            kind = .subscriptionApproved(jid)
-        } else if
-            type == AXC_EVENT_SUBSCRIPTION_REMOVED,
-            let presence = axc_event_presence(event),
-            let jid = copyBareJID(presence.pointee.jid)
-        {
-            snapshotHint = .presence
-            kind = .subscriptionRemoved(jid)
-        } else if
-            type == AXC_EVENT_NICK_CHANGED,
-            let nick = axc_event_nick(event),
-            let copiedNick = copyNick(nick.pointee)
-        {
-            kind = .nickChanged(copiedNick)
-        } else if
-            type == AXC_EVENT_AVATAR_CHANGED,
-            let avatar = axc_event_avatar(event),
-            let jid = copyBareJID(avatar.pointee.jid)
-        {
-            snapshotHint = .avatar(jid)
-            kind = .ignored(type: type.rawValue)
-        } else if
-            type == AXC_EVENT_VCARD_CHANGED,
-            let vCard = axc_event_vcard(event),
-            let jid = copyBareJID(vCard.pointee.jid)
-        {
-            snapshotHint = .vCard(jid)
-            kind = .ignored(type: type.rawValue)
-        } else if type == AXC_EVENT_BOOKMARK_CHANGED {
-            snapshotHint = .bookmarks
-            kind = .ignored(type: type.rawValue)
-        } else if
-            type == AXC_EVENT_MESSAGE_RECEIVED || type == AXC_EVENT_MESSAGE_UPDATED || type == AXC_EVENT_MESSAGE_INSERTED,
-            let message = axc_event_message(event),
-            let copiedMessage = copyMessageChange(message.pointee)
-        {
-            snapshotHint = .chats
-            kind = .messageChanged(copiedMessage)
-        } else if
-            type == AXC_EVENT_MESSAGE_PAGE_LOADED,
-            let page = axc_event_message_page(event),
-            let copiedPage = copyMessagePage(page)
-        {
-            kind = .messagePageLoaded(copiedPage)
-        } else if
-            type == AXC_EVENT_MESSAGE_DETAIL_LOADED,
-            let detail = axc_event_message_detail(event),
-            let copiedDetail = copyMessageDetail(detail)
-        {
-            kind = .messageDetailLoaded(copiedDetail)
-        } else if
-            type == AXC_EVENT_MESSAGE_SEMANTIC,
-            let semantic = axc_event_message_semantic(event),
-            let copiedSemantic = copyMessageSemantic(semantic.pointee)
-        {
-            kind = .messageSemantic(copiedSemantic)
-        } else if
-            type == AXC_EVENT_MESSAGE_SYNC_STARTED,
-            let sync = axc_event_message_sync(event)
-        {
-            kind = .messageSyncStarted(copyMessageSync(sync.pointee))
-        } else if
-            type == AXC_EVENT_MESSAGE_SYNC_FINISHED,
-            let sync = axc_event_message_sync(event)
-        {
-            snapshotHint = .chats
-            kind = .messageSyncFinished(copyMessageSync(sync.pointee))
-        } else if type == AXC_EVENT_MESSAGE_SYNC_FAILED {
-            let sync = axc_event_message_sync(event).map { copyMessageSync($0.pointee) }
-            kind = .messageSyncFailed(sync: sync, error: error)
-        } else if type == AXC_EVENT_OMEMO_SELF_READY {
-            kind = .omemoSelfReady
-        } else if
-            type == AXC_EVENT_OMEMO_IDENTITY_CHANGED,
-            let identity = axc_event_omemo_identity(event),
-            let copiedIdentity = copyOMEMOIdentityChange(identity.pointee)
-        {
-            snapshotHint = .omemoIdentities(copiedIdentity.identity.jid)
-            kind = .omemoIdentityChanged(copiedIdentity)
-        } else if
-            type == AXC_EVENT_OMEMO_DIALOG_CHANGED,
-            let dialog = axc_event_omemo_dialog(event)
-        {
-            if let jid = copyBareJID(dialog.pointee.jid) {
-                snapshotHint = .omemoDialog(jid)
-                kind = .ignored(type: type.rawValue)
-            } else {
-                kind = .omemoDialogsInvalidated
+        return CopiedXMPPEvent(
+            event: XMPPEvent(
+                clientID: XMPPClientID(rawValue: axc_event_client_id(event)),
+                sequence: axc_event_sequence(event),
+                kind: payload.kind
+            ),
+            registrationSubmission: payload.registrationSubmission,
+            snapshotHint: payload.snapshotHint
+        )
+    }
+
+    static func copyPayload(event: OpaquePointer, error: XMPPError) -> CopiedEventPayload {
+        copyRuntimeEvent(event: event, error: error)
+            ?? copyHandshakeEvent(event: event, error: error)
+            ?? copyReadyEvent(event: event)
+            ?? copyPresenceEvent(event: event)
+            ?? copyProfileMetadataEvent(event: event)
+            ?? copyMessageChangeEvent(event: event)
+            ?? copyMessageDetailEvent(event: event)
+            ?? copyMessageSyncEvent(event: event, error: error)
+            ?? copyOMEMOStateEvent(event: event)
+            ?? copyOMEMOSyncEvent(event: event, error: error)
+            ?? copyRegistrationEvent(event: event, error: error)
+            ?? copyActionResultEvent(event: event, error: error)
+            ?? copyLifecycleEvent(event: event, error: error)
+            ?? ignoredPayload(event: event)
+    }
+
+    static func copyRuntimeEvent(event: OpaquePointer, error: XMPPError) -> CopiedEventPayload? {
+        switch axc_event_type(event) {
+        case AXC_EVENT_STARTED:
+            return payload(.started)
+
+        case AXC_EVENT_STOPPED:
+            return payload(.stopped)
+
+        case AXC_EVENT_ERROR:
+            return payload(.error(error))
+
+        case AXC_EVENT_DISCONNECTED:
+            return payload(
+                .disconnected(error.code == 0 ? nil : error)
+            )
+
+        case AXC_EVENT_CERTIFICATE_CHALLENGE:
+            guard let challenge = axc_event_certificate_challenge(event) else {
+                return ignoredPayload(event: event)
             }
-        } else if
-            type == AXC_EVENT_OMEMO_SYNC_STARTED,
-            let sync = axc_event_omemo_sync(event),
-            let copiedSync = copyOMEMOSync(sync.pointee)
-        {
-            kind = .omemoSyncStarted(copiedSync)
-        } else if
-            type == AXC_EVENT_OMEMO_SYNC_FINISHED,
-            let sync = axc_event_omemo_sync(event),
-            let copiedSync = copyOMEMOSync(sync.pointee)
-        {
-            snapshotHint = .omemoDialog(copiedSync.jid)
-            kind = .omemoSyncFinished(copiedSync)
-        } else if type == AXC_EVENT_OMEMO_SYNC_FAILED {
-            let sync = axc_event_omemo_sync(event).flatMap { copyOMEMOSync($0.pointee) }
+            return payload(
+                .certificateChallenge(copyCertificate(challenge))
+            )
+
+        default:
+            return nil
+        }
+    }
+
+    static func copyHandshakeEvent(event: OpaquePointer, error: XMPPError) -> CopiedEventPayload? {
+        switch axc_event_type(event) {
+        case AXC_EVENT_TLS_CONNECTED:
+            return payload(.tlsConnected)
+
+        case AXC_EVENT_SASL_SUCCESS:
+            return payload(.saslSucceeded)
+
+        case AXC_EVENT_SASL_FAILED:
+            return payload(.saslFailed(error))
+
+        case AXC_EVENT_BOUND:
+            return payload(.bound)
+
+        case AXC_EVENT_SM_ENABLED:
+            return payload(.streamManagementEnabled)
+
+        case AXC_EVENT_SM_FAILED:
+            return payload(.streamManagementFailed(error))
+
+        case AXC_EVENT_SM_RESUMED:
+            return payload(.streamManagementResumed)
+
+        case AXC_EVENT_SM_RESUME_FAILED:
+            return payload(.streamManagementResumeFailed(error))
+
+        default:
+            return nil
+        }
+    }
+
+    static func copyReadyEvent(event: OpaquePointer) -> CopiedEventPayload? {
+        switch axc_event_type(event) {
+        case AXC_EVENT_SESSION_READY:
+            return payload(.sessionReady)
+
+        case AXC_EVENT_MAM_INITIAL_READY:
+            return payload(.mamInitialReady)
+
+        case AXC_EVENT_INITIAL_SYNC_COMPLETE:
+            return payload(.initialSyncComplete)
+
+        default:
+            return nil
+        }
+    }
+
+    static func copyPresenceEvent(event: OpaquePointer) -> CopiedEventPayload? {
+        switch axc_event_type(event) {
+        case AXC_EVENT_ROSTER_READY, AXC_EVENT_ROSTER_CHANGED:
+            return ignoredPayload(event: event, snapshotHint: .roster)
+
+        case AXC_EVENT_PRESENCE_CHANGED:
+            return ignoredPayload(event: event, snapshotHint: .presence)
+
+        case AXC_EVENT_SUBSCRIPTION_REQUEST, AXC_EVENT_SUBSCRIPTION_APPROVED, AXC_EVENT_SUBSCRIPTION_REMOVED:
+            return copySubscriptionEvent(event: event)
+
+        default:
+            return nil
+        }
+    }
+
+    static func copyProfileMetadataEvent(event: OpaquePointer) -> CopiedEventPayload? {
+        switch axc_event_type(event) {
+        case AXC_EVENT_NICK_CHANGED:
+            guard
+                let nick = axc_event_nick(event),
+                let copiedNick = copyNick(nick.pointee)
+            else {
+                return ignoredPayload(event: event)
+            }
+            return payload(.nickChanged(copiedNick))
+
+        case AXC_EVENT_AVATAR_CHANGED:
+            guard
+                let avatar = axc_event_avatar(event),
+                let jid = copyBareJID(avatar.pointee.jid)
+            else {
+                return ignoredPayload(event: event)
+            }
+            return ignoredPayload(event: event, snapshotHint: .avatar(jid))
+
+        case AXC_EVENT_VCARD_CHANGED:
+            guard
+                let vCard = axc_event_vcard(event),
+                let jid = copyBareJID(vCard.pointee.jid)
+            else {
+                return ignoredPayload(event: event)
+            }
+            return ignoredPayload(event: event, snapshotHint: .vCard(jid))
+
+        case AXC_EVENT_BOOKMARK_CHANGED:
+            return ignoredPayload(event: event, snapshotHint: .bookmarks)
+
+        default:
+            return nil
+        }
+    }
+
+    static func copySubscriptionEvent(event: OpaquePointer) -> CopiedEventPayload? {
+        guard
+            let presence = axc_event_presence(event),
+            let jid = copyBareJID(presence.pointee.jid)
+        else {
+            return ignoredPayload(event: event)
+        }
+
+        let kind: XMPPEventKind
+        switch axc_event_type(event) {
+        case AXC_EVENT_SUBSCRIPTION_REQUEST:
+            kind = .subscriptionRequest(jid)
+
+        case AXC_EVENT_SUBSCRIPTION_APPROVED:
+            kind = .subscriptionApproved(jid)
+
+        case AXC_EVENT_SUBSCRIPTION_REMOVED:
+            kind = .subscriptionRemoved(jid)
+
+        default:
+            return nil
+        }
+
+        return payload(
+            kind,
+            snapshotHint: .presence
+        )
+    }
+
+    static func copyMessageChangeEvent(event: OpaquePointer) -> CopiedEventPayload? {
+        switch axc_event_type(event) {
+        case AXC_EVENT_MESSAGE_RECEIVED, AXC_EVENT_MESSAGE_UPDATED, AXC_EVENT_MESSAGE_INSERTED:
+            guard
+                let message = axc_event_message(event),
+                let copiedMessage = copyMessageChange(message.pointee)
+            else {
+                return ignoredPayload(event: event)
+            }
+            return payload(
+                .messageChanged(copiedMessage),
+                snapshotHint: .chats
+            )
+
+        case AXC_EVENT_MESSAGE_PAGE_LOADED:
+            guard
+                let page = axc_event_message_page(event),
+                let copiedPage = copyMessagePage(page)
+            else {
+                return ignoredPayload(event: event)
+            }
+            return payload(.messagePageLoaded(copiedPage))
+
+        default:
+            return nil
+        }
+    }
+
+    static func copyMessageDetailEvent(event: OpaquePointer) -> CopiedEventPayload? {
+        switch axc_event_type(event) {
+        case AXC_EVENT_MESSAGE_DETAIL_LOADED:
+            guard
+                let detail = axc_event_message_detail(event),
+                let copiedDetail = copyMessageDetail(detail)
+            else {
+                return ignoredPayload(event: event)
+            }
+            return payload(.messageDetailLoaded(copiedDetail))
+
+        case AXC_EVENT_MESSAGE_SEMANTIC:
+            guard
+                let semantic = axc_event_message_semantic(event),
+                let copiedSemantic = copyMessageSemantic(semantic.pointee)
+            else {
+                return ignoredPayload(event: event)
+            }
+            return payload(.messageSemantic(copiedSemantic))
+
+        default:
+            return nil
+        }
+    }
+
+    static func copyMessageSyncEvent(event: OpaquePointer, error: XMPPError) -> CopiedEventPayload? {
+        switch axc_event_type(event) {
+        case AXC_EVENT_MESSAGE_SYNC_STARTED:
+            guard let sync = axc_event_message_sync(event) else {
+                return ignoredPayload(event: event)
+            }
+            return payload(
+                .messageSyncStarted(copyMessageSync(sync.pointee))
+            )
+
+        case AXC_EVENT_MESSAGE_SYNC_FINISHED:
+            guard let sync = axc_event_message_sync(event) else {
+                return ignoredPayload(event: event)
+            }
+            return payload(
+                .messageSyncFinished(copyMessageSync(sync.pointee)),
+                snapshotHint: .chats
+            )
+
+        case AXC_EVENT_MESSAGE_SYNC_FAILED:
+            let sync = axc_event_message_sync(event).map {
+                copyMessageSync($0.pointee)
+            }
+            return payload(
+                .messageSyncFailed(sync: sync, error: error)
+            )
+
+        default:
+            return nil
+        }
+    }
+
+    static func copyOMEMOStateEvent(event: OpaquePointer) -> CopiedEventPayload? {
+        switch axc_event_type(event) {
+        case AXC_EVENT_OMEMO_SELF_READY:
+            return payload(.omemoSelfReady)
+
+        case AXC_EVENT_OMEMO_IDENTITY_CHANGED:
+            guard
+                let identity = axc_event_omemo_identity(event),
+                let copiedIdentity = copyOMEMOIdentityChange(identity.pointee)
+            else {
+                return ignoredPayload(event: event)
+            }
+            return payload(
+                .omemoIdentityChanged(copiedIdentity),
+                snapshotHint: .omemoIdentities(copiedIdentity.identity.jid)
+            )
+
+        case AXC_EVENT_OMEMO_DIALOG_CHANGED:
+            guard let dialog = axc_event_omemo_dialog(event) else {
+                return ignoredPayload(event: event)
+            }
+            guard let jid = copyBareJID(dialog.pointee.jid) else {
+                return payload(.omemoDialogsInvalidated)
+            }
+            return ignoredPayload(
+                event: event,
+                snapshotHint: .omemoDialog(jid)
+            )
+
+        default:
+            return nil
+        }
+    }
+
+    static func copyOMEMOSyncEvent(event: OpaquePointer, error: XMPPError) -> CopiedEventPayload? {
+        switch axc_event_type(event) {
+        case AXC_EVENT_OMEMO_SYNC_STARTED:
+            guard
+                let sync = axc_event_omemo_sync(event),
+                let copiedSync = copyOMEMOSync(sync.pointee)
+            else {
+                return ignoredPayload(event: event)
+            }
+            return payload(.omemoSyncStarted(copiedSync))
+
+        case AXC_EVENT_OMEMO_SYNC_FINISHED:
+            guard
+                let sync = axc_event_omemo_sync(event),
+                let copiedSync = copyOMEMOSync(sync.pointee)
+            else {
+                return ignoredPayload(event: event)
+            }
+            return payload(
+                .omemoSyncFinished(copiedSync),
+                snapshotHint: .omemoDialog(copiedSync.jid)
+            )
+
+        case AXC_EVENT_OMEMO_SYNC_FAILED:
+            let sync = axc_event_omemo_sync(event).flatMap {
+                copyOMEMOSync($0.pointee)
+            }
             let syncError = error.code == AXC_OK.rawValue
                 ? XMPPError.from(code: AXC_ERROR_INTERNAL)
                 : error
-            kind = .omemoSyncFailed(sync: sync, error: syncError)
-        } else if
-            type == AXC_EVENT_REGISTRATION_CHALLENGE,
-            let registration = axc_event_registration(event),
-            let challenge = registration.pointee.challenge
-        {
-            if let pointer = axc_registration_submission_new(challenge) {
-                submission = OwnedRegistrationSubmission(pointer: pointer)
-            }
-            kind = .registrationChallenge(copyRegistration(challenge))
-        } else if
-            type == AXC_EVENT_REGISTRATION_SUCCEEDED,
-            let registration = axc_event_registration(event)
-        {
-            kind = .registrationSucceeded(copyRegistrationSuccess(registration.pointee.success))
-        } else if type == AXC_EVENT_REGISTRATION_FAILED {
-            kind = .registrationFailed(error)
-        } else if type == AXC_EVENT_ACTION_RESULT, let result = axc_event_action_result(event) {
-            kind = .actionResult(copyActionResult(result.pointee, eventError: error))
-        } else if type == AXC_EVENT_LIFECYCLE_CHANGED, let lifecycle = axc_event_lifecycle(event) {
-            kind = .lifecycleChanged(copyLifecycle(lifecycle.pointee, error: error))
-        } else {
-            kind = .ignored(type: type.rawValue)
-        }
+            return payload(
+                .omemoSyncFailed(sync: sync, error: syncError)
+            )
 
-        return CopiedXMPPEvent(
-            event: XMPPEvent(clientID: clientID, sequence: sequence, kind: kind),
-            registrationSubmission: submission,
+        default:
+            return nil
+        }
+    }
+
+    static func copyRegistrationEvent(event: OpaquePointer, error: XMPPError) -> CopiedEventPayload? {
+        switch axc_event_type(event) {
+        case AXC_EVENT_REGISTRATION_CHALLENGE:
+            guard
+                let registration = axc_event_registration(event),
+                let challenge = registration.pointee.challenge
+            else {
+                return ignoredPayload(event: event)
+            }
+            let submission = axc_registration_submission_new(challenge).map {
+                OwnedRegistrationSubmission(pointer: $0)
+            }
+            return payload(
+                .registrationChallenge(copyRegistration(challenge)),
+                registrationSubmission: submission
+            )
+
+        case AXC_EVENT_REGISTRATION_SUCCEEDED:
+            guard let registration = axc_event_registration(event) else {
+                return ignoredPayload(event: event)
+            }
+            return payload(
+                .registrationSucceeded(
+                    copyRegistrationSuccess(registration.pointee.success)
+                )
+            )
+
+        case AXC_EVENT_REGISTRATION_FAILED:
+            return payload(.registrationFailed(error))
+
+        default:
+            return nil
+        }
+    }
+
+    static func copyActionResultEvent(event: OpaquePointer, error: XMPPError) -> CopiedEventPayload? {
+        guard axc_event_type(event) == AXC_EVENT_ACTION_RESULT else {
+            return nil
+        }
+        guard let result = axc_event_action_result(event) else {
+            return ignoredPayload(event: event)
+        }
+        return payload(
+            .actionResult(
+                copyActionResult(result.pointee, eventError: error)
+            )
+        )
+    }
+
+    static func copyLifecycleEvent(event: OpaquePointer, error: XMPPError) -> CopiedEventPayload? {
+        guard axc_event_type(event) == AXC_EVENT_LIFECYCLE_CHANGED else {
+            return nil
+        }
+        guard let lifecycle = axc_event_lifecycle(event) else {
+            return ignoredPayload(event: event)
+        }
+        return payload(
+            .lifecycleChanged(
+                copyLifecycle(lifecycle.pointee, error: error)
+            )
+        )
+    }
+
+    static func payload(
+        _ kind: XMPPEventKind,
+        registrationSubmission: OwnedRegistrationSubmission? = nil,
+        snapshotHint: XMPPSnapshotHint? = nil
+    ) -> CopiedEventPayload {
+        (kind, registrationSubmission, snapshotHint)
+    }
+
+    static func ignoredPayload(event: OpaquePointer, snapshotHint: XMPPSnapshotHint? = nil) -> CopiedEventPayload {
+        payload(
+            .ignored(type: axc_event_type(event).rawValue),
             snapshotHint: snapshotHint
         )
     }
@@ -424,7 +656,7 @@ private extension XMPPEventPump {
     }
 
     static func copyOMEMOIdentity(_ source: axc_omemo_identity_item_t) -> OMEMOIdentitySnapshot? {
-        var value = source
+        let value = source
         var vJid = source.jid
         var vFpg = source.fingerprint
         let jidValue = withUnsafePointer(to: &vJid) { pointer in
@@ -600,12 +832,7 @@ private extension XMPPEventPump {
         )
     }
 
-    static func appendProblem(
-        _ mask: UInt32,
-        _ problem: axc_certificate_problem_t,
-        _ label: String,
-        to problems: inout [String]
-    ) {
+    static func appendProblem(_ mask: UInt32, _ problem: axc_certificate_problem_t, _ label: String, to problems: inout [String]) {
         if mask & problem.rawValue != 0 {
             problems.append(label)
         }
@@ -669,4 +896,5 @@ private extension XMPPEventPump {
             fields: fields
         )
     }
+    // swiftlint:disable:next file_length
 }

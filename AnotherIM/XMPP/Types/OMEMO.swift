@@ -7,25 +7,18 @@ enum OMEMOProtocol: Equatable {
     case omemo2
 
     init(_ value: axc_omemo_protocol_t) {
-        if value == AXC_OMEMO_PROTOCOL_OMEMO1 {
-            self = .omemo1
-        } else if value == AXC_OMEMO_PROTOCOL_OMEMO2 {
-            self = .omemo2
-        } else {
-            self = .none
+        switch value {
+        case AXC_OMEMO_PROTOCOL_OMEMO1: self = .omemo1
+        case AXC_OMEMO_PROTOCOL_OMEMO2: self = .omemo2
+        default: self = .none
         }
     }
 
     var cValue: axc_omemo_protocol_t {
         switch self {
-        case .none:
-            return AXC_OMEMO_PROTOCOL_NONE
-
-        case .omemo1:
-            return AXC_OMEMO_PROTOCOL_OMEMO1
-
-        case .omemo2:
-            return AXC_OMEMO_PROTOCOL_OMEMO2
+        case .none: return AXC_OMEMO_PROTOCOL_NONE
+        case .omemo1: return AXC_OMEMO_PROTOCOL_OMEMO1
+        case .omemo2: return AXC_OMEMO_PROTOCOL_OMEMO2
         }
     }
 }
@@ -40,12 +33,10 @@ enum OMEMOPolicy: CaseIterable, Equatable, Identifiable {
     }
 
     init(_ value: axc_omemo_policy_t) {
-        if value == AXC_OMEMO_POLICY_PLAINTEXT {
-            self = .plaintext
-        } else if value == AXC_OMEMO_POLICY_REQUIRE_ENCRYPTED {
-            self = .requireEncrypted
-        } else {
-            self = .preferEncrypted
+        switch value {
+        case AXC_OMEMO_POLICY_PLAINTEXT: self = .plaintext
+        case AXC_OMEMO_POLICY_REQUIRE_ENCRYPTED: self = .requireEncrypted
+        default: self = .preferEncrypted
         }
     }
 
@@ -64,14 +55,9 @@ enum OMEMOPolicy: CaseIterable, Equatable, Identifiable {
 
     var title: String {
         switch self {
-        case .plaintext:
-            return "Plaintext"
-
-        case .preferEncrypted:
-            return "Prefer encrypted"
-
-        case .requireEncrypted:
-            return "Require encrypted"
+        case .plaintext: return L10n.Omemo.Policy.plainText
+        case .preferEncrypted: return L10n.Omemo.Policy.preferEncrypted
+        case .requireEncrypted: return L10n.Omemo.Policy.requireEncrypted
         }
     }
 }
@@ -88,24 +74,16 @@ enum OMEMODialogStatus: Equatable {
     case failed
 
     init(_ value: axc_omemo_dialog_status_t) {
-        if value == AXC_OMEMO_DIALOG_DISABLED {
-            self = .disabled
-        } else if value == AXC_OMEMO_DIALOG_FETCHING_BUNDLES {
-            self = .fetchingBundles
-        } else if value == AXC_OMEMO_DIALOG_READY_OMEMO1 {
-            self = .readyOMEMO1
-        } else if value == AXC_OMEMO_DIALOG_READY_OMEMO2 {
-            self = .readyOMEMO2
-        } else if value == AXC_OMEMO_DIALOG_NO_DEVICES {
-            self = .noDevices
-        } else if value == AXC_OMEMO_DIALOG_UNTRUSTED_IDENTITY {
-            self = .untrustedIdentity
-        } else if value == AXC_OMEMO_DIALOG_REQUIRED_UNAVAILABLE {
-            self = .requiredUnavailable
-        } else if value == AXC_OMEMO_DIALOG_FAILED {
-            self = .failed
-        } else {
-            self = .discoveringDevices
+        switch value {
+        case AXC_OMEMO_DIALOG_DISABLED: self = .disabled
+        case AXC_OMEMO_DIALOG_FETCHING_BUNDLES: self = .fetchingBundles
+        case AXC_OMEMO_DIALOG_READY_OMEMO1: self = .readyOMEMO1
+        case AXC_OMEMO_DIALOG_READY_OMEMO2: self = .readyOMEMO2
+        case AXC_OMEMO_DIALOG_NO_DEVICES: self = .noDevices
+        case AXC_OMEMO_DIALOG_UNTRUSTED_IDENTITY: self = .untrustedIdentity
+        case AXC_OMEMO_DIALOG_REQUIRED_UNAVAILABLE: self = .requiredUnavailable
+        case AXC_OMEMO_DIALOG_FAILED: self = .failed
+        default: self = .discoveringDevices
         }
     }
 }
@@ -120,12 +98,10 @@ enum OMEMOTrust: CaseIterable, Equatable, Identifiable {
     }
 
     init(_ value: axc_omemo_trust_t) {
-        if value == AXC_OMEMO_TRUST_TRUSTED {
-            self = .trusted
-        } else if value == AXC_OMEMO_TRUST_DISTRUSTED {
-            self = .distrusted
-        } else {
-            self = .unknown
+        switch value {
+        case AXC_OMEMO_TRUST_TRUSTED: self = .trusted
+        case AXC_OMEMO_TRUST_DISTRUSTED: self = .distrusted
+        default: self = .unknown
         }
     }
 
@@ -149,12 +125,10 @@ enum OMEMOIdentityChangeType: Equatable {
     case trustChanged
 
     init(_ value: axc_omemo_identity_change_type_t) {
-        if value == AXC_OMEMO_IDENTITY_CHANGED {
-            self = .changed
-        } else if value == AXC_OMEMO_IDENTITY_TRUST_CHANGED {
-            self = .trustChanged
-        } else {
-            self = .observed
+        switch value {
+        case AXC_OMEMO_IDENTITY_CHANGED: self = .changed
+        case AXC_OMEMO_IDENTITY_TRUST_CHANGED: self = .trustChanged
+        default: self = .observed
         }
     }
 }

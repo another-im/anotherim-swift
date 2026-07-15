@@ -2,67 +2,6 @@ import another_logger_swift
 import AnotherXMPPC
 import Foundation
 
-// #if canImport(Darwin)
-//     import Darwin
-// #elseif canImport(Glibc)
-//     import Glibc
-// #endif
-// #if canImport(os)
-//     import os
-// #endif
-
-// MARK: - Runtime structs
-extension XMPPRuntime {
-    struct ClientContext {
-        let pointer: OpaquePointer
-        let purpose: XMPPClientPurpose
-        var state: XMPPConnectionState
-    }
-
-    private struct PendingOperation {
-        let clientID: XMPPClientID
-        let continuation: CheckedContinuation<XMPPActionResult, any Error>
-    }
-
-    private struct CompletedOperation {
-        let clientID: XMPPClientID
-        let result: Result<XMPPActionResult, XMPPError>
-    }
-}
-
-private final class XMPPLogContext: Sendable {
-    let logger: LogSink
-
-    init(logger: LogSink) {
-        self.logger = logger
-    }
-}
-
-private func anotherIMXMPPLogCallback(_ record: UnsafePointer<axc_log_record_t>?, _ userData: UnsafeMutableRawPointer?) {
-    guard let record, let userData else { return }
-
-    let context = Unmanaged<XMPPLogContext>
-        .fromOpaque(userData)
-        .takeUnretainedValue()
-
-    let value = record.pointee
-    let subsystem = string(value.subsystem) ?? "axc"
-    let message = string(value.message) ?? ""
-
-    context.logger.log(
-        "[xmpp]",
-        .trace,
-        subsystem,
-        [
-            "client": "\(value.client_id)",
-            "generation": "\(value.connection_generation)",
-            "sequence": "\(value.sequence)",
-            "message": message
-        ],
-        nil
-    )
-}
-
 // MARK: - Runtime
 actor XMPPRuntime {
     private(set) var clients: [XMPPClientID: ClientContext] = [:]
@@ -73,8 +12,7 @@ actor XMPPRuntime {
     private let runtime: OpaquePointer
     private var pump: XMPPEventPump?
 
-    private let eventStream: AsyncStream<CopiedXMPPEvent>
-    private let eventContinuation: AsyncStream<CopiedXMPPEvent>.Continuation
+    private let (eventStream, eventContinuation) = AsyncStream<CopiedXMPPEvent>.makeStream()
     private var eventConsumerTask: Task<Void, Never>?
 
     private var registrationSubmissions: [XMPPClientID: OwnedRegistrationSubmission] = [:]
@@ -100,10 +38,6 @@ actor XMPPRuntime {
             throw XMPPError.from(code: AXC_ERROR_OUT_OF_MEMORY)
         }
         self.runtime = runtime
-
-        let eventChannel = AsyncStream.makeStream(of: CopiedXMPPEvent.self)
-        eventStream = eventChannel.stream
-        eventContinuation = eventChannel.continuation
 
         #if DEBUG
             axc_set_log_callback(
@@ -752,24 +686,5 @@ private extension XMPPRuntime {
             throw error
         }
         return client
-    }
-}
-
-final class TemporaryCString {
-    let pointer: UnsafeMutablePointer<CChar>
-
-    init(_ value: String) throws {
-        guard let pointer = strdup(value) else {
-            throw XMPPError.from(code: AXC_ERROR_OUT_OF_MEMORY)
-        }
-        self.pointer = pointer
-    }
-
-    var constPointer: UnsafePointer<CChar> {
-        UnsafePointer(pointer)
-    }
-
-    deinit {
-        free(pointer)
     }
 }

@@ -40,13 +40,10 @@
 //"Chat.status.composing" = "... composing";
 //"Chat.status.inactive" = "inactive";
 
-
-
-
-
-
-
-
+// MARK: - OMEMO
+"Omemo.policy.plainText" = "Plaintext"; 
+"Omemo.policy.preferEncrypted" = "Prefer encrypted"; 
+"Omemo.policy.requireEncrypted" = "Require encrypted"; 
 
 
 

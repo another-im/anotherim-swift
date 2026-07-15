@@ -24,51 +24,54 @@ struct RootScreen: View {
             StartScreen()
 
         case .setupPin:
-            PinCodeScreen(viewModel: PinCodeViewModel(mode: .setup, env: env))
+            StartScreen()
+            // PinCodeScreen(viewModel: PinCodeViewModel(mode: .setup, env: env))
 
         case .locked:
-            PinCodeScreen(viewModel: PinCodeViewModel(mode: .unlock, env: env))
+            StartScreen()
+            // PinCodeScreen(viewModel: PinCodeViewModel(mode: .unlock, env: env))
 
         case .welcome(let availability):
-            RouterView { _ in
-                WelcomeScreen(availability: availability)
-            }
+            StartScreen()
+            // RouterView { _ in
+            //     WelcomeScreen(availability: availability)
+            // }
 
         case .main:
-            RouterView { _ in
-                MainTabScreen()
-            }
+            StartScreen()
+            // RouterView { _ in
+            //     MainTabScreen()
+            // }
 
         case .failed(let reason):
-            VStack(spacing: 16) {
-                Text(L10n.Global.startupError)
-                    .font(.headline)
-                Text(reason)
-                    .font(.footnote)
-                    .multilineTextAlignment(.center)
-                Button(L10n.Global.retry) {
-                    Task {
-                        await env.retryBootstrap()
-                    }
-                }
-            }
-            .padding()
+            StartScreen()
+            // VStack(spacing: 16) {
+            //     Text(L10n.Global.startupError)
+            //         .font(.headline)
+            //     Text(reason)
+            //         .font(.footnote)
+            //         .multilineTextAlignment(.center)
+            //     Button(L10n.Global.retry) {
+            //         Task {
+            //             await env.retryBootstrap()
+            //         }
+            //     }
+            // }
+            // .padding()
         }
     }
 }
 
-#if false
 // TODO: Restore after Jingle integration in another-xmpp-c.
-private struct CallOverlay: View {
-    @ObservedObject var calls: CallsModel
-
-    var body: some View {
-        if let call = calls.activeCall {
-            CallScreen(call: call, calls: calls)
-                .id(call.id)
-                .transition(.opacity)
-                .zIndex(1000)
-        }
-    }
-}
-#endif
+// private struct CallOverlay: View {
+//     @ObservedObject var calls: CallsModel
+//
+//     var body: some View {
+//         if let call = calls.activeCall {
+//             CallScreen(call: call, calls: calls)
+//                 .id(call.id)
+//                 .transition(.opacity)
+//                 .zIndex(1000)
+//         }
+//     }
+// }

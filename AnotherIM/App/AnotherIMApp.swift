@@ -18,18 +18,14 @@ struct AnotherIMApp: App {
             RootScreen()
                 .environmentObject(env)
                 .onChange(of: scenePhase) { _, phase in
-                    Task {
-                        await env.handleScenePhase(phase)
-                    }
+                    print(phase)
+                    // Task {
+                    //     await env.handleScenePhase(phase)
+                    // }
                 }
                 .task {
                     await env.bootstrap()
-                    #if false
-                        // TODO: Restore after pure-C XEP-0357 integration.
-                        appDelegate.bind(env: env)
-                        await env.bootstrapPushNotifications()
-                    #endif
-                    await env.handleScenePhase(scenePhase)
+                    // await env.handleScenePhase(scenePhase)
                 }
         }
     }

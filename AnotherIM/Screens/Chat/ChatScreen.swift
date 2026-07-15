@@ -5,6 +5,7 @@ struct ChatScreen: View {
     @StateObject private var viewModel: ChatViewModel
     @FocusState private var isInputFocused: Bool
     @State private var paginationAnchor: String?
+    @State private var showsEncryptionDetails = false
 
     init(viewModel: ChatViewModel) {
         _viewModel = StateObject(wrappedValue: viewModel)
@@ -12,6 +13,13 @@ struct ChatScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            ChatScreenSecurityStatusView(
+                snapshot: viewModel.omemoDialog,
+                isSynchronizing: viewModel.isOMEMOSynchronizing,
+                action: { showsEncryptionDetails = true }
+            )
+            .padding(.top, UIConstants.TopBar.height)
+
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 0) {
@@ -30,13 +38,17 @@ struct ChatScreen: View {
                         }
 
                         ForEach(viewModel.messages) { message in
-                            ChatScreenViewMessage(message: message) {
-                                viewModel.retry(message)
-                            }
+                            ChatScreenViewMessage(
+                                message: message,
+                                canRetry: viewModel.canRetry(message),
+                                allowsPlaintextFallback: viewModel.allowsPlaintextFallback(message),
+                                onRetry: { viewModel.retry(message) },
+                                onPlaintextFallback: { viewModel.fallbackToPlaintext(message) }
+                            )
                             .id(message.localID)
                         }
                     }
-                    .padding(.top, UIConstants.TopBar.height + UIConstants.Padding.small)
+                    .padding(.top, UIConstants.Padding.small)
                     .padding(.bottom, UIConstants.Padding.small)
                 }
                 .defaultScrollAnchor(.bottom)
@@ -78,6 +90,9 @@ struct ChatScreen: View {
                 )
             }
         )
+        .sheet(isPresented: $showsEncryptionDetails) {
+            ChatOMEMOSecuritySheet(viewModel: viewModel)
+        }
         .overlay {
             if viewModel.isInitialLoading && viewModel.messages.isEmpty {
                 ProgressView()
@@ -91,7 +106,7 @@ struct ChatScreen: View {
                     .padding(.horizontal, UIConstants.Padding.default)
                     .padding(.vertical, UIConstants.Padding.small)
                     .background(Color.Rainbow.red800, in: Capsule())
-                    .padding(.top, UIConstants.TopBar.height + UIConstants.Padding.small)
+                    .padding(.top, UIConstants.Padding.small)
             }
         }
         .task {

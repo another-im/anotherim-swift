@@ -26,6 +26,41 @@ extension XMPPRuntime {
         try bookmarkSnapshots(clientID: requiredClientID(for: account))
     }
 
+    func omemoDialogSnapshot(for jid: BareJID, account: BareJID) throws -> OMEMODialogSnapshot {
+        try omemoDialogSnapshot(jid: jid, clientID: requiredClientID(for: account))
+    }
+
+    func omemoIdentitySnapshots(for jid: BareJID, account: BareJID) throws -> [OMEMOIdentitySnapshot] {
+        try omemoIdentitySnapshots(jid: jid, clientID: requiredClientID(for: account))
+    }
+
+    func omemoGlobalPolicy(for account: BareJID) throws -> OMEMOPolicy {
+        let client = try requiredClientPointer(for: requiredClientID(for: account))
+        var value = AXC_OMEMO_POLICY_PREFER_ENCRYPTED
+        try checkXMPP(axc_client_omemo_global_policy(client, &value))
+        return OMEMOPolicy(value)
+    }
+
+    func omemoDialogPolicyOverride(
+        for jid: BareJID,
+        account: BareJID
+    ) throws -> OMEMODialogPolicyOverride {
+        let client = try requiredClientPointer(for: requiredClientID(for: account))
+        let jidCString = try TemporaryCString(jid.rawValue)
+        var hasOverride = false
+        var value = AXC_OMEMO_POLICY_PREFER_ENCRYPTED
+        try checkXMPP(axc_client_omemo_dialog_policy_override(
+            client,
+            jidCString.constPointer,
+            &hasOverride,
+            &value
+        ))
+        return OMEMODialogPolicyOverride(
+            hasOverride: hasOverride,
+            policy: OMEMOPolicy(value)
+        )
+    }
+
     func clientID(for account: BareJID) -> XMPPClientID? {
         accountClients[account]
     }
@@ -94,6 +129,23 @@ extension XMPPRuntime {
                 account: account,
                 sequence: sequence,
                 kind: .bookmarksChanged(try bookmarkSnapshots(clientID: clientID))
+            )
+        case .omemoDialog(let jid):
+            return XMPPEvent(
+                clientID: clientID,
+                account: account,
+                sequence: sequence,
+                kind: .omemoDialogChanged(try omemoDialogSnapshot(jid: jid, clientID: clientID))
+            )
+        case .omemoIdentities(let jid):
+            return XMPPEvent(
+                clientID: clientID,
+                account: account,
+                sequence: sequence,
+                kind: .omemoIdentitiesChanged(
+                    jid: jid,
+                    identities: try omemoIdentitySnapshots(jid: jid, clientID: clientID)
+                )
             )
         }
     }
@@ -355,6 +407,69 @@ private extension XMPPRuntime {
             ))
         }
         return snapshots.sorted { $0.roomJID < $1.roomJID }
+    }
+
+    func omemoDialogSnapshot(jid: BareJID, clientID: XMPPClientID) throws -> OMEMODialogSnapshot {
+        let client = try requiredClientPointer(for: clientID)
+        let jidCString = try TemporaryCString(jid.rawValue)
+        var pointer: OpaquePointer?
+        try checkXMPP(axc_client_omemo_dialog_snapshot(client, jidCString.constPointer, &pointer))
+        guard let pointer else {
+            throw XMPPError.from(code: AXC_ERROR_INTERNAL)
+        }
+        defer { axc_omemo_dialog_snapshot_free(pointer) }
+
+        return OMEMODialogSnapshot(
+            jid: jid,
+            revision: axc_omemo_dialog_snapshot_revision(pointer),
+            status: OMEMODialogStatus(axc_omemo_dialog_snapshot_status(pointer)),
+            trustedCount: axc_omemo_dialog_snapshot_trusted_count(pointer),
+            unknownCount: axc_omemo_dialog_snapshot_unknown_count(pointer),
+            distrustedCount: axc_omemo_dialog_snapshot_distrusted_count(pointer),
+            missingBundleCount: axc_omemo_dialog_snapshot_missing_bundle_count(pointer),
+            effectiveProtocol: OMEMOProtocol(axc_omemo_dialog_snapshot_effective_protocol(pointer)),
+            effectivePolicy: OMEMOPolicy(axc_omemo_dialog_snapshot_effective_policy(pointer)),
+            lastError: string(axc_omemo_dialog_snapshot_last_error(pointer))
+        )
+    }
+
+    func omemoIdentitySnapshots(jid: BareJID, clientID: XMPPClientID) throws -> [OMEMOIdentitySnapshot] {
+        let client = try requiredClientPointer(for: clientID)
+        let jidCString = try TemporaryCString(jid.rawValue)
+        var pointer: OpaquePointer?
+        try checkXMPP(axc_client_omemo_identity_snapshot(client, jidCString.constPointer, &pointer))
+        guard let pointer else {
+            throw XMPPError.from(code: AXC_ERROR_INTERNAL)
+        }
+        defer { axc_omemo_identity_snapshot_free(pointer) }
+
+        var snapshots: [OMEMOIdentitySnapshot] = []
+        snapshots.reserveCapacity(axc_omemo_identity_snapshot_count(pointer))
+        for index in 0..<axc_omemo_identity_snapshot_count(pointer) {
+            guard let itemPointer = axc_omemo_identity_snapshot_item_at(pointer, index) else {
+                continue
+            }
+            var item = itemPointer.pointee
+            let jidValue = fixedString(&item.jid, capacity: MemoryLayout.size(ofValue: item.jid))
+            let fingerprint = fixedString(
+                &item.fingerprint,
+                capacity: MemoryLayout.size(ofValue: item.fingerprint)
+            )
+            guard let identityJID = try? BareJID(jidValue) else { continue }
+            snapshots.append(OMEMOIdentitySnapshot(
+                jid: identityJID,
+                protocol: OMEMOProtocol(item.protocol),
+                deviceID: item.device_id,
+                trust: OMEMOTrust(item.trust),
+                fingerprint: fingerprint
+            ))
+        }
+        return snapshots.sorted {
+            if $0.protocol != $1.protocol {
+                return $0.protocol.sortOrder < $1.protocol.sortOrder
+            }
+            return $0.deviceID < $1.deviceID
+        }
     }
 
     func fixedString<T>(_ value: inout T, capacity: Int) -> String {

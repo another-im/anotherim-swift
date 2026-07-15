@@ -108,7 +108,6 @@ targets:
           - Screens/Call
           - Screens/Chat/ChatScreenItem.swift
           - Screens/Chat/ChatScreenLayout.swift
-          - Screens/Chat/ChatScreenSecurityStatusView.swift
           - Screens/Chat/ChatScreenViewDaySeparator.swift
           - Screens/Chat/ScrollEngine.swift
       - path: AnotherIMShared

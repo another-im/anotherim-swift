@@ -3,7 +3,10 @@ import UIKit
 
 struct ChatScreenViewMessage: View {
     let message: MessageSnapshot
+    let canRetry: Bool
+    let allowsPlaintextFallback: Bool
     let onRetry: () -> Void
+    let onPlaintextFallback: () -> Void
 
     var body: some View {
         HStack(alignment: .bottom, spacing: UIConstants.Spacing.small) {
@@ -39,8 +42,11 @@ struct ChatScreenViewMessage: View {
             .background(isOwn ? Color.Material.Text.main : Color.Material.Text.placeholder)
             .clipShape(RoundedRectangle(cornerRadius: 16))
             .contextMenu {
-                if message.delivery == .failed {
+                if canRetry {
                     Button(L10n.Chat.Message.Actions.retry, systemImage: "paperplane.fill", action: onRetry)
+                }
+                if allowsPlaintextFallback {
+                    Button("Send unencrypted", systemImage: "lock.open", action: onPlaintextFallback)
                 }
                 if let body = message.body {
                     Button(L10n.Chat.Message.Actions.copy, systemImage: "document.on.document") {

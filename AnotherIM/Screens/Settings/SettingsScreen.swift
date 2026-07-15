@@ -18,6 +18,7 @@ struct SettingsScreen: View {
         Form {
             accountsSection
             profileSection
+            encryptionSection
             existingSettingsSections
             diagnosticsSection
 
@@ -168,6 +169,31 @@ struct SettingsScreen: View {
     }
 
     @ViewBuilder
+    private var encryptionSection: some View {
+        if viewModel.selectedAccount != nil {
+            VStack {
+                Text("Encryption")
+                Section {
+                    Picker("Default chat policy", selection: Binding(
+                        get: { viewModel.omemoGlobalPolicy },
+                        set: { policy in
+                            Task {
+                                await viewModel.setOMEMOGlobalPolicy(policy)
+                            }
+                        }
+                    )) {
+                        ForEach(OMEMOPolicy.allCases) { policy in
+                            Text(policy.title).tag(policy)
+                        }
+                    }
+                    .disabled(viewModel.isWorking)
+                } footer: {
+                    Text("Require encrypted blocks sending until an OMEMO 1 or OMEMO 2 session is ready.")
+                }
+            }
+        }
+    }
+
     private func profileAvatar(_ account: BareJID) -> some View {
         VStack(spacing: UIConstants.Spacing.default) {
             SharedAvatarView(
@@ -370,7 +396,7 @@ private extension XMPPConnectionState {
         switch self {
         case .ready:
             return .green
-        case .failed(_):
+        case .failed:
             return .red
         case .stopped, .suspended:
             return .gray

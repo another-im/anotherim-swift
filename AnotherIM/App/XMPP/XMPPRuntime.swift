@@ -143,7 +143,11 @@ actor XMPPRuntime {
 
 // MARK: - Client ownership
 extension XMPPRuntime {
-    func addAccount(_ account: AccountRecord, applicationSupportURL: URL) throws -> XMPPClientID {
+    func addAccount(
+        _ account: AccountRecord,
+        applicationSupportURL: URL,
+        configureOMEMODefaults: Bool = false
+    ) throws -> XMPPClientID {
         if let existing = accountClients[account.bareJID] {
             return existing
         }
@@ -157,8 +161,11 @@ extension XMPPRuntime {
             registrationUsername: nil
         )
         accountClients[account.bareJID] = clientID
+        guard configureOMEMODefaults else { return clientID }
+
         do {
-            _ = try setOMEMOEnabled(false, account: account.bareJID)
+            _ = try setOMEMOEnabled(true, account: account.bareJID)
+            _ = try setOMEMOGlobalPolicy(.requireEncrypted, account: account.bareJID)
         } catch {
             removeClient(clientID)
             throw error
@@ -195,7 +202,11 @@ extension XMPPRuntime {
 
     func promoteClient(_ clientID: XMPPClientID, to account: AccountRecord, applicationSupportURL: URL) throws -> XMPPClientID {
         removeClient(clientID)
-        return try addAccount(account, applicationSupportURL: applicationSupportURL)
+        return try addAccount(
+            account,
+            applicationSupportURL: applicationSupportURL,
+            configureOMEMODefaults: true
+        )
     }
 
     func removeAccount(_ account: BareJID) {

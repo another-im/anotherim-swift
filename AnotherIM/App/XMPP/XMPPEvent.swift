@@ -49,6 +49,14 @@ enum XMPPEventKind: Equatable, Sendable {
     case messageSyncStarted(MessageSync)
     case messageSyncFinished(MessageSync)
     case messageSyncFailed(sync: MessageSync?, error: XMPPError)
+    case omemoSelfReady
+    case omemoIdentityChanged(OMEMOIdentityChange)
+    case omemoIdentitiesChanged(jid: BareJID, identities: [OMEMOIdentitySnapshot])
+    case omemoDialogChanged(OMEMODialogSnapshot)
+    case omemoDialogsInvalidated
+    case omemoSyncStarted(OMEMOSync)
+    case omemoSyncFinished(OMEMOSync)
+    case omemoSyncFailed(sync: OMEMOSync?, error: XMPPError)
     case registrationChallenge(RegistrationChallenge)
     case registrationSucceeded(RegistrationSuccess)
     case registrationFailed(XMPPError)

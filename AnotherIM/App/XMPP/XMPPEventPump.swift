@@ -1,7 +1,7 @@
 import AnotherXMPPC
 import Foundation
 #if canImport(os)
-import os
+    import os
 #endif
 
 final class OwnedRegistrationSubmission: @unchecked Sendable {
@@ -16,13 +16,15 @@ final class OwnedRegistrationSubmission: @unchecked Sendable {
     }
 }
 
-enum XMPPSnapshotHint: Sendable {
+enum XMPPSnapshotHint {
     case chats
     case roster
     case presence
     case avatar(BareJID)
     case vCard(BareJID)
     case bookmarks
+    case omemoDialog(BareJID)
+    case omemoIdentities(BareJID)
 }
 
 struct CopiedXMPPEvent: @unchecked Sendable {
@@ -106,6 +108,7 @@ final class XMPPEventPump: @unchecked Sendable {
 }
 
 private extension XMPPEventPump {
+    // swiftlint:disable:next function_body_length
     static func copy(event: OpaquePointer) -> CopiedXMPPEvent {
         let type = axc_event_type(event)
         let clientID = XMPPClientID(rawValue: axc_event_client_id(event))
@@ -153,87 +156,139 @@ private extension XMPPEventPump {
         } else if type == AXC_EVENT_PRESENCE_CHANGED {
             snapshotHint = .presence
             kind = .ignored(type: type.rawValue)
-        } else if type == AXC_EVENT_SUBSCRIPTION_REQUEST,
-                  let presence = axc_event_presence(event),
-                  let jid = copyBareJID(presence.pointee.jid)
+        } else if
+            type == AXC_EVENT_SUBSCRIPTION_REQUEST,
+            let presence = axc_event_presence(event),
+            let jid = copyBareJID(presence.pointee.jid)
         {
             snapshotHint = .presence
             kind = .subscriptionRequest(jid)
-        } else if type == AXC_EVENT_SUBSCRIPTION_APPROVED,
-                  let presence = axc_event_presence(event),
-                  let jid = copyBareJID(presence.pointee.jid)
+        } else if
+            type == AXC_EVENT_SUBSCRIPTION_APPROVED,
+            let presence = axc_event_presence(event),
+            let jid = copyBareJID(presence.pointee.jid)
         {
             snapshotHint = .presence
             kind = .subscriptionApproved(jid)
-        } else if type == AXC_EVENT_SUBSCRIPTION_REMOVED,
-                  let presence = axc_event_presence(event),
-                  let jid = copyBareJID(presence.pointee.jid)
+        } else if
+            type == AXC_EVENT_SUBSCRIPTION_REMOVED,
+            let presence = axc_event_presence(event),
+            let jid = copyBareJID(presence.pointee.jid)
         {
             snapshotHint = .presence
             kind = .subscriptionRemoved(jid)
-        } else if type == AXC_EVENT_NICK_CHANGED,
-                  let nick = axc_event_nick(event),
-                  let copiedNick = copyNick(nick.pointee)
+        } else if
+            type == AXC_EVENT_NICK_CHANGED,
+            let nick = axc_event_nick(event),
+            let copiedNick = copyNick(nick.pointee)
         {
             kind = .nickChanged(copiedNick)
-        } else if type == AXC_EVENT_AVATAR_CHANGED,
-                  let avatar = axc_event_avatar(event),
-                  let jid = copyBareJID(avatar.pointee.jid)
+        } else if
+            type == AXC_EVENT_AVATAR_CHANGED,
+            let avatar = axc_event_avatar(event),
+            let jid = copyBareJID(avatar.pointee.jid)
         {
             snapshotHint = .avatar(jid)
             kind = .ignored(type: type.rawValue)
-        } else if type == AXC_EVENT_VCARD_CHANGED,
-                  let vCard = axc_event_vcard(event),
-                  let jid = copyBareJID(vCard.pointee.jid)
+        } else if
+            type == AXC_EVENT_VCARD_CHANGED,
+            let vCard = axc_event_vcard(event),
+            let jid = copyBareJID(vCard.pointee.jid)
         {
             snapshotHint = .vCard(jid)
             kind = .ignored(type: type.rawValue)
         } else if type == AXC_EVENT_BOOKMARK_CHANGED {
             snapshotHint = .bookmarks
             kind = .ignored(type: type.rawValue)
-        } else if type == AXC_EVENT_MESSAGE_RECEIVED || type == AXC_EVENT_MESSAGE_UPDATED || type == AXC_EVENT_MESSAGE_INSERTED,
-                  let message = axc_event_message(event),
-                  let copiedMessage = copyMessageChange(message.pointee)
+        } else if
+            type == AXC_EVENT_MESSAGE_RECEIVED || type == AXC_EVENT_MESSAGE_UPDATED || type == AXC_EVENT_MESSAGE_INSERTED,
+            let message = axc_event_message(event),
+            let copiedMessage = copyMessageChange(message.pointee)
         {
             snapshotHint = .chats
             kind = .messageChanged(copiedMessage)
-        } else if type == AXC_EVENT_MESSAGE_PAGE_LOADED,
-                  let page = axc_event_message_page(event),
-                  let copiedPage = copyMessagePage(page)
+        } else if
+            type == AXC_EVENT_MESSAGE_PAGE_LOADED,
+            let page = axc_event_message_page(event),
+            let copiedPage = copyMessagePage(page)
         {
             kind = .messagePageLoaded(copiedPage)
-        } else if type == AXC_EVENT_MESSAGE_DETAIL_LOADED,
-                  let detail = axc_event_message_detail(event),
-                  let copiedDetail = copyMessageDetail(detail)
+        } else if
+            type == AXC_EVENT_MESSAGE_DETAIL_LOADED,
+            let detail = axc_event_message_detail(event),
+            let copiedDetail = copyMessageDetail(detail)
         {
             kind = .messageDetailLoaded(copiedDetail)
-        } else if type == AXC_EVENT_MESSAGE_SEMANTIC,
-                  let semantic = axc_event_message_semantic(event),
-                  let copiedSemantic = copyMessageSemantic(semantic.pointee)
+        } else if
+            type == AXC_EVENT_MESSAGE_SEMANTIC,
+            let semantic = axc_event_message_semantic(event),
+            let copiedSemantic = copyMessageSemantic(semantic.pointee)
         {
             kind = .messageSemantic(copiedSemantic)
-        } else if type == AXC_EVENT_MESSAGE_SYNC_STARTED,
-                  let sync = axc_event_message_sync(event)
+        } else if
+            type == AXC_EVENT_MESSAGE_SYNC_STARTED,
+            let sync = axc_event_message_sync(event)
         {
             kind = .messageSyncStarted(copyMessageSync(sync.pointee))
-        } else if type == AXC_EVENT_MESSAGE_SYNC_FINISHED,
-                  let sync = axc_event_message_sync(event)
+        } else if
+            type == AXC_EVENT_MESSAGE_SYNC_FINISHED,
+            let sync = axc_event_message_sync(event)
         {
             snapshotHint = .chats
             kind = .messageSyncFinished(copyMessageSync(sync.pointee))
         } else if type == AXC_EVENT_MESSAGE_SYNC_FAILED {
             let sync = axc_event_message_sync(event).map { copyMessageSync($0.pointee) }
             kind = .messageSyncFailed(sync: sync, error: error)
-        } else if type == AXC_EVENT_REGISTRATION_CHALLENGE,
-                  let registration = axc_event_registration(event),
-                  let challenge = registration.pointee.challenge
+        } else if type == AXC_EVENT_OMEMO_SELF_READY {
+            kind = .omemoSelfReady
+        } else if
+            type == AXC_EVENT_OMEMO_IDENTITY_CHANGED,
+            let identity = axc_event_omemo_identity(event),
+            let copiedIdentity = copyOMEMOIdentityChange(identity.pointee)
+        {
+            snapshotHint = .omemoIdentities(copiedIdentity.identity.jid)
+            kind = .omemoIdentityChanged(copiedIdentity)
+        } else if
+            type == AXC_EVENT_OMEMO_DIALOG_CHANGED,
+            let dialog = axc_event_omemo_dialog(event)
+        {
+            if let jid = copyBareJID(dialog.pointee.jid) {
+                snapshotHint = .omemoDialog(jid)
+                kind = .ignored(type: type.rawValue)
+            } else {
+                kind = .omemoDialogsInvalidated
+            }
+        } else if
+            type == AXC_EVENT_OMEMO_SYNC_STARTED,
+            let sync = axc_event_omemo_sync(event),
+            let copiedSync = copyOMEMOSync(sync.pointee)
+        {
+            kind = .omemoSyncStarted(copiedSync)
+        } else if
+            type == AXC_EVENT_OMEMO_SYNC_FINISHED,
+            let sync = axc_event_omemo_sync(event),
+            let copiedSync = copyOMEMOSync(sync.pointee)
+        {
+            snapshotHint = .omemoDialog(copiedSync.jid)
+            kind = .omemoSyncFinished(copiedSync)
+        } else if type == AXC_EVENT_OMEMO_SYNC_FAILED {
+            let sync = axc_event_omemo_sync(event).flatMap { copyOMEMOSync($0.pointee) }
+            let syncError = error.code == AXC_OK.rawValue
+                ? XMPPError.from(code: AXC_ERROR_INTERNAL)
+                : error
+            kind = .omemoSyncFailed(sync: sync, error: syncError)
+        } else if
+            type == AXC_EVENT_REGISTRATION_CHALLENGE,
+            let registration = axc_event_registration(event),
+            let challenge = registration.pointee.challenge
         {
             if let pointer = axc_registration_submission_new(challenge) {
                 submission = OwnedRegistrationSubmission(pointer: pointer)
             }
             kind = .registrationChallenge(copyRegistration(challenge))
-        } else if type == AXC_EVENT_REGISTRATION_SUCCEEDED,
-                  let registration = axc_event_registration(event)
+        } else if
+            type == AXC_EVENT_REGISTRATION_SUCCEEDED,
+            let registration = axc_event_registration(event)
         {
             kind = .registrationSucceeded(copyRegistrationSuccess(registration.pointee.success))
         } else if type == AXC_EVENT_REGISTRATION_FAILED {
@@ -292,7 +347,7 @@ private extension XMPPEventPump {
 
         var items: [MessageSnapshot] = []
         items.reserveCapacity(axc_message_page_count(page))
-        for index in 0..<axc_message_page_count(page) {
+        for index in 0 ..< axc_message_page_count(page) {
             guard
                 let item = axc_message_page_item_at(page, index),
                 let snapshot = messageSnapshot(item.pointee)
@@ -357,6 +412,51 @@ private extension XMPPEventPump {
             complete: value.complete,
             firstArchiveID: string(value.first_archive_id),
             lastArchiveID: string(value.last_archive_id)
+        )
+    }
+
+    static func copyOMEMOIdentityChange(_ value: axc_omemo_identity_event_t) -> OMEMOIdentityChange? {
+        guard let identity = copyOMEMOIdentity(value.identity) else { return nil }
+        return OMEMOIdentityChange(
+            type: OMEMOIdentityChangeType(value.change_type),
+            identity: identity
+        )
+    }
+
+    static func copyOMEMOIdentity(_ source: axc_omemo_identity_item_t) -> OMEMOIdentitySnapshot? {
+        var value = source
+        let jidValue = withUnsafePointer(to: &value.jid) { pointer in
+            pointer.withMemoryRebound(to: CChar.self, capacity: MemoryLayout.size(ofValue: value.jid)) {
+                String(cString: $0)
+            }
+        }
+        let fingerprint = withUnsafePointer(to: &value.fingerprint) { pointer in
+            pointer.withMemoryRebound(to: CChar.self, capacity: MemoryLayout.size(ofValue: value.fingerprint)) {
+                String(cString: $0)
+            }
+        }
+        guard let jid = try? BareJID(jidValue) else { return nil }
+        return OMEMOIdentitySnapshot(
+            jid: jid,
+            protocol: OMEMOProtocol(value.protocol),
+            deviceID: value.device_id,
+            trust: OMEMOTrust(value.trust),
+            fingerprint: fingerprint
+        )
+    }
+
+    static func copyOMEMOSync(_ value: axc_omemo_sync_event_t) -> OMEMOSync? {
+        guard
+            let jidValue = string(value.jid),
+            let jid = try? BareJID(jidValue)
+        else {
+            return nil
+        }
+        return OMEMOSync(
+            operationID: XMPPOperationID(rawValue: value.operation_id),
+            jid: jid,
+            status: OMEMODialogStatus(value.status),
+            revision: value.revision
         )
     }
 
@@ -469,7 +569,7 @@ private extension XMPPEventPump {
         appendProblem(mask, AXC_CERTIFICATE_PROBLEM_OTHER, "other", to: &problems)
 
         var alternativeNames: [String] = []
-        for index in 0..<axc_certificate_challenge_subject_alt_name_count(challenge) {
+        for index in 0 ..< axc_certificate_challenge_subject_alt_name_count(challenge) {
             if let value = string(axc_certificate_challenge_subject_alt_name(challenge, index)) {
                 alternativeNames.append(value)
             }
@@ -521,19 +621,19 @@ private extension XMPPEventPump {
         }
 
         var fields: [RegistrationField] = []
-        for index in 0..<axc_registration_challenge_field_count(challenge) {
+        for index in 0 ..< axc_registration_challenge_field_count(challenge) {
             guard let field = axc_registration_challenge_field(challenge, index) else { continue }
             var values: [String] = []
-            for valueIndex in 0..<axc_registration_field_value_count(field) {
+            for valueIndex in 0 ..< axc_registration_field_value_count(field) {
                 if let value = string(axc_registration_field_value(field, valueIndex)) {
                     values.append(value)
                 }
             }
 
             var mediaItems: [RegistrationMedia] = []
-            for mediaIndex in 0..<axc_registration_field_media_count(field) {
+            for mediaIndex in 0 ..< axc_registration_field_media_count(field) {
                 guard let media = axc_registration_field_media(field, mediaIndex) else { continue }
-                for uriIndex in 0..<axc_registration_media_uri_count(media) {
+                for uriIndex in 0 ..< axc_registration_media_uri_count(media) {
                     guard let uri = axc_registration_media_uri(media, uriIndex) else { continue }
                     let length = axc_registration_media_uri_data_length(uri)
                     let data = axc_registration_media_uri_data(uri).map { Data(bytes: $0, count: length) }
@@ -570,19 +670,19 @@ private extension XMPPEventPump {
 }
 
 #if DEBUG && canImport(os)
-private let xmppLog = Logger(subsystem: "im.narayana.anotherim", category: "XMPP")
+    private let xmppLog = Logger(subsystem: "im.narayana.anotherim", category: "XMPP")
 
-func anotherIMXMPPLogCallback(
-    _ record: UnsafePointer<axc_log_record_t>?,
-    _ userData: UnsafeMutableRawPointer?
-) {
-    guard let record else { return }
-    let value = record.pointee
-    let level = axc_log_level_name(value.level).map(String.init(cString:)) ?? "UNKNOWN"
-    let subsystem = string(value.subsystem) ?? "axc"
-    let message = string(value.message) ?? ""
-    xmppLog.debug(
-        "[\(level, privacy: .public)] [\(subsystem, privacy: .public)] client=\(value.client_id) generation=\(value.connection_generation) sequence=\(value.sequence) \(message, privacy: .public)"
-    )
-}
+    func anotherIMXMPPLogCallback(
+        _ record: UnsafePointer<axc_log_record_t>?,
+        _: UnsafeMutableRawPointer?
+    ) {
+        guard let record else { return }
+        let value = record.pointee
+        let level = axc_log_level_name(value.level).map(String.init(cString:)) ?? "UNKNOWN"
+        let subsystem = string(value.subsystem) ?? "axc"
+        let message = string(value.message) ?? ""
+        xmppLog.debug(
+            "[\(level, privacy: .public)] [\(subsystem, privacy: .public)] client=\(value.client_id) generation=\(value.connection_generation) sequence=\(value.sequence) \(message, privacy: .public)"
+        )
+    }
 #endif

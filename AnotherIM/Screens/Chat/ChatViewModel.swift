@@ -1,11 +1,17 @@
+import AnotherXMPPC
 import Foundation
 import SwiftUI
 
 @MainActor
 final class ChatViewModel: ObservableObject {
     @Published private(set) var messages: [MessageSnapshot] = []
+    @Published private(set) var omemoDialog: OMEMODialogSnapshot?
+    @Published private(set) var omemoIdentities: [OMEMOIdentitySnapshot] = []
+    @Published private(set) var dialogPolicyOverride: OMEMODialogPolicyOverride?
     @Published private(set) var isInitialLoading = false
     @Published private(set) var isLoadingOlder = false
+    @Published private(set) var isOMEMOSynchronizing = false
+    @Published private(set) var isOMEMOWorking = false
     @Published private(set) var hasMore = false
     @Published private(set) var canSend = false
     @Published private(set) var subtitle = L10n.Chat.Status.inactive
@@ -16,6 +22,7 @@ final class ChatViewModel: ObservableObject {
 
     private let appEnv: AppEnvironment
     private let pageSize = 50
+    private var accountReady = false
     private var cursor: MessageCursor?
     private var eventsTask: Task<Void, Never>?
     private var typingTask: Task<Void, Never>?
@@ -41,7 +48,7 @@ final class ChatViewModel: ObservableObject {
 
         do {
             let runtime = try appEnv.xmppRuntime()
-            canSend = await runtime.state(for: owner) == .ready
+            accountReady = await runtime.state(for: owner) == .ready
             let events = await runtime.events()
             eventsTask = Task { [weak self] in
                 for await event in events {
@@ -50,6 +57,7 @@ final class ChatViewModel: ObservableObject {
                 }
             }
             loadInitial(runtime: runtime)
+            await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: accountReady)
         } catch {
             lastError = error.localizedDescription
         }
@@ -92,7 +100,7 @@ final class ChatViewModel: ObservableObject {
         let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !body.isEmpty else { return false }
         guard canSend else {
-            lastError = "Account is not ready"
+            lastError = "Encrypted session is not ready"
             return false
         }
         guard let runtime = try? appEnv.xmppRuntime() else { return false }
@@ -111,7 +119,7 @@ final class ChatViewModel: ObservableObject {
     }
 
     func retry(_ message: MessageSnapshot) {
-        guard message.delivery == .failed, canSend else { return }
+        guard canRetry(message), canSend else { return }
         guard let runtime = try? appEnv.xmppRuntime() else { return }
 
         Task {
@@ -121,6 +129,132 @@ final class ChatViewModel: ObservableObject {
                 lastError = error.localizedDescription
             }
         }
+    }
+
+    func fallbackToPlaintext(_ message: MessageSnapshot) {
+        guard allowsPlaintextFallback(message), accountReady else { return }
+        guard let runtime = try? appEnv.xmppRuntime() else { return }
+
+        Task {
+            do {
+                _ = try await runtime.fallbackOMEMOMessageToPlaintext(
+                    message.localID,
+                    account: owner
+                )
+            } catch {
+                lastError = error.localizedDescription
+            }
+        }
+    }
+
+    func synchronizeOMEMO() {
+        guard accountReady, !isOMEMOSynchronizing else { return }
+        guard let runtime = try? appEnv.xmppRuntime() else { return }
+        isOMEMOSynchronizing = true
+        updateCanSend()
+
+        Task {
+            do {
+                guard let clientID = await runtime.clientID(for: owner) else {
+                    throw XMPPError.from(code: AXC_ERROR_NOT_FOUND)
+                }
+                let operationID = try await runtime.syncOMEMO(for: chat.peerJID, account: owner)
+                _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
+            } catch {
+                isOMEMOSynchronizing = false
+                updateCanSend()
+                lastError = error.localizedDescription
+            }
+        }
+    }
+
+    func setDialogPolicy(_ policy: OMEMOPolicy?) {
+        guard !isOMEMOWorking else { return }
+        guard let runtime = try? appEnv.xmppRuntime() else { return }
+        isOMEMOWorking = true
+
+        Task {
+            defer { isOMEMOWorking = false }
+            do {
+                guard let clientID = await runtime.clientID(for: owner) else {
+                    throw XMPPError.from(code: AXC_ERROR_NOT_FOUND)
+                }
+                let operationID: XMPPOperationID
+                if let policy {
+                    operationID = try await runtime.setOMEMODialogPolicy(
+                        policy,
+                        for: chat.peerJID,
+                        account: owner
+                    )
+                } else {
+                    operationID = try await runtime.clearOMEMODialogPolicy(
+                        for: chat.peerJID,
+                        account: owner
+                    )
+                }
+                _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
+                await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: accountReady)
+            } catch {
+                lastError = error.localizedDescription
+            }
+        }
+    }
+
+    func setTrust(_ trust: OMEMOTrust, for identity: OMEMOIdentitySnapshot) {
+        guard !isOMEMOWorking else { return }
+        guard let runtime = try? appEnv.xmppRuntime() else { return }
+        isOMEMOWorking = true
+
+        Task {
+            defer { isOMEMOWorking = false }
+            do {
+                guard let clientID = await runtime.clientID(for: owner) else {
+                    throw XMPPError.from(code: AXC_ERROR_NOT_FOUND)
+                }
+                let operationID = try await runtime.setOMEMOTrust(
+                    trust,
+                    identity: identity,
+                    account: owner
+                )
+                _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
+                await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: accountReady)
+            } catch {
+                lastError = error.localizedDescription
+            }
+        }
+    }
+
+    func resetOMEMOSessions() {
+        guard !isOMEMOWorking else { return }
+        guard let runtime = try? appEnv.xmppRuntime() else { return }
+        isOMEMOWorking = true
+
+        Task {
+            defer { isOMEMOWorking = false }
+            do {
+                guard let clientID = await runtime.clientID(for: owner) else {
+                    throw XMPPError.from(code: AXC_ERROR_NOT_FOUND)
+                }
+                let operationID = try await runtime.resetOMEMOSessions(
+                    for: chat.peerJID,
+                    account: owner
+                )
+                _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
+                await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: accountReady)
+            } catch {
+                lastError = error.localizedDescription
+            }
+        }
+    }
+
+    func canRetry(_ message: MessageSnapshot) -> Bool {
+        message.permitsPlaintextRetry
+    }
+
+    func allowsPlaintextFallback(_ message: MessageSnapshot) -> Bool {
+        message.permitsOMEMOPlaintextFallback(
+            effectivePolicy: omemoDialog?.effectivePolicy
+        )
     }
 
     func inputChanged(_ text: String) {
@@ -171,13 +305,59 @@ private extension ChatViewModel {
 
         switch event.kind {
         case .initialSyncComplete:
-            canSend = true
-        case .disconnected(_), .saslFailed(_), .streamManagementFailed(_), .streamManagementResumeFailed(_):
-            canSend = false
+            accountReady = true
+            await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: true)
+
+        case .disconnected(_), .saslFailed(_), .streamManagementFailed(_), .streamManagementResumeFailed:
+            accountReady = false
+            updateCanSend()
+
         case .lifecycleChanged(let state):
             if state != .ready {
-                canSend = false
+                accountReady = false
+                updateCanSend()
             }
+
+        case .omemoSelfReady, .omemoDialogsInvalidated:
+            await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: accountReady)
+
+        case .omemoDialogChanged(let snapshot):
+            guard snapshot.jid == chat.peerJID else { return }
+            omemoDialog = snapshot
+            updateCanSend()
+
+        case .omemoIdentitiesChanged(let jid, let identities):
+            guard jid == chat.peerJID else { return }
+            omemoIdentities = identities
+
+        case .omemoIdentityChanged(let change):
+            guard change.identity.jid == chat.peerJID else { return }
+            if
+                let identities = try? await runtime.omemoIdentitySnapshots(
+                    for: chat.peerJID,
+                    account: owner
+                )
+            {
+                omemoIdentities = identities
+            }
+
+        case .omemoSyncStarted(let sync):
+            guard sync.jid == chat.peerJID else { return }
+            isOMEMOSynchronizing = true
+            updateCanSend()
+
+        case .omemoSyncFinished(let sync):
+            guard sync.jid == chat.peerJID else { return }
+            isOMEMOSynchronizing = false
+            await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: false)
+
+        case .omemoSyncFailed(let sync, let error):
+            guard sync == nil || sync?.jid == chat.peerJID else { return }
+            isOMEMOSynchronizing = false
+            await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: false)
+            lastError = omemoDialog?.lastError
+                ?? (error.code == AXC_OK.rawValue ? "OMEMO synchronization failed" : error.localizedDescription)
+
         case .messagePageLoaded(let page):
             guard page.dialogJID == chat.peerJID else { return }
             merge(page.items)
@@ -186,23 +366,58 @@ private extension ChatViewModel {
             isInitialLoading = false
             isLoadingOlder = false
             await markNewestInboundRead(runtime: runtime)
+
         case .messageChanged(let change):
             guard change.dialogJID == chat.peerJID else { return }
             _ = try? await runtime.loadMessageDetail(change.localID, account: owner)
+
         case .messageDetailLoaded(let message):
             guard message.dialogJID == chat.peerJID else { return }
             merge([message])
             await markNewestInboundRead(runtime: runtime)
+
         case .messageSemantic(let semantic):
             guard semantic.dialogJID == chat.peerJID else { return }
             await handle(semantic, runtime: runtime)
+
         case .messageSyncFailed(_, let error):
             lastError = error.localizedDescription
             isInitialLoading = false
             isLoadingOlder = false
+
         default:
             break
         }
+    }
+
+    func refreshOMEMO(runtime: XMPPRuntime, synchronizeIfNeeded: Bool) async {
+        do {
+            let snapshot = try await runtime.omemoDialogSnapshot(
+                for: chat.peerJID,
+                account: owner
+            )
+            omemoDialog = snapshot
+            omemoIdentities = try await runtime.omemoIdentitySnapshots(
+                for: chat.peerJID,
+                account: owner
+            )
+            dialogPolicyOverride = try await runtime.omemoDialogPolicyOverride(
+                for: chat.peerJID,
+                account: owner
+            )
+            updateCanSend()
+
+            if synchronizeIfNeeded, snapshot.needsSynchronization, !isOMEMOSynchronizing {
+                synchronizeOMEMO()
+            }
+        } catch {
+            updateCanSend()
+            lastError = error.localizedDescription
+        }
+    }
+
+    func updateCanSend() {
+        canSend = accountReady && !isOMEMOSynchronizing && (omemoDialog?.permitsSending ?? false)
     }
 
     func handle(_ semantic: MessageSemantic, runtime: XMPPRuntime) async {

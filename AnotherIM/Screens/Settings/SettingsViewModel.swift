@@ -18,6 +18,7 @@ final class SettingsViewModel: ObservableObject {
     @Published private(set) var avatar: AvatarSnapshot?
     @Published var fullName = ""
     @Published var nickname = ""
+    @Published private(set) var omemoGlobalPolicy = OMEMOPolicy.requireEncrypted
     @Published var errorMessage: String?
     @Published private(set) var isWorking = false
 
@@ -132,6 +133,18 @@ final class SettingsViewModel: ObservableObject {
         avatar = nil
     }
 
+    func setOMEMOGlobalPolicy(_ policy: OMEMOPolicy) async {
+        guard let selectedAccount else { return }
+        await perform(for: selectedAccount) { runtime, clientID in
+            let operationID = try await runtime.setOMEMOGlobalPolicy(
+                policy,
+                account: selectedAccount
+            )
+            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
+            omemoGlobalPolicy = try await runtime.omemoGlobalPolicy(for: selectedAccount)
+        }
+    }
+
     private func reloadAccounts() async {
         do {
             let records = try await appEnv.accounts()
@@ -166,6 +179,7 @@ final class SettingsViewModel: ObservableObject {
             let runtime = try appEnv.xmppRuntime()
             let vCard = try? await runtime.vCardSnapshot(for: account, account: account)
             avatar = try? await runtime.avatarSnapshot(for: account, account: account)
+            omemoGlobalPolicy = (try? await runtime.omemoGlobalPolicy(for: account)) ?? .requireEncrypted
             fullName = vCard?.fullName ?? ""
             nickname = vCard?.nickname ?? ""
 
@@ -180,6 +194,7 @@ final class SettingsViewModel: ObservableObject {
 
     private func clearProfile() {
         avatar = nil
+        omemoGlobalPolicy = .requireEncrypted
         fullName = ""
         nickname = ""
     }
@@ -208,6 +223,14 @@ final class SettingsViewModel: ObservableObject {
             if account == selectedAccount, jid == selectedAccount {
                 fullName = value?.fullName ?? ""
                 nickname = value?.nickname ?? nickname
+            }
+
+        case .omemoDialogsInvalidated:
+            if account == selectedAccount,
+               let runtime = try? appEnv.xmppRuntime(),
+               let policy = try? await runtime.omemoGlobalPolicy(for: account)
+            {
+                omemoGlobalPolicy = policy
             }
 
         case .error(let error):

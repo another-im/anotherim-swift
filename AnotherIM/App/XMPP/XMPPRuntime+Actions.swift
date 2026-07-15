@@ -198,6 +198,92 @@ extension XMPPRuntime {
         }
     }
 
+    @discardableResult
+    func setOMEMOGlobalPolicy(_ policy: OMEMOPolicy, account: BareJID) throws -> XMPPOperationID {
+        try send(requiredAccountClientID(account)) { action, operationID in
+            axc_action_make_omemo_set_global_policy(action, operationID, policy.cValue)
+        }
+    }
+
+    @discardableResult
+    func setOMEMODialogPolicy(
+        _ policy: OMEMOPolicy,
+        for jid: BareJID,
+        account: BareJID
+    ) throws -> XMPPOperationID {
+        let jidCString = try TemporaryCString(jid.rawValue)
+        return try send(requiredAccountClientID(account)) { action, operationID in
+            axc_action_make_omemo_set_dialog_policy(
+                action,
+                operationID,
+                jidCString.constPointer,
+                policy.cValue
+            )
+        }
+    }
+
+    @discardableResult
+    func clearOMEMODialogPolicy(for jid: BareJID, account: BareJID) throws -> XMPPOperationID {
+        let jidCString = try TemporaryCString(jid.rawValue)
+        return try send(requiredAccountClientID(account)) { action, operationID in
+            axc_action_make_omemo_clear_dialog_policy(
+                action,
+                operationID,
+                jidCString.constPointer
+            )
+        }
+    }
+
+    @discardableResult
+    func syncOMEMO(for jid: BareJID, account: BareJID) throws -> XMPPOperationID {
+        let jidCString = try TemporaryCString(jid.rawValue)
+        return try send(requiredReadyAccountClientID(account)) { action, operationID in
+            axc_action_make_omemo_sync_peer(action, operationID, jidCString.constPointer)
+        }
+    }
+
+    @discardableResult
+    func resetOMEMOSessions(for jid: BareJID, account: BareJID) throws -> XMPPOperationID {
+        let jidCString = try TemporaryCString(jid.rawValue)
+        return try send(requiredAccountClientID(account)) { action, operationID in
+            axc_action_make_omemo_reset_sessions(action, operationID, jidCString.constPointer)
+        }
+    }
+
+    @discardableResult
+    func setOMEMOTrust(
+        _ trust: OMEMOTrust,
+        identity: OMEMOIdentitySnapshot,
+        account: BareJID
+    ) throws -> XMPPOperationID {
+        guard trust != .unknown else {
+            throw XMPPError.from(code: AXC_ERROR_INVALID_ARGUMENT)
+        }
+        let jidCString = try TemporaryCString(identity.jid.rawValue)
+        return try send(requiredAccountClientID(account)) { action, operationID in
+            axc_action_make_omemo_set_trust(
+                action,
+                operationID,
+                jidCString.constPointer,
+                identity.protocol.cValue,
+                identity.deviceID,
+                trust.cValue
+            )
+        }
+    }
+
+    @discardableResult
+    func fallbackOMEMOMessageToPlaintext(_ localID: String, account: BareJID) throws -> XMPPOperationID {
+        let localCString = try TemporaryCString(localID)
+        return try send(requiredReadyAccountClientID(account)) { action, operationID in
+            axc_action_make_omemo_fallback_to_plaintext(
+                action,
+                operationID,
+                localCString.constPointer
+            )
+        }
+    }
+
     func sendText(_ body: String, to dialogJID: BareJID, account: BareJID) throws -> MessageSendHandle {
         let clientID = try requiredReadyAccountClientID(account)
         let dialogCString = try TemporaryCString(dialogJID.rawValue)

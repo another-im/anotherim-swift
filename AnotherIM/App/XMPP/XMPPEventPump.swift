@@ -17,6 +17,7 @@ final class OwnedRegistrationSubmission: @unchecked Sendable {
 }
 
 enum XMPPSnapshotHint: Sendable {
+    case chats
     case roster
     case presence
     case avatar(BareJID)
@@ -132,8 +133,18 @@ private extension XMPPEventPump {
             kind = .saslFailed(error)
         } else if type == AXC_EVENT_BOUND {
             kind = .bound
+        } else if type == AXC_EVENT_SM_ENABLED {
+            kind = .streamManagementEnabled
+        } else if type == AXC_EVENT_SM_FAILED {
+            kind = .streamManagementFailed(error)
+        } else if type == AXC_EVENT_SM_RESUMED {
+            kind = .streamManagementResumed
+        } else if type == AXC_EVENT_SM_RESUME_FAILED {
+            kind = .streamManagementResumeFailed(error)
         } else if type == AXC_EVENT_SESSION_READY {
             kind = .sessionReady
+        } else if type == AXC_EVENT_MAM_INITIAL_READY {
+            kind = .mamInitialReady
         } else if type == AXC_EVENT_INITIAL_SYNC_COMPLETE {
             kind = .initialSyncComplete
         } else if type == AXC_EVENT_ROSTER_READY || type == AXC_EVENT_ROSTER_CHANGED {
@@ -180,6 +191,39 @@ private extension XMPPEventPump {
         } else if type == AXC_EVENT_BOOKMARK_CHANGED {
             snapshotHint = .bookmarks
             kind = .ignored(type: type.rawValue)
+        } else if type == AXC_EVENT_MESSAGE_RECEIVED || type == AXC_EVENT_MESSAGE_UPDATED || type == AXC_EVENT_MESSAGE_INSERTED,
+                  let message = axc_event_message(event),
+                  let copiedMessage = copyMessageChange(message.pointee)
+        {
+            snapshotHint = .chats
+            kind = .messageChanged(copiedMessage)
+        } else if type == AXC_EVENT_MESSAGE_PAGE_LOADED,
+                  let page = axc_event_message_page(event),
+                  let copiedPage = copyMessagePage(page)
+        {
+            kind = .messagePageLoaded(copiedPage)
+        } else if type == AXC_EVENT_MESSAGE_DETAIL_LOADED,
+                  let detail = axc_event_message_detail(event),
+                  let copiedDetail = copyMessageDetail(detail)
+        {
+            kind = .messageDetailLoaded(copiedDetail)
+        } else if type == AXC_EVENT_MESSAGE_SEMANTIC,
+                  let semantic = axc_event_message_semantic(event),
+                  let copiedSemantic = copyMessageSemantic(semantic.pointee)
+        {
+            kind = .messageSemantic(copiedSemantic)
+        } else if type == AXC_EVENT_MESSAGE_SYNC_STARTED,
+                  let sync = axc_event_message_sync(event)
+        {
+            kind = .messageSyncStarted(copyMessageSync(sync.pointee))
+        } else if type == AXC_EVENT_MESSAGE_SYNC_FINISHED,
+                  let sync = axc_event_message_sync(event)
+        {
+            snapshotHint = .chats
+            kind = .messageSyncFinished(copyMessageSync(sync.pointee))
+        } else if type == AXC_EVENT_MESSAGE_SYNC_FAILED {
+            let sync = axc_event_message_sync(event).map { copyMessageSync($0.pointee) }
+            kind = .messageSyncFailed(sync: sync, error: error)
         } else if type == AXC_EVENT_REGISTRATION_CHALLENGE,
                   let registration = axc_event_registration(event),
                   let challenge = registration.pointee.challenge
@@ -219,6 +263,101 @@ private extension XMPPEventPump {
     static func copyBareJID(_ pointer: UnsafePointer<CChar>?) -> BareJID? {
         guard let value = string(pointer) else { return nil }
         return try? BareJID(value)
+    }
+
+    static func copyMessageChange(_ value: axc_message_event_t) -> MessageChange? {
+        guard
+            let dialogValue = string(value.dialog_jid),
+            let dialogJID = try? BareJID(dialogValue),
+            let localID = string(value.local_id)
+        else {
+            return nil
+        }
+
+        return MessageChange(
+            type: MessageChangeType(value.change_type),
+            dialogJID: dialogJID,
+            localID: localID,
+            revision: value.revision
+        )
+    }
+
+    static func copyMessagePage(_ page: OpaquePointer) -> MessagePage? {
+        guard
+            let dialogValue = string(axc_message_page_dialog_jid(page)),
+            let dialogJID = try? BareJID(dialogValue)
+        else {
+            return nil
+        }
+
+        var items: [MessageSnapshot] = []
+        items.reserveCapacity(axc_message_page_count(page))
+        for index in 0..<axc_message_page_count(page) {
+            guard
+                let item = axc_message_page_item_at(page, index),
+                let snapshot = messageSnapshot(item.pointee)
+            else {
+                continue
+            }
+            items.append(snapshot)
+        }
+
+        let beforeTimestamp = axc_message_page_before_timestamp(page)
+        let beforeArchiveSequence = axc_message_page_before_archive_sequence(page)
+        let beforeLocalID = string(axc_message_page_before_local_id(page)) ?? ""
+        let cursor = beforeTimestamp > 0 && !beforeLocalID.isEmpty
+            ? MessageCursor(
+                timestamp: beforeTimestamp,
+                archiveSequence: beforeArchiveSequence,
+                localID: beforeLocalID
+            )
+            : nil
+
+        return MessagePage(
+            operationID: XMPPOperationID(rawValue: axc_message_page_operation_id(page)),
+            dialogJID: dialogJID,
+            items: items,
+            hasMore: axc_message_page_has_more(page),
+            before: cursor
+        )
+    }
+
+    static func copyMessageDetail(_ detail: OpaquePointer) -> MessageSnapshot? {
+        guard let item = axc_message_detail_item(detail) else { return nil }
+        return messageSnapshot(item.pointee)
+    }
+
+    static func copyMessageSemantic(_ value: axc_message_semantic_event_t) -> MessageSemantic? {
+        guard
+            let dialogValue = string(value.dialog_jid),
+            let dialogJID = try? BareJID(dialogValue)
+        else {
+            return nil
+        }
+
+        return MessageSemantic(
+            kind: MessageSemanticKind(value.kind),
+            source: MessageSource(value.source),
+            direction: MessageDirection(value.direction),
+            dialogJID: dialogJID,
+            fromJID: string(value.from_jid) ?? "",
+            toJID: string(value.to_jid) ?? "",
+            stanzaID: string(value.stanza_id),
+            targetID: string(value.target_id),
+            serverTimestamp: value.server_timestamp
+        )
+    }
+
+    static func copyMessageSync(_ value: axc_message_sync_event_t) -> MessageSync {
+        MessageSync(
+            syncID: value.sync_id,
+            reason: MessageSyncReason(value.reason),
+            dialogJID: string(value.dialog_jid).flatMap { try? BareJID($0) },
+            importedCount: value.imported_count,
+            complete: value.complete,
+            firstArchiveID: string(value.first_archive_id),
+            lastArchiveID: string(value.last_archive_id)
+        )
     }
 
     static func copyNick(_ value: axc_nick_event_t) -> NickSnapshot? {

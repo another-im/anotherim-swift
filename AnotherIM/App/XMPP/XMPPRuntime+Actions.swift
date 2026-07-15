@@ -183,14 +183,166 @@ extension XMPPRuntime {
             axc_action_make_bookmark_remove(action, operationID, roomCString.constPointer)
         }
     }
+
+    @discardableResult
+    func setCarbonsEnabled(_ enabled: Bool, account: BareJID) throws -> XMPPOperationID {
+        try send(requiredAccountClientID(account)) { action, operationID in
+            axc_action_make_carbons_set_enabled(action, operationID, enabled)
+        }
+    }
+
+    @discardableResult
+    func setOMEMOEnabled(_ enabled: Bool, account: BareJID) throws -> XMPPOperationID {
+        try send(requiredAccountClientID(account)) { action, operationID in
+            axc_action_make_omemo_set_enabled(action, operationID, enabled)
+        }
+    }
+
+    func sendText(_ body: String, to dialogJID: BareJID, account: BareJID) throws -> MessageSendHandle {
+        let clientID = try requiredReadyAccountClientID(account)
+        let dialogCString = try TemporaryCString(dialogJID.rawValue)
+        let bodyCString = try TemporaryCString(body)
+        let localID = UUID().uuidString.lowercased()
+        let localCString = try TemporaryCString(localID)
+        _ = try send(clientID, expectsActionResult: false) { action, operationID in
+            axc_action_make_message_send_text(
+                action,
+                operationID,
+                dialogCString.constPointer,
+                bodyCString.constPointer,
+                localCString.constPointer
+            )
+        }
+        return MessageSendHandle(localID: localID)
+    }
+
+    @discardableResult
+    func loadMessagePage(
+        for dialogJID: BareJID,
+        before cursor: MessageCursor? = nil,
+        limit: Int = 50,
+        account: BareJID
+    ) throws -> XMPPOperationID {
+        guard limit > 0, limit <= Int(AXC_MESSAGE_PAGE_LIMIT_MAX) else {
+            throw XMPPError.from(code: AXC_ERROR_INVALID_ARGUMENT)
+        }
+        let clientID = try requiredAccountClientID(account)
+        let dialogCString = try TemporaryCString(dialogJID.rawValue)
+
+        if let cursor {
+            let localCString = try TemporaryCString(cursor.localID)
+            return try send(clientID, expectsActionResult: false) { action, operationID in
+                axc_action_make_message_load_page_before(
+                    action,
+                    operationID,
+                    dialogCString.constPointer,
+                    cursor.timestamp,
+                    cursor.archiveSequence,
+                    localCString.constPointer,
+                    limit
+                )
+            }
+        }
+
+        return try send(clientID, expectsActionResult: false) { action, operationID in
+            axc_action_make_message_load_page(
+                action,
+                operationID,
+                dialogCString.constPointer,
+                0,
+                limit
+            )
+        }
+    }
+
+    @discardableResult
+    func loadMessageDetail(_ localID: String, account: BareJID) throws -> XMPPOperationID {
+        let localCString = try TemporaryCString(localID)
+        return try send(requiredAccountClientID(account), expectsActionResult: false) { action, operationID in
+            axc_action_make_message_load_detail(action, operationID, localCString.constPointer)
+        }
+    }
+
+    @discardableResult
+    func markReadThrough(_ localID: String, account: BareJID) throws -> XMPPOperationID {
+        let localCString = try TemporaryCString(localID)
+        return try send(requiredAccountClientID(account)) { action, operationID in
+            axc_action_make_message_mark_read_through(action, operationID, localCString.constPointer)
+        }
+    }
+
+    @discardableResult
+    func retryMessage(_ localID: String, account: BareJID) throws -> XMPPOperationID {
+        let localCString = try TemporaryCString(localID)
+        return try send(requiredReadyAccountClientID(account)) { action, operationID in
+            axc_action_make_message_retry(action, operationID, localCString.constPointer)
+        }
+    }
+
+    @discardableResult
+    func sendReceipt(for semantic: MessageSemantic, account: BareJID) throws -> XMPPOperationID {
+        try sendSemantic(semantic, account: account, factory: axc_action_make_message_send_receipt)
+    }
+
+    @discardableResult
+    func sendDisplayed(for semantic: MessageSemantic, account: BareJID) throws -> XMPPOperationID {
+        try sendSemantic(semantic, account: account, factory: axc_action_make_message_send_displayed)
+    }
+
+    @discardableResult
+    func sendChatState(_ state: MessageChatState, to dialogJID: BareJID, account: BareJID) throws -> XMPPOperationID {
+        let dialogCString = try TemporaryCString(dialogJID.rawValue)
+        return try send(requiredReadyAccountClientID(account)) { action, operationID in
+            axc_action_make_message_send_chat_state(
+                action,
+                operationID,
+                dialogCString.constPointer,
+                state.cValue
+            )
+        }
+    }
 }
 
 private extension XMPPRuntime {
+    func requiredReadyAccountClientID(_ account: BareJID) throws -> XMPPClientID {
+        let clientID = try requiredAccountClientID(account)
+        guard clients[clientID]?.state == .ready else {
+            throw XMPPError.from(code: AXC_ERROR_WOULD_BLOCK)
+        }
+        return clientID
+    }
+
     func requiredAccountClientID(_ account: BareJID) throws -> XMPPClientID {
         guard let clientID = accountClients[account] else {
             throw XMPPError.from(code: AXC_ERROR_NOT_FOUND)
         }
         return clientID
+    }
+
+    func sendSemantic(
+        _ semantic: MessageSemantic,
+        account: BareJID,
+        factory: (UnsafeMutablePointer<OpaquePointer?>, UInt64, UnsafePointer<axc_message_semantic_event_t>?) -> axc_error_t
+    ) throws -> XMPPOperationID {
+        let dialogCString = try TemporaryCString(semantic.dialogJID.rawValue)
+        let fromCString = try TemporaryCString(semantic.fromJID)
+        let toCString = try TemporaryCString(semantic.toJID)
+        let stanzaCString = try semantic.stanzaID.map(TemporaryCString.init)
+        let targetCString = try semantic.targetID.map(TemporaryCString.init)
+        var value = axc_message_semantic_event_t(
+            kind: semantic.kind.cValue,
+            source: semantic.source.cValue,
+            direction: semantic.direction.cValue,
+            dialog_jid: dialogCString.constPointer,
+            from_jid: fromCString.constPointer,
+            to_jid: toCString.constPointer,
+            stanza_id: stanzaCString?.constPointer,
+            target_id: targetCString?.constPointer,
+            server_timestamp: semantic.serverTimestamp
+        )
+        return try send(requiredReadyAccountClientID(account)) { action, operationID in
+            factory(action, operationID, &value)
+        }
     }
 
     func presenceAction(

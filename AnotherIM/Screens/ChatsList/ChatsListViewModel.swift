@@ -1,10 +1,10 @@
-import another_xmpp
-import Collections
+import Foundation
 import SwiftUI
 
-@MainActor final class ChatsListViewModel: ObservableObject {
-    @Published private(set) var chats: OrderedDictionary<BareJID, [ChatSummary]> = [:]
-    @Published private(set) var avatars: [BareJID: [BareJID: AvatarImage]] = [:]
+@MainActor
+final class ChatsListViewModel: ObservableObject {
+    @Published private(set) var chats: [BareJID: [ChatSummarySnapshot]] = [:]
+    @Published private(set) var avatars: [BareJID: [BareJID: AvatarSnapshot]] = [:]
     @Published var searchString = "" {
         didSet {
             guard searchString != oldValue else { return }
@@ -13,8 +13,7 @@ import SwiftUI
     }
 
     private let appEnv: AppEnvironment
-    private var allChats: OrderedDictionary<BareJID, [ChatSummary]> = [:]
-    private var avatarRefreshOwners: Set<BareJID> = []
+    private var allChats: [BareJID: [ChatSummarySnapshot]] = [:]
     private var eventsTask: Task<Void, Never>?
 
     init(appEnv: AppEnvironment) {
@@ -28,37 +27,19 @@ import SwiftUI
     func start() async {
         guard eventsTask == nil else { return }
 
-        allChats = await appEnv.clients.chatsSnapshots()
-        avatars = await appEnv.clients.avatarSnapshots()
-        applyFilter()
-
-        let events = await appEnv.clients.eventsStream()
-        eventsTask = Task {
-            for await runtimeEvent in events {
-                switch runtimeEvent.event {
-                case .connection(.online):
-                    await refreshRosterAvatar(for: runtimeEvent.owner)
-                    let chats = await appEnv.clients.chatsSnapshots()
-                    updateChats(chats: chats)
-
-                case let .avatars(.imageUpdated(image)):
-                    avatars[runtimeEvent.owner, default: [:]][image.jid] = image
-
-                case let .avatars(.avatarRemoved(jid)):
-                    avatars[runtimeEvent.owner]?[jid] = nil
-
-                default:
-                    guard shouldReloadChats(for: runtimeEvent.event) else {
-                        continue
-                    }
-
-                    let chats = await appEnv.clients.chatsSnapshots()
-                    updateChats(chats: chats)
+        do {
+            let runtime = try appEnv.xmppRuntime()
+            let events = await runtime.events()
+            eventsTask = Task { [weak self] in
+                for await event in events {
+                    guard !Task.isCancelled else { return }
+                    await self?.handle(event, runtime: runtime)
                 }
             }
+            try await loadInitialSnapshots(runtime: runtime)
+        } catch {
+            stop()
         }
-
-        await refreshOnlineRosterAvatars()
     }
 
     func stop() {
@@ -66,27 +47,61 @@ import SwiftUI
         eventsTask = nil
     }
 
-    private func refreshOnlineRosterAvatars() async {
-        let owners = await appEnv.clients.onlineOwners()
-        for owner in owners {
-            await refreshRosterAvatar(for: owner)
+    private func loadInitialSnapshots(runtime: XMPPRuntime) async throws {
+        let accounts = try await appEnv.accounts().filter(\.enabled)
+        for account in accounts {
+            let owner = account.bareJID
+            if let snapshot = try? await runtime.chatSnapshot(for: owner) {
+                update(snapshot, for: owner)
+                await refreshAvatars(for: snapshot.items, owner: owner, runtime: runtime)
+            }
         }
     }
 
-    private func refreshRosterAvatar(for owner: BareJID) async {
-        guard !avatarRefreshOwners.contains(owner) else {
-            return
-        }
+    private func handle(_ event: XMPPEvent, runtime: XMPPRuntime) async {
+        guard let owner = event.account else { return }
 
-        avatarRefreshOwners.insert(owner)
-        try? await appEnv.clients.sendIfOnline(.init(
-            owner: owner,
-            action: .avatars(.refreshRoster)
-        ))
+        switch event.kind {
+        case .chatsChanged(let snapshot):
+            update(snapshot, for: owner)
+            await refreshAvatars(for: snapshot.items, owner: owner, runtime: runtime)
+        case .avatarChanged(let jid, let avatar):
+            if let avatar {
+                avatars[owner, default: [:]][jid] = avatar
+            } else {
+                avatars[owner]?[jid] = nil
+            }
+        case .initialSyncComplete:
+            if let snapshot = try? await runtime.chatSnapshot(for: owner) {
+                update(snapshot, for: owner)
+                await refreshAvatars(for: snapshot.items, owner: owner, runtime: runtime)
+            }
+        default:
+            break
+        }
     }
 
-    private func updateChats(chats: OrderedDictionary<BareJID, [ChatSummary]>) {
-        allChats = chats
+    private func refreshAvatars(
+        for items: [ChatSummarySnapshot],
+        owner: BareJID,
+        runtime: XMPPRuntime
+    ) async {
+        var values = avatars[owner] ?? [:]
+        let currentJIDs = Set(items.map(\.peerJID))
+        values = values.filter { currentJIDs.contains($0.key) }
+
+        for item in items {
+            if let avatar = try? await runtime.avatarSnapshot(for: item.peerJID, account: owner) {
+                values[item.peerJID] = avatar
+            } else {
+                values.removeValue(forKey: item.peerJID)
+            }
+        }
+        avatars[owner] = values
+    }
+
+    private func update(_ snapshot: ChatSnapshot, for owner: BareJID) {
+        allChats[owner] = snapshot.items
         applyFilter()
     }
 
@@ -100,39 +115,15 @@ import SwiftUI
             return
         }
 
-        chats = allChats
-            .mapValues { chats in
-                chats.filter { chat in
-                    (chat.rawTitle).lowercased().contains(query)
-                }
+        chats = allChats.reduce(into: [:]) { result, entry in
+            let values = entry.value.filter { chat in
+                chat.peerJID.rawValue.lowercased().contains(query)
+                    || chat.title.lowercased().contains(query)
+                    || chat.preview?.lowercased().contains(query) == true
             }
-            .filter { _, items in
-                !items.isEmpty
+            if !values.isEmpty {
+                result[entry.key] = values
             }
-    }
-
-    // swiftlint:disable indentation_width
-    private func shouldReloadChats(for event: ClientEvent) -> Bool {
-        switch event {
-        case .messages(.queued),
-             .messages(.received),
-             .messages(.updated),
-             .messages(.pageLoaded),
-             .messages(.historyExtended),
-             .messages(.catchUpLoaded):
-            true
-
-        case .roster(.rosterUpdated),
-             .roster(.itemUpdated),
-             .roster(.itemRemoved):
-            true
-
-        case .connection(.online):
-            true
-
-        default:
-            false
         }
     }
-    // swiftlint:enable indentation_width
 }

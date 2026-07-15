@@ -1,6 +1,11 @@
 import AnotherXMPPC
 import Foundation
 
+private func decodeCString(_ buffer: [CChar]) -> String {
+    let bytes = buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }
+    return String(decoding: bytes, as: UTF8.self)
+}
+
 struct BareJID: Comparable, Hashable, Identifiable, Sendable {
     let rawValue: String
 
@@ -23,8 +28,8 @@ struct BareJID: Comparable, Hashable, Identifiable, Sendable {
             throw XMPPError.invalidJID(rawValue)
         }
 
-        let bare = String(cString: bareBuffer)
-        let full = String(cString: fullBuffer)
+        let bare = decodeCString(bareBuffer)
+        let full = decodeCString(fullBuffer)
         guard bare == full else {
             throw XMPPError.invalidJID(rawValue)
         }

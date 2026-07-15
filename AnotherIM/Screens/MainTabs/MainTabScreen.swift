@@ -49,26 +49,11 @@ enum MainTab: SharedTabBarItem {
     func rootView(env: AppEnvironment) -> some View {
         switch self {
         case .chats:
-            ChatsCutoverPlaceholder()
+            ChatsListScreen(viewModel: .init(appEnv: env))
         case .contacts:
             ContactsListScreen(viewModel: .init(appEnv: env))
         case .settings:
             SettingsScreen(viewModel: .init(appEnv: env))
         }
-    }
-}
-
-private struct ChatsCutoverPlaceholder: View {
-    var body: some View {
-        ContentUnavailableView {
-            Label(L10n.Tabs.Name.conversations, systemImage: "bubble.left")
-        } description: {
-            Text("Message timeline integration continues in patch 3.")
-        }
-        .sharedTopBar(
-            title: L10n.Tabs.Name.conversations,
-            subtitle: nil
-        )
-        .background(Color.Material.Background.light)
     }
 }

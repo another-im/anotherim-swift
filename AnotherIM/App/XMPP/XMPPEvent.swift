@@ -25,7 +25,12 @@ enum XMPPEventKind: Equatable, Sendable {
     case saslSucceeded
     case saslFailed(XMPPError)
     case bound
+    case streamManagementEnabled
+    case streamManagementFailed(XMPPError)
+    case streamManagementResumed
+    case streamManagementResumeFailed(XMPPError)
     case sessionReady
+    case mamInitialReady
     case initialSyncComplete
     case rosterChanged(RosterSnapshot)
     case presenceChanged(PresenceRosterSnapshot)
@@ -36,6 +41,14 @@ enum XMPPEventKind: Equatable, Sendable {
     case avatarChanged(jid: BareJID, avatar: AvatarSnapshot?)
     case vCardChanged(jid: BareJID, vCard: VCardSnapshot?)
     case bookmarksChanged([BookmarkSnapshot])
+    case chatsChanged(ChatSnapshot)
+    case messageChanged(MessageChange)
+    case messagePageLoaded(MessagePage)
+    case messageDetailLoaded(MessageSnapshot)
+    case messageSemantic(MessageSemantic)
+    case messageSyncStarted(MessageSync)
+    case messageSyncFinished(MessageSync)
+    case messageSyncFailed(sync: MessageSync?, error: XMPPError)
     case registrationChallenge(RegistrationChallenge)
     case registrationSucceeded(RegistrationSuccess)
     case registrationFailed(XMPPError)

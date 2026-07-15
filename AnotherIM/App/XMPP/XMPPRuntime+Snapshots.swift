@@ -2,6 +2,10 @@ import AnotherXMPPC
 import Foundation
 
 extension XMPPRuntime {
+    func chatSnapshot(for account: BareJID) throws -> ChatSnapshot {
+        try chatSnapshot(clientID: requiredClientID(for: account))
+    }
+
     func rosterSnapshot(for account: BareJID) throws -> RosterSnapshot {
         try rosterSnapshot(clientID: requiredClientID(for: account))
     }
@@ -43,6 +47,13 @@ extension XMPPRuntime {
         sequence: UInt64
     ) throws -> XMPPEvent? {
         switch hint {
+        case .chats:
+            return XMPPEvent(
+                clientID: clientID,
+                account: account,
+                sequence: sequence,
+                kind: .chatsChanged(try chatSnapshot(clientID: clientID))
+            )
         case .roster:
             return XMPPEvent(
                 clientID: clientID,
@@ -101,6 +112,51 @@ private extension XMPPRuntime {
             throw XMPPError.from(code: AXC_ERROR_NOT_FOUND)
         }
         return client
+    }
+
+    func chatSnapshot(clientID: XMPPClientID) throws -> ChatSnapshot {
+        let client = try requiredClientPointer(for: clientID)
+        var pointer: OpaquePointer?
+        try checkXMPP(axc_client_chat_snapshot(client, &pointer))
+        guard let pointer else {
+            throw XMPPError.from(code: AXC_ERROR_INTERNAL)
+        }
+        defer { axc_chat_snapshot_free(pointer) }
+
+        var items: [ChatSummarySnapshot] = []
+        items.reserveCapacity(axc_chat_snapshot_count(pointer))
+        for index in 0..<axc_chat_snapshot_count(pointer) {
+            guard
+                let item = axc_chat_snapshot_item_at(pointer, index),
+                let peerValue = string(item.pointee.peer_jid),
+                let peerJID = try? BareJID(peerValue)
+            else {
+                continue
+            }
+
+            items.append(ChatSummarySnapshot(
+                peerJID: peerJID,
+                lastLocalID: string(item.pointee.last_local_id) ?? "",
+                preview: string(item.pointee.preview),
+                previewTruncated: item.pointee.preview_truncated,
+                timestamp: item.pointee.timestamp,
+                archiveSequence: item.pointee.archive_sequence,
+                direction: MessageDirection(item.pointee.direction),
+                delivery: MessageDeliveryState(item.pointee.delivery_state),
+                encryption: MessageEncryptionState(item.pointee.encryption_state),
+                unreadCount: item.pointee.unread_count
+            ))
+        }
+
+        return ChatSnapshot(
+            revision: axc_chat_snapshot_revision(pointer),
+            items: items.sorted { lhs, rhs in
+                if lhs.timestamp != rhs.timestamp {
+                    return lhs.timestamp > rhs.timestamp
+                }
+                return lhs.peerJID < rhs.peerJID
+            }
+        )
     }
 
     func rosterSnapshot(clientID: XMPPClientID) throws -> RosterSnapshot {

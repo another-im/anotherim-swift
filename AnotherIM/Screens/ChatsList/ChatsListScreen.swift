@@ -1,10 +1,6 @@
-import another_xmpp
-import SwiftfulRouting
 import SwiftUI
 
 struct ChatsListScreen: View {
-    @EnvironmentObject private var env: AppEnvironment
-    @Environment(\.router) private var router
     @StateObject private var viewModel: ChatsListViewModel
 
     init(viewModel: ChatsListViewModel) {
@@ -21,14 +17,16 @@ struct ChatsListScreen: View {
                 SharedSearchBar(text: $viewModel.searchString)
             },
             content: {
-                if viewModel.chats.values.flatMap({ $0 }).isEmpty {
-                    if viewModel.searchString.isEmpty {
-                        emptyChatsView
+                Group {
+                    if viewModel.chats.values.flatMap({ $0 }).isEmpty {
+                        if viewModel.searchString.isEmpty {
+                            emptyChatsView
+                        } else {
+                            emptySearchResultsView
+                        }
                     } else {
-                        emptySearchResultsView
+                        chatsView
                     }
-                } else {
-                    chatsView
                 }
             }
         )
@@ -45,33 +43,22 @@ struct ChatsListScreen: View {
         }
     }
 
-    // MARK: - Subviews
     private var chatsView: some View {
         LazyVStack(spacing: 0) {
-            ForEach(viewModel.chats.keys.sorted(), id: \.self) { jid in
-                if viewModel.chats.keys.count > 1 {
-                    SharedSectionTitle(text: jid.rawValue)
+            ForEach(viewModel.chats.keys.sorted(), id: \.self) { owner in
+                if viewModel.chats.count > 1 {
+                    SharedSectionTitle(text: owner.rawValue)
                 }
-                ForEach(viewModel.chats[jid] ?? []) { chat in
+                ForEach(viewModel.chats[owner] ?? []) { chat in
                     ChatListRow(
-                        owner: jid,
+                        owner: owner,
                         chatSummary: chat,
-                        avatar: avatar(for: chat, owner: jid)
+                        avatar: viewModel.avatars[owner]?[chat.peerJID]
                     )
                 }
             }
         }
         .background(Color.Material.Background.light)
-    }
-
-    private func avatar(for chat: ChatSummary, owner: BareJID) -> AvatarImage? {
-        switch chat.source {
-        case let .direct(jid):
-            return viewModel.avatars[owner]?[jid]
-
-        default:
-            return nil
-        }
     }
 
     private var emptyChatsView: some View {

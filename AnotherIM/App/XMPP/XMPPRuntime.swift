@@ -157,6 +157,12 @@ extension XMPPRuntime {
             registrationUsername: nil
         )
         accountClients[account.bareJID] = clientID
+        do {
+            _ = try setOMEMOEnabled(false, account: account.bareJID)
+        } catch {
+            removeClient(clientID)
+            throw error
+        }
         return clientID
     }
 
@@ -362,6 +368,7 @@ extension XMPPRuntime {
 
     func send(
         _ clientID: XMPPClientID,
+        expectsActionResult: Bool = true,
         factory: (UnsafeMutablePointer<OpaquePointer?>, UInt64) -> axc_error_t
     ) throws -> XMPPOperationID {
         guard clients[clientID] != nil else {
@@ -377,7 +384,9 @@ extension XMPPRuntime {
         defer { axc_action_free(action) }
 
         try checkXMPP(axc_runtime_send(runtime, clientID.rawValue, action))
-        operationClients[operationID] = clientID
+        if expectsActionResult {
+            operationClients[operationID] = clientID
+        }
 
         #if DEBUG && canImport(os)
             logger.debug("queued client=\(clientID.rawValue) operation=\(operationID.rawValue) action=\(axc_action_type(action).rawValue)")
@@ -403,6 +412,8 @@ private extension XMPPRuntime {
         }
 
         updateState(from: event)
+        configureMessagingIfNeeded(for: event)
+        acknowledgeReceiptIfNeeded(for: event)
         updateSubscriptionRequests(from: event)
         if case .actionResult(let result) = event.kind {
             resolveOperation(result, clientID: event.clientID)
@@ -450,6 +461,21 @@ private extension XMPPRuntime {
         }
     }
 
+    func acknowledgeReceiptIfNeeded(for event: XMPPEvent) {
+        guard let account = event.account else { return }
+        guard case .messageSemantic(let semantic) = event.kind else { return }
+        guard semantic.kind == .receiptRequested else { return }
+        guard semantic.direction == .inbound else { return }
+        guard semantic.source == .direct else { return }
+        _ = try? sendReceipt(for: semantic, account: account)
+    }
+
+    func configureMessagingIfNeeded(for event: XMPPEvent) {
+        guard case .sessionReady = event.kind else { return }
+        guard let account = event.account else { return }
+        _ = try? setCarbonsEnabled(true, account: account)
+    }
+
     func updateSubscriptionRequests(from event: XMPPEvent) {
         guard let account = event.account else { return }
 
@@ -473,8 +499,14 @@ private extension XMPPRuntime {
             context.state = .authenticating
         case .sessionReady:
             context.state = .sessionReady
+        case .mamInitialReady:
+            context.state = .synchronizing
         case .initialSyncComplete:
             context.state = .ready
+        case .lifecycleChanged(.ready):
+            if context.state != .synchronizing && context.state != .ready {
+                context.state = .sessionReady
+            }
         case .lifecycleChanged(let state):
             context.state = state
         case .disconnected(let error):

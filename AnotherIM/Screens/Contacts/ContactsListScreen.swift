@@ -83,7 +83,8 @@ struct ContactsListScreen: View {
                         owner: owner,
                         item: item,
                         avatar: viewModel.avatars[owner]?[item.jid],
-                        presence: viewModel.presences[owner]?[item.jid]
+                        presence: viewModel.presences[owner]?[item.jid],
+                        appEnv: env
                     ) {
                         Task {
                             await viewModel.removeContact(owner: owner, item: item)
@@ -161,6 +162,7 @@ private struct ContactsScreenRow: View {
     let item: RosterContactSnapshot
     let avatar: AvatarSnapshot?
     let presence: PresenceContactSnapshot?
+    let appEnv: AppEnvironment
     let onDelete: () -> Void
 
     private var name: String {
@@ -215,12 +217,7 @@ private struct ContactsScreenRow: View {
         .padding(.vertical, UIConstants.Padding.small)
         .background(Color.Material.Background.light)
         .contentShape(Rectangle())
-        .onTapGesture {
-            router.showStatusToast(.normal(
-                iconName: "message",
-                title: "Chat integration continues in patch 3"
-            ))
-        }
+        .onTapGesture(perform: startChat)
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button {
                 showDeleteAlert()
@@ -230,16 +227,33 @@ private struct ContactsScreenRow: View {
             .tint(Color.red)
         }
         .contextMenu {
-            #if false
-                // TODO: Restore when direct chat UI moves to the pure-C runtime in patch 3.
-                Button(L10n.Contacts.Action.sendMessage, systemImage: "message") {
-                    startChat()
-                }
-            #endif
+            Button(L10n.Contacts.Action.sendMessage, systemImage: "message", action: startChat)
 
             Button(L10n.Contacts.Action.deleteContact, systemImage: "trash", role: .destructive) {
                 showDeleteAlert()
             }
+        }
+    }
+
+    private func startChat() {
+        let chat = ChatSummarySnapshot(
+            peerJID: item.jid,
+            lastLocalID: "",
+            preview: nil,
+            previewTruncated: false,
+            timestamp: 0,
+            archiveSequence: 0,
+            direction: .inbound,
+            delivery: .received,
+            encryption: .none,
+            unreadCount: 0
+        )
+        router.showScreen(.push) { _ in
+            ChatScreen(viewModel: .init(
+                appEnv: appEnv,
+                owner: owner,
+                chat: chat
+            ))
         }
     }
 

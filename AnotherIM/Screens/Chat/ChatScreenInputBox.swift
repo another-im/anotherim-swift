@@ -1,72 +1,73 @@
-import another_xmpp
 import SwiftUI
 
 struct ChatScreenInputBox: View {
-    @State private var _msgToSend = ""
     @FocusState.Binding var isFocused: Bool
-    let onSend: (String) -> Void
+    let isEnabled: Bool
+    let onChanged: @MainActor (String) -> Void
+    let onSend: @MainActor (String) async -> Bool
+
+    @State private var text = ""
+    @State private var isSending = false
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: UIConstants.Spacing.medium) {
-            TextInputActionButton(
-                iconName: "paperclip",
-                foregroundStyle: Color.Material.Elements.active,
-                action: showAttachmentPicker
-            )
+        HStack(alignment: .bottom, spacing: UIConstants.Spacing.small) {
+            #if false
+                // TODO: Restore after attachment integration.
+                TextInputActionButton(
+                    iconName: "plus",
+                    foregroundStyle: Color.Material.Elements.active,
+                    action: showAttachmentPicker
+                )
+            #endif
 
-            TextField(
-                "",
-                text: $_msgToSend,
-                prompt: Text(L10n.Chat.textfieldPrompt)
-                    .foregroundStyle(Color.Material.Shape.separator),
-                axis: .vertical
-            )
-            .font(.body1)
-            .foregroundStyle(Color.Material.Text.main)
-            .accentColor(.Material.Shape.black)
-            .focused($isFocused)
-            .lineLimit(1 ... 10)
-            .padding(.horizontal, UIConstants.Padding.medium)
-            .padding(.vertical, UIConstants.Padding.small)
-            .materialBackground()
+            TextField(L10n.Chat.textfieldPrompt, text: $text, axis: .vertical)
+                .textFieldStyle(.plain)
+                .font(.body1)
+                .foregroundStyle(Color.Material.Text.main)
+                .focused($isFocused)
+                .lineLimit(1 ... 10)
+                .padding(.horizontal, UIConstants.Padding.medium)
+                .padding(.vertical, UIConstants.Padding.small)
+                .materialBackground()
+                .disabled(!isEnabled)
+                .onChange(of: text) { _, value in
+                    onChanged(value)
+                }
 
             TextInputActionButton(
-                iconName: msgToSend.isEmpty ? "paperplane" : "paperplane.fill",
-                foregroundStyle: msgToSend.isEmpty ? Color.Material.Elements.inactive : .Material.Elements.active,
+                iconName: trimmedText.isEmpty ? "paperplane" : "paperplane.fill",
+                foregroundStyle: canSend ? Color.Material.Elements.active : Color.Material.Elements.inactive,
                 action: sendMessage
             )
+            .disabled(!canSend)
         }
         .contentShape(Rectangle())
-        .onAppear(perform: autofocusIfNeeded)
     }
 
-    var msgToSend: String {
-        _msgToSend.trimmingCharacters(in: .whitespacesAndNewlines)
+    private var trimmedText: String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
+
+    private var canSend: Bool {
+        isEnabled && !isSending && !trimmedText.isEmpty
+    }
+
+    private func sendMessage() {
+        guard canSend else { return }
+        let message = trimmedText
+        isSending = true
+        Task { @MainActor in
+            let sent = await onSend(message)
+            if sent {
+                text = ""
+            }
+            isSending = false
+        }
+    }
+
+    private func showAttachmentPicker() {}
 }
 
-// MARK: - InputBox actions
-private extension ChatScreenInputBox {
-    func sendMessage() {
-        guard !msgToSend.isEmpty else { return }
-        let message = msgToSend
-        _msgToSend = ""
-        onSend(message)
-    }
-
-    func showAttachmentPicker() {
-        print("Not implemented yet!")
-    }
-
-    func autofocusIfNeeded() {
-        // guard UserData.Preferences.Interface.chatAutofocusAllowed else { return }
-        // withTransaction(Transaction(animation: nil)) {
-        //     isFocused = true
-        // }
-    }
-}
-
-// MARK: - Buttons
 private struct TextInputActionButton: View {
     let iconName: String
     let foregroundStyle: Color

@@ -16,7 +16,7 @@ struct WebRTCRenderView: UIViewRepresentable {
     let kind: Kind
     let mirrored: Bool
 
-    func makeUIView(context: Context) -> RTCMTLVideoView {
+    func makeUIView(context _: Context) -> RTCMTLVideoView {
         let view = RTCMTLVideoView(frame: .zero)
         view.clipsToBounds = true
         view.videoContentMode = .scaleAspectFill

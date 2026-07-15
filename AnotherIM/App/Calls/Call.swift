@@ -1,18 +1,18 @@
 import another_xmpp
 import Foundation
 
-struct CallSessionIdentity: Equatable, Sendable {
+struct CallSessionIdentity: Equatable {
     let callId: UUID
     let sid: String
 }
 
-struct Call: Equatable, Identifiable, Sendable {
-    enum Direction: Equatable, Sendable {
+struct Call: Equatable, Identifiable {
+    enum Direction: Equatable {
         case incoming
         case outgoing
     }
 
-    enum Phase: Equatable, Sendable {
+    enum Phase: Equatable {
         case preparing
         case ringing
         case connecting
@@ -21,7 +21,7 @@ struct Call: Equatable, Identifiable, Sendable {
         case finished(FinishReason)
     }
 
-    enum FinishReason: Equatable, Sendable {
+    enum FinishReason: Equatable {
         case ended
         case busy
         case retracted

@@ -1,5 +1,5 @@
-import AnotherXMPPC
 import another_logger_swift
+import AnotherXMPPC
 import os
 import SwiftUI
 
@@ -13,6 +13,7 @@ enum AccountsVaultState {
             switch self {
             case .ready(let vault):
                 return vault.applicationSupportURL
+
             case .failed(let error):
                 throw error
             }
@@ -48,9 +49,9 @@ final class AppEnvironment: ObservableObject {
 
     static func makeDefault() -> AppEnvironment {
         do {
-            return AppEnvironment(
-                vault: .ready(try AccountsVault.makeDefault()),
-                runtime: try XMPPRuntime(),
+            return try AppEnvironment(
+                vault: .ready(AccountsVault.makeDefault()),
+                runtime: XMPPRuntime(),
                 runtimeCreationError: nil,
                 rootState: .loading
             )
@@ -114,6 +115,7 @@ extension AppEnvironment {
         switch vault {
         case .failed(let error):
             return .failed(error.localizedDescription)
+
         case .ready(let vault):
             if vault.state() == .needsSetup {
                 return .setupPin
@@ -202,10 +204,7 @@ extension AppEnvironment {
 
 // MARK: - Account cutover
 extension AppEnvironment {
-    func saveAndStartAccount(
-        _ provisionalAccount: AccountRecord,
-        provisionalClientID: XMPPClientID
-    ) async throws {
+    func saveAndStartAccount(_ provisionalAccount: AccountRecord, provisionalClientID: XMPPClientID) async throws {
         guard let store else {
             throw AccountsStoreError.missingAccount(provisionalAccount.bareJID.rawValue)
         }
@@ -229,10 +228,7 @@ extension AppEnvironment {
         await refreshAppState()
     }
 
-    func discardProvisionalAccount(
-        _ account: AccountRecord,
-        clientID: XMPPClientID?
-    ) async {
+    func discardProvisionalAccount(_ account: AccountRecord, clientID: XMPPClientID?) async {
         if let clientID, let runtime {
             await runtime.removeClient(clientID)
         }
@@ -299,12 +295,15 @@ extension AppEnvironment {
                 _ = try? await runtime.networkChanged()
                 await runtime.resumeAccounts()
             }
+
         case .background:
             if let runtime {
                 await runtime.suspendAccounts()
             }
+
         case .inactive:
             break
+
         @unknown default:
             break
         }

@@ -1,7 +1,7 @@
 import AnotherXMPPC
 import Foundation
 
-enum OMEMOProtocol: Equatable, Sendable {
+enum OMEMOProtocol: Equatable {
     case none
     case omemo1
     case omemo2
@@ -20,15 +20,17 @@ enum OMEMOProtocol: Equatable, Sendable {
         switch self {
         case .none:
             return AXC_OMEMO_PROTOCOL_NONE
+
         case .omemo1:
             return AXC_OMEMO_PROTOCOL_OMEMO1
+
         case .omemo2:
             return AXC_OMEMO_PROTOCOL_OMEMO2
         }
     }
 }
 
-enum OMEMOPolicy: CaseIterable, Equatable, Identifiable, Sendable {
+enum OMEMOPolicy: CaseIterable, Equatable, Identifiable {
     case plaintext
     case preferEncrypted
     case requireEncrypted
@@ -51,8 +53,10 @@ enum OMEMOPolicy: CaseIterable, Equatable, Identifiable, Sendable {
         switch self {
         case .plaintext:
             return AXC_OMEMO_POLICY_PLAINTEXT
+
         case .preferEncrypted:
             return AXC_OMEMO_POLICY_PREFER_ENCRYPTED
+
         case .requireEncrypted:
             return AXC_OMEMO_POLICY_REQUIRE_ENCRYPTED
         }
@@ -62,15 +66,17 @@ enum OMEMOPolicy: CaseIterable, Equatable, Identifiable, Sendable {
         switch self {
         case .plaintext:
             return "Plaintext"
+
         case .preferEncrypted:
             return "Prefer encrypted"
+
         case .requireEncrypted:
             return "Require encrypted"
         }
     }
 }
 
-enum OMEMODialogStatus: Equatable, Sendable {
+enum OMEMODialogStatus: Equatable {
     case disabled
     case discoveringDevices
     case fetchingBundles
@@ -104,7 +110,7 @@ enum OMEMODialogStatus: Equatable, Sendable {
     }
 }
 
-enum OMEMOTrust: CaseIterable, Equatable, Identifiable, Sendable {
+enum OMEMOTrust: CaseIterable, Equatable, Identifiable {
     case unknown
     case trusted
     case distrusted
@@ -127,15 +133,17 @@ enum OMEMOTrust: CaseIterable, Equatable, Identifiable, Sendable {
         switch self {
         case .unknown:
             return AXC_OMEMO_TRUST_UNKNOWN
+
         case .trusted:
             return AXC_OMEMO_TRUST_TRUSTED
+
         case .distrusted:
             return AXC_OMEMO_TRUST_DISTRUSTED
         }
     }
 }
 
-enum OMEMOIdentityChangeType: Equatable, Sendable {
+enum OMEMOIdentityChangeType: Equatable {
     case observed
     case changed
     case trustChanged
@@ -151,13 +159,13 @@ enum OMEMOIdentityChangeType: Equatable, Sendable {
     }
 }
 
-struct OMEMOIdentityID: Hashable, Sendable {
+struct OMEMOIdentityID: Hashable {
     let jid: BareJID
     let `protocol`: OMEMOProtocol
     let deviceID: UInt32
 }
 
-struct OMEMOIdentitySnapshot: Equatable, Identifiable, Sendable {
+struct OMEMOIdentitySnapshot: Equatable, Identifiable {
     let jid: BareJID
     let `protocol`: OMEMOProtocol
     let deviceID: UInt32
@@ -169,12 +177,12 @@ struct OMEMOIdentitySnapshot: Equatable, Identifiable, Sendable {
     }
 }
 
-struct OMEMOIdentityChange: Equatable, Sendable {
+struct OMEMOIdentityChange: Equatable {
     let type: OMEMOIdentityChangeType
     let identity: OMEMOIdentitySnapshot
 }
 
-struct OMEMODialogSnapshot: Equatable, Sendable {
+struct OMEMODialogSnapshot: Equatable {
     let jid: BareJID
     let revision: UInt64
     let status: OMEMODialogStatus
@@ -190,8 +198,10 @@ struct OMEMODialogSnapshot: Equatable, Sendable {
         switch status {
         case .readyOMEMO1, .readyOMEMO2:
             return true
+
         case .disabled:
             return effectivePolicy == .plaintext
+
         default:
             return false
         }
@@ -201,20 +211,21 @@ struct OMEMODialogSnapshot: Equatable, Sendable {
         switch status {
         case .readyOMEMO1, .readyOMEMO2, .disabled:
             return false
+
         default:
             return true
         }
     }
 }
 
-struct OMEMOSync: Equatable, Sendable {
+struct OMEMOSync: Equatable {
     let operationID: XMPPOperationID
     let jid: BareJID
     let status: OMEMODialogStatus
     let revision: UInt64
 }
 
-struct OMEMODialogPolicyOverride: Equatable, Sendable {
+struct OMEMODialogPolicyOverride: Equatable {
     let hasOverride: Bool
     let policy: OMEMOPolicy
 }
@@ -224,8 +235,10 @@ extension OMEMOProtocol {
         switch self {
         case .none:
             return 0
+
         case .omemo1:
             return 1
+
         case .omemo2:
             return 2
         }

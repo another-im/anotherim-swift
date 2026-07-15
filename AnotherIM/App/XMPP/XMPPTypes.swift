@@ -6,7 +6,7 @@ private func decodeCString(_ buffer: [CChar]) -> String {
     return String(decoding: bytes, as: UTF8.self)
 }
 
-struct BareJID: Comparable, Hashable, Identifiable, Sendable {
+struct BareJID: Comparable, Hashable, Identifiable {
     let rawValue: String
 
     init(_ rawValue: String) throws {
@@ -55,15 +55,15 @@ struct BareJID: Comparable, Hashable, Identifiable, Sendable {
     }
 }
 
-struct XMPPClientID: Hashable, Sendable {
+struct XMPPClientID: Hashable {
     let rawValue: UInt64
 }
 
-struct XMPPOperationID: Hashable, Sendable {
+struct XMPPOperationID: Hashable {
     let rawValue: UInt64
 }
 
-enum XMPPClientPurpose: Sendable {
+enum XMPPClientPurpose {
     case account(BareJID)
     case login(BareJID)
     case registration(serviceDomain: String)
@@ -72,13 +72,14 @@ enum XMPPClientPurpose: Sendable {
         switch self {
         case .account(let bareJID), .login(let bareJID):
             return bareJID
+
         case .registration:
             return nil
         }
     }
 }
 
-enum XMPPConnectionState: Equatable, Sendable {
+enum XMPPConnectionState: Equatable {
     case stopped
     case connecting
     case authenticating
@@ -90,19 +91,19 @@ enum XMPPConnectionState: Equatable, Sendable {
     case failed(XMPPError)
 }
 
-enum RosterSubscription: Equatable, Sendable {
+enum RosterSubscription: Equatable {
     case none
     case to
     case from
     case both
 }
 
-enum RosterAsk: Equatable, Sendable {
+enum RosterAsk: Equatable {
     case none
     case subscribe
 }
 
-struct RosterContactSnapshot: Comparable, Equatable, Identifiable, Sendable {
+struct RosterContactSnapshot: Comparable, Equatable, Identifiable {
     let jid: BareJID
     let name: String?
     let subscription: RosterSubscription
@@ -121,13 +122,13 @@ struct RosterContactSnapshot: Comparable, Equatable, Identifiable, Sendable {
     }
 }
 
-struct RosterSnapshot: Equatable, Sendable {
+struct RosterSnapshot: Equatable {
     let revision: UInt64
     let version: String?
     let items: [RosterContactSnapshot]
 }
 
-enum PresenceShow: Equatable, Sendable {
+enum PresenceShow: Equatable {
     case available
     case chat
     case away
@@ -135,7 +136,7 @@ enum PresenceShow: Equatable, Sendable {
     case doNotDisturb
 }
 
-struct PresenceResourceSnapshot: Equatable, Identifiable, Sendable {
+struct PresenceResourceSnapshot: Equatable, Identifiable {
     let fullJID: String
     let resource: String
     let show: PresenceShow
@@ -151,7 +152,7 @@ struct PresenceResourceSnapshot: Equatable, Identifiable, Sendable {
     }
 }
 
-struct PresenceContactSnapshot: Equatable, Identifiable, Sendable {
+struct PresenceContactSnapshot: Equatable, Identifiable {
     let jid: BareJID
     let selectedFullJID: String?
     let show: PresenceShow
@@ -169,18 +170,18 @@ struct PresenceContactSnapshot: Equatable, Identifiable, Sendable {
     }
 }
 
-struct PresenceRosterSnapshot: Equatable, Sendable {
+struct PresenceRosterSnapshot: Equatable {
     let revision: UInt64
     let contacts: [PresenceContactSnapshot]
 }
 
-struct NickSnapshot: Equatable, Sendable {
+struct NickSnapshot: Equatable {
     let jid: BareJID
     let value: String?
 }
 
-struct AvatarSnapshot: Equatable, Sendable {
-    enum Source: Equatable, Sendable {
+struct AvatarSnapshot: Equatable {
+    enum Source: Equatable {
         case pep
         case vCard
         case unknown
@@ -196,25 +197,25 @@ struct AvatarSnapshot: Equatable, Sendable {
     let data: Data
 }
 
-struct AvatarPublish: Equatable, Sendable {
+struct AvatarPublish: Equatable {
     let data: Data
     let mimeType: String
     let width: UInt32
     let height: UInt32
 }
 
-struct VCardSnapshot: Equatable, Sendable {
+struct VCardSnapshot: Equatable {
     let jid: BareJID
     let fullName: String?
     let nickname: String?
 }
 
-struct VCardUpdate: Equatable, Sendable {
+struct VCardUpdate: Equatable {
     let fullName: String?
     let nickname: String?
 }
 
-struct BookmarkSnapshot: Equatable, Identifiable, Sendable {
+struct BookmarkSnapshot: Equatable, Identifiable {
     let roomJID: BareJID
     let name: String?
     let autojoin: Bool
@@ -227,7 +228,7 @@ struct BookmarkSnapshot: Equatable, Identifiable, Sendable {
     }
 }
 
-struct BookmarkUpdate: Equatable, Sendable {
+struct BookmarkUpdate: Equatable {
     let roomJID: BareJID
     let name: String?
     let autojoin: Bool
@@ -236,8 +237,8 @@ struct BookmarkUpdate: Equatable, Sendable {
     let extensionsXML: String?
 }
 
-struct CertificateChallenge: Equatable, Sendable {
-    enum TLSMode: Equatable, Sendable {
+struct CertificateChallenge: Equatable {
+    enum TLSMode: Equatable {
         case startTLS
         case directTLS
     }
@@ -259,13 +260,13 @@ struct CertificateChallenge: Equatable, Sendable {
     let subjectAlternativeNames: [String]
 }
 
-struct RegistrationMedia: Equatable, Sendable {
+struct RegistrationMedia: Equatable {
     let mimeType: String
     let uri: String
     let data: Data?
 }
 
-struct RegistrationField: Equatable, Sendable {
+struct RegistrationField: Equatable {
     let variable: String
     let type: String
     let label: String?
@@ -277,8 +278,8 @@ struct RegistrationField: Equatable, Sendable {
     let media: [RegistrationMedia]
 }
 
-struct RegistrationChallenge: Equatable, Sendable {
-    enum Kind: Equatable, Sendable {
+struct RegistrationChallenge: Equatable {
+    enum Kind: Equatable {
         case form
         case outOfBand
         case unknown
@@ -292,7 +293,7 @@ struct RegistrationChallenge: Equatable, Sendable {
     let fields: [RegistrationField]
 }
 
-struct RegistrationSuccess: Equatable, Sendable {
+struct RegistrationSuccess: Equatable {
     let jid: String?
     let username: String?
 }

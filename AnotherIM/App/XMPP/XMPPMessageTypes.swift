@@ -1,12 +1,12 @@
 import AnotherXMPPC
 import Foundation
 
-enum MessageDirection: Equatable, Sendable {
+enum MessageDirection: Equatable {
     case inbound
     case outbound
 }
 
-enum MessageKind: Equatable, Sendable {
+enum MessageKind: Equatable {
     case chat
     case normal
     case groupchat
@@ -15,7 +15,7 @@ enum MessageKind: Equatable, Sendable {
     case unknown
 }
 
-enum MessageEncryptionState: Equatable, Sendable {
+enum MessageEncryptionState: Equatable {
     case none
     case omemo1
     case omemo2
@@ -24,14 +24,14 @@ enum MessageEncryptionState: Equatable, Sendable {
     case failed
 }
 
-enum MessageSource: Equatable, Sendable {
+enum MessageSource: Equatable {
     case direct
     case mam
     case carbonReceived
     case carbonSent
 }
 
-enum MessageDeliveryState: Equatable, Sendable {
+enum MessageDeliveryState: Equatable {
     case received
     case pending
     case sent
@@ -40,7 +40,7 @@ enum MessageDeliveryState: Equatable, Sendable {
     case failed
 }
 
-struct MessageTimelineKey: Comparable, Equatable, Sendable {
+struct MessageTimelineKey: Comparable, Equatable {
     let timestamp: Int64
     let archiveSequence: Int64
     let localID: String
@@ -56,7 +56,7 @@ struct MessageTimelineKey: Comparable, Equatable, Sendable {
     }
 }
 
-struct MessageSnapshot: Equatable, Identifiable, Sendable {
+struct MessageSnapshot: Equatable, Identifiable {
     let localID: String
     let dialogJID: BareJID
     let source: MessageSource
@@ -92,13 +92,13 @@ struct MessageSnapshot: Equatable, Identifiable, Sendable {
     }
 }
 
-struct MessageCursor: Equatable, Sendable {
+struct MessageCursor: Equatable {
     let timestamp: Int64
     let archiveSequence: Int64
     let localID: String
 }
 
-struct MessagePage: Equatable, Sendable {
+struct MessagePage: Equatable {
     let operationID: XMPPOperationID
     let dialogJID: BareJID
     let items: [MessageSnapshot]
@@ -106,7 +106,7 @@ struct MessagePage: Equatable, Sendable {
     let before: MessageCursor?
 }
 
-struct ChatSummarySnapshot: Equatable, Identifiable, Sendable {
+struct ChatSummarySnapshot: Equatable, Identifiable {
     let peerJID: BareJID
     let lastLocalID: String
     let preview: String?
@@ -132,25 +132,25 @@ struct ChatSummarySnapshot: Equatable, Identifiable, Sendable {
     }
 }
 
-struct ChatSnapshot: Equatable, Sendable {
+struct ChatSnapshot: Equatable {
     let revision: UInt64
     let items: [ChatSummarySnapshot]
 }
 
-enum MessageChangeType: Equatable, Sendable {
+enum MessageChangeType: Equatable {
     case inserted
     case updated
     case read
 }
 
-struct MessageChange: Equatable, Sendable {
+struct MessageChange: Equatable {
     let type: MessageChangeType
     let dialogJID: BareJID
     let localID: String
     let revision: UInt64
 }
 
-enum MessageSemanticKind: Equatable, Sendable {
+enum MessageSemanticKind: Equatable {
     case active
     case composing
     case paused
@@ -162,7 +162,7 @@ enum MessageSemanticKind: Equatable, Sendable {
     case displayed
 }
 
-struct MessageSemantic: Equatable, Sendable {
+struct MessageSemantic: Equatable {
     let kind: MessageSemanticKind
     let source: MessageSource
     let direction: MessageDirection
@@ -174,13 +174,13 @@ struct MessageSemantic: Equatable, Sendable {
     let serverTimestamp: Int64
 }
 
-enum MessageSyncReason: Equatable, Sendable {
+enum MessageSyncReason: Equatable {
     case initial
     case catchUp
     case pagination
 }
 
-struct MessageSync: Equatable, Sendable {
+struct MessageSync: Equatable {
     let syncID: UInt64
     let reason: MessageSyncReason
     let dialogJID: BareJID?
@@ -190,13 +190,13 @@ struct MessageSync: Equatable, Sendable {
     let lastArchiveID: String?
 }
 
-enum MessageChatState: Equatable, Sendable {
+enum MessageChatState: Equatable {
     case composing
     case paused
     case inactive
 }
 
-struct MessageSendHandle: Equatable, Sendable {
+struct MessageSendHandle: Equatable {
     let localID: String
 }
 

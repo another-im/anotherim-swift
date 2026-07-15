@@ -1,12 +1,12 @@
 import AnotherXMPPC
 #if canImport(Darwin)
-import Darwin
+    import Darwin
 #elseif canImport(Glibc)
-import Glibc
+    import Glibc
 #endif
 import Foundation
 #if canImport(os)
-import os
+    import os
 #endif
 
 actor XMPPRuntime {
@@ -143,11 +143,7 @@ actor XMPPRuntime {
 
 // MARK: - Client ownership
 extension XMPPRuntime {
-    func addAccount(
-        _ account: AccountRecord,
-        applicationSupportURL: URL,
-        configureOMEMODefaults: Bool = false
-    ) throws -> XMPPClientID {
+    func addAccount(_ account: AccountRecord, applicationSupportURL: URL, configureOMEMODefaults: Bool = false) throws -> XMPPClientID {
         if let existing = accountClients[account.bareJID] {
             return existing
         }
@@ -184,12 +180,7 @@ extension XMPPRuntime {
         )
     }
 
-    func addRegistrationClient(
-        _ account: AccountRecord,
-        applicationSupportURL: URL,
-        serviceDomain: String,
-        username: String
-    ) throws -> XMPPClientID {
+    func addRegistrationClient(_ account: AccountRecord, applicationSupportURL: URL, serviceDomain: String, username: String) throws -> XMPPClientID {
         try addClient(
             account: account,
             applicationSupportURL: applicationSupportURL,
@@ -275,7 +266,7 @@ extension XMPPRuntime {
 // MARK: - Actions
 extension XMPPRuntime {
     @discardableResult
-    func connect(_ clientID: XMPPClientID, timeoutMilliseconds: UInt32 = 45_000) throws -> XMPPOperationID {
+    func connect(_ clientID: XMPPClientID, timeoutMilliseconds: UInt32 = 45000) throws -> XMPPOperationID {
         try send(clientID) { action, operationID in
             axc_action_make_connect(action, operationID, timeoutMilliseconds)
         }
@@ -301,10 +292,7 @@ extension XMPPRuntime {
     }
 
     @discardableResult
-    func submitRegistration(
-        values: [String: String],
-        for clientID: XMPPClientID
-    ) throws -> XMPPOperationID {
+    func submitRegistration(values: [String: String], for clientID: XMPPClientID) throws -> XMPPOperationID {
         guard let submission = registrationSubmissions[clientID] else {
             throw XMPPError.from(code: AXC_ERROR_INVALID_ARGUMENT)
         }
@@ -331,10 +319,7 @@ extension XMPPRuntime {
         return operationID
     }
 
-    func waitForCompletion(
-        _ operationID: XMPPOperationID,
-        clientID: XMPPClientID
-    ) async throws -> XMPPActionResult {
+    func waitForCompletion(_ operationID: XMPPOperationID, clientID: XMPPClientID) async throws -> XMPPActionResult {
         guard operationClients[operationID] == clientID || completedOperations[operationID]?.clientID == clientID else {
             throw XMPPError.from(code: AXC_ERROR_NOT_FOUND)
         }
@@ -377,11 +362,7 @@ extension XMPPRuntime {
         }
     }
 
-    func send(
-        _ clientID: XMPPClientID,
-        expectsActionResult: Bool = true,
-        factory: (UnsafeMutablePointer<OpaquePointer?>, UInt64) -> axc_error_t
-    ) throws -> XMPPOperationID {
+    func send(_ clientID: XMPPClientID, expectsActionResult: Bool = true, factory: (UnsafeMutablePointer<OpaquePointer?>, UInt64) -> axc_error_t) throws -> XMPPOperationID {
         guard clients[clientID] != nil else {
             throw XMPPError.from(code: AXC_ERROR_NOT_FOUND)
         }
@@ -436,12 +417,14 @@ private extension XMPPRuntime {
         }
         if let hint = copiedEvent.snapshotHint {
             do {
-                if let snapshotEvent = try snapshotEvent(
-                    for: hint,
-                    clientID: event.clientID,
-                    account: account,
-                    sequence: event.sequence
-                ) {
+                if
+                    let snapshotEvent = try snapshotEvent(
+                        for: hint,
+                        clientID: event.clientID,
+                        account: account,
+                        sequence: event.sequence
+                    )
+                {
                     events.append(snapshotEvent)
                 }
             } catch let error as XMPPError {
@@ -493,8 +476,10 @@ private extension XMPPRuntime {
         switch event.kind {
         case .subscriptionRequest(let jid):
             subscriptionRequests[account, default: []].insert(jid)
+
         case .subscriptionApproved(let jid), .subscriptionRemoved(let jid):
             subscriptionRequests[account]?.remove(jid)
+
         default:
             break
         }
@@ -506,24 +491,33 @@ private extension XMPPRuntime {
         switch event.kind {
         case .started:
             context.state = .connecting
+
         case .tlsConnected, .saslSucceeded, .bound:
             context.state = .authenticating
+
         case .sessionReady:
             context.state = .sessionReady
+
         case .mamInitialReady:
             context.state = .synchronizing
+
         case .initialSyncComplete:
             context.state = .ready
+
         case .lifecycleChanged(.ready):
-            if context.state != .synchronizing && context.state != .ready {
+            if context.state != .synchronizing, context.state != .ready {
                 context.state = .sessionReady
             }
+
         case .lifecycleChanged(let state):
             context.state = state
+
         case .disconnected(let error):
             context.state = error.map(XMPPConnectionState.failed) ?? .stopped
+
         case .error(let error), .saslFailed(let error), .registrationFailed(let error):
             context.state = .failed(error)
+
         default:
             break
         }
@@ -590,11 +584,7 @@ private extension XMPPRuntime {
         pending.continuation.resume(throwing: error)
     }
 
-    func storeCompletedOperation(
-        _ result: Result<XMPPActionResult, XMPPError>,
-        operationID: XMPPOperationID,
-        clientID: XMPPClientID
-    ) {
+    func storeCompletedOperation(_ result: Result<XMPPActionResult, XMPPError>, operationID: XMPPOperationID, clientID: XMPPClientID) {
         completedOperations[operationID] = CompletedOperation(
             clientID: clientID,
             result: result
@@ -606,10 +596,7 @@ private extension XMPPRuntime {
         }
     }
 
-    func takeCompletedOperation(
-        _ operationID: XMPPOperationID,
-        clientID: XMPPClientID
-    ) -> Result<XMPPActionResult, XMPPError>? {
+    func takeCompletedOperation(_ operationID: XMPPOperationID, clientID: XMPPClientID) -> Result<XMPPActionResult, XMPPError>? {
         guard completedOperations[operationID]?.clientID == clientID else { return nil }
         guard let completed = completedOperations.removeValue(forKey: operationID) else { return nil }
         completedOperationOrder.removeAll { $0 == operationID }
@@ -678,7 +665,7 @@ private extension XMPPRuntime {
         config.user_agent.caps_node = capsNode.constPointer
         config.database.kind = AXC_DATABASE_LOCATION_FILE
         config.database.location = databasePath.constPointer
-        config.certificate_challenge_timeout_ms = 60_000
+        config.certificate_challenge_timeout_ms = 60000
 
         var client: OpaquePointer?
         let result = account.xmppDatabaseKey.withUnsafeBytes { keyBuffer in

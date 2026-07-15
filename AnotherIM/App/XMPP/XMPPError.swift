@@ -1,7 +1,7 @@
 import AnotherXMPPC
 import Foundation
 
-struct XMPPError: Error, Equatable, Sendable, CustomStringConvertible {
+struct XMPPError: Error, Equatable, CustomStringConvertible {
     let code: Int32
     let category: Int32
     let stage: Int32

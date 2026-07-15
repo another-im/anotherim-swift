@@ -15,12 +15,7 @@ extension XMPPRuntime {
     }
 
     @discardableResult
-    func setRosterItem(
-        _ jid: BareJID,
-        name: String?,
-        groups: [String],
-        account: BareJID
-    ) throws -> XMPPOperationID {
+    func setRosterItem(_ jid: BareJID, name: String?, groups: [String], account: BareJID) throws -> XMPPOperationID {
         let clientID = try requiredAccountClientID(account)
         let jidCString = try TemporaryCString(jid.rawValue)
         let nameCString = try name.map(TemporaryCString.init)
@@ -50,12 +45,7 @@ extension XMPPRuntime {
     }
 
     @discardableResult
-    func setPresenceAvailable(
-        show: PresenceShow = .available,
-        status: String? = nil,
-        priority: Int = 0,
-        account: BareJID
-    ) throws -> XMPPOperationID {
+    func setPresenceAvailable(show: PresenceShow = .available, status: String? = nil, priority: Int = 0, account: BareJID) throws -> XMPPOperationID {
         let statusCString = try status.map(TemporaryCString.init)
         return try send(requiredAccountClientID(account)) { action, operationID in
             axc_action_make_presence_available(
@@ -251,11 +241,7 @@ extension XMPPRuntime {
     }
 
     @discardableResult
-    func setOMEMOTrust(
-        _ trust: OMEMOTrust,
-        identity: OMEMOIdentitySnapshot,
-        account: BareJID
-    ) throws -> XMPPOperationID {
+    func setOMEMOTrust(_ trust: OMEMOTrust, identity: OMEMOIdentitySnapshot, account: BareJID) throws -> XMPPOperationID {
         guard trust != .unknown else {
             throw XMPPError.from(code: AXC_ERROR_INVALID_ARGUMENT)
         }
@@ -303,12 +289,7 @@ extension XMPPRuntime {
     }
 
     @discardableResult
-    func loadMessagePage(
-        for dialogJID: BareJID,
-        before cursor: MessageCursor? = nil,
-        limit: Int = 50,
-        account: BareJID
-    ) throws -> XMPPOperationID {
+    func loadMessagePage(for dialogJID: BareJID, before cursor: MessageCursor? = nil, limit: Int = 50, account: BareJID) throws -> XMPPOperationID {
         guard limit > 0, limit <= Int(AXC_MESSAGE_PAGE_LIMIT_MAX) else {
             throw XMPPError.from(code: AXC_ERROR_INVALID_ARGUMENT)
         }
@@ -448,12 +429,16 @@ private extension PresenceShow {
         switch self {
         case .available:
             return AXC_PRESENCE_SHOW_NONE
+
         case .chat:
             return AXC_PRESENCE_SHOW_CHAT
+
         case .away:
             return AXC_PRESENCE_SHOW_AWAY
+
         case .extendedAway:
             return AXC_PRESENCE_SHOW_XA
+
         case .doNotDisturb:
             return AXC_PRESENCE_SHOW_DND
         }

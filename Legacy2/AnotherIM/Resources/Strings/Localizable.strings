@@ -1,0 +1,642 @@
+// MARK: - General
+"Global.name" = "another.im";
+"Global.ok" = "Ok";
+"Global.error" = "Error";
+"Global.retry" = "Retry";
+"Global.cancel" = "Cancel";
+"Global.save" = "Save";
+"Global.search" = "Search";
+"Global.startupError" = "Startup failed. Probably this device not supported yet.";
+
+// MARK: - Pin code
+"PinCode.enter" = "Enter PIN";
+"PinCode.create" = "Create PIN";
+"PinCode.repeat" = "Repeat PIN";
+"PinCode.confirm" = "Confirm PIN";
+"PinCode.msg1" = "Unlock local vault";
+"PinCode.msg2" = "Protect local secure vault";
+"PinCode.notMatch" = "PINs do not match";
+"PinCode.wrong" = "Wrong PIN";
+
+// MARK: - Welcome
+"Start.subtitle" = "Free and secure messaging and calls.";
+"Start.Btn.login" = "Enter with JID";
+"Start.Btn.register" = "New Account";
+
+// MARK: - Accounts
+"Accounts.Disabled.title" = "All accounts are disabled";
+"Accounts.Disabled.message" = "Account management is not restored yet. Use login to add or refresh an account.";
+
+// MARK: - Login
+"Login.title" = "Let\'s go!";
+"Login.subtitle" = "Enter your JID, it should looks like email address";
+"Login.label.jid" = "JID";
+"Login.label.password" = "Password";
+"Login.Hint.jid" = "user@domain.im";
+"Login.Hint.password" = "password";
+"Login.btn" = "Continue";
+"Login.noAccount" = "Don't have an account?";
+"Login.createNew" = "Create new";
+"Login.Error.invalidCredentials" = "Invalid username or password";
+"Login.Error.certificateRejected" = "Certificate was rejected";
+"Login.Error.connectionFailed" = "Connection failed. Check internet connection, JID and password";
+"Login.Error.certificateApprovalFailed" = "Could not approve certificate";
+"Login.Error.streamClosed" = "Connection was closed";
+"Login.Error.unknown" = "Unknown error";
+
+// MARK: - Certificate
+"Certificate.title" = "Certificate warning";
+"Certificate.message" = "The server certificate could not be verified. Trust it only if you recognize this server and fingerprint. Certificate will be treated as valid for next 7 days";
+"Certificate.domain" = "Domain";
+"Certificate.port" = "Port";
+"Certificate.securityMode" = "Security mode";
+"Certificate.subject" = "Subject";
+"Certificate.issuer" = "Issuer";
+"Certificate.problems" = "Problems";
+"Certificate.fingerprint" = "SHA-256 fingerprint";
+"Certificate.approveTemporary" = "Trust temporarily";
+"Certificate.reject" = "Reject";
+"Certificate.Mode.startTls" = "STARTTLS";
+"Certificate.Mode.directTls" = "Direct TLS";
+
+// MARK: - Registration
+"Registration.title" = "Create new account";
+"Registration.subtitle" = "Welcome! Let's set up your account";
+"Registration.alreadyHaveAccount" = "Already have an account?";
+"Registration.signIn" = "Sign in";
+"Registration.btn" = "Register";
+"Registration.server.label" = "Choose a server";
+"Registration.server.manual" = "Manual input";
+"Registration.manualServer.label" = "Enter a server";
+"Registration.manualServer.hint" = "Custom server";
+"Registration.manualServer.requirements" = "example.com or example.com:5222";
+"Registration.manualServer.error.invalid" = "Invalid server";
+"Registration.username.label" = "Username";
+"Registration.username.requirements" = "Username can contain letters,\nnumbers, dots, dashes and underscores,\nbut not @, slashes or spaces";
+"Registration.username.hint" = "Your username";
+"Registration.username.error.symbols" = "Check username requirements";
+"Registration.password.label" = "Password";
+"Registration.password.hint" = "Your password";
+"Registration.password.requirements" = "Password must include:\n- 8+ characters\n- A number\n- An uppercase letter\n- A lowercase letter\n- A special character";
+"Registration.password.error.validation.title" = "Password does not meet the requirements:";
+"Registration.password.error.validation.characters" = "\n- 8+ characters";
+"Registration.password.error.validation.number" = "\n- A number";
+"Registration.password.error.validation.uppercase" = "\n- An uppercase letter";
+"Registration.password.error.validation.lowercase" = "\n- A lowercase letter";
+"Registration.password.error.validation.specialChar" = "\n- A special character";
+"Registration.confirmPassword.label" = "Confirm password";
+"Registration.confirmPassword.hint" = "Repeat your password";
+"Registration.confirmPassword.error" = "Passwords do not match";
+"Registration.challenge.fallback" = "Open registration page";
+"Registration.error.invalidInput" = "Check registration fields";
+"Registration.error.notAvailable" = "Registration isn't available now";
+"Registration.error.tooManyRequests" = "Too many registration attempts";
+"Registration.error.unknown" = "Could not create account";
+"Registration.username.error.inUse" = "This username is already taken";
+"Registration.captcha.label" = "CAPTCHA";
+"Registration.captcha.hint" = "Type what you see in the image";
+"Registration.captcha.error" = "Incorrect CAPTCHA, please try again";
+"Registration.captcha.refresh" = "Refresh";
+
+// MARK: - Tabs
+"Tabs.Name.contacts" = "Contacts";
+"Tabs.Name.conversations" = "Chats";
+"Tabs.Name.settings" = "Settings";
+
+// MARK: - Contacts
+"Contacts.title" = "Contacts";
+"Contacts.Empty.title" = "No Contacts Yet";
+"Contacts.Empty.subtitle" = "Add someone to start a conversation";
+"Contacts.Search.emptyTitle" = "Nothing found";
+"Contacts.Search.emptySubtitle" = "Try changing your search query";
+"Contacts.Action.sendMessage" = "Send message";
+"Contacts.Action.editContact" = "Edit contact";
+"Contacts.Action.selectContact" = "Select contact";
+"Contacts.Action.deleteContact" = "Delete contact";
+"Contacts.Add.title" = "Add Contact";
+"Contacts.Add.explanation" = "Contact JID usually looks like name@domain.tld";
+"Contacts.Add.useAccountLabel" = "Use account";
+"Contacts.Add.useAccountPrompt" = "Use account";
+"Contacts.Add.newContactLabel" = "Contact JID";
+"Contacts.Add.newContactPrompt" = "name@domain.tld";
+"Contacts.Add.Error.noAccount" = "No active account";
+"Contacts.Add.Error.invalidJid" = "Enter contact JID in name@domain.tld format";
+"Contacts.Add.Error.performing" = "Operation is not performed. Server returns error.";
+"Contacts.Delete.message" = "Contact will be removed from roster";
+
+// MARK: - Chats list screen
+"ChatsList.title" = "Chats";
+"ChatsList.Empty.title" = "No Chats Yet";
+"ChatsList.Empty.subtitle" = "Start a conversation with someone";
+"ChatsList.Search.emptyTitle" = "Nothing found";
+"ChatsList.Search.emptySubtitle" = "Try changing your search query";
+"ChatsList.actions.pin" = "Pin";
+"ChatsList.actions.unpin" = "Unpin";
+"ChatsList.actions.mute" = "Mute";
+"ChatsList.actions.unmute" = "Unmute";
+"ChatsList.actions.delete" = "Delete";
+"ChatsList.actions.sendMessage" = "Send message";
+//"ChatsList.alert.pinWarning" = "You can pin only 3 chats";
+//"ChatsList.toast.pinned" = "Chat is pinned";
+//"ChatsList.toast.unpinned" = "Chat is upinned";
+//"ChatList.tab.chats" = "Chats";
+//"ChatList.tab.invites" = "Invites";
+//"Chats.Create.Main.title" = "Create";
+"ChatsList.lastMsg.noMessages" = "No messages yet";
+"ChatsList.lastMsg.attachment" = "Attachment";
+
+// MARK: - Chat
+"Chat.textfieldPrompt" = "Type a message";
+"Chat.date.today" = "Today";
+"Chat.date.yesterday" = "Yesterday";
+//"Chat.message.actions.reply" = "Reply";
+"Chat.message.actions.copy" = "Copy";
+//"Chat.message.actions.edit" = "Edit";
+//"Chat.message.actions.select" = "Select";
+"Chat.message.actions.delete" = "Delete";
+"Chat.message.actions.retry" = "Retry Sending";
+//"Chat.message.status.copied" = "Text of message is copied";
+//"Chat.message.status.sending" = "Sending...";
+//"Chat.reply.title" = "Reply to %@";
+//"Chat.reply.attachment" = "Attachment";
+//"Chat.reply.discard" = "Discard Reply";
+//"Chat.status.loading" = "loading...";
+//"Chat.status.ended" = "All messages has been loaded";
+//"Chat.status.lastSeen.recently" = "last seen recently";
+"Chat.status.active" = "active";
+"Chat.status.composing" = "... composing";
+"Chat.status.inactive" = "inactive";
+
+//// MARK: - Settings
+"Settings.Main.title" = "Settings";
+"Settings.Profile.edit" = "Edit Profile";
+//"Settings.Profile.copyJid.title" = "Copy my JID";
+"Settings.Profile.copyJid.confirmation" = "JID copied to clipboard";
+"Settings.Accounts.manage" = "Manage Accounts";
+//"Settings.Accounts.header" = "Accounts";
+//"Settings.Accounts.new" = "Add Another Account";
+//"Settings.Accounts.actions.login" = "Login in an existing account";
+//"Settings.Accounts.actions.register" = "Register a new account";
+//"Settings.Accounts.actions.alert.warning" = "You will be logged out";
+//"Settings.Accounts.actions.alert.disable" = "Yes, disable account";
+"Settings.General.header" = "General";
+"Settings.General.security" = "Security & Encryption";
+"Settings.General.privacy" = "Privacy & Visibility";
+"Settings.General.ios" = "System Settings";
+"Settings.Preferences.header" = "Preferences";
+"Settings.Preferences.interface" = "Interface";
+"Settings.Preferences.notifications" = "Notifications";
+"Settings.Preferences.attachments" = "Attachments";
+"Settings.Support.header" = "Support";
+"Settings.Support.help" = "Get Help";
+"Settings.Support.faq" = "FAQ";
+"Settings.About.header" = "About";
+"Settings.About.application" = "Application";
+"Settings.About.opensource" = "Open Source Code";
+"Settings.About.privacy" = "Privacy Policy";
+"Settings.About.rate" = "Rate This App";
+
+
+
+
+
+// ===============================================================================================
+// ===============================================================================================
+// ===============================================================================================
+// ===============================================================================================
+//// MARK: - Auth
+//"Auth.Error.invalidAccountJid" = "JID must include username";
+//"Auth.Error.invalidCredentials" = "Invalid username or password";
+//"Auth.Error.certificateRejected" = "Certificate was rejected";
+//"Auth.Error.certificateApprovalFailed" = "Could not approve certificate";
+//"Auth.Error.connectionFailed" = "Connection failed. Check internet connection, JID and password";
+//"Auth.Error.streamClosed" = "Connection was closed";
+//"Auth.Error.unknown" = "Could not log in";
+
+// MARK: - General
+//"Global.name" = "another.im";
+//"Global.ok" = "Ok";
+//"Global.back" = "Back";
+//"Global.cancel" = "Cancel";
+//"Global.save" = "Save";
+//"Global.edit" = "Edit";
+//"Global.confirm" = "Confirm";
+//"Global.choose" = "Choose an option";
+//"Global.sure" = "Are you sure?";
+//"Global.Error.title" = "Error";
+//"Global.close" = "Close";
+//"Global.Action.manage" = "Manage";
+//"Global.Action.send" = "Send";
+//
+//// MARK: - Welcome screen
+//"Start.subtitle" = "Free and secure messaging and calls between any existed messengers";
+//"Start.Btn.login" = "Enter with JID";
+//"Start.Btn.register" = "New Account";
+//
+//// MARK: - Registration
+//"Registration.title" = "Create new account";
+//"Registration.subtitle" = "Welcome! Let\’s set up your account";
+//"Registration.alreadyHaveAccount" = "Already have an account?";
+//"Registration.signIn" = "Sign in";
+//"Registration.server.label" = "Choose a server";
+//"Registration.server.manual" = "Manual input";
+//"Registration.manualServer.label" = "Enter a server";
+//"Registration.manualServer.hint" = "Custom server";
+//"Registration.manualServer.requirements" = "example.com or example.com:5222";
+//"Registration.manualServer.error.invalid" = "Invalid server";
+//"Registration.username.label" = "Username";
+//"Registration.username.hint" = "Your username";
+//"Registration.username.requirements" = "Username can contain letters,\nnumbers, dots, dashes and underscores,\nbut not @, slashes or spaces";
+//"Registration.username.error.inUse" = "This username is already taken";
+//"Registration.username.error.symbols" = "Check username requirements";
+//"Registration.password.label" = "Password";
+//"Registration.password.hint" = "Your password";
+//"Registration.password.requirements" = "Password must include:\n- 8+ characters\n- A number\n- An uppercase letter\n- A lowercase letter\n- A special character";
+//"Registration.password.error.validation.title" = "Password does not meet the requirements:";
+//"Registration.password.error.validation.characters" = "\n- 8+ characters";
+//"Registration.password.error.validation.number" = "\n- A number";
+//"Registration.password.error.validation.uppercase" = "\n- An uppercase letter";
+//"Registration.password.error.validation.lowercase" = "\n- A lowercase letter";
+//"Registration.password.error.validation.specialChar" = "\n- A special character";
+//"Registration.confirmPassword.label" = "Confirm password";
+//"Registration.confirmPassword.hint" = "Repeat your password";
+//"Registration.confirmPassword.error" = "Passwords do not match";
+//"Registration.captcha.label" = "CAPTCHA";
+//"Registration.captcha.hint" = "Type what you see in the image";
+//"Registration.captcha.error" = "Incorrect CAPTCHA, please try again";
+//"Registration.captcha.refresh" = "Refresh";
+//"Registration.btn" = "Register";
+//"Registration.error.notAvailable" = "Registration isn't available now";
+//"Registration.error.tooManyRequests" = "Too many attempts, please try again later";
+//
+//// MARK: - Login
+//"Login.title" = "Let\'s go!";
+//"Login.subtitle" = "Enter your JID, it should looks like email address";
+//"Login.label.jid" = "JID";
+//"Login.label.password" = "Password";
+//"Login.Hint.jid" = "user@domain.im";
+//"Login.Hint.password" = "password";
+//"Login.btn" = "Continue";
+//"Login.error" = "Check internet connection, and make sure that JID and password are correct";
+//"Login.noAccount" = "Don't have an account?";
+//"Login.createNew" = "Create new";
+//
+//// MARK: - Tabs
+//"Tabs.Name.contacts" = "Contacts";
+//"Tabs.Name.conversations" = "Chats";
+//"Tabs.Name.settings" = "Settings";
+//
+//// MARK: - Settings
+//"Settings.Main.title" = "Settings";
+//"Settings.Profile.edit" = "Edit Profile";
+//"Settings.Profile.copyJid.title" = "Copy my JID";
+//"Settings.Profile.copyJid.confirmation" = "JID copied to clipboard";
+//"Settings.Accounts.manage" = "Manage Accounts";
+//"Settings.Accounts.header" = "Accounts";
+//"Settings.Accounts.new" = "Add Another Account";
+//"Settings.Accounts.actions.login" = "Login in an existing account";
+//"Settings.Accounts.actions.register" = "Register a new account";
+//"Settings.Accounts.actions.alert.warning" = "You will be logged out";
+//"Settings.Accounts.actions.alert.disable" = "Yes, disable account";
+//"Settings.General.header" = "General";
+//"Settings.General.security" = "Security & Encryption";
+//"Settings.General.privacy" = "Privacy & Visibility";
+//"Settings.General.ios" = "System Settings";
+//"Settings.Preferences.header" = "Preferences";
+//"Settings.Preferences.interface" = "Interface";
+//"Settings.Preferences.notifications" = "Notifications";
+//"Settings.Preferences.attachments" = "Attachments";
+//"Settings.Support.header" = "Support";
+//"Settings.Support.help" = "Get Help";
+//"Settings.Support.faq" = "FAQ";
+//"Settings.About.header" = "About";
+//"Settings.About.application" = "Application";
+//"Settings.About.opensource" = "Open Source Code";
+//"Settings.About.privacy" = "Privacy Policy";
+//"Settings.About.rate" = "Rate This App";
+//
+//// MARK: - Security
+//"Security.encryptionEnabled.header" = "Encryption";
+//"Security.encryptionEnabled.footer" = "Protects your conversations with end-to-end encryption";
+//"Security.encryptionEnabled.alert" = "Are you sure you want to disable encryption?";
+//"Security.encryptionEnabled.description" = "Your conversations will be unprotected";
+//"Security.encryptionEnabled.disable" = "Disable Encryption";
+//"Security.encryptionEnabled.warning" = "Conversation is unprotected";
+//"Security.encryptionEnabled.toast" = "Encryption disabled";
+//"Security.encryptionKeys.header" = "Encryption Keys";
+//"Security.dnssecEnabled" = "DNSSEC";
+//"Security.p2pEnabled" = "P2P Calls";
+//"Security.networkBlock.footer" = "Depends on your network; auto fallback. P2P may expose your IP";
+//"Security.messageRetraction.header" = "Message Retraction";
+//"Security.messageRetraction.time" = "Message Retraction Time";
+//"Security.messageRetraction.footer" = "Remove your message from both sides after sending";
+//"Security.messageRetraction.options.30sec" = "30 seconds";
+//"Security.messageRetraction.options.1min" = "1 minute";
+//"Security.messageRetraction.options.5min" = "5 minutes";
+//"Security.messageRetraction.options.15min" = "15 minutes";
+//"Security.messageRetraction.options.30min" = "30 minutes";
+//"Security.messageRetraction.options.1hour" = "1 hour";
+//"Security.messageRetraction.options.12hours" = "12 hours";
+//"Security.messageRetraction.options.1day" = "1 day";
+//"Security.messageRetraction.options.3days" = "3 days";
+//"Security.messageRetraction.options.1week" = "1 week";
+//"Security.messageRetraction.options.2weeks" = "2 weeks";
+//"Security.messageRetraction.options.1month" = "1 month";
+//"Security.messageRetraction.options.2months" = "2 months";
+//"Security.screenshotProtection.header" = "Screenshot Protection";
+//"Security.screenshotProtection.footer" = "Attempts to block screenshots in chats on this device";
+//
+//// MARK: - Privacy
+//"Privacy.messaging.header" = "Messaging";
+//"Privacy.messaging.delivery" = "Delivery Receipts";
+//"Privacy.messaging.read" = "Read Receipts";
+//"Privacy.messaging.typing" = "Typing Status";
+//"Privacy.messaging.footer" = "Control what others see about your sent and typed messages";
+//"Privacy.activity.header" = "Activity";
+//"Privacy.activity.online" = "Online Status";
+//"Privacy.activity.footer" = "Manage whether your contacts can see when you are online";
+//"Privacy.incoming.header" = "Incoming";
+//"Privacy.incoming.messages" = "Messages from Unknown";
+//"Privacy.incoming.calls" = "Calls from Unknown";
+//"Privacy.incoming.footer" = "Decide if people outside your contacts can reach you";
+//"Privacy.software.header" = "Software";
+//"Privacy.software.version" = "Share Software Versions";
+//"Privacy.software.footer" = "Choose whether to share your app and iOS versions with contacts";
+//"Privacy.calls.header" = "Calls";
+//"Privacy.calls.turn" = "Use TURN Servers";
+//"Privacy.calls.footer" = "Ensure calls work even if the server does not provide TURN";
+//
+//// MARK: - Profile
+//"Profile.setPhoto.button" = "Set New Photo";
+//"Profile.setPhoto.camera" = "Camera";
+//"Profile.setPhoto.photo" = "Photo";
+//"Profile.setPhoto.remove.button" = "Remove Photo";
+//"Profile.setPhoto.remove.alert.description" = "You will delete photo from your profile";
+//"Profile.nickname.header" = "Nickname";
+//"Profile.nickname.footer" = "You can set an mickname and let other people to contact you without needing your JID";
+//"Profile.nickname.set" = "Set nickname";
+//"Profile.nickname.requirements" = "You can use letters and numbers. Minimum length is 3 characters.";
+//"Profile.nickname.qr" = "QR Code";
+//"Profile.logout.button" = "Log Out";
+//"Profile.logout.alert" = "Do you want to log out from this profile?";
+//"Profile.delete.button" = "Delete Account";
+//"Profile.delete.alert" = "If you delete your profile, this action cannot be undone";
+//
+//// MARK: - Preferences
+//"Preferences.Interface.appearance.header" = "App Appearance";
+//"Preferences.Interface.appearance.options.system" = "System";
+//"Preferences.Interface.appearance.options.light" = "Light";
+//"Preferences.Interface.appearance.options.dark" = "Dark";
+//"Preferences.Interface.linkPreview" = "Show Link Preview";
+//"Preferences.Interface.useSafari" = "Open Links In Safari";
+//"Preferences.Interface.autofocus.header" = "Conversation Autofocus";
+//"Preferences.Interface.autofocus.footer" = "Autofocus on the input field when opening a conversation";
+//
+//"Preferences.Notifications.allow" = "Allow Notifications";
+//"Preferences.Notifications.displayMode.header" = "Preview Mode";
+//"Preferences.Notifications.displayMode.options.nameAndMessage" = "Name and message";
+//"Preferences.Notifications.displayMode.options.onlyName" = "Only name";
+//"Preferences.Notifications.displayMode.options.hidden" = "No preview";
+//"Preferences.Notifications.displayMode.new" = "New Message";
+//
+//"Preferences.Attachments.media.header" = "Media";
+//"Preferences.Attachments.media.autodownload" = "Auto-download";
+//"Preferences.Attachments.media.accessFromFiles" = "Access from Files";
+//"Preferences.Attachments.limits.header" = "File Size Limits";
+//"Preferences.Attachments.limits.wifi" = "Wi-Fi Downloads";
+//"Preferences.Attachments.limits.cellular" = "Cellular Downloads";
+//"Preferences.Attachments.limits.mb" = "%@ MB";
+//"Preferences.Attachments.images.header" = "Images";
+//"Preferences.Attachments.images.original" = "Send Original Images";
+//"Preferences.Attachments.images.jpegQuality" = "JPEG Quality";
+//"Preferences.Attachments.images.percent" = "%d%%";
+//
+//// MARK: - Contacts screen
+//"Contacts.title" = "Contacts";
+//"Contacts.deleteContact" = "Delete contact";
+//"Contacts.Delete.message" = "Contact will be removed from all devices";
+//"Contacts.Performing.error" = "Operation is not performed. Server returns error.";
+//"Contacts.sendMessage" = "Send message";
+//"Contacts.editContact" = "Edit contact";
+//"Contacts.selectContact" = "Select contact";
+//"Contacts.Add.title" = "Add Contact";
+//"Contacts.Add.explanation" = "Contact or group/channel name are usually JID in format name@domain.ltd (like email)";
+//"Contacts.Add.useAccountLabel" = "Use account";
+//"Contacts.Add.useAccountPrompt" = "Use account";
+//"Contacts.Add.newContactLabel" = "Contact JID";
+//"Contacts.Add.newContactPrompt" = "Contact or channel JID";
+//"Contacts.Empty.title" = "No Contacts Yet";
+//"Contacts.Empty.subtitle" = "Add someone to start a conversation";
+//"Contacts.Search.emptyTitle" = "Nothing found";
+//"Contacts.Search.emptySubtitle" = "Try changing your search query";
+//
+//// MARK: - Chats list screen
+//"ChatsList.title" = "Chats";
+//"ChatList.empty.title" = "No Chats Yet";
+//"ChatList.empty.subtitle" = "Start a conversation with someone";
+//"ChatsList.actions.pin" = "Pin";
+//"ChatsList.actions.unpin" = "Unpin";
+//"ChatsList.actions.mute" = "Mute";
+//"ChatsList.actions.unmute" = "Unmute";
+//"ChatsList.actions.delete" = "Delete";
+//"ChatsList.alert.pinWarning" = "You can pin only 3 chats";
+//"ChatsList.toast.pinned" = "Chat is pinned";
+//"ChatsList.toast.unpinned" = "Chat is upinned";
+//"ChatList.tab.chats" = "Chats";
+//"ChatList.tab.invites" = "Invites";
+//"Chats.Create.Main.title" = "Create";
+//
+//// MARK: - Conversation
+//"Conversation.title" = "Conversation";
+//"Conversation.startError" = "Error occurs in conversation starting";
+//"Conversation.empty.title" = "There are no messages here yet";
+//"Conversation.empty.subtitle" = "Write something to start a conversation";
+//"Conversation.settings.action.call.button" = "call";
+//"Conversation.settings.action.call.question" = "Are you ready for voice call?";
+//"Conversation.settings.action.video.button" = "video";
+//"Conversation.settings.action.video.question" = "Are you ready for video call?";
+//"Conversation.settings.action.notifications.mute" = "mute";
+//"Conversation.settings.action.notifications.mutedSuccess" = "Notifications are muted";
+//"Conversation.settings.action.notifications.unmute" = "unmute";
+//"Conversation.settings.action.notifications.unmutedSuccess" = "Notifications are unmuted";
+//"Conversation.settings.action.more.button" = "more";
+//"Conversation.settings.action.more.clear.title" = "Clear Messages";
+//"Conversation.settings.action.more.clear.question" = "Do you really want to clear all mesages for this conversation?";
+//"Conversation.settings.action.more.clear.confirmation" = "Messages cleared for conversation";
+//"Conversation.settings.action.more.remove.title" = "Remove From Contacts";
+//"Conversation.settings.action.more.remove.question" = "Do you really want to remove this user from contacts?";
+//"Conversation.settings.action.more.remove.confirmation" = "User was removed from contacts";
+//"Conversation.settings.action.more.block.title" = "Block Contact";
+//"Conversation.settings.action.more.block.question" = "Do you really want to block this contact?";
+//"Conversation.settings.action.more.block.confirmation" = "User has been blocked";
+//"Conversation.settings.action.more.omemo.title" = "Reset OMEMO Session";
+//"Conversation.settings.action.more.omemo.question" = "Do you really want to reset OMEMO session for this conversation?";
+//"Conversation.settings.action.more.omemo.confirmation" = "OMEMO Session reset for conversation";
+//"Conversation.info.jid.title" = "JID";
+//"Conversation.info.jid.copy" = "Copy this JID";
+//"Conversation.info.jid.confirmation" = "JID copied to clipboard";
+//"Conversation.info.status" = "status";
+//"Conversation.attachments.button" = "Chat Attachments";
+//"Conversation.security.resources.button" = "User Devices";
+//"Conversation.security.resources.title" = "Resources";
+//"Conversation.security.resources.fields.resource" = "Resource";
+//"Conversation.security.resources.fields.clientName" = "Client Name";
+//"Conversation.security.resources.fields.clientVersion" = "Client Version";
+//"Conversation.security.resources.fields.os" = "OS";
+//"Conversation.security.resources.fields.lastInteraction" = "Last Interaction";
+//"Conversation.edit.header" = "User";
+//"Conversation.edit.nickname.header" = "Set a display name";
+//"Conversation.edit.nickname.prompt" = "Display name";
+//"Conversation.edit.encryption.header" = "Encryption for Chat";
+//"Conversation.edit.encryption.warning" = "This conversation will be unprotected";
+//"Conversation.edit.encryption.toast" = "Encryption for contact disabled";
+//
+//// MARK: - Attachment List
+//"attachmentList.header" = "Attachments";
+//"attachmentList.options.media" = "Media";
+//"attachmentList.options.files" = "Files";
+//
+//// MARK: - Encryption Keys
+//"encryptionKeys.title" = "Encryption Keys";
+//"encryptionKeys.deviceId" = "device ID";
+//"encryptionKeys.key" = "key";
+//"encryptionKeys.actions.copyKey" = "Copy Key";
+//"encryptionKeys.copied" = "Key was copied!";
+//"encryptionKeys.actions.showQR" = "Show QR";
+//"encryptionKeys.noKeys" = "No OMEMO keys found";
+//
+//// MARK: - Chat
+//"Chat.textfieldPrompt" = "Type a message";
+//"Chat.message.actions.reply" = "Reply";
+//"Chat.message.actions.copy" = "Copy";
+//"Chat.message.actions.edit" = "Edit";
+//"Chat.message.actions.select" = "Select";
+//"Chat.message.actions.delete" = "Delete";
+//"Chat.message.actions.retry" = "Retry Sending";
+//"Chat.message.status.copied" = "Text of message is copied";
+//"Chat.message.status.sending" = "Sending...";
+//"Chat.reply.title" = "Reply to %@";
+//"Chat.reply.attachment" = "Attachment";
+//"Chat.reply.discard" = "Discard Reply";
+//"Chat.date.today" = "Today";
+//"Chat.date.yesterday" = "Yesterday";
+//"Chat.status.loading" = "loading...";
+//"Chat.status.ended" = "All messages has been loaded";
+//"Chat.status.lastSeen.recently" = "last seen recently";
+//"Conversation.Attachment.errorTitle" = "Error occured while sending media";
+//"Conversation.Attachment.errorMessage" = "Please check your internet connection, available disk space and try again";
+//"Conversation.Attachment.previewErrorText" = "Preview is unavailable for %@ filetype";
+//
+//// MARK: - Attachments
+//"AttachmentPicker.Kind.media" = "Media";
+//"AttachmentPicker.Kind.file" = "File";
+//
+//"MediaPicker.recents" = "Recents";
+//"MediaPicker.send" = "Send Media";
+//
+//"MediaPicker.Access.limited" = "You have limited App from accessing your photos";
+//"MediaPicker.Access.denied" = "Allow access to photos in Settings to attach media";
+//
+//"MediaPicker.ManageSheet.selectMorePhotos" = "Select More Photos...";
+//"MediaPicker.ManageSheet.changeSettings" = "Change Settings";
+//
+//"FilePicker.title" = "Files";
+//"FilePicker.selectFromFiles" = "Select From Files";
+//
+//"Camera.CaptureMode.photo" = "Photo";
+//"Camera.CaptureMode.video" = "Video";
+//"Camera.Error.noOutput" = "Unable to connect to camera. Please try again";
+//"Camera.Error.unableToCreateDirectory" = "Unable to create directory on disk. Please check if there is enough space and try again";
+//"Camera.Error.unableToSetZoomFactor" = "Unable to set selected zoom. Please try again later";
+//"Camera.Error.unableToFlipCamera" = "Unable to switch to another camera. Please try again later";
+//"Camera.Error.Alert.title" = "Error occured";
+//"Camera.Error.Alert.photoError" = "Error occured while saving photo. Please try again";
+//"Camera.Error.Alert.noFileDataRepresentation" = "Error occured while saving photo (Representation error). Please try again";
+//"Camera.Error.Alert.unableToWriteData" = "Error writing data on disk. Please check if there is enough space and try again";
+//"Camera.Error.Alert.unableToGetThumbnailData" = "Error getting thumbnail. Please try again";
+//"Camera.Error.Alert.unableToGenerateThumbnail" = "Error generating thumbnail. Please try again";
+//"FilePicker.Error.unableToCreateContainer" = "Error occured while exporting file";
+//"FilePicker.Error.fileTooLarge" = "File too large. Maximum allowed size is %@.";
+//
+//// MARK: - Pin Code
+//"PinCode.title" = "Enter Pin Code";
+//
+//// MARK: - Calling
+//"call.status.ringing" = "Ringing...";
+//"call.status.connecting" = "Connecting...";
+//"call.status.reconnecting" = "Reconnecting...";
+//"call.status.active" = "Active Call";
+//"call.status.busy" = "Busy";
+//"call.status.hold" = "On Hold";
+//"call.status.failed" = "Connection error";
+//"call.status.finished" = "Finished";
+//
+//"call.action.audio" = "audio";
+//"call.action.video" = "video";
+//"call.action.mute" = "mute";
+//"call.action.end" = "end";
+//"call.action.flip" = "flip";
+//"call.action.recall" = "recall";
+//
+//"call.permissions.button" = "Settings";
+//"call.permissions.audio.title" = "Microphone required";
+//"call.permissions.audio.sub" = "For calling functionality microphone access is required. Please enable it in settings";
+//"call.permissions.video.title" = "Camera required";
+//"call.permissions.video.sub" = "For calling functionality microphone access is required. Please enable it in settings";
+//
+//// MARK: - Group Creating
+//"group.create.header" = "New Group Chat";
+//"group.create.avatar.button" = "Set Group Photo";
+//"group.create.groupName.title" = "Group Name";
+//"group.create.groupName.placeholder" = "Set group name";
+//"group.create.nickname.title" = "Your Nickname";
+//"group.create.nickname.placeholder" = "Set Nickname";
+//"group.create.nickname.info" = "Set a nickname for this group";
+//"group.create.members.header" = "Members";
+//"group.create.members.invite" = "Invite a Member";
+//"group.create.create" = "Create";
+//
+//// MARK: - Group Invite
+//"group.invite.list.info.invitedBy" = "Invited by %@";
+//"group.invite.list.action.accept" = "Accept";
+//"group.invite.list.action.decline" = "Decline";
+//"group.invite.list.action.decline.confirmation" = "You will decline this invitation";
+//"group.invite.join.members" = "%@ members";
+//"group.invite.nickname.title" = "Your Nickname";
+//"group.invite.nickname.placeholder" = "Set Nickname";
+//"group.invite.nickname.info" = "Set a nickname for this group";
+//"group.invite.join.button" = "Join Group";
+//
+//// MARK: - Group Info
+//"group.settings.info.members" = "%@ members";
+//"group.settings.actions.notifications.mute" = "mute";
+//"group.settings.actions.notifications.unmute" = "unmute";
+//"group.settings.actions.edit.button" = "edit";
+//"group.settings.actions.edit.options.avatar" = "Change Avatar";
+//"group.settings.actions.edit.options.name" = "Edit Group Name";
+//"group.settings.actions.leave.button" = "leave";
+//"group.settings.actions.leave.confirm" = "Do you really want to leave this group chat?";
+//"group.settings.actions.more.button" = "more";
+//"group.settings.actions.more.options.clear" = "Clear Messages";
+//"group.settings.actions.more.options.block" = "Block Group";
+//"group.settings.actions.more.options.reset" = "Reset Encryption";
+//"group.settings.actions.owner.destroy.button" = "Destroy Group Chat";
+//"group.settings.actions.owner.destroy.confirmation" = "Do you really want to destroy this group chat?";
+//"group.settings.attachments.button" = "Group Attachments";
+//"group.settings.encryption.button" = "Group Encryption Keys";
+//"group.settings.members.header" = "Members";
+//"group.settings.members.invite" = "Invite a New Member";
+//"group.settings.members.action.privateChat" = "Open Private Chat";
+//"group.settings.members.action.keys" = "Show Encryption Keys";
+//
+//// MARK: - Group Validation
+//"group.validation.field.roomId" = "Room ID";
+//"group.validation.field.nickname" = "Nickname";
+//"group.validation.field.roomName" = "Room name";
+//
+//"group.validation.error.required" = "Field \"%1$@\" is required.";
+//"group.validation.error.onlyWhitespaces" = "Field \"%1$@\" cannot contain only spaces.";
+//"group.validation.error.multiline" = "Field \"%1$@\" must be single-line.";
+//"group.validation.error.forbiddenCharacters" = "Field \"%1$@\" cannot contain spaces or \" & ' / : < > @.";
+//"group.validation.error.tooLongBytes" = "Field \"%1$@\" must be at most %2$d bytes.";
+//"group.validation.error.tooLongCharacters" = "Field \"%1$@\" must be at most %2$d characters.";

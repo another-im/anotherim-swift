@@ -41,10 +41,7 @@ extension XMPPRuntime {
         return OMEMOPolicy(value)
     }
 
-    func omemoDialogPolicyOverride(
-        for jid: BareJID,
-        account: BareJID
-    ) throws -> OMEMODialogPolicyOverride {
+    func omemoDialogPolicyOverride(for jid: BareJID, account: BareJID) throws -> OMEMODialogPolicyOverride {
         let client = try requiredClientPointer(for: requiredClientID(for: account))
         let jidCString = try TemporaryCString(jid.rawValue)
         var hasOverride = false
@@ -75,76 +72,78 @@ extension XMPPRuntime {
 }
 
 extension XMPPRuntime {
-    func snapshotEvent(
-        for hint: XMPPSnapshotHint,
-        clientID: XMPPClientID,
-        account: BareJID?,
-        sequence: UInt64
-    ) throws -> XMPPEvent? {
+    func snapshotEvent(for hint: XMPPSnapshotHint, clientID: XMPPClientID, account: BareJID?, sequence: UInt64) throws -> XMPPEvent? {
         switch hint {
         case .chats:
-            return XMPPEvent(
+            return try XMPPEvent(
                 clientID: clientID,
                 account: account,
                 sequence: sequence,
-                kind: .chatsChanged(try chatSnapshot(clientID: clientID))
+                kind: .chatsChanged(chatSnapshot(clientID: clientID))
             )
+
         case .roster:
-            return XMPPEvent(
+            return try XMPPEvent(
                 clientID: clientID,
                 account: account,
                 sequence: sequence,
-                kind: .rosterChanged(try rosterSnapshot(clientID: clientID))
+                kind: .rosterChanged(rosterSnapshot(clientID: clientID))
             )
+
         case .presence:
-            return XMPPEvent(
+            return try XMPPEvent(
                 clientID: clientID,
                 account: account,
                 sequence: sequence,
-                kind: .presenceChanged(try presenceSnapshot(clientID: clientID))
+                kind: .presenceChanged(presenceSnapshot(clientID: clientID))
             )
+
         case .avatar(let jid):
-            return XMPPEvent(
+            return try XMPPEvent(
                 clientID: clientID,
                 account: account,
                 sequence: sequence,
                 kind: .avatarChanged(
                     jid: jid,
-                    avatar: try avatarSnapshot(jid: jid, clientID: clientID)
+                    avatar: avatarSnapshot(jid: jid, clientID: clientID)
                 )
             )
+
         case .vCard(let jid):
-            return XMPPEvent(
+            return try XMPPEvent(
                 clientID: clientID,
                 account: account,
                 sequence: sequence,
                 kind: .vCardChanged(
                     jid: jid,
-                    vCard: try vCardSnapshot(jid: jid, clientID: clientID)
+                    vCard: vCardSnapshot(jid: jid, clientID: clientID)
                 )
             )
+
         case .bookmarks:
-            return XMPPEvent(
+            return try XMPPEvent(
                 clientID: clientID,
                 account: account,
                 sequence: sequence,
-                kind: .bookmarksChanged(try bookmarkSnapshots(clientID: clientID))
+                kind: .bookmarksChanged(bookmarkSnapshots(clientID: clientID))
             )
+
         case .omemoDialog(let jid):
-            return XMPPEvent(
+            return try XMPPEvent(
                 clientID: clientID,
                 account: account,
                 sequence: sequence,
-                kind: .omemoDialogChanged(try omemoDialogSnapshot(jid: jid, clientID: clientID))
+                kind: .omemoDialogChanged(omemoDialogSnapshot(jid: jid, clientID: clientID))
             )
+
         case .omemoIdentities(let jid):
-            return XMPPEvent(
+            return try XMPPEvent(
                 clientID: clientID,
                 account: account,
                 sequence: sequence,
                 kind: .omemoIdentitiesChanged(
                     jid: jid,
-                    identities: try omemoIdentitySnapshots(jid: jid, clientID: clientID)
+                    identities: omemoIdentitySnapshots(jid: jid, clientID: clientID)
                 )
             )
         }
@@ -177,7 +176,7 @@ private extension XMPPRuntime {
 
         var items: [ChatSummarySnapshot] = []
         items.reserveCapacity(axc_chat_snapshot_count(pointer))
-        for index in 0..<axc_chat_snapshot_count(pointer) {
+        for index in 0 ..< axc_chat_snapshot_count(pointer) {
             guard
                 let item = axc_chat_snapshot_item_at(pointer, index),
                 let peerValue = string(item.pointee.peer_jid),
@@ -222,7 +221,7 @@ private extension XMPPRuntime {
 
         var items: [RosterContactSnapshot] = []
         items.reserveCapacity(axc_roster_snapshot_count(pointer))
-        for index in 0..<axc_roster_snapshot_count(pointer) {
+        for index in 0 ..< axc_roster_snapshot_count(pointer) {
             guard
                 let item = axc_roster_snapshot_item_at(pointer, index),
                 let jidValue = string(item.pointee.jid),
@@ -234,7 +233,7 @@ private extension XMPPRuntime {
             var groups: [String] = []
             groups.reserveCapacity(item.pointee.group_count)
             if let groupPointers = item.pointee.groups {
-                for groupIndex in 0..<item.pointee.group_count {
+                for groupIndex in 0 ..< item.pointee.group_count {
                     if let value = string(groupPointers[groupIndex]) {
                         groups.append(value)
                     }
@@ -271,7 +270,7 @@ private extension XMPPRuntime {
         var contacts: [PresenceContactSnapshot] = []
         contacts.reserveCapacity(axc_presence_snapshot_contact_count(pointer))
 
-        for index in 0..<axc_presence_snapshot_contact_count(pointer) {
+        for index in 0 ..< axc_presence_snapshot_contact_count(pointer) {
             guard
                 let contact = axc_presence_snapshot_contact_at(pointer, index),
                 let jidValue = string(contact.pointee.jid),
@@ -284,7 +283,7 @@ private extension XMPPRuntime {
             let end = min(start + contact.pointee.resource_count, totalResourceCount)
             var resources: [PresenceResourceSnapshot] = []
             resources.reserveCapacity(end - start)
-            for resourceIndex in start..<end {
+            for resourceIndex in start ..< end {
                 guard let resource = axc_presence_snapshot_resource_at(pointer, resourceIndex) else {
                     continue
                 }
@@ -383,7 +382,7 @@ private extension XMPPRuntime {
 
         var snapshots: [BookmarkSnapshot] = []
         snapshots.reserveCapacity(axc_bookmarks_snapshot_count(pointer))
-        for index in 0..<axc_bookmarks_snapshot_count(pointer) {
+        for index in 0 ..< axc_bookmarks_snapshot_count(pointer) {
             guard let itemPointer = axc_bookmarks_snapshot_item(pointer, index) else {
                 continue
             }
@@ -445,7 +444,7 @@ private extension XMPPRuntime {
 
         var snapshots: [OMEMOIdentitySnapshot] = []
         snapshots.reserveCapacity(axc_omemo_identity_snapshot_count(pointer))
-        for index in 0..<axc_omemo_identity_snapshot_count(pointer) {
+        for index in 0 ..< axc_omemo_identity_snapshot_count(pointer) {
             guard let itemPointer = axc_omemo_identity_snapshot_item_at(pointer, index) else {
                 continue
             }

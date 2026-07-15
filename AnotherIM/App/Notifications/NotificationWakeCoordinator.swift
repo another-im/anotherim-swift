@@ -90,5 +90,4 @@ extension AppEnvironment {
             return .failed
         }
     }
-
 }

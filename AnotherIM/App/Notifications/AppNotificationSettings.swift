@@ -1,22 +1,22 @@
 import another_xmpp
 import Foundation
 
-struct AppMessageNotificationKey: Hashable, Sendable {
+struct AppMessageNotificationKey: Hashable {
     let owner: BareJID
     let messageId: String
 }
 
-struct AppNotificationDialogKey: Hashable, Sendable {
+struct AppNotificationDialogKey: Hashable {
     let owner: BareJID
     let dialogId: BareJID
 }
 
-struct AppNotificationContactKey: Hashable, Sendable {
+struct AppNotificationContactKey: Hashable {
     let owner: BareJID
     let contact: BareJID
 }
 
-struct AppNotificationSettingsSnapshot: Sendable {
+struct AppNotificationSettingsSnapshot {
     var disabledAccounts: Set<BareJID> = []
     var mutedDialogs: Set<AppNotificationDialogKey> = []
     var mutedContacts: Set<AppNotificationContactKey> = []
@@ -34,7 +34,7 @@ struct AppNotificationSettingsSnapshot: Sendable {
     }
 }
 
-struct AppNotificationFilter: Sendable {
+struct AppNotificationFilter {
     let settings: AppNotificationSettingsSnapshot
 
     func shouldShow(owner: BareJID, message: Message) -> Bool {

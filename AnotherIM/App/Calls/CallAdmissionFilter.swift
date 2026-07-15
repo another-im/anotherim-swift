@@ -1,7 +1,7 @@
 import another_xmpp
 import Foundation
 
-struct CallAdmissionSettingsSnapshot: Sendable {
+struct CallAdmissionSettingsSnapshot {
     var disabledAccounts: Set<BareJID> = []
     var blockedContacts: Set<CallAdmissionContactKey> = []
 
@@ -11,7 +11,7 @@ struct CallAdmissionSettingsSnapshot: Sendable {
     }
 }
 
-struct CallAdmissionFilter: Sendable {
+struct CallAdmissionFilter {
     var settings = CallAdmissionSettingsSnapshot()
 
     func shouldRing(owner: BareJID, peer: BareJID, media _: JingleMedia) -> Bool {
@@ -19,7 +19,7 @@ struct CallAdmissionFilter: Sendable {
     }
 }
 
-struct CallAdmissionContactKey: Hashable, Sendable {
+struct CallAdmissionContactKey: Hashable {
     let owner: BareJID
     let contact: BareJID
 }

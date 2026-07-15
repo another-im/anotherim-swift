@@ -1,7 +1,7 @@
 import Foundation
 
-struct XMPPActionResult: Equatable, Sendable {
-    enum Status: Equatable, Sendable {
+struct XMPPActionResult: Equatable {
+    enum Status: Equatable {
         case accepted
         case completed
         case failed
@@ -15,7 +15,7 @@ struct XMPPActionResult: Equatable, Sendable {
     let error: XMPPError?
 }
 
-enum XMPPEventKind: Equatable, Sendable {
+enum XMPPEventKind: Equatable {
     case started
     case stopped
     case error(XMPPError)
@@ -65,7 +65,7 @@ enum XMPPEventKind: Equatable, Sendable {
     case ignored(type: UInt32)
 }
 
-struct XMPPEvent: Equatable, Sendable {
+struct XMPPEvent: Equatable {
     let clientID: XMPPClientID
     let account: BareJID?
     let sequence: UInt64

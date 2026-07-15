@@ -1,6 +1,6 @@
 import Foundation
 
-struct NotificationExtensionClassifier: Sendable {
+struct NotificationExtensionClassifier {
     func classify(_ result: NotificationExtensionSyncResult) -> NotificationInterceptionDecision {
         if let call = result.calls.first {
             return .reportCall(call)
@@ -45,7 +45,7 @@ struct NotificationExtensionClassifier: Sendable {
     }
 }
 
-enum NotificationInterceptionDecision: Sendable {
+enum NotificationInterceptionDecision {
     case suppress(reason: NotificationSuppressionReason)
     case showOriginal
     case showMessage(NotificationExtensionContentReplacement)
@@ -53,12 +53,12 @@ enum NotificationInterceptionDecision: Sendable {
     case reportCall(NotificationExtensionCallCandidate)
 }
 
-struct NotificationExtensionContentReplacement: Sendable {
+struct NotificationExtensionContentReplacement {
     let title: String
     let body: String
 }
 
-enum NotificationSuppressionReason: CustomStringConvertible, Sendable {
+enum NotificationSuppressionReason: CustomStringConvertible {
     case vaultUnavailable
     case backgroundUnlockFailed(String)
     case noImportantChanges

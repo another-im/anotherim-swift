@@ -2,7 +2,6 @@ import Foundation
 import Security
 
 // MARK: - Background vault access
-
 enum AppBackgroundVaultAccess {
     private static let service = "im.narayana.anotherim.vault.background"
     private static let account = "background-vault-key-v2"
@@ -55,7 +54,7 @@ enum AppBackgroundVaultAccess {
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
+            kSecAttrAccount as String: account
         ]
         if let accessGroup = AppSharedConfiguration.keychainAccessGroup {
             query[kSecAttrAccessGroup as String] = accessGroup
@@ -65,8 +64,7 @@ enum AppBackgroundVaultAccess {
 }
 
 // MARK: - Probe
-
-struct AppBackgroundVaultProbe: Sendable {
+struct AppBackgroundVaultProbe {
     let hasHeader: Bool
     let hasBackgroundVaultKey: Bool
     let backgroundVaultKeySize: Int?

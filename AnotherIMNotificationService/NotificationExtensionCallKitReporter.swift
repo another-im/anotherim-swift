@@ -1,7 +1,7 @@
 @preconcurrency import CallKit
 import Foundation
 
-struct NotificationExtensionCallKitReporter: Sendable {
+struct NotificationExtensionCallKitReporter {
     func report(_ call: NotificationExtensionCallCandidate) async -> String? {
         await withCheckedContinuation { continuation in
             CXProvider.reportNewIncomingVoIPPushPayload(call.voipPushPayload) { error in

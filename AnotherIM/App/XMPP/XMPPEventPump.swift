@@ -425,12 +425,14 @@ private extension XMPPEventPump {
 
     static func copyOMEMOIdentity(_ source: axc_omemo_identity_item_t) -> OMEMOIdentitySnapshot? {
         var value = source
-        let jidValue = withUnsafePointer(to: &value.jid) { pointer in
+        var vJid = source.jid
+        var vFpg = source.fingerprint
+        let jidValue = withUnsafePointer(to: &vJid) { pointer in
             pointer.withMemoryRebound(to: CChar.self, capacity: MemoryLayout.size(ofValue: value.jid)) {
                 String(cString: $0)
             }
         }
-        let fingerprint = withUnsafePointer(to: &value.fingerprint) { pointer in
+        let fingerprint = withUnsafePointer(to: &vFpg) { pointer in
             pointer.withMemoryRebound(to: CChar.self, capacity: MemoryLayout.size(ofValue: value.fingerprint)) {
                 String(cString: $0)
             }

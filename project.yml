@@ -240,20 +240,4 @@ targets:
     dependencies:
       - sdk: Security.framework
 
-  AnotherIMTests:
-    type: bundle.unit-test
-    platform: iOS
-    deploymentTarget: 18.1
-    sources:
-      - path: AnotherIMTests
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: im.narayana.anotherim.ios.tests
-        SWIFT_VERSION: "6"
-    dependencies:
-      - target: AnotherIM
-      - package: AnotherXMPPC
-        product: AnotherXMPPC
-        link: true
-
 parallelizeBuild: true

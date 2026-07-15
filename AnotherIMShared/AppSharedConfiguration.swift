@@ -1,7 +1,6 @@
 import Foundation
 
 // MARK: - Shared configuration
-
 enum AppSharedConfiguration {
     static let appGroupIdentifierInfoKey = "ANOTHERIM_APP_GROUP_IDENTIFIER"
     static let keychainAccessGroupInfoKey = "ANOTHERIM_KEYCHAIN_ACCESS_GROUP"

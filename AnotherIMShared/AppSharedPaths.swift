@@ -1,7 +1,6 @@
 import Foundation
 
 // MARK: - Shared paths
-
 enum AppSharedPaths {
     private static let applicationSupportDirectoryName = "anotherim"
     private static let storageGeneration = "pure-c-v1"
@@ -17,6 +16,7 @@ enum AppSharedPaths {
         if
             let appGroupIdentifier = AppSharedConfiguration.appGroupIdentifier,
             let appGroupURL = fileManager.containerURL(forSecurityApplicationGroupIdentifier: appGroupIdentifier)
+        // swiftlint:disable:next opening_brace
         {
             baseURL = appGroupURL
         } else {

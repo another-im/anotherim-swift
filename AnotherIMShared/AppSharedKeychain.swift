@@ -2,13 +2,8 @@ import Foundation
 import Security
 
 // MARK: - Shared keychain
-
 enum AppSharedKeychain {
-    static func loadData(
-        service: String,
-        account: String,
-        accessGroup: String? = nil
-    ) throws -> Data? {
+    static func loadData(service: String, account: String, accessGroup: String? = nil) throws -> Data? {
         var query = itemQuery(service: service, account: account, accessGroup: accessGroup)
         query[kSecReturnData as String] = kCFBooleanTrue
         query[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -26,13 +21,7 @@ enum AppSharedKeychain {
         return item as? Data
     }
 
-    static func saveData(
-        _ data: Data,
-        service: String,
-        account: String,
-        accessGroup: String? = nil,
-        accessibility: CFString
-    ) throws {
+    static func saveData(_ data: Data, service: String, account: String, accessGroup: String? = nil, accessibility: CFString) throws {
         var query = itemQuery(service: service, account: account, accessGroup: accessGroup)
         let attributes: [String: Any] = [kSecValueData as String: data]
         let updateStatus = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
@@ -53,11 +42,7 @@ enum AppSharedKeychain {
         }
     }
 
-    private static func itemQuery(
-        service: String,
-        account: String,
-        accessGroup: String?
-    ) -> [String: Any] {
+    private static func itemQuery(service: String, account: String, accessGroup: String?) -> [String: Any] {
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -74,7 +59,6 @@ enum AppSharedKeychain {
 }
 
 // MARK: - Errors
-
 enum AppSharedKeychainError: Error, Equatable {
     case readFailed(OSStatus)
     case writeFailed(OSStatus)

@@ -59,6 +59,7 @@ final class RegistrationViewModel: ObservableObject {
         switch registrationPhase {
         case .inProgress, .certApprovalRequested:
             true
+
         case .idle, .captchaRequired, .error:
             false
         }
@@ -534,12 +535,11 @@ struct RegistrationCaptchaState: Equatable {
         if let field = visibleFields.first(where: { !$0.media.isEmpty }) {
             return field.variable
         }
-        if
-            let field = visibleFields.first(where: {
-                let name = $0.variable.lowercased()
-                return name.contains("captcha") || name.contains("ocr")
-            })
-        {
+        let field = visibleFields.first(where: {
+            let name = $0.variable.lowercased()
+            return name.contains("captcha") || name.contains("ocr")
+        })
+        if let field {
             return field.variable
         }
         return visibleFields.first(where: \.required)?.variable ?? "ocr"
@@ -562,22 +562,31 @@ private enum RegistrationError: Error, Equatable {
         switch self {
         case .invalidInput:
             L10n.Registration.Error.invalidInput
+
         case .registrationUnavailable:
             L10n.Registration.Error.notAvailable
+
         case .usernameTaken:
             L10n.Registration.Username.Error.inUse
+
         case .tooManyRequests:
             L10n.Registration.Error.tooManyRequests
+
         case .captchaRejected:
             L10n.Registration.Captcha.error
+
         case .certificateRejected:
-            L10n.Login.Error.certificateRejected
+            L10n.Certificate.Error.certificateRejected
+
         case .certificateApprovalFailed:
-            L10n.Login.Error.certificateApprovalFailed
+            L10n.Certificate.Error.certificateApprovalFailed
+
         case .connectionFailed:
             L10n.Login.Error.connectionFailed
+
         case .streamClosed:
             L10n.Login.Error.streamClosed
+
         case .unknown:
             L10n.Registration.Error.unknown
         }
@@ -589,11 +598,13 @@ private enum RegistrationError: Error, Equatable {
         } else if
             error.xmppCondition == Int32(AXC_XMPP_ERROR_RESOURCE_CONSTRAINT.rawValue)
             || error.xmppCondition == Int32(AXC_XMPP_ERROR_POLICY_VIOLATION.rawValue)
+        // swiftlint:disable:next opening_brace
         {
             self = .tooManyRequests
         } else if
             error.code == Int32(AXC_ERROR_REGISTRATION_UNAVAILABLE.rawValue)
             || error.code == Int32(AXC_ERROR_REGISTRATION_UNSUPPORTED_CHALLENGE.rawValue)
+        // swiftlint:disable:next opening_brace
         {
             self = .registrationUnavailable
         } else if error.code == Int32(AXC_ERROR_CERTIFICATE_REJECTED.rawValue) {

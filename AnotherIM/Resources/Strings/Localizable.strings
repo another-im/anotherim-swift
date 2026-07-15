@@ -3,7 +3,7 @@
 "Global.cancel" = "Cancel";
 "Global.search" = "Search";
 "Global.ok" = "Ok";
-//"Global.error" = "Error";
+"Global.error" = "Error";
 "Global.retry" = "Retry";
 //"Global.save" = "Save";
 "Global.startupError" = "Startup failed. Probably this device not supported yet.";
@@ -17,6 +17,86 @@
 "PinCode.msg2" = "Protect local secure vault";
 "PinCode.notMatch" = "PINs do not match";
 "PinCode.wrong" = "Wrong PIN";
+
+// MARK: - Welcome
+"Start.subtitle" = "Free and secure messaging and calls.";
+"Start.Btn.login" = "Enter with JID";
+"Start.Btn.register" = "New Account";
+
+// MARK: - Accounts
+"Accounts.Disabled.title" = "All accounts are disabled";
+"Accounts.Disabled.message" = "Account management is not restored yet. Use login to add or refresh an account.";
+
+// MARK: - Certificate
+"Certificate.title" = "Certificate warning";
+"Certificate.message" = "The server certificate could not be verified. Trust it only if you recognize this server and fingerprint. Certificate will be treated as valid for next 7 days";
+"Certificate.domain" = "Domain";
+"Certificate.port" = "Port";
+"Certificate.securityMode" = "Security mode";
+"Certificate.subject" = "Subject";
+"Certificate.issuer" = "Issuer";
+"Certificate.problems" = "Problems";
+"Certificate.fingerprint" = "SHA-256 fingerprint";
+"Certificate.approveTemporary" = "Trust temporarily";
+"Certificate.reject" = "Reject";
+"Certificate.Mode.startTls" = "STARTTLS";
+"Certificate.Mode.directTls" = "Direct TLS";
+"Certificate.Error.certificateRejected" = "Certificate was rejected";
+"Certificate.Error.certificateApprovalFailed" = "Could not approve certificate";
+
+// MARK: - Login
+//"Login.title" = "Let\'s go!";
+//"Login.subtitle" = "Enter your JID, it should looks like email address";
+//"Login.label.jid" = "JID";
+//"Login.label.password" = "Password";
+//"Login.Hint.jid" = "user@domain.im";
+//"Login.Hint.password" = "password";
+//"Login.btn" = "Continue";
+//"Login.noAccount" = "Don't have an account?";
+//"Login.createNew" = "Create new";
+//"Login.Error.invalidCredentials" = "Invalid username or password";
+"Login.Error.connectionFailed" = "Connection failed. Check internet connection, JID and password";
+"Login.Error.streamClosed" = "Connection was closed";
+//"Login.Error.unknown" = "Unknown error";
+
+// MARK: - Registration
+"Registration.title" = "Create new account";
+"Registration.subtitle" = "Welcome! Let's set up your account";
+"Registration.alreadyHaveAccount" = "Already have an account?";
+"Registration.signIn" = "Sign in";
+"Registration.btn" = "Register";
+"Registration.server.label" = "Choose a server";
+"Registration.server.manual" = "Manual input";
+"Registration.manualServer.label" = "Enter a server";
+"Registration.manualServer.hint" = "Custom server";
+"Registration.manualServer.requirements" = "example.com or example.com:5222";
+"Registration.manualServer.error.invalid" = "Invalid server";
+"Registration.username.label" = "Username";
+"Registration.username.requirements" = "Username can contain letters,\nnumbers, dots, dashes and underscores,\nbut not @, slashes or spaces";
+"Registration.username.hint" = "Your username";
+"Registration.username.error.symbols" = "Check username requirements";
+"Registration.password.label" = "Password";
+"Registration.password.requirements" = "Password must include:\n- 8+ characters\n- A number\n- An uppercase letter\n- A lowercase letter\n- A special character";
+"Registration.password.hint" = "Your password";
+"Registration.password.error.validation.title" = "Password does not meet the requirements:";
+"Registration.password.error.validation.characters" = "\n- 8+ characters";
+"Registration.password.error.validation.number" = "\n- A number";
+"Registration.password.error.validation.uppercase" = "\n- An uppercase letter";
+"Registration.password.error.validation.lowercase" = "\n- A lowercase letter";
+"Registration.password.error.validation.specialChar" = "\n- A special character";
+"Registration.confirmPassword.label" = "Confirm password";
+"Registration.confirmPassword.hint" = "Repeat your password";
+"Registration.confirmPassword.error" = "Passwords do not match";
+//"Registration.challenge.fallback" = "Open registration page";
+"Registration.error.invalidInput" = "Check registration fields";
+"Registration.error.notAvailable" = "Registration isn't available now";
+"Registration.error.tooManyRequests" = "Too many registration attempts";
+"Registration.error.unknown" = "Could not create account";
+"Registration.username.error.inUse" = "This username is already taken";
+"Registration.captcha.label" = "CAPTCHA";
+"Registration.captcha.hint" = "Type what you see in the image";
+"Registration.captcha.error" = "Incorrect CAPTCHA, please try again";
+"Registration.captcha.refresh" = "Refresh";
 
 // MARK: - Chat
 //"Chat.textfieldPrompt" = "Type a message";
@@ -45,19 +125,6 @@
 "Omemo.policy.preferEncrypted" = "Prefer encrypted"; 
 "Omemo.policy.requireEncrypted" = "Require encrypted"; 
 
-// MARK: - Welcome
-"Start.subtitle" = "Free and secure messaging and calls.";
-"Start.Btn.login" = "Enter with JID";
-"Start.Btn.register" = "New Account";
-
-// MARK: - Accounts
-"Accounts.Disabled.title" = "All accounts are disabled";
-"Accounts.Disabled.message" = "Account management is not restored yet. Use login to add or refresh an account.";
-
-
-
-
-
 
 
 // =========================== LEGACY 2 ===================================
@@ -67,76 +134,7 @@
 //// MARK: - General
 //
 //
-//// MARK: - Login
-//"Login.title" = "Let\'s go!";
-//"Login.subtitle" = "Enter your JID, it should looks like email address";
-//"Login.label.jid" = "JID";
-//"Login.label.password" = "Password";
-//"Login.Hint.jid" = "user@domain.im";
-//"Login.Hint.password" = "password";
-//"Login.btn" = "Continue";
-//"Login.noAccount" = "Don't have an account?";
-//"Login.createNew" = "Create new";
-//"Login.Error.invalidCredentials" = "Invalid username or password";
-//"Login.Error.certificateRejected" = "Certificate was rejected";
-//"Login.Error.connectionFailed" = "Connection failed. Check internet connection, JID and password";
-//"Login.Error.certificateApprovalFailed" = "Could not approve certificate";
-//"Login.Error.streamClosed" = "Connection was closed";
-//"Login.Error.unknown" = "Unknown error";
 //
-//// MARK: - Certificate
-//"Certificate.title" = "Certificate warning";
-//"Certificate.message" = "The server certificate could not be verified. Trust it only if you recognize this server and fingerprint. Certificate will be treated as valid for next 7 days";
-//"Certificate.domain" = "Domain";
-//"Certificate.port" = "Port";
-//"Certificate.securityMode" = "Security mode";
-//"Certificate.subject" = "Subject";
-//"Certificate.issuer" = "Issuer";
-//"Certificate.problems" = "Problems";
-//"Certificate.fingerprint" = "SHA-256 fingerprint";
-//"Certificate.approveTemporary" = "Trust temporarily";
-//"Certificate.reject" = "Reject";
-//"Certificate.Mode.startTls" = "STARTTLS";
-//"Certificate.Mode.directTls" = "Direct TLS";
-//
-//// MARK: - Registration
-//"Registration.title" = "Create new account";
-//"Registration.subtitle" = "Welcome! Let's set up your account";
-//"Registration.alreadyHaveAccount" = "Already have an account?";
-//"Registration.signIn" = "Sign in";
-//"Registration.btn" = "Register";
-//"Registration.server.label" = "Choose a server";
-//"Registration.server.manual" = "Manual input";
-//"Registration.manualServer.label" = "Enter a server";
-//"Registration.manualServer.hint" = "Custom server";
-//"Registration.manualServer.requirements" = "example.com or example.com:5222";
-//"Registration.manualServer.error.invalid" = "Invalid server";
-//"Registration.username.label" = "Username";
-//"Registration.username.requirements" = "Username can contain letters,\nnumbers, dots, dashes and underscores,\nbut not @, slashes or spaces";
-//"Registration.username.hint" = "Your username";
-//"Registration.username.error.symbols" = "Check username requirements";
-//"Registration.password.label" = "Password";
-//"Registration.password.hint" = "Your password";
-//"Registration.password.requirements" = "Password must include:\n- 8+ characters\n- A number\n- An uppercase letter\n- A lowercase letter\n- A special character";
-//"Registration.password.error.validation.title" = "Password does not meet the requirements:";
-//"Registration.password.error.validation.characters" = "\n- 8+ characters";
-//"Registration.password.error.validation.number" = "\n- A number";
-//"Registration.password.error.validation.uppercase" = "\n- An uppercase letter";
-//"Registration.password.error.validation.lowercase" = "\n- A lowercase letter";
-//"Registration.password.error.validation.specialChar" = "\n- A special character";
-//"Registration.confirmPassword.label" = "Confirm password";
-//"Registration.confirmPassword.hint" = "Repeat your password";
-//"Registration.confirmPassword.error" = "Passwords do not match";
-//"Registration.challenge.fallback" = "Open registration page";
-//"Registration.error.invalidInput" = "Check registration fields";
-//"Registration.error.notAvailable" = "Registration isn't available now";
-//"Registration.error.tooManyRequests" = "Too many registration attempts";
-//"Registration.error.unknown" = "Could not create account";
-//"Registration.username.error.inUse" = "This username is already taken";
-//"Registration.captcha.label" = "CAPTCHA";
-//"Registration.captcha.hint" = "Type what you see in the image";
-//"Registration.captcha.error" = "Incorrect CAPTCHA, please try again";
-//"Registration.captcha.refresh" = "Refresh";
 //
 //// MARK: - Tabs
 //"Tabs.Name.contacts" = "Contacts";

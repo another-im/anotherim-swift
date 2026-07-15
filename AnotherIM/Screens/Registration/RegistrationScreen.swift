@@ -106,9 +106,9 @@ private extension RegistrationScreen {
 
                 Button {
                     router.showScreen(.push) { _ in
-                        LoginScreen(
-                            viewModel: LoginViewModel(appEnv: appEnv)
-                        )
+                        // LoginScreen(
+                        //     viewModel: LoginViewModel(appEnv: appEnv)
+                        // )
                     }
                 } label: {
                     Text(L10n.Registration.signIn)

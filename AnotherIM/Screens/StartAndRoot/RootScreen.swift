@@ -24,12 +24,10 @@ struct RootScreen: View {
             StartScreen()
 
         case .setupPin:
-            StartScreen()
-            // PinCodeScreen(viewModel: PinCodeViewModel(mode: .setup, env: env))
+            PinCodeScreen(viewModel: PinCodeViewModel(mode: .setup, env: env))
 
         case .locked:
-            StartScreen()
-            // PinCodeScreen(viewModel: PinCodeViewModel(mode: .unlock, env: env))
+            PinCodeScreen(viewModel: PinCodeViewModel(mode: .unlock, env: env))
 
         case .welcome(let availability):
             StartScreen()

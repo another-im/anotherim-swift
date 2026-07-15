@@ -1,4 +1,4 @@
-import another_xmpp
+import AnotherXMPPC
 import SwiftUI
 
 enum AddContactPhase: Equatable {
@@ -8,46 +8,43 @@ enum AddContactPhase: Equatable {
     case failed(String)
 }
 
-@MainActor final class AddContactViewModel: ObservableObject {
+@MainActor
+final class AddContactViewModel: ObservableObject {
     @Published private(set) var addPhase: AddContactPhase = .idle
     @Published private(set) var activeAccounts: [BareJID] = []
     @Published var ownerCredentials: BareJID?
-    @Published var contactJID: String = ""
+    @Published var contactJID = ""
 
     private let appEnv: AppEnvironment
-    private var eventsTask: Task<Void, Never>?
-    private var pendingOwner: BareJID?
-    private var pendingContact: BareJID?
+    private var saveTask: Task<Void, Never>?
 
     init(appEnv: AppEnvironment) {
         self.appEnv = appEnv
     }
 
     deinit {
-        eventsTask?.cancel()
+        saveTask?.cancel()
     }
 
     var inputValid: Bool {
-        ownerCredentials != nil && !contactJID.isEmpty && UniversalInputCollection.Validators.isEmail(contactJID)
+        ownerCredentials != nil && Self.makeContactJID(contactJID) != nil
     }
 
     func start() async {
-        guard eventsTask == nil else { return }
-
-        activeAccounts = await appEnv.clients.activeOwners().sorted()
-        ownerCredentials = ownerCredentials ?? activeAccounts.first
-
-        let events = await appEnv.clients.eventsStream()
-        eventsTask = Task { [weak self] in
-            for await runtimeEvent in events {
-                self?.handle(runtimeEvent)
-            }
+        do {
+            activeAccounts = try await appEnv.accounts()
+                .filter(\.enabled)
+                .map(\.bareJID)
+                .sorted()
+            ownerCredentials = ownerCredentials ?? activeAccounts.first
+        } catch {
+            addPhase = .failed(L10n.Contacts.Add.Error.noAccount)
         }
     }
 
     func stop() {
-        eventsTask?.cancel()
-        eventsTask = nil
+        saveTask?.cancel()
+        saveTask = nil
     }
 
     func save() {
@@ -61,48 +58,39 @@ enum AddContactPhase: Equatable {
             return
         }
 
-        pendingOwner = ownerCredentials
-        pendingContact = contactJID
         addPhase = .inProgress
-
-        let clients = appEnv.clients
-
-        Task { [weak self] in
+        saveTask = Task { [weak self] in
+            guard let self else { return }
             do {
-                try await clients.send(.init(
-                    owner: ownerCredentials,
-                    action: .roster(.setItem(jid: contactJID, name: nil, groups: []))
-                ))
-                try await clients.send(.init(
-                    owner: ownerCredentials,
-                    action: .presence(.subscribe(to: contactJID))
-                ))
+                let runtime = try appEnv.xmppRuntime()
+                guard let clientID = await runtime.clientID(for: ownerCredentials) else {
+                    throw XMPPError.from(code: AXC_ERROR_NOT_FOUND)
+                }
+
+                let rosterOperation = try await runtime.setRosterItem(
+                    contactJID,
+                    name: nil,
+                    groups: [],
+                    account: ownerCredentials
+                )
+                _ = try await runtime.waitForCompletion(rosterOperation, clientID: clientID)
+
+                let subscriptionOperation = try await runtime.subscribe(
+                    to: contactJID,
+                    account: ownerCredentials
+                )
+                _ = try await runtime.waitForCompletion(subscriptionOperation, clientID: clientID)
+                addPhase = .done
+            } catch is CancellationError {
+                addPhase = .idle
             } catch {
-                self?.addPhase = .failed(L10n.Contacts.Add.Error.performing)
+                addPhase = .failed(L10n.Contacts.Add.Error.performing)
             }
         }
     }
 
     func resetPhase() {
         addPhase = .idle
-    }
-
-    private func handle(_ runtimeEvent: ClientRuntimeEvent) {
-        guard addPhase == .inProgress, runtimeEvent.owner == pendingOwner else { return }
-
-        switch runtimeEvent.event {
-        case .roster(.changingFailed):
-            addPhase = .failed(L10n.Contacts.Add.Error.performing)
-
-        case let .roster(.rosterUpdated(items)):
-            guard let pendingContact else { return }
-            if items.contains(where: { $0.jid == pendingContact }) {
-                addPhase = .done
-            }
-
-        default:
-            break
-        }
     }
 
     private static func makeContactJID(_ text: String) -> BareJID? {

@@ -1,4 +1,3 @@
-import another_xmpp
 import SwiftUI
 
 struct AddContactScreen: View {

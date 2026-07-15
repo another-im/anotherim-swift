@@ -110,6 +110,24 @@ extension AccountsStore {
         return saved
     }
 
+    func setAccountEnabled(_ enabled: Bool, for bareJID: BareJID) throws -> AccountRecord {
+        let statement = try connection.prepare("""
+        UPDATE accounts
+        SET enabled = ?, updated_at_ms = ?
+        WHERE bare_jid = ?
+        """)
+        try statement.run(
+            enabled ? 1 : 0,
+            Int64(Date().timeIntervalSince1970 * 1000),
+            bareJID.rawValue
+        )
+
+        guard let updated = try account(for: bareJID) else {
+            throw AccountsStoreError.missingAccount(bareJID.rawValue)
+        }
+        return updated
+    }
+
     func removeAccount(_ bareJID: BareJID) throws {
         let statement = try connection.prepare("DELETE FROM accounts WHERE bare_jid = ?")
         try statement.run(bareJID.rawValue)

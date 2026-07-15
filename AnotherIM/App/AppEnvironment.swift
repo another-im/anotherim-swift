@@ -240,6 +240,55 @@ extension AppEnvironment {
     }
 }
 
+// MARK: - Account management
+extension AppEnvironment {
+    func accounts() async throws -> [AccountRecord] {
+        guard let store else { return [] }
+        return try await store.accounts()
+    }
+
+    func setAccountEnabled(_ enabled: Bool, for bareJID: BareJID) async throws {
+        guard let store else {
+            throw AccountsStoreError.missingAccount(bareJID.rawValue)
+        }
+        let runtime = try xmppRuntime()
+        let applicationSupportURL = try vault.applicationSupportURL
+
+        if enabled {
+            let account = try await store.setAccountEnabled(true, for: bareJID)
+            do {
+                let clientID = try await runtime.addAccount(
+                    account,
+                    applicationSupportURL: applicationSupportURL
+                )
+                _ = try await runtime.connect(clientID)
+            } catch {
+                await runtime.removeAccount(bareJID)
+                _ = try? await store.setAccountEnabled(false, for: bareJID)
+                throw error
+            }
+        } else {
+            _ = try await store.setAccountEnabled(false, for: bareJID)
+            await runtime.removeAccount(bareJID)
+        }
+
+        await refreshAppState()
+    }
+
+    func removeAccount(_ account: AccountRecord) async throws {
+        guard let store else {
+            throw AccountsStoreError.missingAccount(account.bareJID.rawValue)
+        }
+
+        if let runtime {
+            await runtime.removeAccount(account.bareJID)
+        }
+        try await store.removeAccount(account.bareJID)
+        try account.removeStorage(applicationSupportURL: vault.applicationSupportURL)
+        await refreshAppState()
+    }
+}
+
 // MARK: - Lifecycle
 extension AppEnvironment {
     func handleScenePhase(_ phase: ScenePhase) async {
@@ -247,6 +296,7 @@ extension AppEnvironment {
         case .active:
             await bootstrap()
             if let runtime {
+                _ = try? await runtime.networkChanged()
                 await runtime.resumeAccounts()
             }
         case .background:

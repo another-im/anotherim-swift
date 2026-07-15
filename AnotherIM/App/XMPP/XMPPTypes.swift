@@ -1,7 +1,7 @@
 import AnotherXMPPC
 import Foundation
 
-struct BareJID: Hashable, Identifiable, Sendable {
+struct BareJID: Comparable, Hashable, Identifiable, Sendable {
     let rawValue: String
 
     init(_ rawValue: String) throws {
@@ -44,6 +44,10 @@ struct BareJID: Hashable, Identifiable, Sendable {
         guard let separator = rawValue.firstIndex(of: "@") else { return rawValue }
         return String(rawValue[rawValue.index(after: separator)...])
     }
+
+    static func < (lhs: BareJID, rhs: BareJID) -> Bool {
+        lhs.rawValue.localizedCaseInsensitiveCompare(rhs.rawValue) == .orderedAscending
+    }
 }
 
 struct XMPPClientID: Hashable, Sendable {
@@ -58,6 +62,15 @@ enum XMPPClientPurpose: Sendable {
     case account(BareJID)
     case login(BareJID)
     case registration(serviceDomain: String)
+
+    var account: BareJID? {
+        switch self {
+        case .account(let bareJID), .login(let bareJID):
+            return bareJID
+        case .registration:
+            return nil
+        }
+    }
 }
 
 enum XMPPConnectionState: Equatable, Sendable {
@@ -70,6 +83,152 @@ enum XMPPConnectionState: Equatable, Sendable {
     case suspended
     case reconnecting(attempt: UInt32, retryInMilliseconds: UInt32)
     case failed(XMPPError)
+}
+
+enum RosterSubscription: Equatable, Sendable {
+    case none
+    case to
+    case from
+    case both
+}
+
+enum RosterAsk: Equatable, Sendable {
+    case none
+    case subscribe
+}
+
+struct RosterContactSnapshot: Comparable, Equatable, Identifiable, Sendable {
+    let jid: BareJID
+    let name: String?
+    let subscription: RosterSubscription
+    let ask: RosterAsk
+    let approved: Bool
+    let groups: [String]
+
+    var id: BareJID {
+        jid
+    }
+
+    static func < (lhs: RosterContactSnapshot, rhs: RosterContactSnapshot) -> Bool {
+        let lhsValue = lhs.name ?? lhs.jid.rawValue
+        let rhsValue = rhs.name ?? rhs.jid.rawValue
+        return lhsValue.localizedCaseInsensitiveCompare(rhsValue) == .orderedAscending
+    }
+}
+
+struct RosterSnapshot: Equatable, Sendable {
+    let revision: UInt64
+    let version: String?
+    let items: [RosterContactSnapshot]
+}
+
+enum PresenceShow: Equatable, Sendable {
+    case available
+    case chat
+    case away
+    case extendedAway
+    case doNotDisturb
+}
+
+struct PresenceResourceSnapshot: Equatable, Identifiable, Sendable {
+    let fullJID: String
+    let resource: String
+    let show: PresenceShow
+    let status: String?
+    let priority: Int
+    let capabilitiesNode: String?
+    let capabilitiesVersion: String?
+    let capabilitiesHash: String?
+    let updatedAt: Date
+
+    var id: String {
+        fullJID
+    }
+}
+
+struct PresenceContactSnapshot: Equatable, Identifiable, Sendable {
+    let jid: BareJID
+    let selectedFullJID: String?
+    let show: PresenceShow
+    let status: String?
+    let priority: Int
+    let resources: [PresenceResourceSnapshot]
+    let updatedAt: Date
+
+    var id: BareJID {
+        jid
+    }
+
+    var isAvailable: Bool {
+        !resources.isEmpty
+    }
+}
+
+struct PresenceRosterSnapshot: Equatable, Sendable {
+    let revision: UInt64
+    let contacts: [PresenceContactSnapshot]
+}
+
+struct NickSnapshot: Equatable, Sendable {
+    let jid: BareJID
+    let value: String?
+}
+
+struct AvatarSnapshot: Equatable, Sendable {
+    enum Source: Equatable, Sendable {
+        case pep
+        case vCard
+        case unknown
+    }
+
+    let jid: BareJID
+    let hash: String?
+    let mimeType: String?
+    let source: Source
+    let byteCount: Int
+    let width: UInt32
+    let height: UInt32
+    let data: Data
+}
+
+struct AvatarPublish: Equatable, Sendable {
+    let data: Data
+    let mimeType: String
+    let width: UInt32
+    let height: UInt32
+}
+
+struct VCardSnapshot: Equatable, Sendable {
+    let jid: BareJID
+    let fullName: String?
+    let nickname: String?
+}
+
+struct VCardUpdate: Equatable, Sendable {
+    let fullName: String?
+    let nickname: String?
+}
+
+struct BookmarkSnapshot: Equatable, Identifiable, Sendable {
+    let roomJID: BareJID
+    let name: String?
+    let autojoin: Bool
+    let nick: String?
+    let password: String?
+    let extensionsXML: String?
+
+    var id: BareJID {
+        roomJID
+    }
+}
+
+struct BookmarkUpdate: Equatable, Sendable {
+    let roomJID: BareJID
+    let name: String?
+    let autojoin: Bool
+    let nick: String?
+    let password: String?
+    let extensionsXML: String?
 }
 
 struct CertificateChallenge: Equatable, Sendable {

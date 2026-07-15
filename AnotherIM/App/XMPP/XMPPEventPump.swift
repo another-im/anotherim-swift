@@ -16,9 +16,18 @@ final class OwnedRegistrationSubmission: @unchecked Sendable {
     }
 }
 
+enum XMPPSnapshotHint: Sendable {
+    case roster
+    case presence
+    case avatar(BareJID)
+    case vCard(BareJID)
+    case bookmarks
+}
+
 struct CopiedXMPPEvent: @unchecked Sendable {
     let event: XMPPEvent
     let registrationSubmission: OwnedRegistrationSubmission?
+    let snapshotHint: XMPPSnapshotHint?
 }
 
 final class XMPPEventPump: @unchecked Sendable {
@@ -82,7 +91,8 @@ final class XMPPEventPump: @unchecked Sendable {
                         sequence: 0,
                         kind: .error(XMPPError.from(code: result))
                     ),
-                    registrationSubmission: nil
+                    registrationSubmission: nil,
+                    snapshotHint: nil
                 ))
                 continue
             }
@@ -101,6 +111,7 @@ private extension XMPPEventPump {
         let sequence = axc_event_sequence(event)
         let error = eventError(event)
         var submission: OwnedRegistrationSubmission?
+        var snapshotHint: XMPPSnapshotHint?
         let kind: XMPPEventKind
 
         if type == AXC_EVENT_STARTED {
@@ -125,6 +136,50 @@ private extension XMPPEventPump {
             kind = .sessionReady
         } else if type == AXC_EVENT_INITIAL_SYNC_COMPLETE {
             kind = .initialSyncComplete
+        } else if type == AXC_EVENT_ROSTER_READY || type == AXC_EVENT_ROSTER_CHANGED {
+            snapshotHint = .roster
+            kind = .ignored(type: type.rawValue)
+        } else if type == AXC_EVENT_PRESENCE_CHANGED {
+            snapshotHint = .presence
+            kind = .ignored(type: type.rawValue)
+        } else if type == AXC_EVENT_SUBSCRIPTION_REQUEST,
+                  let presence = axc_event_presence(event),
+                  let jid = copyBareJID(presence.pointee.jid)
+        {
+            snapshotHint = .presence
+            kind = .subscriptionRequest(jid)
+        } else if type == AXC_EVENT_SUBSCRIPTION_APPROVED,
+                  let presence = axc_event_presence(event),
+                  let jid = copyBareJID(presence.pointee.jid)
+        {
+            snapshotHint = .presence
+            kind = .subscriptionApproved(jid)
+        } else if type == AXC_EVENT_SUBSCRIPTION_REMOVED,
+                  let presence = axc_event_presence(event),
+                  let jid = copyBareJID(presence.pointee.jid)
+        {
+            snapshotHint = .presence
+            kind = .subscriptionRemoved(jid)
+        } else if type == AXC_EVENT_NICK_CHANGED,
+                  let nick = axc_event_nick(event),
+                  let copiedNick = copyNick(nick.pointee)
+        {
+            kind = .nickChanged(copiedNick)
+        } else if type == AXC_EVENT_AVATAR_CHANGED,
+                  let avatar = axc_event_avatar(event),
+                  let jid = copyBareJID(avatar.pointee.jid)
+        {
+            snapshotHint = .avatar(jid)
+            kind = .ignored(type: type.rawValue)
+        } else if type == AXC_EVENT_VCARD_CHANGED,
+                  let vCard = axc_event_vcard(event),
+                  let jid = copyBareJID(vCard.pointee.jid)
+        {
+            snapshotHint = .vCard(jid)
+            kind = .ignored(type: type.rawValue)
+        } else if type == AXC_EVENT_BOOKMARK_CHANGED {
+            snapshotHint = .bookmarks
+            kind = .ignored(type: type.rawValue)
         } else if type == AXC_EVENT_REGISTRATION_CHALLENGE,
                   let registration = axc_event_registration(event),
                   let challenge = registration.pointee.challenge
@@ -149,7 +204,8 @@ private extension XMPPEventPump {
 
         return CopiedXMPPEvent(
             event: XMPPEvent(clientID: clientID, sequence: sequence, kind: kind),
-            registrationSubmission: submission
+            registrationSubmission: submission,
+            snapshotHint: snapshotHint
         )
     }
 
@@ -158,6 +214,31 @@ private extension XMPPEventPump {
             code: axc_event_error(event),
             info: axc_event_error_info(event)
         )
+    }
+
+    static func copyBareJID(_ pointer: UnsafePointer<CChar>?) -> BareJID? {
+        guard let value = string(pointer) else { return nil }
+        return try? BareJID(value)
+    }
+
+    static func copyNick(_ value: axc_nick_event_t) -> NickSnapshot? {
+        var value = value
+        var vJid = value.jid
+        let jid = withUnsafePointer(to: &vJid) { pointer in
+            pointer.withMemoryRebound(to: CChar.self, capacity: MemoryLayout.size(ofValue: value.jid)) {
+                String(cString: $0)
+            }
+        }
+        guard let bareJID = try? BareJID(jid) else { return nil }
+
+        let nick = value.has_nick
+            ? withUnsafePointer(to: &value.nick) { pointer in
+                pointer.withMemoryRebound(to: CChar.self, capacity: Int(AXC_NICK_MAX + 1)) {
+                    String(cString: $0)
+                }
+            }
+            : nil
+        return NickSnapshot(jid: bareJID, value: nick)
     }
 
     static func copyRegistrationSuccess(_ success: axc_registration_success_t) -> RegistrationSuccess {

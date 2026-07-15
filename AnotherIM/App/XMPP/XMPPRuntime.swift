@@ -10,7 +10,7 @@ import os
 #endif
 
 actor XMPPRuntime {
-    private struct ClientContext {
+    struct ClientContext {
         let pointer: OpaquePointer
         let purpose: XMPPClientPurpose
         var state: XMPPConnectionState
@@ -21,8 +21,8 @@ actor XMPPRuntime {
     private let eventContinuation: AsyncStream<CopiedXMPPEvent>.Continuation
     private var eventConsumerTask: Task<Void, Never>?
     private var pump: XMPPEventPump?
-    private var clients: [XMPPClientID: ClientContext] = [:]
-    private var accountClients: [BareJID: XMPPClientID] = [:]
+    var clients: [XMPPClientID: ClientContext] = [:]
+    var accountClients: [BareJID: XMPPClientID] = [:]
     private struct PendingOperation {
         let clientID: XMPPClientID
         let continuation: CheckedContinuation<XMPPActionResult, any Error>
@@ -34,6 +34,7 @@ actor XMPPRuntime {
     }
 
     private var registrationSubmissions: [XMPPClientID: OwnedRegistrationSubmission] = [:]
+    private var subscriptionRequests: [BareJID: Set<BareJID>] = [:]
     private var subscribers: [UUID: AsyncStream<XMPPEvent>.Continuation] = [:]
     private var operationClients: [XMPPOperationID: XMPPClientID] = [:]
     private var pendingOperations: [XMPPOperationID: PendingOperation] = [:]
@@ -134,6 +135,10 @@ actor XMPPRuntime {
         }
         return context.state
     }
+
+    func pendingSubscriptionRequests(for bareJID: BareJID) -> [BareJID] {
+        Array(subscriptionRequests[bareJID] ?? []).sorted()
+    }
 }
 
 // MARK: - Client ownership
@@ -187,8 +192,17 @@ extension XMPPRuntime {
         return try addAccount(account, applicationSupportURL: applicationSupportURL)
     }
 
+    func removeAccount(_ account: BareJID) {
+        subscriptionRequests.removeValue(forKey: account)
+        guard let clientID = accountClients[account] else { return }
+        removeClient(clientID)
+    }
+
     func removeClient(_ clientID: XMPPClientID) {
         guard let context = clients.removeValue(forKey: clientID) else { return }
+        if let account = context.purpose.account, accountClients[account] == clientID {
+            subscriptionRequests.removeValue(forKey: account)
+        }
         registrationSubmissions.removeValue(forKey: clientID)
         accountClients = accountClients.filter { $0.value != clientID }
         cancelPendingOperations(for: clientID)
@@ -346,7 +360,7 @@ extension XMPPRuntime {
         }
     }
 
-    private func send(
+    func send(
         _ clientID: XMPPClientID,
         factory: (UnsafeMutablePointer<OpaquePointer?>, UInt64) -> axc_error_t
     ) throws -> XMPPOperationID {
@@ -376,22 +390,77 @@ extension XMPPRuntime {
 // MARK: - Events
 private extension XMPPRuntime {
     func consume(_ copiedEvent: CopiedXMPPEvent) {
-        let event = copiedEvent.event
+        let rawEvent = copiedEvent.event
+        let account = clients[rawEvent.clientID]?.purpose.account
+        let event = XMPPEvent(
+            clientID: rawEvent.clientID,
+            account: account,
+            sequence: rawEvent.sequence,
+            kind: rawEvent.kind
+        )
         if let submission = copiedEvent.registrationSubmission {
             registrationSubmissions[event.clientID] = submission
         }
 
         updateState(from: event)
+        updateSubscriptionRequests(from: event)
         if case .actionResult(let result) = event.kind {
             resolveOperation(result, clientID: event.clientID)
         }
-        for continuation in subscribers.values {
-            continuation.yield(event)
+
+        var events: [XMPPEvent] = []
+        if copiedEvent.snapshotHint == nil || !event.kind.isIgnored {
+            events.append(event)
+        }
+        if let hint = copiedEvent.snapshotHint {
+            do {
+                if let snapshotEvent = try snapshotEvent(
+                    for: hint,
+                    clientID: event.clientID,
+                    account: account,
+                    sequence: event.sequence
+                ) {
+                    events.append(snapshotEvent)
+                }
+            } catch let error as XMPPError {
+                events.append(XMPPEvent(
+                    clientID: event.clientID,
+                    account: account,
+                    sequence: event.sequence,
+                    kind: .error(error)
+                ))
+            } catch {
+                events.append(XMPPEvent(
+                    clientID: event.clientID,
+                    account: account,
+                    sequence: event.sequence,
+                    kind: .error(XMPPError.from(code: AXC_ERROR_INTERNAL))
+                ))
+            }
         }
 
-        #if DEBUG && canImport(os)
-            logger.debug("event client=\(event.clientID.rawValue) sequence=\(event.sequence) kind=\(String(describing: event.kind), privacy: .public)")
-        #endif
+        for publishedEvent in events {
+            for continuation in subscribers.values {
+                continuation.yield(publishedEvent)
+            }
+
+            #if DEBUG && canImport(os)
+                logger.debug("event client=\(publishedEvent.clientID.rawValue) sequence=\(publishedEvent.sequence) kind=\(String(describing: publishedEvent.kind), privacy: .public)")
+            #endif
+        }
+    }
+
+    func updateSubscriptionRequests(from event: XMPPEvent) {
+        guard let account = event.account else { return }
+
+        switch event.kind {
+        case .subscriptionRequest(let jid):
+            subscriptionRequests[account, default: []].insert(jid)
+        case .subscriptionApproved(let jid), .subscriptionRemoved(let jid):
+            subscriptionRequests[account]?.remove(jid)
+        default:
+            break
+        }
     }
 
     func updateState(from event: XMPPEvent) {
@@ -519,6 +588,15 @@ private extension XMPPRuntime {
     }
 }
 
+private extension XMPPEventKind {
+    var isIgnored: Bool {
+        if case .ignored = self {
+            return true
+        }
+        return false
+    }
+}
+
 // MARK: - C configuration
 private extension XMPPRuntime {
     func makeClient(
@@ -584,7 +662,7 @@ private extension XMPPRuntime {
     }
 }
 
-private final class TemporaryCString {
+final class TemporaryCString {
     let pointer: UnsafeMutablePointer<CChar>
 
     init(_ value: String) throws {

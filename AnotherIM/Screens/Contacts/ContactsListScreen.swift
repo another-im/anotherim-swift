@@ -1,4 +1,3 @@
-import another_xmpp
 import SwiftUI
 import UIKit
 
@@ -21,7 +20,9 @@ struct ContactsListScreen: View {
                 SharedSearchBar(text: $viewModel.searchString)
             },
             content: {
-                if viewModel.contacts.values.flatMap({ $0 }).isEmpty {
+                if viewModel.contacts.values.flatMap({ $0 }).isEmpty,
+                   viewModel.subscriptionRequests.values.allSatisfy(\.isEmpty)
+                {
                     if viewModel.searchString.isEmpty {
                         emptyContactsView
                     } else {
@@ -68,22 +69,24 @@ struct ContactsListScreen: View {
         }
     }
 
-    // MARK: - Subview
     private var contactsView: some View {
         LazyVStack(spacing: 0) {
-            ForEach(viewModel.contacts.keys.sorted(), id: \.self) { jid in
+            subscriptionRequestsView
+
+            ForEach(viewModel.contacts.keys.sorted(), id: \.self) { owner in
                 if viewModel.contacts.count > 1 {
-                    SharedSectionTitle(text: jid.rawValue)
+                    SharedSectionTitle(text: owner.rawValue)
                 }
-                let items = viewModel.contacts[jid] ?? []
-                ForEach(items) { item in
+
+                ForEach(viewModel.contacts[owner] ?? []) { item in
                     ContactsScreenRow(
-                        owner: jid,
+                        owner: owner,
                         item: item,
-                        avatar: viewModel.avatars[jid]?[item.jid]
+                        avatar: viewModel.avatars[owner]?[item.jid],
+                        presence: viewModel.presences[owner]?[item.jid]
                     ) {
                         Task {
-                            await viewModel.removeContact(owner: jid, item: item)
+                            await viewModel.removeContact(owner: owner, item: item)
                         }
                     }
                 }
@@ -91,6 +94,45 @@ struct ContactsListScreen: View {
         }
         .background(Color.Material.Background.light)
         .skeleton { viewModel.changingPhase != .idle }
+    }
+
+    @ViewBuilder
+    private var subscriptionRequestsView: some View {
+        ForEach(viewModel.subscriptionRequests.keys.sorted(), id: \.self) { owner in
+            let requests = viewModel.subscriptionRequests[owner] ?? []
+            if !requests.isEmpty {
+                SharedSectionTitle(text: "Subscription requests · \(owner.rawValue)")
+                ForEach(requests.sorted()) { jid in
+                    HStack(spacing: UIConstants.Spacing.default) {
+                        SharedAvatarView(
+                            iconType: .charCircle(jid.rawValue.firstLetter),
+                            iconSize: .medium
+                        )
+
+                        Text(jid.rawValue)
+                            .font(.body2)
+                            .foregroundStyle(Color.Material.Text.main)
+
+                        Spacer()
+
+                        Button("Reject", role: .destructive) {
+                            Task {
+                                await viewModel.rejectSubscription(owner: owner, jid: jid)
+                            }
+                        }
+
+                        Button("Approve") {
+                            Task {
+                                await viewModel.approveSubscription(owner: owner, jid: jid)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, UIConstants.Padding.default)
+                    .padding(.vertical, UIConstants.Padding.small)
+                    .background(Color.Material.Background.light)
+                }
+            }
+        }
     }
 
     private var emptyContactsView: some View {
@@ -113,17 +155,17 @@ struct ContactsListScreen: View {
 }
 
 private struct ContactsScreenRow: View {
-    @EnvironmentObject private var env: AppEnvironment
-    @Environment(\.router) var router
+    @Environment(\.router) private var router
 
-    var owner: another_xmpp.BareJID
-    var item: another_xmpp.RosterItem
-    var avatar: another_xmpp.AvatarImage?
-    var name: String {
+    let owner: BareJID
+    let item: RosterContactSnapshot
+    let avatar: AvatarSnapshot?
+    let presence: PresenceContactSnapshot?
+    let onDelete: () -> Void
+
+    private var name: String {
         item.name ?? item.jid.rawValue
     }
-
-    let onDelete: () -> Void
 
     private var iconType: SharedListRowIconType {
         guard let avatar, let image = UIImage(data: avatar.data) else {
@@ -132,14 +174,52 @@ private struct ContactsScreenRow: View {
         return .image(Image(uiImage: image), .clear)
     }
 
+    private var presenceText: String {
+        guard let presence, presence.isAvailable else { return "Offline" }
+        if let status = presence.status, !status.isEmpty {
+            return status
+        }
+        return "Online"
+    }
+
     var body: some View {
-        SharedActionListRow(
-            iconType: iconType,
-            text: name,
-            controlType: .none
-        )
+        HStack(spacing: UIConstants.Spacing.default) {
+            SharedAvatarView(
+                iconType: iconType,
+                iconSize: .medium
+            )
+            .overlay(alignment: .bottomTrailing) {
+                Circle()
+                    .fill(presence?.isAvailable == true ? Color.green : Color.gray)
+                    .frame(width: 10, height: 10)
+                    .overlay {
+                        Circle().stroke(Color.Material.Background.light, lineWidth: 2)
+                    }
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name)
+                    .foregroundStyle(Color.Material.Text.main)
+                    .font(.body2)
+                    .lineLimit(1)
+
+                Text(presenceText)
+                    .foregroundStyle(Color.Material.Text.sub)
+                    .font(.body3)
+                    .lineLimit(1)
+            }
+
+            Spacer()
+        }
+        .padding(.horizontal, UIConstants.Padding.default)
+        .padding(.vertical, UIConstants.Padding.small)
+        .background(Color.Material.Background.light)
+        .contentShape(Rectangle())
         .onTapGesture {
-            startChat()
+            router.showStatusToast(.normal(
+                iconName: "message",
+                title: "Chat integration continues in patch 3"
+            ))
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button {
@@ -149,36 +229,18 @@ private struct ContactsScreenRow: View {
             }
             .tint(Color.red)
         }
-        .contextMenu(
-            menuItems: {
+        .contextMenu {
+            #if false
+                // TODO: Restore when direct chat UI moves to the pure-C runtime in patch 3.
                 Button(L10n.Contacts.Action.sendMessage, systemImage: "message") {
                     startChat()
                 }
+            #endif
 
-                Divider()
-
-                Button(L10n.Contacts.Action.editContact) {
-                    print("\nEdit contact not implemented\n")
-                }
-
-                Button(L10n.Contacts.Action.selectContact) {
-                    print("\nSelect contactnot implemented\n")
-                }
-
-                Divider()
-
-                Button(L10n.Contacts.Action.deleteContact, systemImage: "trash", role: .destructive) {
-                    showDeleteAlert()
-                }
+            Button(L10n.Contacts.Action.deleteContact, systemImage: "trash", role: .destructive) {
+                showDeleteAlert()
             }
-            // , preview: {
-            //     ConversationPreviewScreen()
-            //         .frame(width: 400, height: 400)
-            //         .task {
-            //             await appStore.send(.conversationsList(.makeAndOpenConversation(with: item.jid)))
-            //         }
-            // }
-        )
+        }
     }
 
     private func showDeleteAlert() {
@@ -195,22 +257,6 @@ private struct ContactsScreenRow: View {
             } label: {
                 Text(L10n.Global.ok)
             }
-        }
-    }
-
-    private func startChat() {
-        router.showScreen(.push) { _ in
-            ChatScreen(
-                viewModel: .init(
-                    appEnv: env,
-                    owner: owner,
-                    chat: .init(
-                        source: .direct(item.jid),
-                        title: name,
-                        lastMessage: nil
-                    )
-                )
-            )
         }
     }
 }

@@ -108,8 +108,6 @@ targets:
           - Screens/Call
           - Screens/Chat
           - Screens/ChatsList
-          - Screens/Contacts
-          - Screens/Settings
       - path: AnotherIMShared
     settings:
       groups:

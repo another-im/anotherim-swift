@@ -27,6 +27,15 @@ enum XMPPEventKind: Equatable, Sendable {
     case bound
     case sessionReady
     case initialSyncComplete
+    case rosterChanged(RosterSnapshot)
+    case presenceChanged(PresenceRosterSnapshot)
+    case subscriptionRequest(BareJID)
+    case subscriptionApproved(BareJID)
+    case subscriptionRemoved(BareJID)
+    case nickChanged(NickSnapshot)
+    case avatarChanged(jid: BareJID, avatar: AvatarSnapshot?)
+    case vCardChanged(jid: BareJID, vCard: VCardSnapshot?)
+    case bookmarksChanged([BookmarkSnapshot])
     case registrationChallenge(RegistrationChallenge)
     case registrationSucceeded(RegistrationSuccess)
     case registrationFailed(XMPPError)
@@ -37,6 +46,19 @@ enum XMPPEventKind: Equatable, Sendable {
 
 struct XMPPEvent: Equatable, Sendable {
     let clientID: XMPPClientID
+    let account: BareJID?
     let sequence: UInt64
     let kind: XMPPEventKind
+
+    init(
+        clientID: XMPPClientID,
+        account: BareJID? = nil,
+        sequence: UInt64,
+        kind: XMPPEventKind
+    ) {
+        self.clientID = clientID
+        self.account = account
+        self.sequence = sequence
+        self.kind = kind
+    }
 }

@@ -1,5 +1,5 @@
-import another_xmpp
-import Collections
+import AnotherXMPPC
+import Foundation
 import SwiftUI
 
 enum ContactsListScreenChangingPhase: Equatable {
@@ -8,9 +8,12 @@ enum ContactsListScreenChangingPhase: Equatable {
     case changingError
 }
 
-@MainActor final class ContactsListViewModel: ObservableObject {
-    @Published private(set) var contacts: OrderedDictionary<BareJID, [RosterItem]> = [:] // Visible
-    @Published private(set) var avatars: [BareJID: [BareJID: AvatarImage]] = [:]
+@MainActor
+final class ContactsListViewModel: ObservableObject {
+    @Published private(set) var contacts: [BareJID: [RosterContactSnapshot]] = [:]
+    @Published private(set) var avatars: [BareJID: [BareJID: AvatarSnapshot]] = [:]
+    @Published private(set) var presences: [BareJID: [BareJID: PresenceContactSnapshot]] = [:]
+    @Published private(set) var subscriptionRequests: [BareJID: Set<BareJID>] = [:]
     @Published private(set) var changingPhase: ContactsListScreenChangingPhase = .idle
     @Published var searchString = "" {
         didSet {
@@ -20,8 +23,7 @@ enum ContactsListScreenChangingPhase: Equatable {
     }
 
     private let appEnv: AppEnvironment
-    private var allContacts: OrderedDictionary<BareJID, [RosterItem]> = [:]
-    private var avatarRefreshOwners: Set<BareJID> = []
+    private var allContacts: [BareJID: [RosterContactSnapshot]] = [:]
     private var eventsTask: Task<Void, Never>?
 
     init(appEnv: AppEnvironment) {
@@ -35,41 +37,20 @@ enum ContactsListScreenChangingPhase: Equatable {
     func start() async {
         guard eventsTask == nil else { return }
 
-        // pre-load
-        allContacts = await appEnv.clients.rosterSnapshots()
-        avatars = await appEnv.clients.avatarSnapshots()
-        applyFilter()
-
-        // events
-        let events = await appEnv.clients.eventsStream()
-        eventsTask = Task {
-            for await runtimeEvent in events {
-                if case .roster(.changingFailed) = runtimeEvent.event {
-                    changingPhase = .changingError
-                    continue
-                }
-
-                switch runtimeEvent.event {
-                case .connection(.online):
-                    await refreshRosterAvatar(for: runtimeEvent.owner)
-
-                case let .roster(.rosterUpdated(items)):
-                    changingPhase = .idle
-                    updateContacts(items: items, for: runtimeEvent.owner)
-
-                case let .avatars(.imageUpdated(image)):
-                    avatars[runtimeEvent.owner, default: [:]][image.jid] = image
-
-                case let .avatars(.avatarRemoved(jid)):
-                    avatars[runtimeEvent.owner]?[jid] = nil
-
-                default:
-                    break
+        do {
+            let runtime = try appEnv.xmppRuntime()
+            let events = await runtime.events()
+            eventsTask = Task { [weak self] in
+                for await event in events {
+                    guard !Task.isCancelled else { return }
+                    await self?.handle(event)
                 }
             }
+            try await loadInitialSnapshots()
+        } catch {
+            changingPhase = .changingError
+            stop()
         }
-
-        await refreshOnlineRosterAvatars()
     }
 
     func stop() {
@@ -81,40 +62,127 @@ enum ContactsListScreenChangingPhase: Equatable {
         changingPhase = .idle
     }
 
-    func removeContact(owner: BareJID, item: RosterItem) async {
-        changingPhase = .startChanging
-        await Task.yield()
+    func removeContact(owner: BareJID, item: RosterContactSnapshot) async {
+        await perform(owner: owner) { runtime, clientID in
+            let operationID = try await runtime.removeRosterItem(item.jid, account: owner)
+            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
+        }
+    }
 
-        let clients = appEnv.clients
-        let jid = item.jid
+    func approveSubscription(owner: BareJID, jid: BareJID) async {
+        await perform(owner: owner) { runtime, clientID in
+            let operationID = try await runtime.approveSubscription(from: jid, account: owner)
+            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
+        }
+        subscriptionRequests[owner]?.remove(jid)
+    }
+
+    func rejectSubscription(owner: BareJID, jid: BareJID) async {
+        await perform(owner: owner) { runtime, clientID in
+            let operationID = try await runtime.rejectSubscription(from: jid, account: owner)
+            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
+        }
+        subscriptionRequests[owner]?.remove(jid)
+    }
+
+    private func loadInitialSnapshots() async throws {
+        let runtime = try appEnv.xmppRuntime()
+        let accounts = try await appEnv.accounts().filter(\.enabled)
+
+        for account in accounts {
+            let owner = account.bareJID
+            subscriptionRequests[owner] = Set(await runtime.pendingSubscriptionRequests(for: owner))
+            if let snapshot = try? await runtime.rosterSnapshot(for: owner) {
+                updateContacts(items: snapshot.items, for: owner)
+                await refreshAvatars(for: snapshot.items, owner: owner, runtime: runtime)
+            }
+            if let snapshot = try? await runtime.presenceSnapshot(for: owner) {
+                updatePresence(snapshot, for: owner)
+            }
+            _ = try? await runtime.fetchRoster(for: owner)
+        }
+    }
+
+    private func handle(_ event: XMPPEvent) async {
+        guard let owner = event.account else { return }
+
+        switch event.kind {
+        case .rosterChanged(let snapshot):
+            changingPhase = .idle
+            updateContacts(items: snapshot.items, for: owner)
+            if let runtime = try? appEnv.xmppRuntime() {
+                await refreshAvatars(for: snapshot.items, owner: owner, runtime: runtime)
+            }
+
+        case .presenceChanged(let snapshot):
+            updatePresence(snapshot, for: owner)
+
+        case .avatarChanged(let jid, let avatar):
+            if let avatar {
+                avatars[owner, default: [:]][jid] = avatar
+            } else {
+                avatars[owner]?[jid] = nil
+            }
+
+        case .subscriptionRequest(let jid):
+            subscriptionRequests[owner, default: []].insert(jid)
+
+        case .subscriptionApproved(let jid), .subscriptionRemoved(let jid):
+            subscriptionRequests[owner]?.remove(jid)
+
+        case .error(_):
+            if changingPhase == .startChanging {
+                changingPhase = .changingError
+            }
+
+        default:
+            break
+        }
+    }
+
+    private func perform(
+        owner: BareJID,
+        operation: (XMPPRuntime, XMPPClientID) async throws -> Void
+    ) async {
+        guard changingPhase == .idle else { return }
+        changingPhase = .startChanging
 
         do {
-            try await clients.send(.init(owner: owner, action: .roster(.removeItem(jid))))
+            let runtime = try appEnv.xmppRuntime()
+            guard let clientID = await runtime.clientID(for: owner) else {
+                throw XMPPError.from(code: AXC_ERROR_NOT_FOUND)
+            }
+            try await operation(runtime, clientID)
+            changingPhase = .idle
         } catch {
             changingPhase = .changingError
         }
     }
 
-    private func refreshOnlineRosterAvatars() async {
-        let owners = await appEnv.clients.onlineOwners()
-        for owner in owners {
-            await refreshRosterAvatar(for: owner)
+    private func refreshAvatars(
+        for items: [RosterContactSnapshot],
+        owner: BareJID,
+        runtime: XMPPRuntime
+    ) async {
+        var values = avatars[owner] ?? [:]
+        let currentJIDs = Set(items.map(\.jid))
+        values = values.filter { currentJIDs.contains($0.key) }
+
+        for item in items {
+            if let avatar = try? await runtime.avatarSnapshot(for: item.jid, account: owner) {
+                values[item.jid] = avatar
+            } else {
+                values.removeValue(forKey: item.jid)
+            }
         }
+        avatars[owner] = values
     }
 
-    private func refreshRosterAvatar(for owner: BareJID) async {
-        guard !avatarRefreshOwners.contains(owner) else {
-            return
-        }
-
-        avatarRefreshOwners.insert(owner)
-        try? await appEnv.clients.sendIfOnline(.init(
-            owner: owner,
-            action: .avatars(.refreshRoster)
-        ))
+    private func updatePresence(_ snapshot: PresenceRosterSnapshot, for owner: BareJID) {
+        presences[owner] = Dictionary(uniqueKeysWithValues: snapshot.contacts.map { ($0.jid, $0) })
     }
 
-    private func updateContacts(items: [RosterItem], for owner: BareJID) {
+    private func updateContacts(items: [RosterContactSnapshot], for owner: BareJID) {
         allContacts[owner] = items.sorted()
         applyFilter()
     }
@@ -129,14 +197,14 @@ enum ContactsListScreenChangingPhase: Equatable {
             return
         }
 
-        contacts = allContacts
-            .mapValues { items in
-                items.filter { item in
-                    item.jid.rawValue.lowercased().contains(query) || item.name?.lowercased().contains(query) == true
-                }
+        contacts = allContacts.reduce(into: [:]) { result, entry in
+            let items = entry.value.filter { item in
+                item.jid.rawValue.lowercased().contains(query)
+                    || item.name?.lowercased().contains(query) == true
             }
-            .filter { _, items in
-                !items.isEmpty
+            if !items.isEmpty {
+                result[entry.key] = items
             }
+        }
     }
 }

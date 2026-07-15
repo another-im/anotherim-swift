@@ -59,9 +59,15 @@ final class CutoverFoundationTests: XCTestCase {
         let secondID = try await runtime.addAccount(second, applicationSupportURL: rootURL)
 
         XCTAssertNotEqual(firstID, secondID)
+        XCTAssertEqual(
+            await runtime.activeAccounts(),
+            [first.bareJID, second.bareJID]
+        )
+
         await runtime.removeClient(firstID)
-        let secondState = await runtime.state(for: second.bareJID)
-        XCTAssertEqual(secondState, .stopped)
+
+        XCTAssertEqual(await runtime.activeAccounts(), [second.bareJID])
+        XCTAssertEqual(await runtime.state(for: second.bareJID), .stopped)
 
         await runtime.close()
     }
@@ -151,5 +157,76 @@ final class CutoverFoundationTests: XCTestCase {
         }
 
         await runtime.close()
+    }
+
+    func testAccountsStoreUpdatesEnabledState() async throws {
+        let rootURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: rootURL) }
+
+        let store = try AccountsStore(
+            databaseURL: rootURL.appendingPathComponent("accounts.sqlite3"),
+            key: Data(repeating: 0x31, count: 32)
+        )
+        let account = try AccountRecord.provisional(
+            bareJID: BareJID("state@example.org"),
+            password: "pencil"
+        )
+        _ = try await store.saveAccount(account)
+
+        let disabled = try await store.setAccountEnabled(false, for: account.bareJID)
+        XCTAssertFalse(disabled.enabled)
+        XCTAssertTrue(try await store.enabledAccounts().isEmpty)
+
+        let enabled = try await store.setAccountEnabled(true, for: account.bareJID)
+        XCTAssertTrue(enabled.enabled)
+        XCTAssertEqual(try await store.enabledAccounts().map(\.bareJID), [account.bareJID])
+    }
+
+    func testSnapshotValuesOwnCopiedData() throws {
+        var source = Data([0x01, 0x02, 0x03])
+        let jid = try BareJID("avatar@example.org")
+        let snapshot = AvatarSnapshot(
+            jid: jid,
+            hash: "hash",
+            mimeType: "image/png",
+            source: .pep,
+            byteCount: source.count,
+            width: 1,
+            height: 1,
+            data: source
+        )
+
+        source[0] = 0xFF
+
+        XCTAssertEqual(snapshot.data, Data([0x01, 0x02, 0x03]))
+    }
+
+    func testRosterAndPresenceSnapshotsRemainAccountScoped() throws {
+        let owner = try BareJID("owner@example.org")
+        let contact = try BareJID("contact@example.org")
+        let roster = RosterSnapshot(
+            revision: 7,
+            version: "v1",
+            items: [
+                RosterContactSnapshot(
+                    jid: contact,
+                    name: "Contact",
+                    subscription: .both,
+                    ask: .none,
+                    approved: true,
+                    groups: ["Friends"]
+                ),
+            ]
+        )
+        let event = XMPPEvent(
+            clientID: XMPPClientID(rawValue: 42),
+            account: owner,
+            sequence: 9,
+            kind: .rosterChanged(roster)
+        )
+
+        XCTAssertEqual(event.account, owner)
+        XCTAssertEqual(event.kind, .rosterChanged(roster))
     }
 }

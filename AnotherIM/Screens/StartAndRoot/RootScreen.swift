@@ -30,10 +30,9 @@ struct RootScreen: View {
             PinCodeScreen(viewModel: PinCodeViewModel(mode: .unlock, env: env))
 
         case .welcome(let availability):
-            StartScreen()
-            // RouterView { _ in
-            //     WelcomeScreen(availability: availability)
-            // }
+            RouterView { _ in
+                WelcomeScreen(availability: availability)
+            }
 
         case .main:
             StartScreen()
@@ -42,20 +41,19 @@ struct RootScreen: View {
             // }
 
         case .failed(let reason):
-            StartScreen()
-            // VStack(spacing: 16) {
-            //     Text(L10n.Global.startupError)
-            //         .font(.headline)
-            //     Text(reason)
-            //         .font(.footnote)
-            //         .multilineTextAlignment(.center)
-            //     Button(L10n.Global.retry) {
-            //         Task {
-            //             await env.retryBootstrap()
-            //         }
-            //     }
-            // }
-            // .padding()
+            VStack(spacing: 16) {
+                Text(L10n.Global.startupError)
+                    .font(.headline)
+                Text(reason)
+                    .font(.footnote)
+                    .multilineTextAlignment(.center)
+                Button(L10n.Global.retry) {
+                    Task {
+                        await env.retryBootstrap()
+                    }
+                }
+            }
+            .padding()
         }
     }
 }

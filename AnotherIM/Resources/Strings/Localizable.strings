@@ -2,11 +2,11 @@
 "Global.name" = "another.im";
 "Global.cancel" = "Cancel";
 "Global.search" = "Search";
-//"Global.ok" = "Ok";
+"Global.ok" = "Ok";
 //"Global.error" = "Error";
-//"Global.retry" = "Retry";
+"Global.retry" = "Retry";
 //"Global.save" = "Save";
-//"Global.startupError" = "Startup failed. Probably this device not supported yet.";
+"Global.startupError" = "Startup failed. Probably this device not supported yet.";
 
 // MARK: - Pin code
 "PinCode.enter" = "Enter PIN";
@@ -45,6 +45,16 @@
 "Omemo.policy.preferEncrypted" = "Prefer encrypted"; 
 "Omemo.policy.requireEncrypted" = "Require encrypted"; 
 
+// MARK: - Welcome
+"Start.subtitle" = "Free and secure messaging and calls.";
+"Start.Btn.login" = "Enter with JID";
+"Start.Btn.register" = "New Account";
+
+// MARK: - Accounts
+"Accounts.Disabled.title" = "All accounts are disabled";
+"Accounts.Disabled.message" = "Account management is not restored yet. Use login to add or refresh an account.";
+
+
 
 
 
@@ -56,15 +66,6 @@
 // ========================================================================
 //// MARK: - General
 //
-//
-//// MARK: - Welcome
-//"Start.subtitle" = "Free and secure messaging and calls.";
-//"Start.Btn.login" = "Enter with JID";
-//"Start.Btn.register" = "New Account";
-//
-//// MARK: - Accounts
-//"Accounts.Disabled.title" = "All accounts are disabled";
-//"Accounts.Disabled.message" = "Account management is not restored yet. Use login to add or refresh an account.";
 //
 //// MARK: - Login
 //"Login.title" = "Let\'s go!";

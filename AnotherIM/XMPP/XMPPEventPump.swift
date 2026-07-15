@@ -670,21 +670,3 @@ private extension XMPPEventPump {
         )
     }
 }
-
-#if DEBUG && canImport(os)
-    private let xmppLog = Logger(subsystem: "im.narayana.anotherim", category: "XMPP")
-
-    func anotherIMXMPPLogCallback(
-        _ record: UnsafePointer<axc_log_record_t>?,
-        _: UnsafeMutableRawPointer?
-    ) {
-        guard let record else { return }
-        let value = record.pointee
-        let level = axc_log_level_name(value.level).map(String.init(cString:)) ?? "UNKNOWN"
-        let subsystem = string(value.subsystem) ?? "axc"
-        let message = string(value.message) ?? ""
-        xmppLog.debug(
-            "[\(level, privacy: .public)] [\(subsystem, privacy: .public)] client=\(value.client_id) generation=\(value.connection_generation) sequence=\(value.sequence) \(message, privacy: .public)"
-        )
-    }
-#endif

@@ -30,11 +30,46 @@ extension XMPPRuntime {
     }
 }
 
+private final class XMPPLogContext: Sendable {
+    let logger: LogSink
+
+    init(logger: LogSink) {
+        self.logger = logger
+    }
+}
+
+private func anotherIMXMPPLogCallback(_ record: UnsafePointer<axc_log_record_t>?, _ userData: UnsafeMutableRawPointer?) {
+    guard let record, let userData else { return }
+
+    let context = Unmanaged<XMPPLogContext>
+        .fromOpaque(userData)
+        .takeUnretainedValue()
+
+    let value = record.pointee
+    let subsystem = string(value.subsystem) ?? "axc"
+    let message = string(value.message) ?? ""
+
+    context.logger.log(
+        "[xmpp]",
+        .trace,
+        subsystem,
+        [
+            "client": "\(value.client_id)",
+            "generation": "\(value.connection_generation)",
+            "sequence": "\(value.sequence)",
+            "message": message
+        ],
+        nil
+    )
+}
+
+// MARK: - Runtime
 actor XMPPRuntime {
     private(set) var clients: [XMPPClientID: ClientContext] = [:]
     private(set) var accountClients: [BareJID: XMPPClientID] = [:]
+    let logger: LogSink
 
-    private let logger: LogSink
+    private let logContext: XMPPLogContext
     private let runtime: OpaquePointer
     private var pump: XMPPEventPump?
 
@@ -55,6 +90,8 @@ actor XMPPRuntime {
     private var shutdown = false
 
     init(logger: LogSink) throws {
+        let logContext = XMPPLogContext(logger: logger)
+        self.logContext = logContext
         self.logger = logger
 
         try checkXMPP(axc_library_init())
@@ -69,7 +106,10 @@ actor XMPPRuntime {
         eventContinuation = eventChannel.continuation
 
         #if DEBUG
-            axc_set_log_callback(anotherIMXMPPLogCallback, nil)
+            axc_set_log_callback(
+                anotherIMXMPPLogCallback,
+                Unmanaged.passUnretained(logContext).toOpaque()
+            )
         #else
             axc_set_log_callback(nil, nil)
         #endif
@@ -111,6 +151,7 @@ actor XMPPRuntime {
         completedOperationOrder.removeAll()
         axc_runtime_free(runtime)
         axc_library_shutdown()
+        axc_set_log_callback(nil, nil)
         shutdown = true
     }
 

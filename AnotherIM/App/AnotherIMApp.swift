@@ -18,14 +18,13 @@ struct AnotherIMApp: App {
             RootScreen()
                 .environmentObject(env)
                 .onChange(of: scenePhase) { _, phase in
-                    print(phase)
-                    // Task {
-                    //     await env.handleScenePhase(phase)
-                    // }
+                    Task {
+                        await env.handleScenePhase(phase)
+                    }
                 }
                 .task {
                     await env.bootstrap()
-                    // await env.handleScenePhase(scenePhase)
+                    await env.handleScenePhase(scenePhase)
                 }
         }
     }

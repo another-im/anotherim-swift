@@ -129,3 +129,4 @@ excluded:
   - "**/Generated"
   - xmls
   - Legacy
+  - Legacy2

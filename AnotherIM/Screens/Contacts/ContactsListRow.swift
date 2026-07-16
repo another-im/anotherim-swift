@@ -39,11 +39,15 @@ struct ContactsListRow: View {
         }
         .contextMenu(
             menuItems: {
-                Button(L10n.Contacts.Action.sendMessage, systemImage: "message", action: startChat)
+                Section {
+                    subscriptionContextMenu
+                } header: {
+                    Text(L10n.Contacts.Subscription.requestsTitle)
+                }
 
                 Divider()
 
-                subscriptionContextMenu
+                Button(L10n.Contacts.Action.sendMessage, systemImage: "message", action: startChat)
 
                 Divider()
 
@@ -205,43 +209,43 @@ extension ContactsListRow {
             )
         }
 
-        // if hasOutgoingRequest {
-        //     Button(
-        //         L10n.Contacts.Subscription.cancelRequest,
-        //         systemImage: "xmark.circle",
-        //         role: .destructive,
-        //         action: onUnsubscribe
-        //     )
-        // } else if receivesPresence {
-        //     Button(
-        //         L10n.Contacts.Subscription.stopReceiving,
-        //         systemImage: "eye.slash",
-        //         role: .destructive,
-        //         action: onUnsubscribe
-        //     )
-        // } else {
-        //     Button(
-        //         L10n.Contacts.Subscription.request,
-        //         systemImage: "person.badge.plus",
-        //         action: onRequest
-        //     )
-        // }
-        //
-        // if sharesPresence {
-        //     Button(
-        //         L10n.Contacts.Subscription.stopSharing,
-        //         systemImage: "person.badge.minus",
-        //         role: .destructive,
-        //         action: onReject
-        //     )
-        // } else if item?.approved == true, !hasIncomingRequest {
-        //     Button(
-        //         L10n.Contacts.Subscription.revokeApproval,
-        //         systemImage: "hand.raised.slash",
-        //         role: .destructive,
-        //         action: onReject
-        //     )
-        // }
+        if hasOutgoingRequest {
+            Button(
+                L10n.Contacts.Subscription.cancelRequest,
+                systemImage: "xmark.circle",
+                role: .destructive,
+                action: onUnsubscribe
+            )
+        } else if receivesPresence {
+            Button(
+                L10n.Contacts.Subscription.stopReceiving,
+                systemImage: "eye.slash",
+                role: .destructive,
+                action: onUnsubscribe
+            )
+        } else {
+            Button(
+                L10n.Contacts.Subscription.request,
+                systemImage: "person.badge.plus",
+                action: onRequest
+            )
+        }
+
+        if sharesPresence {
+            Button(
+                L10n.Contacts.Subscription.stopSharing,
+                systemImage: "person.badge.minus",
+                role: .destructive,
+                action: onReject
+            )
+        } else if item?.approved == true, !hasIncomingRequest {
+            Button(
+                L10n.Contacts.Subscription.revokeApproval,
+                systemImage: "hand.raised.slash",
+                role: .destructive,
+                action: onReject
+            )
+        }
     }
 }
 
@@ -371,103 +375,4 @@ extension ContactsListRow {
 //         }
 //     }
 //
-//
-//
-//
-//
-//
-//     private var presenceText: String {
-//         guard let presence, presence.isAvailable else { return L10n.Contacts.Presence.offline }
-//         if let status = presence.status, !status.isEmpty {
-//             return status
-//         }
-//         return L10n.Contacts.Presence.online
-//     }
-//
-//
-//
-// }
-
-// private struct ContactsScreenRow: View {
-//     @Environment(\.router) var router
-//
-//     var owner: String
-//     var item: RosterItem
-//     var name: String {
-//         item.name ?? item.jid
-//     }
-//
-//     var body: some View {
-//         SharedActionListRow(
-//             iconType: .charCircle(name.firstLetter),
-//             text: name,
-//             controlType: .none
-//         )
-//         .onTapGesture {
-//             startChat()
-//         }
-//         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-//             Button {
-//                 showDeleteAlert()
-//             } label: {
-//                 Label("", systemImage: "trash")
-//             }
-//             .tint(Color.red)
-//         }
-//         .contextMenu(menuItems: {
-//             Button(L10n.Contacts.sendMessage, systemImage: "message") {
-//                 startChat()
-//             }
-//
-//             Divider()
-//
-//             Button(L10n.Contacts.editContact) {
-//                 print("\nEdit contact not implemented\n")
-//             }
-//
-//             Button(L10n.Contacts.selectContact) {
-//                 print("\nSelect contactnot implemented\n")
-//             }
-//
-//             Divider()
-//
-//             Button(L10n.Contacts.deleteContact, systemImage: "trash", role: .destructive) {
-//                 showDeleteAlert()
-//             }
-//         }, preview: {
-//             ConversationPreviewScreen()
-//                 .frame(width: 400, height: 400)
-//                 .task {
-//                     await appStore.send(.conversationsList(.makeAndOpenConversation(with: item.jid)))
-//                 }
-//         })
-//     }
-//
-//     private func showDeleteAlert() {
-//         router.showAlert(
-//             .alert,
-//             title: L10n.Contacts.deleteContact,
-//             subtitle: L10n.Contacts.Delete.message
-//         ) {
-//             Button(role: .cancel) {} label: {
-//                 Text(L10n.Global.cancel)
-//             }
-//             Button(role: .destructive) {
-//                 Task.detached {
-//                     await appStore.send(.roster(.removeContact(owner: owner, jid: item.jid)))
-//                 }
-//             } label: {
-//                 Text(L10n.Global.ok)
-//             }
-//         }
-//     }
-//
-//     private func startChat() {
-//         Task {
-//             await appStore.send(.conversationsList(.makeAndOpenConversation(with: item.jid)))
-//         }
-//         router.showScreen(.push) { _ in
-//             ConversationScreen()
-//         }
-//     }
 // }

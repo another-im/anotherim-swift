@@ -148,6 +148,43 @@ extension ContactsListViewModel {
             _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
         }
     }
+
+    func applyUnsubscribe(owner: BareJID, jid: BareJID) {
+        presences[owner]?[jid] = nil
+
+        guard
+            var items = allContacts[owner],
+            let index = items.firstIndex(where: { $0.jid == jid })
+        else {
+            return
+        }
+
+        let item = items[index]
+        let subscription: RosterSubscription
+
+        switch item.subscription {
+        case .to:
+            subscription = .none
+
+        case .both:
+            subscription = .from
+
+        default:
+            subscription = item.subscription
+        }
+
+        items[index] = RosterContactSnapshot(
+            jid: item.jid,
+            name: item.name,
+            subscription: subscription,
+            ask: .none,
+            approved: item.approved,
+            groups: item.groups
+        )
+
+        allContacts[owner] = items
+        applyFilter()
+    }
 }
 
 // MARK: - Loading and handling

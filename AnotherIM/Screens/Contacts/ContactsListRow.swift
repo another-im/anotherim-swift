@@ -27,22 +27,24 @@ struct ContactsListRow: View {
             subBlock: subBlock
         )
         .onTapGesture {
-            // startChat()
+            startChat()
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            Button {
-                showDeleteAlert()
-            } label: {
-                Label("", systemImage: "trash")
+            if item != nil {
+                Button {
+                    showDeleteAlert()
+                } label: {
+                    Label("", systemImage: "trash")
+                }
+                .tint(Color.red)
             }
-            .tint(Color.red)
         }
         .contextMenu(
             menuItems: {
                 Section {
                     subscriptionContextMenu
                 } header: {
-                    Text(L10n.Contacts.Subscription.requestsTitle)
+                    Text(L10n.Contacts.Subscription.actionsTitle)
                 }
 
                 Divider()
@@ -80,20 +82,16 @@ struct ContactsListRow: View {
 
 // MARK: - Components
 private extension ContactsListRow {
-    @ViewBuilder func iconMark() -> some View {
-        if item != nil {
-            if let presence {
-                Circle()
-                    .fill(presence.show == .available ? Color.Rainbow.greenDark300 : Color.Material.Shape.lightBorder)
-                    .frame(width: 10, height: 10)
-                    .overlay {
-                        Circle().stroke(Color.Material.Background.light, lineWidth: 2)
-                    }
-            } else {
-                EmptyView()
-            }
-        } else {
-            EmptyView()
+    @ViewBuilder
+    func iconMark() -> some View {
+        if receivesPresence {
+            Circle()
+                .fill(presenceColor)
+                .frame(width: 10, height: 10)
+                .overlay {
+                    Circle()
+                        .stroke(Color.Material.Background.light, lineWidth: 2)
+                }
         }
     }
 
@@ -182,11 +180,11 @@ extension ContactsListRow {
     }
 
     var subscriptionText: String? {
-        if hasOutgoingRequest {
-            return L10n.Contacts.Subscription.waiting
-        }
         if hasIncomingRequest, hasOutgoingRequest {
             return L10n.Contacts.Subscription.mutualPending
+        }
+        if hasOutgoingRequest {
+            return L10n.Contacts.Subscription.waiting
         }
         if hasIncomingRequest {
             return L10n.Contacts.Subscription.incoming
@@ -245,6 +243,29 @@ extension ContactsListRow {
                 role: .destructive,
                 action: onReject
             )
+        }
+    }
+
+    var presenceColor: Color {
+        guard let presence, presence.isAvailable else {
+            return Color.Material.Shape.lightBorder
+        }
+
+        switch presence.show {
+        case .available:
+            return Color.Rainbow.greenDark300
+
+        case .chat:
+            return Color.Rainbow.greenDark500
+
+        case .away:
+            return Color.Rainbow.yellowDark500
+
+        case .extendedAway:
+            return Color.Rainbow.orangeDark500
+
+        case .doNotDisturb:
+            return Color.Rainbow.red800
         }
     }
 }

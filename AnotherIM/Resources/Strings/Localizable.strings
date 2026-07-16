@@ -124,11 +124,11 @@
 "Contacts.Delete.message" = "Contact will be removed from roster";
 "Contacts.Presence.online" = "Online";
 "Contacts.Presence.offline" = "Offline";
+"Contacts.Subscription.actionsTitle" = "Presence and subscriptions";
 "Contacts.Subscription.waiting" = "Your subscription request is waiting for approval.";
 "Contacts.Subscription.mutualPending" = "Mutual subscription requests pending.";
 "Contacts.Subscription.longPressHint" = "Long press for actions.";
 "Contacts.Subscription.incoming" = "Wants to see your presence (subscription request).";
-"Contacts.Subscription.requestsTitle" = "Subscription requests";
 //"Contacts.Subscription.incomingPrompt" = "Incoming subscription request";
 //"Contacts.Subscription.mutual" = "Presence shared both ways";
 //"Contacts.Subscription.receiving" = "You receive their presence";
@@ -142,7 +142,7 @@
 "Contacts.Subscription.reject" = "Reject subscription";
 "Contacts.Subscription.stopReceiving" = "Stop receiving presence";
 "Contacts.Subscription.stopSharing" = "Stop sharing presence";
-"Contacts.Subscription.revokeApproval" = "Revoke subscription";
+"Contacts.Subscription.revokeApproval" = "Revoke pre-approval";
 
 // MARK: - Chat
 //"Chat.textfieldPrompt" = "Type a message";

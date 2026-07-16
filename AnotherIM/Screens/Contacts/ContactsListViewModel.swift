@@ -74,12 +74,33 @@ final class ContactsListViewModel: ObservableObject {
         }
     }
 
-    func resetPhase() {
-        changingPhase = .idle
+    var visibleOwners: [BareJID] {
+        let contactOwners = contacts.reduce(into: Set<BareJID>()) { result, entry in
+            if !entry.value.isEmpty {
+                result.insert(entry.key)
+            }
+        }
+        let requestOwners = subscriptionRequests.reduce(into: Set<BareJID>()) { result, entry in
+            if !requestOnlyJIDs(for: entry.key).isEmpty {
+                result.insert(entry.key)
+            }
+        }
+        return contactOwners.union(requestOwners).sorted()
     }
 
-    func containsContact(_ jid: BareJID, owner: BareJID) -> Bool {
-        allContacts[owner]?.contains { $0.jid == jid } == true
+    var hasVisibleRows: Bool {
+        !visibleOwners.isEmpty
+    }
+
+    func requestOnlyJIDs(for owner: BareJID) -> [BareJID] {
+        let rosterJIDs = Set(allContacts[owner, default: []].map(\.jid))
+        return subscriptionRequests[owner, default: []]
+            .filter { !rosterJIDs.contains($0) && matchesSearch($0) }
+            .sorted()
+    }
+
+    func resetPhase() {
+        changingPhase = .idle
     }
 }
 
@@ -237,9 +258,7 @@ private extension ContactsListViewModel {
     }
 
     func applyFilter() {
-        let query = searchString
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
+        let query = normalizedSearch
 
         guard !query.isEmpty else {
             contacts = allContacts
@@ -255,5 +274,15 @@ private extension ContactsListViewModel {
                 result[entry.key] = items
             }
         }
+    }
+
+    var normalizedSearch: String {
+        searchString
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+    }
+
+    func matchesSearch(_ jid: BareJID) -> Bool {
+        normalizedSearch.isEmpty || jid.rawValue.lowercased().contains(normalizedSearch)
     }
 }

@@ -117,9 +117,11 @@ private extension RegistrationViewModel {
 
         challengeUsername = username.trimmingCharacters(in: .whitespacesAndNewlines)
         challengePassword = password
-        resetChallenge()
         if keepingCaptchaError {
+            captcha = ""
             captchaError = savedCaptchaError
+        } else {
+            resetChallenge()
         }
         registrationPhase = .inProgress
 
@@ -145,27 +147,35 @@ private extension RegistrationViewModel {
             await worker.forgetProvisionalClient()
             registrationPhase = .idle
         } catch let error as RegistrationError {
-            guard attemptNumber == currentAttempt else { return }
-            password = ""
-            confirmPassword = ""
-            resetChallenge()
-            registrationPhase = .error(error.localizedText)
-            await worker.reset()
+            await handleRegistrationFailure(error, attempt: currentAttempt)
         } catch let error as XMPPError {
-            guard attemptNumber == currentAttempt else { return }
-            password = ""
-            confirmPassword = ""
-            resetChallenge()
-            registrationPhase = .error(RegistrationError(error: error).localizedText)
-            await worker.reset()
+            await handleRegistrationFailure(
+                RegistrationError(error: error, captchaExpected: captchaState != nil),
+                attempt: currentAttempt
+            )
         } catch {
-            guard attemptNumber == currentAttempt else { return }
-            password = ""
-            confirmPassword = ""
-            resetChallenge()
-            registrationPhase = .error(RegistrationError.unknown.localizedText)
-            await worker.reset()
+            await handleRegistrationFailure(.unknown, attempt: currentAttempt)
         }
+    }
+
+    func handleRegistrationFailure(_ error: RegistrationError, attempt: Int) async {
+        guard attemptNumber == attempt else { return }
+
+        await worker.reset()
+        guard attemptNumber == attempt else { return }
+
+        if error == .captchaRejected {
+            captcha = ""
+            captchaError = error.localizedText
+            Task { [weak self] in
+                guard let self, self.attemptNumber == attempt else { return }
+                await self.startRegistration(keepingCaptchaError: true)
+            }
+            return
+        }
+
+        resetChallenge()
+        registrationPhase = .error(error.localizedText)
     }
 
     func submitCaptcha() async {
@@ -378,11 +388,11 @@ private actor RegistrationWorker {
                 }
 
             case .registrationFailed(let error), .error(let error):
-                throw RegistrationError(error: error)
+                throw error
 
             case .actionResult(let result):
                 if let error = result.error {
-                    throw RegistrationError(error: error)
+                    throw error
                 }
                 if result.status == .failed || result.status == .cancelled {
                     throw RegistrationError.streamClosed
@@ -390,7 +400,7 @@ private actor RegistrationWorker {
 
             case .disconnected(let error):
                 if let error {
-                    throw RegistrationError(error: error)
+                    throw error
                 }
                 throw RegistrationError.streamClosed
 
@@ -556,6 +566,7 @@ private enum RegistrationError: Error, Equatable {
     case certificateApprovalFailed
     case connectionFailed
     case streamClosed
+    case server(String)
     case unknown
 
     var localizedText: String {
@@ -587,12 +598,22 @@ private enum RegistrationError: Error, Equatable {
         case .streamClosed:
             L10n.Login.Error.streamClosed
 
+        case .server(let text):
+            text
+
         case .unknown:
             L10n.Registration.Error.unknown
         }
     }
 
-    init(error: XMPPError) {
+    init(error: XMPPError, captchaExpected: Bool) {
+        let serverText = error.serverText?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let captchaRejected = captchaExpected
+            && (
+                error.xmppCondition == Int32(AXC_XMPP_ERROR_NOT_ACCEPTABLE.rawValue)
+                    || serverText?.localizedCaseInsensitiveContains("captcha") == true
+            )
+
         if error.xmppCondition == Int32(AXC_XMPP_ERROR_CONFLICT.rawValue) {
             self = .usernameTaken
         } else if
@@ -601,6 +622,8 @@ private enum RegistrationError: Error, Equatable {
         // swiftlint:disable:next opening_brace
         {
             self = .tooManyRequests
+        } else if captchaRejected {
+            self = .captchaRejected
         } else if
             error.code == Int32(AXC_ERROR_REGISTRATION_UNAVAILABLE.rawValue)
             || error.code == Int32(AXC_ERROR_REGISTRATION_UNSUPPORTED_CHALLENGE.rawValue)
@@ -611,6 +634,8 @@ private enum RegistrationError: Error, Equatable {
             self = .certificateRejected
         } else if error.category == Int32(AXC_ERROR_CATEGORY_TRANSPORT.rawValue) {
             self = .connectionFailed
+        } else if let serverText, !serverText.isEmpty {
+            self = .server(serverText)
         } else {
             self = .unknown
         }

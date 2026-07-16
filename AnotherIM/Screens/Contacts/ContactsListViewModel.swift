@@ -8,6 +8,7 @@ enum ContactsListScreenChangingPhase: Equatable {
     case changingError
 }
 
+// MARK: - Model
 @MainActor
 final class ContactsListViewModel: ObservableObject {
     @Published private(set) var contacts: [BareJID: [RosterContactSnapshot]] = [:]
@@ -61,14 +62,10 @@ final class ContactsListViewModel: ObservableObject {
     func resetPhase() {
         changingPhase = .idle
     }
+}
 
-    func removeContact(owner: BareJID, item: RosterContactSnapshot) async {
-        await perform(owner: owner) { runtime, clientID in
-            let operationID = try await runtime.removeRosterItem(item.jid, account: owner)
-            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
-        }
-    }
-
+// MARK: - Subscriptions and contacts manipulating
+extension ContactsListViewModel {
     func approveSubscription(owner: BareJID, jid: BareJID) async {
         await perform(owner: owner) { runtime, clientID in
             let operationID = try await runtime.approveSubscription(from: jid, account: owner)
@@ -85,7 +82,17 @@ final class ContactsListViewModel: ObservableObject {
         subscriptionRequests[owner]?.remove(jid)
     }
 
-    private func loadInitialSnapshots() async throws {
+    func removeContact(owner: BareJID, item: RosterContactSnapshot) async {
+        await perform(owner: owner) { runtime, clientID in
+            let operationID = try await runtime.removeRosterItem(item.jid, account: owner)
+            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
+        }
+    }
+}
+
+// MARK: - Loading and handling
+private extension ContactsListViewModel {
+    func loadInitialSnapshots() async throws {
         let runtime = try appEnv.xmppRuntime()
         let accounts = try await appEnv.accounts().filter(\.enabled)
 
@@ -103,7 +110,7 @@ final class ContactsListViewModel: ObservableObject {
         }
     }
 
-    private func handle(_ event: XMPPEvent) async {
+    func handle(_ event: XMPPEvent) async {
         guard let owner = event.account else { return }
 
         switch event.kind {
@@ -130,7 +137,7 @@ final class ContactsListViewModel: ObservableObject {
         case .subscriptionApproved(let jid), .subscriptionRemoved(let jid):
             subscriptionRequests[owner]?.remove(jid)
 
-        case .error(_):
+        case .error:
             if changingPhase == .startChanging {
                 changingPhase = .changingError
             }
@@ -140,10 +147,16 @@ final class ContactsListViewModel: ObservableObject {
         }
     }
 
-    private func perform(
-        owner: BareJID,
-        operation: (XMPPRuntime, XMPPClientID) async throws -> Void
-    ) async {
+    func updatePresence(_ snapshot: PresenceRosterSnapshot, for owner: BareJID) {
+        presences[owner] = Dictionary(uniqueKeysWithValues: snapshot.contacts.map { ($0.jid, $0) })
+    }
+
+    func updateContacts(items: [RosterContactSnapshot], for owner: BareJID) {
+        allContacts[owner] = items.sorted()
+        applyFilter()
+    }
+
+    private func perform(owner: BareJID, operation: (XMPPRuntime, XMPPClientID) async throws -> Void) async {
         guard changingPhase == .idle else { return }
         changingPhase = .startChanging
 
@@ -159,11 +172,7 @@ final class ContactsListViewModel: ObservableObject {
         }
     }
 
-    private func refreshAvatars(
-        for items: [RosterContactSnapshot],
-        owner: BareJID,
-        runtime: XMPPRuntime
-    ) async {
+    private func refreshAvatars(for items: [RosterContactSnapshot], owner: BareJID, runtime: XMPPRuntime) async {
         var values = avatars[owner] ?? [:]
         let currentJIDs = Set(items.map(\.jid))
         values = values.filter { currentJIDs.contains($0.key) }
@@ -176,15 +185,6 @@ final class ContactsListViewModel: ObservableObject {
             }
         }
         avatars[owner] = values
-    }
-
-    private func updatePresence(_ snapshot: PresenceRosterSnapshot, for owner: BareJID) {
-        presences[owner] = Dictionary(uniqueKeysWithValues: snapshot.contacts.map { ($0.jid, $0) })
-    }
-
-    private func updateContacts(items: [RosterContactSnapshot], for owner: BareJID) {
-        allContacts[owner] = items.sorted()
-        applyFilter()
     }
 
     private func applyFilter() {

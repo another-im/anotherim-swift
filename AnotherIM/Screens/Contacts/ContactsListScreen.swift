@@ -20,8 +20,10 @@ struct ContactsListScreen: View {
                 SharedSearchBar(text: $viewModel.searchString)
             },
             content: {
-                if viewModel.contacts.values.flatMap({ $0 }).isEmpty,
-                   viewModel.subscriptionRequests.values.allSatisfy(\.isEmpty)
+                if
+                    viewModel.contacts.values.flatMap({ $0 }).isEmpty,
+                    viewModel.subscriptionRequests.values.allSatisfy(\.isEmpty)
+                // swiftlint:disable:next opening_brace
                 {
                     if viewModel.searchString.isEmpty {
                         emptyContactsView
@@ -97,7 +99,6 @@ struct ContactsListScreen: View {
         .skeleton { viewModel.changingPhase != .idle }
     }
 
-    @ViewBuilder
     private var subscriptionRequestsView: some View {
         ForEach(viewModel.subscriptionRequests.keys.sorted(), id: \.self) { owner in
             let requests = viewModel.subscriptionRequests[owner] ?? []
@@ -249,11 +250,11 @@ private struct ContactsScreenRow: View {
             unreadCount: 0
         )
         router.showScreen(.push) { _ in
-            ChatScreen(viewModel: .init(
-                appEnv: appEnv,
-                owner: owner,
-                chat: chat
-            ))
+            // ChatScreen(viewModel: .init(
+            //     appEnv: appEnv,
+            //     owner: owner,
+            //     chat: chat
+            // ))
         }
     }
 

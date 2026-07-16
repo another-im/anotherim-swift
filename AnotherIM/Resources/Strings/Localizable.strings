@@ -5,7 +5,7 @@
 "Global.ok" = "Ok";
 "Global.error" = "Error";
 "Global.retry" = "Retry";
-//"Global.save" = "Save";
+"Global.save" = "Save";
 "Global.startupError" = "Startup failed. Probably this device not supported yet.";
 
 // MARK: - Pin code
@@ -87,7 +87,6 @@
 "Registration.confirmPassword.label" = "Confirm password";
 "Registration.confirmPassword.hint" = "Repeat your password";
 "Registration.confirmPassword.error" = "Passwords do not match";
-//"Registration.challenge.fallback" = "Open registration page";
 "Registration.error.invalidInput" = "Check registration fields";
 "Registration.error.notAvailable" = "Registration isn't available now";
 "Registration.error.tooManyRequests" = "Too many registration attempts";
@@ -102,6 +101,27 @@
 "Tabs.Name.contacts" = "Contacts";
 "Tabs.Name.conversations" = "Chats";
 "Tabs.Name.settings" = "Settings";
+
+// MARK: - Contacts
+"Contacts.title" = "Contacts";
+"Contacts.Empty.title" = "No Contacts Yet";
+"Contacts.Empty.subtitle" = "Add someone to start a conversation";
+"Contacts.Search.emptyTitle" = "Nothing found";
+"Contacts.Search.emptySubtitle" = "Try changing your search query";
+"Contacts.Action.sendMessage" = "Send message";
+"Contacts.Action.editContact" = "Edit contact";
+"Contacts.Action.selectContact" = "Select contact";
+"Contacts.Action.deleteContact" = "Delete contact";
+"Contacts.Add.title" = "Add Contact";
+"Contacts.Add.explanation" = "Contact JID usually looks like name@domain.tld";
+"Contacts.Add.useAccountLabel" = "Use account";
+"Contacts.Add.useAccountPrompt" = "Use account";
+"Contacts.Add.newContactLabel" = "Contact JID";
+"Contacts.Add.newContactPrompt" = "name@domain.tld";
+"Contacts.Add.Error.noAccount" = "No active account";
+"Contacts.Add.Error.invalidJid" = "Enter contact JID in name@domain.tld format";
+"Contacts.Add.Error.performing" = "Operation is not performed. Server returns error.";
+"Contacts.Delete.message" = "Contact will be removed from roster";
 
 // MARK: - Chat
 //"Chat.textfieldPrompt" = "Type a message";
@@ -142,26 +162,6 @@
 //
 //
 //
-//// MARK: - Contacts
-//"Contacts.title" = "Contacts";
-//"Contacts.Empty.title" = "No Contacts Yet";
-//"Contacts.Empty.subtitle" = "Add someone to start a conversation";
-//"Contacts.Search.emptyTitle" = "Nothing found";
-//"Contacts.Search.emptySubtitle" = "Try changing your search query";
-//"Contacts.Action.sendMessage" = "Send message";
-//"Contacts.Action.editContact" = "Edit contact";
-//"Contacts.Action.selectContact" = "Select contact";
-//"Contacts.Action.deleteContact" = "Delete contact";
-//"Contacts.Add.title" = "Add Contact";
-//"Contacts.Add.explanation" = "Contact JID usually looks like name@domain.tld";
-//"Contacts.Add.useAccountLabel" = "Use account";
-//"Contacts.Add.useAccountPrompt" = "Use account";
-//"Contacts.Add.newContactLabel" = "Contact JID";
-//"Contacts.Add.newContactPrompt" = "name@domain.tld";
-//"Contacts.Add.Error.noAccount" = "No active account";
-//"Contacts.Add.Error.invalidJid" = "Enter contact JID in name@domain.tld format";
-//"Contacts.Add.Error.performing" = "Operation is not performed. Server returns error.";
-//"Contacts.Delete.message" = "Contact will be removed from roster";
 //
 //// MARK: - Chats list screen
 //"ChatsList.title" = "Chats";

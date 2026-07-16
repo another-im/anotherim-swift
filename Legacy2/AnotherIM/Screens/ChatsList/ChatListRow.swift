@@ -75,11 +75,11 @@ struct ChatListRow: View {
 
     private func openChat() {
         router.showScreen(.push) { _ in
-            ChatScreen(viewModel: .init(
-                appEnv: env,
-                owner: owner,
-                chat: chatSummary
-            ))
+            // ChatScreen(viewModel: .init(
+            //     appEnv: env,
+            //     owner: owner,
+            //     chat: chatSummary
+            // ))
         }
     }
 }

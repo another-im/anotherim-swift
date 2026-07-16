@@ -54,10 +54,10 @@
 //"Login.btn" = "Continue";
 //"Login.noAccount" = "Don't have an account?";
 //"Login.createNew" = "Create new";
-//"Login.Error.invalidCredentials" = "Invalid username or password";
+"Login.Error.invalidCredentials" = "Invalid username or password";
 "Login.Error.connectionFailed" = "Connection failed. Check internet connection, JID and password";
 "Login.Error.streamClosed" = "Connection was closed";
-//"Login.Error.unknown" = "Unknown error";
+"Login.Error.unknown" = "Unknown error";
 
 // MARK: - Registration
 "Registration.title" = "Create new account";

@@ -22,14 +22,19 @@ enum LoginError: Error, Equatable {
         switch self {
         case .invalidCredentials:
             L10n.Login.Error.invalidCredentials
+
         case .certificateRejected:
-            L10n.Login.Error.certificateRejected
+            L10n.Certificate.Error.certificateRejected
+
         case .connectionFailed:
             L10n.Login.Error.connectionFailed
+
         case .certificateApprovalFailed:
-            L10n.Login.Error.certificateApprovalFailed
+            L10n.Certificate.Error.certificateApprovalFailed
+
         case .streamClosed:
             L10n.Login.Error.streamClosed
+
         case .unknown:
             L10n.Login.Error.unknown
         }
@@ -69,10 +74,8 @@ final class LoginViewModel: ObservableObject {
 
     var isLoading: Bool {
         switch loginPhase {
-        case .startLogin, .certApprovalRequested:
-            true
-        case .idle, .error:
-            false
+        case .startLogin, .certApprovalRequested: true
+        case .idle, .error: false
         }
     }
 
@@ -132,7 +135,7 @@ final class LoginViewModel: ObservableObject {
 }
 
 private actor LoginWorker {
-    struct Result: Sendable {
+    struct Result {
         let account: AccountRecord
         let clientID: XMPPClientID
     }

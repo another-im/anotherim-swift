@@ -91,7 +91,6 @@ struct ContactsListScreen: View {
             avatar: viewModel.avatars[owner]?[jid],
             presence: viewModel.presences[owner]?[jid],
             hasIncomingRequest: viewModel.subscriptionRequests[owner]?.contains(jid) == true,
-            appEnv: env,
             onRequest: {
                 Task {
                     await viewModel.requestSubscription(owner: owner, jid: jid)

@@ -5,10 +5,13 @@ enum SharedActionListRowControlType {
     case switcher(isOn: Binding<Bool>)
 }
 
-struct SharedActionListRow: View {
+struct SharedActionListRow<IconOverlay: View, BottomBlock: View>: View {
     let iconType: SharedListRowIconType
     let text: String
+    let isTextPlaceholder: Bool
     let controlType: SharedActionListRowControlType
+    @ViewBuilder let iconOverlay: IconOverlay
+    @ViewBuilder let subBlock: BottomBlock
 
     var body: some View {
         VStack(spacing: 0) {
@@ -18,12 +21,24 @@ struct SharedActionListRow: View {
                     iconType: iconType,
                     iconSize: .medium
                 )
+                .overlay(alignment: .bottomTrailing) {
+                    iconOverlay
+                }
 
                 // Text
-                Text(text)
-                    .foregroundStyle(Color.Material.Text.main)
-                    .font(.body2)
-                    .lineLimit(1)
+                VStack(alignment: .leading, spacing: UIConstants.Spacing.small) {
+                    Text(text)
+                        .foregroundStyle(
+                            isTextPlaceholder ?
+                                Color.Material.Text.placeholder :
+                                Color.Material.Text.main
+                        )
+                        .font(.body2)
+                        .lineLimit(1)
+
+                    // Sub block with text or something (or empty)
+                    subBlock
+                }
 
                 Spacer()
 
@@ -35,6 +50,7 @@ struct SharedActionListRow: View {
             .padding(.horizontal, UIConstants.Padding.default)
             .padding(.vertical, UIConstants.Padding.small)
 
+            // Separator line
             Rectangle()
                 .frame(maxWidth: .infinity)
                 .frame(height: 1)

@@ -143,9 +143,11 @@ private extension RegistrationViewModel {
             try await appEnv.saveAndStartAccount(
                 result.account,
                 provisionalClientID: result.clientID,
-                trustedCertificates: result.trustedCertificates
+                trustedCertificates: result.trustedCertificates,
+                onPromoted: {
+                    await self.worker.forgetProvisionalClient()
+                }
             )
-            await worker.forgetProvisionalClient()
             registrationPhase = .idle
         } catch let error as RegistrationError {
             await handleRegistrationFailure(error, attempt: currentAttempt)

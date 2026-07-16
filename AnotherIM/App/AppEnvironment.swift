@@ -171,11 +171,12 @@ extension AppEnvironment {
             let accounts = try await store.enabledAccounts()
             for account in accounts {
                 do {
-                    let clientID = try await runtime.addAccount(
+                    _ = try await bootstrapAccount(
                         account,
-                        applicationSupportURL: vault.applicationSupportURL
+                        runtime: runtime,
+                        applicationSupportURL: vault.applicationSupportURL,
+                        waitForBootstrap: false
                     )
-                    _ = try await runtime.connect(clientID)
                 } catch {
                     logger.log(
                         "[bootstrap]",
@@ -213,7 +214,12 @@ extension AppEnvironment {
 
 // MARK: - Account cutover
 extension AppEnvironment {
-    func saveAndStartAccount(_ provisionalAccount: AccountRecord, provisionalClientID: XMPPClientID, trustedCertificates: [CertificateChallenge]) async throws {
+    func saveAndStartAccount(
+        _ provisionalAccount: AccountRecord,
+        provisionalClientID: XMPPClientID,
+        trustedCertificates: [CertificateChallenge],
+        onPromoted: @MainActor () async -> Void
+    ) async throws {
         guard let store else {
             throw AccountsStoreError.missingAccount(provisionalAccount.bareJID.rawValue)
         }
@@ -225,10 +231,12 @@ extension AppEnvironment {
             applicationSupportURL: applicationSupportURL,
             trustedCertificates: trustedCertificates
         )
+        await onPromoted()
 
         do {
             _ = try await store.saveAccount(provisionalAccount)
-            _ = try await runtime.connect(clientID)
+            let operationID = try await runtime.connect(clientID)
+            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
         } catch {
             await runtime.removeClient(clientID)
             try? await store.removeAccount(provisionalAccount.bareJID)
@@ -243,6 +251,23 @@ extension AppEnvironment {
             await runtime.removeClient(clientID)
         }
         try? account.removeStorage(applicationSupportURL: vault.applicationSupportURL)
+    }
+
+    private func bootstrapAccount(
+        _ account: AccountRecord,
+        runtime: XMPPRuntime,
+        applicationSupportURL: URL,
+        waitForBootstrap: Bool
+    ) async throws -> XMPPClientID {
+        let clientID = try await runtime.addAccount(
+            account,
+            applicationSupportURL: applicationSupportURL
+        )
+        let operationID = try await runtime.connect(clientID)
+        if waitForBootstrap {
+            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
+        }
+        return clientID
     }
 }
 

@@ -22,8 +22,10 @@ enum MainTab: SharedTabBarItem {
         switch self {
         case .chats:
             return L10n.Tabs.Name.conversations
+
         case .contacts:
             return L10n.Tabs.Name.contacts
+
         case .settings:
             return L10n.Tabs.Name.settings
         }
@@ -33,8 +35,10 @@ enum MainTab: SharedTabBarItem {
         switch self {
         case .chats:
             return "bubble.left.fill"
+
         case .contacts:
             return "person.2.fill"
+
         case .settings:
             return "gearshape.fill"
         }
@@ -46,14 +50,17 @@ enum MainTab: SharedTabBarItem {
 
     @ViewBuilder
     @MainActor
-    func rootView(env: AppEnvironment) -> some View {
+    func rootView(env _: AppEnvironment) -> some View {
         switch self {
         case .chats:
-            ChatsListScreen(viewModel: .init(appEnv: env))
+            StartScreen()
+        // ChatsListScreen(viewModel: .init(appEnv: env))
         case .contacts:
-            ContactsListScreen(viewModel: .init(appEnv: env))
+            StartScreen()
+        // ContactsListScreen(viewModel: .init(appEnv: env))
         case .settings:
-            SettingsScreen(viewModel: .init(appEnv: env))
+            StartScreen()
+            // SettingsScreen(viewModel: .init(appEnv: env))
         }
     }
 }

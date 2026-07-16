@@ -45,15 +45,15 @@
 "Certificate.Error.certificateApprovalFailed" = "Could not approve certificate";
 
 // MARK: - Login
-//"Login.title" = "Let\'s go!";
-//"Login.subtitle" = "Enter your JID, it should looks like email address";
-//"Login.label.jid" = "JID";
-//"Login.label.password" = "Password";
-//"Login.Hint.jid" = "user@domain.im";
-//"Login.Hint.password" = "password";
-//"Login.btn" = "Continue";
-//"Login.noAccount" = "Don't have an account?";
-//"Login.createNew" = "Create new";
+"Login.title" = "Let\'s go!";
+"Login.subtitle" = "Enter your JID, it should looks like email address";
+"Login.label.jid" = "JID";
+"Login.label.password" = "Password";
+"Login.Hint.jid" = "user@domain.im";
+"Login.Hint.password" = "password";
+"Login.btn" = "Continue";
+"Login.noAccount" = "Don't have an account?";
+"Login.createNew" = "Create new";
 "Login.Error.invalidCredentials" = "Invalid username or password";
 "Login.Error.connectionFailed" = "Connection failed. Check internet connection, JID and password";
 "Login.Error.streamClosed" = "Connection was closed";
@@ -98,6 +98,11 @@
 "Registration.captcha.error" = "Incorrect CAPTCHA, please try again";
 "Registration.captcha.refresh" = "Refresh";
 
+// MARK: - Tabs
+"Tabs.Name.contacts" = "Contacts";
+"Tabs.Name.conversations" = "Chats";
+"Tabs.Name.settings" = "Settings";
+
 // MARK: - Chat
 //"Chat.textfieldPrompt" = "Type a message";
 "Chat.date.today" = "Today";
@@ -136,10 +141,6 @@
 //
 //
 //
-//// MARK: - Tabs
-//"Tabs.Name.contacts" = "Contacts";
-//"Tabs.Name.conversations" = "Chats";
-//"Tabs.Name.settings" = "Settings";
 //
 //// MARK: - Contacts
 //"Contacts.title" = "Contacts";

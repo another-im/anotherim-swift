@@ -164,6 +164,11 @@ struct LoginScreen: View {
                 break
             }
         }
+        .onDisappear {
+            Task {
+                await viewModel.reset()
+            }
+        }
         .onAppear {
             focus = .userJid
         }

@@ -17,7 +17,6 @@ actor XMPPRuntime {
 
     private var registrationSubmissions: [XMPPClientID: OwnedRegistrationSubmission] = [:]
     private var transferredCertificateTrust: [BareJID: [CertificateChallenge]] = [:]
-    private var pendingOMEMODefaults: Set<BareJID> = []
     private var subscriptionRequests: [BareJID: Set<BareJID>] = [:]
     private var subscribers: [UUID: AsyncStream<XMPPEvent>.Continuation] = [:]
     private var operationClients: [XMPPOperationID: XMPPClientID] = [:]
@@ -183,7 +182,6 @@ extension XMPPRuntime {
                 account,
                 applicationSupportURL: applicationSupportURL
             )
-            pendingOMEMODefaults.insert(account.bareJID)
             return promotedClientID
         } catch {
             transferredCertificateTrust.removeValue(forKey: account.bareJID)
@@ -194,7 +192,6 @@ extension XMPPRuntime {
     func removeAccount(_ account: BareJID) {
         subscriptionRequests.removeValue(forKey: account)
         transferredCertificateTrust.removeValue(forKey: account)
-        pendingOMEMODefaults.remove(account)
         guard let clientID = accountClients[account] else { return }
         removeClient(clientID)
     }
@@ -204,7 +201,6 @@ extension XMPPRuntime {
         if let account = context.purpose.account, accountClients[account] == clientID {
             subscriptionRequests.removeValue(forKey: account)
             transferredCertificateTrust.removeValue(forKey: account)
-            pendingOMEMODefaults.remove(account)
         }
         registrationSubmissions.removeValue(forKey: clientID)
         accountClients = accountClients.filter { $0.value != clientID }
@@ -482,23 +478,6 @@ private extension XMPPRuntime {
         guard case .sessionReady = event.kind else { return }
         guard let account = event.account else { return }
         transferredCertificateTrust.removeValue(forKey: account)
-        if pendingOMEMODefaults.contains(account) {
-            do {
-                _ = try setOMEMOGlobalPolicy(.requireEncrypted, account: account)
-                pendingOMEMODefaults.remove(account)
-            } catch {
-                logger.log(
-                    "[xmpp]",
-                    .error,
-                    "failed to configure OMEMO defaults",
-                    [
-                        "jid": account.rawValue,
-                        "error": error.localizedDescription
-                    ],
-                    nil
-                )
-            }
-        }
         _ = try? setCarbonsEnabled(true, account: account)
     }
 

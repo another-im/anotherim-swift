@@ -5,7 +5,7 @@ import SwiftUI
 // MARK: - Enums
 enum LoginPhase: Equatable {
     case idle
-    case startLogin
+    case inProgress
     case certApprovalRequested(CertificateChallenge)
     case error(String)
 }
@@ -61,11 +61,11 @@ final class LoginViewModel: ObservableObject {
     @Published private(set) var loginPhase: LoginPhase = .idle
 
     private let appEnv: AppEnvironment
-    private let worker: LoginWorker
+    private let worker = LoginWorker()
+    private var attemptNumber = 0
 
     init(appEnv: AppEnvironment) {
         self.appEnv = appEnv
-        worker = LoginWorker()
     }
 
     var isInputValid: Bool {
@@ -74,18 +74,24 @@ final class LoginViewModel: ObservableObject {
 
     var isLoading: Bool {
         switch loginPhase {
-        case .startLogin, .certApprovalRequested: true
-        case .idle, .error: false
+        case .inProgress, .certApprovalRequested:
+            true
+
+        case .idle, .error:
+            false
         }
     }
 
     func tryLogin() async {
+        attemptNumber += 1
+        let currentAttempt = attemptNumber
+
         guard let bareJID = Self.makeBareJID(from: jidText), !password.isEmpty else {
             loginPhase = .error(LoginError.invalidCredentials.localizedText)
             return
         }
 
-        loginPhase = .startLogin
+        loginPhase = .inProgress
         do {
             let runtime = try appEnv.xmppRuntime()
             let applicationSupportURL = try appEnv.vault.applicationSupportURL
@@ -95,23 +101,27 @@ final class LoginViewModel: ObservableObject {
                 runtime: runtime,
                 applicationSupportURL: applicationSupportURL
             ) { [weak self] phase in
+                guard self?.attemptNumber == currentAttempt else { return }
                 self?.loginPhase = phase
             }
+
+            guard attemptNumber == currentAttempt else { return }
             try await appEnv.saveAndStartAccount(
                 result.account,
-                provisionalClientID: result.clientID
+                provisionalClientID: result.clientID,
+                trustedCertificates: result.trustedCertificates,
+                onPromoted: {
+                    await self.worker.forgetProvisionalClient()
+                }
             )
-            await worker.forgetProvisionalClient()
+            guard attemptNumber == currentAttempt else { return }
             loginPhase = .idle
         } catch let error as LoginError {
-            loginPhase = .error(error.localizedText)
-            await worker.reset()
+            await handleFailure(error, attempt: currentAttempt)
         } catch let error as XMPPError {
-            loginPhase = .error(LoginError(error: error).localizedText)
-            await worker.reset()
+            await handleFailure(LoginError(error: error), attempt: currentAttempt)
         } catch {
-            loginPhase = .error(LoginError.unknown.localizedText)
-            await worker.reset()
+            await handleFailure(.unknown, attempt: currentAttempt)
         }
     }
 
@@ -124,13 +134,22 @@ final class LoginViewModel: ObservableObject {
     }
 
     func reset() async {
+        attemptNumber += 1
         await worker.reset()
         loginPhase = .idle
     }
 
     static func makeBareJID(from text: String) -> BareJID? {
-        guard let jid = try? BareJID(text), jid.localpart != nil else { return nil }
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let jid = try? BareJID(value), jid.localpart != nil else { return nil }
         return jid
+    }
+
+    private func handleFailure(_ error: LoginError, attempt: Int) async {
+        guard attemptNumber == attempt else { return }
+        await worker.reset()
+        guard attemptNumber == attempt else { return }
+        loginPhase = .error(error.localizedText)
     }
 }
 
@@ -138,12 +157,14 @@ private actor LoginWorker {
     struct Result {
         let account: AccountRecord
         let clientID: XMPPClientID
+        let trustedCertificates: [CertificateChallenge]
     }
 
     private var runtime: XMPPRuntime?
     private var provisionalAccount: AccountRecord?
     private var provisionalClientID: XMPPClientID?
     private var applicationSupportURL: URL?
+    private var trustedCertificates: [CertificateChallenge] = []
     private var certificateContinuation: CheckedContinuation<Bool, Never>?
 
     func authenticate(
@@ -173,7 +194,11 @@ private actor LoginWorker {
 
             switch event.kind {
             case .sessionReady:
-                return Result(account: account, clientID: clientID)
+                return Result(
+                    account: account,
+                    clientID: clientID,
+                    trustedCertificates: trustedCertificates
+                )
 
             case .certificateChallenge(let challenge):
                 let approved = await requestCertificateDecision(
@@ -181,7 +206,8 @@ private actor LoginWorker {
                     setPhase: setPhase
                 )
                 if approved {
-                    await setPhase(.startLogin)
+                    rememberTrustedCertificate(challenge)
+                    await setPhase(.inProgress)
                     _ = try await runtime.approveCertificate(challenge, for: clientID)
                 } else {
                     _ = try? await runtime.rejectCertificate(challenge, for: clientID)
@@ -189,11 +215,11 @@ private actor LoginWorker {
                 }
 
             case .saslFailed(let error), .error(let error):
-                throw LoginError(error: error)
+                throw error
 
             case .actionResult(let result):
                 if let error = result.error {
-                    throw LoginError(error: error)
+                    throw error
                 }
                 if result.status == .failed || result.status == .cancelled {
                     throw LoginError.streamClosed
@@ -201,7 +227,7 @@ private actor LoginWorker {
 
             case .disconnected(let error):
                 if let error {
-                    throw LoginError(error: error)
+                    throw error
                 }
                 throw LoginError.streamClosed
 
@@ -222,6 +248,7 @@ private actor LoginWorker {
         provisionalAccount = nil
         provisionalClientID = nil
         applicationSupportURL = nil
+        trustedCertificates.removeAll()
         runtime = nil
         finishCertificateChallenge(approved: false)
     }
@@ -237,7 +264,17 @@ private actor LoginWorker {
         provisionalAccount = nil
         provisionalClientID = nil
         applicationSupportURL = nil
+        trustedCertificates.removeAll()
         runtime = nil
+    }
+
+    private func rememberTrustedCertificate(_ challenge: CertificateChallenge) {
+        let alreadyStored = trustedCertificates.contains { trusted in
+            trusted.matchesEndpointAndFingerprint(challenge)
+        }
+        if !alreadyStored {
+            trustedCertificates.append(challenge)
+        }
     }
 
     private func requestCertificateDecision(

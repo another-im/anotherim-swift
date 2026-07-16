@@ -69,13 +69,8 @@ enum XMPPClientPurpose {
     case registration(serviceDomain: String)
 
     var account: BareJID? {
-        switch self {
-        case .account(let bareJID), .login(let bareJID):
-            return bareJID
-
-        case .registration:
-            return nil
-        }
+        guard case .account(let bareJID) = self else { return nil }
+        return bareJID
     }
 }
 

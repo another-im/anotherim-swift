@@ -16,6 +16,7 @@ final class ContactsListViewModel: ObservableObject {
     @Published private(set) var presences: [BareJID: [BareJID: PresenceContactSnapshot]] = [:]
     @Published private(set) var subscriptionRequests: [BareJID: Set<BareJID>] = [:]
     @Published private(set) var changingPhase: ContactsListScreenChangingPhase = .idle
+    @Published private(set) var hasLoaded = false
     @Published var searchString = "" {
         didSet {
             guard searchString != oldValue else { return }
@@ -26,6 +27,7 @@ final class ContactsListViewModel: ObservableObject {
     private let appEnv: AppEnvironment
     private var allContacts: [BareJID: [RosterContactSnapshot]] = [:]
     private var eventsTask: Task<Void, Never>?
+    private var refreshing = false
 
     init(appEnv: AppEnvironment) {
         self.appEnv = appEnv
@@ -35,55 +37,92 @@ final class ContactsListViewModel: ObservableObject {
         eventsTask?.cancel()
     }
 
-    func start() async {
-        guard eventsTask == nil else { return }
-
-        do {
-            let runtime = try appEnv.xmppRuntime()
-            let events = await runtime.events()
-            eventsTask = Task { [weak self] in
-                for await event in events {
-                    guard !Task.isCancelled else { return }
-                    await self?.handle(event)
+    func activate() async {
+        if eventsTask == nil {
+            do {
+                let runtime = try appEnv.xmppRuntime()
+                let events = await runtime.events()
+                eventsTask = Task { [weak self] in
+                    for await event in events {
+                        guard !Task.isCancelled else { return }
+                        await self?.handle(event)
+                    }
                 }
+            } catch {
+                hasLoaded = true
+                changingPhase = .changingError
+                return
             }
-            try await loadInitialSnapshots()
-        } catch {
-            changingPhase = .changingError
-            stop()
         }
+
+        await refresh()
     }
 
-    func stop() {
-        eventsTask?.cancel()
-        eventsTask = nil
+    func refresh() async {
+        guard !refreshing else { return }
+        refreshing = true
+        defer { refreshing = false }
+
+        do {
+            try await loadSnapshots()
+            hasLoaded = true
+        } catch is CancellationError {
+            return
+        } catch {
+            hasLoaded = true
+            changingPhase = .changingError
+        }
     }
 
     func resetPhase() {
         changingPhase = .idle
     }
+
+    func containsContact(_ jid: BareJID, owner: BareJID) -> Bool {
+        allContacts[owner]?.contains { $0.jid == jid } == true
+    }
 }
 
 // MARK: - Subscriptions and contacts manipulating
 extension ContactsListViewModel {
-    func approveSubscription(owner: BareJID, jid: BareJID) async {
-        await perform(owner: owner) { runtime, clientID in
-            let operationID = try await runtime.approveSubscription(from: jid, account: owner)
+    func requestSubscription(owner: BareJID, jid: BareJID) async {
+        _ = await perform(owner: owner) { runtime, clientID in
+            let operationID = try await runtime.subscribe(to: jid, account: owner)
             _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
         }
-        subscriptionRequests[owner]?.remove(jid)
+    }
+
+    func unsubscribe(owner: BareJID, jid: BareJID) async {
+        _ = await perform(owner: owner) { runtime, clientID in
+            let operationID = try await runtime.unsubscribe(from: jid, account: owner)
+            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
+        }
+    }
+
+    func approveSubscription(owner: BareJID, jid: BareJID) async {
+        let succeeded = await perform(owner: owner) { runtime, clientID in
+            let operationID = try await runtime.approveSubscription(from: jid, account: owner)
+            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
+            await runtime.resolvePendingSubscriptionRequest(jid, account: owner)
+        }
+        if succeeded {
+            subscriptionRequests[owner]?.remove(jid)
+        }
     }
 
     func rejectSubscription(owner: BareJID, jid: BareJID) async {
-        await perform(owner: owner) { runtime, clientID in
+        let succeeded = await perform(owner: owner) { runtime, clientID in
             let operationID = try await runtime.rejectSubscription(from: jid, account: owner)
             _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
+            await runtime.resolvePendingSubscriptionRequest(jid, account: owner)
         }
-        subscriptionRequests[owner]?.remove(jid)
+        if succeeded {
+            subscriptionRequests[owner]?.remove(jid)
+        }
     }
 
     func removeContact(owner: BareJID, item: RosterContactSnapshot) async {
-        await perform(owner: owner) { runtime, clientID in
+        _ = await perform(owner: owner) { runtime, clientID in
             let operationID = try await runtime.removeRosterItem(item.jid, account: owner)
             _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
         }
@@ -92,11 +131,12 @@ extension ContactsListViewModel {
 
 // MARK: - Loading and handling
 private extension ContactsListViewModel {
-    func loadInitialSnapshots() async throws {
+    func loadSnapshots() async throws {
         let runtime = try appEnv.xmppRuntime()
         let accounts = try await appEnv.accounts().filter(\.enabled)
 
         for account in accounts {
+            try Task.checkCancellation()
             let owner = account.bareJID
             subscriptionRequests[owner] = Set(await runtime.pendingSubscriptionRequests(for: owner))
             if let snapshot = try? await runtime.rosterSnapshot(for: owner) {
@@ -106,7 +146,6 @@ private extension ContactsListViewModel {
             if let snapshot = try? await runtime.presenceSnapshot(for: owner) {
                 updatePresence(snapshot, for: owner)
             }
-            _ = try? await runtime.fetchRoster(for: owner)
         }
     }
 
@@ -115,7 +154,7 @@ private extension ContactsListViewModel {
 
         switch event.kind {
         case .rosterChanged(let snapshot):
-            changingPhase = .idle
+            hasLoaded = true
             updateContacts(items: snapshot.items, for: owner)
             if let runtime = try? appEnv.xmppRuntime() {
                 await refreshAvatars(for: snapshot.items, owner: owner, runtime: runtime)
@@ -156,8 +195,11 @@ private extension ContactsListViewModel {
         applyFilter()
     }
 
-    private func perform(owner: BareJID, operation: (XMPPRuntime, XMPPClientID) async throws -> Void) async {
-        guard changingPhase == .idle else { return }
+    func perform(
+        owner: BareJID,
+        operation: (XMPPRuntime, XMPPClientID) async throws -> Void
+    ) async -> Bool {
+        guard changingPhase == .idle else { return false }
         changingPhase = .startChanging
 
         do {
@@ -167,17 +209,24 @@ private extension ContactsListViewModel {
             }
             try await operation(runtime, clientID)
             changingPhase = .idle
+            return true
         } catch {
             changingPhase = .changingError
+            return false
         }
     }
 
-    private func refreshAvatars(for items: [RosterContactSnapshot], owner: BareJID, runtime: XMPPRuntime) async {
+    func refreshAvatars(
+        for items: [RosterContactSnapshot],
+        owner: BareJID,
+        runtime: XMPPRuntime
+    ) async {
         var values = avatars[owner] ?? [:]
         let currentJIDs = Set(items.map(\.jid))
         values = values.filter { currentJIDs.contains($0.key) }
 
         for item in items {
+            guard !Task.isCancelled else { return }
             if let avatar = try? await runtime.avatarSnapshot(for: item.jid, account: owner) {
                 values[item.jid] = avatar
             } else {
@@ -187,7 +236,7 @@ private extension ContactsListViewModel {
         avatars[owner] = values
     }
 
-    private func applyFilter() {
+    func applyFilter() {
         let query = searchString
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased()

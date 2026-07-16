@@ -1,12 +1,31 @@
 import SwiftUI
 
 struct MainTabScreen: View {
-    @EnvironmentObject private var env: AppEnvironment
+    @StateObject private var contactsViewModel: ContactsListViewModel
     @State private var selectedTab: MainTab = .contacts
+
+    init(appEnv: AppEnvironment) {
+        _contactsViewModel = StateObject(
+            wrappedValue: ContactsListViewModel(appEnv: appEnv)
+        )
+    }
 
     var body: some View {
         SharedTabBar(selectedTab: $selectedTab) {
-            selectedTab.rootView(env: env)
+            ZStack {
+                StartScreen()
+                    .mainTabVisible(selectedTab == .chats)
+
+                ContactsListScreen(viewModel: contactsViewModel)
+                    .mainTabVisible(selectedTab == .contacts)
+
+                StartScreen()
+                    .mainTabVisible(selectedTab == .settings)
+            }
+        }
+        .task(id: selectedTab) {
+            guard selectedTab == .contacts else { return }
+            await contactsViewModel.activate()
         }
     }
 }
@@ -47,21 +66,12 @@ enum MainTab: SharedTabBarItem {
     var badge: AnyView? {
         nil
     }
+}
 
-    @ViewBuilder
-    @MainActor
-    func rootView(env: AppEnvironment) -> some View {
-        switch self {
-        case .chats:
-            StartScreen()
-        // ChatsListScreen(viewModel: .init(appEnv: env))
-
-        case .contacts:
-            ContactsListScreen(viewModel: .init(appEnv: env))
-
-        case .settings:
-            StartScreen()
-            // SettingsScreen(viewModel: .init(appEnv: env))
-        }
+private extension View {
+    func mainTabVisible(_ visible: Bool) -> some View {
+        opacity(visible ? 1 : 0)
+            .allowsHitTesting(visible)
+            .accessibilityHidden(!visible)
     }
 }

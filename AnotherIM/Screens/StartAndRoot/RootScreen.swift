@@ -36,7 +36,7 @@ struct RootScreen: View {
 
         case .main:
             RouterView { _ in
-                MainTabScreen()
+                MainTabScreen(appEnv: env)
             }
 
         case .failed(let reason):

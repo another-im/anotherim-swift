@@ -123,6 +123,10 @@ actor XMPPRuntime {
     func pendingSubscriptionRequests(for bareJID: BareJID) -> [BareJID] {
         Array(subscriptionRequests[bareJID] ?? []).sorted()
     }
+
+    func resolvePendingSubscriptionRequest(_ jid: BareJID, account: BareJID) {
+        subscriptionRequests[account]?.remove(jid)
+    }
 }
 
 // MARK: - Client ownership
@@ -178,11 +182,10 @@ extension XMPPRuntime {
         }
 
         do {
-            let promotedClientID = try addAccount(
+            return try addAccount(
                 account,
                 applicationSupportURL: applicationSupportURL
             )
-            return promotedClientID
         } catch {
             transferredCertificateTrust.removeValue(forKey: account.bareJID)
             throw error

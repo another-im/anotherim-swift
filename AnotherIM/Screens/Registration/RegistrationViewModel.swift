@@ -142,7 +142,8 @@ private extension RegistrationViewModel {
             guard attemptNumber == currentAttempt else { return }
             try await appEnv.saveAndStartAccount(
                 result.account,
-                provisionalClientID: result.clientID
+                provisionalClientID: result.clientID,
+                trustedCertificates: result.trustedCertificates
             )
             await worker.forgetProvisionalClient()
             registrationPhase = .idle
@@ -305,12 +306,14 @@ private actor RegistrationWorker {
     struct Result {
         let account: AccountRecord
         let clientID: XMPPClientID
+        let trustedCertificates: [CertificateChallenge]
     }
 
     private var runtime: XMPPRuntime?
     private var provisionalAccount: AccountRecord?
     private var provisionalClientID: XMPPClientID?
     private var applicationSupportURL: URL?
+    private var trustedCertificates: [CertificateChallenge] = []
     private var certificateContinuation: CheckedContinuation<Bool, Never>?
     private var registrationContinuation: CheckedContinuation<[String: String]?, Never>?
 
@@ -357,7 +360,11 @@ private actor RegistrationWorker {
                     createdAt: account.createdAt,
                     updatedAt: account.updatedAt
                 )
-                return Result(account: registeredAccount, clientID: clientID)
+                return Result(
+                    account: registeredAccount,
+                    clientID: clientID,
+                    trustedCertificates: trustedCertificates
+                )
 
             case .registrationChallenge(let challenge):
                 guard challenge.kind == .form else {
@@ -380,6 +387,7 @@ private actor RegistrationWorker {
                     setPhase: setPhase
                 )
                 if approved {
+                    rememberTrustedCertificate(challenge)
                     await setPhase(.inProgress)
                     _ = try await runtime.approveCertificate(challenge, for: clientID)
                 } else {
@@ -426,6 +434,7 @@ private actor RegistrationWorker {
         provisionalAccount = nil
         provisionalClientID = nil
         applicationSupportURL = nil
+        trustedCertificates.removeAll()
         runtime = nil
         finishCertificateChallenge(approved: false)
         registrationContinuation?.resume(returning: nil)
@@ -447,7 +456,17 @@ private actor RegistrationWorker {
         provisionalAccount = nil
         provisionalClientID = nil
         applicationSupportURL = nil
+        trustedCertificates.removeAll()
         runtime = nil
+    }
+
+    private func rememberTrustedCertificate(_ challenge: CertificateChallenge) {
+        let alreadyStored = trustedCertificates.contains { trusted in
+            trusted.matchesEndpointAndFingerprint(challenge)
+        }
+        if !alreadyStored {
+            trustedCertificates.append(challenge)
+        }
     }
 
     private func registeredBareJID(

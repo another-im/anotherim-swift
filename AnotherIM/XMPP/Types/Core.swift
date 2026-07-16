@@ -258,6 +258,14 @@ struct CertificateChallenge: Equatable {
     let notAfter: String?
     let fingerprintSHA256: String
     let subjectAlternativeNames: [String]
+
+    func matchesEndpointAndFingerprint(_ other: CertificateChallenge) -> Bool {
+        domain == other.domain
+            && host == other.host
+            && port == other.port
+            && tlsMode == other.tlsMode
+            && fingerprintSHA256 == other.fingerprintSHA256
+    }
 }
 
 struct RegistrationMedia: Equatable {

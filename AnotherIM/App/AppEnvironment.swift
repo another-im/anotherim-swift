@@ -213,7 +213,7 @@ extension AppEnvironment {
 
 // MARK: - Account cutover
 extension AppEnvironment {
-    func saveAndStartAccount(_ provisionalAccount: AccountRecord, provisionalClientID: XMPPClientID) async throws {
+    func saveAndStartAccount(_ provisionalAccount: AccountRecord, provisionalClientID: XMPPClientID, trustedCertificates: [CertificateChallenge]) async throws {
         guard let store else {
             throw AccountsStoreError.missingAccount(provisionalAccount.bareJID.rawValue)
         }
@@ -222,7 +222,8 @@ extension AppEnvironment {
         let clientID = try await runtime.promoteClient(
             provisionalClientID,
             to: provisionalAccount,
-            applicationSupportURL: applicationSupportURL
+            applicationSupportURL: applicationSupportURL,
+            trustedCertificates: trustedCertificates
         )
 
         do {

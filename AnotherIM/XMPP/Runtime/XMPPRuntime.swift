@@ -16,6 +16,7 @@ actor XMPPRuntime {
     private var eventConsumerTask: Task<Void, Never>?
 
     private var registrationSubmissions: [XMPPClientID: OwnedRegistrationSubmission] = [:]
+    private var transferredCertificateTrust: [BareJID: [CertificateChallenge]] = [:]
     private var subscriptionRequests: [BareJID: Set<BareJID>] = [:]
     private var subscribers: [UUID: AsyncStream<XMPPEvent>.Continuation] = [:]
     private var operationClients: [XMPPOperationID: XMPPClientID] = [:]
@@ -174,17 +175,32 @@ extension XMPPRuntime {
         )
     }
 
-    func promoteClient(_ clientID: XMPPClientID, to account: AccountRecord, applicationSupportURL: URL) throws -> XMPPClientID {
+    func promoteClient(
+        _ clientID: XMPPClientID,
+        to account: AccountRecord,
+        applicationSupportURL: URL,
+        trustedCertificates: [CertificateChallenge]
+    ) throws -> XMPPClientID {
         removeClient(clientID)
-        return try addAccount(
-            account,
-            applicationSupportURL: applicationSupportURL,
-            configureOMEMODefaults: true
-        )
+        if !trustedCertificates.isEmpty {
+            transferredCertificateTrust[account.bareJID] = trustedCertificates
+        }
+
+        do {
+            return try addAccount(
+                account,
+                applicationSupportURL: applicationSupportURL,
+                configureOMEMODefaults: true
+            )
+        } catch {
+            transferredCertificateTrust.removeValue(forKey: account.bareJID)
+            throw error
+        }
     }
 
     func removeAccount(_ account: BareJID) {
         subscriptionRequests.removeValue(forKey: account)
+        transferredCertificateTrust.removeValue(forKey: account)
         guard let clientID = accountClients[account] else { return }
         removeClient(clientID)
     }
@@ -193,6 +209,7 @@ extension XMPPRuntime {
         guard let context = clients.removeValue(forKey: clientID) else { return }
         if let account = context.purpose.account, accountClients[account] == clientID {
             subscriptionRequests.removeValue(forKey: account)
+            transferredCertificateTrust.removeValue(forKey: account)
         }
         registrationSubmissions.removeValue(forKey: clientID)
         accountClients = accountClients.filter { $0.value != clientID }
@@ -220,7 +237,9 @@ extension XMPPRuntime {
             throw XMPPError.from(code: AXC_ERROR_NOT_INITIALIZED)
         }
 
-        let databaseURL = try account.xmppDatabaseURL(applicationSupportURL: applicationSupportURL)
+        let databaseURL = mode == AXC_CLIENT_MODE_REGULAR
+            ? try account.xmppDatabaseURL(applicationSupportURL: applicationSupportURL)
+            : nil
         let client = try makeClient(
             account: account,
             databaseURL: databaseURL,
@@ -392,6 +411,9 @@ private extension XMPPRuntime {
         if let submission = copiedEvent.registrationSubmission {
             registrationSubmissions[event.clientID] = submission
         }
+        if autoApproveTransferredCertificate(for: event) {
+            return
+        }
 
         updateState(from: event)
         configureMessagingIfNeeded(for: event)
@@ -464,7 +486,27 @@ private extension XMPPRuntime {
     func configureMessagingIfNeeded(for event: XMPPEvent) {
         guard case .sessionReady = event.kind else { return }
         guard let account = event.account else { return }
+        transferredCertificateTrust.removeValue(forKey: account)
         _ = try? setCarbonsEnabled(true, account: account)
+    }
+
+    func autoApproveTransferredCertificate(for event: XMPPEvent) -> Bool {
+        guard let account = event.account else { return false }
+        guard case .certificateChallenge(let challenge) = event.kind else { return false }
+        guard
+            transferredCertificateTrust[account]?.contains(where: { trusted in
+                trusted.matchesEndpointAndFingerprint(challenge)
+            }) == true
+        else {
+            return false
+        }
+
+        do {
+            _ = try approveCertificate(challenge, for: event.clientID)
+            return true
+        } catch {
+            return false
+        }
     }
 
     func updateSubscriptionRequests(from event: XMPPEvent) {
@@ -628,14 +670,14 @@ private extension XMPPEventKind {
 private extension XMPPRuntime {
     func makeClient(
         account: AccountRecord,
-        databaseURL: URL,
+        databaseURL: URL?,
         mode: axc_client_mode_t,
         registrationServiceDomain: String?,
         registrationUsername: String?
     ) throws -> OpaquePointer {
         let jid = try TemporaryCString(account.bareJID.rawValue)
         let password = try TemporaryCString(account.password)
-        let databasePath = try TemporaryCString(databaseURL.path)
+        let databasePath = try databaseURL.map { try TemporaryCString($0.path) }
         let softwareName = try TemporaryCString("another.im iOS")
         let softwareVersion = try TemporaryCString(AppVersion.version)
         let operatingSystem = try TemporaryCString("iOS")
@@ -660,8 +702,10 @@ private extension XMPPRuntime {
         config.user_agent.identity_type = identityType.constPointer
         config.user_agent.identity_name = identityName.constPointer
         config.user_agent.caps_node = capsNode.constPointer
-        config.database.kind = AXC_DATABASE_LOCATION_FILE
-        config.database.location = databasePath.constPointer
+        config.database.kind = databaseURL == nil
+            ? AXC_DATABASE_LOCATION_MEMORY
+            : AXC_DATABASE_LOCATION_FILE
+        config.database.location = databasePath?.constPointer
         config.certificate_challenge_timeout_ms = 60000
 
         var client: OpaquePointer?
@@ -676,14 +720,16 @@ private extension XMPPRuntime {
             throw XMPPError.from(code: AXC_ERROR_INTERNAL)
         }
 
-        do {
-            try FileManager.default.setAttributes(
-                [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
-                ofItemAtPath: databaseURL.path
-            )
-        } catch {
-            axc_client_free(client)
-            throw error
+        if let databaseURL {
+            do {
+                try FileManager.default.setAttributes(
+                    [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+                    ofItemAtPath: databaseURL.path
+                )
+            } catch {
+                axc_client_free(client)
+                throw error
+            }
         }
         return client
     }

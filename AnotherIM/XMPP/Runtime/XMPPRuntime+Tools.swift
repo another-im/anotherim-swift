@@ -44,7 +44,7 @@ func anotherIMXMPPLogCallback(_ record: UnsafePointer<axc_log_record_t>?, _ user
     context.logger.log(
         "[xmpp]",
         .trace,
-        subsystem,
+        "[\(subsystem)]",
         [
             "client": "\(value.client_id)",
             "generation": "\(value.connection_generation)",

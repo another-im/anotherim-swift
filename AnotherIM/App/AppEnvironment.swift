@@ -324,7 +324,7 @@ extension AppEnvironment {
     private static func makeLogger() -> LogSink {
         #if DEBUG
             let config = LoggerConfig(
-                levelMap: ["*": .debug],
+                levelMap: ["*": .trace],
                 allow: [],
                 deny: [],
                 trim: [],

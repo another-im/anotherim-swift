@@ -32,13 +32,6 @@ actor XMPPRuntime {
         self.logContext = logContext
         self.logger = logger
 
-        try checkXMPP(axc_library_init())
-        guard let runtime = axc_runtime_new(nil) else {
-            axc_library_shutdown()
-            throw XMPPError.from(code: AXC_ERROR_OUT_OF_MEMORY)
-        }
-        self.runtime = runtime
-
         #if DEBUG
             axc_set_log_callback(
                 anotherIMXMPPLogCallback,
@@ -47,6 +40,13 @@ actor XMPPRuntime {
         #else
             axc_set_log_callback(nil, nil)
         #endif
+
+        try checkXMPP(axc_library_init())
+        guard let runtime = axc_runtime_new(nil) else {
+            axc_library_shutdown()
+            throw XMPPError.from(code: AXC_ERROR_OUT_OF_MEMORY)
+        }
+        self.runtime = runtime
     }
 
     func start() throws {
@@ -84,8 +84,8 @@ actor XMPPRuntime {
         completedOperations.removeAll()
         completedOperationOrder.removeAll()
         axc_runtime_free(runtime)
-        axc_library_shutdown()
         axc_set_log_callback(nil, nil)
+        axc_library_shutdown()
         shutdown = true
     }
 
@@ -363,7 +363,7 @@ extension XMPPRuntime {
             operationClients[operationID] = clientID
         }
         logger.log(
-            "[to xmpp engine]",
+            "[to xmpp lib]",
             .trace,
             "queued client",
             [
@@ -439,7 +439,7 @@ private extension XMPPRuntime {
             }
 
             logger.log(
-                "[from xmpp engine]",
+                "[from xmpp lib]",
                 .trace,
                 "client event",
                 [

@@ -23,7 +23,7 @@ final class ChatViewModel: ObservableObject {
 
     private let appEnv: AppEnvironment
     private let pageSize = 50
-    private var accountReady = false
+    private var accountOnline = false
     private var cursor: MessageCursor?
     private var eventsTask: Task<Void, Never>?
     private var typingTask: Task<Void, Never>?
@@ -49,7 +49,7 @@ final class ChatViewModel: ObservableObject {
 
         do {
             let runtime = try appEnv.xmppRuntime()
-            accountReady = await runtime.state(for: owner) == .ready
+            accountOnline = await runtime.state(for: owner).permitsOnlineActions
             let events = await runtime.events()
             eventsTask = Task { [weak self] in
                 for await event in events {
@@ -58,7 +58,7 @@ final class ChatViewModel: ObservableObject {
                 }
             }
             loadInitial(runtime: runtime)
-            await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: accountReady)
+            await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: accountOnline)
         } catch {
             lastError = error.localizedDescription
         }
@@ -133,7 +133,7 @@ final class ChatViewModel: ObservableObject {
     }
 
     func fallbackToPlaintext(_ message: MessageSnapshot) {
-        guard allowsPlaintextFallback(message), accountReady else { return }
+        guard allowsPlaintextFallback(message), accountOnline else { return }
         guard let runtime = try? appEnv.xmppRuntime() else { return }
 
         Task {
@@ -149,7 +149,7 @@ final class ChatViewModel: ObservableObject {
     }
 
     func synchronizeOMEMO() {
-        guard accountReady, !isOMEMOSynchronizing else { return }
+        guard accountOnline, !isOMEMOSynchronizing else { return }
         guard let runtime = try? appEnv.xmppRuntime() else { return }
         isOMEMOSynchronizing = true
         updateCanSend()
@@ -194,7 +194,7 @@ final class ChatViewModel: ObservableObject {
                     )
                 }
                 _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
-                await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: accountReady)
+                await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: accountOnline)
             } catch {
                 lastError = error.localizedDescription
             }
@@ -218,7 +218,7 @@ final class ChatViewModel: ObservableObject {
                     account: owner
                 )
                 _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
-                await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: accountReady)
+                await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: accountOnline)
             } catch {
                 lastError = error.localizedDescription
             }
@@ -241,7 +241,7 @@ final class ChatViewModel: ObservableObject {
                     account: owner
                 )
                 _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
-                await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: accountReady)
+                await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: accountOnline)
             } catch {
                 lastError = error.localizedDescription
             }
@@ -335,24 +335,24 @@ private extension ChatViewModel {
         guard event.account == owner else { return }
 
         switch event.kind {
-        case .initialSyncComplete:
-            accountReady = true
+        case .sessionReady, .mamInitialReady, .initialSyncComplete:
+            accountOnline = true
             await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: true)
 
         case .disconnected, .saslFailed, .streamManagementFailed, .streamManagementResumeFailed:
-            accountReady = false
+            accountOnline = false
             updateCanSend()
 
-        case .lifecycleChanged(let state):
-            accountReady = state == .ready
-            if accountReady {
+        case .lifecycleChanged:
+            accountOnline = await runtime.state(for: owner).permitsOnlineActions
+            if accountOnline {
                 await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: true)
             } else {
                 updateCanSend()
             }
 
         case .omemoSelfReady, .omemoDialogsInvalidated:
-            await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: accountReady)
+            await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: accountOnline)
 
         case .omemoDialogChanged(let snapshot):
             guard snapshot.jid == chat.peerJID else { return }
@@ -448,7 +448,7 @@ private extension ChatViewModel {
     }
 
     func updateCanSend() {
-        canSend = accountReady && !isOMEMOSynchronizing && (omemoDialog?.permitsSending ?? false)
+        canSend = accountOnline && !isOMEMOSynchronizing && (omemoDialog?.permitsSending ?? false)
     }
 
     func handle(_ semantic: MessageSemantic) {

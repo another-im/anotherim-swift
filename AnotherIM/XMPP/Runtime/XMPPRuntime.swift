@@ -537,9 +537,33 @@ private extension XMPPRuntime {
         case .initialSyncComplete:
             context.state = .ready
 
+        case .messageSyncStarted(let sync):
+            if sync.reason == .initial, sync.dialogJID == nil {
+                context.state = .synchronizing
+            }
+
+        case .messageSyncFinished(let sync):
+            if sync.reason == .initial, sync.dialogJID == nil {
+                context.state = .ready
+            }
+
+        case .messageSyncFailed(let sync, _):
+            if sync?.reason == .initial, sync?.dialogJID == nil {
+                context.state = .ready
+            }
+
         case .lifecycleChanged(.ready):
             if context.state != .synchronizing, context.state != .ready {
                 context.state = .sessionReady
+            }
+
+        case .lifecycleChanged(.connecting):
+            switch context.state {
+            case .sessionReady, .synchronizing, .ready:
+                break
+
+            default:
+                context.state = .connecting
             }
 
         case .lifecycleChanged(let state):

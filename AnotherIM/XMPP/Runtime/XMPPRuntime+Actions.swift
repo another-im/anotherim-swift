@@ -223,7 +223,7 @@ extension XMPPRuntime {
     @discardableResult
     func syncOMEMO(for jid: BareJID, account: BareJID) throws -> XMPPOperationID {
         let jidCString = try TemporaryCString(jid.rawValue)
-        return try send(requiredReadyAccountClientID(account)) { action, operationID in
+        return try send(requiredOnlineAccountClientID(account)) { action, operationID in
             axc_action_make_omemo_sync_peer(action, operationID, jidCString.constPointer)
         }
     }
@@ -257,7 +257,7 @@ extension XMPPRuntime {
     @discardableResult
     func fallbackOMEMOMessageToPlaintext(_ localID: String, account: BareJID) throws -> XMPPOperationID {
         let localCString = try TemporaryCString(localID)
-        return try send(requiredReadyAccountClientID(account)) { action, operationID in
+        return try send(requiredOnlineAccountClientID(account)) { action, operationID in
             axc_action_make_omemo_fallback_to_plaintext(
                 action,
                 operationID,
@@ -267,7 +267,7 @@ extension XMPPRuntime {
     }
 
     func sendText(_ body: String, to dialogJID: BareJID, account: BareJID) throws -> MessageSendHandle {
-        let clientID = try requiredReadyAccountClientID(account)
+        let clientID = try requiredOnlineAccountClientID(account)
         let dialogCString = try TemporaryCString(dialogJID.rawValue)
         let bodyCString = try TemporaryCString(body)
         let localID = UUID().uuidString.lowercased()
@@ -337,7 +337,7 @@ extension XMPPRuntime {
     @discardableResult
     func retryMessage(_ localID: String, account: BareJID) throws -> XMPPOperationID {
         let localCString = try TemporaryCString(localID)
-        return try send(requiredReadyAccountClientID(account)) { action, operationID in
+        return try send(requiredOnlineAccountClientID(account)) { action, operationID in
             axc_action_make_message_retry(action, operationID, localCString.constPointer)
         }
     }
@@ -355,7 +355,7 @@ extension XMPPRuntime {
     @discardableResult
     func sendChatState(_ state: MessageChatState, to dialogJID: BareJID, account: BareJID) throws -> XMPPOperationID {
         let dialogCString = try TemporaryCString(dialogJID.rawValue)
-        return try send(requiredReadyAccountClientID(account)) { action, operationID in
+        return try send(requiredOnlineAccountClientID(account)) { action, operationID in
             axc_action_make_message_send_chat_state(
                 action,
                 operationID,
@@ -367,9 +367,9 @@ extension XMPPRuntime {
 }
 
 private extension XMPPRuntime {
-    func requiredReadyAccountClientID(_ account: BareJID) throws -> XMPPClientID {
+    func requiredOnlineAccountClientID(_ account: BareJID) throws -> XMPPClientID {
         let clientID = try requiredAccountClientID(account)
-        guard clients[clientID]?.state == .ready else {
+        guard clients[clientID]?.state.permitsOnlineActions == true else {
             throw XMPPError.from(code: AXC_ERROR_WOULD_BLOCK)
         }
         return clientID
@@ -403,7 +403,7 @@ private extension XMPPRuntime {
             target_id: targetCString?.constPointer,
             server_timestamp: semantic.serverTimestamp
         )
-        return try send(requiredReadyAccountClientID(account)) { action, operationID in
+        return try send(requiredOnlineAccountClientID(account)) { action, operationID in
             factory(action, operationID, &value)
         }
     }

@@ -84,6 +84,16 @@ enum XMPPConnectionState: Equatable {
     case suspended
     case reconnecting(attempt: UInt32, retryInMilliseconds: UInt32)
     case failed(XMPPError)
+
+    var permitsOnlineActions: Bool {
+        switch self {
+        case .sessionReady, .synchronizing, .ready:
+            return true
+
+        default:
+            return false
+        }
+    }
 }
 
 enum RosterSubscription: Equatable {

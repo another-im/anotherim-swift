@@ -178,7 +178,7 @@
 //"Chats.Create.Main.title" = "Create";
 
 // MARK: - Chat
-//"Chat.textfieldPrompt" = "Type a message";
+"Chat.textfieldPrompt" = "Type a message";
 "Chat.date.today" = "Today";
 "Chat.date.yesterday" = "Yesterday";
 //"Chat.message.actions.reply" = "Reply";
@@ -195,14 +195,29 @@
 //"Chat.status.loading" = "loading...";
 //"Chat.status.ended" = "All messages has been loaded";
 //"Chat.status.lastSeen.recently" = "last seen recently";
-//"Chat.status.active" = "active";
-//"Chat.status.composing" = "... composing";
-//"Chat.status.inactive" = "inactive";
+"Chat.status.active" = "active";
+"Chat.status.composing" = "... composing";
+"Chat.status.inactive" = "inactive";
 
 // MARK: - OMEMO
 "Omemo.policy.plainText" = "Plaintext"; 
 "Omemo.policy.preferEncrypted" = "Prefer encrypted"; 
 "Omemo.policy.requireEncrypted" = "Require encrypted"; 
+"Omemo.policy.requireEncrypted" = "Require encrypted"; 
+"Omemo.policy.disabled" = "Encryption disabled"; 
+"Omemo.policy.disabledThis" = "Encryption disabled for this chat"; 
+"Omemo.sync.error" = "OMEMO synchronization failed";
+"Omemo.sync.establishing" = "Establishing encrypted session…";
+"Omemo.sync.stateLoading" = "Encryption state is loading…";
+"Omemo.sync.discovering" = "Discovering devices…";
+"Omemo.sync.noDevices" = "No encryption-capable devices";
+"Omemo.sync.keys.fetching" = "Fetching encryption keys…";
+"Omemo.sync.keys.review" = "Review encryption keys";
+"Omemo.sync.unavailable" = "Encrypted session is unavailable";
+"Omemo.sync.setupFailed" = "Encryption setup failed";
+"Omemo.ready.omemo1" = "Encrypted with OMEMO 1";
+"Omemo.ready.omemo2" = "Encrypted with OMEMO 2";
+
 
 
 

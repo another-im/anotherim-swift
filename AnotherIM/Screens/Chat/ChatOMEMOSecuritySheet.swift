@@ -4,10 +4,6 @@
 //     @Environment(\.dismiss) private var dismiss
 //     @ObservedObject var viewModel: ChatViewModel
 //
-//     var body: some View {
-//         Text("TEST ME")
-//     }
-//
 //     // var body: some View {
 //     //     NavigationStack {
 //     //         List {

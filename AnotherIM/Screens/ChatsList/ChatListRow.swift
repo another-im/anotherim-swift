@@ -33,7 +33,7 @@ struct ChatListRow: View {
                 }
 
                 HStack {
-                    Text(chatSummary.preview ?? L10n.ChatsList.LastMsg.noMessages)
+                    Text(previewText)
                         .foregroundStyle(Color.Material.Text.sub)
                         .font(.body2)
                         .lineLimit(1)
@@ -80,6 +80,30 @@ struct ChatListRow: View {
             //     owner: owner,
             //     chat: chatSummary
             // ))
+        }
+    }
+
+    private var previewText: String {
+        if let preview = chatSummary.preview, !preview.isEmpty {
+            return preview
+        }
+
+        guard !chatSummary.lastLocalID.isEmpty else {
+            return L10n.ChatsList.LastMsg.noMessages
+        }
+
+        switch chatSummary.encryption {
+        case .notForThisDevice:
+            return L10n.ChatsList.LastMsg.notForThisDevice
+
+        case .failed:
+            return L10n.ChatsList.LastMsg.decryptionFailed
+
+        case .omemo1, .omemo2:
+            return L10n.ChatsList.LastMsg.encrypted
+
+        case .none, .decrypted:
+            return L10n.ChatsList.LastMsg.message
         }
     }
 }

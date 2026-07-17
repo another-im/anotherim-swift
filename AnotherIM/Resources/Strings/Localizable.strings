@@ -144,20 +144,24 @@
 "ChatsList.Empty.subtitle" = "Start a conversation with someone";
 "ChatsList.Search.emptyTitle" = "Nothing found";
 "ChatsList.Search.emptySubtitle" = "Try changing your search query";
+"ChatsList.actions.sendMessage" = "Send message";
+"ChatsList.lastMsg.noMessages" = "No messages yet";
+"ChatsList.lastMsg.encrypted" = "Encrypted message";
+"ChatsList.lastMsg.notForThisDevice" = "Encrypted message for another device";
+"ChatsList.lastMsg.decryptionFailed" = "Unable to decrypt message";
+"ChatsList.lastMsg.message" = "Message";
+//"ChatsList.lastMsg.attachment" = "Attachment";
 //"ChatsList.actions.pin" = "Pin";
 //"ChatsList.actions.unpin" = "Unpin";
 //"ChatsList.actions.mute" = "Mute";
 //"ChatsList.actions.unmute" = "Unmute";
 //"ChatsList.actions.delete" = "Delete";
-"ChatsList.actions.sendMessage" = "Send message";
-////"ChatsList.alert.pinWarning" = "You can pin only 3 chats";
-////"ChatsList.toast.pinned" = "Chat is pinned";
-////"ChatsList.toast.unpinned" = "Chat is upinned";
-////"ChatList.tab.chats" = "Chats";
-////"ChatList.tab.invites" = "Invites";
-////"Chats.Create.Main.title" = "Create";
-"ChatsList.lastMsg.noMessages" = "No messages yet";
-//"ChatsList.lastMsg.attachment" = "Attachment";
+//"ChatsList.alert.pinWarning" = "You can pin only 3 chats";
+//"ChatsList.toast.pinned" = "Chat is pinned";
+//"ChatsList.toast.unpinned" = "Chat is upinned";
+//"ChatList.tab.chats" = "Chats";
+//"ChatList.tab.invites" = "Invites";
+//"Chats.Create.Main.title" = "Create";
 
 // MARK: - Chat
 //"Chat.textfieldPrompt" = "Type a message";

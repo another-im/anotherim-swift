@@ -21,6 +21,14 @@ enum OMEMOProtocol: Equatable, Hashable {
         case .omemo2: return AXC_OMEMO_PROTOCOL_OMEMO2
         }
     }
+
+    var title: String {
+        switch self {
+        case .none: return L10n.Omemo.Security.Proto.none
+        case .omemo1: return L10n.Omemo.Security.Proto.omemo1
+        case .omemo2: return L10n.Omemo.Security.Proto.omemo2
+        }
+    }
 }
 
 enum OMEMOPolicy: CaseIterable, Equatable, Hashable, Identifiable {
@@ -86,6 +94,19 @@ enum OMEMODialogStatus: Equatable {
         default: self = .discoveringDevices
         }
     }
+
+    var title: String {
+        switch self {
+        case .disabled: return L10n.Omemo.Security.Status.disabled
+        case .discoveringDevices: return L10n.Omemo.Security.Status.discoveringDevices
+        case .fetchingBundles: return L10n.Omemo.Security.Status.fetchingBundles
+        case .readyOMEMO1, .readyOMEMO2: return L10n.Omemo.Security.Status.ready
+        case .noDevices: return L10n.Omemo.Security.Status.noDevices
+        case .untrustedIdentity: return L10n.Omemo.Security.Status.trustRequired
+        case .requiredUnavailable: return L10n.Omemo.Security.Status.requiredUnavailable
+        case .failed: return L10n.Omemo.Security.Status.failed
+        }
+    }
 }
 
 enum OMEMOTrust: CaseIterable, Equatable, Hashable, Identifiable {
@@ -115,6 +136,14 @@ enum OMEMOTrust: CaseIterable, Equatable, Hashable, Identifiable {
 
         case .distrusted:
             return AXC_OMEMO_TRUST_DISTRUSTED
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .unknown: return L10n.Omemo.Security.Trust.unknown
+        case .trusted: return L10n.Omemo.Security.Trust.trusted
+        case .distrusted: return L10n.Omemo.Security.Trust.distrusted
         }
     }
 }

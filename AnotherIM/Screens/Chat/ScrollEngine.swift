@@ -29,6 +29,31 @@ protocol ScrollEngineItemAlignment {
     var alignment: ChatItemAlignment { get }
 }
 
+struct ScrollEngineDataUpdatePolicy: Equatable {
+    let didPrependAtTop: Bool
+    let shouldStickToBottom: Bool
+    let shouldKeepPosition: Bool
+
+    static func resolve<ItemID: Equatable>(
+        sourceIDs: [ItemID],
+        targetIDs: [ItemID],
+        wasAtBottom: Bool,
+        isUserScrolling: Bool
+    ) -> ScrollEngineDataUpdatePolicy {
+        let didGrow = targetIDs.count > sourceIDs.count
+        let sameFirstID = targetIDs.first == sourceIDs.first
+        let didPrependAtTop = didGrow && !sameFirstID
+        let didAppendAtBottom = didGrow && sameFirstID && targetIDs.last != sourceIDs.last
+        let shouldStickToBottom = didAppendAtBottom && wasAtBottom && !isUserScrolling
+
+        return ScrollEngineDataUpdatePolicy(
+            didPrependAtTop: didPrependAtTop,
+            shouldStickToBottom: shouldStickToBottom,
+            shouldKeepPosition: !shouldStickToBottom && !isUserScrolling
+        )
+    }
+}
+
 @MainActor final class ScrollEngineController: UIViewController {
     let layout = CollectionViewChatLayout()
     lazy var collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
@@ -211,6 +236,17 @@ private struct ScrollEngineDiffItem<Base: Identifiable & Equatable>: Differentia
         drainPendingUpdate()
     }
 
+    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+        guard !decelerate else { return }
+        publishViewportSignals(scrollView)
+        drainPendingUpdate()
+    }
+
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+        publishViewportSignals(scrollView)
+        drainPendingUpdate()
+    }
+
     func scrollViewShouldScrollToTop(_: UIScrollView) -> Bool {
         guard !isBusy else { return false }
         isScrollingToTop = true
@@ -312,7 +348,7 @@ private extension ScrollEngineCoordinator {
         applyConfiguration(to: controller)
         applyInsetsIfNeeded(to: controller)
 
-        guard !isBusy else {
+        guard !isBusy, !isUserInitiatedScrolling(controller) else {
             pendingParent = parent
             return
         }
@@ -436,20 +472,14 @@ private extension ScrollEngineCoordinator {
             return false
         }
 
-        let didPrependAtTop =
-            parent.items.count > renderedItems.count &&
-            parent.items.first?.id != renderedItems.first?.id
-
-        let didAppendAtBottom =
-            parent.items.count > renderedItems.count &&
-            parent.items.first?.id == renderedItems.first?.id &&
-            parent.items.last?.id != renderedItems.last?.id
-
-        let wasAtBottom = isAtBottom(controller.collectionView)
-        let shouldStickToBottom = didAppendAtBottom && wasAtBottom && !isUserInitiatedScrolling(controller)
-        let shouldKeepPosition = !shouldStickToBottom && !isUserInitiatedScrolling(controller)
-        let positionSnapshot = shouldKeepPosition ? stableSnapshot(for: controller) : nil
-        let animated = shouldKeepPosition
+        let policy = ScrollEngineDataUpdatePolicy.resolve(
+            sourceIDs: renderedItems.map(\.id),
+            targetIDs: parent.items.map(\.id),
+            wasAtBottom: isAtBottom(controller.collectionView),
+            isUserScrolling: isUserInitiatedScrolling(controller)
+        )
+        let positionSnapshot = policy.shouldKeepPosition ? stableSnapshot(for: controller) : nil
+        let animated = policy.shouldKeepPosition
         isApplyingUpdate = true
 
         CATransaction.begin()
@@ -459,7 +489,7 @@ private extension ScrollEngineCoordinator {
             controller.collectionView.collectionViewLayout.invalidateLayout()
             controller.collectionView.layoutIfNeeded()
 
-            if shouldStickToBottom {
+            if policy.shouldStickToBottom {
                 UIView.performWithoutAnimation {
                     controller.collectionView.contentOffset = self.bottomContentOffset(
                         for: controller.collectionView,
@@ -467,14 +497,14 @@ private extension ScrollEngineCoordinator {
                     )
                     controller.collectionView.layoutIfNeeded()
                 }
-            } else if shouldKeepPosition, let positionSnapshot {
+            } else if policy.shouldKeepPosition, let positionSnapshot {
                 controller.layout.restoreContentOffset(with: positionSnapshot)
             }
 
             self.isApplyingUpdate = false
             self.publishViewportSignals(controller.collectionView)
 
-            if didPrependAtTop, !self.parent.isLoadingOlder, self.isInTopTriggerZone(controller.collectionView) {
+            if policy.didPrependAtTop, !self.parent.isLoadingOlder, self.isInTopTriggerZone(controller.collectionView) {
                 self.hasTriggeredTopLoad = true
                 self.parent.onReachedTop()
             }
@@ -597,10 +627,33 @@ private extension ScrollEngineCoordinator {
             return
         }
 
-        let visibleIndexPaths = collectionView.indexPathsForVisibleItems.sorted()
-        let topId = visibleIndexPaths.first.flatMap { renderedItems[safe: $0.item]?.id }
-        let bottomId = visibleIndexPaths.last.flatMap { renderedItems[safe: $0.item]?.id }
-        parent.onVisibleItemsChanged(topId, bottomId)
+        let visibleRect = CGRect(
+            x: collectionView.contentOffset.x + collectionView.adjustedContentInset.left,
+            y: collectionView.contentOffset.y + collectionView.adjustedContentInset.top,
+            width: max(
+                0,
+                collectionView.bounds.width
+                    - collectionView.adjustedContentInset.left
+                    - collectionView.adjustedContentInset.right
+            ),
+            height: max(
+                0,
+                collectionView.bounds.height
+                    - collectionView.adjustedContentInset.top
+                    - collectionView.adjustedContentInset.bottom
+            )
+        )
+        let visibleIndexPaths = collectionView.indexPathsForVisibleItems
+            .filter { indexPath in
+                guard let attributes = collectionView.layoutAttributesForItem(at: indexPath) else {
+                    return false
+                }
+                return attributes.frame.intersects(visibleRect)
+            }
+            .sorted()
+        let topID = visibleIndexPaths.first.flatMap { renderedItems[safe: $0.item]?.id }
+        let bottomID = visibleIndexPaths.last.flatMap { renderedItems[safe: $0.item]?.id }
+        parent.onVisibleItemsChanged(topID, bottomID)
     }
 }
 

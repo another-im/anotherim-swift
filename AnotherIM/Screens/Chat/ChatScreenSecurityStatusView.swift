@@ -6,29 +6,30 @@ struct ChatScreenSecurityStatusView: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: UIConstants.Spacing.small) {
-                if isSynchronizing {
-                    ProgressView()
-                        .controlSize(.small)
-                } else {
-                    Image(systemName: iconName)
-                        .font(.body3)
-                }
-
-                Text(text)
+        HStack(spacing: UIConstants.Spacing.medium) {
+            Spacer()
+            if isSynchronizing {
+                ProgressView()
+                    .controlSize(.small)
+            } else {
+                Image(systemName: iconName)
                     .font(.body3)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                Image(systemName: "chevron.right")
-                    .font(.sub1)
             }
-            .foregroundStyle(Color.Material.Shape.black)
-            .padding(.horizontal, UIConstants.Padding.default)
-            .padding(.vertical, UIConstants.Padding.medium)
-            .background(color.opacity(0.3))
+
+            Text(text)
+                .font(.body3)
+
+            Image(systemName: "chevron.down")
+                .font(.sub1)
+            Spacer()
         }
-        .buttonStyle(.plain)
+        .foregroundStyle(Color.Material.Shape.black)
+        .padding(.horizontal, UIConstants.Padding.default)
+        .padding(.vertical, UIConstants.Padding.medium)
+        .background(color.opacity(0.3))
+        .onTapGesture {
+            action()
+        }
     }
 
     private var iconName: String {

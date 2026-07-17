@@ -2,7 +2,6 @@ import SwiftUI
 import UIKit
 
 // MARK: - Row
-
 struct ChatScreenViewMessage: View {
     let container: ChatMessageContainerItem
     let canRetry: Bool
@@ -28,7 +27,6 @@ struct ChatScreenViewMessage: View {
 }
 
 // MARK: - Layout
-
 private extension ChatScreenViewMessage {
     @ViewBuilder
     var leadingAccessory: some View {
@@ -60,7 +58,6 @@ private extension ChatScreenViewMessage {
 }
 
 // MARK: - Content
-
 private extension ChatScreenViewMessage {
     @ViewBuilder
     var senderNameView: some View {
@@ -114,7 +111,6 @@ private extension ChatScreenViewMessage {
 }
 
 // MARK: - Meta
-
 private extension ChatScreenViewMessage {
     var metaRow: some View {
         HStack(spacing: UIConstants.Spacing.small) {
@@ -167,7 +163,6 @@ private extension ChatScreenViewMessage {
 }
 
 // MARK: - Avatar and menu
-
 private extension ChatScreenViewMessage {
     var avatarView: some View {
         SharedAvatarView(

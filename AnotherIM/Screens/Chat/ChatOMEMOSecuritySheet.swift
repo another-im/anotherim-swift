@@ -1,39 +1,64 @@
+import SwiftfulRouting
 import SwiftUI
 
+private typealias Strings = L10n.Omemo.Security
+
 struct ChatOMEMOSecuritySheet: View {
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.router) private var router
     @ObservedObject var viewModel: ChatViewModel
 
     var body: some View {
-        NavigationStack {
-            List {
-                statusSection
-                policySection
-                identitiesSection
-                actionsSection
-            }
-            .navigationTitle("Encryption")
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.Global.ok) {
-                        dismiss()
-                    }
-                }
-            }
+        List {
+            statusSection
+            policySection
+            identitiesSection
+            actionsSection
         }
+        .sharedTopBar(
+            title: Strings.title,
+            leading: {
+                SharedTopBarButton(
+                    image: Image(systemName: "xmark"),
+                    action: {
+                        router.dismissScreen()
+                    }
+                )
+            }
+        )
     }
 
     private var statusSection: some View {
-        Section("Status") {
-            LabeledContent("Peer", value: viewModel.chat.peerJID.rawValue)
-            LabeledContent("State", value: statusText)
+        Section(Strings.Status.section) {
+            LabeledContent(
+                Strings.Status.peer,
+                value: viewModel.chat.peerJID.rawValue
+            )
+            LabeledContent(
+                Strings.Status.state,
+                value: viewModel.omemoDialog?.status.title ?? Strings.Status.loading
+            )
 
             if let snapshot = viewModel.omemoDialog {
-                LabeledContent("Protocol", value: protocolText(snapshot.effectiveProtocol))
-                LabeledContent("Trusted devices", value: String(snapshot.trustedCount))
-                LabeledContent("Unknown devices", value: String(snapshot.unknownCount))
-                LabeledContent("Distrusted devices", value: String(snapshot.distrustedCount))
-                LabeledContent("Missing bundles", value: String(snapshot.missingBundleCount))
+                LabeledContent(
+                    Strings.Status.protocol,
+                    value: snapshot.effectiveProtocol.title
+                )
+                LabeledContent(
+                    Strings.Status.trustedDevices,
+                    value: String(snapshot.trustedCount)
+                )
+                LabeledContent(
+                    Strings.Status.unknownDevices,
+                    value: String(snapshot.unknownCount)
+                )
+                LabeledContent(
+                    Strings.Status.distrustedDevices,
+                    value: String(snapshot.distrustedCount)
+                )
+                LabeledContent(
+                    Strings.Status.missingBundles,
+                    value: String(snapshot.missingBundleCount)
+                )
 
                 if let lastError = snapshot.lastError, !lastError.isEmpty {
                     Text(lastError)
@@ -45,70 +70,83 @@ struct ChatOMEMOSecuritySheet: View {
 
     private var policySection: some View {
         Section {
-            Picker("Policy", selection: policyBinding) {
-                Text("Use account default").tag(OMEMOPolicy?.none)
+            Picker(Strings.Policy.title, selection: policyBinding) {
+                Text(Strings.Policy.accountDefault)
+                    .tag(OMEMOPolicy?.none)
+
                 ForEach(OMEMOPolicy.allCases) { policy in
-                    Text(policy.title).tag(Optional(policy))
+                    Text(policy.title)
+                        .tag(Optional(policy))
                 }
             }
             .disabled(viewModel.isOMEMOWorking)
         } header: {
-            Text("Chat policy")
+            Text(Strings.Policy.section)
         } footer: {
-            Text("Plaintext is sent only after an explicit policy change or explicit fallback action.")
+            Text(Strings.Policy.footer)
         }
     }
 
     private var identitiesSection: some View {
-        Section("Encryption keys") {
+        Section(Strings.Identities.section) {
             if viewModel.omemoIdentities.isEmpty {
-                Text("No identities observed")
+                Text(Strings.Identities.empty)
                     .foregroundStyle(Color.Material.Text.sub)
             } else {
                 ForEach(viewModel.omemoIdentities) { identity in
-                    VStack(alignment: .leading, spacing: UIConstants.Spacing.small) {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Device \(identity.deviceID)")
-                                    .font(.body2)
-                                Text(protocolText(identity.protocol))
-                                    .font(.body3)
-                                    .foregroundStyle(Color.Material.Text.sub)
-                            }
-
-                            Spacer()
-
-                            Picker("Trust", selection: trustBinding(identity)) {
-                                if identity.trust == .unknown {
-                                    Text("Unknown").tag(OMEMOTrust.unknown)
-                                        .disabled(true)
-                                }
-                                Text("Trusted").tag(OMEMOTrust.trusted)
-                                Text("Distrusted").tag(OMEMOTrust.distrusted)
-                            }
-                            .labelsHidden()
-                            .pickerStyle(.menu)
-                            .disabled(viewModel.isOMEMOWorking)
-                        }
-
-                        Text(groupedFingerprint(identity.fingerprint))
-                            .font(.system(.caption, design: .monospaced))
-                            .textSelection(.enabled)
-                    }
-                    .padding(.vertical, UIConstants.Padding.small)
+                    identityRow(identity)
                 }
             }
         }
     }
 
+    private func identityRow(_ identity: OMEMOIdentitySnapshot) -> some View {
+        VStack(alignment: .leading, spacing: UIConstants.Spacing.small) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Strings.Identities.device(Int(identity.deviceID)))
+                        .font(.body2)
+                    Text(identity.protocol.title)
+                        .font(.body3)
+                        .foregroundStyle(Color.Material.Text.sub)
+                }
+
+                Spacer()
+
+                Picker(
+                    Strings.Identities.trust,
+                    selection: trustBinding(identity)
+                ) {
+                    if identity.trust == .unknown {
+                        Text(OMEMOTrust.unknown.title)
+                            .tag(OMEMOTrust.unknown)
+                            .disabled(true)
+                    }
+                    Text(OMEMOTrust.trusted.title)
+                        .tag(OMEMOTrust.trusted)
+                    Text(OMEMOTrust.distrusted.title)
+                        .tag(OMEMOTrust.distrusted)
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .disabled(viewModel.isOMEMOWorking)
+            }
+
+            Text(groupedFingerprint(identity.fingerprint))
+                .font(.system(.caption, design: .monospaced))
+                .textSelection(.enabled)
+        }
+        .padding(.vertical, UIConstants.Padding.small)
+    }
+
     private var actionsSection: some View {
         Section {
-            Button("Synchronize keys") {
+            Button(Strings.Actions.synchronize) {
                 viewModel.synchronizeOMEMO()
             }
             .disabled(viewModel.isOMEMOSynchronizing || viewModel.isOMEMOWorking)
 
-            Button("Reset sessions", role: .destructive) {
+            Button(Strings.Actions.reset, role: .destructive) {
                 viewModel.resetOMEMOSessions()
             }
             .disabled(viewModel.isOMEMOWorking)
@@ -118,10 +156,14 @@ struct ChatOMEMOSecuritySheet: View {
     private var policyBinding: Binding<OMEMOPolicy?> {
         Binding(
             get: {
-                guard viewModel.dialogPolicyOverride?.hasOverride == true else { return nil }
+                guard viewModel.dialogPolicyOverride?.hasOverride == true else {
+                    return nil
+                }
                 return viewModel.dialogPolicyOverride?.policy
             },
-            set: viewModel.setDialogPolicy
+            set: { policy in
+                viewModel.setDialogPolicy(policy)
+            }
         )
     }
 
@@ -136,48 +178,6 @@ struct ChatOMEMOSecuritySheet: View {
                 viewModel.setTrust(trust, for: identity)
             }
         )
-    }
-
-    private var statusText: String {
-        guard let status = viewModel.omemoDialog?.status else { return "Loading" }
-        switch status {
-        case .disabled:
-            return "Disabled"
-
-        case .discoveringDevices:
-            return "Discovering devices"
-
-        case .fetchingBundles:
-            return "Fetching bundles"
-
-        case .readyOMEMO1, .readyOMEMO2:
-            return "Ready"
-
-        case .noDevices:
-            return "No devices"
-
-        case .untrustedIdentity:
-            return "Trust required"
-
-        case .requiredUnavailable:
-            return "Required but unavailable"
-
-        case .failed:
-            return "Failed"
-        }
-    }
-
-    private func protocolText(_ value: OMEMOProtocol) -> String {
-        switch value {
-        case .none:
-            return "None"
-
-        case .omemo1:
-            return "OMEMO 1"
-
-        case .omemo2:
-            return "OMEMO 2"
-        }
     }
 
     private func groupedFingerprint(_ value: String) -> String {

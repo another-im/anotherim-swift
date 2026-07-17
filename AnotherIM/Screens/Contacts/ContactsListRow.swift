@@ -3,7 +3,7 @@ import UIKit
 
 struct ContactsListRow: View {
     @Environment(\.router) private var router
-    // @EnvironmentObject private var env: AppEnvironment
+    @EnvironmentObject private var env: AppEnvironment
 
     let owner: BareJID
     let jid: BareJID
@@ -156,11 +156,11 @@ private extension ContactsListRow {
             unreadCount: 0
         )
         router.showScreen(.push) { _ in
-            // ChatScreen(viewModel: .init(
-            //     appEnv: appEnv,
-            //     owner: owner,
-            //     chat: chat
-            // ))
+            ChatScreen(viewModel: .init(
+                appEnv: env,
+                owner: owner,
+                chat: chat
+            ))
         }
     }
 }

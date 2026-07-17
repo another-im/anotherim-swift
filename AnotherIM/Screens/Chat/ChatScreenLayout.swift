@@ -58,6 +58,22 @@ enum ChatScreenLayout {
         return items
     }
 
+    static func latestVisibleInboundMessage(
+        in items: [ChatScreenItem],
+        from topID: ChatScreenItem.ID?,
+        through bottomID: ChatScreenItem.ID?
+    ) -> MessageSnapshot? {
+        guard let topID, let bottomID else { return nil }
+        guard let topIndex = items.firstIndex(where: { $0.id == topID }) else { return nil }
+        guard let bottomIndex = items.lastIndex(where: { $0.id == bottomID }) else { return nil }
+
+        let visibleRange = min(topIndex, bottomIndex) ... max(topIndex, bottomIndex)
+        return items[visibleRange]
+            .reversed()
+            .compactMap(\.message)
+            .first(where: { $0.direction == .inbound })
+    }
+
     private static func previousMessage(
         at index: Int,
         in messages: [MessageSnapshot]

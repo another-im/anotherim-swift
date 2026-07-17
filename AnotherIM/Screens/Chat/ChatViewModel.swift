@@ -262,15 +262,12 @@ final class ChatViewModel: ObservableObject {
         from topID: ChatScreenItem.ID?,
         through bottomID: ChatScreenItem.ID?
     ) {
-        guard let topID, let bottomID else { return }
-        guard let topIndex = items.firstIndex(where: { $0.id == topID }) else { return }
-        guard let bottomIndex = items.lastIndex(where: { $0.id == bottomID }) else { return }
-
-        let visibleRange = min(topIndex, bottomIndex) ... max(topIndex, bottomIndex)
-        guard let message = items[visibleRange]
-            .reversed()
-            .compactMap(\.message)
-            .first(where: { $0.direction == .inbound })
+        guard
+            let message = ChatScreenLayout.latestVisibleInboundMessage(
+                in: items,
+                from: topID,
+                through: bottomID
+            )
         else {
             return
         }
@@ -347,8 +344,10 @@ private extension ChatViewModel {
             updateCanSend()
 
         case .lifecycleChanged(let state):
-            if state != .ready {
-                accountReady = false
+            accountReady = state == .ready
+            if accountReady {
+                await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: true)
+            } else {
                 updateCanSend()
             }
 
@@ -389,7 +388,7 @@ private extension ChatViewModel {
             isOMEMOSynchronizing = false
             await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: false)
             lastError = omemoDialog?.lastError
-                ?? (error.code == AXC_OK.rawValue ? L10n.Chat.Omemo.syncFailed : error.localizedDescription)
+                ?? (error.code == AXC_OK.rawValue ? L10n.Omemo.Sync.error : error.localizedDescription)
 
         case .messagePageLoaded(let page):
             guard page.dialogJID == chat.peerJID else { return }
@@ -409,9 +408,10 @@ private extension ChatViewModel {
 
         case .messageSemantic(let semantic):
             guard semantic.dialogJID == chat.peerJID else { return }
-            await handle(semantic, runtime: runtime)
+            handle(semantic)
 
-        case .messageSyncFailed(_, let error):
+        case .messageSyncFailed(let sync, let error):
+            guard sync?.dialogJID == nil || sync?.dialogJID == chat.peerJID else { return }
             lastError = error.localizedDescription
             isInitialLoading = false
             isLoadingOlder = false
@@ -451,7 +451,7 @@ private extension ChatViewModel {
         canSend = accountReady && !isOMEMOSynchronizing && (omemoDialog?.permitsSending ?? false)
     }
 
-    func handle(_ semantic: MessageSemantic, runtime: XMPPRuntime) async {
+    func handle(_ semantic: MessageSemantic) {
         guard semantic.direction == .inbound else { return }
         guard semantic.source == .direct else { return }
 
@@ -465,9 +465,6 @@ private extension ChatViewModel {
         case .paused, .inactive, .gone:
             subtitle = L10n.Chat.Status.inactive
 
-        case .markable where shouldAcknowledge(semantic):
-            _ = try? await runtime.sendDisplayed(for: semantic, account: owner)
-
         default:
             break
         }
@@ -476,10 +473,5 @@ private extension ChatViewModel {
     func merge(_ incoming: [MessageSnapshot]) {
         messages = mergeMessageSnapshots(messages, with: incoming)
         items = ChatScreenLayout.buildItems(messages)
-    }
-
-    func shouldAcknowledge(_ semantic: MessageSemantic) -> Bool {
-        guard semantic.direction == .inbound else { return false }
-        return semantic.source == .direct
     }
 }

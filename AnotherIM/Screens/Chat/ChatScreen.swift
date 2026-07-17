@@ -1,3 +1,4 @@
+import SwiftfulRouting
 import SwiftUI
 
 struct ChatScreen: View {
@@ -9,7 +10,6 @@ struct ChatScreen: View {
     @State private var securityStatusHeight: CGFloat = 0
     @State private var scrollCommand: ScrollEngineScrollCommand<ChatScreenItem.ID> = .none
     @State private var scrollCommandToken: UInt64 = 0
-    @State private var showsEncryptionDetails = false
     @State private var showsJumpButton = false
 
     init(viewModel: ChatViewModel) {
@@ -61,9 +61,6 @@ struct ChatScreen: View {
                 securityStatusSurface
             }
         )
-        .sheet(isPresented: $showsEncryptionDetails) {
-            ChatOMEMOSecuritySheet(viewModel: viewModel)
-        }
         .overlay {
             if viewModel.isInitialLoading && viewModel.items.isEmpty {
                 ProgressView()
@@ -124,9 +121,7 @@ private extension ChatScreen {
         ChatScreenSecurityStatusView(
             snapshot: viewModel.omemoDialog,
             isSynchronizing: viewModel.isOMEMOSynchronizing,
-            action: {
-                showsEncryptionDetails = true
-            }
+            action: showEncryptionDetails
         )
         .onGeometryChange(for: CGFloat.self) { geometry in
             geometry.size.height
@@ -165,6 +160,12 @@ private extension ChatScreen {
                 .padding(.vertical, UIConstants.Padding.small)
                 .background(Color.Rainbow.red800, in: Capsule())
                 .padding(.top, UIConstants.TopBar.height + securityStatusHeight + UIConstants.Padding.small)
+        }
+    }
+
+    func showEncryptionDetails() {
+        router.showScreen(.fullScreenCover) { _ in
+            ChatOMEMOSecuritySheet(viewModel: viewModel)
         }
     }
 

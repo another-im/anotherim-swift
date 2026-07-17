@@ -2,7 +2,6 @@ import ChatLayout
 import Foundation
 
 // MARK: - Item
-
 enum ChatScreenItem: Identifiable, Equatable, @unchecked Sendable {
     case message(ChatMessageContainerItem)
     case daySeparator(ChatDaySeparatorItem)
@@ -36,7 +35,6 @@ extension ChatScreenItem: ScrollEngineItemAlignment {
 }
 
 // MARK: - Message container
-
 struct ChatMessageContainerItem: Equatable {
     struct Config: Equatable {
         let senderDisplayName: String
@@ -50,7 +48,6 @@ struct ChatMessageContainerItem: Equatable {
 }
 
 // MARK: - Day separator
-
 struct ChatDaySeparatorItem: Identifiable, Equatable {
     private static let formatter: DateFormatter = {
         let formatter = DateFormatter()

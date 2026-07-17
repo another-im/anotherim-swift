@@ -182,11 +182,11 @@
 "Chat.date.today" = "Today";
 "Chat.date.yesterday" = "Yesterday";
 //"Chat.message.actions.reply" = "Reply";
-//"Chat.message.actions.copy" = "Copy";
+"Chat.message.actions.copy" = "Copy";
 //"Chat.message.actions.edit" = "Edit";
 //"Chat.message.actions.select" = "Select";
 //"Chat.message.actions.delete" = "Delete";
-//"Chat.message.actions.retry" = "Retry Sending";
+"Chat.message.actions.retry" = "Retry Sending";
 //"Chat.message.status.copied" = "Text of message is copied";
 //"Chat.message.status.sending" = "Sending...";
 //"Chat.reply.title" = "Reply to %@";
@@ -203,11 +203,10 @@
 "Omemo.policy.plainText" = "Plaintext"; 
 "Omemo.policy.preferEncrypted" = "Prefer encrypted"; 
 "Omemo.policy.requireEncrypted" = "Require encrypted"; 
-"Omemo.policy.requireEncrypted" = "Require encrypted"; 
 "Omemo.policy.disabled" = "Encryption disabled"; 
 "Omemo.policy.disabledThis" = "Encryption disabled for this chat"; 
 "Omemo.sync.error" = "OMEMO synchronization failed";
-"Omemo.sync.establishing" = "Establishing encrypted session…";
+"Omemo.sync.establishing" = "Establishing OMEMO session…";
 "Omemo.sync.stateLoading" = "Encryption state is loading…";
 "Omemo.sync.discovering" = "Discovering devices…";
 "Omemo.sync.noDevices" = "No encryption-capable devices";
@@ -217,6 +216,42 @@
 "Omemo.sync.setupFailed" = "Encryption setup failed";
 "Omemo.ready.omemo1" = "Encrypted with OMEMO 1";
 "Omemo.ready.omemo2" = "Encrypted with OMEMO 2";
+
+// MARK: - OMEMO Security
+"Omemo.security.title" = "Encryption";
+"Omemo.security.status.section" = "Status";
+"Omemo.security.status.peer" = "Peer";
+"Omemo.security.status.state" = "State";
+"Omemo.security.status.protocol" = "Protocol";
+"Omemo.security.status.trustedDevices" = "Trusted devices";
+"Omemo.security.status.unknownDevices" = "Unknown devices";
+"Omemo.security.status.distrustedDevices" = "Untrusted devices";
+"Omemo.security.status.missingBundles" = "Missing bundles";
+"Omemo.security.status.loading" = "Loading";
+"Omemo.security.status.disabled" = "Disabled";
+"Omemo.security.status.discoveringDevices" = "Discovering devices";
+"Omemo.security.status.fetchingBundles" = "Fetching bundles";
+"Omemo.security.status.ready" = "Ready";
+"Omemo.security.status.noDevices" = "No devices";
+"Omemo.security.status.trustRequired" = "Trust required";
+"Omemo.security.status.requiredUnavailable" = "Required but unavailable";
+"Omemo.security.status.failed" = "Failed";
+"Omemo.security.policy.title" = "Policy";
+"Omemo.security.policy.section" = "Chat policy";
+"Omemo.security.policy.accountDefault" = "Use account default";
+"Omemo.security.policy.footer" = "Plaintext is sent only after an explicit policy change or explicit fallback action.";
+"Omemo.security.identities.section" = "Encryption keys";
+"Omemo.security.identities.empty" = "No identities observed";
+"Omemo.security.identities.device" = "Device %d";
+"Omemo.security.identities.trust" = "Trust";
+"Omemo.security.trust.unknown" = "Unknown";
+"Omemo.security.trust.trusted" = "Trusted";
+"Omemo.security.trust.distrusted" = "Untrusted";
+"Omemo.security.actions.synchronize" = "Synchronize keys";
+"Omemo.security.actions.reset" = "Reset sessions";
+"Omemo.security.proto.none" = "None";
+"Omemo.security.proto.omemo1" = "OMEMO 1";
+"Omemo.security.proto.omemo2" = "OMEMO 2";
 
 
 

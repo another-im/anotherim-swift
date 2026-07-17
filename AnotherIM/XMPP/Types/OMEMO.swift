@@ -1,7 +1,7 @@
 import AnotherXMPPC
 import Foundation
 
-enum OMEMOProtocol: Equatable {
+enum OMEMOProtocol: Equatable, Hashable {
     case none
     case omemo1
     case omemo2
@@ -23,7 +23,7 @@ enum OMEMOProtocol: Equatable {
     }
 }
 
-enum OMEMOPolicy: CaseIterable, Equatable, Identifiable {
+enum OMEMOPolicy: CaseIterable, Equatable, Hashable, Identifiable {
     case plaintext
     case preferEncrypted
     case requireEncrypted
@@ -88,7 +88,7 @@ enum OMEMODialogStatus: Equatable {
     }
 }
 
-enum OMEMOTrust: CaseIterable, Equatable, Identifiable {
+enum OMEMOTrust: CaseIterable, Equatable, Hashable, Identifiable {
     case unknown
     case trusted
     case distrusted

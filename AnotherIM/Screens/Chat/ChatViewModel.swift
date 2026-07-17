@@ -5,6 +5,7 @@ import SwiftUI
 @MainActor
 final class ChatViewModel: ObservableObject {
     @Published private(set) var messages: [MessageSnapshot] = []
+    @Published private(set) var items: [ChatScreenItem] = []
     @Published private(set) var omemoDialog: OMEMODialogSnapshot?
     @Published private(set) var omemoIdentities: [OMEMOIdentitySnapshot] = []
     @Published private(set) var dialogPolicyOverride: OMEMODialogPolicyOverride?
@@ -26,7 +27,7 @@ final class ChatViewModel: ObservableObject {
     private var cursor: MessageCursor?
     private var eventsTask: Task<Void, Never>?
     private var typingTask: Task<Void, Never>?
-    private var lastMarkedReadLocalID: String?
+    private var lastMarkedReadTimelineKey: MessageTimelineKey?
 
     init(appEnv: AppEnvironment, owner: BareJID, chat: ChatSummarySnapshot) {
         self.appEnv = appEnv
@@ -257,6 +258,39 @@ final class ChatViewModel: ObservableObject {
         )
     }
 
+    func markVisibleMessagesRead(
+        from topID: ChatScreenItem.ID?,
+        through bottomID: ChatScreenItem.ID?
+    ) {
+        guard let topID, let bottomID else { return }
+        guard let topIndex = items.firstIndex(where: { $0.id == topID }) else { return }
+        guard let bottomIndex = items.lastIndex(where: { $0.id == bottomID }) else { return }
+
+        let visibleRange = min(topIndex, bottomIndex) ... max(topIndex, bottomIndex)
+        guard let message = items[visibleRange]
+            .reversed()
+            .compactMap(\.message)
+            .first(where: { $0.direction == .inbound })
+        else {
+            return
+        }
+        if let lastMarkedReadTimelineKey {
+            guard lastMarkedReadTimelineKey < message.timelineKey else { return }
+        }
+        guard let runtime = try? appEnv.xmppRuntime() else { return }
+
+        let previousTimelineKey = lastMarkedReadTimelineKey
+        lastMarkedReadTimelineKey = message.timelineKey
+        Task {
+            do {
+                _ = try await runtime.markReadThrough(message.localID, account: owner)
+            } catch {
+                guard lastMarkedReadTimelineKey == message.timelineKey else { return }
+                lastMarkedReadTimelineKey = previousTimelineKey
+            }
+        }
+    }
+
     func inputChanged(_ text: String) {
         typingTask?.cancel()
         typingTask = nil
@@ -364,7 +398,6 @@ private extension ChatViewModel {
             hasMore = page.hasMore
             isInitialLoading = false
             isLoadingOlder = false
-            await markNewestInboundRead(runtime: runtime)
 
         case .messageChanged(let change):
             guard change.dialogJID == chat.peerJID else { return }
@@ -373,7 +406,6 @@ private extension ChatViewModel {
         case .messageDetailLoaded(let message):
             guard message.dialogJID == chat.peerJID else { return }
             merge([message])
-            await markNewestInboundRead(runtime: runtime)
 
         case .messageSemantic(let semantic):
             guard semantic.dialogJID == chat.peerJID else { return }
@@ -443,13 +475,7 @@ private extension ChatViewModel {
 
     func merge(_ incoming: [MessageSnapshot]) {
         messages = mergeMessageSnapshots(messages, with: incoming)
-    }
-
-    func markNewestInboundRead(runtime: XMPPRuntime) async {
-        guard let message = messages.last(where: { $0.direction == .inbound }) else { return }
-        guard lastMarkedReadLocalID != message.localID else { return }
-        lastMarkedReadLocalID = message.localID
-        _ = try? await runtime.markReadThrough(message.localID, account: owner)
+        items = ChatScreenLayout.buildItems(messages)
     }
 
     func shouldAcknowledge(_ semantic: MessageSemantic) -> Bool {

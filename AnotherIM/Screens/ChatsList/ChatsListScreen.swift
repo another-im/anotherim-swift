@@ -2,9 +2,11 @@ import SwiftUI
 
 struct ChatsListScreen: View {
     @ObservedObject private var viewModel: ChatsListViewModel
+    private let onNewChat: () -> Void
 
-    init(viewModel: ChatsListViewModel) {
+    init(viewModel: ChatsListViewModel, onNewChat: @escaping () -> Void) {
         self.viewModel = viewModel
+        self.onNewChat = onNewChat
     }
 
     var body: some View {
@@ -17,24 +19,44 @@ struct ChatsListScreen: View {
                 SharedSearchBar(text: $viewModel.searchString)
             },
             content: {
-                Group {
-                    if viewModel.chats.values.flatMap({ $0 }).isEmpty {
-                        if viewModel.searchString.isEmpty {
-                            emptyChatsView
-                        } else {
-                            emptySearchResultsView
-                        }
+                if !viewModel.hasLoaded {
+                    ProgressView()
+                        .containerRelativeFrame([.horizontal, .vertical])
+                } else if viewModel.loadError != nil, !viewModel.hasAnyChats {
+                    errorView
+                } else if !viewModel.hasVisibleRows {
+                    if viewModel.searchString.isEmpty {
+                        emptyChatsView
                     } else {
-                        chatsView
+                        emptySearchResultsView
                     }
+                } else {
+                    chatsView
                 }
             }
         )
+        .refreshable {
+            await viewModel.refresh()
+        }
         .sharedTopBar(
             title: L10n.ChatsList.title,
-            subtitle: nil
+            subtitle: topBarSubtitle,
+            trailing: {
+                SharedTopBarButton(
+                    image: Image(systemName: "square.and.pencil"),
+                    action: onNewChat
+                )
+                .accessibilityLabel(L10n.ChatsList.newChat)
+            }
         )
         .background(Color.Material.Background.light)
+    }
+
+    private var topBarSubtitle: String? {
+        if viewModel.loadError != nil {
+            return L10n.ChatsList.Error.refreshFailed
+        }
+        return viewModel.isSynchronizing ? L10n.ChatsList.syncing : nil
     }
 
     private var chatsView: some View {
@@ -47,6 +69,7 @@ struct ChatsListScreen: View {
                     ChatListRow(
                         owner: owner,
                         chatSummary: chat,
+                        displayName: viewModel.displayName(for: chat.peerJID, owner: owner),
                         avatar: viewModel.avatars[owner]?[chat.peerJID]
                     )
                 }
@@ -57,9 +80,12 @@ struct ChatsListScreen: View {
 
     private var emptyChatsView: some View {
         ContentUnavailableView {
-            Label(L10n.ChatsList.Empty.title, systemImage: "person.crop.circle.badge.questionmark")
+            Label(L10n.ChatsList.Empty.title, systemImage: "bubble.left.and.bubble.right")
         } description: {
             Text(L10n.ChatsList.Empty.subtitle)
+        } actions: {
+            Button(L10n.ChatsList.newChat, action: onNewChat)
+                .buttonStyle(.borderedProminent)
         }
         .containerRelativeFrame([.horizontal, .vertical])
     }
@@ -69,6 +95,22 @@ struct ChatsListScreen: View {
             Label(L10n.ChatsList.Search.emptyTitle, systemImage: "magnifyingglass")
         } description: {
             Text(L10n.ChatsList.Search.emptySubtitle)
+        }
+        .containerRelativeFrame([.horizontal, .vertical])
+    }
+
+    private var errorView: some View {
+        ContentUnavailableView {
+            Label(L10n.ChatsList.Error.title, systemImage: "exclamationmark.triangle")
+        } description: {
+            Text(L10n.ChatsList.Error.subtitle)
+        } actions: {
+            Button(L10n.Global.retry) {
+                Task {
+                    await viewModel.refresh()
+                }
+            }
+            .buttonStyle(.borderedProminent)
         }
         .containerRelativeFrame([.horizontal, .vertical])
     }

@@ -11,18 +11,29 @@ struct MainTabScreen: View {
     }
 
     var body: some View {
-        SharedTabBar(selectedTab: $selectedTab) {
-            ZStack {
-                ContactsListScreen(viewModel: contactsViewModel)
-                    .mainTabVisible(selectedTab == .contacts)
+        SharedTabBar(
+            selectedTab: $selectedTab,
+            badgeCount: { tab in
+                tab == .chats ? chatsListViewModel.totalUnreadCount : 0
+            },
+            tabViews: {
+                ZStack {
+                    ContactsListScreen(viewModel: contactsViewModel)
+                        .mainTabVisible(selectedTab == .contacts)
 
-                ChatsListScreen(viewModel: chatsListViewModel)
+                    ChatsListScreen(
+                        viewModel: chatsListViewModel,
+                        onNewChat: {
+                            selectedTab = .contacts
+                        }
+                    )
                     .mainTabVisible(selectedTab == .chats)
 
-                StartScreen()
-                    .mainTabVisible(selectedTab == .settings)
+                    StartScreen()
+                        .mainTabVisible(selectedTab == .settings)
+                }
             }
-        }
+        )
         .task(id: selectedTab) {
             switch selectedTab {
             case .chats:
@@ -69,10 +80,6 @@ enum MainTab: SharedTabBarItem {
         case .settings:
             return "gearshape.fill"
         }
-    }
-
-    var badge: AnyView? {
-        nil
     }
 }
 

@@ -7,6 +7,7 @@ struct ChatListRow: View {
 
     let owner: BareJID
     let chatSummary: ChatSummarySnapshot
+    let displayName: String
     let avatar: AvatarSnapshot?
 
     var body: some View {
@@ -18,7 +19,7 @@ struct ChatListRow: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text(chatSummary.title)
+                    Text(displayName)
                         .foregroundStyle(Color.Material.Text.main)
                         .font(.title2semibold)
                         .lineLimit(1)
@@ -32,7 +33,9 @@ struct ChatListRow: View {
                     }
                 }
 
-                HStack {
+                HStack(spacing: 6) {
+                    messageStatus
+
                     Text(previewText)
                         .foregroundStyle(Color.Material.Text.sub)
                         .font(.body2)
@@ -41,12 +44,7 @@ struct ChatListRow: View {
                     Spacer()
 
                     if chatSummary.unreadCount > 0 {
-                        Text(String(chatSummary.unreadCount))
-                            .font(.body4)
-                            .foregroundStyle(Color.white)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
-                            .background(Color.Material.Elements.active, in: Capsule())
+                        SharedUnreadBadge(count: chatSummary.unreadCount)
                     }
                 }
             }
@@ -66,9 +64,23 @@ struct ChatListRow: View {
         }
     }
 
+    @ViewBuilder private var messageStatus: some View {
+        if let deliveryStatus {
+            Image(systemName: deliveryStatus.icon)
+                .font(.body4)
+                .foregroundStyle(deliveryStatus.color)
+                .accessibilityLabel(deliveryStatus.label)
+        }
+
+        Image(systemName: encryptionStatus.icon)
+            .font(.body4)
+            .foregroundStyle(encryptionStatus.color)
+            .accessibilityLabel(encryptionStatus.label)
+    }
+
     private var iconType: SharedListRowIconType {
         guard let avatar, let image = UIImage(data: avatar.data) else {
-            return .charCircle(chatSummary.title)
+            return .charCircle(displayName)
         }
         return .image(Image(uiImage: image), .clear)
     }
@@ -85,7 +97,10 @@ struct ChatListRow: View {
 
     private var previewText: String {
         if let preview = chatSummary.preview, !preview.isEmpty {
-            return preview
+            guard chatSummary.previewTruncated, !preview.hasSuffix("…") else {
+                return preview
+            }
+            return preview + "…"
         }
 
         guard !chatSummary.lastLocalID.isEmpty else {
@@ -106,4 +121,86 @@ struct ChatListRow: View {
             return L10n.ChatsList.LastMsg.message
         }
     }
+
+    private var deliveryStatus: MessageStatus? {
+        guard chatSummary.direction == .outbound else { return nil }
+
+        switch chatSummary.delivery {
+        case .pending:
+            return MessageStatus(
+                icon: "clock",
+                label: L10n.ChatsList.Status.Delivery.pending,
+                color: Color.Material.Elements.inactive
+            )
+
+        case .sent:
+            return MessageStatus(
+                icon: "checkmark",
+                label: L10n.ChatsList.Status.Delivery.sent,
+                color: Color.Material.Text.sub
+            )
+
+        case .delivered:
+            return MessageStatus(
+                icon: "checkmark.circle",
+                label: L10n.ChatsList.Status.Delivery.delivered,
+                color: Color.Material.Text.sub
+            )
+
+        case .archived:
+            return MessageStatus(
+                icon: "checkmark.circle.fill",
+                label: L10n.ChatsList.Status.Delivery.archived,
+                color: Color.Material.Text.sub
+            )
+
+        case .failed:
+            return MessageStatus(
+                icon: "exclamationmark.circle.fill",
+                label: L10n.ChatsList.Status.Delivery.failed,
+                color: Color.red
+            )
+
+        case .received:
+            return nil
+        }
+    }
+
+    private var encryptionStatus: MessageStatus {
+        switch chatSummary.encryption {
+        case .none:
+            return MessageStatus(
+                icon: "lock.open",
+                label: L10n.ChatsList.Status.Encryption.plaintext,
+                color: Color.Material.Elements.inactive
+            )
+
+        case .omemo1, .omemo2, .decrypted:
+            return MessageStatus(
+                icon: "lock.fill",
+                label: L10n.ChatsList.Status.Encryption.encrypted,
+                color: Color.Material.Elements.active
+            )
+
+        case .notForThisDevice:
+            return MessageStatus(
+                icon: "lock.slash",
+                label: L10n.ChatsList.Status.Encryption.notForThisDevice,
+                color: Color.orange
+            )
+
+        case .failed:
+            return MessageStatus(
+                icon: "exclamationmark.shield.fill",
+                label: L10n.ChatsList.Status.Encryption.failed,
+                color: Color.red
+            )
+        }
+    }
+}
+
+private struct MessageStatus {
+    let icon: String
+    let label: String
+    let color: Color
 }

@@ -24,7 +24,7 @@ final class ChatsListViewModel: ObservableObject {
         eventsTask?.cancel()
     }
 
-    func start() async {
+    func activate() async {
         guard eventsTask == nil else { return }
 
         do {
@@ -40,6 +40,24 @@ final class ChatsListViewModel: ObservableObject {
         } catch {
             stop()
         }
+
+        await refresh()
+    }
+
+    func refresh() async {
+        // guard !refreshing else { return }
+        // refreshing = true
+        // defer { refreshing = false }
+        //
+        // do {
+        //     try await loadSnapshots()
+        //     hasLoaded = true
+        // } catch is CancellationError {
+        //     return
+        // } catch {
+        //     hasLoaded = true
+        //     changingPhase = .changingError
+        // }
     }
 
     func stop() {
@@ -65,17 +83,20 @@ final class ChatsListViewModel: ObservableObject {
         case .chatsChanged(let snapshot):
             update(snapshot, for: owner)
             await refreshAvatars(for: snapshot.items, owner: owner, runtime: runtime)
+
         case .avatarChanged(let jid, let avatar):
             if let avatar {
                 avatars[owner, default: [:]][jid] = avatar
             } else {
                 avatars[owner]?[jid] = nil
             }
+
         case .initialSyncComplete:
             if let snapshot = try? await runtime.chatSnapshot(for: owner) {
                 update(snapshot, for: owner)
                 await refreshAvatars(for: snapshot.items, owner: owner, runtime: runtime)
             }
+
         default:
             break
         }

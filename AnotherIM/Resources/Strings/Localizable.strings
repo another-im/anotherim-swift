@@ -129,13 +129,7 @@
 "Contacts.Subscription.mutualPending" = "Mutual subscription requests pending.";
 "Contacts.Subscription.longPressHint" = "Long press for actions.";
 "Contacts.Subscription.incoming" = "Wants to see your presence (subscription request).";
-//"Contacts.Subscription.incomingPrompt" = "Incoming subscription request";
-//"Contacts.Subscription.mutual" = "Presence shared both ways";
-//"Contacts.Subscription.receiving" = "You receive their presence";
 "Contacts.Subscription.sharing" = "Contact will receive your presence";
-//"Contacts.Subscription.none" = "Presence not shared";
-//"Contacts.Subscription.preapproved" = "Future request pre-approved";
-//"Contacts.Subscription.requestPrompt" = "Request access to presence";
 "Contacts.Subscription.request" = "Request subscription";
 "Contacts.Subscription.cancelRequest" = "Cancel subscription request";
 "Contacts.Subscription.approve" = "Approve subscription";
@@ -143,6 +137,27 @@
 "Contacts.Subscription.stopReceiving" = "Stop receiving presence";
 "Contacts.Subscription.stopSharing" = "Stop sharing presence";
 "Contacts.Subscription.revokeApproval" = "Revoke pre-approval";
+
+// MARK: - Chats list screen
+"ChatsList.title" = "Chats";
+"ChatsList.Empty.title" = "No Chats Yet";
+"ChatsList.Empty.subtitle" = "Start a conversation with someone";
+"ChatsList.Search.emptyTitle" = "Nothing found";
+"ChatsList.Search.emptySubtitle" = "Try changing your search query";
+//"ChatsList.actions.pin" = "Pin";
+//"ChatsList.actions.unpin" = "Unpin";
+//"ChatsList.actions.mute" = "Mute";
+//"ChatsList.actions.unmute" = "Unmute";
+//"ChatsList.actions.delete" = "Delete";
+"ChatsList.actions.sendMessage" = "Send message";
+////"ChatsList.alert.pinWarning" = "You can pin only 3 chats";
+////"ChatsList.toast.pinned" = "Chat is pinned";
+////"ChatsList.toast.unpinned" = "Chat is upinned";
+////"ChatList.tab.chats" = "Chats";
+////"ChatList.tab.invites" = "Invites";
+////"Chats.Create.Main.title" = "Create";
+"ChatsList.lastMsg.noMessages" = "No messages yet";
+//"ChatsList.lastMsg.attachment" = "Attachment";
 
 // MARK: - Chat
 //"Chat.textfieldPrompt" = "Type a message";
@@ -184,26 +199,6 @@
 //
 //
 //
-//// MARK: - Chats list screen
-//"ChatsList.title" = "Chats";
-//"ChatsList.Empty.title" = "No Chats Yet";
-//"ChatsList.Empty.subtitle" = "Start a conversation with someone";
-//"ChatsList.Search.emptyTitle" = "Nothing found";
-//"ChatsList.Search.emptySubtitle" = "Try changing your search query";
-//"ChatsList.actions.pin" = "Pin";
-//"ChatsList.actions.unpin" = "Unpin";
-//"ChatsList.actions.mute" = "Mute";
-//"ChatsList.actions.unmute" = "Unmute";
-//"ChatsList.actions.delete" = "Delete";
-//"ChatsList.actions.sendMessage" = "Send message";
-////"ChatsList.alert.pinWarning" = "You can pin only 3 chats";
-////"ChatsList.toast.pinned" = "Chat is pinned";
-////"ChatsList.toast.unpinned" = "Chat is upinned";
-////"ChatList.tab.chats" = "Chats";
-////"ChatList.tab.invites" = "Invites";
-////"Chats.Create.Main.title" = "Create";
-//"ChatsList.lastMsg.noMessages" = "No messages yet";
-//"ChatsList.lastMsg.attachment" = "Attachment";
 //
 //
 ////// MARK: - Settings

@@ -1,10 +1,10 @@
 import SwiftUI
 
 struct ChatsListScreen: View {
-    @StateObject private var viewModel: ChatsListViewModel
+    @ObservedObject private var viewModel: ChatsListViewModel
 
     init(viewModel: ChatsListViewModel) {
-        _viewModel = StateObject(wrappedValue: viewModel)
+        self.viewModel = viewModel
     }
 
     var body: some View {
@@ -35,12 +35,6 @@ struct ChatsListScreen: View {
             subtitle: nil
         )
         .background(Color.Material.Background.light)
-        .task {
-            await viewModel.start()
-        }
-        .onDisappear {
-            viewModel.stop()
-        }
     }
 
     private var chatsView: some View {

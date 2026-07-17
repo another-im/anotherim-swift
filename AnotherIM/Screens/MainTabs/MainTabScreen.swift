@@ -2,30 +2,38 @@ import SwiftUI
 
 struct MainTabScreen: View {
     @StateObject private var contactsViewModel: ContactsListViewModel
-    @State private var selectedTab: MainTab = .contacts
+    @StateObject private var chatsListViewModel: ChatsListViewModel
+    @State private var selectedTab: MainTab = .chats
 
     init(appEnv: AppEnvironment) {
-        _contactsViewModel = StateObject(
-            wrappedValue: ContactsListViewModel(appEnv: appEnv)
-        )
+        _contactsViewModel = StateObject(wrappedValue: ContactsListViewModel(appEnv: appEnv))
+        _chatsListViewModel = StateObject(wrappedValue: ChatsListViewModel(appEnv: appEnv))
     }
 
     var body: some View {
         SharedTabBar(selectedTab: $selectedTab) {
             ZStack {
-                StartScreen()
-                    .mainTabVisible(selectedTab == .chats)
-
                 ContactsListScreen(viewModel: contactsViewModel)
                     .mainTabVisible(selectedTab == .contacts)
+
+                ChatsListScreen(viewModel: chatsListViewModel)
+                    .mainTabVisible(selectedTab == .chats)
 
                 StartScreen()
                     .mainTabVisible(selectedTab == .settings)
             }
         }
         .task(id: selectedTab) {
-            guard selectedTab == .contacts else { return }
-            await contactsViewModel.activate()
+            switch selectedTab {
+            case .chats:
+                await chatsListViewModel.activate()
+
+            case .contacts:
+                await contactsViewModel.activate()
+
+            case .settings:
+                break
+            }
         }
     }
 }

@@ -381,7 +381,8 @@ private extension XMPPEventPump {
                 copyMessageSync($0.pointee)
             }
             return payload(
-                .messageSyncFailed(sync: sync, error: error)
+                .messageSyncFailed(sync: sync, error: error),
+                snapshotHint: .chats
             )
 
         default:

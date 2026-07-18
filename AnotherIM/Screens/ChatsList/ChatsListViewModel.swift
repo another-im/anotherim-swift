@@ -104,9 +104,14 @@ private extension ChatsListViewModel {
 
             let owner = account.bareJID
             let chatSnapshot = try await runtime.chatSnapshot(for: owner)
-            let rosterSnapshot = try await runtime.rosterSnapshot(for: owner)
-            updateRosterNames(rosterSnapshot, for: owner)
             update(chatSnapshot, for: owner)
+
+            if let rosterSnapshot = try? await runtime.rosterSnapshot(for: owner) {
+                updateRosterNames(rosterSnapshot, for: owner)
+                rebuildDisplayNames(for: owner)
+                applyFilter()
+            }
+
             await refreshMetadata(for: chatSnapshot.items, owner: owner, runtime: runtime)
         }
     }
@@ -220,6 +225,7 @@ private extension ChatsListViewModel {
         rebuildDisplayNames(for: owner)
         updateUnreadCount()
         applyFilter()
+        hasLoaded = true
     }
 
     func updateRosterNames(_ snapshot: RosterSnapshot, for owner: BareJID) {

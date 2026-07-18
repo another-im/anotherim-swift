@@ -478,7 +478,8 @@ private extension ScrollEngineCoordinator {
             wasAtBottom: isAtBottom(controller.collectionView),
             isUserScrolling: isUserInitiatedScrolling(controller)
         )
-        let positionSnapshot = policy.shouldKeepPosition ? stableSnapshot(for: controller) : nil
+        // ChatLayout preserves the visible content during batch updates. Its
+        // position snapshots are index-path based and are invalid after prepends.
         let animated = policy.shouldKeepPosition
         isApplyingUpdate = true
 
@@ -486,19 +487,14 @@ private extension ScrollEngineCoordinator {
         CATransaction.setCompletionBlock { [weak self, weak controller] in
             guard let self, let controller else { return }
 
-            controller.collectionView.collectionViewLayout.invalidateLayout()
-            controller.collectionView.layoutIfNeeded()
-
             if policy.shouldStickToBottom {
                 UIView.performWithoutAnimation {
+                    controller.collectionView.layoutIfNeeded()
                     controller.collectionView.contentOffset = self.bottomContentOffset(
                         for: controller.collectionView,
                         layout: controller.layout
                     )
-                    controller.collectionView.layoutIfNeeded()
                 }
-            } else if policy.shouldKeepPosition, let positionSnapshot {
-                controller.layout.restoreContentOffset(with: positionSnapshot)
             }
 
             self.isApplyingUpdate = false

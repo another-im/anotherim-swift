@@ -347,6 +347,22 @@ extension AppEnvironment {
 
 // MARK: - Logs
 extension AppEnvironment {
+    func logChatEncryptionInvariant(owner: BareJID, message: MessageSnapshot) {
+        logger.log(
+            "[chat]",
+            .error,
+            "not-for-this-device message contains a plaintext body",
+            [
+                "owner": owner.rawValue,
+                "dialog": message.dialogJID.rawValue,
+                "local_id": message.localID,
+                "direction": String(describing: message.direction),
+                "source": String(describing: message.source)
+            ],
+            nil
+        )
+    }
+
     private static func makeLogger() -> LogSink {
         #if DEBUG
             let config = LoggerConfig(

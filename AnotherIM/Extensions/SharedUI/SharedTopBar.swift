@@ -25,6 +25,8 @@ extension View {
     func sharedTopBar<Leading: View, Trailing: View, Expandable: View>(
         title: String? = nil,
         subtitle: String? = nil,
+        titleIcon: Image? = nil,
+        titleIconAction: (() -> Void)? = nil,
         background: SharedTopBarBackground = .material(.ultraThinMaterial),
         showsSeparator: Bool = false,
         @ViewBuilder leading: @escaping () -> Leading = { EmptyView() },
@@ -35,6 +37,8 @@ extension View {
         modifier(SharedTopBarModifier(
             title: title,
             subtitle: subtitle,
+            titleIcon: titleIcon,
+            titleIconAction: titleIconAction,
             background: background,
             showSeparator: showsSeparator,
             leading: leading,
@@ -49,6 +53,8 @@ extension View {
 private struct SharedTopBarModifier<Leading: View, Trailing: View, Expandable: View>: ViewModifier {
     let title: String?
     let subtitle: String?
+    let titleIcon: Image?
+    let titleIconAction: (() -> Void)?
     let background: SharedTopBarBackground
     let showSeparator: Bool
     let leading: () -> Leading
@@ -64,6 +70,8 @@ private struct SharedTopBarModifier<Leading: View, Trailing: View, Expandable: V
                 SharedTopBarView(
                     title: title,
                     subtitle: subtitle,
+                    titleIcon: titleIcon,
+                    titleIconAction: titleIconAction,
                     background: background,
                     showSeparator: showSeparator,
                     leading: leading,
@@ -79,6 +87,8 @@ private struct SharedTopBarModifier<Leading: View, Trailing: View, Expandable: V
 private struct SharedTopBarView<Leading: View, Trailing: View, Expandable: View>: View {
     let title: String?
     let subtitle: String?
+    let titleIcon: Image?
+    let titleIconAction: (() -> Void)?
     let background: SharedTopBarBackground
     let showSeparator: Bool
     let leading: () -> Leading
@@ -126,10 +136,14 @@ private struct SharedTopBarView<Leading: View, Trailing: View, Expandable: View>
     private var titleView: some View {
         VStack(spacing: 0) {
             if let title {
-                Text(title)
-                    .font(.title1)
-                    .foregroundStyle(Color.Material.Text.main)
-                    .lineLimit(1)
+                HStack(spacing: UIConstants.Spacing.small) {
+                    titleIconView
+
+                    Text(title)
+                        .font(.title1)
+                        .foregroundStyle(Color.Material.Text.main)
+                        .lineLimit(1)
+                }
             }
 
             if let subtitle {
@@ -139,6 +153,28 @@ private struct SharedTopBarView<Leading: View, Trailing: View, Expandable: View>
                     .lineLimit(1)
             }
         }
+    }
+
+    @ViewBuilder
+    private var titleIconView: some View {
+        if let titleIcon {
+            if let titleIconAction {
+                Button(action: titleIconAction) {
+                    titleIconLabel(titleIcon)
+                }
+                .buttonStyle(.plain)
+            } else {
+                titleIconLabel(titleIcon)
+            }
+        }
+    }
+
+    private func titleIconLabel(_ image: Image) -> some View {
+        image
+            .font(.sub1)
+            .foregroundStyle(Color.Material.Text.main)
+            .frame(width: 24, height: 24)
+            .contentShape(Rectangle())
     }
 }
 

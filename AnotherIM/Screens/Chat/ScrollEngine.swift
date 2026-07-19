@@ -172,14 +172,20 @@ private struct ScrollEngineDiffItem<Base: Identifiable & Equatable>: Differentia
     private var lastAppliedScrollCommandToken: UInt64 = 0
     private var isApplyingUpdate = false
     private var isChangingSize = false
-    private var isProgrammaticScroll = false
+    private var isInterruptingScroll = false
     private var isScrollingToTop = false
     private var hasTriggeredTopLoad = false
+    private var pendingViewportState: (isAtBottom: Bool, topID: Item.ID?, bottomID: Item.ID?)?
+    private var isViewportPublicationScheduled = false
 
     private let reuseIdentifier = "ChatLayoutListHostingCell"
 
     private var isBusy: Bool {
-        isApplyingUpdate || isChangingSize || isProgrammaticScroll
+        isApplyingUpdate
+            || isChangingSize
+            || isInterruptingScroll
+            || isScrollingToTop
+            || controller?.collectionView.isScrollAnimating == true
     }
 
     init(parent: Props) {
@@ -230,19 +236,25 @@ private struct ScrollEngineDiffItem<Base: Identifiable & Equatable>: Differentia
     }
 
     func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
+        guard !isInterruptingScroll, !scrollView.isScrollAnimating else { return }
         isScrollingToTop = false
-        isProgrammaticScroll = false
         publishViewportSignals(scrollView)
         drainPendingUpdate()
     }
 
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
-        guard !decelerate else { return }
+        if decelerate {
+            guard pendingParentHasNewScrollCommand else { return }
+            drainPendingUpdate()
+            return
+        }
+
         publishViewportSignals(scrollView)
         drainPendingUpdate()
     }
 
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+        guard !isInterruptingScroll, !scrollView.isScrollAnimating else { return }
         publishViewportSignals(scrollView)
         drainPendingUpdate()
     }
@@ -347,6 +359,24 @@ private extension ScrollEngineCoordinator {
     func update(controller: ScrollEngineController) {
         applyConfiguration(to: controller)
         applyInsetsIfNeeded(to: controller)
+
+        if hasNewScrollCommand {
+            guard !isApplyingUpdate, !isChangingSize, !isUserInteracting(controller) else {
+                pendingParent = parent
+                return
+            }
+
+            // The current parent is newer than anything queued while the list was moving.
+            pendingParent = nil
+            interruptActiveScrolling(controller.collectionView)
+
+            if applyDataUpdateIfNeeded(to: controller) {
+                pendingParent = parent
+                return
+            }
+
+            if applyScrollCommandIfNeeded(to: controller) { return }
+        }
 
         guard !isBusy, !isUserInitiatedScrolling(controller) else {
             pendingParent = parent
@@ -543,9 +573,8 @@ private extension ScrollEngineCoordinator {
         }
 
         if animated {
-            isProgrammaticScroll = true
             controller.collectionView.setContentOffset(targetOffset, animated: true)
-            return true
+            return controller.collectionView.isScrollAnimating
         }
 
         controller.collectionView.contentOffset = targetOffset
@@ -563,15 +592,15 @@ private extension ScrollEngineCoordinator {
         case .bottom: .bottom
         }
 
-        if animated { isProgrammaticScroll = true }
-
         controller.collectionView.scrollToItem(
             at: IndexPath(item: itemIndex, section: 0),
             at: scrollPosition,
             animated: animated
         )
 
-        guard !animated else { return true }
+        if animated, controller.collectionView.isScrollAnimating {
+            return true
+        }
 
         publishViewportSignals(controller.collectionView)
         drainPendingUpdate()
@@ -601,8 +630,33 @@ private extension ScrollEngineCoordinator {
         return CGPoint(x: collectionView.contentOffset.x, y: max(minY, rawY))
     }
 
+    var hasNewScrollCommand: Bool {
+        lastAppliedScrollCommandToken != parent.scrollCommandToken && parent.scrollCommand != .none
+    }
+
+    var pendingParentHasNewScrollCommand: Bool {
+        guard let pendingParent else { return false }
+        return lastAppliedScrollCommandToken != pendingParent.scrollCommandToken
+            && pendingParent.scrollCommand != .none
+    }
+
+    func isUserInteracting(_ controller: ScrollEngineController) -> Bool {
+        controller.collectionView.isTracking || controller.collectionView.isDragging
+    }
+
     func isUserInitiatedScrolling(_ controller: ScrollEngineController) -> Bool {
-        controller.collectionView.isDragging || controller.collectionView.isDecelerating
+        isUserInteracting(controller) || controller.collectionView.isDecelerating
+    }
+
+    func interruptActiveScrolling(_ scrollView: UIScrollView) {
+        guard scrollView.isDecelerating || scrollView.isScrollAnimating else { return }
+
+        isInterruptingScroll = true
+        pendingInsetSnapshot = nil
+        pendingSizeSnapshot = nil
+        isScrollingToTop = false
+        scrollView.stopScrollingAndZooming()
+        isInterruptingScroll = false
     }
 
     func isAtBottom(_ scrollView: UIScrollView) -> Bool {
@@ -616,11 +670,27 @@ private extension ScrollEngineCoordinator {
     }
 
     func publishViewportSignals(_ scrollView: UIScrollView) {
-        parent.onIsAtBottomChanged(isAtBottom(scrollView))
+        let atBottom = isAtBottom(scrollView)
+        let visibleIDs = visibleItemIDs(in: scrollView)
+        pendingViewportState = (atBottom, visibleIDs.top, visibleIDs.bottom)
 
+        guard !isViewportPublicationScheduled else { return }
+        isViewportPublicationScheduled = true
+
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.isViewportPublicationScheduled = false
+
+            guard let state = self.pendingViewportState else { return }
+            self.pendingViewportState = nil
+            self.parent.onIsAtBottomChanged(state.isAtBottom)
+            self.parent.onVisibleItemsChanged(state.topID, state.bottomID)
+        }
+    }
+
+    func visibleItemIDs(in scrollView: UIScrollView) -> (top: Item.ID?, bottom: Item.ID?) {
         guard let collectionView = scrollView as? UICollectionView else {
-            parent.onVisibleItemsChanged(nil, nil)
-            return
+            return (nil, nil)
         }
 
         let visibleRect = CGRect(
@@ -649,7 +719,7 @@ private extension ScrollEngineCoordinator {
             .sorted()
         let topID = visibleIndexPaths.first.flatMap { renderedItems[safe: $0.item]?.id }
         let bottomID = visibleIndexPaths.last.flatMap { renderedItems[safe: $0.item]?.id }
-        parent.onVisibleItemsChanged(topID, bottomID)
+        return (topID, bottomID)
     }
 }
 

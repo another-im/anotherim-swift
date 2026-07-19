@@ -10,7 +10,7 @@ struct ChatScreenInputBox: View {
     @State private var isSending = false
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: UIConstants.Spacing.small) {
+        HStack(alignment: .bottom, spacing: UIConstants.Spacing.medium) {
             #if false
                 // TODO: Restore after attachment integration.
                 TextInputActionButton(
@@ -20,16 +20,22 @@ struct ChatScreenInputBox: View {
                 )
             #endif
 
-            TextField(L10n.Chat.textfieldPrompt, text: $text, axis: .vertical)
+            TextField(
+                "",
+                text: $text,
+                prompt: Text(L10n.Chat.textfieldPrompt)
+                    .foregroundStyle(Color.Material.Shape.separator),
+                axis: .vertical
+            )
                 .textFieldStyle(.plain)
                 .font(.body1)
                 .foregroundStyle(Color.Material.Text.main)
+                .tint(Color.Material.Shape.black)
                 .focused($isFocused)
                 .lineLimit(1 ... 10)
                 .padding(.horizontal, UIConstants.Padding.medium)
                 .padding(.vertical, UIConstants.Padding.small)
                 .materialBackground()
-                .disabled(!isEnabled)
                 .onChange(of: text) { _, value in
                     onChanged(value)
                 }
@@ -42,6 +48,12 @@ struct ChatScreenInputBox: View {
             .disabled(!canSend)
         }
         .contentShape(Rectangle())
+        .disabled(!isEnabled)
+        .opacity(isEnabled ? 1 : 0.45)
+        .onChange(of: isEnabled) { _, isEnabled in
+            guard !isEnabled else { return }
+            isFocused = false
+        }
     }
 
     private var trimmedText: String {

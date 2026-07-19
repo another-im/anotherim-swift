@@ -76,7 +76,7 @@ private extension ChatScreenViewMessage {
     @ViewBuilder
     var messageContent: some View {
         switch container.message.encryption {
-        case .notForThisDevice:
+        case .notForThisDevice where container.message.body == nil:
             HStack(alignment: .top, spacing: 6) {
                 Image(systemName: "iphone.slash")
                     .frame(width: 16, alignment: .top)
@@ -243,11 +243,17 @@ private extension ChatScreenViewMessage {
     }
 
     var lockVisible: Bool {
-        container.message.encryption != .none
+        switch container.message.encryption {
+        case .omemo1, .omemo2, .decrypted:
+            return true
+
+        case .none, .notForThisDevice, .failed:
+            return false
+        }
     }
 
     var encryptionIconName: String {
-        container.message.encryption == .failed ? "lock.slash" : "lock.fill"
+        "lock.fill"
     }
 
     var fallbackText: String {

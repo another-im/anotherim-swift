@@ -48,6 +48,8 @@ struct ChatScreen: View {
         .sharedTopBar(
             title: viewModel.title,
             subtitle: viewModel.subtitle,
+            titleIcon: Image(systemName: viewModel.omemoHeaderIconName),
+            titleIconAction: showEncryptionDetails,
             background: .material(.ultraThinMaterial),
             leading: {
                 SharedTopBarButton(
@@ -66,8 +68,18 @@ struct ChatScreen: View {
                 ProgressView()
             }
         }
-        .overlay(alignment: .top) {
-            errorView
+        .animation(
+            .spring(response: 0.32, dampingFraction: 0.9),
+            value: viewModel.showsOMEMOStatusSurface
+        )
+        .onChange(of: viewModel.showsOMEMOStatusSurface) { _, isVisible in
+            guard !isVisible else { return }
+            securityStatusHeight = 0
+        }
+        .onChange(of: viewModel.lastError) { _, error in
+            guard let error else { return }
+            router.showStatusToast(.warning(title: error))
+            viewModel.clearLastError()
         }
         .task {
             await viewModel.start()
@@ -109,7 +121,6 @@ private extension ChatScreen {
         )
         .padding(.horizontal, UIConstants.Padding.default)
         .padding(.vertical, UIConstants.Padding.small)
-        .background(.ultraThinMaterial)
         .onGeometryChange(for: CGFloat.self) { geometry in
             geometry.size.height
         } action: { newHeight in
@@ -117,16 +128,20 @@ private extension ChatScreen {
         }
     }
 
+    @ViewBuilder
     var securityStatusSurface: some View {
-        ChatScreenSecurityStatusView(
-            snapshot: viewModel.omemoDialog,
-            isSynchronizing: viewModel.isOMEMOSynchronizing,
-            action: showEncryptionDetails
-        )
-        .onGeometryChange(for: CGFloat.self) { geometry in
-            geometry.size.height
-        } action: { newHeight in
-            securityStatusHeight = newHeight
+        if viewModel.showsOMEMOStatusSurface {
+            ChatScreenSecurityStatusView(
+                snapshot: viewModel.omemoDialog,
+                isSynchronizing: viewModel.isOMEMOSynchronizing,
+                action: showEncryptionDetails
+            )
+            .transition(.move(edge: .top).combined(with: .opacity))
+            .onGeometryChange(for: CGFloat.self) { geometry in
+                geometry.size.height
+            } action: { newHeight in
+                securityStatusHeight = newHeight
+            }
         }
     }
 
@@ -147,19 +162,6 @@ private extension ChatScreen {
                 .padding(.trailing, UIConstants.Padding.medium)
                 .padding(.bottom, inputHeight + UIConstants.Padding.small)
             }
-        }
-    }
-
-    @ViewBuilder
-    var errorView: some View {
-        if let error = viewModel.lastError {
-            Text(error)
-                .font(.body3)
-                .foregroundStyle(Color.white)
-                .padding(.horizontal, UIConstants.Padding.default)
-                .padding(.vertical, UIConstants.Padding.small)
-                .background(Color.Rainbow.red800, in: Capsule())
-                .padding(.top, UIConstants.TopBar.height + securityStatusHeight + UIConstants.Padding.small)
         }
     }
 

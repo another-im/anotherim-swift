@@ -5,6 +5,7 @@ struct LoginScreen: View {
     @Environment(\.router) private var router
     @EnvironmentObject private var env: AppEnvironment
     @StateObject private var viewModel: LoginViewModel
+    private let onCompleted: ((BareJID) -> Void)?
 
     enum Field: Hashable {
         case userJid
@@ -13,8 +14,9 @@ struct LoginScreen: View {
 
     @FocusState private var focus: Field?
 
-    init(viewModel: LoginViewModel) {
+    init(viewModel: LoginViewModel, onCompleted: ((BareJID) -> Void)? = nil) {
         _viewModel = StateObject(wrappedValue: viewModel)
+        self.onCompleted = onCompleted
     }
 
     var body: some View {
@@ -46,7 +48,8 @@ struct LoginScreen: View {
                     Button {
                         router.showScreen(.push) { _ in
                             RegistrationScreen(
-                                viewModel: RegistrationViewModel(appEnv: env)
+                                viewModel: RegistrationViewModel(appEnv: env),
+                                onCompleted: onCompleted
                             )
                         }
                     } label: {
@@ -159,6 +162,9 @@ struct LoginScreen: View {
                         }
                     )
                 }
+
+            case .completed(let bareJID):
+                onCompleted?(bareJID)
 
             default:
                 break

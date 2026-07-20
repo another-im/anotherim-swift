@@ -7,6 +7,7 @@ enum LoginPhase: Equatable {
     case idle
     case inProgress
     case certApprovalRequested(CertificateChallenge)
+    case completed(BareJID)
     case error(String)
 }
 
@@ -16,6 +17,7 @@ enum LoginError: Error, Equatable {
     case connectionFailed
     case certificateApprovalFailed
     case streamClosed
+    case accountAlreadyExists
     case unknown
 
     var localizedText: String {
@@ -34,6 +36,9 @@ enum LoginError: Error, Equatable {
 
         case .streamClosed:
             L10n.Login.Error.streamClosed
+
+        case .accountAlreadyExists:
+            L10n.Settings.Accounts.Error.alreadyExists
 
         case .unknown:
             L10n.Login.Error.unknown
@@ -77,7 +82,7 @@ final class LoginViewModel: ObservableObject {
         case .inProgress, .certApprovalRequested:
             true
 
-        case .idle, .error:
+        case .idle, .completed, .error:
             false
         }
     }
@@ -93,6 +98,7 @@ final class LoginViewModel: ObservableObject {
 
         loginPhase = .inProgress
         do {
+            try await appEnv.ensureAccountCanBeAdded(bareJID)
             let runtime = try appEnv.xmppRuntime()
             let applicationSupportURL = try appEnv.vault.applicationSupportURL
             let result = try await worker.authenticate(
@@ -115,7 +121,9 @@ final class LoginViewModel: ObservableObject {
                 }
             )
             guard attemptNumber == currentAttempt else { return }
-            loginPhase = .idle
+            loginPhase = .completed(result.account.bareJID)
+        } catch is AccountManagementError {
+            await handleFailure(.accountAlreadyExists, attempt: currentAttempt)
         } catch let error as LoginError {
             await handleFailure(error, attempt: currentAttempt)
         } catch let error as XMPPError {

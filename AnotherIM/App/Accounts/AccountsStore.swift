@@ -63,6 +63,10 @@ extension AccountsStore {
         """))
     }
 
+    func containsAccount(_ bareJID: BareJID) throws -> Bool {
+        try account(for: bareJID) != nil
+    }
+
     func accountsCount() throws -> Int {
         let statement = try connection.prepare("SELECT COUNT(*) FROM accounts")
         for row in statement {
@@ -75,6 +79,9 @@ extension AccountsStore {
         guard account.xmppDatabaseKey.count == 32 else {
             throw AccountsStoreError.invalidAccountRecord(account.bareJID.rawValue)
         }
+        guard try self.account(for: account.bareJID) == nil else {
+            throw AccountManagementError.alreadyExists(account.bareJID)
+        }
 
         let statement = try connection.prepare("""
         INSERT INTO accounts (
@@ -86,12 +93,6 @@ extension AccountsStore {
             created_at_ms,
             updated_at_ms
         ) VALUES (?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(bare_jid) DO UPDATE SET
-            password = excluded.password,
-            enabled = excluded.enabled,
-            storage_id = excluded.storage_id,
-            xmpp_database_key = excluded.xmpp_database_key,
-            updated_at_ms = excluded.updated_at_ms
         """)
 
         try statement.run(

@@ -8,6 +8,7 @@ enum RegistrationPhase: Equatable {
     case inProgress
     case captchaRequired(RegistrationCaptchaState)
     case certApprovalRequested(CertificateChallenge)
+    case completed(BareJID)
     case error(String)
 }
 
@@ -60,7 +61,7 @@ final class RegistrationViewModel: ObservableObject {
         case .inProgress, .certApprovalRequested:
             true
 
-        case .idle, .captchaRequired, .error:
+        case .idle, .captchaRequired, .completed, .error:
             false
         }
     }
@@ -126,6 +127,7 @@ private extension RegistrationViewModel {
         registrationPhase = .inProgress
 
         do {
+            try await appEnv.ensureAccountCanBeAdded(bareJID)
             let runtime = try appEnv.xmppRuntime()
             let applicationSupportURL = try appEnv.vault.applicationSupportURL
             let result = try await worker.register(
@@ -148,7 +150,9 @@ private extension RegistrationViewModel {
                     await self.worker.forgetProvisionalClient()
                 }
             )
-            registrationPhase = .idle
+            registrationPhase = .completed(result.account.bareJID)
+        } catch is AccountManagementError {
+            await handleRegistrationFailure(.accountAlreadyExists, attempt: currentAttempt)
         } catch let error as RegistrationError {
             await handleRegistrationFailure(error, attempt: currentAttempt)
         } catch let error as XMPPError {
@@ -587,6 +591,7 @@ private enum RegistrationError: Error, Equatable {
     case certificateApprovalFailed
     case connectionFailed
     case streamClosed
+    case accountAlreadyExists
     case server(String)
     case unknown
 
@@ -618,6 +623,9 @@ private enum RegistrationError: Error, Equatable {
 
         case .streamClosed:
             L10n.Login.Error.streamClosed
+
+        case .accountAlreadyExists:
+            L10n.Settings.Accounts.Error.alreadyExists
 
         case .server(let text):
             text

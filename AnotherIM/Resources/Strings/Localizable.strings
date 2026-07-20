@@ -25,7 +25,68 @@
 
 // MARK: - Accounts
 "Accounts.Disabled.title" = "All accounts are disabled";
-"Accounts.Disabled.message" = "Account management is not restored yet. Use login to add or refresh an account.";
+"Accounts.Disabled.message" = "Open Settings to enable an account.";
+
+// MARK: - Settings
+"Settings.Main.title" = "Settings";
+"Settings.Account.title" = "Account Settings";
+"Settings.Accounts.header" = "Accounts";
+"Settings.Accounts.new" = "Add Another Account";
+"Settings.Accounts.actions.login" = "Sign in to an existing account";
+"Settings.Accounts.actions.register" = "Create a new account";
+"Settings.Accounts.actions.alert.warning" = "You will be logged out";
+"Settings.Accounts.actions.alert.message" = "Disabling the last active account will return you to the welcome screen.";
+"Settings.Accounts.actions.alert.disable" = "Disable Account";
+"Settings.Accounts.status.disabled" = "Disabled";
+"Settings.Accounts.status.offline" = "Offline";
+"Settings.Accounts.status.connecting" = "Connecting";
+"Settings.Accounts.status.authenticating" = "Authenticating";
+"Settings.Accounts.status.synchronizing" = "Synchronizing";
+"Settings.Accounts.status.online" = "Online";
+"Settings.Accounts.status.suspended" = "Suspended";
+"Settings.Accounts.status.reconnecting" = "Reconnecting";
+"Settings.Accounts.status.failed" = "Connection failed";
+"Settings.Accounts.error.alreadyExists" = "This account is already added. Manage it in Settings.";
+"Settings.Accounts.error.unavailable" = "This account is unavailable. Enable it and wait for the connection.";
+"Settings.Accounts.error.missing" = "This account no longer exists.";
+"Settings.Accounts.remove.title" = "Remove account?";
+"Settings.Accounts.remove.action" = "Remove Account";
+"Settings.Profile.edit" = "Edit Profile";
+"Settings.Profile.fullName" = "Full name";
+"Settings.Profile.nickname" = "Nickname";
+"Settings.Profile.setAvatar" = "Set Avatar";
+"Settings.Profile.clearAvatar" = "Clear Avatar";
+"Settings.Profile.offline" = "Enable this account and wait for it to connect before editing the profile.";
+"Settings.Profile.copyJid.confirmation" = "JID copied to clipboard";
+"Settings.Encryption.header" = "Encryption";
+"Settings.Encryption.policy" = "Default Chat Policy";
+"Settings.Encryption.footer" = "Requiring encryption blocks sending until an OMEMO 1 or OMEMO 2 session is ready.";
+"Settings.General.header" = "General";
+"Settings.General.security" = "Security & Encryption";
+"Settings.General.privacy" = "Privacy & Visibility";
+"Settings.General.ios" = "System Settings";
+"Settings.Preferences.header" = "Preferences";
+"Settings.Preferences.interface" = "Interface";
+"Settings.Preferences.notifications" = "Notifications";
+"Settings.Preferences.attachments" = "Attachments";
+"Settings.Support.header" = "Support";
+"Settings.Support.help" = "Get Help";
+"Settings.Support.faq" = "FAQ";
+"Settings.About.header" = "About";
+"Settings.About.application" = "Application";
+"Settings.About.opensource" = "Open Source Code";
+"Settings.About.privacy" = "Privacy Policy";
+"Settings.About.rate" = "Rate This App";
+"Settings.Diagnostics.header" = "Diagnostics";
+"Settings.Diagnostics.shareLogs" = "Share Logs";
+"Settings.Diagnostics.noLogs" = "No log file is available";
+"Settings.Diagnostics.exportFailed" = "Unable to export logs";
+"Settings.Diagnostics.deleteLogs" = "Delete Logs";
+"Settings.Diagnostics.deleteConfirmation" = "Delete the current application log file?";
+"Settings.Diagnostics.deleteSuccess" = "Logs deleted";
+"Settings.Diagnostics.deleteFailed" = "Unable to delete logs";
+"Settings.Placeholder.message" = "This setting has not been migrated yet.";
+"Settings.lock" = "Lock Application";
 
 // MARK: - Certificate
 "Certificate.title" = "Certificate warning";

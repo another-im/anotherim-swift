@@ -26,8 +26,12 @@ final class ContactsListViewModel: ObservableObject {
 
     private let appEnv: AppEnvironment
     private var allContacts: [BareJID: [RosterContactSnapshot]] = [:]
+    private var enabledOwners: Set<BareJID> = []
     private var eventsTask: Task<Void, Never>?
     private var refreshing = false
+    private var refreshRequested = false
+    private var accountScopeGeneration: UInt64 = 0
+    private var changingOwner: BareJID?
 
     init(appEnv: AppEnvironment) {
         self.appEnv = appEnv
@@ -58,20 +62,34 @@ final class ContactsListViewModel: ObservableObject {
         await refresh()
     }
 
-    func refresh() async {
-        guard !refreshing else { return }
-        refreshing = true
-        defer { refreshing = false }
+    func accountsDidChange() async {
+        accountScopeGeneration &+= 1
+        await refresh()
+    }
 
-        do {
-            try await loadSnapshots()
-            hasLoaded = true
-        } catch is CancellationError {
+    func refresh() async {
+        guard !refreshing else {
+            refreshRequested = true
             return
-        } catch {
-            hasLoaded = true
-            changingPhase = .changingError
         }
+
+        repeat {
+            refreshRequested = false
+            refreshing = true
+
+            do {
+                try await loadSnapshots()
+                hasLoaded = true
+            } catch is CancellationError {
+                refreshing = false
+                return
+            } catch {
+                hasLoaded = true
+                changingPhase = .changingError
+            }
+
+            refreshing = false
+        } while refreshRequested && !Task.isCancelled
     }
 
     var visibleOwners: [BareJID] {
@@ -192,30 +210,50 @@ private extension ContactsListViewModel {
     func loadSnapshots() async throws {
         let runtime = try appEnv.xmppRuntime()
         let accounts = try await appEnv.accounts().filter(\.enabled)
+        let owners = Set(accounts.map(\.bareJID))
+        accountScopeGeneration &+= 1
+        let generation = accountScopeGeneration
+        enabledOwners = owners
+        pruneOwners(keeping: owners)
 
         for account in accounts {
             try Task.checkCancellation()
             let owner = account.bareJID
-            subscriptionRequests[owner] = Set(await runtime.pendingSubscriptionRequests(for: owner))
+            let pendingRequests = Set(await runtime.pendingSubscriptionRequests(for: owner))
+            guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
+            subscriptionRequests[owner] = pendingRequests
+
             if let snapshot = try? await runtime.rosterSnapshot(for: owner) {
+                guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
                 updateContacts(items: snapshot.items, for: owner)
-                await refreshAvatars(for: snapshot.items, owner: owner, runtime: runtime)
+                await refreshAvatars(
+                    for: snapshot.items,
+                    owner: owner,
+                    runtime: runtime,
+                    generation: generation
+                )
             }
             if let snapshot = try? await runtime.presenceSnapshot(for: owner) {
+                guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
                 updatePresence(snapshot, for: owner)
             }
         }
     }
 
     func handle(_ event: XMPPEvent) async {
-        guard let owner = event.account else { return }
+        guard let owner = event.account, enabledOwners.contains(owner) else { return }
 
         switch event.kind {
         case .rosterChanged(let snapshot):
             hasLoaded = true
             updateContacts(items: snapshot.items, for: owner)
             if let runtime = try? appEnv.xmppRuntime() {
-                await refreshAvatars(for: snapshot.items, owner: owner, runtime: runtime)
+                await refreshAvatars(
+                    for: snapshot.items,
+                    owner: owner,
+                    runtime: runtime,
+                    generation: accountScopeGeneration
+                )
             }
 
         case .presenceChanged(let snapshot):
@@ -235,8 +273,13 @@ private extension ContactsListViewModel {
             subscriptionRequests[owner]?.remove(jid)
 
         case .error:
-            if changingPhase == .startChanging {
-                changingPhase = .changingError
+            if changingPhase == .startChanging, changingOwner == owner {
+                if await isAccountEnabled(owner) {
+                    changingPhase = .changingError
+                } else {
+                    changingOwner = nil
+                    changingPhase = .idle
+                }
             }
 
         default:
@@ -257,7 +300,9 @@ private extension ContactsListViewModel {
         owner: BareJID,
         operation: (XMPPRuntime, XMPPClientID) async throws -> Void
     ) async -> Bool {
-        guard changingPhase == .idle else { return false }
+        guard changingPhase == .idle, enabledOwners.contains(owner) else { return false }
+        let generation = accountScopeGeneration
+        changingOwner = owner
         changingPhase = .startChanging
 
         do {
@@ -266,10 +311,19 @@ private extension ContactsListViewModel {
                 throw XMPPError.from(code: AXC_ERROR_NOT_FOUND)
             }
             try await operation(runtime, clientID)
+            changingOwner = nil
             changingPhase = .idle
-            return true
+            return generation == accountScopeGeneration && enabledOwners.contains(owner)
         } catch {
-            changingPhase = .changingError
+            changingOwner = nil
+            if generation == accountScopeGeneration,
+               enabledOwners.contains(owner),
+               await isAccountEnabled(owner)
+            {
+                changingPhase = .changingError
+            } else {
+                changingPhase = .idle
+            }
             return false
         }
     }
@@ -277,21 +331,48 @@ private extension ContactsListViewModel {
     func refreshAvatars(
         for items: [RosterContactSnapshot],
         owner: BareJID,
-        runtime: XMPPRuntime
+        runtime: XMPPRuntime,
+        generation: UInt64
     ) async {
         var values = avatars[owner] ?? [:]
         let currentJIDs = Set(items.map(\.jid))
         values = values.filter { currentJIDs.contains($0.key) }
 
         for item in items {
-            guard !Task.isCancelled else { return }
+            guard
+                !Task.isCancelled,
+                generation == accountScopeGeneration,
+                enabledOwners.contains(owner)
+            else {
+                return
+            }
             if let avatar = try? await runtime.avatarSnapshot(for: item.jid, account: owner) {
                 values[item.jid] = avatar
             } else {
                 values.removeValue(forKey: item.jid)
             }
         }
+        guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
         avatars[owner] = values
+    }
+
+    func pruneOwners(keeping owners: Set<BareJID>) {
+        allContacts = allContacts.filter { owners.contains($0.key) }
+        contacts = contacts.filter { owners.contains($0.key) }
+        avatars = avatars.filter { owners.contains($0.key) }
+        presences = presences.filter { owners.contains($0.key) }
+        subscriptionRequests = subscriptionRequests.filter { owners.contains($0.key) }
+
+        if let changingOwner, !owners.contains(changingOwner) {
+            self.changingOwner = nil
+            changingPhase = .idle
+        }
+        applyFilter()
+    }
+
+    func isAccountEnabled(_ owner: BareJID) async -> Bool {
+        guard let accounts = try? await appEnv.accounts() else { return false }
+        return accounts.contains { $0.bareJID == owner && $0.enabled }
     }
 
     func applyFilter() {

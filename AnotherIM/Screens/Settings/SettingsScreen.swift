@@ -1,0 +1,467 @@
+import SwiftfulRouting
+import SwiftUI
+import UIKit
+
+enum SettingsPresentation: Equatable {
+    case tab
+    case welcome
+}
+
+struct SettingsScreen: View {
+    @Environment(\.router) private var router
+    @EnvironmentObject private var env: AppEnvironment
+    @StateObject private var viewModel: SettingsViewModel
+
+    let presentation: SettingsPresentation
+
+    @State private var showsAddAccountDialog = false
+    @State private var accountPendingDisable: BareJID?
+    @State private var showsDeleteLogsAlert = false
+    @State private var sharePayload: SettingsSharePayload?
+    @State private var isExportingLogs = false
+    @State private var isDeletingLogs = false
+
+    init(viewModel: SettingsViewModel, presentation: SettingsPresentation) {
+        _viewModel = StateObject(wrappedValue: viewModel)
+        self.presentation = presentation
+    }
+
+    var body: some View {
+        Form {
+            accountsSection
+            globalSettingsSections
+            diagnosticsSection
+            lockSection
+        }
+        .background(Color.Material.Background.light)
+        .sharedTopBar(
+            title: L10n.Settings.Main.title,
+            subtitle: nil,
+            leading: {
+                if presentation == .welcome {
+                    SharedTopBarButton(
+                        image: Image(systemName: "chevron.left"),
+                        action: {
+                            router.dismissScreen()
+                        }
+                    )
+                }
+            }
+        )
+        .task(id: env.accountsRevision) {
+            await viewModel.activate()
+        }
+        .confirmationDialog(
+            L10n.Settings.Accounts.new,
+            isPresented: $showsAddAccountDialog,
+            titleVisibility: .visible
+        ) {
+            Button(L10n.Settings.Accounts.Actions.login) {
+                showLogin()
+            }
+            Button(L10n.Settings.Accounts.Actions.register) {
+                showRegistration()
+            }
+            Button(L10n.Global.cancel, role: .cancel) {}
+        }
+        .alert(
+            L10n.Settings.Accounts.Actions.Alert.warning,
+            isPresented: Binding(
+                get: { accountPendingDisable != nil },
+                set: { if !$0 { accountPendingDisable = nil } }
+            )
+        ) {
+            Button(L10n.Global.cancel, role: .cancel) {}
+            Button(L10n.Settings.Accounts.Actions.Alert.disable, role: .destructive) {
+                guard let accountPendingDisable else { return }
+                self.accountPendingDisable = nil
+                Task {
+                    await viewModel.setEnabled(false, for: accountPendingDisable)
+                }
+            }
+        } message: {
+            Text(L10n.Settings.Accounts.Actions.Alert.message)
+        }
+        .alert(
+            L10n.Settings.Diagnostics.deleteLogs,
+            isPresented: $showsDeleteLogsAlert
+        ) {
+            Button(L10n.Global.cancel, role: .cancel) {}
+            Button(L10n.Settings.Diagnostics.deleteLogs, role: .destructive) {
+                Task {
+                    await deleteLogs()
+                }
+            }
+        } message: {
+            Text(L10n.Settings.Diagnostics.deleteConfirmation)
+        }
+        .alert(
+            L10n.Global.error,
+            isPresented: Binding(
+                get: { viewModel.errorMessage != nil },
+                set: { if !$0 { viewModel.errorMessage = nil } }
+            )
+        ) {
+            Button(L10n.Global.ok, role: .cancel) {}
+        } message: {
+            Text(viewModel.errorMessage ?? "")
+        }
+        .sheet(item: $sharePayload) { payload in
+            SettingsActivityView(items: [payload.url])
+        }
+    }
+}
+
+private extension SettingsScreen {
+    var accountsSection: some View {
+        Section(L10n.Settings.Accounts.header) {
+            ForEach(viewModel.accounts) { account in
+                SharedActionListRow(
+                    iconType: .charCircle(account.record.bareJID.rawValue),
+                    text: account.record.bareJID.rawValue,
+                    isTextPlaceholder: false,
+                    controlType: .switcher(isOn: enabledBinding(for: account)),
+                    action: {
+                        showAccount(account.record)
+                    },
+                    iconOverlay: {
+                        EmptyView()
+                    },
+                    subBlock: {
+                        Text(account.connection.label(enabled: viewModel.isEnabled(account)))
+                            .font(.body3)
+                            .foregroundStyle(account.connection.tint(enabled: viewModel.isEnabled(account)))
+                            .lineLimit(1)
+                    }
+                )
+                .disabled(viewModel.isChangingAccount)
+            }
+
+            SharedListAttributedRow(
+                iconName: "person.badge.plus",
+                title: L10n.Settings.Accounts.new,
+                actionIconType: .add,
+                action: {
+                    showsAddAccountDialog = true
+                }
+            )
+            .disabled(viewModel.isChangingAccount)
+        }
+    }
+
+    var globalSettingsSections: some View {
+        Group {
+            Section(L10n.Settings.General.header) {
+                settingsRow(
+                    icon: "shield",
+                    title: L10n.Settings.General.security,
+                    warning: true
+                )
+                settingsRow(icon: "lock", title: L10n.Settings.General.privacy)
+
+                SharedListAttributedRow(
+                    iconName: "apple.logo",
+                    title: L10n.Settings.General.ios,
+                    actionIconType: .outside,
+                    action: {
+                        openURL(UIApplication.openSettingsURLString)
+                    }
+                )
+            }
+
+            Section(L10n.Settings.Preferences.header) {
+                settingsRow(icon: "paintpalette", title: L10n.Settings.Preferences.interface)
+                settingsRow(icon: "bell", title: L10n.Settings.Preferences.notifications)
+                settingsRow(icon: "paperclip", title: L10n.Settings.Preferences.attachments)
+            }
+
+            Section(L10n.Settings.Support.header) {
+                settingsRow(icon: "questionmark.circle", title: L10n.Settings.Support.help)
+                settingsRow(icon: "text.book.closed", title: L10n.Settings.Support.faq)
+            }
+
+            Section(
+                header: Text(L10n.Settings.About.header),
+                footer: SettingsFooterView(
+                    isExporting: isExportingLogs,
+                    shareLogs: {
+                        Task {
+                            await shareLogs()
+                        }
+                    }
+                )
+            ) {
+                settingsRow(icon: "app", title: L10n.Settings.About.application)
+                settingsRow(icon: "hand.raised", title: L10n.Settings.About.privacy)
+
+                SharedListAttributedRow(
+                    iconName: "ellipsis.curlybraces",
+                    title: L10n.Settings.About.opensource,
+                    actionIconType: .outside,
+                    action: {
+                        openURL(AppVersion.openSourceUrlString)
+                    }
+                )
+
+                SharedListAttributedRow(
+                    iconName: "star",
+                    title: L10n.Settings.About.rate,
+                    actionIconType: .outside,
+                    action: {
+                        openURL(AppVersion.appstoreReviewUrlString)
+                    }
+                )
+            }
+        }
+    }
+
+    var diagnosticsSection: some View {
+        Section(L10n.Settings.Diagnostics.header) {
+            SharedListAttributedRow(
+                iconName: "trash",
+                title: L10n.Settings.Diagnostics.deleteLogs,
+                role: .destructive,
+                actionIconType: .none,
+                action: {
+                    showsDeleteLogsAlert = true
+                }
+            )
+            .disabled(isDeletingLogs)
+        }
+    }
+
+    var lockSection: some View {
+        Section {
+            SharedListAttributedRow(
+                iconName: "lock.fill",
+                title: L10n.Settings.lock,
+                role: .destructive,
+                actionIconType: .none,
+                action: {
+                    Task {
+                        await env.lock()
+                    }
+                }
+            )
+        }
+    }
+
+    func enabledBinding(for account: SettingsAccountState) -> Binding<Bool> {
+        Binding(
+            get: {
+                viewModel.isEnabled(account)
+            },
+            set: { enabled in
+                if !enabled, viewModel.isLastEnabled(account) {
+                    accountPendingDisable = account.id
+                } else {
+                    Task {
+                        await viewModel.setEnabled(enabled, for: account.id)
+                    }
+                }
+            }
+        )
+    }
+
+    func settingsRow(icon: String, title: String, warning: Bool = false) -> some View {
+        SharedListAttributedRow(
+            iconName: icon,
+            title: title,
+            actionIconType: warning ? .appWithWarning : .app,
+            action: {
+                router.showScreen(.push) { _ in
+                    SettingsPlaceholderScreen(title: title)
+                }
+            }
+        )
+    }
+
+    func showAccount(_ account: AccountRecord) {
+        router.showScreen(.push) { _ in
+            AccountSettingsScreen(
+                viewModel: AccountSettingsViewModel(appEnv: env, account: account)
+            )
+        }
+    }
+
+    func showLogin() {
+        router.showScreen(.push) { _ in
+            LoginScreen(
+                viewModel: LoginViewModel(appEnv: env),
+                onCompleted: { _ in
+                    guard presentation == .tab else { return }
+                    router.dismissScreenStack()
+                }
+            )
+        }
+    }
+
+    func showRegistration() {
+        router.showScreen(.push) { _ in
+            RegistrationScreen(
+                viewModel: RegistrationViewModel(appEnv: env),
+                onCompleted: { _ in
+                    guard presentation == .tab else { return }
+                    router.dismissScreenStack()
+                }
+            )
+        }
+    }
+
+    func openURL(_ value: String) {
+        Task {
+            guard let url = URL(string: value) else { return }
+            await UIApplication.shared.open(url)
+        }
+    }
+
+    @MainActor
+    func shareLogs() async {
+        guard !isExportingLogs else { return }
+        isExportingLogs = true
+        defer { isExportingLogs = false }
+
+        do {
+            guard let url = try await env.exportLogURL() else {
+                router.showStatusToast(.warning(title: L10n.Settings.Diagnostics.noLogs))
+                return
+            }
+            sharePayload = SettingsSharePayload(url: url)
+        } catch {
+            router.showStatusToast(.warning(title: L10n.Settings.Diagnostics.exportFailed))
+        }
+    }
+
+    @MainActor
+    func deleteLogs() async {
+        guard !isDeletingLogs else { return }
+        isDeletingLogs = true
+        defer { isDeletingLogs = false }
+
+        do {
+            try await env.clearLogs()
+            router.showStatusToast(.normal(
+                iconName: "trash",
+                title: L10n.Settings.Diagnostics.deleteSuccess
+            ))
+        } catch {
+            router.showStatusToast(.warning(title: L10n.Settings.Diagnostics.deleteFailed))
+        }
+    }
+}
+
+private struct SettingsFooterView: View {
+    let isExporting: Bool
+    let shareLogs: () -> Void
+
+    var body: some View {
+        VStack(spacing: UIConstants.Spacing.default) {
+            Text(AppVersion.version)
+                .font(.body3)
+                .foregroundStyle(Color.Material.Text.sub)
+                .multilineTextAlignment(.center)
+
+            Button(action: shareLogs) {
+                Label(L10n.Settings.Diagnostics.shareLogs, systemImage: "square.and.arrow.up")
+                    .frame(minHeight: 44)
+            }
+            .buttonStyle(.plain)
+            .disabled(isExporting)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, UIConstants.Padding.small)
+    }
+}
+
+private struct SettingsPlaceholderScreen: View {
+    @Environment(\.router) private var router
+
+    let title: String
+
+    var body: some View {
+        ContentUnavailableView(
+            title,
+            systemImage: "hammer",
+            description: Text(L10n.Settings.Placeholder.message)
+        )
+        .containerRelativeFrame([.horizontal, .vertical])
+        .background(Color.Material.Background.light)
+        .sharedTopBar(
+            title: title,
+            subtitle: nil,
+            leading: {
+                SharedTopBarButton(
+                    image: Image(systemName: "chevron.left"),
+                    action: {
+                        router.dismissScreen()
+                    }
+                )
+            }
+        )
+    }
+}
+
+private struct SettingsSharePayload: Identifiable {
+    let id = UUID()
+    let url: URL
+}
+
+private struct SettingsActivityView: UIViewControllerRepresentable {
+    let items: [Any]
+
+    func makeUIViewController(context _: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_: UIActivityViewController, context _: Context) {}
+}
+
+private extension XMPPConnectionState {
+    func label(enabled: Bool) -> String {
+        guard enabled else { return L10n.Settings.Accounts.Status.disabled }
+
+        switch self {
+        case .stopped:
+            return L10n.Settings.Accounts.Status.offline
+
+        case .connecting:
+            return L10n.Settings.Accounts.Status.connecting
+
+        case .authenticating:
+            return L10n.Settings.Accounts.Status.authenticating
+
+        case .sessionReady, .synchronizing:
+            return L10n.Settings.Accounts.Status.synchronizing
+
+        case .ready:
+            return L10n.Settings.Accounts.Status.online
+
+        case .suspended:
+            return L10n.Settings.Accounts.Status.suspended
+
+        case .reconnecting:
+            return L10n.Settings.Accounts.Status.reconnecting
+
+        case .failed:
+            return L10n.Settings.Accounts.Status.failed
+        }
+    }
+
+    func tint(enabled: Bool) -> Color {
+        guard enabled else { return Color.Material.Text.sub }
+
+        switch self {
+        case .ready:
+            return .green
+
+        case .failed:
+            return .red
+
+        case .stopped, .suspended:
+            return Color.Material.Text.sub
+
+        default:
+            return .orange
+        }
+    }
+}

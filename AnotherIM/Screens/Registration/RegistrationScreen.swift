@@ -6,6 +6,7 @@ struct RegistrationScreen: View {
     @Environment(\.router) private var router
     @EnvironmentObject private var appEnv: AppEnvironment
     @StateObject private var viewModel: RegistrationViewModel
+    private let onCompleted: ((BareJID) -> Void)?
 
     enum Field: Hashable {
         case server
@@ -19,8 +20,9 @@ struct RegistrationScreen: View {
     @FocusState private var focus: Field?
     @State private var scrollTarget: Field?
 
-    init(viewModel: RegistrationViewModel) {
+    init(viewModel: RegistrationViewModel, onCompleted: ((BareJID) -> Void)? = nil) {
         _viewModel = StateObject(wrappedValue: viewModel)
+        self.onCompleted = onCompleted
     }
 
     var body: some View {
@@ -107,7 +109,8 @@ private extension RegistrationScreen {
                 Button {
                     router.showScreen(.push) { _ in
                         LoginScreen(
-                            viewModel: LoginViewModel(appEnv: appEnv)
+                            viewModel: LoginViewModel(appEnv: appEnv),
+                            onCompleted: onCompleted
                         )
                     }
                 } label: {
@@ -325,6 +328,9 @@ private extension RegistrationScreen {
                     }
                 }
             }
+
+        case .completed(let bareJID):
+            onCompleted?(bareJID)
 
         case .idle, .inProgress:
             break

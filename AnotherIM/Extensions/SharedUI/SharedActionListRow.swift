@@ -10,47 +10,45 @@ struct SharedActionListRow<IconOverlay: View, BottomBlock: View>: View {
     let text: String
     let isTextPlaceholder: Bool
     let controlType: SharedActionListRowControlType
+    let action: (() -> Void)?
     @ViewBuilder let iconOverlay: IconOverlay
     @ViewBuilder let subBlock: BottomBlock
+
+    init(
+        iconType: SharedListRowIconType,
+        text: String,
+        isTextPlaceholder: Bool,
+        controlType: SharedActionListRowControlType,
+        action: (() -> Void)? = nil,
+        @ViewBuilder iconOverlay: () -> IconOverlay,
+        @ViewBuilder subBlock: () -> BottomBlock
+    ) {
+        self.iconType = iconType
+        self.text = text
+        self.isTextPlaceholder = isTextPlaceholder
+        self.controlType = controlType
+        self.action = action
+        self.iconOverlay = iconOverlay()
+        self.subBlock = subBlock()
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: UIConstants.Spacing.default) {
-                // Icon
-                SharedAvatarView(
-                    iconType: iconType,
-                    iconSize: .medium
-                )
-                .overlay(alignment: .bottomTrailing) {
-                    iconOverlay
+                if let action {
+                    Button(action: action) {
+                        leadingContent
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    leadingContent
                 }
 
-                // Text
-                VStack(alignment: .leading, spacing: UIConstants.Spacing.small) {
-                    Text(text)
-                        .foregroundStyle(
-                            isTextPlaceholder ?
-                                Color.Material.Text.placeholder :
-                                Color.Material.Text.main
-                        )
-                        .font(.body2)
-                        .lineLimit(1)
-
-                    // Sub block with text or something (or empty)
-                    subBlock
-                }
-
-                Spacer()
-
-                // If control is needed
-                SharedControlView(
-                    controlType: controlType
-                )
+                SharedControlView(controlType: controlType)
             }
             .padding(.horizontal, UIConstants.Padding.default)
             .padding(.vertical, UIConstants.Padding.small)
 
-            // Separator line
             Rectangle()
                 .frame(maxWidth: .infinity)
                 .frame(height: 1)
@@ -60,6 +58,34 @@ struct SharedActionListRow<IconOverlay: View, BottomBlock: View>: View {
         .listRowSeparator(.hidden)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.Material.Background.light)
+    }
+
+    private var leadingContent: some View {
+        HStack(spacing: UIConstants.Spacing.default) {
+            SharedAvatarView(
+                iconType: iconType,
+                iconSize: .medium
+            )
+            .overlay(alignment: .bottomTrailing) {
+                iconOverlay
+            }
+
+            VStack(alignment: .leading, spacing: UIConstants.Spacing.small) {
+                Text(text)
+                    .foregroundStyle(
+                        isTextPlaceholder
+                            ? Color.Material.Text.placeholder
+                            : Color.Material.Text.main
+                    )
+                    .font(.body2)
+                    .lineLimit(1)
+
+                subBlock
+            }
+
+            Spacer()
+        }
+        .contentShape(Rectangle())
     }
 }
 

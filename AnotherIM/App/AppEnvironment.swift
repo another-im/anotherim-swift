@@ -25,6 +25,7 @@ enum AccountsVaultState {
 @MainActor
 final class AppEnvironment: ObservableObject {
     @Published private(set) var rootState: RootState
+    @Published private(set) var accountsRevision: UInt64 = 0
 
     private(set) var vault: AccountsVaultState
     private(set) var store: AccountsStore?
@@ -223,6 +224,8 @@ extension AppEnvironment {
         guard let store else {
             throw AccountsStoreError.missingAccount(provisionalAccount.bareJID.rawValue)
         }
+        try await ensureAccountCanBeAdded(provisionalAccount.bareJID)
+
         let applicationSupportURL = try vault.applicationSupportURL
         let runtime = try xmppRuntime()
         let clientID = try await runtime.promoteClient(
@@ -233,17 +236,21 @@ extension AppEnvironment {
         )
         await onPromoted()
 
+        var didInsertAccount = false
         do {
             _ = try await store.saveAccount(provisionalAccount)
+            didInsertAccount = true
             let operationID = try await runtime.connect(clientID)
             _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
         } catch {
             await runtime.removeClient(clientID)
-            try? await store.removeAccount(provisionalAccount.bareJID)
+            if didInsertAccount {
+                try? await store.removeAccount(provisionalAccount.bareJID)
+            }
             try? provisionalAccount.removeStorage(applicationSupportURL: applicationSupportURL)
             throw error
         }
-        await refreshAppState()
+        await publishAccountsChange()
     }
 
     func discardProvisionalAccount(_ account: AccountRecord, clientID: XMPPClientID?) async {
@@ -278,6 +285,15 @@ extension AppEnvironment {
         return try await store.accounts()
     }
 
+    func ensureAccountCanBeAdded(_ bareJID: BareJID) async throws {
+        guard let store else {
+            throw AccountsStoreError.missingAccount(bareJID.rawValue)
+        }
+        guard try await store.containsAccount(bareJID) == false else {
+            throw AccountManagementError.alreadyExists(bareJID)
+        }
+    }
+
     func setAccountEnabled(_ enabled: Bool, for bareJID: BareJID) async throws {
         guard let store else {
             throw AccountsStoreError.missingAccount(bareJID.rawValue)
@@ -303,7 +319,7 @@ extension AppEnvironment {
             await runtime.removeAccount(bareJID)
         }
 
-        await refreshAppState()
+        await publishAccountsChange()
     }
 
     func removeAccount(_ account: AccountRecord) async throws {
@@ -311,11 +327,30 @@ extension AppEnvironment {
             throw AccountsStoreError.missingAccount(account.bareJID.rawValue)
         }
 
+        try await store.removeAccount(account.bareJID)
         if let runtime {
             await runtime.removeAccount(account.bareJID)
         }
-        try await store.removeAccount(account.bareJID)
-        try account.removeStorage(applicationSupportURL: vault.applicationSupportURL)
+        await publishAccountsChange()
+
+        do {
+            try account.removeStorage(applicationSupportURL: vault.applicationSupportURL)
+        } catch {
+            logger.log(
+                "[accounts]",
+                .error,
+                "storage cleanup failed",
+                [
+                    "jid": account.bareJID.rawValue,
+                    "error": error.localizedDescription
+                ],
+                nil
+            )
+        }
+    }
+
+    private func publishAccountsChange() async {
+        accountsRevision &+= 1
         await refreshAppState()
     }
 }

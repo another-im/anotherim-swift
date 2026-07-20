@@ -1,5 +1,20 @@
 import Foundation
 
+enum AccountManagementError: Error, Equatable, LocalizedError {
+    case alreadyExists(BareJID)
+    case unavailable(BareJID)
+
+    var errorDescription: String? {
+        switch self {
+        case .alreadyExists:
+            return L10n.Settings.Accounts.Error.alreadyExists
+
+        case .unavailable:
+            return L10n.Settings.Accounts.Error.unavailable
+        }
+    }
+}
+
 enum AccountsAvailability: Equatable {
     case noAccounts
     case allDisabled

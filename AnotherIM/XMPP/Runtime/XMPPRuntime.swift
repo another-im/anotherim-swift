@@ -176,6 +176,10 @@ extension XMPPRuntime {
         applicationSupportURL: URL,
         trustedCertificates: [CertificateChallenge]
     ) throws -> XMPPClientID {
+        guard accountClients[account.bareJID] == nil else {
+            throw AccountManagementError.alreadyExists(account.bareJID)
+        }
+
         removeClient(clientID)
         if !trustedCertificates.isEmpty {
             transferredCertificateTrust[account.bareJID] = trustedCertificates
@@ -522,6 +526,9 @@ private extension XMPPRuntime {
         guard var context = clients[event.clientID] else { return }
 
         switch event.kind {
+        case .stopped:
+            context.state = .stopped
+
         case .started:
             context.state = .connecting
 

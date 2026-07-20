@@ -26,6 +26,8 @@ final class ChatsListViewModel: ObservableObject {
     private var enabledOwners: Set<BareJID> = []
     private var synchronizingOwners: Set<BareJID> = []
     private var eventsTask: Task<Void, Never>?
+    private var refreshRequested = false
+    private var accountScopeGeneration: UInt64 = 0
 
     init(appEnv: AppEnvironment) {
         self.appEnv = appEnv
@@ -53,23 +55,37 @@ final class ChatsListViewModel: ObservableObject {
         await refresh()
     }
 
-    func refresh() async {
-        guard !isRefreshing else { return }
-        isRefreshing = true
-        defer { isRefreshing = false }
+    func accountsDidChange() async {
+        accountScopeGeneration &+= 1
+        await refresh()
+    }
 
-        do {
-            let runtime = try appEnv.xmppRuntime()
-            await startEventsIfNeeded(runtime: runtime)
-            try await loadSnapshots(runtime: runtime)
-            loadError = nil
-            hasLoaded = true
-        } catch is CancellationError {
+    func refresh() async {
+        guard !isRefreshing else {
+            refreshRequested = true
             return
-        } catch {
-            loadError = error.localizedDescription
-            hasLoaded = true
         }
+
+        repeat {
+            refreshRequested = false
+            isRefreshing = true
+
+            do {
+                let runtime = try appEnv.xmppRuntime()
+                await startEventsIfNeeded(runtime: runtime)
+                try await loadSnapshots(runtime: runtime)
+                loadError = nil
+                hasLoaded = true
+            } catch is CancellationError {
+                isRefreshing = false
+                return
+            } catch {
+                loadError = error.localizedDescription
+                hasLoaded = true
+            }
+
+            isRefreshing = false
+        } while refreshRequested && !Task.isCancelled
     }
 
     func stop() {
@@ -96,6 +112,8 @@ private extension ChatsListViewModel {
     func loadSnapshots(runtime: XMPPRuntime) async throws {
         let accounts = try await appEnv.accounts().filter(\.enabled)
         let owners = Set(accounts.map(\.bareJID))
+        accountScopeGeneration &+= 1
+        let generation = accountScopeGeneration
         enabledOwners = owners
         pruneOwners(keeping: owners)
 
@@ -104,15 +122,22 @@ private extension ChatsListViewModel {
 
             let owner = account.bareJID
             let chatSnapshot = try await runtime.chatSnapshot(for: owner)
+            guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
             update(chatSnapshot, for: owner)
 
             if let rosterSnapshot = try? await runtime.rosterSnapshot(for: owner) {
+                guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
                 updateRosterNames(rosterSnapshot, for: owner)
                 rebuildDisplayNames(for: owner)
                 applyFilter()
             }
 
-            await refreshMetadata(for: chatSnapshot.items, owner: owner, runtime: runtime)
+            await refreshMetadata(
+                for: chatSnapshot.items,
+                owner: owner,
+                runtime: runtime,
+                generation: generation
+            )
         }
     }
 
@@ -122,7 +147,12 @@ private extension ChatsListViewModel {
         switch event.kind {
         case .chatsChanged(let snapshot):
             update(snapshot, for: owner)
-            await refreshMetadata(for: snapshot.items, owner: owner, runtime: runtime)
+            await refreshMetadata(
+                for: snapshot.items,
+                owner: owner,
+                runtime: runtime,
+                generation: accountScopeGeneration
+            )
             loadError = nil
 
         case .rosterChanged(let snapshot):
@@ -168,9 +198,16 @@ private extension ChatsListViewModel {
             synchronizingOwners.remove(owner)
             updateSynchronizingState()
             do {
+                let generation = accountScopeGeneration
                 let snapshot = try await runtime.chatSnapshot(for: owner)
+                guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
                 update(snapshot, for: owner)
-                await refreshMetadata(for: snapshot.items, owner: owner, runtime: runtime)
+                await refreshMetadata(
+                    for: snapshot.items,
+                    owner: owner,
+                    runtime: runtime,
+                    generation: generation
+                )
                 loadError = nil
             } catch {
                 loadError = error.localizedDescription
@@ -186,14 +223,21 @@ private extension ChatsListViewModel {
     func refreshMetadata(
         for items: [ChatSummarySnapshot],
         owner: BareJID,
-        runtime: XMPPRuntime
+        runtime: XMPPRuntime,
+        generation: UInt64
     ) async {
         let currentJIDs = Set(items.map(\.peerJID))
         var avatarValues = avatars[owner, default: [:]].filter { currentJIDs.contains($0.key) }
         var vCardValues = vCardNames[owner, default: [:]].filter { currentJIDs.contains($0.key) }
 
         for item in items {
-            guard !Task.isCancelled else { return }
+            guard
+                !Task.isCancelled,
+                generation == accountScopeGeneration,
+                enabledOwners.contains(owner)
+            else {
+                return
+            }
 
             if let avatar = try? await runtime.avatarSnapshot(for: item.peerJID, account: owner) {
                 avatarValues[item.peerJID] = avatar
@@ -213,6 +257,7 @@ private extension ChatsListViewModel {
             }
         }
 
+        guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
         avatars[owner] = avatarValues
         vCardNames[owner] = vCardValues
         rebuildDisplayNames(for: owner)

@@ -7,8 +7,6 @@ struct WelcomeScreen: View {
 
     let availability: AccountsAvailability
 
-    @State private var showsDisabledAccountsAlert = false
-
     var body: some View {
         ZStack {
             Color.Material.Background.light
@@ -19,7 +17,12 @@ struct WelcomeScreen: View {
                     HStack {
                         Spacer()
                         Button {
-                            showsDisabledAccountsAlert = true
+                            router.showScreen(.push) { _ in
+                                SettingsScreen(
+                                    viewModel: SettingsViewModel(appEnv: env),
+                                    presentation: .welcome
+                                )
+                            }
                         } label: {
                             Image(systemName: "gear")
                                 .font(.icon)
@@ -80,13 +83,5 @@ struct WelcomeScreen: View {
             .padding(.horizontal, UIConstants.Padding.default)
         }
         .navigationBarHidden(true)
-        .alert(
-            L10n.Accounts.Disabled.title,
-            isPresented: $showsDisabledAccountsAlert
-        ) {
-            Button(L10n.Global.ok, role: .cancel) {}
-        } message: {
-            Text(L10n.Accounts.Disabled.message)
-        }
     }
 }

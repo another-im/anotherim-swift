@@ -31,7 +31,6 @@ struct SettingsScreen: View {
             accountsSection
             globalSettingsSections
             diagnosticsSection
-            lockSection
         }
         .background(Color.Material.Background.light)
         .sharedTopBar(
@@ -182,14 +181,14 @@ private extension SettingsScreen {
 
             Section(
                 header: Text(L10n.Settings.About.header),
-                footer: SettingsFooterView(
-                    isExporting: isExportingLogs,
-                    shareLogs: {
-                        Task {
-                            await shareLogs()
-                        }
-                    }
-                )
+                footer: VStack(spacing: UIConstants.Spacing.default) {
+                    Text(AppVersion.version)
+                        .font(.body3)
+                        .foregroundStyle(Color.Material.Text.sub)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, UIConstants.Padding.small)
             ) {
                 settingsRow(icon: "app", title: L10n.Settings.About.application)
                 settingsRow(icon: "hand.raised", title: L10n.Settings.About.privacy)
@@ -218,6 +217,18 @@ private extension SettingsScreen {
     var diagnosticsSection: some View {
         Section(L10n.Settings.Diagnostics.header) {
             SharedListAttributedRow(
+                iconName: "square.and.arrow.up",
+                title: L10n.Settings.Diagnostics.shareLogs,
+                role: .normal,
+                actionIconType: .none,
+                action: {
+                    Task {
+                        await shareLogs()
+                    }
+                }
+            )
+            .disabled(isDeletingLogs)
+            SharedListAttributedRow(
                 iconName: "trash",
                 title: L10n.Settings.Diagnostics.deleteLogs,
                 role: .destructive,
@@ -227,11 +238,6 @@ private extension SettingsScreen {
                 }
             )
             .disabled(isDeletingLogs)
-        }
-    }
-
-    var lockSection: some View {
-        Section {
             SharedListAttributedRow(
                 iconName: "lock.fill",
                 title: L10n.Settings.lock,
@@ -347,29 +353,6 @@ private extension SettingsScreen {
         } catch {
             router.showStatusToast(.warning(title: L10n.Settings.Diagnostics.deleteFailed))
         }
-    }
-}
-
-private struct SettingsFooterView: View {
-    let isExporting: Bool
-    let shareLogs: () -> Void
-
-    var body: some View {
-        VStack(spacing: UIConstants.Spacing.default) {
-            Text(AppVersion.version)
-                .font(.body3)
-                .foregroundStyle(Color.Material.Text.sub)
-                .multilineTextAlignment(.center)
-
-            Button(action: shareLogs) {
-                Label(L10n.Settings.Diagnostics.shareLogs, systemImage: "square.and.arrow.up")
-                    .frame(minHeight: 44)
-            }
-            .buttonStyle(.plain)
-            .disabled(isExporting)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, UIConstants.Padding.small)
     }
 }
 

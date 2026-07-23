@@ -1,5 +1,6 @@
 import AnotherXMPPC
 import Foundation
+import PhotosUI
 import SwiftUI
 
 @MainActor
@@ -15,6 +16,9 @@ final class ChatViewModel: ObservableObject {
     @Published private(set) var isOMEMOWorking = false
     @Published private(set) var hasMore = false
     @Published private(set) var canSend = false
+    @Published private(set) var pendingAttachments: [MessageAttachmentDraft] = []
+    @Published private(set) var isPreparingAttachments = false
+    @Published private(set) var isSendingMessage = false
     @Published private(set) var subtitle = L10n.Chat.Status.inactive
     @Published private(set) var lastError: String?
 
@@ -22,6 +26,7 @@ final class ChatViewModel: ObservableObject {
     let chat: ChatSummarySnapshot
 
     private let appEnv: AppEnvironment
+    private let attachmentDraftStore: AttachmentDraftStore
     private let pageSize = 50
     private var accountOnline = false
     private var cursor: MessageCursor?
@@ -29,11 +34,15 @@ final class ChatViewModel: ObservableObject {
     private var typingTask: Task<Void, Never>?
     private var lastMarkedReadTimelineKey: MessageTimelineKey?
     private var loggedEncryptionInvariantIDs = Set<String>()
+    private var pendingDraftLocalID: String?
+    private var attachmentStageGeneration: UInt64 = 0
+    private var isActive = false
 
     init(appEnv: AppEnvironment, owner: BareJID, chat: ChatSummarySnapshot) {
         self.appEnv = appEnv
         self.owner = owner
         self.chat = chat
+        attachmentDraftStore = appEnv.attachmentDraftStore()
     }
 
     deinit {
@@ -43,6 +52,30 @@ final class ChatViewModel: ObservableObject {
 
     var title: String {
         chat.title
+    }
+
+    var attachmentLimit: Int {
+        switch omemoDialog?.status {
+        case .readyOMEMO1:
+            return 1
+
+        case .readyOMEMO2:
+            return Int(AXC_MESSAGE_ATTACHMENT_MAX)
+
+        default:
+            return 0
+        }
+    }
+
+    var allowsAttachmentCaption: Bool {
+        omemoDialog?.status == .readyOMEMO2
+    }
+
+    var canAttach: Bool {
+        canSend
+            && !isPreparingAttachments
+            && !isSendingMessage
+            && pendingAttachments.count < attachmentLimit
     }
 
     var omemoHeaderIconName: String {
@@ -63,6 +96,7 @@ final class ChatViewModel: ObservableObject {
     }
 
     func start() async {
+        isActive = true
         guard eventsTask == nil else { return }
 
         do {
@@ -87,10 +121,22 @@ final class ChatViewModel: ObservableObject {
     }
 
     func stop() {
+        isActive = false
+        attachmentStageGeneration &+= 1
         typingTask?.cancel()
         typingTask = nil
         eventsTask?.cancel()
         eventsTask = nil
+
+        let abandonedAttachments = pendingAttachments
+        pendingAttachments = []
+        pendingDraftLocalID = nil
+        isPreparingAttachments = false
+        if !isSendingMessage, !abandonedAttachments.isEmpty {
+            Task {
+                await attachmentDraftStore.discard(abandonedAttachments)
+            }
+        }
 
         guard canSend, let runtime = try? appEnv.xmppRuntime() else { return }
         Task {
@@ -119,26 +165,103 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
-    func sendText(_ text: String) async -> Bool {
+    func sendMessage(_ text: String) async -> Bool {
         let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !body.isEmpty else { return false }
+        let attachments = pendingAttachments
+        guard !body.isEmpty || !attachments.isEmpty else { return false }
+        guard !isPreparingAttachments, !isSendingMessage else { return false }
         guard canSend else {
-            lastError = "Encrypted session is not ready"
+            lastError = attachments.isEmpty
+                ? L10n.Omemo.Sync.unavailable
+                : L10n.Chat.Attachments.Error.encryptionRequired
             return false
         }
+        if !attachments.isEmpty {
+            guard attachmentLimit > 0 else {
+                lastError = L10n.Chat.Attachments.Error.encryptionRequired
+                return false
+            }
+            guard attachmentLimit >= attachments.count else {
+                lastError = L10n.Chat.Attachments.Error.limit(attachmentLimit)
+                return false
+            }
+            guard allowsAttachmentCaption || body.isEmpty else {
+                lastError = L10n.Chat.Attachments.Error.legacyCaptionUnsupported
+                return false
+            }
+            guard pendingDraftLocalID != nil else {
+                lastError = XMPPError.from(code: AXC_ERROR_INTERNAL).localizedDescription
+                return false
+            }
+        }
         guard let runtime = try? appEnv.xmppRuntime() else { return false }
+
+        let localID = pendingDraftLocalID
+        isSendingMessage = true
         lastError = nil
+        defer { isSendingMessage = false }
+        var markedSubmitted = false
 
         do {
-            _ = try await runtime.sendText(body, to: chat.peerJID, account: owner)
+            if let localID, !attachments.isEmpty {
+                try await attachmentDraftStore.markSubmitted(localID: localID, account: owner)
+                markedSubmitted = true
+                _ = try await runtime.sendDraft(
+                    body.isEmpty ? nil : body,
+                    attachments: attachments,
+                    localID: localID,
+                    to: chat.peerJID,
+                    account: owner
+                )
+            } else {
+                _ = try await runtime.sendText(body, to: chat.peerJID, account: owner)
+            }
+            pendingAttachments = []
+            pendingDraftLocalID = nil
             typingTask?.cancel()
             typingTask = nil
             _ = try? await runtime.sendChatState(.inactive, to: chat.peerJID, account: owner)
             return true
         } catch {
+            if markedSubmitted, let localID {
+                try? await attachmentDraftStore.markUnsubmitted(localID: localID, account: owner)
+            }
+            if !isActive, !attachments.isEmpty {
+                await attachmentDraftStore.discard(attachments)
+            }
             lastError = error.localizedDescription
             return false
         }
+    }
+
+    func addPhotoAttachments(_ items: [PhotosPickerItem]) async {
+        await addAttachments(items) { item, localID in
+            try await attachmentDraftStore.stage(item, localID: localID, account: owner)
+        }
+    }
+
+    func addFileAttachments(_ urls: [URL]) async {
+        await addAttachments(urls) { url, localID in
+            try await attachmentDraftStore.stage(url, localID: localID, account: owner)
+        }
+    }
+
+    func removePendingAttachment(_ attachment: MessageAttachmentDraft) {
+        guard !isPreparingAttachments, !isSendingMessage else { return }
+        guard let index = pendingAttachments.firstIndex(of: attachment) else { return }
+        pendingAttachments.remove(at: index)
+        if pendingAttachments.isEmpty {
+            pendingDraftLocalID = nil
+        }
+        Task {
+            await attachmentDraftStore.discard(attachment)
+        }
+    }
+
+    func reportAttachmentPickerError(_ error: any Error) {
+        let cocoaError = error as? CocoaError
+        guard cocoaError?.code != .userCancelled else { return }
+        lastError = error.localizedDescription
     }
 
     func retry(_ message: MessageSnapshot) {
@@ -519,6 +642,53 @@ private extension ChatViewModel {
         logEncryptionInvariants(in: incoming)
         messages = mergeMessageSnapshots(messages, with: incoming)
         items = ChatScreenLayout.buildItems(messages)
+    }
+
+    func addAttachments<Item>(
+        _ items: [Item],
+        stage: (Item, String) async throws -> MessageAttachmentDraft
+    ) async {
+        guard canAttach, !items.isEmpty else { return }
+        let availableCount = attachmentLimit - pendingAttachments.count
+        let localID = ensurePendingDraftLocalID()
+        let generation = attachmentStageGeneration
+        isPreparingAttachments = true
+
+        var staged: [MessageAttachmentDraft] = []
+        do {
+            for item in items.prefix(availableCount) {
+                staged.append(try await stage(item, localID))
+            }
+        } catch {
+            await attachmentDraftStore.discard(staged)
+            finishAttachmentStaging(generation: generation, error: error)
+            return
+        }
+
+        guard isActive, generation == attachmentStageGeneration else {
+            await attachmentDraftStore.discard(staged)
+            return
+        }
+        pendingAttachments.append(contentsOf: staged)
+        isPreparingAttachments = false
+    }
+
+    func ensurePendingDraftLocalID() -> String {
+        if let pendingDraftLocalID {
+            return pendingDraftLocalID
+        }
+        let localID = UUID().uuidString.lowercased()
+        pendingDraftLocalID = localID
+        return localID
+    }
+
+    func finishAttachmentStaging(generation: UInt64, error: any Error) {
+        guard generation == attachmentStageGeneration else { return }
+        isPreparingAttachments = false
+        if pendingAttachments.isEmpty {
+            pendingDraftLocalID = nil
+        }
+        lastError = error.localizedDescription
     }
 
     func logEncryptionInvariants(in incoming: [MessageSnapshot]) {

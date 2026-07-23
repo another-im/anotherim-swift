@@ -1,4 +1,21 @@
 import AnotherXMPPC
+import Foundation
+
+struct MessageAttachmentDraft: Equatable, Identifiable, Sendable {
+    let id: UUID
+    let sourceURL: URL
+    let name: String
+    let mediaType: String?
+    let byteCount: Int64
+
+    var isImage: Bool {
+        mediaType?.hasPrefix("image/") == true
+    }
+
+    var isVideo: Bool {
+        mediaType?.hasPrefix("video/") == true
+    }
+}
 
 struct AttachmentSnapshot: Equatable, Identifiable {
     let attachmentID: String

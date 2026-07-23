@@ -9,12 +9,14 @@ private struct AttachmentTransferKey: Hashable {
 actor AttachmentTransferService {
     private let runtime: XMPPRuntime
     private let logger: LogSink
+    private let draftStore: AttachmentDraftStore
     private var eventTask: Task<Void, Never>?
     private var workers: [AttachmentTransferKey: AttachmentTransferWorker] = [:]
 
-    init(runtime: XMPPRuntime, logger: LogSink) {
+    init(runtime: XMPPRuntime, logger: LogSink, draftStore: AttachmentDraftStore) {
         self.runtime = runtime
         self.logger = logger
+        self.draftStore = draftStore
     }
 
     func start() {
@@ -43,8 +45,45 @@ private extension AttachmentTransferService {
         case .attachmentTransferCancelRequested(let token):
             workers[AttachmentTransferKey(clientID: event.clientID, token: token)]?.cancel()
 
+        case .sessionReady:
+            guard let account = event.account else { return }
+            for localID in await draftStore.recoverSubmittedLocalIDs(account: account) {
+                _ = try? await runtime.loadMessageDetail(localID, account: account)
+            }
+
+        case .messageChanged(let change):
+            guard
+                let account = event.account,
+                await draftStore.contains(localID: change.localID, account: account)
+            else {
+                return
+            }
+            _ = try? await runtime.loadMessageDetail(change.localID, account: account)
+
+        case .messageDetailLoaded(let message):
+            await finishDraftPreparation(message, account: event.account)
+
         default:
             break
+        }
+    }
+
+    func finishDraftPreparation(_ message: MessageSnapshot, account: BareJID?) async {
+        guard
+            let account,
+            message.direction == .outbound,
+            await draftStore.contains(localID: message.localID, account: account)
+        else {
+            return
+        }
+        let preparationFinished = !message.attachments.isEmpty
+            && message.attachments.allSatisfy { attachment in
+                attachment.preparation == .done || attachment.preparation == .failed
+            }
+        let rejectedBeforePreparation = message.attachments.isEmpty
+            && message.delivery == .failed
+        if preparationFinished || rejectedBeforePreparation {
+            await draftStore.release(localID: message.localID, account: account)
         }
     }
 

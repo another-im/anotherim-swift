@@ -284,6 +284,41 @@ extension XMPPRuntime {
         return MessageSendHandle(localID: localID)
     }
 
+    func sendDraft(
+        _ body: String?,
+        attachments: [MessageAttachmentDraft],
+        localID: String,
+        to dialogJID: BareJID,
+        account: BareJID
+    ) throws -> MessageSendHandle {
+        guard !attachments.isEmpty, attachments.count <= Int(AXC_MESSAGE_ATTACHMENT_MAX) else {
+            throw XMPPError.from(code: AXC_ERROR_INVALID_ARGUMENT)
+        }
+        let clientID = try requiredOnlineAccountClientID(account)
+        let dialogCString = try TemporaryCString(dialogJID.rawValue)
+        let bodyCString = try body.map(TemporaryCString.init)
+        let localCString = try TemporaryCString(localID)
+        let draftValues = try attachments.map(MessageAttachmentDraftCValue.init)
+        let attachmentValues = draftValues.map(\.value)
+
+        try withExtendedLifetime(draftValues) {
+            _ = try send(clientID, expectsActionResult: false) { action, operationID in
+                attachmentValues.withUnsafeBufferPointer { buffer in
+                    axc_action_make_message_send_draft(
+                        action,
+                        operationID,
+                        dialogCString.constPointer,
+                        bodyCString?.constPointer,
+                        buffer.baseAddress,
+                        buffer.count,
+                        localCString.constPointer
+                    )
+                }
+            }
+        }
+        return MessageSendHandle(localID: localID)
+    }
+
     @discardableResult
     func loadMessagePage(for dialogJID: BareJID, before cursor: MessageCursor? = nil, limit: Int = 50, account: BareJID) throws -> XMPPOperationID {
         guard limit > 0, limit <= Int(AXC_MESSAGE_PAGE_LIMIT_MAX) else {
@@ -438,5 +473,41 @@ private extension PresenceShow {
         case .doNotDisturb:
             return AXC_PRESENCE_SHOW_DND
         }
+    }
+}
+
+private final class MessageAttachmentDraftCValue {
+    let value: axc_message_attachment_draft_t
+
+    private let sourceURI: TemporaryCString
+    private let name: TemporaryCString
+    private let mediaType: TemporaryCString?
+
+    init(_ draft: MessageAttachmentDraft) throws {
+        let sourcePath = draft.sourceURL.path
+        guard
+            draft.sourceURL.isFileURL,
+            draft.byteCount >= 0,
+            sourcePath.utf8.count <= Int(AXC_MESSAGE_ATTACHMENT_URI_MAX),
+            draft.name.utf8.count <= Int(AXC_MESSAGE_ATTACHMENT_NAME_MAX),
+            (draft.mediaType?.utf8.count ?? 0) <= Int(AXC_MESSAGE_ATTACHMENT_MEDIA_TYPE_MAX)
+        else {
+            throw XMPPError.from(code: AXC_ERROR_INVALID_ARGUMENT)
+        }
+        let sourceURI = try TemporaryCString(sourcePath)
+        let name = try TemporaryCString(draft.name)
+        let mediaType = try draft.mediaType.map(TemporaryCString.init)
+        self.sourceURI = sourceURI
+        self.name = name
+        self.mediaType = mediaType
+        value = axc_message_attachment_draft_t(
+            source_uri: sourceURI.constPointer,
+            bytes: draft.byteCount,
+            name: name.constPointer,
+            media_type: mediaType?.constPointer,
+            duration_ms: 0,
+            width: 0,
+            height: 0
+        )
     }
 }

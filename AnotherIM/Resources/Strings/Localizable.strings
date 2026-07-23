@@ -242,6 +242,13 @@
 "Chat.textfieldPrompt" = "Type a message";
 "Chat.date.today" = "Today";
 "Chat.date.yesterday" = "Yesterday";
+"Chat.Attachments.Source.title" = "Attach";
+"Chat.Attachments.Source.photoVideo" = "Photo or Video";
+"Chat.Attachments.Source.file" = "File";
+"Chat.Attachments.remove" = "Remove attachment";
+"Chat.Attachments.Error.encryptionRequired" = "Attachments require an active encrypted session";
+"Chat.Attachments.Error.limit" = "This chat allows up to %d attachments";
+"Chat.Attachments.Error.legacyCaptionUnsupported" = "OMEMO 1 attachments cannot include a caption";
 //"Chat.message.actions.reply" = "Reply";
 "Chat.message.actions.copy" = "Copy";
 //"Chat.message.actions.edit" = "Edit";

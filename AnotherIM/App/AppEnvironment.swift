@@ -34,6 +34,7 @@ final class AppEnvironment: ObservableObject {
 
     private let runtime: XMPPRuntime?
     private let runtimeCreationError: Error?
+    private let attachmentDrafts: AttachmentDraftStore
     private let attachmentTransfers: AttachmentTransferService?
 
     private init(vault: AccountsVaultState, rootState: RootState, runtime: XMPPRuntime?, runtimeCreationError: Error?, logger: LogSink) {
@@ -42,8 +43,17 @@ final class AppEnvironment: ObservableObject {
         self.logger = logger
         self.runtime = runtime
         self.runtimeCreationError = runtimeCreationError
+        let applicationSupportURL = (try? vault.applicationSupportURL)
+            ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        let draftStore = AttachmentDraftStore(applicationSupportURL: applicationSupportURL)
+        attachmentDrafts = draftStore
         attachmentTransfers = runtime.map {
-            AttachmentTransferService(runtime: $0, logger: logger)
+            AttachmentTransferService(
+                runtime: $0,
+                logger: logger,
+                draftStore: draftStore
+            )
         }
     }
 
@@ -74,6 +84,10 @@ final class AppEnvironment: ObservableObject {
             throw runtimeCreationError ?? XMPPError.from(code: AXC_ERROR_NOT_INITIALIZED)
         }
         return runtime
+    }
+
+    func attachmentDraftStore() -> AttachmentDraftStore {
+        attachmentDrafts
     }
 }
 
@@ -336,6 +350,7 @@ extension AppEnvironment {
         if let runtime {
             await runtime.removeAccount(account.bareJID)
         }
+        await attachmentDrafts.release(account: account.bareJID)
         await publishAccountsChange()
 
         do {

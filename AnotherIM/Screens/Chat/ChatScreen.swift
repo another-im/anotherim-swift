@@ -116,8 +116,17 @@ private extension ChatScreen {
         ChatScreenInputBox(
             isFocused: $isInputFocused,
             isEnabled: viewModel.canSend,
+            canAttach: viewModel.canAttach,
+            attachmentLimit: viewModel.attachmentLimit,
+            allowsAttachmentCaption: viewModel.allowsAttachmentCaption,
+            attachments: viewModel.pendingAttachments,
+            isPreparingAttachments: viewModel.isPreparingAttachments,
             onChanged: viewModel.inputChanged,
-            onSend: viewModel.sendText
+            onAddPhotos: viewModel.addPhotoAttachments,
+            onAddFiles: viewModel.addFileAttachments,
+            onRemoveAttachment: viewModel.removePendingAttachment,
+            onPickerError: viewModel.reportAttachmentPickerError,
+            onSend: viewModel.sendMessage
         )
         .padding(.horizontal, UIConstants.Padding.default)
         .padding(.vertical, UIConstants.Padding.small)

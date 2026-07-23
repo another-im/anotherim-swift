@@ -67,6 +67,7 @@ struct MessageSnapshot: Equatable, Identifiable {
     let fromJID: String
     let toJID: String
     let body: String?
+    let attachments: [AttachmentSnapshot]
     let clientTimestamp: Int64
     let serverTimestamp: Int64
     let archiveSequence: Int64
@@ -319,7 +320,8 @@ func messageSnapshot(_ item: axc_message_item_t) -> MessageSnapshot? {
     guard
         let localID = string(item.local_id),
         let dialogValue = string(item.dialog_jid),
-        let dialogJID = try? BareJID(dialogValue)
+        let dialogJID = try? BareJID(dialogValue),
+        let attachments = attachmentSnapshots(item)
     else {
         return nil
     }
@@ -335,6 +337,7 @@ func messageSnapshot(_ item: axc_message_item_t) -> MessageSnapshot? {
         fromJID: string(item.from_jid) ?? "",
         toJID: string(item.to_jid) ?? "",
         body: item.has_body ? string(item.body) : nil,
+        attachments: attachments,
         clientTimestamp: item.client_timestamp,
         serverTimestamp: item.server_timestamp,
         archiveSequence: item.archive_sequence

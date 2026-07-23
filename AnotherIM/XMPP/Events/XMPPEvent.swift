@@ -49,6 +49,8 @@ enum XMPPEventKind: Equatable {
     case messageSyncStarted(MessageSync)
     case messageSyncFinished(MessageSync)
     case messageSyncFailed(sync: MessageSync?, error: XMPPError)
+    case attachmentTransferRequested(AttachmentTransferRequest)
+    case attachmentTransferCancelRequested(AttachmentTransferToken)
     case omemoSelfReady
     case omemoIdentityChanged(OMEMOIdentityChange)
     case omemoIdentitiesChanged(jid: BareJID, identities: [OMEMOIdentitySnapshot])

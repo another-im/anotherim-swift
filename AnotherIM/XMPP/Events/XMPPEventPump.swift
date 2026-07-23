@@ -130,17 +130,26 @@ private extension XMPPEventPump {
     }
 
     static func copyPayload(event: OpaquePointer, error: XMPPError) -> CopiedEventPayload {
-        copyRuntimeEvent(event: event, error: error)
+        if let payload = copyRuntimeEvent(event: event, error: error)
             ?? copyHandshakeEvent(event: event, error: error)
             ?? copyReadyEvent(event: event)
             ?? copyPresenceEvent(event: event)
             ?? copyProfileMetadataEvent(event: event)
-            ?? copyMessageChangeEvent(event: event)
+        {
+            return payload
+        }
+
+        if let payload = copyMessageChangeEvent(event: event)
             ?? copyMessageDetailEvent(event: event)
             ?? copyMessageSyncEvent(event: event, error: error)
+            ?? copyAttachmentTransferEvent(event: event)
             ?? copyOMEMOStateEvent(event: event)
             ?? copyOMEMOSyncEvent(event: event, error: error)
-            ?? copyRegistrationEvent(event: event, error: error)
+        {
+            return payload
+        }
+
+        return copyRegistrationEvent(event: event, error: error)
             ?? copyActionResultEvent(event: event, error: error)
             ?? copyLifecycleEvent(event: event, error: error)
             ?? ignoredPayload(event: event)
@@ -384,6 +393,31 @@ private extension XMPPEventPump {
                 .messageSyncFailed(sync: sync, error: error),
                 snapshotHint: .chats
             )
+
+        default:
+            return nil
+        }
+    }
+
+    static func copyAttachmentTransferEvent(event: OpaquePointer) -> CopiedEventPayload? {
+        switch axc_event_type(event) {
+        case AXC_EVENT_ATTACHMENT_TRANSFER_REQUESTED:
+            guard
+                let request = axc_event_attachment_transfer_request(event),
+                let copiedRequest = attachmentTransferRequest(request.pointee)
+            else {
+                return ignoredPayload(event: event)
+            }
+            return payload(.attachmentTransferRequested(copiedRequest))
+
+        case AXC_EVENT_ATTACHMENT_TRANSFER_CANCEL_REQUESTED:
+            guard
+                let cancellation = axc_event_attachment_transfer_cancel(event),
+                let token = attachmentTransferToken(cancellation.pointee)
+            else {
+                return ignoredPayload(event: event)
+            }
+            return payload(.attachmentTransferCancelRequested(token))
 
         default:
             return nil

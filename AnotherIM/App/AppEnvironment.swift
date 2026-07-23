@@ -34,6 +34,7 @@ final class AppEnvironment: ObservableObject {
 
     private let runtime: XMPPRuntime?
     private let runtimeCreationError: Error?
+    private let attachmentTransfers: AttachmentTransferService?
 
     private init(vault: AccountsVaultState, rootState: RootState, runtime: XMPPRuntime?, runtimeCreationError: Error?, logger: LogSink) {
         self.vault = vault
@@ -41,6 +42,9 @@ final class AppEnvironment: ObservableObject {
         self.logger = logger
         self.runtime = runtime
         self.runtimeCreationError = runtimeCreationError
+        attachmentTransfers = runtime.map {
+            AttachmentTransferService(runtime: $0, logger: logger)
+        }
     }
 
     static func makeDefault() -> AppEnvironment {
@@ -88,6 +92,7 @@ extension AppEnvironment {
                     throw runtimeCreationError ?? XMPPError.from(code: AXC_ERROR_INTERNAL)
                 }
                 try await runtime.start()
+                await attachmentTransfers?.start()
                 await refreshAppState()
             } catch {
                 rootState = .failed(error.localizedDescription)

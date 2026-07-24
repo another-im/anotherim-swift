@@ -1,3 +1,4 @@
+import AnotherXMPPC
 import CryptoKit
 #if canImport(Darwin)
 import Darwin
@@ -73,17 +74,62 @@ actor AttachmentStore {
 
     func installCiphertext(
         _ data: Data,
-        attachmentID: String,
+        metadata: AttachmentLocalMetadata,
+        attachment: AttachmentSnapshot,
         account: BareJID
     ) throws {
-        let destinationURL = try ciphertextURL(for: .message(attachmentID), account: account)
+        let destinationURL = try ciphertextURL(
+            for: .message(attachment.attachmentID),
+            account: account
+        )
         do {
             try data.write(to: destinationURL, options: .atomic)
             try attachmentProtect(destinationURL)
+            try saveMetadata(metadata, attachment: attachment, account: account)
         } catch {
-            try? FileManager.default.removeItem(at: destinationURL)
+            removeAttachment(attachmentID: attachment.attachmentID, account: account)
             throw error
         }
+    }
+
+    func saveMetadata(
+        _ metadata: AttachmentLocalMetadata,
+        attachment: AttachmentSnapshot,
+        account: BareJID
+    ) throws {
+        let plaintext = try JSONEncoder().encode(metadata)
+        let key = try metadataKey(for: attachment)
+        let sealed = try AES.GCM.seal(
+            plaintext,
+            using: key,
+            authenticating: metadataAAD(for: attachment, account: account)
+        )
+        guard let combined = sealed.combined else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        let url = try metadataURL(attachmentID: attachment.attachmentID, account: account)
+        try combined.write(to: url, options: .atomic)
+        try attachmentProtect(url)
+    }
+
+    func metadata(
+        for attachment: AttachmentSnapshot,
+        account: BareJID
+    ) throws -> AttachmentLocalMetadata? {
+        guard contains(attachmentID: attachment.attachmentID, account: account) else {
+            removeMetadata(attachmentID: attachment.attachmentID, account: account)
+            return nil
+        }
+        let url = try metadataURL(attachmentID: attachment.attachmentID, account: account)
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        let combined = try Data(contentsOf: url, options: .mappedIfSafe)
+        let box = try AES.GCM.SealedBox(combined: combined)
+        let plaintext = try AES.GCM.open(
+            box,
+            using: metadataKey(for: attachment),
+            authenticating: metadataAAD(for: attachment, account: account)
+        )
+        return try JSONDecoder().decode(AttachmentLocalMetadata.self, from: plaintext)
     }
 
     func ciphertextURL(
@@ -115,9 +161,11 @@ actor AttachmentStore {
         return FileManager.default.fileExists(atPath: url.path)
     }
 
-    func removeCiphertext(attachmentID: String, account: BareJID) {
-        guard let url = try? ciphertextURL(for: .message(attachmentID), account: account) else { return }
-        try? FileManager.default.removeItem(at: url)
+    func removeAttachment(attachmentID: String, account: BareJID) {
+        if let url = try? ciphertextURL(for: .message(attachmentID), account: account) {
+            try? FileManager.default.removeItem(at: url)
+        }
+        removeMetadata(attachmentID: attachmentID, account: account)
     }
 
     func discard(_ draft: MessageAttachmentDraft, account: BareJID) {
@@ -143,6 +191,36 @@ actor AttachmentStore {
 }
 
 private extension AttachmentStore {
+    func metadataKey(for attachment: AttachmentSnapshot) throws -> SymmetricKey {
+        guard let key = attachment.key, key.count == Int(AXC_ATTACHMENT_KEY_SIZE) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return HKDF<SHA256>.deriveKey(
+            inputKeyMaterial: SymmetricKey(data: key),
+            salt: Data("another.im attachment metadata v1".utf8),
+            info: Data(attachment.attachmentID.utf8),
+            outputByteCount: 32
+        )
+    }
+
+    func metadataAAD(for attachment: AttachmentSnapshot, account: BareJID) -> Data {
+        Data((account.rawValue + "\u{0}" + attachment.attachmentID).utf8)
+    }
+
+    func metadataURL(attachmentID: String, account: BareJID) throws -> URL {
+        let accountURL = attachmentAccountDirectoryURL(root: messagesURL, account: account)
+        try attachmentPrepareDirectory(accountURL)
+        return accountURL.appendingPathComponent(
+            attachmentDigest(attachmentID) + ".meta",
+            isDirectory: false
+        )
+    }
+
+    func removeMetadata(attachmentID: String, account: BareJID) {
+        guard let url = try? metadataURL(attachmentID: attachmentID, account: account) else { return }
+        try? FileManager.default.removeItem(at: url)
+    }
+
     func ciphertextURL(for key: AttachmentStorageKey, account: BareJID) throws -> URL {
         let root: URL
         let identifier: String

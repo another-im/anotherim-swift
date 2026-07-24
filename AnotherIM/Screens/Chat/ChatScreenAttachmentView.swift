@@ -99,8 +99,11 @@ struct ChatScreenAttachmentView: View {
             return L10n.Chat.Attachments.failed
 
         case .remote, .available:
+            guard state.byteCount >= 0 else {
+                return state.mediaType ?? ""
+            }
             return ByteCountFormatter.string(
-                fromByteCount: max(0, state.byteCount),
+                fromByteCount: state.byteCount,
                 countStyle: .file
             )
         }

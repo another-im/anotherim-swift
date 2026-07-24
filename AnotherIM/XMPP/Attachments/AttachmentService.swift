@@ -265,7 +265,14 @@ actor AttachmentService {
         account: BareJID
     ) async -> AttachmentPresentationState {
         let key = Key(account: account, attachmentID: attachment.attachmentID)
-        if let state = states[key] {
+        if let metadata = await restoredMetadata(for: attachment, account: account) {
+            let state = metadata.presentationState
+            states[key] = state
+            return state
+        }
+        if let state = states[key],
+           state.phase != .downloading || activeDownloads[key] != nil
+        {
             return state
         }
         let state = AttachmentPresentationState.remote(attachment)
@@ -303,7 +310,10 @@ actor AttachmentService {
         do {
             let content = try await decryptStored(attachment, account: account)
             try requireCurrentGeneration(generation, account: account)
-            updateAvailable(attachment, content: content, account: account)
+            let metadata = localMetadata(for: attachment, content: content)
+            try await store.saveMetadata(metadata, attachment: attachment, account: account)
+            try requireCurrentGeneration(generation, account: account)
+            updateAvailable(metadata, attachment: attachment, account: account)
             return content
         } catch let error as XMPPError
             where error.code == Int32(AXC_ERROR_BUFFER_TOO_SMALL.rawValue)
@@ -313,7 +323,7 @@ actor AttachmentService {
             throw CancellationError()
         } catch {
             try requireCurrentGeneration(generation, account: account)
-            await store.removeCiphertext(
+            await store.removeAttachment(
                 attachmentID: attachment.attachmentID,
                 account: account
             )
@@ -327,7 +337,10 @@ actor AttachmentService {
                 try requireCurrentGeneration(generation, account: account)
                 let content = try await decryptStored(attachment, account: account)
                 try requireCurrentGeneration(generation, account: account)
-                updateAvailable(attachment, content: content, account: account)
+                let metadata = localMetadata(for: attachment, content: content)
+                try await store.saveMetadata(metadata, attachment: attachment, account: account)
+                try requireCurrentGeneration(generation, account: account)
+                updateAvailable(metadata, attachment: attachment, account: account)
                 return content
             } catch is CancellationError {
                 throw CancellationError()
@@ -360,6 +373,75 @@ private extension AttachmentService {
                 maximumPlainByteCount: Self.openLimit
             )
         }
+    }
+
+    func restoredMetadata(
+        for attachment: AttachmentSnapshot,
+        account: BareJID
+    ) async -> AttachmentLocalMetadata? {
+        do {
+            return try await store.metadata(for: attachment, account: account)
+        } catch {
+            await store.removeAttachment(
+                attachmentID: attachment.attachmentID,
+                account: account
+            )
+            logger.log(
+                "[attachment]",
+                .error,
+                "local attachment metadata rejected",
+                [
+                    "account": account.rawValue,
+                    "attachment": attachment.attachmentID,
+                    "error": error.localizedDescription
+                ],
+                nil
+            )
+            return nil
+        }
+    }
+
+    func localMetadata(
+        for attachment: AttachmentSnapshot,
+        content: AttachmentContent
+    ) -> AttachmentLocalMetadata {
+        let inspection = AttachmentMediaInspector.inspect(
+            data: content.data,
+            declared: content.mediaType
+        )
+        return AttachmentLocalMetadata(
+            name: AttachmentMediaInspector.name(
+                for: attachment,
+                mediaType: inspection.mediaType
+            ),
+            mediaType: inspection.mediaType,
+            byteCount: Int64(content.data.count),
+            width: inspection.width,
+            height: inspection.height,
+            thumbnailData: inspection.thumbnailData
+                ?? AttachmentMetadata.thumbnailData(for: attachment)
+        )
+    }
+
+    func localMetadata(for attachment: AttachmentSnapshot) -> AttachmentLocalMetadata {
+        let mediaType = AttachmentMetadata.mediaType(for: attachment)
+            ?? "application/octet-stream"
+        let byteCount: Int64
+        if attachment.plainByteCount >= 0 {
+            byteCount = attachment.plainByteCount
+        } else if attachment.cipherByteCount >= Int64(AXC_ATTACHMENT_TAG_SIZE) {
+            byteCount = attachment.cipherByteCount - Int64(AXC_ATTACHMENT_TAG_SIZE)
+        } else {
+            byteCount = -1
+        }
+        return AttachmentLocalMetadata(
+            name: AttachmentMetadata.name(for: attachment, mediaType: mediaType),
+            mediaType: mediaType,
+            byteCount: byteCount,
+            width: attachment.width,
+            height: attachment.height,
+            thumbnailData: AttachmentMetadata.thumbnailData(for: attachment)
+        )
     }
 
     func stage(
@@ -636,23 +718,21 @@ private extension AttachmentService {
         guard accountGenerations[account, default: 0] == generation else {
             throw CancellationError()
         }
+        let metadata = localMetadata(for: attachment, content: content)
         try await store.installCiphertext(
             ciphertext,
-            attachmentID: attachment.attachmentID,
+            metadata: metadata,
+            attachment: attachment,
             account: account
         )
         guard accountGenerations[account, default: 0] == generation else {
-            await store.removeCiphertext(
+            await store.removeAttachment(
                 attachmentID: attachment.attachmentID,
                 account: account
             )
             throw CancellationError()
         }
-        updateAvailable(
-            attachment,
-            content: content,
-            account: account
-        )
+        updateAvailable(metadata, attachment: attachment, account: account)
     }
 
     func inspectLocalAttachment(
@@ -661,10 +741,28 @@ private extension AttachmentService {
         generation: UInt64
     ) async -> Bool {
         let key = Key(account: account, attachmentID: attachment.attachmentID)
-        if attachment.plainByteCount > Self.previewLimit {
+        if let metadata = await restoredMetadata(for: attachment, account: account) {
             guard accountGenerations[account, default: 0] == generation else { return false }
-            update(key, phase: .available, attachment: attachment)
+            updateAvailable(metadata, attachment: attachment, account: account)
             return true
+        }
+        guard await store.contains(attachmentID: attachment.attachmentID, account: account) else {
+            return false
+        }
+        if attachment.plainByteCount > Self.previewLimit {
+            do {
+                let metadata = localMetadata(for: attachment)
+                try await store.saveMetadata(metadata, attachment: attachment, account: account)
+                guard accountGenerations[account, default: 0] == generation else { return false }
+                updateAvailable(metadata, attachment: attachment, account: account)
+                return true
+            } catch {
+                await store.removeAttachment(
+                    attachmentID: attachment.attachmentID,
+                    account: account
+                )
+                return false
+            }
         }
         do {
             let url = try await store.ciphertextURL(
@@ -678,24 +776,32 @@ private extension AttachmentService {
                     maximumPlainByteCount: Self.previewLimit
                 )
             }
+            let metadata = localMetadata(for: attachment, content: content)
+            try await store.saveMetadata(metadata, attachment: attachment, account: account)
             guard accountGenerations[account, default: 0] == generation else { return false }
-            updateAvailable(
-                attachment,
-                content: content,
-                account: account
-            )
+            updateAvailable(metadata, attachment: attachment, account: account)
             return true
         } catch let error as XMPPError
             where error.code == Int32(AXC_ERROR_BUFFER_TOO_SMALL.rawValue)
         {
-            guard accountGenerations[account, default: 0] == generation else { return false }
-            update(key, phase: .available, attachment: attachment)
-            return true
+            do {
+                let metadata = localMetadata(for: attachment)
+                try await store.saveMetadata(metadata, attachment: attachment, account: account)
+                guard accountGenerations[account, default: 0] == generation else { return false }
+                updateAvailable(metadata, attachment: attachment, account: account)
+                return true
+            } catch {
+                await store.removeAttachment(
+                    attachmentID: attachment.attachmentID,
+                    account: account
+                )
+                return false
+            }
         } catch is CancellationError {
             return false
         } catch {
             guard accountGenerations[account, default: 0] == generation else { return false }
-            await store.removeCiphertext(
+            await store.removeAttachment(
                 attachmentID: attachment.attachmentID,
                 account: account
             )
@@ -706,19 +812,12 @@ private extension AttachmentService {
     }
 
     func updateAvailable(
-        _ attachment: AttachmentSnapshot,
-        content: AttachmentContent,
+        _ metadata: AttachmentLocalMetadata,
+        attachment: AttachmentSnapshot,
         account: BareJID
     ) {
         let key = Key(account: account, attachmentID: attachment.attachmentID)
-        let state = AttachmentPresentationState(
-            phase: .available,
-            name: content.name,
-            mediaType: content.mediaType,
-            byteCount: Int64(content.data.count),
-            thumbnailData: AttachmentMediaInspector.thumbnailData(for: content.data)
-                ?? AttachmentMetadata.thumbnailData(for: attachment)
-        )
+        let state = metadata.presentationState
         states[key] = state
         publish(key, state: state)
     }
@@ -757,6 +856,19 @@ private extension AttachmentService {
     }
 
     private func publish(_ key: Key, state: AttachmentPresentationState) {
+        logger.log(
+            "[attachment]",
+            .debug,
+            "attachment presentation changed",
+            [
+                "account": key.account.rawValue,
+                "attachment": key.attachmentID,
+                "phase": String(describing: state.phase),
+                "bytes": String(state.byteCount),
+                "thumbnail": String(state.thumbnailData != nil)
+            ],
+            nil
+        )
         let event = AttachmentServiceEvent(
             account: key.account,
             attachmentID: key.attachmentID,
@@ -926,4 +1038,5 @@ private actor AttachmentUploadGate {
         }
         waiters.removeFirst().resume()
     }
+// swiftlint:disable:next file_length
 }

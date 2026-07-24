@@ -99,6 +99,25 @@ struct AttachmentPresentationState: Equatable, Sendable {
     }
 }
 
+struct AttachmentLocalMetadata: Codable, Equatable, Sendable {
+    let name: String
+    let mediaType: String
+    let byteCount: Int64
+    let width: UInt32
+    let height: UInt32
+    let thumbnailData: Data?
+
+    var presentationState: AttachmentPresentationState {
+        AttachmentPresentationState(
+            phase: .available,
+            name: name,
+            mediaType: mediaType,
+            byteCount: byteCount,
+            thumbnailData: thumbnailData
+        )
+    }
+}
+
 struct AttachmentContent: Sendable {
     let data: Data
     let name: String

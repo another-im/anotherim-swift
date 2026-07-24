@@ -85,7 +85,7 @@ struct ChatScreen: View {
             router.showStatusToast(.warning(title: error))
             viewModel.clearLastError()
         }
-        .sheet(item: $previewPayload) { payload in
+        .fullScreenCover(item: $previewPayload) { payload in
             ChatAttachmentPreview(payload: payload)
         }
         .sheet(item: $sharePayload) { payload in
@@ -238,31 +238,25 @@ private struct ChatAttachmentPreview: View {
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
-            Group {
-                if let image = UIImage(data: payload.content.data) {
-                    ScrollView([.horizontal, .vertical]) {
-                        Image(uiImage: image)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
+            if let image = UIImage(data: payload.content.data) {
+                ChatAttachmentZoomView(image: image)
                     .background(Color.black)
-                } else {
-                    VStack(spacing: UIConstants.Spacing.medium) {
-                        Image(systemName: "doc.fill")
-                            .font(.system(size: 64))
-                            .foregroundStyle(Color.Material.Elements.active)
-                        Text(payload.content.name)
-                            .font(.body1)
-                            .multilineTextAlignment(.center)
-                        Text(payload.content.data.count.formatted(.byteCount(style: .file)))
-                            .font(.sub1)
-                            .foregroundStyle(Color.Material.Text.sub)
-                    }
-                    .padding()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .gradientBackground()
+                    .ignoresSafeArea()
+            } else {
+                VStack(spacing: UIConstants.Spacing.medium) {
+                    Image(systemName: "doc.fill")
+                        .font(.system(size: 64))
+                        .foregroundStyle(Color.Material.Elements.active)
+                    Text(payload.content.name)
+                        .font(.body1)
+                        .multilineTextAlignment(.center)
+                    Text(payload.content.data.count.formatted(.byteCount(style: .file)))
+                        .font(.sub1)
+                        .foregroundStyle(Color.Material.Text.sub)
                 }
+                .padding()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .gradientBackground()
             }
 
             Button {
@@ -271,11 +265,129 @@ private struct ChatAttachmentPreview: View {
                 Image(systemName: "xmark.circle.fill")
                     .font(.title)
                     .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(.white)
             }
             .padding()
             .accessibilityLabel(L10n.Global.cancel)
         }
-        .presentationDragIndicator(.visible)
+        .background(Color.black.ignoresSafeArea())
+    }
+}
+
+private struct ChatAttachmentZoomView: UIViewRepresentable {
+    let image: UIImage
+
+    func makeUIView(context _: Context) -> ChatAttachmentZoomScrollView {
+        let scrollView = ChatAttachmentZoomScrollView()
+        scrollView.setImage(image)
+        return scrollView
+    }
+
+    func updateUIView(_ scrollView: ChatAttachmentZoomScrollView, context _: Context) {
+        scrollView.setImage(image)
+    }
+}
+
+private final class ChatAttachmentZoomScrollView: UIScrollView, UIScrollViewDelegate {
+    private let imageView = UIImageView()
+    private var fittedBounds = CGSize.zero
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        delegate = self
+        backgroundColor = .black
+        showsHorizontalScrollIndicator = false
+        showsVerticalScrollIndicator = false
+        contentInsetAdjustmentBehavior = .never
+        decelerationRate = .fast
+        imageView.contentMode = .scaleAspectFit
+        addSubview(imageView)
+        let recognizer = UITapGestureRecognizer(target: self, action: #selector(handleDoubleTap(_:)))
+        recognizer.numberOfTapsRequired = 2
+        addGestureRecognizer(recognizer)
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if fittedBounds != bounds.size {
+            fittedBounds = bounds.size
+            updateZoomScales(reset: true)
+        }
+        centerImage()
+    }
+
+    func setImage(_ image: UIImage) {
+        guard imageView.image !== image else { return }
+        imageView.image = image
+        imageView.frame = CGRect(origin: .zero, size: image.size)
+        contentSize = image.size
+        fittedBounds = .zero
+        setNeedsLayout()
+    }
+
+    func viewForZooming(in _: UIScrollView) -> UIView? {
+        imageView
+    }
+
+    func scrollViewDidZoom(_: UIScrollView) {
+        centerImage()
+    }
+
+    @objc private func handleDoubleTap(_ recognizer: UITapGestureRecognizer) {
+        if zoomScale > minimumZoomScale * 1.01 {
+            setZoomScale(minimumZoomScale, animated: true)
+            return
+        }
+        let targetScale = min(maximumZoomScale, minimumZoomScale * 2.5)
+        let location = recognizer.location(in: imageView)
+        let size = CGSize(
+            width: bounds.width / targetScale,
+            height: bounds.height / targetScale
+        )
+        zoom(
+            to: CGRect(
+                x: location.x - size.width / 2,
+                y: location.y - size.height / 2,
+                width: size.width,
+                height: size.height
+            ),
+            animated: true
+        )
+    }
+
+    private func updateZoomScales(reset: Bool) {
+        guard
+            bounds.width > 0,
+            bounds.height > 0,
+            imageView.bounds.width > 0,
+            imageView.bounds.height > 0
+        else {
+            return
+        }
+        let widthScale = bounds.width / imageView.bounds.width
+        let heightScale = bounds.height / imageView.bounds.height
+        let fittedScale = min(widthScale, heightScale)
+        minimumZoomScale = fittedScale
+        maximumZoomScale = max(fittedScale * 5, fittedScale)
+        if reset || zoomScale < minimumZoomScale || zoomScale > maximumZoomScale {
+            setZoomScale(fittedScale, animated: false)
+        }
+    }
+
+    private func centerImage() {
+        let horizontalInset = max(0, (bounds.width - contentSize.width) / 2)
+        let verticalInset = max(0, (bounds.height - contentSize.height) / 2)
+        contentInset = UIEdgeInsets(
+            top: verticalInset,
+            left: horizontalInset,
+            bottom: verticalInset,
+            right: horizontalInset
+        )
     }
 }
 

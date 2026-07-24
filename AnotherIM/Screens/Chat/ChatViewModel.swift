@@ -21,6 +21,7 @@ final class ChatViewModel: ObservableObject {
     @Published private(set) var isPreparingAttachments = false
     @Published private(set) var isSendingMessage = false
     @Published private(set) var busyAttachmentIDs = Set<String>()
+    @Published private(set) var attachmentStates: [String: AttachmentPresentationState] = [:]
     @Published private(set) var subtitle = L10n.Chat.Status.inactive
     @Published private(set) var lastError: String?
 
@@ -28,28 +29,31 @@ final class ChatViewModel: ObservableObject {
     let chat: ChatSummarySnapshot
 
     private let appEnv: AppEnvironment
-    private let attachmentDraftStore: AttachmentDraftStore
+    private let attachmentService: AttachmentService?
     private let pageSize = 50
     private var accountOnline = false
     private var cursor: MessageCursor?
     private var eventsTask: Task<Void, Never>?
+    private var attachmentEventsTask: Task<Void, Never>?
+    private var attachmentRefreshTask: Task<Void, Never>?
     private var typingTask: Task<Void, Never>?
     private var lastMarkedReadTimelineKey: MessageTimelineKey?
     private var loggedEncryptionInvariantIDs = Set<String>()
     private var pendingDraftLocalID: String?
     private var attachmentStageGeneration: UInt64 = 0
     private var isActive = false
-    private var materializedAttachmentURLs = Set<URL>()
 
     init(appEnv: AppEnvironment, owner: BareJID, chat: ChatSummarySnapshot) {
         self.appEnv = appEnv
         self.owner = owner
         self.chat = chat
-        attachmentDraftStore = appEnv.attachmentDraftStore()
+        attachmentService = try? appEnv.attachmentService()
     }
 
     deinit {
         eventsTask?.cancel()
+        attachmentEventsTask?.cancel()
+        attachmentRefreshTask?.cancel()
         typingTask?.cancel()
     }
 
@@ -75,7 +79,8 @@ final class ChatViewModel: ObservableObject {
     }
 
     var canAttach: Bool {
-        canSend
+        attachmentService != nil
+            && canSend
             && !isPreparingAttachments
             && !isSendingMessage
             && pendingAttachments.count < attachmentLimit
@@ -112,6 +117,15 @@ final class ChatViewModel: ObservableObject {
                     await self?.handle(event, runtime: runtime)
                 }
             }
+            if let attachmentService {
+                let attachmentEvents = await attachmentService.events()
+                attachmentEventsTask = Task { [weak self] in
+                    for await event in attachmentEvents {
+                        guard !Task.isCancelled else { return }
+                        await self?.handleAttachmentEvent(event)
+                    }
+                }
+            }
             loadInitial(runtime: runtime)
             await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: accountOnline)
         } catch {
@@ -130,15 +144,18 @@ final class ChatViewModel: ObservableObject {
         typingTask = nil
         eventsTask?.cancel()
         eventsTask = nil
-        removeMaterializedAttachments()
+        attachmentEventsTask?.cancel()
+        attachmentEventsTask = nil
+        attachmentRefreshTask?.cancel()
+        attachmentRefreshTask = nil
 
         let abandonedAttachments = pendingAttachments
         pendingAttachments = []
         pendingDraftLocalID = nil
         isPreparingAttachments = false
-        if !isSendingMessage, !abandonedAttachments.isEmpty {
+        if !isSendingMessage, !abandonedAttachments.isEmpty, let attachmentService {
             Task {
-                await attachmentDraftStore.discardDrafts(abandonedAttachments)
+                await attachmentService.discard(abandonedAttachments, account: owner)
             }
         }
 
@@ -181,11 +198,7 @@ final class ChatViewModel: ObservableObject {
             return false
         }
         if !attachments.isEmpty {
-            guard attachmentLimit > 0 else {
-                lastError = L10n.Chat.Attachments.Error.encryptionRequired
-                return false
-            }
-            guard attachmentLimit >= attachments.count else {
+            guard attachmentLimit >= attachments.count, let localID = pendingDraftLocalID else {
                 lastError = L10n.Chat.Attachments.Error.limit(attachmentLimit)
                 return false
             }
@@ -193,26 +206,29 @@ final class ChatViewModel: ObservableObject {
                 lastError = L10n.Chat.Attachments.Error.legacyCaptionUnsupported
                 return false
             }
-            guard pendingDraftLocalID != nil else {
-                lastError = XMPPError.from(code: AXC_ERROR_INTERNAL).localizedDescription
+            guard attachmentService != nil else {
+                lastError = XMPPError.from(code: AXC_ERROR_NOT_INITIALIZED).localizedDescription
                 return false
             }
+            pendingDraftLocalID = localID
         }
         guard let runtime = try? appEnv.xmppRuntime() else { return false }
 
-        let localID = pendingDraftLocalID
         isSendingMessage = true
         lastError = nil
         defer { isSendingMessage = false }
-        var markedSubmitted = false
 
         do {
-            if let localID, !attachments.isEmpty {
-                try await attachmentDraftStore.markSubmitted(localID: localID, account: owner)
-                markedSubmitted = true
+            if !attachments.isEmpty, let localID = pendingDraftLocalID, let attachmentService {
+                let prepared = try await attachmentService.prepareForSend(
+                    attachments,
+                    localID: localID,
+                    account: owner
+                )
+                pendingAttachments = prepared
                 _ = try await runtime.sendDraft(
                     body.isEmpty ? nil : body,
-                    attachments: attachments,
+                    attachments: prepared,
                     localID: localID,
                     to: chat.peerJID,
                     account: owner
@@ -227,11 +243,8 @@ final class ChatViewModel: ObservableObject {
             _ = try? await runtime.sendChatState(.inactive, to: chat.peerJID, account: owner)
             return true
         } catch {
-            if markedSubmitted, let localID {
-                try? await attachmentDraftStore.markUnsubmitted(localID: localID, account: owner)
-            }
-            if !isActive, !attachments.isEmpty {
-                await attachmentDraftStore.discardDrafts(attachments)
+            if !isActive, !pendingAttachments.isEmpty, let attachmentService {
+                await attachmentService.discard(pendingAttachments, account: owner)
             }
             lastError = error.localizedDescription
             return false
@@ -239,28 +252,35 @@ final class ChatViewModel: ObservableObject {
     }
 
     func addPhotoAttachments(_ items: [PhotosPickerItem]) async {
-        await addAttachments(items) { (item: PhotosPickerItem, localID: String) in
+        guard let attachmentService else {
+            lastError = XMPPError.from(code: AXC_ERROR_NOT_INITIALIZED).localizedDescription
+            return
+        }
+        await addAttachments(items) { item in
             guard let imported = try await item.loadTransferable(type: PhotoAttachmentImport.self) else {
                 throw CocoaError(.fileReadUnknown)
             }
-            defer {
-                try? FileManager.default.removeItem(at: imported.url.deletingLastPathComponent())
+            let type = item.supportedContentTypes.first {
+                $0.conforms(to: .image) || $0.conforms(to: .movie)
             }
-            let contentType = item.supportedContentTypes.first {
-                $0.conforms(to: UTType.image) || $0.conforms(to: UTType.movie)
-            }
-            return try await attachmentDraftStore.stageImportedFile(
-                imported.url,
-                contentType: contentType,
-                localID: localID,
+            let mediaType = type?.preferredMIMEType
+            let fileExtension = type?.preferredFilenameExtension ?? "bin"
+            return try await attachmentService.stageData(
+                imported.data,
+                name: "attachment." + fileExtension,
+                mediaType: mediaType,
                 account: owner
             )
         }
     }
 
     func addFileAttachments(_ urls: [URL]) async {
-        await addAttachments(urls) { (url: URL, localID: String) in
-            try await attachmentDraftStore.stageFile(url, localID: localID, account: owner)
+        guard let attachmentService else {
+            lastError = XMPPError.from(code: AXC_ERROR_NOT_INITIALIZED).localizedDescription
+            return
+        }
+        await addAttachments(urls) { url in
+            try await attachmentService.stageFile(url, contentType: nil, account: owner)
         }
     }
 
@@ -271,8 +291,10 @@ final class ChatViewModel: ObservableObject {
         if pendingAttachments.isEmpty {
             pendingDraftLocalID = nil
         }
-        Task {
-            await attachmentDraftStore.discardDraft(attachment)
+        if let attachmentService {
+            Task {
+                await attachmentService.discard(attachment, account: owner)
+            }
         }
     }
 
@@ -282,68 +304,18 @@ final class ChatViewModel: ObservableObject {
         lastError = error.localizedDescription
     }
 
-    func activateAttachment(_ attachment: AttachmentSnapshot) async -> URL? {
-        if attachment.localAvailable {
-            return await materializeAttachment(attachment)
-        }
-        guard attachment.remoteAvailable else {
-            lastError = L10n.Chat.Attachments.Error.unavailable
+    func attachmentContent(_ attachment: AttachmentSnapshot) async -> AttachmentContent? {
+        guard let attachmentService else {
+            lastError = XMPPError.from(code: AXC_ERROR_NOT_INITIALIZED).localizedDescription
             return nil
         }
-        await downloadAttachment(attachment)
-        return nil
-    }
-
-    func materializeAttachment(_ attachment: AttachmentSnapshot) async -> URL? {
-        guard attachment.localAvailable else { return nil }
         guard busyAttachmentIDs.insert(attachment.attachmentID).inserted else { return nil }
         defer { busyAttachmentIDs.remove(attachment.attachmentID) }
-
         do {
-            let runtime = try appEnv.xmppRuntime()
-            guard let clientID = await runtime.clientID(for: owner) else {
-                throw XMPPError.from(code: AXC_ERROR_NOT_FOUND)
-            }
-            let destinationURL = try attachmentMaterializationURL(attachment)
-            do {
-                let operationID = try await runtime.exportAttachment(
-                    attachment.attachmentID,
-                    to: destinationURL,
-                    account: owner
-                )
-                _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
-                materializedAttachmentURLs.insert(destinationURL)
-                return destinationURL
-            } catch {
-                try? FileManager.default.removeItem(at: destinationURL.deletingLastPathComponent())
-                throw error
-            }
+            return try await attachmentService.content(for: attachment, account: owner)
         } catch {
             lastError = error.localizedDescription
             return nil
-        }
-    }
-
-    func downloadAttachment(_ attachment: AttachmentSnapshot) async {
-        guard attachment.remoteAvailable else {
-            lastError = L10n.Chat.Attachments.Error.unavailable
-            return
-        }
-        guard busyAttachmentIDs.insert(attachment.attachmentID).inserted else { return }
-        defer { busyAttachmentIDs.remove(attachment.attachmentID) }
-
-        do {
-            let runtime = try appEnv.xmppRuntime()
-            guard let clientID = await runtime.clientID(for: owner) else {
-                throw XMPPError.from(code: AXC_ERROR_NOT_FOUND)
-            }
-            let operationID = try await runtime.downloadAttachment(
-                attachment.attachmentID,
-                account: owner
-            )
-            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
-        } catch {
-            lastError = error.localizedDescription
         }
     }
 
@@ -725,35 +697,61 @@ private extension ChatViewModel {
         logEncryptionInvariants(in: incoming)
         messages = mergeMessageSnapshots(messages, with: incoming)
         items = ChatScreenLayout.buildItems(messages)
+        refreshAttachmentStates()
     }
 
     func addAttachments<Item>(
         _ items: [Item],
-        using stager: @MainActor (Item, String) async throws -> MessageAttachmentDraft
+        using stager: @MainActor (Item) async throws -> MessageAttachmentDraft
     ) async {
         guard canAttach, !items.isEmpty else { return }
         let availableCount = attachmentLimit - pendingAttachments.count
-        let localID = ensurePendingDraftLocalID()
+        _ = ensurePendingDraftLocalID()
         let generation = attachmentStageGeneration
         isPreparingAttachments = true
 
         var staged: [MessageAttachmentDraft] = []
         do {
             for item in items.prefix(availableCount) {
-                staged.append(try await stager(item, localID))
+                staged.append(try await stager(item))
             }
         } catch {
-            await attachmentDraftStore.discardDrafts(staged)
+            if let attachmentService {
+                await attachmentService.discard(staged, account: owner)
+            }
             finishAttachmentStaging(generation: generation, error: error)
             return
         }
 
         guard isActive, generation == attachmentStageGeneration else {
-            await attachmentDraftStore.discardDrafts(staged)
+            if let attachmentService {
+                await attachmentService.discard(staged, account: owner)
+            }
             return
         }
         pendingAttachments.append(contentsOf: staged)
         isPreparingAttachments = false
+    }
+
+    func handleAttachmentEvent(_ event: AttachmentServiceEvent) {
+        guard event.account == owner else { return }
+        attachmentStates[event.attachmentID] = event.state
+    }
+
+    func refreshAttachmentStates() {
+        guard let attachmentService else { return }
+        let attachments = messages.flatMap(\.attachments)
+        let validIDs = Set(attachments.map(\.attachmentID))
+        attachmentStates = attachmentStates.filter { validIDs.contains($0.key) }
+        attachmentRefreshTask?.cancel()
+        attachmentRefreshTask = Task { [weak self] in
+            guard let self else { return }
+            for attachment in attachments {
+                let state = await attachmentService.presentation(for: attachment, account: owner)
+                guard !Task.isCancelled else { return }
+                self.attachmentStates[attachment.attachmentID] = state
+            }
+        }
     }
 
     func ensurePendingDraftLocalID() -> String {
@@ -793,37 +791,6 @@ private extension ChatViewModel {
 
         default:
             return false
-        }
-    }
-}
-
-private extension ChatViewModel {
-    func attachmentMaterializationURL(_ attachment: AttachmentSnapshot) throws -> URL {
-        let directoryURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("attachment-preview", isDirectory: true)
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(
-            at: directoryURL,
-            withIntermediateDirectories: true,
-            attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]
-        )
-        return directoryURL.appendingPathComponent(safeAttachmentName(attachment), isDirectory: false)
-    }
-
-    func safeAttachmentName(_ attachment: AttachmentSnapshot) -> String {
-        let rawName = attachment.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let fallback = attachment.attachmentID + ".bin"
-        let name = rawName.isEmpty ? fallback : rawName
-        let component = URL(fileURLWithPath: name).lastPathComponent
-        let sanitized = component.replacingOccurrences(of: ":", with: "_")
-        return sanitized.isEmpty ? fallback : sanitized
-    }
-
-    func removeMaterializedAttachments() {
-        let directories = Set(materializedAttachmentURLs.map { $0.deletingLastPathComponent() })
-        materializedAttachmentURLs.removeAll()
-        for directoryURL in directories {
-            try? FileManager.default.removeItem(at: directoryURL)
         }
     }
 }

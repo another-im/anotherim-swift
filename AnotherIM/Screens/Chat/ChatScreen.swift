@@ -1,7 +1,7 @@
-import QuickLook
 import SwiftfulRouting
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 struct ChatScreen: View {
     @Environment(\.router) private var router
@@ -13,8 +13,8 @@ struct ChatScreen: View {
     @State private var scrollCommand: ScrollEngineScrollCommand<ChatScreenItem.ID> = .none
     @State private var scrollCommandToken: UInt64 = 0
     @State private var showsJumpButton = false
-    @State private var previewURL: URL?
-    @State private var sharePayload: ChatAttachmentSharePayload?
+    @State private var previewPayload: ChatAttachmentPayload?
+    @State private var sharePayload: ChatAttachmentPayload?
 
     init(viewModel: ChatViewModel) {
         _viewModel = StateObject(wrappedValue: viewModel)
@@ -85,9 +85,11 @@ struct ChatScreen: View {
             router.showStatusToast(.warning(title: error))
             viewModel.clearLastError()
         }
-        .quickLookPreview($previewURL)
+        .sheet(item: $previewPayload) { payload in
+            ChatAttachmentPreview(payload: payload)
+        }
         .sheet(item: $sharePayload) { payload in
-            ChatAttachmentActivityView(items: [payload.url])
+            ChatAttachmentActivityView(item: payload.itemProvider)
         }
         .task {
             await viewModel.start()
@@ -107,6 +109,7 @@ private extension ChatScreen {
                 container: container,
                 canRetry: viewModel.canRetry(container.message),
                 allowsPlaintextFallback: viewModel.allowsPlaintextFallback(container.message),
+                attachmentStates: viewModel.attachmentStates,
                 busyAttachmentIDs: viewModel.busyAttachmentIDs,
                 onRetry: {
                     viewModel.retry(container.message)
@@ -116,13 +119,14 @@ private extension ChatScreen {
                 },
                 onOpenAttachment: { attachment in
                     Task {
-                        previewURL = await viewModel.activateAttachment(attachment)
+                        guard let content = await viewModel.attachmentContent(attachment) else { return }
+                        previewPayload = ChatAttachmentPayload(content: content)
                     }
                 },
                 onShareAttachment: { attachment in
                     Task {
-                        guard let url = await viewModel.materializeAttachment(attachment) else { return }
-                        sharePayload = ChatAttachmentSharePayload(url: url)
+                        guard let content = await viewModel.attachmentContent(attachment) else { return }
+                        sharePayload = ChatAttachmentPayload(content: content)
                     }
                 }
             )
@@ -209,16 +213,77 @@ private extension ChatScreen {
     }
 }
 
-private struct ChatAttachmentSharePayload: Identifiable {
+private struct ChatAttachmentPayload: Identifiable {
     let id = UUID()
-    let url: URL
+    let content: AttachmentContent
+
+    var itemProvider: NSItemProvider {
+        let type = UTType(mimeType: content.mediaType) ?? .data
+        let provider = NSItemProvider()
+        provider.suggestedName = content.name
+        provider.registerDataRepresentation(
+            forTypeIdentifier: type.identifier,
+            visibility: .all
+        ) { completion in
+            completion(content.data, nil)
+            return nil
+        }
+        return provider
+    }
+}
+
+private struct ChatAttachmentPreview: View {
+    @Environment(\.dismiss) private var dismiss
+    let payload: ChatAttachmentPayload
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            Group {
+                if let image = UIImage(data: payload.content.data) {
+                    ScrollView([.horizontal, .vertical]) {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                    .background(Color.black)
+                } else {
+                    VStack(spacing: UIConstants.Spacing.medium) {
+                        Image(systemName: "doc.fill")
+                            .font(.system(size: 64))
+                            .foregroundStyle(Color.Material.Elements.active)
+                        Text(payload.content.name)
+                            .font(.body1)
+                            .multilineTextAlignment(.center)
+                        Text(payload.content.data.count.formatted(.byteCount(style: .file)))
+                            .font(.sub1)
+                            .foregroundStyle(Color.Material.Text.sub)
+                    }
+                    .padding()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .gradientBackground()
+                }
+            }
+
+            Button {
+                dismiss()
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.title)
+                    .symbolRenderingMode(.hierarchical)
+            }
+            .padding()
+            .accessibilityLabel(L10n.Global.cancel)
+        }
+        .presentationDragIndicator(.visible)
+    }
 }
 
 private struct ChatAttachmentActivityView: UIViewControllerRepresentable {
-    let items: [Any]
+    let item: NSItemProvider
 
     func makeUIViewController(context _: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: items, applicationActivities: nil)
+        UIActivityViewController(activityItems: [item], applicationActivities: nil)
     }
 
     func updateUIViewController(_: UIActivityViewController, context _: Context) {}

@@ -478,35 +478,84 @@ private extension PresenceShow {
 private final class MessageAttachmentDraftCValue {
     let value: axc_message_attachment_draft_t
 
-    private let sourceURI: TemporaryCString
+    private let remoteURI: TemporaryCString
     private let name: TemporaryCString
-    private let mediaType: TemporaryCString?
+    private let mediaType: TemporaryCString
+    private let thumbnailDataURI: TemporaryCString?
+    private let key: OwnedAttachmentBytes
+    private let iv: OwnedAttachmentBytes
+    private let plainSHA256: OwnedAttachmentBytes
+    private let cipherSHA256: OwnedAttachmentBytes
 
     init(_ draft: MessageAttachmentDraft) throws {
-        let sourcePath = draft.sourceURL.path
+        let tagSize = Int64(AXC_ATTACHMENT_TAG_SIZE)
         guard
-            draft.sourceURL.isFileURL,
-            draft.byteCount >= 0,
-            sourcePath.utf8.count <= Int(AXC_MESSAGE_ATTACHMENT_URI_MAX),
+            let remoteValue = draft.remoteURI,
+            draft.plainByteCount >= 0,
+            draft.plainByteCount <= Int64.max - tagSize,
+            draft.cipherByteCount == draft.plainByteCount + tagSize,
+            attachmentSecureHTTPURL(remoteValue) != nil,
+            remoteValue.utf8.count <= Int(AXC_MESSAGE_ATTACHMENT_URI_MAX),
             draft.name.utf8.count <= Int(AXC_MESSAGE_ATTACHMENT_NAME_MAX),
-            (draft.mediaType?.utf8.count ?? 0) <= Int(AXC_MESSAGE_ATTACHMENT_MEDIA_TYPE_MAX)
+            draft.mediaType.utf8.count <= Int(AXC_MESSAGE_ATTACHMENT_MEDIA_TYPE_MAX),
+            (draft.thumbnailDataURI?.utf8.count ?? 0)
+                <= Int(AXC_MESSAGE_ATTACHMENT_THUMBNAIL_URI_MAX),
+            draft.key.count == Int(AXC_ATTACHMENT_KEY_SIZE),
+            draft.iv.count == Int(AXC_ATTACHMENT_IV_SIZE),
+            draft.plainSHA256.count == Int(AXC_ATTACHMENT_HASH_SIZE),
+            draft.cipherSHA256.count == Int(AXC_ATTACHMENT_HASH_SIZE)
         else {
             throw XMPPError.from(code: AXC_ERROR_INVALID_ARGUMENT)
         }
-        let sourceURI = try TemporaryCString(sourcePath)
-        let name = try TemporaryCString(draft.name)
-        let mediaType = try draft.mediaType.map(TemporaryCString.init)
-        self.sourceURI = sourceURI
-        self.name = name
-        self.mediaType = mediaType
+        remoteURI = try TemporaryCString(remoteValue)
+        name = try TemporaryCString(draft.name)
+        mediaType = try TemporaryCString(draft.mediaType)
+        thumbnailDataURI = try draft.thumbnailDataURI.map(TemporaryCString.init)
+        key = try OwnedAttachmentBytes(draft.key)
+        iv = try OwnedAttachmentBytes(draft.iv)
+        plainSHA256 = try OwnedAttachmentBytes(draft.plainSHA256)
+        cipherSHA256 = try OwnedAttachmentBytes(draft.cipherSHA256)
         value = axc_message_attachment_draft_t(
-            source_uri: sourceURI.constPointer,
-            bytes: draft.byteCount,
+            remote_uri: remoteURI.constPointer,
             name: name.constPointer,
-            media_type: mediaType?.constPointer,
-            duration_ms: 0,
-            width: 0,
-            height: 0
+            media_type: mediaType.constPointer,
+            thumbnail_data_uri: thumbnailDataURI?.constPointer,
+            plain_size: draft.plainByteCount,
+            cipher_size: draft.cipherByteCount,
+            duration_ms: draft.durationMilliseconds,
+            width: draft.width,
+            height: draft.height,
+            disposition: draft.mediaType.hasPrefix("image/")
+                || draft.mediaType.hasPrefix("video/")
+                || draft.mediaType.hasPrefix("audio/")
+                ? AXC_ATTACHMENT_DISPOSITION_INLINE
+                : AXC_ATTACHMENT_DISPOSITION_ATTACHMENT,
+            key: UnsafePointer(key.pointer),
+            iv: UnsafePointer(iv.pointer),
+            plain_sha256: UnsafePointer(plainSHA256.pointer),
+            cipher_sha256: UnsafePointer(cipherSHA256.pointer)
         )
+    }
+}
+
+private final class OwnedAttachmentBytes {
+    let pointer: UnsafeMutablePointer<UInt8>
+    private let count: Int
+
+    init(_ data: Data) throws {
+        guard !data.isEmpty else {
+            throw XMPPError.from(code: AXC_ERROR_INVALID_ARGUMENT)
+        }
+        count = data.count
+        guard let pointer = malloc(count)?.assumingMemoryBound(to: UInt8.self) else {
+            throw XMPPError.from(code: AXC_ERROR_OUT_OF_MEMORY)
+        }
+        self.pointer = pointer
+        data.copyBytes(to: pointer, count: count)
+    }
+
+    deinit {
+        memset(pointer, 0, count)
+        free(pointer)
     }
 }

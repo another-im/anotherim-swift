@@ -23,6 +23,7 @@ actor XMPPRuntime {
     private var pendingOperations: [XMPPOperationID: PendingOperation] = [:]
     private var completedOperations: [XMPPOperationID: CompletedOperation] = [:]
     private var completedOperationOrder: [XMPPOperationID] = []
+    var httpUploadSlots: [XMPPOperationID: HTTPUploadSlot] = [:]
     private var nextClientID: UInt64 = 1
     private var nextOperationID: UInt64 = 1
     private var started = false
@@ -417,6 +418,9 @@ private extension XMPPRuntime {
         configureMessagingIfNeeded(for: event)
         acknowledgeReceiptIfNeeded(for: event)
         updateSubscriptionRequests(from: event)
+        if case .httpUploadSlot(let slot) = event.kind {
+            httpUploadSlots[slot.operationID] = slot
+        }
         if case .actionResult(let result) = event.kind {
             resolveOperation(result, clientID: event.clientID)
         }
@@ -621,6 +625,7 @@ private extension XMPPRuntime {
         let error = XMPPError.from(code: AXC_ERROR_INTERRUPTED)
         for operationID in operationIDs {
             operationClients.removeValue(forKey: operationID)
+            httpUploadSlots.removeValue(forKey: operationID)
             if let pending = pendingOperations.removeValue(forKey: operationID) {
                 pending.continuation.resume(throwing: error)
             } else {
@@ -638,12 +643,14 @@ private extension XMPPRuntime {
         let pending = pendingOperations
         pendingOperations.removeAll()
         operationClients.removeAll()
+        httpUploadSlots.removeAll()
         for operation in pending.values {
             operation.continuation.resume(throwing: error)
         }
     }
 
     func cancelPendingOperation(_ operationID: XMPPOperationID, error: any Error) {
+        httpUploadSlots.removeValue(forKey: operationID)
         guard let pending = pendingOperations.removeValue(forKey: operationID) else { return }
         pending.continuation.resume(throwing: error)
     }

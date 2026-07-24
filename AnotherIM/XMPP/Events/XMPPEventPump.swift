@@ -142,7 +142,7 @@ private extension XMPPEventPump {
         if let payload = copyMessageChangeEvent(event: event)
             ?? copyMessageDetailEvent(event: event)
             ?? copyMessageSyncEvent(event: event, error: error)
-            ?? copyAttachmentTransferEvent(event: event)
+            ?? copyHTTPUploadEvent(event: event)
             ?? copyOMEMOStateEvent(event: event)
             ?? copyOMEMOSyncEvent(event: event, error: error)
         {
@@ -399,29 +399,15 @@ private extension XMPPEventPump {
         }
     }
 
-    static func copyAttachmentTransferEvent(event: OpaquePointer) -> CopiedEventPayload? {
-        switch axc_event_type(event) {
-        case AXC_EVENT_ATTACHMENT_TRANSFER_REQUESTED:
-            guard
-                let request = axc_event_attachment_transfer_request(event),
-                let copiedRequest = attachmentTransferRequest(request.pointee)
-            else {
-                return ignoredPayload(event: event)
-            }
-            return payload(.attachmentTransferRequested(copiedRequest))
-
-        case AXC_EVENT_ATTACHMENT_TRANSFER_CANCEL_REQUESTED:
-            guard
-                let cancellation = axc_event_attachment_transfer_cancel(event),
-                let token = attachmentTransferToken(cancellation.pointee)
-            else {
-                return ignoredPayload(event: event)
-            }
-            return payload(.attachmentTransferCancelRequested(token))
-
-        default:
-            return nil
+    static func copyHTTPUploadEvent(event: OpaquePointer) -> CopiedEventPayload? {
+        guard axc_event_type(event) == AXC_EVENT_HTTP_UPLOAD_SLOT else { return nil }
+        guard
+            let slot = axc_event_http_upload_slot(event),
+            let copied = httpUploadSlot(slot.pointee)
+        else {
+            return ignoredPayload(event: event)
         }
+        return payload(.httpUploadSlot(copied))
     }
 
     static func copyOMEMOStateEvent(event: OpaquePointer) -> CopiedEventPayload? {

@@ -34,8 +34,8 @@ final class AppEnvironment: ObservableObject {
 
     private let runtime: XMPPRuntime?
     private let runtimeCreationError: Error?
-    private let attachmentDrafts: AttachmentDraftStore
-    private let attachmentTransfers: AttachmentTransferService?
+    private let attachmentCreationError: Error?
+    private let attachments: AttachmentService?
 
     private init(vault: AccountsVaultState, rootState: RootState, runtime: XMPPRuntime?, runtimeCreationError: Error?, logger: LogSink) {
         self.vault = vault
@@ -43,17 +43,21 @@ final class AppEnvironment: ObservableObject {
         self.logger = logger
         self.runtime = runtime
         self.runtimeCreationError = runtimeCreationError
-        let applicationSupportURL = (try? vault.applicationSupportURL)
-            ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        let draftStore = AttachmentDraftStore(applicationSupportURL: applicationSupportURL)
-        attachmentDrafts = draftStore
-        attachmentTransfers = runtime.map {
-            AttachmentTransferService(
-                runtime: $0,
+        do {
+            let applicationSupportURL = try vault.applicationSupportURL
+            guard let runtime else {
+                throw runtimeCreationError ?? XMPPError.from(code: AXC_ERROR_NOT_INITIALIZED)
+            }
+            let attachmentStore = try AttachmentStore(applicationSupportURL: applicationSupportURL)
+            attachmentCreationError = nil
+            attachments = AttachmentService(
+                runtime: runtime,
                 logger: logger,
-                draftStore: draftStore
+                store: attachmentStore
             )
+        } catch {
+            attachmentCreationError = error
+            attachments = nil
         }
     }
 
@@ -86,8 +90,13 @@ final class AppEnvironment: ObservableObject {
         return runtime
     }
 
-    func attachmentDraftStore() -> AttachmentDraftStore {
-        attachmentDrafts
+    func attachmentService() throws -> AttachmentService {
+        guard let attachments else {
+            throw attachmentCreationError
+                ?? runtimeCreationError
+                ?? XMPPError.from(code: AXC_ERROR_NOT_INITIALIZED)
+        }
+        return attachments
     }
 }
 
@@ -105,8 +114,8 @@ extension AppEnvironment {
                 guard let runtime else {
                     throw runtimeCreationError ?? XMPPError.from(code: AXC_ERROR_INTERNAL)
                 }
+                await attachments?.start()
                 try await runtime.start()
-                await attachmentTransfers?.start()
                 await refreshAppState()
             } catch {
                 rootState = .failed(error.localizedDescription)
@@ -224,6 +233,17 @@ extension AppEnvironment {
     }
 
     func lock() async {
+        do {
+            try await attachments?.lock()
+        } catch {
+            logger.log(
+                "[attachments]",
+                .error,
+                "lock cleanup failed",
+                ["error": error.localizedDescription],
+                nil
+            )
+        }
         if let runtime {
             await runtime.removeAllClients()
         }
@@ -259,9 +279,11 @@ extension AppEnvironment {
         do {
             _ = try await store.saveAccount(provisionalAccount)
             didInsertAccount = true
+            await attachments?.resumeAccount(provisionalAccount.bareJID)
             let operationID = try await runtime.connect(clientID)
             _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
         } catch {
+            await attachments?.suspendAccount(provisionalAccount.bareJID)
             await runtime.removeClient(clientID)
             if didInsertAccount {
                 try? await store.removeAccount(provisionalAccount.bareJID)
@@ -285,15 +307,22 @@ extension AppEnvironment {
         applicationSupportURL: URL,
         waitForBootstrap: Bool
     ) async throws -> XMPPClientID {
-        let clientID = try await runtime.addAccount(
-            account,
-            applicationSupportURL: applicationSupportURL
-        )
-        let operationID = try await runtime.connect(clientID)
-        if waitForBootstrap {
-            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
+        await attachments?.resumeAccount(account.bareJID)
+        do {
+            let clientID = try await runtime.addAccount(
+                account,
+                applicationSupportURL: applicationSupportURL
+            )
+            let operationID = try await runtime.connect(clientID)
+            if waitForBootstrap {
+                _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
+            }
+            return clientID
+        } catch {
+            await attachments?.suspendAccount(account.bareJID)
+            await runtime.removeAccount(account.bareJID)
+            throw error
         }
-        return clientID
     }
 }
 
@@ -323,18 +352,21 @@ extension AppEnvironment {
         if enabled {
             let account = try await store.setAccountEnabled(true, for: bareJID)
             do {
+                await attachments?.resumeAccount(bareJID)
                 let clientID = try await runtime.addAccount(
                     account,
                     applicationSupportURL: applicationSupportURL
                 )
                 _ = try await runtime.connect(clientID)
             } catch {
+                await attachments?.suspendAccount(bareJID)
                 await runtime.removeAccount(bareJID)
                 _ = try? await store.setAccountEnabled(false, for: bareJID)
                 throw error
             }
         } else {
             _ = try await store.setAccountEnabled(false, for: bareJID)
+            await attachments?.suspendAccount(bareJID)
             await runtime.removeAccount(bareJID)
         }
 
@@ -346,11 +378,12 @@ extension AppEnvironment {
             throw AccountsStoreError.missingAccount(account.bareJID.rawValue)
         }
 
+        await attachments?.suspendAccount(account.bareJID)
         try await store.removeAccount(account.bareJID)
         if let runtime {
             await runtime.removeAccount(account.bareJID)
         }
-        await attachmentDrafts.releaseAccount(account.bareJID)
+        await attachments?.removeAccount(account.bareJID)
         await publishAccountsChange()
 
         do {

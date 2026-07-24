@@ -1,5 +1,4 @@
 import PhotosUI
-import QuickLookThumbnailing
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
@@ -221,7 +220,7 @@ private struct AttachmentDraftPreview: View {
                             .foregroundStyle(Color.Material.Text.main)
                             .lineLimit(1)
                             .truncationMode(.middle)
-                        Text(attachment.byteCount.formatted(.byteCount(style: .file)))
+                        Text(attachment.plainByteCount.formatted(.byteCount(style: .file)))
                             .font(.sub1)
                             .foregroundStyle(Color.Material.Text.sub)
                     }
@@ -249,20 +248,15 @@ private struct AttachmentDraftPreview: View {
 private struct AttachmentDraftMediaPreview: View {
     let attachment: MessageAttachmentDraft
 
-    @State private var image: UIImage?
-    @State private var didFinishLoading = false
-
     var body: some View {
         ZStack {
-            if let image {
+            if let data = attachment.thumbnailData, let image = UIImage(data: data) {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
-            } else if didFinishLoading {
+            } else {
                 Image(systemName: attachment.isVideo ? "video.fill" : "photo.fill")
                     .foregroundStyle(Color.Material.Elements.active)
-            } else {
-                ProgressView()
             }
             if attachment.isVideo {
                 Image(systemName: "play.fill")
@@ -272,20 +266,6 @@ private struct AttachmentDraftMediaPreview: View {
         }
         .frame(width: 56, height: 56)
         .clipped()
-        .task(id: attachment.id) {
-            image = nil
-            didFinishLoading = false
-            let request = QLThumbnailGenerator.Request(
-                fileAt: attachment.sourceURL,
-                size: CGSize(width: 56, height: 56),
-                scale: UIScreen.main.scale,
-                representationTypes: .thumbnail
-            )
-            image = try? await QLThumbnailGenerator.shared
-                .generateBestRepresentation(for: request)
-                .uiImage
-            didFinishLoading = true
-        }
     }
 }
 

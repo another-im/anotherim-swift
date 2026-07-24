@@ -6,6 +6,7 @@ struct ChatScreenViewMessage: View {
     let container: ChatMessageContainerItem
     let canRetry: Bool
     let allowsPlaintextFallback: Bool
+    let attachmentStates: [String: AttachmentPresentationState]
     let busyAttachmentIDs: Set<String>
     let onRetry: () -> Void
     let onPlaintextFallback: () -> Void
@@ -108,6 +109,7 @@ private extension ChatScreenViewMessage {
                 if !container.message.attachments.isEmpty {
                     ChatScreenAttachmentView(
                         attachments: container.message.attachments,
+                        states: attachmentStates,
                         busyAttachmentIDs: busyAttachmentIDs,
                         onOpen: onOpenAttachment,
                         onShare: onShareAttachment

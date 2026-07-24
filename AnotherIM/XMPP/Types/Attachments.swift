@@ -1,135 +1,120 @@
 import AnotherXMPPC
 import Foundation
+import UniformTypeIdentifiers
 
 struct MessageAttachmentDraft: Equatable, Identifiable, Sendable {
     let id: UUID
-    let sourceURL: URL
+    var storage: AttachmentStorageKey
     let name: String
-    let mediaType: String?
-    let byteCount: Int64
+    let mediaType: String
+    let plainByteCount: Int64
+    let cipherByteCount: Int64
+    let durationMilliseconds: Int64
+    let width: UInt32
+    let height: UInt32
+    let key: Data
+    let iv: Data
+    let plainSHA256: Data
+    let cipherSHA256: Data
+    let thumbnailData: Data?
+    let thumbnailDataURI: String?
+    var remoteURI: String?
 
     var isImage: Bool {
-        mediaType?.hasPrefix("image/") == true
+        mediaType.hasPrefix("image/")
     }
 
     var isVideo: Bool {
-        mediaType?.hasPrefix("video/") == true
+        mediaType.hasPrefix("video/")
     }
 }
 
-struct AttachmentSnapshot: Equatable, Identifiable {
+enum AttachmentStorageKey: Equatable, Hashable, Sendable {
+    case draft(UUID)
+    case message(String)
+}
+
+struct AttachmentSnapshot: Equatable, Identifiable, Sendable {
     let attachmentID: String
+    let remoteURI: String
     let name: String?
     let mediaType: String?
+    let thumbnailDataURI: String?
     let plainByteCount: Int64
     let cipherByteCount: Int64
     let durationMilliseconds: Int64
     let width: UInt32
     let height: UInt32
     let cipher: AttachmentCipher
-    let preparation: AttachmentPreparationState
-    let transfer: AttachmentTransferState
-    let storage: AttachmentStorageState
-    let metadataTrust: AttachmentMetadataTrust
-    let failureStage: AttachmentFailureStage
-    let thumbnailAvailable: Bool
-    let localAvailable: Bool
-    let remoteAvailable: Bool
+    let disposition: AttachmentDisposition
+    let key: Data?
+    let iv: Data?
+    let plainSHA256: Data?
+    let cipherSHA256: Data?
 
     var id: String {
         attachmentID
     }
+
+    var remoteURL: URL? {
+        attachmentSecureHTTPURL(remoteURI)
+    }
+
+    var canDecrypt: Bool {
+        cipher == .aes256GCM
+            && key?.count == Int(AXC_ATTACHMENT_KEY_SIZE)
+            && iv?.count == Int(AXC_ATTACHMENT_IV_SIZE)
+    }
 }
 
-enum AttachmentCipher: Equatable {
-    case unset
+enum AttachmentCipher: Equatable, Sendable {
     case aes256GCM
     case unsupported
     case unknown
 }
 
-enum AttachmentPreparationState: Equatable {
-    case none
-    case pending
-    case done
-    case failed
+enum AttachmentDisposition: Equatable, Sendable {
+    case unspecified
+    case attachment
+    case inline
     case unknown
 }
 
-enum AttachmentTransferState: Equatable {
-    case none
-    case uploadPending
-    case uploaded
-    case failed
-    case downloadPending
-    case downloaded
-    case unknown
-}
-
-enum AttachmentStorageState: Equatable {
-    case missing
-    case preparing
+enum AttachmentPhase: Equatable, Sendable {
+    case remote
+    case downloading
     case available
-    case corrupt
-    case unknown
+    case failed
 }
 
-enum AttachmentMetadataTrust: Equatable {
-    case declared
-    case verified
-    case mismatch
-    case unknown
+struct AttachmentPresentationState: Equatable, Sendable {
+    let phase: AttachmentPhase
+    let name: String
+    let mediaType: String?
+    let byteCount: Int64
+    let thumbnailData: Data?
+
+    var isImage: Bool {
+        mediaType?.hasPrefix("image/") == true
+    }
 }
 
-enum AttachmentFailureStage: Equatable {
-    case none
-    case preparation
-    case upload
-    case download
-    case verification
-    case storage
-    case unknown
+struct AttachmentContent: Sendable {
+    let data: Data
+    let name: String
+    let mediaType: String
 }
 
-enum AttachmentTransferKind: Equatable {
-    case upload
-    case download
-}
-
-struct AttachmentTransferToken: Equatable, Hashable {
-    let transferID: UInt64
-    let generation: UInt64
-    let attachmentID: String
-}
-
-struct AttachmentTransferHeader: Equatable {
+struct HTTPUploadHeader: Equatable, Sendable {
     let name: String
     let value: String
 }
 
-struct AttachmentTransferRequest: Equatable {
-    let token: AttachmentTransferToken
-    let kind: AttachmentTransferKind
-    let sourceURI: String
-    let destinationURI: String
-    let remoteURI: String?
-    let contentType: String?
-    let headers: [AttachmentTransferHeader]
-    let byteCount: UInt64
-}
-
-enum AttachmentTransferResponse: Equatable {
-    case progress(UInt64)
-    case completed(UInt64)
-    case failed(AttachmentTransferFailure)
-    case cancelled
-}
-
-enum AttachmentTransferFailure: Equatable {
-    case transport
-    case timeout
-    case interrupted
-    case internalFailure
+struct HTTPUploadSlot: Equatable, Sendable {
+    let operationID: XMPPOperationID
+    let putURL: URL
+    let getURL: URL
+    let headers: [HTTPUploadHeader]
 }
 
 func attachmentSnapshots(_ item: axc_message_item_t) -> [AttachmentSnapshot]? {
@@ -140,72 +125,62 @@ func attachmentSnapshots(_ item: axc_message_item_t) -> [AttachmentSnapshot]? {
     snapshots.reserveCapacity(item.attachment_count)
     for index in 0 ..< item.attachment_count {
         let attachment = attachments[index]
-        guard let attachmentID = string(attachment.attachment_id) else { return nil }
+        guard
+            let attachmentID = string(attachment.attachment_id),
+            let remoteURI = string(attachment.remote_uri)
+        else {
+            return nil
+        }
         snapshots.append(AttachmentSnapshot(
             attachmentID: attachmentID,
+            remoteURI: remoteURI,
             name: string(attachment.name),
             mediaType: string(attachment.media_type),
+            thumbnailDataURI: string(attachment.thumbnail_data_uri),
             plainByteCount: attachment.plain_size,
             cipherByteCount: attachment.cipher_size,
             durationMilliseconds: attachment.duration_ms,
             width: attachment.width,
             height: attachment.height,
             cipher: AttachmentCipher(attachment.cipher),
-            preparation: AttachmentPreparationState(attachment.preparation_state),
-            transfer: AttachmentTransferState(attachment.transfer_state),
-            storage: AttachmentStorageState(attachment.storage_state),
-            metadataTrust: AttachmentMetadataTrust(attachment.metadata_trust),
-            failureStage: AttachmentFailureStage(attachment.failure_stage),
-            thumbnailAvailable: attachment.thumbnail_available,
-            localAvailable: attachment.local_available,
-            remoteAvailable: attachment.remote_available
+            disposition: AttachmentDisposition(attachment.disposition),
+            key: attachment.has_key ? fixedData(attachment.key, count: Int(AXC_ATTACHMENT_KEY_SIZE)) : nil,
+            iv: attachment.has_iv ? fixedData(attachment.iv, count: Int(AXC_ATTACHMENT_IV_SIZE)) : nil,
+            plainSHA256: attachment.has_plain_sha256
+                ? fixedData(attachment.plain_sha256, count: Int(AXC_ATTACHMENT_HASH_SIZE))
+                : nil,
+            cipherSHA256: attachment.has_cipher_sha256
+                ? fixedData(attachment.cipher_sha256, count: Int(AXC_ATTACHMENT_HASH_SIZE))
+                : nil
         ))
     }
     return snapshots
 }
 
-func attachmentTransferRequest(_ value: axc_attachment_transfer_request_t) -> AttachmentTransferRequest? {
+func httpUploadSlot(_ value: axc_http_upload_slot_t) -> HTTPUploadSlot? {
     guard
-        let attachmentID = string(value.attachment_id),
-        let sourceURI = string(value.source_uri),
-        let destinationURI = string(value.destination_uri),
-        let kind = AttachmentTransferKind(value.kind),
-        let headers = attachmentTransferHeaders(value)
+        let putValue = string(value.put_url),
+        let getValue = string(value.get_url),
+        let putURL = attachmentSecureHTTPURL(putValue),
+        let getURL = attachmentSecureHTTPURL(getValue),
+        let headers = httpUploadHeaders(value)
     else {
         return nil
     }
-
-    return AttachmentTransferRequest(
-        token: AttachmentTransferToken(
-            transferID: value.transfer_id,
-            generation: value.generation,
-            attachmentID: attachmentID
-        ),
-        kind: kind,
-        sourceURI: sourceURI,
-        destinationURI: destinationURI,
-        remoteURI: string(value.remote_uri),
-        contentType: string(value.content_type),
-        headers: headers,
-        byteCount: value.bytes
+    return HTTPUploadSlot(
+        operationID: XMPPOperationID(rawValue: value.operation_id),
+        putURL: putURL,
+        getURL: getURL,
+        headers: headers
     )
 }
 
-func attachmentTransferToken(_ value: axc_attachment_transfer_cancel_t) -> AttachmentTransferToken? {
-    guard let attachmentID = string(value.attachment_id) else { return nil }
-    return AttachmentTransferToken(
-        transferID: value.transfer_id,
-        generation: value.generation,
-        attachmentID: attachmentID
-    )
-}
-
-private func attachmentTransferHeaders(_ value: axc_attachment_transfer_request_t) -> [AttachmentTransferHeader]? {
+private func httpUploadHeaders(_ value: axc_http_upload_slot_t) -> [HTTPUploadHeader]? {
     guard value.header_count > 0 else { return [] }
     guard let headers = value.headers else { return nil }
 
-    var copiedHeaders: [AttachmentTransferHeader] = []
-    copiedHeaders.reserveCapacity(value.header_count)
+    var copied: [HTTPUploadHeader] = []
+    copied.reserveCapacity(value.header_count)
     for index in 0 ..< value.header_count {
         guard
             let name = string(headers[index].name),
@@ -213,18 +188,35 @@ private func attachmentTransferHeaders(_ value: axc_attachment_transfer_request_
         else {
             return nil
         }
-        copiedHeaders.append(AttachmentTransferHeader(
-            name: name,
-            value: headerValue
-        ))
+        copied.append(HTTPUploadHeader(name: name, value: headerValue))
     }
-    return copiedHeaders
+    return copied
+}
+
+func attachmentSecureHTTPURL(_ value: String) -> URL? {
+    guard
+        let url = URL(string: value),
+        url.scheme?.lowercased() == "https",
+        url.host?.isEmpty == false,
+        url.user == nil,
+        url.password == nil,
+        url.fragment == nil
+    else {
+        return nil
+    }
+    return url
+}
+
+private func fixedData<T>(_ value: T, count: Int) -> Data {
+    var copy = value
+    return withUnsafeBytes(of: &copy) { bytes in
+        Data(bytes.prefix(count))
+    }
 }
 
 private extension AttachmentCipher {
     init(_ value: axc_attachment_cipher_t) {
         self = switch value {
-        case AXC_ATTACHMENT_CIPHER_UNSET: .unset
         case AXC_ATTACHMENT_CIPHER_AES_256_GCM: .aes256GCM
         case AXC_ATTACHMENT_CIPHER_UNSUPPORTED: .unsupported
         default: .unknown
@@ -232,86 +224,103 @@ private extension AttachmentCipher {
     }
 }
 
-private extension AttachmentPreparationState {
-    init(_ value: axc_attachment_preparation_state_t) {
+private extension AttachmentDisposition {
+    init(_ value: axc_attachment_disposition_t) {
         self = switch value {
-        case AXC_ATTACHMENT_PREPARATION_NONE: .none
-        case AXC_ATTACHMENT_PREPARATION_PENDING: .pending
-        case AXC_ATTACHMENT_PREPARATION_DONE: .done
-        case AXC_ATTACHMENT_PREPARATION_FAILED: .failed
+        case AXC_ATTACHMENT_DISPOSITION_UNSPECIFIED: .unspecified
+        case AXC_ATTACHMENT_DISPOSITION_ATTACHMENT: .attachment
+        case AXC_ATTACHMENT_DISPOSITION_INLINE: .inline
         default: .unknown
         }
     }
 }
 
-private extension AttachmentTransferState {
-    init(_ value: axc_attachment_transfer_state_t) {
-        self = switch value {
-        case AXC_ATTACHMENT_TRANSFER_NONE: .none
-        case AXC_ATTACHMENT_TRANSFER_UPLOAD_PENDING: .uploadPending
-        case AXC_ATTACHMENT_TRANSFER_UPLOADED: .uploaded
-        case AXC_ATTACHMENT_TRANSFER_FAILED: .failed
-        case AXC_ATTACHMENT_TRANSFER_DOWNLOAD_PENDING: .downloadPending
-        case AXC_ATTACHMENT_TRANSFER_DOWNLOADED: .downloaded
-        default: .unknown
-        }
+extension AttachmentPresentationState {
+    static func remote(_ attachment: AttachmentSnapshot) -> AttachmentPresentationState {
+        AttachmentPresentationState(
+            phase: .remote,
+            name: AttachmentMetadata.name(for: attachment),
+            mediaType: AttachmentMetadata.mediaType(for: attachment),
+            byteCount: attachment.plainByteCount >= 0
+                ? attachment.plainByteCount
+                : attachment.cipherByteCount,
+            thumbnailData: AttachmentMetadata.thumbnailData(for: attachment)
+        )
     }
 }
 
-private extension AttachmentStorageState {
-    init(_ value: axc_attachment_storage_state_t) {
-        self = switch value {
-        case AXC_ATTACHMENT_STORAGE_MISSING: .missing
-        case AXC_ATTACHMENT_STORAGE_PREPARING: .preparing
-        case AXC_ATTACHMENT_STORAGE_AVAILABLE: .available
-        case AXC_ATTACHMENT_STORAGE_CORRUPT: .corrupt
-        default: .unknown
+enum AttachmentMetadata {
+    static func name(for attachment: AttachmentSnapshot, mediaType: String? = nil) -> String {
+        let declared = sanitizedName(attachment.name)
+        if let declared {
+            return declared
         }
+        let remoteName = sanitizedName(attachment.remoteURL?.lastPathComponent)
+        if let remoteName, !(remoteName as NSString).pathExtension.isEmpty {
+            return remoteName
+        }
+        let resolvedType = mediaType ?? self.mediaType(for: attachment)
+        let fileExtension = resolvedType
+            .flatMap { UTType(mimeType: $0) }?
+            .preferredFilenameExtension
+        return fileExtension.map { "\(attachment.attachmentID).\($0)" }
+            ?? "\(attachment.attachmentID).bin"
     }
-}
 
-private extension AttachmentMetadataTrust {
-    init(_ value: axc_attachment_metadata_trust_t) {
-        self = switch value {
-        case AXC_ATTACHMENT_METADATA_DECLARED: .declared
-        case AXC_ATTACHMENT_METADATA_VERIFIED: .verified
-        case AXC_ATTACHMENT_METADATA_MISMATCH: .mismatch
-        default: .unknown
+    static func mediaType(for attachment: AttachmentSnapshot) -> String? {
+        if let mediaType = normalizedMediaType(attachment.mediaType) {
+            return mediaType
         }
+        guard let fileExtension = attachment.remoteURL?.pathExtension, !fileExtension.isEmpty else {
+            return nil
+        }
+        return UTType(filenameExtension: fileExtension)?.preferredMIMEType
     }
-}
 
-private extension AttachmentFailureStage {
-    init(_ value: axc_attachment_failure_stage_t) {
-        self = switch value {
-        case AXC_ATTACHMENT_FAILURE_NONE: .none
-        case AXC_ATTACHMENT_FAILURE_PREPARATION: .preparation
-        case AXC_ATTACHMENT_FAILURE_UPLOAD: .upload
-        case AXC_ATTACHMENT_FAILURE_DOWNLOAD: .download
-        case AXC_ATTACHMENT_FAILURE_VERIFICATION: .verification
-        case AXC_ATTACHMENT_FAILURE_STORAGE: .storage
-        default: .unknown
+    static func thumbnailData(for attachment: AttachmentSnapshot) -> Data? {
+        guard
+            let value = attachment.thumbnailDataURI,
+            value.hasPrefix("data:image/jpeg,")
+        else {
+            return nil
         }
+        return Data(base64Encoded: String(value.dropFirst("data:image/jpeg,".count)))
     }
-}
 
-private extension AttachmentTransferKind {
-    init?(_ value: axc_attachment_transfer_kind_t) {
-        switch value {
-        case AXC_ATTACHMENT_TRANSFER_UPLOAD: self = .upload
-        case AXC_ATTACHMENT_TRANSFER_DOWNLOAD: self = .download
-        default: return nil
+    static func normalizedMediaType(_ value: String?) -> String? {
+        guard let value else { return nil }
+        guard !value.contains("\r"), !value.contains("\n") else { return nil }
+        let rawValue = value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let normalized = rawValue
+            .split(separator: ";", maxSplits: 1, omittingEmptySubsequences: false)[0]
+            .trimmingCharacters(in: .whitespaces)
+        guard normalized.utf8.count <= Int(AXC_MESSAGE_ATTACHMENT_MEDIA_TYPE_MAX) else {
+            return nil
         }
+        let parts = normalized.split(separator: "/", omittingEmptySubsequences: false)
+        guard parts.count == 2, parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy(isMediaTypeByte) }) else {
+            return nil
+        }
+        return normalized
     }
-}
 
-extension AttachmentTransferFailure {
-    var cValue: axc_error_t {
-        switch self {
-        case .transport: AXC_ERROR_TRANSPORT_FAILED
-        case .timeout: AXC_ERROR_TIMEOUT
-        case .interrupted: AXC_ERROR_INTERRUPTED
-        case .internalFailure: AXC_ERROR_INTERNAL
-        }
+    static func sanitizedName(_ value: String?) -> String? {
+        guard let value else { return nil }
+        let component = URL(fileURLWithPath: value).lastPathComponent
+            .replacingOccurrences(of: "\\", with: "_")
+            .replacingOccurrences(of: ":", with: "_")
+            .unicodeScalars
+            .filter { !$0.properties.isControl }
+            .map(String.init)
+            .joined()
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return component.isEmpty ? nil : component
+    }
+
+    private static func isMediaTypeByte(_ character: Character) -> Bool {
+        character.isASCII
+            && (character.isLetter
+                || character.isNumber
+                || "!#$&^_.+-".contains(character))
     }
 }

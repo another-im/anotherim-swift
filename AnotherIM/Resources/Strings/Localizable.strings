@@ -249,6 +249,9 @@
 "Chat.Attachments.Error.encryptionRequired" = "Attachments require an active encrypted session";
 "Chat.Attachments.Error.limit" = "This chat allows up to %d attachments";
 "Chat.Attachments.Error.legacyCaptionUnsupported" = "OMEMO 1 attachments cannot include a caption";
+"Chat.Attachments.Error.invalidServerResponse" = "The attachment server returned an invalid response";
+"Chat.Attachments.Error.invalidSize" = "The attachment has an invalid size";
+"Chat.Attachments.Error.tooLarge" = "The attachment exceeds the allowed size";
 //"Chat.message.actions.reply" = "Reply";
 "Chat.message.actions.copy" = "Copy";
 //"Chat.message.actions.edit" = "Edit";

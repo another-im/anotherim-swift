@@ -301,21 +301,20 @@ extension XMPPRuntime {
         let draftValues = try attachments.map(MessageAttachmentDraftCValue.init)
         let attachmentValues = draftValues.map(\.value)
 
-        try withExtendedLifetime(draftValues) {
-            _ = try send(clientID, expectsActionResult: false) { action, operationID in
-                attachmentValues.withUnsafeBufferPointer { buffer in
-                    axc_action_make_message_send_draft(
-                        action,
-                        operationID,
-                        dialogCString.constPointer,
-                        bodyCString?.constPointer,
-                        buffer.baseAddress,
-                        buffer.count,
-                        localCString.constPointer
-                    )
-                }
+        _ = try send(clientID, expectsActionResult: false) { action, operationID in
+            attachmentValues.withUnsafeBufferPointer { buffer in
+                axc_action_make_message_send_draft(
+                    action,
+                    operationID,
+                    dialogCString.constPointer,
+                    bodyCString?.constPointer,
+                    buffer.baseAddress,
+                    buffer.count,
+                    localCString.constPointer
+                )
             }
         }
+        withExtendedLifetime(draftValues) {}
         return MessageSendHandle(localID: localID)
     }
 

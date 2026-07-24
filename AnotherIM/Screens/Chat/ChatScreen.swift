@@ -1,5 +1,7 @@
+import QuickLook
 import SwiftfulRouting
 import SwiftUI
+import UIKit
 
 struct ChatScreen: View {
     @Environment(\.router) private var router
@@ -11,6 +13,8 @@ struct ChatScreen: View {
     @State private var scrollCommand: ScrollEngineScrollCommand<ChatScreenItem.ID> = .none
     @State private var scrollCommandToken: UInt64 = 0
     @State private var showsJumpButton = false
+    @State private var previewURL: URL?
+    @State private var sharePayload: ChatAttachmentSharePayload?
 
     init(viewModel: ChatViewModel) {
         _viewModel = StateObject(wrappedValue: viewModel)
@@ -81,6 +85,10 @@ struct ChatScreen: View {
             router.showStatusToast(.warning(title: error))
             viewModel.clearLastError()
         }
+        .quickLookPreview($previewURL)
+        .sheet(item: $sharePayload) { payload in
+            ChatAttachmentActivityView(items: [payload.url])
+        }
         .task {
             await viewModel.start()
         }
@@ -99,11 +107,23 @@ private extension ChatScreen {
                 container: container,
                 canRetry: viewModel.canRetry(container.message),
                 allowsPlaintextFallback: viewModel.allowsPlaintextFallback(container.message),
+                busyAttachmentIDs: viewModel.busyAttachmentIDs,
                 onRetry: {
                     viewModel.retry(container.message)
                 },
                 onPlaintextFallback: {
                     viewModel.fallbackToPlaintext(container.message)
+                },
+                onOpenAttachment: { attachment in
+                    Task {
+                        previewURL = await viewModel.activateAttachment(attachment)
+                    }
+                },
+                onShareAttachment: { attachment in
+                    Task {
+                        guard let url = await viewModel.materializeAttachment(attachment) else { return }
+                        sharePayload = ChatAttachmentSharePayload(url: url)
+                    }
                 }
             )
 
@@ -187,4 +207,19 @@ private extension ChatScreen {
             showsJumpButton = shouldShow
         }
     }
+}
+
+private struct ChatAttachmentSharePayload: Identifiable {
+    let id = UUID()
+    let url: URL
+}
+
+private struct ChatAttachmentActivityView: UIViewControllerRepresentable {
+    let items: [Any]
+
+    func makeUIViewController(context _: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_: UIActivityViewController, context _: Context) {}
 }

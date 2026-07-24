@@ -129,6 +129,7 @@ targets:
     dependencies:
       - sdk: Security.framework
       - sdk: CryptoKit.framework
+      - sdk: PhotosUI.framework
       - package: AnotherXMPPC
         product: AnotherXMPPC
         link: true

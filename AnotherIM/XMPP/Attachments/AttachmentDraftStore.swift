@@ -2,7 +2,6 @@ import AnotherXMPPC
 import CoreTransferable
 import CryptoKit
 import Foundation
-import PhotosUI
 import UniformTypeIdentifiers
 
 actor AttachmentDraftStore {
@@ -19,18 +18,14 @@ actor AttachmentDraftStore {
         )
     }
 
-    func stage(_ item: PhotosPickerItem, localID: String, account: BareJID) async throws -> MessageAttachmentDraft {
-        guard let imported = try await item.loadTransferable(type: PhotoAttachmentImport.self) else {
-            throw CocoaError(.fileReadUnknown)
-        }
-        defer {
-            try? FileManager.default.removeItem(at: imported.url.deletingLastPathComponent())
-        }
-        let contentType = item.supportedContentTypes.first {
-            $0.conforms(to: .image) || $0.conforms(to: .movie)
-        }
-        return try stage(
-            imported.url,
+    func stageImportedFile(
+        _ sourceURL: URL,
+        contentType: UTType?,
+        localID: String,
+        account: BareJID
+    ) throws -> MessageAttachmentDraft {
+        try copyToStaging(
+            sourceURL,
             contentType: contentType,
             localID: localID,
             account: account,
@@ -38,8 +33,8 @@ actor AttachmentDraftStore {
         )
     }
 
-    func stage(_ sourceURL: URL, localID: String, account: BareJID) throws -> MessageAttachmentDraft {
-        try stage(
+    func stageFile(_ sourceURL: URL, localID: String, account: BareJID) throws -> MessageAttachmentDraft {
+        try copyToStaging(
             sourceURL,
             contentType: nil,
             localID: localID,
@@ -48,11 +43,11 @@ actor AttachmentDraftStore {
         )
     }
 
-    func discard(_ draft: MessageAttachmentDraft) {
+    func discardDraft(_ draft: MessageAttachmentDraft) {
         remove(draft.sourceURL)
     }
 
-    func discard(_ drafts: [MessageAttachmentDraft]) {
+    func discardDrafts(_ drafts: [MessageAttachmentDraft]) {
         for draft in drafts {
             remove(draft.sourceURL)
         }
@@ -100,13 +95,13 @@ actor AttachmentDraftStore {
         try writeState(sessionID, in: directoryURL)
     }
 
-    func release(localID: String, account: BareJID) {
+    func releaseDraft(localID: String, account: BareJID) {
         guard let directoryURL = directoryURL(for: localID, account: account) else { return }
         try? FileManager.default.removeItem(at: directoryURL)
         removeEmptyDirectory(directoryURL.deletingLastPathComponent())
     }
 
-    func release(account: BareJID) {
+    func releaseAccount(_ account: BareJID) {
         try? FileManager.default.removeItem(at: accountDirectoryURL(for: account))
     }
 }
@@ -129,7 +124,7 @@ private extension AttachmentDraftStore {
         )
     }
 
-    func stage(
+    func copyToStaging(
         _ sourceURL: URL,
         contentType: UTType?,
         localID: String,
@@ -263,10 +258,12 @@ private extension AttachmentDraftStore {
     }
 
     func removeDraftDirectoryIfEmpty(_ directoryURL: URL) {
-        guard let contents = try? FileManager.default.contentsOfDirectory(
-            at: directoryURL,
-            includingPropertiesForKeys: nil
-        ) else {
+        guard
+            let contents = try? FileManager.default.contentsOfDirectory(
+                at: directoryURL,
+                includingPropertiesForKeys: nil
+            )
+        else {
             return
         }
         guard contents.allSatisfy({ $0.lastPathComponent == Self.stateMarker }) else { return }
@@ -287,7 +284,7 @@ private extension AttachmentDraftStore {
     }
 }
 
-private struct PhotoAttachmentImport: Sendable, Transferable {
+struct PhotoAttachmentImport: Transferable {
     let url: URL
 
     static var transferRepresentation: some TransferRepresentation {

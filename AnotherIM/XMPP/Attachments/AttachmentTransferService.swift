@@ -83,7 +83,7 @@ private extension AttachmentTransferService {
         let rejectedBeforePreparation = message.attachments.isEmpty
             && message.delivery == .failed
         if preparationFinished || rejectedBeforePreparation {
-            await draftStore.release(localID: message.localID, account: account)
+            await draftStore.releaseDraft(localID: message.localID, account: account)
         }
     }
 

@@ -6,8 +6,11 @@ struct ChatScreenViewMessage: View {
     let container: ChatMessageContainerItem
     let canRetry: Bool
     let allowsPlaintextFallback: Bool
+    let busyAttachmentIDs: Set<String>
     let onRetry: () -> Void
     let onPlaintextFallback: () -> Void
+    let onOpenAttachment: (AttachmentSnapshot) -> Void
+    let onShareAttachment: (AttachmentSnapshot) -> Void
 
     var body: some View {
         HStack(alignment: .bottom, spacing: UIConstants.Spacing.small) {
@@ -101,11 +104,30 @@ private extension ChatScreenViewMessage {
             .foregroundStyle(Color.Material.Chat.systemText)
 
         default:
-            Text(container.message.body ?? fallbackText)
-                .font(.body2)
-                .foregroundStyle(Color.Material.Text.main)
-                .multilineTextAlignment(.leading)
-                .lineLimit(nil)
+            VStack(alignment: .leading, spacing: UIConstants.Spacing.small) {
+                if !container.message.attachments.isEmpty {
+                    ChatScreenAttachmentView(
+                        attachments: container.message.attachments,
+                        busyAttachmentIDs: busyAttachmentIDs,
+                        onOpen: onOpenAttachment,
+                        onShare: onShareAttachment
+                    )
+                }
+
+                if let body = container.message.body, !body.isEmpty {
+                    Text(body)
+                        .font(.body2)
+                        .foregroundStyle(Color.Material.Text.main)
+                        .multilineTextAlignment(.leading)
+                        .lineLimit(nil)
+                } else if container.message.attachments.isEmpty {
+                    Text(fallbackText)
+                        .font(.body2)
+                        .foregroundStyle(Color.Material.Text.main)
+                        .multilineTextAlignment(.leading)
+                        .lineLimit(nil)
+                }
+            }
         }
     }
 }

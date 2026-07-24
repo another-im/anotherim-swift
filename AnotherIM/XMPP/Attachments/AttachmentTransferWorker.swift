@@ -111,7 +111,7 @@ extension AttachmentTransferWorker: URLSessionDataDelegate, URLSessionTaskDelega
             let byteCount = addTransferredBytes(UInt64(data.count))
             if request.byteCount > 0, byteCount > request.byteCount {
                 dataTask.cancel()
-                finish(.completed(byteCount))
+                finish(.failed(.transport))
                 return
             }
             reportProgress(byteCount)
@@ -158,7 +158,12 @@ extension AttachmentTransferWorker: URLSessionDataDelegate, URLSessionTaskDelega
             if request.kind == .upload, task.countOfBytesSent >= 0 {
                 setTransferredBytes(UInt64(task.countOfBytesSent))
             }
-            finish(.completed(currentTransferredBytes()))
+            let byteCount = currentTransferredBytes()
+            guard request.byteCount == 0 || byteCount == request.byteCount else {
+                finish(.failed(.transport))
+                return
+            }
+            finish(.completed(byteCount))
         } catch {
             finish(.failed(.internalFailure))
         }

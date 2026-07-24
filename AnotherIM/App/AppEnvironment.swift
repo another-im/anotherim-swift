@@ -350,7 +350,7 @@ extension AppEnvironment {
         if let runtime {
             await runtime.removeAccount(account.bareJID)
         }
-        await attachmentDrafts.release(account: account.bareJID)
+        await attachmentDrafts.releaseAccount(account.bareJID)
         await publishAccountsChange()
 
         do {

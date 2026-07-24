@@ -810,3 +810,10 @@
 //"group.validation.error.forbiddenCharacters" = "Field \"%1$@\" cannot contain spaces or \" & ' / : < > @.";
 //"group.validation.error.tooLongBytes" = "Field \"%1$@\" must be at most %2$d bytes.";
 //"group.validation.error.tooLongCharacters" = "Field \"%1$@\" must be at most %2$d characters.";
+"Chat.Attachments.file" = "File";
+"Chat.Attachments.open" = "Open";
+"Chat.Attachments.share" = "Share";
+"Chat.Attachments.preparing" = "Preparing…";
+"Chat.Attachments.downloading" = "Downloading…";
+"Chat.Attachments.failed" = "Transfer failed";
+"Chat.Attachments.Error.unavailable" = "Attachment is unavailable";

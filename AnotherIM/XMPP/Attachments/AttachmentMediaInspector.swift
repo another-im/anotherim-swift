@@ -102,7 +102,6 @@ private extension AttachmentMediaInspector {
         )
     }
 
-
     static func filePrefix(_ url: URL) -> Data? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }

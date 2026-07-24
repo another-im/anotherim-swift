@@ -1,3 +1,4 @@
+import AnotherXMPPC
 import another_logger_swift
 import Foundation
 import UniformTypeIdentifiers
@@ -469,7 +470,7 @@ private extension AttachmentService {
         }
     }
 
-    func inspectAvailability(
+    private func inspectAvailability(
         _ attachment: AttachmentSnapshot,
         key: Key,
         generation: UInt64,
@@ -506,25 +507,36 @@ private extension AttachmentService {
     func scheduleDownload(_ attachment: AttachmentSnapshot, account: BareJID) {
         let generation = currentGeneration(for: account)
         Task { [weak self] in
-            guard let self else { return }
-            do {
-                try await ensureDownloaded(
-                    attachment,
-                    account: account,
-                    maximumByteCount: Self.automaticDownloadLimit,
-                    automatic: true
-                )
-            } catch AttachmentHTTPError.tooLarge {
-                guard accountGenerations[account, default: 0] == generation else { return }
-                let key = Key(account: account, attachmentID: attachment.attachmentID)
-                automaticDownloadExclusions.insert(key)
-                update(key, phase: .remote, attachment: attachment)
-            } catch is CancellationError {
-                return
-            } catch {
-                guard accountGenerations[account, default: 0] == generation else { return }
-                fail(attachment, account: account, error: error)
-            }
+            await self?.performAutomaticDownload(
+                attachment,
+                account: account,
+                generation: generation
+            )
+        }
+    }
+
+    private func performAutomaticDownload(
+        _ attachment: AttachmentSnapshot,
+        account: BareJID,
+        generation: UInt64
+    ) async {
+        do {
+            try await ensureDownloaded(
+                attachment,
+                account: account,
+                maximumByteCount: Self.automaticDownloadLimit,
+                automatic: true
+            )
+        } catch AttachmentHTTPError.tooLarge {
+            guard accountGenerations[account, default: 0] == generation else { return }
+            let key = Key(account: account, attachmentID: attachment.attachmentID)
+            automaticDownloadExclusions.insert(key)
+            update(key, phase: .remote, attachment: attachment)
+        } catch is CancellationError {
+            return
+        } catch {
+            guard accountGenerations[account, default: 0] == generation else { return }
+            fail(attachment, account: account, error: error)
         }
     }
 
@@ -711,7 +723,7 @@ private extension AttachmentService {
         publish(key, state: state)
     }
 
-    func update(
+    private func update(
         _ key: Key,
         phase: AttachmentPhase,
         attachment: AttachmentSnapshot
@@ -744,7 +756,7 @@ private extension AttachmentService {
         )
     }
 
-    func publish(_ key: Key, state: AttachmentPresentationState) {
+    private func publish(_ key: Key, state: AttachmentPresentationState) {
         let event = AttachmentServiceEvent(
             account: key.account,
             attachmentID: key.attachmentID,

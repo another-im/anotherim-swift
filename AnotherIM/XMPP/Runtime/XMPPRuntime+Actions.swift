@@ -400,7 +400,7 @@ extension XMPPRuntime {
     }
 }
 
-private extension XMPPRuntime {
+extension XMPPRuntime {
     func requiredOnlineAccountClientID(_ account: BareJID) throws -> XMPPClientID {
         let clientID = try requiredAccountClientID(account)
         guard clients[clientID]?.state.permitsOnlineActions == true else {
@@ -408,7 +408,9 @@ private extension XMPPRuntime {
         }
         return clientID
     }
+}
 
+private extension XMPPRuntime {
     func requiredAccountClientID(_ account: BareJID) throws -> XMPPClientID {
         guard let clientID = accountClients[account] else {
             throw XMPPError.from(code: AXC_ERROR_NOT_FOUND)

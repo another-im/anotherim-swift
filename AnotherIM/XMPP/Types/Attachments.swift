@@ -310,7 +310,7 @@ enum AttachmentMetadata {
             .replacingOccurrences(of: "\\", with: "_")
             .replacingOccurrences(of: ":", with: "_")
             .unicodeScalars
-            .filter { !$0.properties.isControl }
+            .filter { !CharacterSet.controlCharacters.contains($0) }
             .map(String.init)
             .joined()
             .trimmingCharacters(in: .whitespacesAndNewlines)

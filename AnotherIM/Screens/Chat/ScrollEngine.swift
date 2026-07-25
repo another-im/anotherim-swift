@@ -54,6 +54,16 @@ struct ScrollEngineDataUpdatePolicy: Equatable {
     }
 }
 
+enum ScrollEngineContentUpdate {
+    static func changedIDs<ItemID: Hashable>(
+        source: [ItemID: UInt64],
+        target: [ItemID: UInt64],
+        itemIDs: [ItemID]
+    ) -> Set<ItemID> {
+        Set(itemIDs.filter { source[$0, default: 0] != target[$0, default: 0] })
+    }
+}
+
 @MainActor final class ScrollEngineController: UIViewController {
     let layout = CollectionViewChatLayout()
     lazy var collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
@@ -122,6 +132,7 @@ struct ScrollEngineDataUpdatePolicy: Equatable {
     var cellContent: (Item) -> CellContent
 
     // optional
+    var contentVersions: [Item.ID: UInt64] = [:]
     var isLoadingOlder: Bool = false
     var contentInsets: UIEdgeInsets = .zero
     var scrollCommand: ScrollEngineScrollCommand<Item.ID> = .none
@@ -166,6 +177,7 @@ private struct ScrollEngineDiffItem<Base: Identifiable & Equatable>: Differentia
 
     private weak var controller: ScrollEngineController?
     private var renderedItems: [Item] = []
+    private var renderedContentVersions: [Item.ID: UInt64] = [:]
     private var pendingParent: Props?
     private var pendingInsetSnapshot: ChatLayoutPositionSnapshot?
     private var pendingSizeSnapshot: ChatLayoutPositionSnapshot?
@@ -212,11 +224,7 @@ private struct ScrollEngineDiffItem<Base: Identifiable & Equatable>: Differentia
             return cell
         }
 
-        cell.contentConfiguration = UIHostingConfiguration {
-            parent.cellContent(item)
-        }
-        .margins(.all, 0)
-
+        configure(cell, with: item)
         return cell
     }
 
@@ -359,6 +367,7 @@ private extension ScrollEngineCoordinator {
     func update(controller: ScrollEngineController) {
         applyConfiguration(to: controller)
         applyInsetsIfNeeded(to: controller)
+        refreshVisibleContentIfNeeded(to: controller)
 
         if hasNewScrollCommand {
             guard !isApplyingUpdate, !isChangingSize, !isUserInteracting(controller) else {
@@ -390,6 +399,38 @@ private extension ScrollEngineCoordinator {
 
         if applyScrollCommandIfNeeded(to: controller) { return }
         publishViewportSignals(controller.collectionView)
+    }
+}
+
+private extension ScrollEngineCoordinator {
+    func configure(_ cell: ScrollEngineHostingCell, with item: Item) {
+        cell.contentConfiguration = UIHostingConfiguration {
+            parent.cellContent(item)
+        }
+        .margins(.all, 0)
+    }
+
+    func refreshVisibleContentIfNeeded(to controller: ScrollEngineController) {
+        guard !isApplyingUpdate else { return }
+        let changedIDs = ScrollEngineContentUpdate.changedIDs(
+            source: renderedContentVersions,
+            target: parent.contentVersions,
+            itemIDs: renderedItems.map(\.id)
+        )
+        guard !changedIDs.isEmpty else { return }
+
+        renderedContentVersions = parent.contentVersions
+        for indexPath in controller.collectionView.indexPathsForVisibleItems {
+            guard
+                let item = renderedItems[safe: indexPath.item],
+                changedIDs.contains(item.id),
+                let cell = controller.collectionView.cellForItem(at: indexPath)
+                    as? ScrollEngineHostingCell
+            else {
+                continue
+            }
+            configure(cell, with: item)
+        }
     }
 }
 
@@ -451,6 +492,7 @@ private extension ScrollEngineCoordinator {
 
     func initialLoad(_ controller: ScrollEngineController) {
         renderedItems = parent.items
+        renderedContentVersions = parent.contentVersions
         controller.collectionView.reloadData()
         controller.collectionView.layoutIfNeeded()
         controller.collectionView.contentOffset = bottomContentOffset(
@@ -482,6 +524,7 @@ private extension ScrollEngineCoordinator {
         let snapshot = stableSnapshot(for: controller)
 
         renderedItems = parent.items
+        renderedContentVersions = parent.contentVersions
         controller.collectionView.reloadData()
         controller.collectionView.layoutIfNeeded()
 

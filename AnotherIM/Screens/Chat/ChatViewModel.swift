@@ -22,6 +22,7 @@ final class ChatViewModel: ObservableObject {
     @Published private(set) var isSendingMessage = false
     @Published private(set) var busyAttachmentIDs = Set<String>()
     @Published private(set) var attachmentStates: [String: AttachmentPresentationState] = [:]
+    @Published private(set) var messageContentVersions: [String: UInt64] = [:]
     @Published private(set) var subtitle = L10n.Chat.Status.inactive
     @Published private(set) var lastError: String?
 
@@ -310,7 +311,11 @@ final class ChatViewModel: ObservableObject {
             return nil
         }
         guard busyAttachmentIDs.insert(attachment.attachmentID).inserted else { return nil }
-        defer { busyAttachmentIDs.remove(attachment.attachmentID) }
+        invalidateMessage(containing: attachment.attachmentID)
+        defer {
+            busyAttachmentIDs.remove(attachment.attachmentID)
+            invalidateMessage(containing: attachment.attachmentID)
+        }
         do {
             return try await attachmentService.content(for: attachment, account: owner)
         } catch {
@@ -735,7 +740,7 @@ private extension ChatViewModel {
 
     func handleAttachmentEvent(_ event: AttachmentServiceEvent) {
         guard event.account == owner else { return }
-        attachmentStates[event.attachmentID] = event.state
+        applyAttachmentState(event.state, attachmentID: event.attachmentID)
     }
 
     func refreshAttachmentStates() {
@@ -743,14 +748,39 @@ private extension ChatViewModel {
         let attachments = messages.flatMap(\.attachments)
         let validIDs = Set(attachments.map(\.attachmentID))
         attachmentStates = attachmentStates.filter { validIDs.contains($0.key) }
+        let validMessageIDs = Set(messages.map(\.localID))
+        messageContentVersions = messageContentVersions.filter {
+            validMessageIDs.contains($0.key)
+        }
         attachmentRefreshTask?.cancel()
         attachmentRefreshTask = Task { [weak self] in
             guard let self else { return }
             for attachment in attachments {
                 let state = await attachmentService.presentation(for: attachment, account: owner)
                 guard !Task.isCancelled else { return }
-                self.attachmentStates[attachment.attachmentID] = state
+                self.applyAttachmentState(state, attachmentID: attachment.attachmentID)
             }
+        }
+    }
+
+    func applyAttachmentState(
+        _ state: AttachmentPresentationState,
+        attachmentID: String
+    ) {
+        guard attachmentStates[attachmentID] != state else { return }
+        var updatedStates = attachmentStates
+        updatedStates[attachmentID] = state
+        attachmentStates = updatedStates
+        invalidateMessage(containing: attachmentID)
+    }
+
+    func invalidateMessage(containing attachmentID: String) {
+        for message in messages where message.attachments.contains(where: {
+            $0.attachmentID == attachmentID
+        }) {
+            var updatedVersions = messageContentVersions
+            updatedVersions[message.localID, default: 0] &+= 1
+            messageContentVersions = updatedVersions
         }
     }
 

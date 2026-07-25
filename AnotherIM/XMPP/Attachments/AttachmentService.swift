@@ -15,7 +15,7 @@ actor AttachmentService {
     private static let openLimit: Int64 = 128 * 1024 * 1024
     private static let ciphertextMediaType = "application/octet-stream"
 
-    private struct Key: Hashable {
+    private struct Key: Hashable, Sendable {
         let account: BareJID
         let attachmentID: String
     }
@@ -23,7 +23,7 @@ actor AttachmentService {
     private struct ActiveDownload {
         let id: UUID
         let maximumByteCount: Int64
-        let task: Task<Void, Error>
+        let task: Task<AttachmentContent, Error>
     }
 
     private let runtime: XMPPRuntime
@@ -33,6 +33,7 @@ actor AttachmentService {
     private var eventTask: Task<Void, Never>?
     private var states: [Key: AttachmentPresentationState] = [:]
     private var activeDownloads: [Key: ActiveDownload] = [:]
+    private let contentResolutions = AttachmentTaskCoalescer<Key, AttachmentContent>()
     private var activeStages: [BareJID: [UUID: Task<AttachmentCryptoMaterial, Error>]] = [:]
     private var activeUploads: [BareJID: [UUID: Task<Void, Error>]] = [:]
     private var activeInspections: [Key: UUID] = [:]
@@ -201,7 +202,7 @@ actor AttachmentService {
         _ = currentGeneration(for: account)
     }
 
-    func suspendAccount(_ account: BareJID) {
+    func suspendAccount(_ account: BareJID) async {
         suspendedAccounts.insert(account)
         accountGenerations[account, default: 0] &+= 1
         activeInspections = activeInspections.filter { $0.key.account != account }
@@ -220,6 +221,7 @@ actor AttachmentService {
             states[key] = state
             publish(key, state: state)
         }
+        await contentResolutions.cancel { $0.account == account }
         if let uploads = activeUploads.removeValue(forKey: account) {
             for task in uploads.values {
                 task.cancel()
@@ -239,8 +241,9 @@ actor AttachmentService {
             .union(activeStages.keys)
             .union(activeUploads.keys)
         for account in accounts {
-            suspendAccount(account)
+            await suspendAccount(account)
         }
+        await contentResolutions.cancelAll()
         states.removeAll()
         activeInspections.removeAll()
         automaticDownloadRequests.removeAll()
@@ -249,7 +252,7 @@ actor AttachmentService {
     }
 
     func removeAccount(_ account: BareJID) async {
-        suspendAccount(account)
+        await suspendAccount(account)
         states = states.filter { $0.key.account != account }
         activeInspections = activeInspections.filter { $0.key.account != account }
         automaticDownloadRequests = automaticDownloadRequests.filter { $0.account != account }
@@ -293,13 +296,16 @@ actor AttachmentService {
             throw AttachmentHTTPError.tooLarge
         }
         do {
-            try await ensureDownloaded(
+            let downloadedContent = try await ensureDownloaded(
                 attachment,
                 account: account,
                 maximumByteCount: Self.openLimit,
                 automatic: false
             )
             try requireCurrentGeneration(generation, account: account)
+            if let downloadedContent {
+                return downloadedContent
+            }
         } catch is CancellationError {
             throw CancellationError()
         } catch {
@@ -308,7 +314,12 @@ actor AttachmentService {
             throw error
         }
         do {
-            let content = try await decryptStored(attachment, account: account)
+            let content = try await resolveStoredContent(
+                attachment,
+                account: account,
+                maximumPlainByteCount: Self.openLimit,
+                priority: .userInitiated
+            )
             try requireCurrentGeneration(generation, account: account)
             let metadata = localMetadata(for: attachment, content: content)
             try await store.saveMetadata(metadata, attachment: attachment, account: account)
@@ -328,14 +339,22 @@ actor AttachmentService {
                 account: account
             )
             do {
-                try await ensureDownloaded(
+                let downloadedContent = try await ensureDownloaded(
                     attachment,
                     account: account,
                     maximumByteCount: Self.openLimit,
                     automatic: false
                 )
                 try requireCurrentGeneration(generation, account: account)
-                let content = try await decryptStored(attachment, account: account)
+                if let downloadedContent {
+                    return downloadedContent
+                }
+                let content = try await resolveStoredContent(
+                    attachment,
+                    account: account,
+                    maximumPlainByteCount: Self.openLimit,
+                    priority: .userInitiated
+                )
                 try requireCurrentGeneration(generation, account: account)
                 let metadata = localMetadata(for: attachment, content: content)
                 try await store.saveMetadata(metadata, attachment: attachment, account: account)
@@ -358,20 +377,29 @@ private extension AttachmentService {
         subscribers.removeValue(forKey: id)
     }
 
-    func decryptStored(
+    func resolveStoredContent(
         _ attachment: AttachmentSnapshot,
-        account: BareJID
+        account: BareJID,
+        maximumPlainByteCount: Int64,
+        priority: TaskPriority
     ) async throws -> AttachmentContent {
-        let url = try await store.ciphertextURL(
-            for: attachment.attachmentID,
-            account: account
-        )
-        return try await attachmentDetachedValue(priority: .userInitiated) {
-            try AttachmentCryptoBridge.decrypt(
-                sourceURL: url,
-                attachment: attachment,
-                maximumPlainByteCount: Self.openLimit
+        let key = Key(account: account, attachmentID: attachment.attachmentID)
+        let store = store
+        return try await contentResolutions.value(
+            for: key,
+            maximumByteCount: maximumPlainByteCount
+        ) {
+            let url = try await store.ciphertextURL(
+                for: attachment.attachmentID,
+                account: account
             )
+            return try await attachmentDetachedValue(priority: priority) {
+                try AttachmentCryptoBridge.decrypt(
+                    sourceURL: url,
+                    attachment: attachment,
+                    maximumPlainByteCount: maximumPlainByteCount
+                )
+            }
         }
     }
 
@@ -603,7 +631,7 @@ private extension AttachmentService {
         generation: UInt64
     ) async {
         do {
-            try await ensureDownloaded(
+            _ = try await ensureDownloaded(
                 attachment,
                 account: account,
                 maximumByteCount: Self.automaticDownloadLimit,
@@ -627,19 +655,14 @@ private extension AttachmentService {
         account: BareJID,
         maximumByteCount: Int64,
         automatic: Bool
-    ) async throws {
+    ) async throws -> AttachmentContent? {
         guard attachment.canDecrypt, attachment.remoteURL != nil else {
             throw XMPPError.from(code: AXC_ERROR_INVALID_ARGUMENT)
         }
-        if await store.contains(attachmentID: attachment.attachmentID, account: account) {
-            return
-        }
-
         let key = Key(account: account, attachmentID: attachment.attachmentID)
         if let active = activeDownloads[key] {
             do {
-                try await active.task.value
-                return
+                return try await active.task.value
             } catch AttachmentHTTPError.tooLarge where maximumByteCount > active.maximumByteCount {
                 if activeDownloads[key]?.id == active.id {
                     activeDownloads.removeValue(forKey: key)
@@ -647,6 +670,9 @@ private extension AttachmentService {
             } catch {
                 throw error
             }
+        }
+        if await store.contains(attachmentID: attachment.attachmentID, account: account) {
+            return nil
         }
 
         let id = UUID()
@@ -666,10 +692,11 @@ private extension AttachmentService {
             task: task
         )
         do {
-            try await task.value
+            let content = try await task.value
             if activeDownloads[key]?.id == id {
                 activeDownloads.removeValue(forKey: key)
             }
+            return content
         } catch {
             if activeDownloads[key]?.id == id {
                 activeDownloads.removeValue(forKey: key)
@@ -684,7 +711,7 @@ private extension AttachmentService {
         maximumByteCount: Int64,
         automatic: Bool,
         generation: UInt64
-    ) async throws {
+    ) async throws -> AttachmentContent {
         guard let remoteURL = attachment.remoteURL else {
             throw XMPPError.from(code: AXC_ERROR_INVALID_ARGUMENT)
         }
@@ -733,6 +760,7 @@ private extension AttachmentService {
             throw CancellationError()
         }
         updateAvailable(metadata, attachment: attachment, account: account)
+        return content
     }
 
     func inspectLocalAttachment(
@@ -765,17 +793,12 @@ private extension AttachmentService {
             }
         }
         do {
-            let url = try await store.ciphertextURL(
-                for: attachment.attachmentID,
-                account: account
+            let content = try await resolveStoredContent(
+                attachment,
+                account: account,
+                maximumPlainByteCount: Self.previewLimit,
+                priority: .utility
             )
-            let content = try await attachmentDetachedValue(priority: .utility) {
-                try AttachmentCryptoBridge.decrypt(
-                    sourceURL: url,
-                    attachment: attachment,
-                    maximumPlainByteCount: Self.previewLimit
-                )
-            }
             let metadata = localMetadata(for: attachment, content: content)
             try await store.saveMetadata(metadata, attachment: attachment, account: account)
             guard accountGenerations[account, default: 0] == generation else { return false }

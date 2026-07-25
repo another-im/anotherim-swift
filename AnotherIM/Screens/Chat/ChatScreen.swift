@@ -24,6 +24,7 @@ struct ChatScreen: View {
         ScrollEngineListView(
             items: viewModel.items,
             cellContent: cellContent,
+            contentVersions: viewModel.messageContentVersions,
             isLoadingOlder: viewModel.isLoadingOlder,
             contentInsets: .init(
                 top: UIConstants.TopBar.height + securityStatusHeight,

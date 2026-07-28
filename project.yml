@@ -39,9 +39,9 @@ packages:
   Collections:
     url: "https://github.com/apple/swift-collections.git"
     majorVersion: 1.3.0
-  # WebRTC:
-  #   url: https://github.com/stasel/WebRTC.git
-  #   majorVersion: 140.0.0
+  WebRTC:
+    url: https://github.com/stasel/WebRTC.git
+    majorVersion: 140.0.0
   ChatLayout:
     url: http://github.com/ekazaev/ChatLayout.git
     majorVersion: 2.4.2
@@ -85,10 +85,10 @@ targets:
         # UIStatusBarStyle: UIStatusBarStyleLightContent
         # NSFaceIDUsageDescription: Required for accessing to account info
         # UIUserInterfaceStyle: Light
-        # TODO: Restore after pure-C XEP-0357 and Jingle integration.
-        # UIBackgroundModes:
-        #   - remote-notification
-        #   - voip
+        UIBackgroundModes:
+          - audio
+          # Required by CallKit transactions; PushKit integration remains disabled.
+          - voip
         CFBundleDisplayName: $(PROJECT_NAME)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
@@ -130,6 +130,8 @@ targets:
       - sdk: Security.framework
       - sdk: CryptoKit.framework
       - sdk: PhotosUI.framework
+      - sdk: AVFoundation.framework
+      - sdk: CallKit.framework
       - package: AnotherXMPPC
         product: AnotherXMPPC
         link: true
@@ -143,6 +145,8 @@ targets:
       - package: another-logger-swift
         link: true
       - package: Collections
+        link: true
+      - package: WebRTC
         link: true
       - package: ChatLayout
         link: true
@@ -208,7 +212,7 @@ targets:
           - webcredentials:another.im
 
 
-  # TODO: Enable after Jingle implementation
+  # Background incoming calls, PushKit and NSE are intentionally deferred.
   # AnotherIMNotificationService:
   #   type: app-extension
   #   platform: iOS

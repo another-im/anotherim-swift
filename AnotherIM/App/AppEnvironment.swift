@@ -33,6 +33,7 @@ final class AppEnvironment: ObservableObject {
     private var bootstrapTask: Task<Void, Never>?
 
     private let runtime: XMPPRuntime?
+    private(set) var calls: CallsModel?
     private let runtimeCreationError: Error?
     private let attachmentCreationError: Error?
     private let attachments: AttachmentService?
@@ -42,6 +43,7 @@ final class AppEnvironment: ObservableObject {
         self.rootState = rootState
         self.logger = logger
         self.runtime = runtime
+        calls = runtime.map { CallsModel(runtime: $0, logger: logger) }
         self.runtimeCreationError = runtimeCreationError
         do {
             let applicationSupportURL = try vault.applicationSupportURL
@@ -115,9 +117,11 @@ extension AppEnvironment {
                     throw runtimeCreationError ?? XMPPError.from(code: AXC_ERROR_INTERNAL)
                 }
                 await attachments?.start()
+                calls?.start()
                 try await runtime.start()
                 await refreshAppState()
             } catch {
+                await calls?.stop()
                 rootState = .failed(error.localizedDescription)
             }
         }
@@ -244,6 +248,7 @@ extension AppEnvironment {
                 nil
             )
         }
+        await calls?.terminateActiveCall()
         if let runtime {
             await runtime.removeAllClients()
         }
@@ -365,6 +370,9 @@ extension AppEnvironment {
                 throw error
             }
         } else {
+            if calls?.activeAccount == bareJID {
+                await calls?.terminateActiveCall()
+            }
             _ = try await store.setAccountEnabled(false, for: bareJID)
             await attachments?.suspendAccount(bareJID)
             await runtime.removeAccount(bareJID)
@@ -378,6 +386,9 @@ extension AppEnvironment {
             throw AccountsStoreError.missingAccount(account.bareJID.rawValue)
         }
 
+        if calls?.activeAccount == account.bareJID {
+            await calls?.terminateActiveCall()
+        }
         await attachments?.suspendAccount(account.bareJID)
         try await store.removeAccount(account.bareJID)
         if let runtime {
@@ -413,6 +424,7 @@ extension AppEnvironment {
     func handleScenePhase(_ phase: ScenePhase) async {
         switch phase {
         case .active:
+            calls?.setForeground(true)
             await bootstrap()
             if let runtime {
                 _ = try? await runtime.networkChanged()
@@ -420,8 +432,9 @@ extension AppEnvironment {
             }
 
         case .background:
+            calls?.setForeground(false)
             if let runtime {
-                await runtime.suspendAccounts()
+                await runtime.suspendAccounts(excluding: calls?.activeAccount)
             }
 
         case .inactive:

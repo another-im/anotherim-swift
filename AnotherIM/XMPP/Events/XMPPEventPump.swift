@@ -143,6 +143,7 @@ private extension XMPPEventPump {
             ?? copyMessageDetailEvent(event: event)
             ?? copyMessageSyncEvent(event: event, error: error)
             ?? copyHTTPUploadEvent(event: event)
+            ?? copyCallEvent(event: event)
             ?? copyOMEMOStateEvent(event: event)
             ?? copyOMEMOSyncEvent(event: event, error: error)
         {
@@ -408,6 +409,55 @@ private extension XMPPEventPump {
             return ignoredPayload(event: event)
         }
         return payload(.httpUploadSlot(copied))
+    }
+
+    static func copyCallEvent(event: OpaquePointer) -> CopiedEventPayload? {
+        guard axc_event_type(event) == AXC_EVENT_CALL else { return nil }
+        guard let value = axc_event_call(event) else {
+            return ignoredPayload(event: event)
+        }
+
+        let call = value.pointee
+        var services: [XMPPCallExternalService] = []
+        services.reserveCapacity(call.service_count)
+        if let values = call.services {
+            for index in 0 ..< call.service_count {
+                let service = values[index]
+                guard let host = string(service.host), !host.isEmpty else { continue }
+                services.append(XMPPCallExternalService(
+                    type: copyCallServiceType(service.type),
+                    transport: copyCallServiceTransport(service.transport),
+                    host: host,
+                    port: service.port,
+                    restricted: service.restricted,
+                    expiresAt: service.expires_at > 0
+                        ? Date(timeIntervalSince1970: TimeInterval(service.expires_at))
+                        : nil,
+                    username: string(service.username),
+                    password: string(service.password)
+                ))
+            }
+        }
+
+        return payload(.call(XMPPCallEvent(
+            kind: copyCallEventKind(call.kind),
+            state: copyCallState(call.state),
+            mediaState: copyCallMediaState(call.media_state),
+            descriptionType: copyCallDescriptionType(call.description_type),
+            reason: copyCallReason(call.reason),
+            media: XMPPCallMedia(rawValue: call.media_mask),
+            operationID: call.operation_id == 0
+                ? nil
+                : XMPPOperationID(rawValue: call.operation_id),
+            sessionID: string(call.session_id),
+            peerJID: string(call.peer_jid),
+            selectedFullJID: string(call.selected_full_jid),
+            sdp: string(call.sdp),
+            candidate: string(call.candidate),
+            mid: string(call.mid),
+            mLineIndex: call.mline_index,
+            services: services
+        )))
     }
 
     static func copyOMEMOStateEvent(event: OpaquePointer) -> CopiedEventPayload? {
@@ -752,6 +802,129 @@ private extension XMPPEventPump {
             }
             : nil
         return RegistrationSuccess(jid: jid, username: username)
+    }
+
+    static func copyCallEventKind(_ value: axc_call_event_kind_t) -> XMPPCallEventKind {
+        switch value {
+        case AXC_CALL_EVENT_STATE_CHANGED:
+            .stateChanged
+        case AXC_CALL_EVENT_REMOTE_DESCRIPTION:
+            .remoteDescription
+        case AXC_CALL_EVENT_REMOTE_CANDIDATE:
+            .remoteCandidate
+        case AXC_CALL_EVENT_EXTERNAL_SERVICES:
+            .externalServices
+        default:
+            .unknown
+        }
+    }
+
+    static func copyCallDescriptionType(_ value: axc_call_description_type_t) -> XMPPCallDescriptionType {
+        switch value {
+        case AXC_CALL_DESCRIPTION_OFFER:
+            .offer
+        case AXC_CALL_DESCRIPTION_ANSWER:
+            .answer
+        default:
+            .unknown
+        }
+    }
+
+    static func copyCallState(_ value: axc_call_state_t) -> XMPPCallState {
+        switch value {
+        case AXC_CALL_STATE_NONE:
+            .none
+        case AXC_CALL_STATE_OUTGOING_PROPOSED:
+            .outgoingProposed
+        case AXC_CALL_STATE_INCOMING_PROPOSED:
+            .incomingProposed
+        case AXC_CALL_STATE_RINGING:
+            .ringing
+        case AXC_CALL_STATE_PROCEEDED:
+            .proceeded
+        case AXC_CALL_STATE_NEGOTIATING:
+            .negotiating
+        case AXC_CALL_STATE_SIGNALING_ESTABLISHED:
+            .signalingEstablished
+        case AXC_CALL_STATE_TERMINATING:
+            .terminating
+        case AXC_CALL_STATE_ENDED:
+            .ended
+        default:
+            .unknown
+        }
+    }
+
+    static func copyCallMediaState(_ value: axc_call_media_state_t) -> XMPPCallMediaState {
+        switch value {
+        case AXC_CALL_MEDIA_STATE_NEW:
+            .new
+        case AXC_CALL_MEDIA_STATE_CHECKING:
+            .checking
+        case AXC_CALL_MEDIA_STATE_CONNECTED:
+            .connected
+        case AXC_CALL_MEDIA_STATE_DISCONNECTED:
+            .disconnected
+        case AXC_CALL_MEDIA_STATE_FAILED:
+            .failed
+        case AXC_CALL_MEDIA_STATE_CLOSED:
+            .closed
+        default:
+            .unknown
+        }
+    }
+
+    static func copyCallReason(_ value: axc_call_reason_t) -> XMPPCallReason {
+        switch value {
+        case AXC_CALL_REASON_NONE:
+            .none
+        case AXC_CALL_REASON_SUCCESS:
+            .success
+        case AXC_CALL_REASON_BUSY:
+            .busy
+        case AXC_CALL_REASON_DECLINE:
+            .decline
+        case AXC_CALL_REASON_CANCEL:
+            .cancel
+        case AXC_CALL_REASON_CONNECTIVITY_ERROR:
+            .connectivityError
+        case AXC_CALL_REASON_FAILED_APPLICATION:
+            .failedApplication
+        case AXC_CALL_REASON_GENERAL_ERROR:
+            .generalError
+        case AXC_CALL_REASON_TIMEOUT:
+            .timeout
+        case AXC_CALL_REASON_UNSUPPORTED_APPLICATIONS:
+            .unsupportedApplications
+        default:
+            .unknown
+        }
+    }
+
+    static func copyCallServiceType(_ value: axc_call_external_service_type_t) -> XMPPCallExternalServiceType {
+        switch value {
+        case AXC_CALL_EXTERNAL_SERVICE_STUN:
+            .stun
+        case AXC_CALL_EXTERNAL_SERVICE_TURN:
+            .turn
+        default:
+            .unknown
+        }
+    }
+
+    static func copyCallServiceTransport(
+        _ value: axc_call_external_service_transport_t
+    ) -> XMPPCallExternalServiceTransport {
+        switch value {
+        case AXC_CALL_EXTERNAL_SERVICE_TRANSPORT_UNSPECIFIED:
+            .unspecified
+        case AXC_CALL_EXTERNAL_SERVICE_TRANSPORT_UDP:
+            .udp
+        case AXC_CALL_EXTERNAL_SERVICE_TRANSPORT_TCP:
+            .tcp
+        default:
+            .unknown
+        }
     }
 
     static func copyActionResult(_ result: axc_action_result_t, eventError: XMPPError) -> XMPPActionResult {

@@ -14,7 +14,12 @@ struct RootScreen: View {
     @EnvironmentObject private var env: AppEnvironment
 
     var body: some View {
-        content
+        ZStack {
+            content
+            if let calls = env.calls {
+                CallOverlay(calls: calls)
+            }
+        }
     }
 
     @ViewBuilder
@@ -57,16 +62,15 @@ struct RootScreen: View {
     }
 }
 
-// TODO: Restore after Jingle integration in another-xmpp-c.
-// private struct CallOverlay: View {
-//     @ObservedObject var calls: CallsModel
-//
-//     var body: some View {
-//         if let call = calls.activeCall {
-//             CallScreen(call: call, calls: calls)
-//                 .id(call.id)
-//                 .transition(.opacity)
-//                 .zIndex(1000)
-//         }
-//     }
-// }
+private struct CallOverlay: View {
+    @ObservedObject var calls: CallsModel
+
+    var body: some View {
+        if let call = calls.activeCall, call.direction == .outgoing || !call.isIncomingRinging {
+            CallScreen(calls: calls, call: call)
+                .id(call.id)
+                .transition(.opacity)
+                .zIndex(1000)
+        }
+    }
+}

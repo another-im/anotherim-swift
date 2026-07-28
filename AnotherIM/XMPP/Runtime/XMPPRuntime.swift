@@ -351,8 +351,8 @@ extension XMPPRuntime {
         }
     }
 
-    func suspendAccounts() {
-        for clientID in accountClients.values {
+    func suspendAccounts(excluding activeAccount: BareJID? = nil) {
+        for (account, clientID) in accountClients where account != activeAccount {
             _ = try? send(clientID, factory: axc_action_make_suspend)
         }
     }
@@ -739,6 +739,10 @@ private extension XMPPRuntime {
             : AXC_DATABASE_LOCATION_FILE
         config.database.location = databasePath?.constPointer
         config.certificate_challenge_timeout_ms = 60000
+        if mode == AXC_CLIENT_MODE_REGULAR {
+            config.calls.media_mask = (XMPPCallMedia.audio.union(.video)).rawValue
+            config.calls.feature_mask = XMPPCallFeatures.webRTC.rawValue
+        }
 
         var client: OpaquePointer?
         let result = account.xmppDatabaseKey.withUnsafeBytes { keyBuffer in

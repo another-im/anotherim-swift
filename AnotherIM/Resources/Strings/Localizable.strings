@@ -246,12 +246,19 @@
 "Chat.Attachments.Source.photoVideo" = "Photo or Video";
 "Chat.Attachments.Source.file" = "File";
 "Chat.Attachments.remove" = "Remove attachment";
+"Chat.Attachments.file" = "File";
+"Chat.Attachments.open" = "Open";
+"Chat.Attachments.share" = "Share";
+"Chat.Attachments.preparing" = "Preparing…";
+"Chat.Attachments.downloading" = "Downloading…";
+"Chat.Attachments.failed" = "Transfer failed";
 "Chat.Attachments.Error.encryptionRequired" = "Attachments require an active encrypted session";
 "Chat.Attachments.Error.limit" = "This chat allows up to %d attachments";
 "Chat.Attachments.Error.legacyCaptionUnsupported" = "OMEMO 1 attachments cannot include a caption";
 "Chat.Attachments.Error.invalidServerResponse" = "The attachment server returned an invalid response";
 "Chat.Attachments.Error.invalidSize" = "The attachment has an invalid size";
 "Chat.Attachments.Error.tooLarge" = "The attachment exceeds the allowed size";
+"Chat.Attachments.Error.unavailable" = "Attachment is unavailable";
 //"Chat.message.actions.reply" = "Reply";
 "Chat.message.actions.copy" = "Copy";
 //"Chat.message.actions.edit" = "Edit";
@@ -323,6 +330,35 @@
 "Omemo.security.proto.none" = "None";
 "Omemo.security.proto.omemo1" = "OMEMO 1";
 "Omemo.security.proto.omemo2" = "OMEMO 2";
+
+// MARK: - Call
+"Call.status.preparing" = "Preparing…";
+"Call.status.calling" = "Calling…";
+"Call.status.incoming" = "Incoming call";
+"Call.status.ringing" = "Ringing…";
+"Call.status.connecting" = "Connecting…";
+"Call.status.reconnecting" = "Reconnecting…";
+"Call.status.active" = "Connected";
+"Call.status.ending" = "Ending…";
+"Call.action.speaker" = "Speaker";
+"Call.action.video" = "Video";
+"Call.action.mute" = "Mute";
+"Call.action.end" = "End call";
+"Call.action.flip" = "Flip";
+"Call.action.retry" = "Retry";
+"Call.action.close" = "Close";
+"Call.action.settings" = "Settings";
+"Call.finish.ended" = "Call ended";
+"Call.finish.busy" = "User is busy";
+"Call.finish.declined" = "Call declined";
+"Call.finish.cancelled" = "Call cancelled";
+"Call.finish.timeout" = "No answer";
+"Call.finish.unsupported" = "Calls are not supported by this contact";
+"Call.finish.connectivity" = "Media connection failed";
+"Call.finish.application" = "Call setup failed";
+"Call.finish.permission" = "Microphone or camera access is disabled";
+"Call.finish.callkit" = "The system could not start the call";
+"Call.finish.account" = "Account is offline";
 
 
 
@@ -734,29 +770,7 @@
 //// MARK: - Pin Code
 //"PinCode.title" = "Enter Pin Code";
 //
-//// MARK: - Calling
-//"call.status.ringing" = "Ringing...";
-//"call.status.connecting" = "Connecting...";
-//"call.status.reconnecting" = "Reconnecting...";
-//"call.status.active" = "Active Call";
-//"call.status.busy" = "Busy";
-//"call.status.hold" = "On Hold";
-//"call.status.failed" = "Connection error";
-//"call.status.finished" = "Finished";
-//
-//"call.action.audio" = "audio";
-//"call.action.video" = "video";
-//"call.action.mute" = "mute";
-//"call.action.end" = "end";
-//"call.action.flip" = "flip";
-//"call.action.recall" = "recall";
-//
-//"call.permissions.button" = "Settings";
-//"call.permissions.audio.title" = "Microphone required";
-//"call.permissions.audio.sub" = "For calling functionality microphone access is required. Please enable it in settings";
-//"call.permissions.video.title" = "Camera required";
-//"call.permissions.video.sub" = "For calling functionality microphone access is required. Please enable it in settings";
-//
+
 //// MARK: - Group Creating
 //"group.create.header" = "New Group Chat";
 //"group.create.avatar.button" = "Set Group Photo";
@@ -813,10 +827,3 @@
 //"group.validation.error.forbiddenCharacters" = "Field \"%1$@\" cannot contain spaces or \" & ' / : < > @.";
 //"group.validation.error.tooLongBytes" = "Field \"%1$@\" must be at most %2$d bytes.";
 //"group.validation.error.tooLongCharacters" = "Field \"%1$@\" must be at most %2$d characters.";
-"Chat.Attachments.file" = "File";
-"Chat.Attachments.open" = "Open";
-"Chat.Attachments.share" = "Share";
-"Chat.Attachments.preparing" = "Preparing…";
-"Chat.Attachments.downloading" = "Downloading…";
-"Chat.Attachments.failed" = "Transfer failed";
-"Chat.Attachments.Error.unavailable" = "Attachment is unavailable";

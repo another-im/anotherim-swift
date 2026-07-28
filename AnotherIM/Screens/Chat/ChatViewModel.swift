@@ -17,6 +17,7 @@ final class ChatViewModel: ObservableObject {
     @Published private(set) var isOMEMOWorking = false
     @Published private(set) var hasMore = false
     @Published private(set) var canSend = false
+    @Published private(set) var canCall = false
     @Published private(set) var pendingAttachments: [MessageAttachmentDraft] = []
     @Published private(set) var isPreparingAttachments = false
     @Published private(set) var isSendingMessage = false
@@ -663,6 +664,7 @@ private extension ChatViewModel {
     }
 
     func updateCanSend() {
+        canCall = accountOnline
         canSend = accountOnline
             && !isOMEMOSynchronizing
             && !isOMEMOWorking

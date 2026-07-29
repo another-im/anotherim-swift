@@ -680,9 +680,17 @@ private extension XMPPEventPump {
         )
     }
 
-    static func copyMessageDetail(_ detail: OpaquePointer) -> MessageSnapshot? {
-        guard let item = axc_message_detail_item(detail) else { return nil }
-        return messageSnapshot(item.pointee)
+    static func copyMessageDetail(_ detail: OpaquePointer) -> MessageDetail? {
+        guard
+            let item = axc_message_detail_item(detail),
+            let message = messageSnapshot(item.pointee)
+        else {
+            return nil
+        }
+        return MessageDetail(
+            operationID: XMPPOperationID(rawValue: axc_message_detail_operation_id(detail)),
+            message: message
+        )
     }
 
     static func copyMessageSemantic(_ value: axc_message_semantic_event_t) -> MessageSemantic? {

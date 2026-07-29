@@ -152,12 +152,17 @@ final class ChatViewModel: ObservableObject {
         attachmentRefreshTask = nil
 
         let abandonedAttachments = pendingAttachments
+        let abandonedLocalID = pendingDraftLocalID
         pendingAttachments = []
         pendingDraftLocalID = nil
         isPreparingAttachments = false
         if !isSendingMessage, !abandonedAttachments.isEmpty, let attachmentService {
             Task {
-                await attachmentService.discard(abandonedAttachments, account: owner)
+                await attachmentService.discardSend(
+                    localID: abandonedLocalID,
+                    attachments: abandonedAttachments,
+                    account: owner
+                )
             }
         }
 
@@ -222,15 +227,9 @@ final class ChatViewModel: ObservableObject {
 
         do {
             if !attachments.isEmpty, let localID = pendingDraftLocalID, let attachmentService {
-                let prepared = try await attachmentService.prepareForSend(
-                    attachments,
-                    localID: localID,
-                    account: owner
-                )
-                pendingAttachments = prepared
-                _ = try await runtime.sendDraft(
-                    body.isEmpty ? nil : body,
-                    attachments: prepared,
+                pendingAttachments = try await attachmentService.send(
+                    body: body.isEmpty ? nil : body,
+                    attachments: attachments,
                     localID: localID,
                     to: chat.peerJID,
                     account: owner
@@ -245,9 +244,6 @@ final class ChatViewModel: ObservableObject {
             _ = try? await runtime.sendChatState(.inactive, to: chat.peerJID, account: owner)
             return true
         } catch {
-            if !isActive, !pendingAttachments.isEmpty, let attachmentService {
-                await attachmentService.discard(pendingAttachments, account: owner)
-            }
             lastError = error.localizedDescription
             return false
         }
@@ -288,14 +284,23 @@ final class ChatViewModel: ObservableObject {
 
     func removePendingAttachment(_ attachment: MessageAttachmentDraft) {
         guard !isPreparingAttachments, !isSendingMessage else { return }
-        guard let index = pendingAttachments.firstIndex(of: attachment) else { return }
-        pendingAttachments.remove(at: index)
-        if pendingAttachments.isEmpty {
-            pendingDraftLocalID = nil
-        }
-        if let attachmentService {
-            Task {
-                await attachmentService.discard(attachment, account: owner)
+        guard pendingAttachments.contains(attachment) else { return }
+        isPreparingAttachments = true
+        Task {
+            defer { isPreparingAttachments = false }
+            do {
+                let completed = try await restorePendingSendForEditing()
+                guard !completed else { return }
+                guard let index = pendingAttachments.firstIndex(where: { $0.id == attachment.id }) else {
+                    return
+                }
+                let removed = pendingAttachments.remove(at: index)
+                if pendingAttachments.isEmpty {
+                    pendingDraftLocalID = nil
+                }
+                await attachmentService?.discard(removed, account: owner)
+            } catch {
+                lastError = error.localizedDescription
             }
         }
     }
@@ -617,11 +622,15 @@ private extension ChatViewModel {
 
         case .messageChanged(let change):
             guard change.dialogJID == chat.peerJID else { return }
+            if change.localID == pendingDraftLocalID {
+                pendingAttachments = []
+                pendingDraftLocalID = nil
+            }
             _ = try? await runtime.loadMessageDetail(change.localID, account: owner)
 
-        case .messageDetailLoaded(let message):
-            guard message.dialogJID == chat.peerJID else { return }
-            merge([message])
+        case .messageDetailLoaded(let detail):
+            guard detail.message.dialogJID == chat.peerJID else { return }
+            merge([detail.message])
 
         case .messageSemantic(let semantic):
             guard semantic.dialogJID == chat.peerJID else { return }
@@ -712,7 +721,14 @@ private extension ChatViewModel {
         using stager: @MainActor (Item) async throws -> MessageAttachmentDraft
     ) async {
         guard canAttach, !items.isEmpty else { return }
+        do {
+            _ = try await restorePendingSendForEditing()
+        } catch {
+            lastError = error.localizedDescription
+            return
+        }
         let availableCount = attachmentLimit - pendingAttachments.count
+        guard availableCount > 0 else { return }
         _ = ensurePendingDraftLocalID()
         let generation = attachmentStageGeneration
         isPreparingAttachments = true
@@ -783,6 +799,30 @@ private extension ChatViewModel {
             var updatedVersions = messageContentVersions
             updatedVersions[message.localID, default: 0] &+= 1
             messageContentVersions = updatedVersions
+        }
+    }
+
+    func restorePendingSendForEditing() async throws -> Bool {
+        guard
+            let localID = pendingDraftLocalID,
+            !pendingAttachments.isEmpty,
+            let attachmentService
+        else {
+            return false
+        }
+
+        switch try await attachmentService.cancelSend(localID: localID, account: owner) {
+        case .absent:
+            return false
+
+        case .completed:
+            pendingAttachments = []
+            pendingDraftLocalID = nil
+            return true
+
+        case .restored(let restored):
+            pendingAttachments = restored
+            return false
         }
     }
 

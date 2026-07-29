@@ -4,11 +4,14 @@ import CryptoKit
 import Darwin
 #endif
 import Foundation
+import Security
 
 actor AttachmentStore {
     private let rootURL: URL
     private let draftsURL: URL
     private let messagesURL: URL
+    private let outboxURL: URL
+    private let outboxKey: SymmetricKey
 
     init(applicationSupportURL: URL) throws {
         rootURL = applicationSupportURL.appendingPathComponent(
@@ -17,15 +20,13 @@ actor AttachmentStore {
         )
         draftsURL = rootURL.appendingPathComponent("drafts", isDirectory: true)
         messagesURL = rootURL.appendingPathComponent("messages", isDirectory: true)
+        outboxURL = rootURL.appendingPathComponent("outbox", isDirectory: true)
+        outboxKey = SymmetricKey(data: try attachmentLoadOrCreateOutboxKey())
         try attachmentRemoveLegacyStorage(applicationSupportURL: applicationSupportURL)
-        do {
-            try FileManager.default.removeItem(at: draftsURL)
-        } catch let error as CocoaError where error.code == .fileNoSuchFile {
-            // No stale drafts to remove.
-        }
         try attachmentPrepareDirectory(rootURL)
         try attachmentPrepareDirectory(draftsURL)
         try attachmentPrepareDirectory(messagesURL)
+        try attachmentPrepareDirectory(outboxURL)
     }
 
     func stage(
@@ -54,18 +55,54 @@ actor AttachmentStore {
                 let attachmentID = localID + ":" + String(index)
                 let sourceURL = try ciphertextURL(for: result[index].storage, account: account)
                 let destinationURL = try ciphertextURL(for: .message(attachmentID), account: account)
-                guard FileManager.default.fileExists(atPath: sourceURL.path) else {
-                    throw CocoaError(.fileNoSuchFile)
-                }
                 if sourceURL != destinationURL {
-                    try attachmentAtomicMove(from: sourceURL, to: destinationURL)
-                    promoted.append((sourceURL, destinationURL))
+                    if FileManager.default.fileExists(atPath: sourceURL.path) {
+                        try attachmentAtomicMove(from: sourceURL, to: destinationURL)
+                        promoted.append((sourceURL, destinationURL))
+                    } else if !FileManager.default.fileExists(atPath: destinationURL.path) {
+                        throw CocoaError(.fileNoSuchFile)
+                    }
+                } else if !FileManager.default.fileExists(atPath: sourceURL.path) {
+                    throw CocoaError(.fileNoSuchFile)
                 }
                 result[index].storage = .message(attachmentID)
             }
             return result
         } catch {
             for move in promoted.reversed() {
+                try? attachmentAtomicMove(from: move.destination, to: move.source)
+            }
+            throw error
+        }
+    }
+
+    func demote(
+        _ drafts: [MessageAttachmentDraft],
+        account: BareJID
+    ) throws -> [MessageAttachmentDraft] {
+        var moved: [(source: URL, destination: URL)] = []
+        var result = drafts
+        do {
+            for index in result.indices {
+                guard case .message = result[index].storage else { continue }
+                let sourceURL = try ciphertextURL(for: result[index].storage, account: account)
+                let destinationKey = AttachmentStorageKey.draft(result[index].id)
+                let destinationURL = try ciphertextURL(for: destinationKey, account: account)
+                if sourceURL != destinationURL {
+                    if FileManager.default.fileExists(atPath: sourceURL.path) {
+                        try attachmentAtomicMove(from: sourceURL, to: destinationURL)
+                        moved.append((sourceURL, destinationURL))
+                    } else if !FileManager.default.fileExists(atPath: destinationURL.path) {
+                        throw CocoaError(.fileNoSuchFile)
+                    }
+                } else if !FileManager.default.fileExists(atPath: sourceURL.path) {
+                    throw CocoaError(.fileNoSuchFile)
+                }
+                result[index].storage = destinationKey
+            }
+            return result
+        } catch {
+            for move in moved.reversed() {
                 try? attachmentAtomicMove(from: move.destination, to: move.source)
             }
             throw error
@@ -179,14 +216,87 @@ actor AttachmentStore {
         }
     }
 
-    func clearDrafts() throws {
-        try attachmentRemoveIfPresent(draftsURL, fileManager: .default)
-        try attachmentPrepareDirectory(draftsURL)
+    func saveTransaction(_ transaction: AttachmentSendTransaction, account: BareJID) throws {
+        guard
+            transaction.version == AttachmentSendTransaction.currentVersion,
+            transaction.account == account.rawValue
+        else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let plaintext = try encoder.encode(transaction)
+        let sealed = try AES.GCM.seal(
+            plaintext,
+            using: outboxKey,
+            authenticating: transactionAAD(
+                account: account,
+                fileID: attachmentDigest(transaction.localID)
+            )
+        )
+        guard let combined = sealed.combined else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        let url = try transactionURL(localID: transaction.localID, account: account)
+        try combined.write(to: url, options: .atomic)
+        try attachmentProtect(url)
+    }
+
+    func transaction(localID: String, account: BareJID) throws -> AttachmentSendTransaction? {
+        let url = try transactionURL(localID: localID, account: account)
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        let transaction = try loadTransaction(url, account: account)
+        guard transaction.localID == localID else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return transaction
+    }
+
+    func transactions(account: BareJID) throws -> [AttachmentSendTransaction] {
+        let accountURL = attachmentAccountDirectoryURL(root: outboxURL, account: account)
+        guard FileManager.default.fileExists(atPath: accountURL.path) else { return [] }
+        return try FileManager.default.contentsOfDirectory(
+            at: accountURL,
+            includingPropertiesForKeys: [.isRegularFileKey],
+            options: [.skipsHiddenFiles]
+        )
+        .filter { $0.pathExtension == "send" }
+        .map { try loadTransaction($0, account: account) }
+        .sorted { lhs, rhs in
+            lhs.createdAt == rhs.createdAt
+                ? lhs.localID < rhs.localID
+                : lhs.createdAt < rhs.createdAt
+        }
+    }
+
+    func removeTransaction(localID: String, account: BareJID) {
+        guard let url = try? transactionURL(localID: localID, account: account) else { return }
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    func pruneUnreferencedDrafts(account: BareJID) throws {
+        let referenced = Set(try transactions(account: account).flatMap { transaction in
+            transaction.attachments.compactMap { attachment -> String? in
+                guard case .draft(let id) = attachment.storage else { return nil }
+                return attachmentDigest(id.uuidString.lowercased()) + ".blob"
+            }
+        })
+        let accountURL = attachmentAccountDirectoryURL(root: draftsURL, account: account)
+        guard FileManager.default.fileExists(atPath: accountURL.path) else { return }
+        let urls = try FileManager.default.contentsOfDirectory(
+            at: accountURL,
+            includingPropertiesForKeys: [.isRegularFileKey],
+            options: [.skipsHiddenFiles]
+        )
+        for url in urls where url.pathExtension == "blob" && !referenced.contains(url.lastPathComponent) {
+            try FileManager.default.removeItem(at: url)
+        }
     }
 
     func removeAccount(_ account: BareJID) {
         try? FileManager.default.removeItem(at: attachmentAccountDirectoryURL(root: draftsURL, account: account))
         try? FileManager.default.removeItem(at: attachmentAccountDirectoryURL(root: messagesURL, account: account))
+        try? FileManager.default.removeItem(at: attachmentAccountDirectoryURL(root: outboxURL, account: account))
     }
 }
 
@@ -219,6 +329,45 @@ private extension AttachmentStore {
     func removeMetadata(attachmentID: String, account: BareJID) {
         guard let url = try? metadataURL(attachmentID: attachmentID, account: account) else { return }
         try? FileManager.default.removeItem(at: url)
+    }
+
+    func transactionURL(localID: String, account: BareJID) throws -> URL {
+        let accountURL = attachmentAccountDirectoryURL(root: outboxURL, account: account)
+        try attachmentPrepareDirectory(accountURL)
+        return accountURL.appendingPathComponent(
+            attachmentDigest(localID) + ".send",
+            isDirectory: false
+        )
+    }
+
+    func transactionAAD(account: BareJID, fileID: String) -> Data {
+        Data(
+            ("another.im attachment outbox v1\u{0}"
+                + account.rawValue
+                + "\u{0}"
+                + fileID).utf8
+        )
+    }
+
+    func loadTransaction(_ url: URL, account: BareJID) throws -> AttachmentSendTransaction {
+        let combined = try Data(contentsOf: url, options: .mappedIfSafe)
+        let box = try AES.GCM.SealedBox(combined: combined)
+        let plaintext = try AES.GCM.open(
+            box,
+            using: outboxKey,
+            authenticating: transactionAAD(
+                account: account,
+                fileID: url.deletingPathExtension().lastPathComponent
+            )
+        )
+        let transaction = try JSONDecoder().decode(AttachmentSendTransaction.self, from: plaintext)
+        guard
+            transaction.version == AttachmentSendTransaction.currentVersion,
+            transaction.account == account.rawValue
+        else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return transaction
     }
 
     func ciphertextURL(for key: AttachmentStorageKey, account: BareJID) throws -> URL {
@@ -277,6 +426,38 @@ private func attachmentAtomicMove(from sourceURL: URL, to destinationURL: URL) t
     guard rename(sourceURL.path, destinationURL.path) == 0 else {
         throw CocoaError(.fileWriteUnknown)
     }
+}
+
+private let attachmentOutboxKeychainService = "im.narayana.anotherim.attachments"
+private let attachmentOutboxKeychainAccount = "outbox-v1"
+
+private func attachmentLoadOrCreateOutboxKey() throws -> Data {
+    if let key = try AppSharedKeychain.loadData(
+        service: attachmentOutboxKeychainService,
+        account: attachmentOutboxKeychainAccount
+    ) {
+        guard key.count == 32 else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return key
+    }
+
+    let key = try Data.randomBytes(count: 32)
+    try AppSharedKeychain.saveData(
+        key,
+        service: attachmentOutboxKeychainService,
+        account: attachmentOutboxKeychainAccount,
+        accessibility: attachmentOutboxKeyAccessibility
+    )
+    return key
+}
+
+private var attachmentOutboxKeyAccessibility: CFString {
+    #if targetEnvironment(simulator)
+        kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+    #else
+        kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly
+    #endif
 }
 
 private func attachmentRemoveLegacyStorage(applicationSupportURL: URL) throws {

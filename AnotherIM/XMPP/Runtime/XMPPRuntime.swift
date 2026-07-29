@@ -21,6 +21,8 @@ actor XMPPRuntime {
     private var subscribers: [UUID: AsyncStream<XMPPEvent>.Continuation] = [:]
     private var operationClients: [XMPPOperationID: XMPPClientID] = [:]
     private var pendingOperations: [XMPPOperationID: PendingOperation] = [:]
+    var pendingMessageSubmissions: [XMPPOperationID: PendingMessageSubmission] = [:]
+    var pendingMessageDetails: [XMPPOperationID: PendingMessageDetail] = [:]
     private var completedOperations: [XMPPOperationID: CompletedOperation] = [:]
     private var completedOperationOrder: [XMPPOperationID] = []
     var httpUploadSlots: [XMPPOperationID: HTTPUploadSlot] = [:]
@@ -258,7 +260,9 @@ extension XMPPRuntime {
         clients[clientID] = ClientContext(
             pointer: client,
             purpose: purpose,
-            state: .stopped
+            state: .stopped,
+            initialSyncFinished: false,
+            activeAccountSyncID: nil
         )
         return clientID
     }
@@ -414,6 +418,7 @@ private extension XMPPRuntime {
             return
         }
 
+        resolveMessageOperation(from: event)
         updateState(from: event)
         configureMessagingIfNeeded(for: event)
         acknowledgeReceiptIfNeeded(for: event)
@@ -531,41 +536,77 @@ private extension XMPPRuntime {
 
         switch event.kind {
         case .stopped:
+            context.activeAccountSyncID = nil
             context.state = .stopped
 
         case .started:
+            context.activeAccountSyncID = nil
             context.state = .connecting
 
         case .tlsConnected, .saslSucceeded, .bound:
             context.state = .authenticating
 
         case .sessionReady:
-            context.state = .sessionReady
+            if context.activeAccountSyncID != nil {
+                context.state = .synchronizing
+            } else {
+                context.state = context.initialSyncFinished ? .ready : .sessionReady
+            }
 
         case .mamInitialReady:
-            context.state = .synchronizing
-
-        case .initialSyncComplete:
-            context.state = .ready
-
-        case .messageSyncStarted(let sync):
-            if sync.reason == .initial, sync.dialogJID == nil {
+            if !context.initialSyncFinished {
                 context.state = .synchronizing
             }
 
+        case .initialSyncComplete:
+            context.initialSyncFinished = true
+            context.activeAccountSyncID = nil
+            context.state = .ready
+
+        case .messageSyncStarted(let sync):
+            guard sync.dialogJID == nil, sync.reason != .pagination else { break }
+            context.activeAccountSyncID = sync.syncID
+            context.state = .synchronizing
+
         case .messageSyncFinished(let sync):
-            if sync.reason == .initial, sync.dialogJID == nil {
+            guard
+                sync.dialogJID == nil,
+                sync.reason != .pagination,
+                context.activeAccountSyncID == sync.syncID
+            else {
+                break
+            }
+            context.activeAccountSyncID = nil
+            if sync.reason != .initial || context.initialSyncFinished {
                 context.state = .ready
             }
 
         case .messageSyncFailed(let sync, _):
-            if sync?.reason == .initial, sync?.dialogJID == nil {
-                context.state = .ready
+            if let sync {
+                guard
+                    sync.dialogJID == nil,
+                    sync.reason != .pagination,
+                    context.activeAccountSyncID == sync.syncID
+                else {
+                    break
+                }
+                if sync.reason == .initial {
+                    context.initialSyncFinished = true
+                }
+            } else {
+                guard context.activeAccountSyncID != nil else { break }
+                if !context.initialSyncFinished {
+                    context.initialSyncFinished = true
+                }
             }
+            context.activeAccountSyncID = nil
+            context.state = .ready
 
         case .lifecycleChanged(.ready):
-            if context.state != .synchronizing, context.state != .ready {
-                context.state = .sessionReady
+            if context.activeAccountSyncID != nil {
+                context.state = .synchronizing
+            } else {
+                context.state = context.initialSyncFinished ? .ready : .sessionReady
             }
 
         case .lifecycleChanged(.connecting):
@@ -578,12 +619,28 @@ private extension XMPPRuntime {
             }
 
         case .lifecycleChanged(let state):
+            if state == .stopped || state == .suspended {
+                context.activeAccountSyncID = nil
+            }
             context.state = state
 
         case .disconnected(let error):
+            context.activeAccountSyncID = nil
             context.state = error.map(XMPPConnectionState.failed) ?? .stopped
 
-        case .error(let error), .saslFailed(let error), .registrationFailed(let error):
+        case .error(let error):
+            guard
+                error.operationID == 0,
+                pendingMessageSubmissions.isEmpty,
+                pendingMessageDetails.isEmpty
+            else {
+                break
+            }
+            context.activeAccountSyncID = nil
+            context.state = .failed(error)
+
+        case .saslFailed(let error), .registrationFailed(let error):
+            context.activeAccountSyncID = nil
             context.state = .failed(error)
 
         default:
@@ -591,6 +648,38 @@ private extension XMPPRuntime {
         }
 
         clients[event.clientID] = context
+    }
+
+    func resolveMessageOperation(from event: XMPPEvent) {
+        switch event.kind {
+        case .messageChanged(let change) where change.type != .read:
+            let matching = pendingMessageSubmissions.filter { _, pending in
+                pending.clientID == event.clientID && pending.localID == change.localID
+            }
+            for (operationID, pending) in matching {
+                pendingMessageSubmissions.removeValue(forKey: operationID)
+                pending.continuation.resume(returning: MessageSendHandle(localID: pending.localID))
+            }
+
+        case .messageDetailLoaded(let detail):
+            guard let pending = pendingMessageDetails.removeValue(forKey: detail.operationID) else { return }
+            guard pending.clientID == event.clientID else {
+                pending.continuation.resume(throwing: XMPPError.from(code: AXC_ERROR_INTERNAL))
+                return
+            }
+            pending.continuation.resume(returning: detail.message)
+
+        case .actionResult(let result) where result.status == .failed || result.status == .cancelled:
+            if let pending = pendingMessageSubmissions.removeValue(forKey: result.operationID) {
+                pending.continuation.resume(throwing: result.error ?? XMPPError.from(code: AXC_ERROR_INTERRUPTED))
+            }
+            if let pending = pendingMessageDetails.removeValue(forKey: result.operationID) {
+                pending.continuation.resume(throwing: result.error ?? XMPPError.from(code: AXC_ERROR_INTERRUPTED))
+            }
+
+        default:
+            break
+        }
     }
 
     func resolveOperation(_ result: XMPPActionResult, clientID: XMPPClientID) {
@@ -623,6 +712,16 @@ private extension XMPPRuntime {
             owner == clientID ? operationID : nil
         }
         let error = XMPPError.from(code: AXC_ERROR_INTERRUPTED)
+        let submissions = pendingMessageSubmissions.filter { $0.value.clientID == clientID }
+        let details = pendingMessageDetails.filter { $0.value.clientID == clientID }
+        for (operationID, pending) in submissions {
+            pendingMessageSubmissions.removeValue(forKey: operationID)
+            pending.continuation.resume(throwing: error)
+        }
+        for (operationID, pending) in details {
+            pendingMessageDetails.removeValue(forKey: operationID)
+            pending.continuation.resume(throwing: error)
+        }
         for operationID in operationIDs {
             operationClients.removeValue(forKey: operationID)
             httpUploadSlots.removeValue(forKey: operationID)
@@ -641,11 +740,21 @@ private extension XMPPRuntime {
     func cancelAllPendingOperations() {
         let error = XMPPError.from(code: AXC_ERROR_INTERRUPTED)
         let pending = pendingOperations
+        let submissions = pendingMessageSubmissions
+        let details = pendingMessageDetails
         pendingOperations.removeAll()
+        pendingMessageSubmissions.removeAll()
+        pendingMessageDetails.removeAll()
         operationClients.removeAll()
         httpUploadSlots.removeAll()
         for operation in pending.values {
             operation.continuation.resume(throwing: error)
+        }
+        for submission in submissions.values {
+            submission.continuation.resume(throwing: error)
+        }
+        for detail in details.values {
+            detail.continuation.resume(throwing: error)
         }
     }
 

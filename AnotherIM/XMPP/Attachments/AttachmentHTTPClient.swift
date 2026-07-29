@@ -211,7 +211,7 @@ extension AttachmentURLSessionDelegate: URLSessionDataDelegate, URLSessionTaskDe
             let result: Result<Void, any Error>
             if let error {
                 result = .failure(error)
-            } else if isSuccessful(task.response) {
+            } else if isSuccessfulUpload(task.response) {
                 result = .success(())
             } else {
                 result = .failure(AttachmentHTTPError.invalidResponse)
@@ -247,6 +247,11 @@ private extension AttachmentURLSessionDelegate {
     func isSuccessful(_ response: URLResponse?) -> Bool {
         guard let response = response as? HTTPURLResponse else { return false }
         return 200 ..< 300 ~= response.statusCode
+    }
+
+    func isSuccessfulUpload(_ response: URLResponse?) -> Bool {
+        guard let response = response as? HTTPURLResponse else { return false }
+        return response.statusCode == 201
     }
 
     func finishUpload(

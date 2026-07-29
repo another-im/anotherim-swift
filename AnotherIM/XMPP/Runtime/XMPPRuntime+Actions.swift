@@ -266,13 +266,17 @@ extension XMPPRuntime {
         }
     }
 
-    func sendText(_ body: String, to dialogJID: BareJID, account: BareJID) throws -> MessageSendHandle {
+    func sendText(
+        _ body: String,
+        to dialogJID: BareJID,
+        account: BareJID
+    ) async throws -> MessageSendHandle {
         let clientID = try requiredOnlineAccountClientID(account)
         let dialogCString = try TemporaryCString(dialogJID.rawValue)
         let bodyCString = try TemporaryCString(body)
         let localID = UUID().uuidString.lowercased()
         let localCString = try TemporaryCString(localID)
-        _ = try send(clientID, expectsActionResult: false) { action, operationID in
+        let operationID = try send(clientID, expectsActionResult: false) { action, operationID in
             axc_action_make_message_send_text(
                 action,
                 operationID,
@@ -281,7 +285,11 @@ extension XMPPRuntime {
                 localCString.constPointer
             )
         }
-        return MessageSendHandle(localID: localID)
+        return try await waitForMessageSubmission(
+            operationID: operationID,
+            clientID: clientID,
+            localID: localID
+        )
     }
 
     func sendDraft(
@@ -290,7 +298,7 @@ extension XMPPRuntime {
         localID: String,
         to dialogJID: BareJID,
         account: BareJID
-    ) throws -> MessageSendHandle {
+    ) async throws -> MessageSendHandle {
         guard !attachments.isEmpty, attachments.count <= Int(AXC_MESSAGE_ATTACHMENT_MAX) else {
             throw XMPPError.from(code: AXC_ERROR_INVALID_ARGUMENT)
         }
@@ -301,7 +309,7 @@ extension XMPPRuntime {
         let draftValues = try attachments.map(MessageAttachmentDraftCValue.init)
         let attachmentValues = draftValues.map(\.value)
 
-        _ = try send(clientID, expectsActionResult: false) { action, operationID in
+        let operationID = try send(clientID, expectsActionResult: false) { action, operationID in
             attachmentValues.withUnsafeBufferPointer { buffer in
                 axc_action_make_message_send_draft(
                     action,
@@ -315,7 +323,25 @@ extension XMPPRuntime {
             }
         }
         withExtendedLifetime(draftValues) {}
-        return MessageSendHandle(localID: localID)
+        return try await waitForMessageSubmission(
+            operationID: operationID,
+            clientID: clientID,
+            localID: localID
+        )
+    }
+
+    func messageExists(_ localID: String, account: BareJID) async throws -> Bool {
+        let clientID = try requiredAccountClientID(account)
+        let localCString = try TemporaryCString(localID)
+        let operationID = try send(clientID, expectsActionResult: false) { action, operationID in
+            axc_action_make_message_load_detail(action, operationID, localCString.constPointer)
+        }
+        do {
+            _ = try await waitForMessageDetail(operationID: operationID, clientID: clientID)
+            return true
+        } catch let error as XMPPError where error.code == Int32(AXC_ERROR_INTERNAL.rawValue) {
+            return false
+        }
     }
 
     @discardableResult
@@ -559,5 +585,63 @@ private final class OwnedAttachmentBytes {
     deinit {
         memset(pointer, 0, count)
         free(pointer)
+    }
+}
+
+private extension XMPPRuntime {
+    func cancelMessageSubmission(_ operationID: XMPPOperationID) {
+        guard let pending = pendingMessageSubmissions.removeValue(forKey: operationID) else { return }
+        pending.continuation.resume(throwing: CancellationError())
+    }
+
+    func cancelMessageDetail(_ operationID: XMPPOperationID) {
+        guard let pending = pendingMessageDetails.removeValue(forKey: operationID) else { return }
+        pending.continuation.resume(throwing: CancellationError())
+    }
+
+    func waitForMessageSubmission(
+        operationID: XMPPOperationID,
+        clientID: XMPPClientID,
+        localID: String
+    ) async throws -> MessageSendHandle {
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                if Task.isCancelled {
+                    continuation.resume(throwing: CancellationError())
+                    return
+                }
+                pendingMessageSubmissions[operationID] = PendingMessageSubmission(
+                    clientID: clientID,
+                    localID: localID,
+                    continuation: continuation
+                )
+            }
+        } onCancel: {
+            Task {
+                await self.cancelMessageSubmission(operationID)
+            }
+        }
+    }
+
+    func waitForMessageDetail(
+        operationID: XMPPOperationID,
+        clientID: XMPPClientID
+    ) async throws -> MessageSnapshot {
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                if Task.isCancelled {
+                    continuation.resume(throwing: CancellationError())
+                    return
+                }
+                pendingMessageDetails[operationID] = PendingMessageDetail(
+                    clientID: clientID,
+                    continuation: continuation
+                )
+            }
+        } onCancel: {
+            Task {
+                await self.cancelMessageDetail(operationID)
+            }
+        }
     }
 }

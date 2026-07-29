@@ -2,7 +2,7 @@ import AnotherXMPPC
 import Foundation
 import UniformTypeIdentifiers
 
-struct MessageAttachmentDraft: Equatable, Identifiable, Sendable {
+struct MessageAttachmentDraft: Codable, Equatable, Identifiable, Sendable {
     let id: UUID
     var storage: AttachmentStorageKey
     let name: String
@@ -29,7 +29,7 @@ struct MessageAttachmentDraft: Equatable, Identifiable, Sendable {
     }
 }
 
-enum AttachmentStorageKey: Equatable, Hashable, Sendable {
+enum AttachmentStorageKey: Codable, Equatable, Hashable, Sendable {
     case draft(UUID)
     case message(String)
 }

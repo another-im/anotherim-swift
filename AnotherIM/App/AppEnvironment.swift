@@ -237,17 +237,7 @@ extension AppEnvironment {
     }
 
     func lock() async {
-        do {
-            try await attachments?.lock()
-        } catch {
-            logger.log(
-                "[attachments]",
-                .error,
-                "lock cleanup failed",
-                ["error": error.localizedDescription],
-                nil
-            )
-        }
+        await attachments?.lock()
         await calls?.terminateActiveCall()
         if let runtime {
             await runtime.removeAllClients()

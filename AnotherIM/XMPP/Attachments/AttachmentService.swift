@@ -1,12 +1,20 @@
-import AnotherXMPPC
 import another_logger_swift
+import AnotherXMPPC
 import Foundation
 import UniformTypeIdentifiers
 
-struct AttachmentServiceEvent: Sendable {
+// swiftlint:disable file_length
+
+struct AttachmentServiceEvent {
     let account: BareJID
     let attachmentID: String
     let state: AttachmentPresentationState
+}
+
+enum AttachmentSendCancellation {
+    case absent
+    case completed
+    case restored([MessageAttachmentDraft])
 }
 
 actor AttachmentService {
@@ -15,7 +23,7 @@ actor AttachmentService {
     private static let openLimit: Int64 = 128 * 1024 * 1024
     private static let ciphertextMediaType = "application/octet-stream"
 
-    private struct Key: Hashable, Sendable {
+    private struct Key: Hashable {
         let account: BareJID
         let attachmentID: String
     }
@@ -24,6 +32,22 @@ actor AttachmentService {
         let id: UUID
         let maximumByteCount: Int64
         let task: Task<AttachmentContent, Error>
+    }
+
+    private struct SendKey: Hashable {
+        let account: BareJID
+        let localID: String
+    }
+
+    private struct ActiveSend {
+        enum Phase: Equatable {
+            case uploading
+            case submitting
+        }
+
+        let id: UUID
+        let task: Task<[MessageAttachmentDraft], Error>
+        var phase: Phase
     }
 
     private let runtime: XMPPRuntime
@@ -39,8 +63,9 @@ actor AttachmentService {
     private var activeInspections: [Key: UUID] = [:]
     private var automaticDownloadRequests = Set<Key>()
     private var automaticDownloadExclusions = Set<Key>()
-    private var uploadGates: [BareJID: AttachmentUploadGate] = [:]
+    private var activeSends: [SendKey: ActiveSend] = [:]
     private var accountGenerations: [BareJID: UInt64] = [:]
+    private var initializedAccounts = Set<BareJID>()
     private var suspendedAccounts = Set<BareJID>()
     private var subscribers: [UUID: AsyncStream<AttachmentServiceEvent>.Continuation] = [:]
 
@@ -126,66 +151,103 @@ actor AttachmentService {
         )
     }
 
-    func prepareForSend(
-        _ source: [MessageAttachmentDraft],
+    func send(
+        body: String?,
+        attachments: [MessageAttachmentDraft],
         localID: String,
+        to dialogJID: BareJID,
         account: BareJID
     ) async throws -> [MessageAttachmentDraft] {
         try requireActiveAccount(account)
-        let generation = currentGeneration(for: account)
-        let gate = uploadGate(for: account)
-        await gate.acquire()
-        var gateHeld = true
-        do {
-            try Task.checkCancellation()
-            try requireActiveAccount(account)
-            try requireCurrentGeneration(generation, account: account)
-            var drafts = source
-            for index in drafts.indices where drafts[index].remoteURI == nil {
-                try requireCurrentGeneration(generation, account: account)
-                let filename = uploadFilename(for: drafts[index])
-                let slot = try await runtime.requestHTTPUploadSlot(
-                    filename: filename,
-                    size: UInt64(drafts[index].cipherByteCount),
-                    contentType: Self.ciphertextMediaType,
-                    account: account
-                )
-                try requireCurrentGeneration(generation, account: account)
-                let ciphertextURL = try await store.ciphertextURL(
-                    for: drafts[index],
-                    account: account
-                )
-                try requireCurrentGeneration(generation, account: account)
-                try await upload(
-                    ciphertextURL: ciphertextURL,
-                    slot: slot,
-                    account: account
-                )
-                try requireCurrentGeneration(generation, account: account)
-                drafts[index].remoteURI = slot.getURL.absoluteString
-            }
-            try requireCurrentGeneration(generation, account: account)
-            let promoted = try await store.promote(
-                drafts,
+        let key = SendKey(account: account, localID: localID)
+        if let active = activeSends[key] {
+            return try await active.task.value
+        }
+
+        let id = UUID()
+        let task = Task { [self] in
+            try await executeSend(
+                body: body,
+                attachments: attachments,
                 localID: localID,
+                to: dialogJID,
                 account: account
             )
-            do {
-                try requireCurrentGeneration(generation, account: account)
-                await gate.release()
-                gateHeld = false
-                try requireCurrentGeneration(generation, account: account)
-                return promoted
-            } catch {
-                await store.discard(promoted, account: account)
-                throw error
+        }
+        activeSends[key] = ActiveSend(id: id, task: task, phase: .uploading)
+        defer {
+            if activeSends[key]?.id == id {
+                activeSends.removeValue(forKey: key)
+            }
+        }
+        return try await task.value
+    }
+
+    func cancelSend(
+        localID: String,
+        account: BareJID
+    ) async throws -> AttachmentSendCancellation {
+        let key = SendKey(account: account, localID: localID)
+        var completed = false
+        if let active = activeSends[key] {
+            if active.phase == .uploading {
+                active.task.cancel()
+            }
+            if case .success = await active.task.result {
+                completed = true
+            }
+            if activeSends[key]?.id == active.id {
+                activeSends.removeValue(forKey: key)
+            }
+        }
+        if completed {
+            return .completed
+        }
+
+        guard let transaction = try await store.transaction(localID: localID, account: account) else {
+            return .absent
+        }
+        if
+            transaction.phase == .submitting,
+            try await runtime.messageExists(localID, account: account)
+        {
+            await store.removeTransaction(localID: localID, account: account)
+            return .completed
+        }
+
+        let restored = try await store.demote(transaction.attachments, account: account)
+        await store.removeTransaction(localID: localID, account: account)
+        return .restored(restored)
+    }
+
+    func discardSend(
+        localID: String?,
+        attachments: [MessageAttachmentDraft],
+        account: BareJID
+    ) async {
+        guard let localID else {
+            await store.discard(attachments, account: account)
+            return
+        }
+        do {
+            switch try await cancelSend(localID: localID, account: account) {
+            case .absent:
+                await store.discard(attachments, account: account)
+
+            case .completed:
+                break
+
+            case .restored(let restored):
+                await store.discard(restored, account: account)
             }
         } catch {
-            if gateHeld {
-                await gate.release()
-            }
-            try requireCurrentGeneration(generation, account: account)
-            throw error
+            logger.log(
+                "[attachment]",
+                .error,
+                "failed to discard attachment send",
+                ["account": account.rawValue, "localID": localID],
+                ("orig", error)
+            )
         }
     }
 
@@ -197,9 +259,21 @@ actor AttachmentService {
         await store.discard(drafts, account: account)
     }
 
-    func resumeAccount(_ account: BareJID) {
+    func resumeAccount(_ account: BareJID) async {
         suspendedAccounts.remove(account)
         _ = currentGeneration(for: account)
+        guard initializedAccounts.insert(account).inserted else { return }
+        do {
+            try await store.pruneUnreferencedDrafts(account: account)
+        } catch {
+            logger.log(
+                "[attachment]",
+                .error,
+                "failed to prune stale attachment drafts",
+                ["account": account.rawValue],
+                ("orig", error)
+            )
+        }
     }
 
     func suspendAccount(_ account: BareJID) async {
@@ -208,8 +282,12 @@ actor AttachmentService {
         activeInspections = activeInspections.filter { $0.key.account != account }
         automaticDownloadRequests = automaticDownloadRequests.filter { $0.account != account }
         let keys = activeDownloads.keys.filter { $0.account == account }
+        var downloadTasks: [Task<AttachmentContent, Error>] = []
         for key in keys {
-            activeDownloads.removeValue(forKey: key)?.task.cancel()
+            if let active = activeDownloads.removeValue(forKey: key) {
+                active.task.cancel()
+                downloadTasks.append(active.task)
+            }
             guard let current = states[key], current.phase == .downloading else { continue }
             let state = AttachmentPresentationState(
                 phase: .remote,
@@ -222,24 +300,42 @@ actor AttachmentService {
             publish(key, state: state)
         }
         await contentResolutions.cancel { $0.account == account }
+        for task in downloadTasks {
+            _ = try? await task.value
+        }
         if let uploads = activeUploads.removeValue(forKey: account) {
             for task in uploads.values {
                 task.cancel()
+            }
+            for task in uploads.values {
+                _ = try? await task.value
             }
         }
         if let stages = activeStages.removeValue(forKey: account) {
             for task in stages.values {
                 task.cancel()
             }
+            for task in stages.values {
+                _ = try? await task.value
+            }
         }
+        let sends = activeSends.filter { $0.key.account == account }
+        for active in sends.values {
+            active.task.cancel()
+        }
+        for active in sends.values {
+            _ = try? await active.task.value
+        }
+        activeSends = activeSends.filter { $0.key.account != account }
     }
 
-    func lock() async throws {
+    func lock() async {
         let accounts = Set(accountGenerations.keys)
             .union(states.keys.map(\.account))
             .union(activeDownloads.keys.map(\.account))
             .union(activeStages.keys)
             .union(activeUploads.keys)
+            .union(activeSends.keys.map(\.account))
         for account in accounts {
             await suspendAccount(account)
         }
@@ -248,7 +344,7 @@ actor AttachmentService {
         activeInspections.removeAll()
         automaticDownloadRequests.removeAll()
         automaticDownloadExclusions.removeAll()
-        try await store.clearDrafts()
+        initializedAccounts.removeAll()
     }
 
     func removeAccount(_ account: BareJID) async {
@@ -259,7 +355,7 @@ actor AttachmentService {
         automaticDownloadExclusions = automaticDownloadExclusions.filter {
             $0.account != account
         }
-        uploadGates.removeValue(forKey: account)
+        initializedAccounts.remove(account)
         await store.removeAccount(account)
     }
 
@@ -273,8 +369,9 @@ actor AttachmentService {
             states[key] = state
             return state
         }
-        if let state = states[key],
-           state.phase != .downloading || activeDownloads[key] != nil
+        if
+            let state = states[key],
+            state.phase != .downloading || activeDownloads[key] != nil
         {
             return state
         }
@@ -373,6 +470,167 @@ actor AttachmentService {
 }
 
 private extension AttachmentService {
+    func executeSend(
+        body: String?,
+        attachments: [MessageAttachmentDraft],
+        localID: String,
+        to dialogJID: BareJID,
+        account: BareJID
+    ) async throws -> [MessageAttachmentDraft] {
+        guard !attachments.isEmpty, attachments.count <= Int(AXC_MESSAGE_ATTACHMENT_MAX) else {
+            throw XMPPError.from(code: AXC_ERROR_INVALID_ARGUMENT)
+        }
+        try requireActiveAccount(account)
+        let generation = currentGeneration(for: account)
+        var transaction: AttachmentSendTransaction
+
+        if var stored = try await store.transaction(localID: localID, account: account) {
+            guard
+                stored.matches(
+                    account: account,
+                    dialogJID: dialogJID,
+                    attachments: attachments
+                )
+            else {
+                throw XMPPError.from(code: AXC_ERROR_INVALID_ARGUMENT)
+            }
+            if
+                stored.phase == .submitting,
+                try await runtime.messageExists(localID, account: account)
+            {
+                await store.removeTransaction(localID: localID, account: account)
+                return stored.attachments
+            }
+            stored.body = body
+            transaction = stored
+        } else {
+            transaction = AttachmentSendTransaction(
+                localID: localID,
+                account: account,
+                dialogJID: dialogJID,
+                body: body,
+                attachments: attachments
+            )
+        }
+
+        try await store.saveTransaction(transaction, account: account)
+        for index in transaction.attachments.indices
+            where transaction.attachments[index].remoteURI == nil
+        {
+            try Task.checkCancellation()
+            try requireCurrentGeneration(generation, account: account)
+            let slot = try await runtime.requestHTTPUploadSlot(
+                filename: uploadFilename(for: transaction.attachments[index]),
+                size: UInt64(transaction.attachments[index].cipherByteCount),
+                contentType: Self.ciphertextMediaType,
+                account: account
+            )
+            let ciphertextURL = try await store.ciphertextURL(
+                for: transaction.attachments[index],
+                account: account
+            )
+            try await upload(
+                ciphertextURL: ciphertextURL,
+                slot: slot,
+                account: account
+            )
+            transaction.attachments[index].remoteURI = slot.getURL.absoluteString
+            try await store.saveTransaction(transaction, account: account)
+        }
+
+        try Task.checkCancellation()
+        try requireCurrentGeneration(generation, account: account)
+        if
+            transaction.attachments.contains(where: { attachment in
+                if case .draft = attachment.storage {
+                    return true
+                }
+                return false
+            })
+        {
+            transaction.attachments = try await store.promote(
+                transaction.attachments,
+                localID: localID,
+                account: account
+            )
+        }
+        transaction.phase = .submitting
+        try await store.saveTransaction(transaction, account: account)
+        try Task.checkCancellation()
+        try requireCurrentGeneration(generation, account: account)
+        let key = SendKey(account: account, localID: localID)
+        if var active = activeSends[key] {
+            active.phase = .submitting
+            activeSends[key] = active
+        }
+        _ = try await runtime.sendDraft(
+            transaction.body,
+            attachments: transaction.attachments,
+            localID: localID,
+            to: dialogJID,
+            account: account
+        )
+        await store.removeTransaction(localID: localID, account: account)
+        return transaction.attachments
+    }
+
+    func resumePendingSends(account: BareJID, dialogJID: BareJID? = nil) {
+        Task { [weak self] in
+            await self?.resumePendingSendsNow(account: account, dialogJID: dialogJID)
+        }
+    }
+
+    func resumePendingSendsNow(account: BareJID, dialogJID: BareJID?) async {
+        do {
+            let transactions = try await store.transactions(account: account)
+            for transaction in transactions {
+                guard !Task.isCancelled else { return }
+                if let dialogJID, transaction.dialogJID != dialogJID.rawValue {
+                    continue
+                }
+                guard let peer = try? BareJID(transaction.dialogJID) else {
+                    await store.discard(transaction.attachments, account: account)
+                    await store.removeTransaction(localID: transaction.localID, account: account)
+                    logger.log(
+                        "[attachment]",
+                        .error,
+                        "discarded invalid attachment transaction",
+                        ["account": account.rawValue, "localID": transaction.localID],
+                        nil
+                    )
+                    continue
+                }
+                do {
+                    _ = try await send(
+                        body: transaction.body,
+                        attachments: transaction.attachments,
+                        localID: transaction.localID,
+                        to: peer,
+                        account: account
+                    )
+                } catch is CancellationError {
+                    return
+                } catch {
+                    logger.log(
+                        "[attachment]",
+                        .error,
+                        "attachment send remains pending",
+                        ["account": account.rawValue, "localID": transaction.localID],
+                        ("orig", error)
+                    )
+                }
+            }
+        } catch {
+            logger.log(
+                "[attachment]",
+                .error,
+                "failed to restore attachment outbox",
+                ["account": account.rawValue],
+                ("orig", error)
+            )
+        }
+    }
+
     func removeSubscriber(_ id: UUID) {
         subscribers.removeValue(forKey: id)
     }
@@ -524,11 +782,17 @@ private extension AttachmentService {
     func consume(_ event: XMPPEvent) async {
         guard let account = event.account, !suspendedAccounts.contains(account) else { return }
         switch event.kind {
+        case .sessionReady:
+            resumePendingSends(account: account)
+
+        case .omemoDialogChanged(let dialog) where dialog.permitsSending:
+            resumePendingSends(account: account, dialogJID: dialog.jid)
+
         case .messageChanged(let change) where change.type == .inserted:
             _ = try? await runtime.loadMessageDetail(change.localID, account: account)
 
-        case .messageDetailLoaded(let message):
-            process(message, account: account)
+        case .messageDetailLoaded(let detail):
+            process(detail.message, account: account)
 
         default:
             break
@@ -715,9 +979,10 @@ private extension AttachmentService {
         guard let remoteURL = attachment.remoteURL else {
             throw XMPPError.from(code: AXC_ERROR_INVALID_ARGUMENT)
         }
-        if automatic,
-           attachment.cipherByteCount >= 0,
-           attachment.cipherByteCount > maximumByteCount + Int64(AXC_ATTACHMENT_TAG_SIZE)
+        if
+            automatic,
+            attachment.cipherByteCount >= 0,
+            attachment.cipherByteCount > maximumByteCount + Int64(AXC_ATTACHMENT_TAG_SIZE)
         {
             throw AttachmentHTTPError.tooLarge
         }
@@ -949,15 +1214,6 @@ private extension AttachmentService {
         return try await task.value
     }
 
-    func uploadGate(for account: BareJID) -> AttachmentUploadGate {
-        if let gate = uploadGates[account] {
-            return gate
-        }
-        let gate = AttachmentUploadGate()
-        uploadGates[account] = gate
-        return gate
-    }
-
     func currentGeneration(for account: BareJID) -> UInt64 {
         if let generation = accountGenerations[account] {
             return generation
@@ -1040,26 +1296,4 @@ private extension AttachmentService {
     }
 }
 
-private actor AttachmentUploadGate {
-    private var isAcquired = false
-    private var waiters: [CheckedContinuation<Void, Never>] = []
-
-    func acquire() async {
-        guard isAcquired else {
-            isAcquired = true
-            return
-        }
-        await withCheckedContinuation { continuation in
-            waiters.append(continuation)
-        }
-    }
-
-    func release() {
-        guard !waiters.isEmpty else {
-            isAcquired = false
-            return
-        }
-        waiters.removeFirst().resume()
-    }
-// swiftlint:disable:next file_length
-}
+// swiftlint:enable file_length

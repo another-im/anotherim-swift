@@ -184,34 +184,25 @@ private extension ChatsListViewModel {
             synchronizingOwners.insert(owner)
             updateSynchronizingState()
 
+        case .sessionReady:
+            await reloadChats(for: owner, runtime: runtime)
+
         case .messageSyncFinished(let sync):
             guard sync.dialogJID == nil else { return }
             synchronizingOwners.remove(owner)
             updateSynchronizingState()
+            await reloadChats(for: owner, runtime: runtime)
 
         case .messageSyncFailed(let sync, _):
             guard sync?.dialogJID == nil else { return }
             synchronizingOwners.remove(owner)
             updateSynchronizingState()
+            await reloadChats(for: owner, runtime: runtime)
 
         case .initialSyncComplete:
             synchronizingOwners.remove(owner)
             updateSynchronizingState()
-            do {
-                let generation = accountScopeGeneration
-                let snapshot = try await runtime.chatSnapshot(for: owner)
-                guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
-                update(snapshot, for: owner)
-                await refreshMetadata(
-                    for: snapshot.items,
-                    owner: owner,
-                    runtime: runtime,
-                    generation: generation
-                )
-                loadError = nil
-            } catch {
-                loadError = error.localizedDescription
-            }
+            await reloadChats(for: owner, runtime: runtime)
 
         default:
             break
@@ -220,6 +211,25 @@ private extension ChatsListViewModel {
 }
 
 private extension ChatsListViewModel {
+    func reloadChats(for owner: BareJID, runtime: XMPPRuntime) async {
+        let generation = accountScopeGeneration
+        do {
+            let snapshot = try await runtime.chatSnapshot(for: owner)
+            guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
+            update(snapshot, for: owner)
+            await refreshMetadata(
+                for: snapshot.items,
+                owner: owner,
+                runtime: runtime,
+                generation: generation
+            )
+            loadError = nil
+        } catch {
+            guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
+            loadError = error.localizedDescription
+        }
+    }
+
     func refreshMetadata(
         for items: [ChatSummarySnapshot],
         owner: BareJID,

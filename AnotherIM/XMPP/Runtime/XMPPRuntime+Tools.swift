@@ -8,6 +8,8 @@ extension XMPPRuntime {
         let pointer: OpaquePointer
         let purpose: XMPPClientPurpose
         var state: XMPPConnectionState
+        var initialSyncFinished: Bool
+        var activeAccountSyncID: UInt64?
     }
 
     struct PendingOperation {
@@ -18,6 +20,17 @@ extension XMPPRuntime {
     struct CompletedOperation {
         let clientID: XMPPClientID
         let result: Result<XMPPActionResult, XMPPError>
+    }
+
+    struct PendingMessageSubmission {
+        let clientID: XMPPClientID
+        let localID: String
+        let continuation: CheckedContinuation<MessageSendHandle, any Error>
+    }
+
+    struct PendingMessageDetail {
+        let clientID: XMPPClientID
+        let continuation: CheckedContinuation<MessageSnapshot, any Error>
     }
 }
 

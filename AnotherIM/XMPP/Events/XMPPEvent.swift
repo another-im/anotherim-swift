@@ -44,7 +44,7 @@ enum XMPPEventKind: Equatable {
     case chatsChanged(ChatSnapshot)
     case messageChanged(MessageChange)
     case messagePageLoaded(MessagePage)
-    case messageDetailLoaded(MessageSnapshot)
+    case messageDetailLoaded(MessageDetail)
     case messageSemantic(MessageSemantic)
     case messageSyncStarted(MessageSync)
     case messageSyncFinished(MessageSync)

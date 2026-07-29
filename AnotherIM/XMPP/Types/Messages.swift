@@ -107,6 +107,11 @@ struct MessagePage: Equatable {
     let before: MessageCursor?
 }
 
+struct MessageDetail: Equatable {
+    let operationID: XMPPOperationID
+    let message: MessageSnapshot
+}
+
 struct ChatSummarySnapshot: Equatable, Identifiable {
     let peerJID: BareJID
     let lastLocalID: String
@@ -197,7 +202,7 @@ enum MessageChatState: Equatable {
     case inactive
 }
 
-struct MessageSendHandle: Equatable {
+struct MessageSendHandle: Equatable, Sendable {
     let localID: String
 }
 

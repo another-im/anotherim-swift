@@ -37,6 +37,8 @@ final class AppEnvironment: ObservableObject {
     private let runtimeCreationError: Error?
     private let attachmentCreationError: Error?
     private let attachments: AttachmentService?
+    private var networkChangeMonitor: NetworkChangeMonitor?
+    private var isForeground = false
 
     private init(vault: AccountsVaultState, rootState: RootState, runtime: XMPPRuntime?, runtimeCreationError: Error?, logger: LogSink) {
         self.vault = vault
@@ -60,6 +62,14 @@ final class AppEnvironment: ObservableObject {
         } catch {
             attachmentCreationError = error
             attachments = nil
+        }
+
+        if runtime != nil {
+            networkChangeMonitor = NetworkChangeMonitor { [weak self] in
+                Task { @MainActor [weak self] in
+                    await self?.handleNetworkPathChange()
+                }
+            }
         }
     }
 
@@ -414,14 +424,15 @@ extension AppEnvironment {
     func handleScenePhase(_ phase: ScenePhase) async {
         switch phase {
         case .active:
+            isForeground = true
             calls?.setForeground(true)
             await bootstrap()
             if let runtime {
-                _ = try? await runtime.networkChanged()
                 await runtime.resumeAccounts()
             }
 
         case .background:
+            isForeground = false
             calls?.setForeground(false)
             if let runtime {
                 await runtime.suspendAccounts(excluding: calls?.activeAccount)
@@ -433,6 +444,11 @@ extension AppEnvironment {
         @unknown default:
             break
         }
+    }
+
+    private func handleNetworkPathChange() async {
+        guard isForeground || calls?.hasLiveCall == true, let runtime else { return }
+        _ = try? await runtime.networkChanged()
     }
 }
 

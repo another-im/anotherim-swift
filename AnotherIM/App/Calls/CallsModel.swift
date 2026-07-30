@@ -250,15 +250,12 @@ private extension CallsModel {
         case .call(let callEvent):
             await handle(callEvent, account: account)
 
-        case .disconnected, .saslFailed, .streamManagementFailed, .streamManagementResumeFailed:
-            guard let call = activeCall, call.owner == account else { return }
-            switch call.phase {
-            case .connected, .reconnecting, .ending, .finished:
-                break
+        case .disconnected, .streamManagementFailed, .streamManagementResumeFailed:
+            handleSignalingInterruption(account: account)
 
-            default:
-                await finish(callID: call.id, reason: .accountUnavailable, reportCallKit: true)
-            }
+        case .saslFailed:
+            guard let call = activeCall, call.owner == account, !call.isEndingOrFinished else { return }
+            await finish(callID: call.id, reason: .accountUnavailable, reportCallKit: true)
 
         default:
             break
@@ -363,9 +360,16 @@ private extension CallsModel {
 
         if event.state == .proceeded {
             await ensureWebRTCStarted(callID: call.id)
-            if call.direction == .outgoing, let session = activeCall?.session {
-                await rtc.makeOffer(session: session)
-            }
+            guard
+                var current = activeCall,
+                current.id == call.id,
+                current.direction == .outgoing,
+                !current.isInitialOfferRequested,
+                let session = current.session
+            else { return }
+            current.isInitialOfferRequested = true
+            activeCall = current
+            await rtc.makeOffer(session: session)
         }
     }
 
@@ -666,7 +670,13 @@ private extension CallsModel {
     func handle(_ event: WebRTCWrapper.Event) async {
         switch event {
         case .localDescription(let session, let type, let sdp):
-            guard let call = matchingCall(session) else { return }
+            guard
+                var call = matchingCall(session),
+                !call.isLocalDescriptionPending,
+                !call.isLocalDescriptionSubmitted
+            else { return }
+            call.isLocalDescriptionPending = true
+            activeCall = call
             do {
                 let operation = try await runtime.setCallLocalDescription(
                     sdp,
@@ -763,6 +773,7 @@ private extension CallsModel {
         if !failed {
             if case .description = operation {
                 var updated = call
+                updated.isLocalDescriptionPending = false
                 updated.isLocalDescriptionSubmitted = true
                 activeCall = updated
                 let candidates = pendingLocalICE.removeValue(forKey: call.id) ?? []
@@ -772,6 +783,22 @@ private extension CallsModel {
                 }
             }
             return
+        }
+
+        if isTransient(result) {
+            switch operation {
+            case .start, .respond, .description, .media:
+                log(
+                    "call action interrupted by reconnect",
+                    owner: call.owner,
+                    callID: call.id,
+                    message: result.error?.localizedDescription ?? String(describing: result.status)
+                )
+                return
+
+            case .candidate, .end:
+                break
+            }
         }
 
         let reason: Call.FinishReason
@@ -806,6 +833,18 @@ private extension CallsModel {
             return
         }
         await finish(callID: call.id, reason: reason, reportCallKit: true)
+    }
+
+    func handleSignalingInterruption(account: BareJID) {
+        guard var call = activeCall, call.owner == account, !call.isEndingOrFinished else { return }
+        guard call.mediaState != .connected else { return }
+        call.phase = .reconnecting
+        activeCall = call
+    }
+
+    func isTransient(_ result: XMPPActionResult) -> Bool {
+        result.status == .cancelled
+            || result.error?.code == Int32(AXC_ERROR_INTERRUPTED.rawValue)
     }
 
     func sendLocalICE(_ ice: WebRTCWrapper.ICE, session: CallSessionIdentity, call: Call) async {

@@ -85,6 +85,8 @@ struct Call: Equatable, Identifiable {
     var isCallKitStartRequested = false
     var isAnswered = false
     var isWebRTCStarted = false
+    var isInitialOfferRequested = false
+    var isLocalDescriptionPending = false
     var isLocalDescriptionSubmitted = false
     var isCallKitEndRequested = false
     var cancelBeforeSession = false

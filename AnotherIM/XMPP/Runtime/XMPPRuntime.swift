@@ -356,13 +356,15 @@ extension XMPPRuntime {
     }
 
     func suspendAccounts(excluding activeAccount: BareJID? = nil) {
-        for (account, clientID) in accountClients where account != activeAccount {
+        for (account, clientID) in accountClients
+        where account != activeAccount && clients[clientID]?.state != .suspended
+        {
             _ = try? send(clientID, factory: axc_action_make_suspend)
         }
     }
 
     func resumeAccounts() {
-        for clientID in accountClients.values {
+        for clientID in accountClients.values where clients[clientID]?.state == .suspended {
             _ = try? send(clientID, factory: axc_action_make_resume)
         }
     }

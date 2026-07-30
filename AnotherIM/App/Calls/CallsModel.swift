@@ -151,6 +151,7 @@ final class CallsModel: ObservableObject {
     func requestEnd() {
         guard var call = activeCall, !call.isCallKitEndRequested else { return }
         call.isCallKitEndRequested = true
+        call.localFailureReason = nil
         if call.isKnownToCallKit {
             activeCall = call
             callKit.requestEnd(call)
@@ -288,6 +289,7 @@ private extension CallsModel {
         case .remoteCandidate:
             guard
                 let call = matchingCall(event, account: account),
+                !call.isEndingOrFinished,
                 call.direction == .outgoing || call.isAnswered,
                 let session = call.session,
                 let candidate = event.candidate else { return }
@@ -441,6 +443,7 @@ private extension CallsModel {
     func handleRemoteDescription(_ event: XMPPCallEvent, account: BareJID) async {
         guard
             let call = matchingCall(event, account: account),
+            !call.isEndingOrFinished,
             call.direction == .outgoing || call.isAnswered,
             let session = call.session,
             let sdp = event.sdp,
@@ -622,13 +625,14 @@ private extension CallsModel {
         }
         call.phase = .ending
         call.isCallKitEndRequested = true
+        call.localFailureReason = nil
         activeCall = call
         callKit.complete(.end, callID: callID, success: true)
-        await rtc.stop(session: call.session)
 
         guard let sessionID = call.sessionID else {
             call.cancelBeforeSession = true
             activeCall = call
+            await rtc.stop(session: call.session)
             return
         }
 
@@ -646,7 +650,11 @@ private extension CallsModel {
             operations[operation] = .end(callID)
         } catch {
             log("call end failed", owner: call.owner, callID: callID, error: error)
-            await finish(callID: callID, reason: .applicationError, reportCallKit: false)
+            await finish(
+                callID: callID,
+                reason: call.connectedAt == nil ? .cancelled : .ended,
+                reportCallKit: false
+            )
         }
     }
 
@@ -672,6 +680,7 @@ private extension CallsModel {
         case .localDescription(let session, let type, let sdp):
             guard
                 var call = matchingCall(session),
+                !call.isEndingOrFinished,
                 !call.isLocalDescriptionPending,
                 !call.isLocalDescriptionSubmitted
             else { return }
@@ -691,15 +700,15 @@ private extension CallsModel {
             }
 
         case .localICE(let session, let ice):
-            guard let call = matchingCall(session) else { return }
+            guard let call = matchingCall(session), !call.isEndingOrFinished else { return }
             guard call.isLocalDescriptionSubmitted else {
                 pendingLocalICE[call.id, default: []].append(ice)
                 return
             }
-            await sendLocalICE(ice, session: session, call: call)
+            await sendLocalICE(ice, session: session)
 
         case .mediaState(let session, let state):
-            guard var call = matchingCall(session) else { return }
+            guard var call = matchingCall(session), !call.isEndingOrFinished else { return }
             call.mediaState = state
             switch state {
             case .checking:
@@ -737,7 +746,7 @@ private extension CallsModel {
             }
 
         case .failed(let session, let message):
-            guard let call = matchingCall(session) else { return }
+            guard let call = matchingCall(session), !call.isEndingOrFinished else { return }
             log("WebRTC failure", owner: call.owner, callID: call.id, message: message)
             await failMedia(call, reason: .connectivityError)
 
@@ -779,7 +788,7 @@ private extension CallsModel {
                 let candidates = pendingLocalICE.removeValue(forKey: call.id) ?? []
                 guard let session = updated.session else { return }
                 for candidate in candidates {
-                    await sendLocalICE(candidate, session: session, call: updated)
+                    await sendLocalICE(candidate, session: session)
                 }
             }
             return
@@ -847,8 +856,8 @@ private extension CallsModel {
             || result.error?.code == Int32(AXC_ERROR_INTERRUPTED.rawValue)
     }
 
-    func sendLocalICE(_ ice: WebRTCWrapper.ICE, session: CallSessionIdentity, call: Call) async {
-        guard matchingCall(session) != nil else { return }
+    func sendLocalICE(_ ice: WebRTCWrapper.ICE, session: CallSessionIdentity) async {
+        guard let call = matchingCall(session), !call.isEndingOrFinished else { return }
         do {
             let operation = try await runtime.addCallICECandidate(
                 ice.sdp,
@@ -888,11 +897,12 @@ private extension CallsModel {
             operations[operation] = .end(callID)
         } catch {
             log("call end failed", owner: call.owner, callID: call.id, error: error)
-            await finish(callID: call.id, reason: .applicationError, reportCallKit: true)
+            await finish(callID: call.id, reason: finishReason(reason), reportCallKit: true)
         }
     }
 
     func failMedia(_ call: Call, reason: Call.FinishReason) async {
+        guard !call.isEndingOrFinished else { return }
         guard let session = call.session else {
             await finish(callID: call.id, reason: reason, reportCallKit: true)
             return

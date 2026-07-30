@@ -3,7 +3,8 @@ import Foundation
 
 extension CallsModel {
     func log(_ message: String, owner: BareJID? = nil, sessionID: String? = nil, callID: UUID? = nil, error: (any Error)? = nil) {
-        log(message, owner: owner, sessionID: sessionID, callID: callID, message: error?.localizedDescription)
+        let details = (error as? XMPPError)?.description ?? error?.localizedDescription
+        log(message, owner: owner, sessionID: sessionID, callID: callID, message: details)
     }
 
     func log(_ event: String, owner: BareJID? = nil, sessionID: String? = nil, callID: UUID? = nil, message: String?) {

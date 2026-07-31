@@ -5,6 +5,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 @MainActor
+// swiftlint:disable:next type_body_length
 final class ChatViewModel: ObservableObject {
     @Published private(set) var messages: [MessageSnapshot] = []
     @Published private(set) var items: [ChatScreenItem] = []
@@ -38,6 +39,9 @@ final class ChatViewModel: ObservableObject {
     private var eventsTask: Task<Void, Never>?
     private var attachmentEventsTask: Task<Void, Never>?
     private var attachmentRefreshTask: Task<Void, Never>?
+    private var omemoIdentityRefreshTask: Task<Void, Never>?
+    private var omemoSyncTask: Task<Void, Never>?
+    private var omemoControlTask: Task<Void, Never>?
     private var typingTask: Task<Void, Never>?
     private var lastMarkedReadTimelineKey: MessageTimelineKey?
     private var loggedEncryptionInvariantIDs = Set<String>()
@@ -56,11 +60,18 @@ final class ChatViewModel: ObservableObject {
         eventsTask?.cancel()
         attachmentEventsTask?.cancel()
         attachmentRefreshTask?.cancel()
+        omemoIdentityRefreshTask?.cancel()
+        omemoSyncTask?.cancel()
+        omemoControlTask?.cancel()
         typingTask?.cancel()
     }
 
     var title: String {
         chat.title
+    }
+
+    var supportsOMEMO: Bool {
+        chat.peerJID.localpart != nil
     }
 
     var attachmentLimit: Int {
@@ -93,6 +104,7 @@ final class ChatViewModel: ObservableObject {
     }
 
     var showsOMEMOStatusSurface: Bool {
+        guard supportsOMEMO else { return false }
         guard !isOMEMOSynchronizing else { return true }
         guard let status = omemoDialog?.status else { return true }
 
@@ -129,7 +141,11 @@ final class ChatViewModel: ObservableObject {
                 }
             }
             loadInitial(runtime: runtime)
-            await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: accountOnline)
+            if supportsOMEMO {
+                await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: accountOnline)
+            } else {
+                updateCanSend()
+            }
         } catch {
             lastError = error.localizedDescription
         }
@@ -150,6 +166,14 @@ final class ChatViewModel: ObservableObject {
         attachmentEventsTask = nil
         attachmentRefreshTask?.cancel()
         attachmentRefreshTask = nil
+        omemoIdentityRefreshTask?.cancel()
+        omemoIdentityRefreshTask = nil
+        omemoSyncTask?.cancel()
+        omemoSyncTask = nil
+        omemoControlTask?.cancel()
+        omemoControlTask = nil
+        isOMEMOSynchronizing = false
+        isOMEMOWorking = false
 
         let abandonedAttachments = pendingAttachments
         let abandonedLocalID = pendingDraftLocalID
@@ -360,34 +384,43 @@ final class ChatViewModel: ObservableObject {
     }
 
     func synchronizeOMEMO() {
-        guard accountOnline, !isOMEMOSynchronizing else { return }
+        guard supportsOMEMO, accountOnline, omemoSyncTask == nil else { return }
         guard let runtime = try? appEnv.xmppRuntime() else { return }
         isOMEMOSynchronizing = true
         updateCanSend()
 
-        Task {
+        omemoSyncTask = Task { [weak self] in
+            guard let self else { return }
+            defer {
+                omemoSyncTask = nil
+                isOMEMOSynchronizing = false
+                updateCanSend()
+            }
             do {
                 guard let clientID = await runtime.clientID(for: owner) else {
                     throw XMPPError.from(code: AXC_ERROR_NOT_FOUND)
                 }
                 let operationID = try await runtime.syncOMEMO(for: chat.peerJID, account: owner)
                 _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
+                await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: false)
+            } catch is CancellationError {
+                return
             } catch {
-                isOMEMOSynchronizing = false
-                updateCanSend()
                 lastError = error.localizedDescription
             }
         }
     }
 
     func setDialogPolicy(_ policy: OMEMOPolicy?) {
-        guard !isOMEMOWorking else { return }
+        guard supportsOMEMO, omemoControlTask == nil else { return }
         guard let runtime = try? appEnv.xmppRuntime() else { return }
         isOMEMOWorking = true
         updateCanSend()
 
-        Task {
+        omemoControlTask = Task { [weak self] in
+            guard let self else { return }
             defer {
+                omemoControlTask = nil
                 isOMEMOWorking = false
                 updateCanSend()
             }
@@ -410,6 +443,8 @@ final class ChatViewModel: ObservableObject {
                 }
                 _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
                 await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: accountOnline)
+            } catch is CancellationError {
+                return
             } catch {
                 lastError = error.localizedDescription
             }
@@ -417,13 +452,15 @@ final class ChatViewModel: ObservableObject {
     }
 
     func setTrust(_ trust: OMEMOTrust, for identity: OMEMOIdentitySnapshot) {
-        guard !isOMEMOWorking else { return }
+        guard supportsOMEMO, omemoControlTask == nil else { return }
         guard let runtime = try? appEnv.xmppRuntime() else { return }
         isOMEMOWorking = true
         updateCanSend()
 
-        Task {
+        omemoControlTask = Task { [weak self] in
+            guard let self else { return }
             defer {
+                omemoControlTask = nil
                 isOMEMOWorking = false
                 updateCanSend()
             }
@@ -438,6 +475,8 @@ final class ChatViewModel: ObservableObject {
                 )
                 _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
                 await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: accountOnline)
+            } catch is CancellationError {
+                return
             } catch {
                 lastError = error.localizedDescription
             }
@@ -445,13 +484,18 @@ final class ChatViewModel: ObservableObject {
     }
 
     func resetOMEMOSessions() {
-        guard !isOMEMOWorking else { return }
+        guard supportsOMEMO, omemoControlTask == nil else { return }
         guard let runtime = try? appEnv.xmppRuntime() else { return }
+        omemoSyncTask?.cancel()
+        omemoSyncTask = nil
+        isOMEMOSynchronizing = false
         isOMEMOWorking = true
         updateCanSend()
 
-        Task {
+        omemoControlTask = Task { [weak self] in
+            guard let self else { return }
             defer {
+                omemoControlTask = nil
                 isOMEMOWorking = false
                 updateCanSend()
             }
@@ -464,7 +508,9 @@ final class ChatViewModel: ObservableObject {
                     account: owner
                 )
                 _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
-                await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: accountOnline)
+                await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: false)
+            } catch is CancellationError {
+                return
             } catch {
                 lastError = error.localizedDescription
             }
@@ -575,38 +621,35 @@ private extension ChatViewModel {
             }
 
         case .omemoSelfReady, .omemoDialogsInvalidated:
+            guard supportsOMEMO else { return }
             await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: accountOnline)
 
         case .omemoDialogChanged(let snapshot):
-            guard snapshot.jid == chat.peerJID else { return }
+            guard supportsOMEMO, snapshot.jid == chat.peerJID else { return }
             applyOMEMODialog(snapshot)
 
         case .omemoIdentitiesChanged(let jid, let identities):
-            guard jid == chat.peerJID else { return }
+            guard supportsOMEMO, jid == chat.peerJID else { return }
+            omemoIdentityRefreshTask?.cancel()
+            omemoIdentityRefreshTask = nil
             omemoIdentities = identities
 
         case .omemoIdentityChanged(let change):
-            guard change.identity.jid == chat.peerJID else { return }
-            let identities = try? await runtime.omemoIdentitySnapshots(
-                for: chat.peerJID,
-                account: owner
-            )
-            if let identities {
-                omemoIdentities = identities
-            }
+            guard supportsOMEMO, change.identity.jid == chat.peerJID else { return }
+            scheduleOMEMOIdentityRefresh(runtime: runtime)
 
         case .omemoSyncStarted(let sync):
-            guard sync.jid == chat.peerJID else { return }
+            guard supportsOMEMO, sync.jid == chat.peerJID else { return }
             isOMEMOSynchronizing = true
             updateCanSend()
 
         case .omemoSyncFinished(let sync):
-            guard sync.jid == chat.peerJID else { return }
+            guard supportsOMEMO, sync.jid == chat.peerJID else { return }
             isOMEMOSynchronizing = false
             await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: false)
 
         case .omemoSyncFailed(let sync, let error):
-            guard sync == nil || sync?.jid == chat.peerJID else { return }
+            guard supportsOMEMO, sync == nil || sync?.jid == chat.peerJID else { return }
             isOMEMOSynchronizing = false
             await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: false)
             lastError = omemoDialog?.lastError
@@ -648,6 +691,10 @@ private extension ChatViewModel {
     }
 
     func refreshOMEMO(runtime: XMPPRuntime, synchronizeIfNeeded: Bool) async {
+        guard supportsOMEMO else {
+            updateCanSend()
+            return
+        }
         do {
             let snapshot = try await runtime.omemoDialogSnapshot(
                 for: chat.peerJID,
@@ -672,12 +719,28 @@ private extension ChatViewModel {
         }
     }
 
+    func scheduleOMEMOIdentityRefresh(runtime: XMPPRuntime) {
+        omemoIdentityRefreshTask?.cancel()
+        omemoIdentityRefreshTask = Task { [weak self] in
+            guard let self else { return }
+            await Task.yield()
+            guard !Task.isCancelled else { return }
+            let identities = try? await runtime.omemoIdentitySnapshots(
+                for: chat.peerJID,
+                account: owner
+            )
+            guard !Task.isCancelled, let identities else { return }
+            omemoIdentities = identities
+            omemoIdentityRefreshTask = nil
+        }
+    }
+
     func updateCanSend() {
-        canCall = accountOnline
+        canCall = accountOnline && supportsOMEMO
         canSend = accountOnline
-            && !isOMEMOSynchronizing
+            && supportsOMEMO
             && !isOMEMOWorking
-            && (omemoDialog?.permitsSending ?? false)
+            && omemoDialog?.permitsSending == true
     }
 
     func applyOMEMODialog(_ snapshot: OMEMODialogSnapshot) {
@@ -736,7 +799,7 @@ private extension ChatViewModel {
         var staged: [MessageAttachmentDraft] = []
         do {
             for item in items.prefix(availableCount) {
-                staged.append(try await stager(item))
+                try staged.append(await stager(item))
             }
         } catch {
             if let attachmentService {
@@ -854,7 +917,7 @@ private extension ChatViewModel {
     }
 
     var isOMEMOSessionReady: Bool {
-        guard !isOMEMOSynchronizing, !isOMEMOWorking else { return false }
+        guard supportsOMEMO, !isOMEMOWorking else { return false }
         guard let status = omemoDialog?.status else { return false }
 
         switch status {

@@ -183,7 +183,7 @@ extension XMPPRuntime {
             throw AccountManagementError.alreadyExists(account.bareJID)
         }
 
-        removeClient(clientID)
+        try removeClient(clientID)
         if !trustedCertificates.isEmpty {
             transferredCertificateTrust[account.bareJID] = trustedCertificates
         }
@@ -199,15 +199,20 @@ extension XMPPRuntime {
         }
     }
 
-    func removeAccount(_ account: BareJID) {
-        subscriptionRequests.removeValue(forKey: account)
-        transferredCertificateTrust.removeValue(forKey: account)
-        guard let clientID = accountClients[account] else { return }
-        removeClient(clientID)
+    func removeAccount(_ account: BareJID) throws {
+        guard let clientID = accountClients[account] else {
+            subscriptionRequests.removeValue(forKey: account)
+            transferredCertificateTrust.removeValue(forKey: account)
+            return
+        }
+        try removeClient(clientID)
     }
 
-    func removeClient(_ clientID: XMPPClientID) {
-        guard let context = clients.removeValue(forKey: clientID) else { return }
+    func removeClient(_ clientID: XMPPClientID) throws {
+        guard let context = clients[clientID] else { return }
+        try checkXMPP(axc_runtime_remove_client(runtime, clientID.rawValue))
+
+        clients.removeValue(forKey: clientID)
         if let account = context.purpose.account, accountClients[account] == clientID {
             subscriptionRequests.removeValue(forKey: account)
             transferredCertificateTrust.removeValue(forKey: account)
@@ -215,14 +220,13 @@ extension XMPPRuntime {
         registrationSubmissions.removeValue(forKey: clientID)
         accountClients = accountClients.filter { $0.value != clientID }
         cancelPendingOperations(for: clientID)
-        _ = axc_runtime_remove_client(runtime, clientID.rawValue)
         axc_client_free(context.pointer)
     }
 
     func removeAllClients() {
         let clientIDs = Array(clients.keys)
         for clientID in clientIDs {
-            removeClient(clientID)
+            try? removeClient(clientID)
         }
     }
 

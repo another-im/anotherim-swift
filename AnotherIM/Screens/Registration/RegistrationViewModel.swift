@@ -33,6 +33,7 @@ final class RegistrationViewModel: ObservableObject {
 
     private let appEnv: AppEnvironment
     private let worker = RegistrationWorker()
+    private var registrationTask: Task<Void, Never>?
     private var attemptNumber = 0
     private var challengeUsername = ""
     private var challengePassword = ""
@@ -40,6 +41,10 @@ final class RegistrationViewModel: ObservableObject {
     init(appEnv: AppEnvironment) {
         self.appEnv = appEnv
         selectedServer = .anotherIM
+    }
+
+    deinit {
+        registrationTask?.cancel()
     }
 
     var isManualServer: Bool {
@@ -69,18 +74,22 @@ final class RegistrationViewModel: ObservableObject {
 
 // MARK: - Actions
 extension RegistrationViewModel {
-    func submit() async {
+    func submit() {
         if captchaState == nil {
-            await startRegistration(keepingCaptchaError: false)
+            beginRegistration(keepingCaptchaError: false)
         } else {
-            await submitCaptcha()
+            Task {
+                await submitCaptcha()
+            }
         }
     }
 
-    func reloadCaptcha() async {
+    func reloadCaptcha() {
         guard captchaState != nil else { return }
         captcha = ""
-        await startRegistration(keepingCaptchaError: true)
+        registrationTask?.cancel()
+        registrationTask = nil
+        beginRegistration(keepingCaptchaError: true)
     }
 
     func approveCert() async {
@@ -93,6 +102,8 @@ extension RegistrationViewModel {
 
     func reset() async {
         attemptNumber += 1
+        registrationTask?.cancel()
+        registrationTask = nil
         await worker.reset()
         resetChallenge()
         registrationPhase = .idle
@@ -101,9 +112,28 @@ extension RegistrationViewModel {
 
 // MARK: - Registration flow
 private extension RegistrationViewModel {
-    func startRegistration(keepingCaptchaError: Bool) async {
+    func beginRegistration(keepingCaptchaError: Bool) {
+        guard registrationTask == nil else { return }
         attemptNumber += 1
         let currentAttempt = attemptNumber
+        registrationTask = Task { [weak self] in
+            guard let self else { return }
+            await performRegistration(
+                keepingCaptchaError: keepingCaptchaError,
+                attempt: currentAttempt
+            )
+        }
+    }
+
+    func performRegistration(
+        keepingCaptchaError: Bool,
+        attempt currentAttempt: Int
+    ) async {
+        defer {
+            if attemptNumber == currentAttempt {
+                registrationTask = nil
+            }
+        }
         let savedCaptchaError = captchaError
 
         validateCustomServer()
@@ -151,6 +181,10 @@ private extension RegistrationViewModel {
                 }
             )
             registrationPhase = .completed(result.account.bareJID)
+        } catch is CancellationError {
+            if attemptNumber == currentAttempt {
+                await worker.reset()
+            }
         } catch is AccountManagementError {
             await handleRegistrationFailure(.accountAlreadyExists, attempt: currentAttempt)
         } catch let error as RegistrationError {
@@ -174,10 +208,8 @@ private extension RegistrationViewModel {
         if error == .captchaRejected {
             captcha = ""
             captchaError = error.localizedText
-            Task { [weak self] in
-                guard let self, self.attemptNumber == attempt else { return }
-                await self.startRegistration(keepingCaptchaError: true)
-            }
+            registrationTask = nil
+            beginRegistration(keepingCaptchaError: true)
             return
         }
 
@@ -453,7 +485,7 @@ private actor RegistrationWorker {
         registrationContinuation = nil
 
         if let runtime, let provisionalClientID {
-            await runtime.removeClient(provisionalClientID)
+            try? await runtime.removeClient(provisionalClientID)
         }
         if let provisionalAccount, let applicationSupportURL {
             try? provisionalAccount.removeStorage(applicationSupportURL: applicationSupportURL)
@@ -589,6 +621,7 @@ private enum RegistrationError: Error, Equatable {
     case captchaRejected
     case certificateRejected
     case certificateApprovalFailed
+    case serverUnavailable
     case connectionFailed
     case streamClosed
     case accountAlreadyExists
@@ -617,6 +650,9 @@ private enum RegistrationError: Error, Equatable {
 
         case .certificateApprovalFailed:
             L10n.Certificate.Error.certificateApprovalFailed
+
+        case .serverUnavailable:
+            L10n.Login.Error.serverUnavailable
 
         case .connectionFailed:
             L10n.Login.Error.connectionFailed
@@ -661,6 +697,8 @@ private enum RegistrationError: Error, Equatable {
             self = .registrationUnavailable
         } else if error.code == Int32(AXC_ERROR_CERTIFICATE_REJECTED.rawValue) {
             self = .certificateRejected
+        } else if error.code == Int32(AXC_ERROR_TIMEOUT.rawValue) {
+            self = .serverUnavailable
         } else if error.category == Int32(AXC_ERROR_CATEGORY_TRANSPORT.rawValue) {
             self = .connectionFailed
         } else if let serverText, !serverText.isEmpty {

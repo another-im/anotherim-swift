@@ -95,9 +95,7 @@ struct LoginScreen: View {
 
                 Button {
                     focus = nil
-                    Task {
-                        await viewModel.tryLogin()
-                    }
+                    viewModel.startLogin()
                 } label: {
                     Text(L10n.Login.btn)
                 }

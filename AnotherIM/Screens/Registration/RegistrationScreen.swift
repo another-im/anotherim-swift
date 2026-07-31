@@ -252,11 +252,7 @@ private extension RegistrationScreen {
             SharedInputView(header: L10n.Registration.Captcha.label) {
                 CaptchaView(
                     state: captchaState,
-                    reload: {
-                        Task {
-                            await viewModel.reloadCaptcha()
-                        }
-                    }
+                    reload: viewModel.reloadCaptcha
                 )
 
                 UniversalInputCollection.TextField(
@@ -280,9 +276,7 @@ private extension RegistrationScreen {
     var submitButton: some View {
         Button {
             focus = nil
-            Task {
-                await viewModel.submit()
-            }
+            viewModel.submit()
         } label: {
             Text(L10n.Registration.btn)
         }

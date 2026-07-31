@@ -54,8 +54,8 @@ struct ChatScreen: View {
         .sharedTopBar(
             title: viewModel.title,
             subtitle: viewModel.subtitle,
-            titleIcon: Image(systemName: viewModel.omemoHeaderIconName),
-            titleIconAction: showEncryptionDetails,
+            titleIcon: headerEncryptionIcon,
+            titleIconAction: headerEncryptionAction,
             background: .material(.ultraThinMaterial),
             leading: {
                 SharedTopBarButton(
@@ -212,6 +212,7 @@ private extension ChatScreen {
     }
 
     func showEncryptionDetails() {
+        guard viewModel.supportsOMEMO else { return }
         router.showScreen(.fullScreenCover) { _ in
             ChatOMEMOSecuritySheet(viewModel: viewModel)
         }
@@ -223,6 +224,16 @@ private extension ChatScreen {
         withAnimation(.easeOut(duration: 0.2)) {
             showsJumpButton = shouldShow
         }
+    }
+
+    var headerEncryptionIcon: Image? {
+        guard viewModel.supportsOMEMO else { return nil }
+        return Image(systemName: viewModel.omemoHeaderIconName)
+    }
+
+    var headerEncryptionAction: (() -> Void)? {
+        guard viewModel.supportsOMEMO else { return nil }
+        return showEncryptionDetails
     }
 }
 

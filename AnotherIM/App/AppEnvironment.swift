@@ -289,7 +289,7 @@ extension AppEnvironment {
             _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
         } catch {
             await attachments?.suspendAccount(provisionalAccount.bareJID)
-            await runtime.removeClient(clientID)
+            try? await runtime.removeClient(clientID)
             if didInsertAccount {
                 try? await store.removeAccount(provisionalAccount.bareJID)
             }
@@ -301,7 +301,7 @@ extension AppEnvironment {
 
     func discardProvisionalAccount(_ account: AccountRecord, clientID: XMPPClientID?) async {
         if let clientID, let runtime {
-            await runtime.removeClient(clientID)
+            try? await runtime.removeClient(clientID)
         }
         try? account.removeStorage(applicationSupportURL: vault.applicationSupportURL)
     }
@@ -325,7 +325,7 @@ extension AppEnvironment {
             return clientID
         } catch {
             await attachments?.suspendAccount(account.bareJID)
-            await runtime.removeAccount(account.bareJID)
+            try? await runtime.removeAccount(account.bareJID)
             throw error
         }
     }
@@ -365,7 +365,7 @@ extension AppEnvironment {
                 _ = try await runtime.connect(clientID)
             } catch {
                 await attachments?.suspendAccount(bareJID)
-                await runtime.removeAccount(bareJID)
+                try? await runtime.removeAccount(bareJID)
                 _ = try? await store.setAccountEnabled(false, for: bareJID)
                 throw error
             }
@@ -375,7 +375,7 @@ extension AppEnvironment {
             }
             _ = try await store.setAccountEnabled(false, for: bareJID)
             await attachments?.suspendAccount(bareJID)
-            await runtime.removeAccount(bareJID)
+            try await runtime.removeAccount(bareJID)
         }
 
         await publishAccountsChange()
@@ -385,20 +385,25 @@ extension AppEnvironment {
         guard let store else {
             throw AccountsStoreError.missingAccount(account.bareJID.rawValue)
         }
+        let runtime = try xmppRuntime()
+        let applicationSupportURL = try vault.applicationSupportURL
 
         if calls?.activeAccount == account.bareJID {
             await calls?.terminateActiveCall()
         }
+        try await deactivateOMEMOForRemoval(
+            account,
+            runtime: runtime,
+            applicationSupportURL: applicationSupportURL
+        )
         await attachments?.suspendAccount(account.bareJID)
+        try await runtime.removeAccount(account.bareJID)
         try await store.removeAccount(account.bareJID)
-        if let runtime {
-            await runtime.removeAccount(account.bareJID)
-        }
         await attachments?.removeAccount(account.bareJID)
         await publishAccountsChange()
 
         do {
-            try account.removeStorage(applicationSupportURL: vault.applicationSupportURL)
+            try account.removeStorage(applicationSupportURL: applicationSupportURL)
         } catch {
             logger.log(
                 "[accounts]",
@@ -410,6 +415,41 @@ extension AppEnvironment {
                 ],
                 nil
             )
+        }
+    }
+
+    private func deactivateOMEMOForRemoval(
+        _ account: AccountRecord,
+        runtime: XMPPRuntime,
+        applicationSupportURL: URL
+    ) async throws {
+        let existingClientID = await runtime.clientID(for: account.bareJID)
+        let clientID: XMPPClientID
+        if let existingClientID {
+            clientID = existingClientID
+        } else {
+            clientID = try await runtime.addAccount(
+                account,
+                applicationSupportURL: applicationSupportURL
+            )
+        }
+
+        do {
+            if !(await runtime.state(for: account.bareJID).permitsOnlineActions) {
+                let connectOperation = try await runtime.connect(clientID)
+                _ = try await runtime.waitForCompletion(connectOperation, clientID: clientID)
+            }
+
+            let disableOperation = try await runtime.setOMEMOEnabled(
+                false,
+                account: account.bareJID
+            )
+            _ = try await runtime.waitForCompletion(disableOperation, clientID: clientID)
+        } catch {
+            if existingClientID == nil {
+                try? await runtime.removeClient(clientID)
+            }
+            throw error
         }
     }
 

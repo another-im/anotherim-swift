@@ -50,7 +50,7 @@
 "Settings.Accounts.error.unavailable" = "This account is unavailable. Enable it and wait for the connection.";
 "Settings.Accounts.error.missing" = "This account no longer exists.";
 "Settings.Accounts.remove.title" = "Remove account?";
-"Settings.Accounts.remove.action" = "Remove Account";
+"Settings.Accounts.remove.action" = "Remove account from this device";
 "Settings.Profile.edit" = "Edit Profile";
 "Settings.Profile.fullName" = "Full name";
 "Settings.Profile.nickname" = "Nickname";
@@ -116,6 +116,7 @@
 "Login.noAccount" = "Don't have an account?";
 "Login.createNew" = "Create new";
 "Login.Error.invalidCredentials" = "Invalid username or password";
+"Login.Error.serverUnavailable" = "Server is unavailable";
 "Login.Error.connectionFailed" = "Connection failed. Check internet connection, JID and password";
 "Login.Error.streamClosed" = "Connection was closed";
 "Login.Error.unknown" = "Unknown error";

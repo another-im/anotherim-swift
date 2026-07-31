@@ -14,6 +14,7 @@ enum LoginPhase: Equatable {
 enum LoginError: Error, Equatable {
     case invalidCredentials
     case certificateRejected
+    case serverUnavailable
     case connectionFailed
     case certificateApprovalFailed
     case streamClosed
@@ -27,6 +28,9 @@ enum LoginError: Error, Equatable {
 
         case .certificateRejected:
             L10n.Certificate.Error.certificateRejected
+
+        case .serverUnavailable:
+            L10n.Login.Error.serverUnavailable
 
         case .connectionFailed:
             L10n.Login.Error.connectionFailed
@@ -50,6 +54,8 @@ enum LoginError: Error, Equatable {
             self = .invalidCredentials
         } else if error.code == Int32(AXC_ERROR_CERTIFICATE_REJECTED.rawValue) {
             self = .certificateRejected
+        } else if error.code == Int32(AXC_ERROR_TIMEOUT.rawValue) {
+            self = .serverUnavailable
         } else if error.category == Int32(AXC_ERROR_CATEGORY_TRANSPORT.rawValue) {
             self = .connectionFailed
         } else {
@@ -67,10 +73,15 @@ final class LoginViewModel: ObservableObject {
 
     private let appEnv: AppEnvironment
     private let worker = LoginWorker()
+    private var loginTask: Task<Void, Never>?
     private var attemptNumber = 0
 
     init(appEnv: AppEnvironment) {
         self.appEnv = appEnv
+    }
+
+    deinit {
+        loginTask?.cancel()
     }
 
     var isInputValid: Bool {
@@ -87,9 +98,44 @@ final class LoginViewModel: ObservableObject {
         }
     }
 
-    func tryLogin() async {
+    func startLogin() {
+        guard loginTask == nil else { return }
         attemptNumber += 1
         let currentAttempt = attemptNumber
+        loginTask = Task { [weak self] in
+            guard let self else { return }
+            await performLogin(attempt: currentAttempt)
+        }
+    }
+
+    func approveCert() async {
+        await worker.finishCertificateChallenge(approved: true)
+    }
+
+    func rejectCert() async {
+        await worker.finishCertificateChallenge(approved: false)
+    }
+
+    func reset() async {
+        attemptNumber += 1
+        loginTask?.cancel()
+        loginTask = nil
+        await worker.reset()
+        loginPhase = .idle
+    }
+
+    static func makeBareJID(from text: String) -> BareJID? {
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let jid = try? BareJID(value), jid.localpart != nil else { return nil }
+        return jid
+    }
+
+    private func performLogin(attempt currentAttempt: Int) async {
+        defer {
+            if attemptNumber == currentAttempt {
+                loginTask = nil
+            }
+        }
 
         guard let bareJID = Self.makeBareJID(from: jidText), !password.isEmpty else {
             loginPhase = .error(LoginError.invalidCredentials.localizedText)
@@ -122,6 +168,10 @@ final class LoginViewModel: ObservableObject {
             )
             guard attemptNumber == currentAttempt else { return }
             loginPhase = .completed(result.account.bareJID)
+        } catch is CancellationError {
+            if attemptNumber == currentAttempt {
+                await worker.reset()
+            }
         } catch is AccountManagementError {
             await handleFailure(.accountAlreadyExists, attempt: currentAttempt)
         } catch let error as LoginError {
@@ -131,26 +181,6 @@ final class LoginViewModel: ObservableObject {
         } catch {
             await handleFailure(.unknown, attempt: currentAttempt)
         }
-    }
-
-    func approveCert() async {
-        await worker.finishCertificateChallenge(approved: true)
-    }
-
-    func rejectCert() async {
-        await worker.finishCertificateChallenge(approved: false)
-    }
-
-    func reset() async {
-        attemptNumber += 1
-        await worker.reset()
-        loginPhase = .idle
-    }
-
-    static func makeBareJID(from text: String) -> BareJID? {
-        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let jid = try? BareJID(value), jid.localpart != nil else { return nil }
-        return jid
     }
 
     private func handleFailure(_ error: LoginError, attempt: Int) async {
@@ -264,7 +294,7 @@ private actor LoginWorker {
     func reset() async {
         finishCertificateChallenge(approved: false)
         if let runtime, let provisionalClientID {
-            await runtime.removeClient(provisionalClientID)
+            try? await runtime.removeClient(provisionalClientID)
         }
         if let provisionalAccount, let applicationSupportURL {
             try? provisionalAccount.removeStorage(applicationSupportURL: applicationSupportURL)

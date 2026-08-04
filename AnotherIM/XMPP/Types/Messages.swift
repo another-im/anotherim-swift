@@ -136,6 +136,21 @@ struct ChatSummarySnapshot: Equatable, Identifiable {
         guard timestamp > 0 else { return nil }
         return Date(timeIntervalSince1970: TimeInterval(timestamp))
     }
+
+    static func empty(peerJID: BareJID) -> ChatSummarySnapshot {
+        ChatSummarySnapshot(
+            peerJID: peerJID,
+            lastLocalID: "",
+            preview: nil,
+            previewTruncated: false,
+            timestamp: 0,
+            archiveSequence: 0,
+            direction: .inbound,
+            delivery: .received,
+            encryption: .none,
+            unreadCount: 0
+        )
+    }
 }
 
 struct ChatSnapshot: Equatable {

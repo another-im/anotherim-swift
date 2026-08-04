@@ -1,7 +1,7 @@
 import AnotherXMPPC
 import Foundation
 
-struct XMPPError: Error, Equatable, CustomStringConvertible {
+struct XMPPError: Error, Equatable, CustomStringConvertible, LocalizedError {
     let code: Int32
     let category: Int32
     let stage: Int32
@@ -21,6 +21,10 @@ struct XMPPError: Error, Equatable, CustomStringConvertible {
             components.append(serverText)
         }
         return components.joined(separator: ": ")
+    }
+
+    var errorDescription: String? {
+        description
     }
 
     static func invalidJID(_ value: String) -> XMPPError {

@@ -26,6 +26,7 @@ enum AccountsVaultState {
 final class AppEnvironment: ObservableObject {
     @Published private(set) var rootState: RootState
     @Published private(set) var accountsRevision: UInt64 = 0
+    @Published private(set) var clientScopeRevision: UInt64 = 0
 
     private(set) var vault: AccountsVaultState
     private(set) var store: AccountsStore?
@@ -234,6 +235,7 @@ extension AppEnvironment {
                 }
             }
 
+            clientScopeRevision &+= 1
             await refreshAppState()
             return nil
         } catch {
@@ -242,6 +244,7 @@ extension AppEnvironment {
             }
             store = nil
             rootState = .locked
+            clientScopeRevision &+= 1
             return error.localizedDescription
         }
     }
@@ -254,6 +257,7 @@ extension AppEnvironment {
         }
         store = nil
         await refreshAppState()
+        clientScopeRevision &+= 1
     }
 }
 
@@ -508,6 +512,28 @@ extension AppEnvironment {
             ],
             nil
         )
+    }
+
+    func logChatError(
+        operation: String,
+        owner: BareJID,
+        dialog: BareJID,
+        error: any Error
+    ) {
+        var metadata = [
+            "dialog": dialog.rawValue,
+            "operation": operation,
+            "owner": owner.rawValue
+        ]
+        if let error = error as? XMPPError {
+            metadata["action"] = String(error.actionType)
+            metadata["category"] = String(error.category)
+            metadata["code"] = String(error.code)
+            metadata["operation_id"] = String(error.operationID)
+            metadata["stage"] = String(error.stage)
+        }
+        metadata["error"] = error.localizedDescription
+        logger.log("[chat]", .error, "operation failed", metadata, nil)
     }
 
     private static func makeLogger() -> LogSink {

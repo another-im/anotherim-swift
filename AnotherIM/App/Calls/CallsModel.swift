@@ -22,6 +22,11 @@ final class CallsModel: ObservableObject {
         }
     }
 
+    private struct OperationTask {
+        let kind: OperationKind
+        let task: Task<Void, Never>
+    }
+
     @Published private(set) var activeCall: Call?
     let rendererRegistry: VideoRendererRegistry
 
@@ -34,7 +39,7 @@ final class CallsModel: ObservableObject {
     private var rtcTask: Task<Void, Never>?
     private var cleanupTask: Task<Void, Never>?
     private var services: [BareJID: [XMPPCallExternalService]] = [:]
-    private var operations: [XMPPOperationID: OperationKind] = [:]
+    private var operationTasks: [XMPPOperationID: OperationTask] = [:]
     private var cancelledStartAccounts: [XMPPOperationID: BareJID] = [:]
     private var pendingLocalICE: [UUID: [WebRTCWrapper.ICE]] = [:]
     private var acceptsIncomingCalls = true
@@ -53,6 +58,9 @@ final class CallsModel: ObservableObject {
         callKitTask?.cancel()
         rtcTask?.cancel()
         cleanupTask?.cancel()
+        for operation in operationTasks.values {
+            operation.task.cancel()
+        }
     }
 
     var activeAccount: BareJID? {
@@ -101,7 +109,7 @@ final class CallsModel: ObservableObject {
         rtcTask = nil
         cleanupTask?.cancel()
         cleanupTask = nil
-        operations.removeAll()
+        cancelAllOperationTasks()
         cancelledStartAccounts.removeAll()
         pendingLocalICE.removeAll()
         if let session = activeCall?.session {
@@ -233,18 +241,33 @@ final class CallsModel: ObservableObject {
         if let operationID = call.startOperationID, call.sessionID == nil {
             cancelledStartAccounts[operationID] = call.owner
         }
-        operations.removeAll()
+        cancelOperationTasks(for: call.id)
         pendingLocalICE.removeAll()
         activeCall = nil
     }
 }
 
 private extension CallsModel {
-    func handle(_ event: XMPPEvent) async {
-        if case .actionResult(let result) = event.kind {
-            await handle(result)
-            return
+    func cancelAllOperationTasks() {
+        let tasks = operationTasks.values.map(\.task)
+        operationTasks.removeAll()
+        for task in tasks {
+            task.cancel()
         }
+    }
+
+    func cancelOperationTasks(for callID: UUID) {
+        let operationIDs = operationTasks.compactMap { operationID, operation -> XMPPOperationID? in
+            guard operation.kind.callID == callID else { return nil }
+            guard cancelledStartAccounts[operationID] == nil else { return nil }
+            return operationID
+        }
+        for operationID in operationIDs {
+            operationTasks.removeValue(forKey: operationID)?.task.cancel()
+        }
+    }
+
+    func handle(_ event: XMPPEvent) async {
         guard let account = event.account else { return }
 
         switch event.kind {
@@ -433,10 +456,14 @@ private extension CallsModel {
         activeCall = call
         do {
             let operation = try await runtime.respondToCall(AXC_CALL_RESPONSE_RINGING, sessionID: sessionID, account: account)
-            operations[operation] = .respond(call.id)
+            track(operation, as: .respond(call.id), account: account)
         } catch {
             log("incoming ringing failed", owner: account, sessionID: sessionID, error: error)
-            await finish(callID: call.id, reason: .applicationError, reportCallKit: true)
+            await finish(
+                callID: call.id,
+                reason: finishReason(error, fallback: .applicationError),
+                reportCallKit: true
+            )
         }
     }
 
@@ -502,8 +529,10 @@ private extension CallsModel {
                 if let sessionID = call.sessionID {
                     _ = try? await runtime.endCall(sessionID: sessionID, reason: .generalError, account: call.owner)
                 }
+                cancelOperationTasks(for: call.id)
+            } else {
+                cancelAllOperationTasks()
             }
-            operations.removeAll()
             pendingLocalICE.removeAll()
             activeCall = nil
         }
@@ -548,7 +577,7 @@ private extension CallsModel {
             current.phase = current.isCallKitEndRequested ? .ending : .calling
             current.cancelBeforeSession = current.cancelBeforeSession || current.isCallKitEndRequested
             activeCall = current
-            operations[operation] = .start(callID)
+            track(operation, as: .start(callID), account: call.owner)
             callKit.complete(.start, callID: callID, success: true)
             if current.isCallKitEndRequested {
                 callKit.requestEnd(current)
@@ -556,7 +585,11 @@ private extension CallsModel {
         } catch {
             callKit.complete(.start, callID: callID, success: false)
             log("outgoing call start failed", owner: call.owner, callID: callID, error: error)
-            await finish(callID: callID, reason: .accountUnavailable, reportCallKit: false)
+            await finish(
+                callID: callID,
+                reason: finishReason(error, fallback: .accountUnavailable),
+                reportCallKit: false
+            )
         }
     }
 
@@ -594,12 +627,16 @@ private extension CallsModel {
                 latest.id == callID,
                 !latest.isEndingOrFinished else { return }
             current = latest
-            operations[operation] = .respond(callID)
+            track(operation, as: .respond(callID), account: current.owner)
             activeCall = current
             await ensureWebRTCStarted(callID: callID)
         } catch {
             log("incoming call answer failed", owner: call.owner, callID: callID, error: error)
-            await finish(callID: callID, reason: .applicationError, reportCallKit: true)
+            await finish(
+                callID: callID,
+                reason: finishReason(error, fallback: .applicationError),
+                reportCallKit: true
+            )
         }
     }
 
@@ -647,7 +684,7 @@ private extension CallsModel {
                     account: call.owner
                 )
             }
-            operations[operation] = .end(callID)
+            track(operation, as: .end(callID), account: call.owner)
         } catch {
             log("call end failed", owner: call.owner, callID: callID, error: error)
             await finish(
@@ -693,10 +730,14 @@ private extension CallsModel {
                     sessionID: session.sessionID,
                     account: call.owner
                 )
-                operations[operation] = .description(call.id)
+                track(operation, as: .description(call.id), account: call.owner)
             } catch {
                 log("local SDP submission failed", owner: call.owner, callID: call.id, error: error)
-                await failMedia(call, reason: .applicationError)
+                await finish(
+                    callID: call.id,
+                    reason: finishReason(error, fallback: .applicationError),
+                    reportCallKit: true
+                )
             }
 
         case .localICE(let session, let ice):
@@ -740,7 +781,7 @@ private extension CallsModel {
                     sessionID: session.sessionID,
                     account: call.owner
                 )
-                operations[operation] = .media(call.id)
+                track(operation, as: .media(call.id), account: call.owner)
             } catch {
                 log("media state report failed", owner: call.owner, callID: call.id, error: error)
             }
@@ -767,19 +808,37 @@ private extension CallsModel {
         }
     }
 
-    func handle(_ result: XMPPActionResult) async {
-        guard result.status != .accepted else { return }
-        if cancelledStartAccounts[result.operationID] != nil, result.status != .completed {
-            cancelledStartAccounts.removeValue(forKey: result.operationID)
+    private func track(_ operationID: XMPPOperationID, as operation: OperationKind, account: BareJID) {
+        operationTasks[operationID]?.task.cancel()
+        let task = Task { [weak self, runtime] in
+            do {
+                guard let clientID = await runtime.clientID(for: account) else {
+                    throw XMPPError.from(code: AXC_ERROR_NOT_FOUND)
+                }
+                _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
+                guard !Task.isCancelled else { return }
+                await self?.complete(operationID, operation: operation, error: nil)
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled else { return }
+                await self?.complete(operationID, operation: operation, error: error)
+            }
+        }
+        operationTasks[operationID] = OperationTask(kind: operation, task: task)
+    }
+
+    private func complete(_ operationID: XMPPOperationID, operation: OperationKind, error: (any Error)?) async {
+        operationTasks.removeValue(forKey: operationID)
+        if cancelledStartAccounts[operationID] != nil {
+            if error != nil {
+                cancelledStartAccounts.removeValue(forKey: operationID)
+            }
             return
         }
-        guard
-            let operation = operations.removeValue(forKey: result.operationID),
-            let call = activeCall,
-            call.id == operation.callID else { return }
+        guard let call = activeCall, call.id == operation.callID else { return }
 
-        let failed = result.status == .failed || result.status == .cancelled || result.error != nil
-        if !failed {
+        guard let error else {
             if case .description = operation {
                 var updated = call
                 updated.isLocalDescriptionPending = false
@@ -794,54 +853,58 @@ private extension CallsModel {
             return
         }
 
-        if isTransient(result) {
+        if isTransient(error) {
             switch operation {
-            case .start, .respond, .description, .media:
+            case .media, .candidate:
                 log(
                     "call action interrupted by reconnect",
                     owner: call.owner,
                     callID: call.id,
-                    message: result.error?.localizedDescription ?? String(describing: result.status)
+                    error: error
                 )
                 return
 
-            case .candidate, .end:
+            case .start, .respond, .description:
+                log(
+                    "call signaling interrupted by reconnect",
+                    owner: call.owner,
+                    callID: call.id,
+                    error: error
+                )
+                await finish(callID: call.id, reason: .accountUnavailable, reportCallKit: true)
+                return
+
+            case .end:
                 break
             }
         }
 
-        let reason: Call.FinishReason
         switch operation {
         case .start:
             var updated = call
             updated.startOperationID = nil
             activeCall = updated
-            reason = .accountUnavailable
+            await finish(
+                callID: call.id,
+                reason: finishReason(error, fallback: .accountUnavailable),
+                reportCallKit: true
+            )
 
         case .description, .respond, .media:
-            reason = .applicationError
+            await finish(
+                callID: call.id,
+                reason: finishReason(error, fallback: .applicationError),
+                reportCallKit: true
+            )
 
         case .candidate:
-            log(
-                "call action failed",
-                owner: call.owner,
-                callID: call.id,
-                message: result.error?.localizedDescription ?? String(describing: result.status)
-            )
-            return
+            log("call action failed", owner: call.owner, callID: call.id, error: error)
 
         case .end:
-            log(
-                "call end action failed",
-                owner: call.owner,
-                callID: call.id,
-                message: result.error?.localizedDescription ?? String(describing: result.status)
-            )
+            log("call end action failed", owner: call.owner, callID: call.id, error: error)
             let reason: Call.FinishReason = call.connectedAt == nil ? .cancelled : .ended
             await finish(callID: call.id, reason: reason, reportCallKit: false)
-            return
         }
-        await finish(callID: call.id, reason: reason, reportCallKit: true)
     }
 
     func handleSignalingInterruption(account: BareJID) {
@@ -851,9 +914,21 @@ private extension CallsModel {
         activeCall = call
     }
 
-    func isTransient(_ result: XMPPActionResult) -> Bool {
-        result.status == .cancelled
-            || result.error?.code == Int32(AXC_ERROR_INTERRUPTED.rawValue)
+    func isTransient(_ error: any Error) -> Bool {
+        (error as? XMPPError)?.code == Int32(AXC_ERROR_INTERRUPTED.rawValue)
+    }
+
+    func finishReason(
+        _ error: any Error,
+        fallback: Call.FinishReason
+    ) -> Call.FinishReason {
+        guard
+            let error = error as? XMPPError,
+            error.code == Int32(AXC_ERROR_IDENTITY_UNTRUSTED.rawValue)
+        else {
+            return fallback
+        }
+        return .identityUntrusted
     }
 
     func sendLocalICE(_ ice: WebRTCWrapper.ICE, session: CallSessionIdentity) async {
@@ -866,7 +941,7 @@ private extension CallsModel {
                 sessionID: session.sessionID,
                 account: call.owner
             )
-            operations[operation] = .candidate(call.id)
+            track(operation, as: .candidate(call.id), account: call.owner)
         } catch {
             log("local ICE submission failed", owner: call.owner, callID: call.id, error: error)
         }
@@ -894,7 +969,7 @@ private extension CallsModel {
         activeCall = call
         do {
             let operation = try await runtime.endCall(sessionID: sessionID, reason: reason, account: call.owner)
-            operations[operation] = .end(callID)
+            track(operation, as: .end(callID), account: call.owner)
         } catch {
             log("call end failed", owner: call.owner, callID: call.id, error: error)
             await finish(callID: call.id, reason: finishReason(reason), reportCallKit: true)
@@ -913,7 +988,7 @@ private extension CallsModel {
         activeCall = updated
         do {
             let operation = try await runtime.reportCallMediaState(.failed, sessionID: session.sessionID, account: call.owner)
-            operations[operation] = .media(call.id)
+            track(operation, as: .media(call.id), account: call.owner)
         } catch {
             await finish(callID: call.id, reason: reason, reportCallKit: true)
         }
@@ -932,7 +1007,7 @@ private extension CallsModel {
         if call.direction == .outgoing, call.sessionID == nil, let operationID = call.startOperationID {
             cancelledStartAccounts[operationID] = call.owner
         }
-        operations = operations.filter { $0.value.callID != callID }
+        cancelOperationTasks(for: callID)
         pendingLocalICE.removeValue(forKey: callID)
 
         if reportCallKit, call.isKnownToCallKit {

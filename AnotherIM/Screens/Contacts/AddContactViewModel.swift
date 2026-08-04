@@ -5,6 +5,7 @@ enum AddContactPhase: Equatable {
     case idle
     case inProgress
     case done
+    case openSelfChat(BareJID)
     case failed(String)
 }
 
@@ -55,6 +56,10 @@ final class AddContactViewModel: ObservableObject {
         }
         guard let contactJID = Self.makeContactJID(contactJID) else {
             addPhase = .failed(L10n.Contacts.Add.Error.invalidJid)
+            return
+        }
+        guard contactJID != ownerCredentials else {
+            addPhase = .openSelfChat(ownerCredentials)
             return
         }
 

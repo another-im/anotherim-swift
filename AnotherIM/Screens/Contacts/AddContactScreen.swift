@@ -4,6 +4,7 @@ struct AddContactScreen: View {
     @Environment(\.router) private var router
     @EnvironmentObject private var env: AppEnvironment
     @StateObject private var viewModel: AddContactViewModel
+    private let onOpenSelfChat: @MainActor (BareJID) -> Void
 
     enum Field {
         case account
@@ -12,8 +13,12 @@ struct AddContactScreen: View {
 
     @FocusState private var focus: Field?
 
-    init(viewModel: AddContactViewModel) {
+    init(
+        viewModel: AddContactViewModel,
+        onOpenSelfChat: @escaping @MainActor (BareJID) -> Void
+    ) {
         _viewModel = StateObject(wrappedValue: viewModel)
+        self.onOpenSelfChat = onOpenSelfChat
     }
 
     var body: some View {
@@ -108,6 +113,14 @@ struct AddContactScreen: View {
             case .done:
                 viewModel.resetPhase()
                 router.dismissScreen()
+
+            case .openSelfChat(let owner):
+                viewModel.resetPhase()
+                router.dismissScreen()
+                Task { @MainActor in
+                    await Task.yield()
+                    onOpenSelfChat(owner)
+                }
 
             default:
                 break

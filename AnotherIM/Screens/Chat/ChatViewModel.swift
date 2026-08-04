@@ -41,6 +41,7 @@ final class ChatViewModel: ObservableObject {
     private var attachmentRefreshTask: Task<Void, Never>?
     private var omemoIdentityRefreshTask: Task<Void, Never>?
     private var omemoSyncTask: Task<Void, Never>?
+    private var omemoSyncGeneration: UInt64 = 0
     private var omemoControlTask: Task<Void, Never>?
     private var typingTask: Task<Void, Never>?
     private var lastMarkedReadTimelineKey: MessageTimelineKey?
@@ -67,7 +68,7 @@ final class ChatViewModel: ObservableObject {
     }
 
     var title: String {
-        chat.title
+        chat.peerJID == owner ? L10n.ChatsList.savedMessages : chat.title
     }
 
     var supportsOMEMO: Bool {
@@ -105,7 +106,7 @@ final class ChatViewModel: ObservableObject {
 
     var showsOMEMOStatusSurface: Bool {
         guard supportsOMEMO else { return false }
-        guard !isOMEMOSynchronizing else { return true }
+        guard !showsOMEMOSyncProgress else { return true }
         guard let status = omemoDialog?.status else { return true }
 
         switch status {
@@ -115,6 +116,10 @@ final class ChatViewModel: ObservableObject {
         default:
             return true
         }
+    }
+
+    var showsOMEMOSyncProgress: Bool {
+        isOMEMOSynchronizing && (omemoDialog?.needsSynchronization ?? true)
     }
 
     func start() async {
@@ -147,7 +152,7 @@ final class ChatViewModel: ObservableObject {
                 updateCanSend()
             }
         } catch {
-            lastError = error.localizedDescription
+            setError(error, operation: "start")
         }
     }
 
@@ -168,11 +173,9 @@ final class ChatViewModel: ObservableObject {
         attachmentRefreshTask = nil
         omemoIdentityRefreshTask?.cancel()
         omemoIdentityRefreshTask = nil
-        omemoSyncTask?.cancel()
-        omemoSyncTask = nil
+        cancelOMEMOSynchronization()
         omemoControlTask?.cancel()
         omemoControlTask = nil
-        isOMEMOSynchronizing = false
         isOMEMOWorking = false
 
         let abandonedAttachments = pendingAttachments
@@ -212,7 +215,7 @@ final class ChatViewModel: ObservableObject {
                 )
             } catch {
                 isLoadingOlder = false
-                lastError = error.localizedDescription
+                setError(error, operation: "messages.loadOlder")
             }
         }
     }
@@ -268,7 +271,7 @@ final class ChatViewModel: ObservableObject {
             _ = try? await runtime.sendChatState(.inactive, to: chat.peerJID, account: owner)
             return true
         } catch {
-            lastError = error.localizedDescription
+            setError(error, operation: "message.send")
             return false
         }
     }
@@ -324,7 +327,7 @@ final class ChatViewModel: ObservableObject {
                 }
                 await attachmentService?.discard(removed, account: owner)
             } catch {
-                lastError = error.localizedDescription
+                setError(error, operation: "attachment.remove")
             }
         }
     }
@@ -332,7 +335,7 @@ final class ChatViewModel: ObservableObject {
     func reportAttachmentPickerError(_ error: any Error) {
         let cocoaError = error as? CocoaError
         guard cocoaError?.code != .userCancelled else { return }
-        lastError = error.localizedDescription
+        setError(error, operation: "attachment.picker")
     }
 
     func attachmentContent(_ attachment: AttachmentSnapshot) async -> AttachmentContent? {
@@ -349,7 +352,7 @@ final class ChatViewModel: ObservableObject {
         do {
             return try await attachmentService.content(for: attachment, account: owner)
         } catch {
-            lastError = error.localizedDescription
+            setError(error, operation: "attachment.open")
             return nil
         }
     }
@@ -362,7 +365,7 @@ final class ChatViewModel: ObservableObject {
             do {
                 _ = try await runtime.retryMessage(message.localID, account: owner)
             } catch {
-                lastError = error.localizedDescription
+                setError(error, operation: "message.retry")
             }
         }
     }
@@ -378,7 +381,7 @@ final class ChatViewModel: ObservableObject {
                     account: owner
                 )
             } catch {
-                lastError = error.localizedDescription
+                setError(error, operation: "message.fallback")
             }
         }
     }
@@ -386,15 +389,19 @@ final class ChatViewModel: ObservableObject {
     func synchronizeOMEMO() {
         guard supportsOMEMO, accountOnline, omemoSyncTask == nil else { return }
         guard let runtime = try? appEnv.xmppRuntime() else { return }
+        omemoSyncGeneration &+= 1
+        let syncGeneration = omemoSyncGeneration
         isOMEMOSynchronizing = true
         updateCanSend()
 
         omemoSyncTask = Task { [weak self] in
             guard let self else { return }
             defer {
-                omemoSyncTask = nil
-                isOMEMOSynchronizing = false
-                updateCanSend()
+                if omemoSyncGeneration == syncGeneration {
+                    omemoSyncTask = nil
+                    isOMEMOSynchronizing = false
+                    updateCanSend()
+                }
             }
             do {
                 guard let clientID = await runtime.clientID(for: owner) else {
@@ -406,7 +413,7 @@ final class ChatViewModel: ObservableObject {
             } catch is CancellationError {
                 return
             } catch {
-                lastError = error.localizedDescription
+                setError(error, operation: "omemo.sync")
             }
         }
     }
@@ -446,7 +453,7 @@ final class ChatViewModel: ObservableObject {
             } catch is CancellationError {
                 return
             } catch {
-                lastError = error.localizedDescription
+                setError(error, operation: "omemo.policy")
             }
         }
     }
@@ -478,7 +485,7 @@ final class ChatViewModel: ObservableObject {
             } catch is CancellationError {
                 return
             } catch {
-                lastError = error.localizedDescription
+                setError(error, operation: "omemo.trust")
             }
         }
     }
@@ -486,9 +493,7 @@ final class ChatViewModel: ObservableObject {
     func resetOMEMOSessions() {
         guard supportsOMEMO, omemoControlTask == nil else { return }
         guard let runtime = try? appEnv.xmppRuntime() else { return }
-        omemoSyncTask?.cancel()
-        omemoSyncTask = nil
-        isOMEMOSynchronizing = false
+        cancelOMEMOSynchronization()
         isOMEMOWorking = true
         updateCanSend()
 
@@ -512,7 +517,7 @@ final class ChatViewModel: ObservableObject {
             } catch is CancellationError {
                 return
             } catch {
-                lastError = error.localizedDescription
+                setError(error, operation: "omemo.reset")
             }
         }
     }
@@ -595,7 +600,7 @@ private extension ChatViewModel {
                 )
             } catch {
                 isInitialLoading = false
-                lastError = error.localizedDescription
+                setError(error, operation: "messages.loadInitial")
             }
         }
     }
@@ -640,17 +645,19 @@ private extension ChatViewModel {
 
         case .omemoSyncStarted(let sync):
             guard supportsOMEMO, sync.jid == chat.peerJID else { return }
+            guard sync.revision >= (omemoDialog?.revision ?? 0) else { return }
+            guard omemoDialog?.needsSynchronization != false else { return }
             isOMEMOSynchronizing = true
             updateCanSend()
 
         case .omemoSyncFinished(let sync):
             guard supportsOMEMO, sync.jid == chat.peerJID else { return }
-            isOMEMOSynchronizing = false
+            cancelOMEMOSynchronization()
             await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: false)
 
         case .omemoSyncFailed(let sync, let error):
             guard supportsOMEMO, sync == nil || sync?.jid == chat.peerJID else { return }
-            isOMEMOSynchronizing = false
+            cancelOMEMOSynchronization()
             await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: false)
             lastError = omemoDialog?.lastError
                 ?? (error.code == AXC_OK.rawValue ? L10n.Omemo.Sync.error : error.localizedDescription)
@@ -681,7 +688,7 @@ private extension ChatViewModel {
 
         case .messageSyncFailed(let sync, let error):
             guard sync?.dialogJID == nil || sync?.dialogJID == chat.peerJID else { return }
-            lastError = error.localizedDescription
+            setError(error, operation: "messages.sync")
             isInitialLoading = false
             isLoadingOlder = false
 
@@ -715,7 +722,7 @@ private extension ChatViewModel {
             }
         } catch {
             updateCanSend()
-            lastError = error.localizedDescription
+            setError(error, operation: "omemo.snapshot")
         }
     }
 
@@ -736,7 +743,7 @@ private extension ChatViewModel {
     }
 
     func updateCanSend() {
-        canCall = accountOnline && supportsOMEMO
+        canCall = accountOnline && supportsOMEMO && chat.peerJID != owner
         canSend = accountOnline
             && supportsOMEMO
             && !isOMEMOWorking
@@ -747,10 +754,17 @@ private extension ChatViewModel {
         omemoDialog = snapshot
 
         if !snapshot.needsSynchronization {
-            isOMEMOSynchronizing = false
+            cancelOMEMOSynchronization()
         }
 
         updateCanSend()
+    }
+
+    func cancelOMEMOSynchronization() {
+        omemoSyncGeneration &+= 1
+        omemoSyncTask?.cancel()
+        omemoSyncTask = nil
+        isOMEMOSynchronizing = false
     }
 
     func handle(_ semantic: MessageSemantic) {
@@ -787,7 +801,7 @@ private extension ChatViewModel {
         do {
             _ = try await restorePendingSendForEditing()
         } catch {
-            lastError = error.localizedDescription
+            setError(error, operation: "attachment.restore")
             return
         }
         let availableCount = attachmentLimit - pendingAttachments.count
@@ -904,7 +918,17 @@ private extension ChatViewModel {
         if pendingAttachments.isEmpty {
             pendingDraftLocalID = nil
         }
+        setError(error, operation: "attachment.stage")
+    }
+
+    func setError(_ error: any Error, operation: String) {
         lastError = error.localizedDescription
+        appEnv.logChatError(
+            operation: operation,
+            owner: owner,
+            dialog: chat.peerJID,
+            error: error
+        )
     }
 
     func logEncryptionInvariants(in incoming: [MessageSnapshot]) {

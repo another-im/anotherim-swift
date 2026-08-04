@@ -322,6 +322,7 @@ private extension CallScreen {
         case .unsupported: L10n.Call.Finish.unsupported
         case .connectivityError: L10n.Call.Finish.connectivity
         case .applicationError: L10n.Call.Finish.application
+        case .identityUntrusted: L10n.Call.Finish.identityUntrusted
         case .permissionDenied: L10n.Call.Finish.permission
         case .callKitFailed: L10n.Call.Finish.callkit
         case .accountUnavailable: L10n.Call.Finish.account

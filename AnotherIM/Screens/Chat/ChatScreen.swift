@@ -179,7 +179,7 @@ private extension ChatScreen {
         if viewModel.showsOMEMOStatusSurface {
             ChatScreenSecurityStatusView(
                 snapshot: viewModel.omemoDialog,
-                isSynchronizing: viewModel.isOMEMOSynchronizing,
+                isSynchronizing: viewModel.showsOMEMOSyncProgress,
                 action: showEncryptionDetails
             )
             .transition(.move(edge: .top).combined(with: .opacity))

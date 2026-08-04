@@ -43,6 +43,7 @@ struct Call: Equatable, Identifiable {
         case unsupported
         case connectivityError
         case applicationError
+        case identityUntrusted
         case permissionDenied
         case callKitFailed
         case accountUnavailable

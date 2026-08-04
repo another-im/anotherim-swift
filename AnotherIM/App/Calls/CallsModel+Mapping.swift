@@ -43,7 +43,13 @@ extension CallsModel {
         case .busy, .timeout:
             .unanswered
 
-        case .unsupported, .connectivityError, .applicationError, .permissionDenied, .callKitFailed, .accountUnavailable:
+        case .unsupported,
+             .connectivityError,
+             .applicationError,
+             .identityUntrusted,
+             .permissionDenied,
+             .callKitFailed,
+             .accountUnavailable:
             .failed
         }
     }

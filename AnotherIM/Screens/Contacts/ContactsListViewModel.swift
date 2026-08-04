@@ -113,7 +113,7 @@ final class ContactsListViewModel: ObservableObject {
     func requestOnlyJIDs(for owner: BareJID) -> [BareJID] {
         let rosterJIDs = Set(allContacts[owner, default: []].map(\.jid))
         return subscriptionRequests[owner, default: []]
-            .filter { !rosterJIDs.contains($0) && matchesSearch($0) }
+            .filter { $0 != owner && !rosterJIDs.contains($0) && matchesSearch($0) }
             .sorted()
     }
 
@@ -220,14 +220,16 @@ private extension ContactsListViewModel {
             try Task.checkCancellation()
             let owner = account.bareJID
             let pendingRequests = Set(await runtime.pendingSubscriptionRequests(for: owner))
+                .subtracting([owner])
             guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
             subscriptionRequests[owner] = pendingRequests
 
             if let snapshot = try? await runtime.rosterSnapshot(for: owner) {
                 guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
-                updateContacts(items: snapshot.items, for: owner)
+                let items = snapshot.items.filter { $0.jid != owner }
+                updateContacts(items: items, for: owner)
                 await refreshAvatars(
-                    for: snapshot.items,
+                    for: items,
                     owner: owner,
                     runtime: runtime,
                     generation: generation
@@ -246,10 +248,11 @@ private extension ContactsListViewModel {
         switch event.kind {
         case .rosterChanged(let snapshot):
             hasLoaded = true
-            updateContacts(items: snapshot.items, for: owner)
+            let items = snapshot.items.filter { $0.jid != owner }
+            updateContacts(items: items, for: owner)
             if let runtime = try? appEnv.xmppRuntime() {
                 await refreshAvatars(
-                    for: snapshot.items,
+                    for: items,
                     owner: owner,
                     runtime: runtime,
                     generation: accountScopeGeneration
@@ -267,6 +270,7 @@ private extension ContactsListViewModel {
             }
 
         case .subscriptionRequest(let jid):
+            guard jid != owner else { return }
             subscriptionRequests[owner, default: []].insert(jid)
 
         case .subscriptionApproved(let jid), .subscriptionRemoved(let jid):
@@ -288,7 +292,9 @@ private extension ContactsListViewModel {
     }
 
     func updatePresence(_ snapshot: PresenceRosterSnapshot, for owner: BareJID) {
-        presences[owner] = Dictionary(uniqueKeysWithValues: snapshot.contacts.map { ($0.jid, $0) })
+        presences[owner] = Dictionary(uniqueKeysWithValues: snapshot.contacts.compactMap { contact in
+            contact.jid == owner ? nil : (contact.jid, contact)
+        })
     }
 
     func updateContacts(items: [RosterContactSnapshot], for owner: BareJID) {

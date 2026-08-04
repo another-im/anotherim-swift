@@ -202,6 +202,7 @@
 
 // MARK: - Chats list screen
 "ChatsList.title" = "Chats";
+"ChatsList.savedMessages" = "Saved Messages";
 "ChatsList.Empty.title" = "No Chats Yet";
 "ChatsList.Empty.subtitle" = "Start a conversation with someone";
 "ChatsList.Search.emptyTitle" = "Nothing found";
@@ -357,6 +358,7 @@
 "Call.finish.unsupported" = "Calls are not supported by this contact";
 "Call.finish.connectivity" = "Media connection failed";
 "Call.finish.application" = "Call setup failed";
+"Call.finish.identityUntrusted" = "The contact's encryption identity is not trusted";
 "Call.finish.permission" = "Microphone or camera access is disabled";
 "Call.finish.callkit" = "The system could not start the call";
 "Call.finish.account" = "Account is offline";

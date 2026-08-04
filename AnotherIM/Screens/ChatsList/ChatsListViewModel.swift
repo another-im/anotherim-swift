@@ -46,7 +46,10 @@ final class ChatsListViewModel: ObservableObject {
     }
 
     func displayName(for peerJID: BareJID, owner: BareJID) -> String {
-        displayNames[owner]?[peerJID]
+        if peerJID == owner {
+            return L10n.ChatsList.savedMessages
+        }
+        return displayNames[owner]?[peerJID]
             ?? peerJID.localpart
             ?? peerJID.rawValue
     }
@@ -133,7 +136,7 @@ private extension ChatsListViewModel {
             }
 
             await refreshMetadata(
-                for: chatSnapshot.items,
+                for: allChats[owner] ?? [],
                 owner: owner,
                 runtime: runtime,
                 generation: generation
@@ -148,7 +151,7 @@ private extension ChatsListViewModel {
         case .chatsChanged(let snapshot):
             update(snapshot, for: owner)
             await refreshMetadata(
-                for: snapshot.items,
+                for: allChats[owner] ?? [],
                 owner: owner,
                 runtime: runtime,
                 generation: accountScopeGeneration
@@ -218,7 +221,7 @@ private extension ChatsListViewModel {
             guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
             update(snapshot, for: owner)
             await refreshMetadata(
-                for: snapshot.items,
+                for: allChats[owner] ?? [],
                 owner: owner,
                 runtime: runtime,
                 generation: generation
@@ -249,6 +252,12 @@ private extension ChatsListViewModel {
                 return
             }
 
+            if item.peerJID == owner {
+                avatarValues.removeValue(forKey: owner)
+                vCardValues.removeValue(forKey: owner)
+                continue
+            }
+
             if let avatar = try? await runtime.avatarSnapshot(for: item.peerJID, account: owner) {
                 avatarValues[item.peerJID] = avatar
             } else {
@@ -275,7 +284,11 @@ private extension ChatsListViewModel {
     }
 
     func update(_ snapshot: ChatSnapshot, for owner: BareJID) {
-        allChats[owner] = snapshot.items
+        var items = snapshot.items
+        if !items.contains(where: { $0.peerJID == owner }) {
+            items.insert(.empty(peerJID: owner), at: 0)
+        }
+        allChats[owner] = items
         pruneMetadata(for: owner)
         rebuildDisplayNames(for: owner)
         updateUnreadCount()
@@ -285,7 +298,7 @@ private extension ChatsListViewModel {
 
     func updateRosterNames(_ snapshot: RosterSnapshot, for owner: BareJID) {
         rosterNames[owner] = snapshot.items.reduce(into: [:]) { result, item in
-            if let name = normalized(item.name) {
+            if item.jid != owner, let name = normalized(item.name) {
                 result[item.jid] = name
             }
         }
@@ -315,11 +328,15 @@ private extension ChatsListViewModel {
 
         displayNames[owner] = items.reduce(into: [:]) { result, item in
             let peerJID = item.peerJID
-            result[peerJID] = rosterNames[owner]?[peerJID]
-                ?? nicknames[owner]?[peerJID]
-                ?? vCardNames[owner]?[peerJID]
-                ?? peerJID.localpart
-                ?? peerJID.rawValue
+            if peerJID == owner {
+                result[peerJID] = L10n.ChatsList.savedMessages
+            } else {
+                result[peerJID] = rosterNames[owner]?[peerJID]
+                    ?? nicknames[owner]?[peerJID]
+                    ?? vCardNames[owner]?[peerJID]
+                    ?? peerJID.localpart
+                    ?? peerJID.rawValue
+            }
         }
     }
 }

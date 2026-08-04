@@ -212,11 +212,11 @@ struct OMEMODialogSnapshot: Equatable {
 
     var needsSynchronization: Bool {
         switch status {
-        case .readyOMEMO1, .readyOMEMO2, .disabled:
-            return false
+        case .discoveringDevices, .fetchingBundles:
+            return true
 
         default:
-            return true
+            return false
         }
     }
 }

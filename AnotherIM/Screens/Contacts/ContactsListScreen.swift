@@ -41,7 +41,10 @@ struct ContactsListScreen: View {
                     image: Image(systemName: "plus"),
                     action: {
                         router.showScreen(.fullScreenCover) { _ in
-                            AddContactScreen(viewModel: .init(appEnv: env))
+                            AddContactScreen(
+                                viewModel: .init(appEnv: env),
+                                onOpenSelfChat: openSelfChat
+                            )
                         }
                     }
                 )
@@ -118,6 +121,16 @@ struct ContactsListScreen: View {
                 }
             }
         )
+    }
+
+    private func openSelfChat(owner: BareJID) {
+        router.showScreen(.push) { _ in
+            ChatScreen(viewModel: .init(
+                appEnv: env,
+                owner: owner,
+                chat: .empty(peerJID: owner)
+            ))
+        }
     }
 
     private var emptyContactsView: some View {

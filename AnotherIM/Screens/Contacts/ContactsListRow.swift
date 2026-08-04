@@ -143,23 +143,11 @@ private extension ContactsListRow {
     }
 
     func startChat() {
-        let chat = ChatSummarySnapshot(
-            peerJID: jid,
-            lastLocalID: "",
-            preview: nil,
-            previewTruncated: false,
-            timestamp: 0,
-            archiveSequence: 0,
-            direction: .inbound,
-            delivery: .received,
-            encryption: .none,
-            unreadCount: 0
-        )
         router.showScreen(.push) { _ in
             ChatScreen(viewModel: .init(
                 appEnv: env,
                 owner: owner,
-                chat: chat
+                chat: .empty(peerJID: jid)
             ))
         }
     }

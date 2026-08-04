@@ -42,6 +42,7 @@ struct RootScreen: View {
         case .main:
             RouterView { _ in
                 MainTabScreen(appEnv: env)
+                    .id(env.clientScopeRevision)
             }
 
         case .failed(let reason):

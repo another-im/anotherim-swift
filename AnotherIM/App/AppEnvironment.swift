@@ -66,9 +66,9 @@ final class AppEnvironment: ObservableObject {
         }
 
         if runtime != nil {
-            networkChangeMonitor = NetworkChangeMonitor { [weak self] in
+            networkChangeMonitor = NetworkChangeMonitor { [weak self] change in
                 Task { @MainActor [weak self] in
-                    await self?.handleNetworkPathChange()
+                    await self?.handleNetworkPathChange(change)
                 }
             }
         }
@@ -490,9 +490,29 @@ extension AppEnvironment {
         }
     }
 
-    private func handleNetworkPathChange() async {
+    private func handleNetworkPathChange(_ change: NetworkPathChange) async {
         guard isForeground || calls?.hasLiveCall == true, let runtime else { return }
-        _ = try? await runtime.networkChanged()
+        logger.log(
+            "[network]",
+            .trace,
+            "path changed",
+            [
+                "from": change.previous.description,
+                "to": change.current.description
+            ],
+            nil
+        )
+        do {
+            _ = try await runtime.networkChanged()
+        } catch {
+            logger.log(
+                "[network]",
+                .error,
+                "network change dispatch failed",
+                ["error": error.localizedDescription],
+                nil
+            )
+        }
     }
 }
 

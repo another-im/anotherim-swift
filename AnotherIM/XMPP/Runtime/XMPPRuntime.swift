@@ -361,7 +361,7 @@ extension XMPPRuntime {
 
     func suspendAccounts(excluding activeAccount: BareJID? = nil) {
         for (account, clientID) in accountClients
-        where account != activeAccount && clients[clientID]?.state != .suspended
+            where account != activeAccount && clients[clientID]?.state != .suspended
         {
             _ = try? send(clientID, factory: axc_action_make_suspend)
         }
@@ -634,16 +634,8 @@ private extension XMPPRuntime {
             context.activeAccountSyncID = nil
             context.state = error.map(XMPPConnectionState.failed) ?? .stopped
 
-        case .error(let error):
-            guard
-                error.operationID == 0,
-                pendingMessageSubmissions.isEmpty,
-                pendingMessageDetails.isEmpty
-            else {
-                break
-            }
-            context.activeAccountSyncID = nil
-            context.state = .failed(error)
+        case .error:
+            break
 
         case .saslFailed(let error), .registrationFailed(let error):
             context.activeAccountSyncID = nil

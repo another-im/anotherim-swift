@@ -34,27 +34,18 @@ extension XMPPRuntime {
         try omemoIdentitySnapshots(jid: jid, clientID: requiredClientID(for: account))
     }
 
-    func omemoGlobalPolicy(for account: BareJID) throws -> OMEMOPolicy {
-        let client = try requiredClientPointer(for: requiredClientID(for: account))
-        var value = AXC_OMEMO_POLICY_PREFER_ENCRYPTED
-        try checkXMPP(axc_client_omemo_global_policy(client, &value))
-        return OMEMOPolicy(value)
+    func omemoGlobalPolicy(for _: BareJID) throws -> OMEMOPolicy {
+        .preferEncrypted
     }
 
-    func omemoDialogPolicyOverride(for jid: BareJID, account: BareJID) throws -> OMEMODialogPolicyOverride {
-        let client = try requiredClientPointer(for: requiredClientID(for: account))
-        let jidCString = try TemporaryCString(jid.rawValue)
-        var hasOverride = false
-        var value = AXC_OMEMO_POLICY_PREFER_ENCRYPTED
-        try checkXMPP(axc_client_omemo_dialog_policy_override(
-            client,
-            jidCString.constPointer,
-            &hasOverride,
-            &value
-        ))
+    func omemoDialogPolicyOverride(
+        for jid: BareJID,
+        account: BareJID
+    ) throws -> OMEMODialogPolicyOverride {
+        let snapshot = try omemoDialogSnapshot(for: jid, account: account)
         return OMEMODialogPolicyOverride(
-            hasOverride: hasOverride,
-            policy: OMEMOPolicy(value)
+            hasOverride: snapshot.effectivePolicy != .preferEncrypted,
+            policy: snapshot.effectivePolicy
         )
     }
 
@@ -69,122 +60,156 @@ extension XMPPRuntime {
     func activeAccounts() -> [BareJID] {
         accountClients.keys.sorted()
     }
-}
 
-extension XMPPRuntime {
-    func snapshotEvent(for hint: XMPPSnapshotHint, clientID: XMPPClientID, account: BareJID?, sequence: UInt64) throws -> XMPPEvent? {
-        switch hint {
-        case .chats:
-            return try XMPPEvent(
-                clientID: clientID,
-                account: account,
-                sequence: sequence,
-                kind: .chatsChanged(chatSnapshot(clientID: clientID))
-            )
-
-        case .roster:
-            return try XMPPEvent(
-                clientID: clientID,
-                account: account,
-                sequence: sequence,
-                kind: .rosterChanged(rosterSnapshot(clientID: clientID))
-            )
-
-        case .presence:
-            return try XMPPEvent(
-                clientID: clientID,
-                account: account,
-                sequence: sequence,
-                kind: .presenceChanged(presenceSnapshot(clientID: clientID))
-            )
-
-        case .avatar(let jid):
-            return try XMPPEvent(
-                clientID: clientID,
-                account: account,
-                sequence: sequence,
-                kind: .avatarChanged(
-                    jid: jid,
-                    avatar: avatarSnapshot(jid: jid, clientID: clientID)
-                )
-            )
-
-        case .vCard(let jid):
-            return try XMPPEvent(
-                clientID: clientID,
-                account: account,
-                sequence: sequence,
-                kind: .vCardChanged(
-                    jid: jid,
-                    vCard: vCardSnapshot(jid: jid, clientID: clientID)
-                )
-            )
-
-        case .bookmarks:
-            return try XMPPEvent(
-                clientID: clientID,
-                account: account,
-                sequence: sequence,
-                kind: .bookmarksChanged(bookmarkSnapshots(clientID: clientID))
-            )
-
-        case .omemoDialog(let jid):
-            return try XMPPEvent(
-                clientID: clientID,
-                account: account,
-                sequence: sequence,
-                kind: .omemoDialogChanged(omemoDialogSnapshot(jid: jid, clientID: clientID))
-            )
-
-        case .omemoIdentities(let jid):
-            return try XMPPEvent(
-                clientID: clientID,
-                account: account,
-                sequence: sequence,
-                kind: .omemoIdentitiesChanged(
-                    jid: jid,
-                    identities: omemoIdentitySnapshots(jid: jid, clientID: clientID)
-                )
-            )
-        }
-    }
-}
-
-private extension XMPPRuntime {
     func requiredClientID(for account: BareJID) throws -> XMPPClientID {
         guard let clientID = accountClients[account] else {
-            throw XMPPError.from(code: AXC_ERROR_NOT_FOUND)
+            throw XMPPError.from(code: AXC_STATUS_NOT_FOUND)
         }
         return clientID
     }
 
     func requiredClientPointer(for clientID: XMPPClientID) throws -> OpaquePointer {
         guard let client = clients[clientID]?.pointer else {
-            throw XMPPError.from(code: AXC_ERROR_NOT_FOUND)
+            throw XMPPError.from(code: AXC_STATUS_NOT_FOUND)
         }
         return client
     }
+}
 
+extension XMPPRuntime {
+    func snapshotEvents(
+        for hint: XMPPSnapshotHint,
+        clientID: XMPPClientID,
+        account: BareJID?,
+        sequence: UInt64
+    ) throws -> [XMPPEvent] {
+        switch hint {
+        case .chats:
+            return [XMPPEvent(
+                clientID: clientID,
+                account: account,
+                sequence: sequence,
+                kind: .chatsChanged(try chatSnapshot(clientID: clientID))
+            )]
+
+        case .roster:
+            return [XMPPEvent(
+                clientID: clientID,
+                account: account,
+                sequence: sequence,
+                kind: .rosterChanged(try rosterSnapshot(clientID: clientID))
+            )]
+
+        case .presence:
+            let snapshot = try presenceSnapshot(clientID: clientID)
+            var events = [XMPPEvent(
+                clientID: clientID,
+                account: account,
+                sequence: sequence,
+                kind: .presenceChanged(snapshot)
+            )]
+            for contact in snapshot.contacts where contact.pendingInboundSubscription {
+                events.append(XMPPEvent(
+                    clientID: clientID,
+                    account: account,
+                    sequence: sequence,
+                    kind: .subscriptionRequest(contact.jid)
+                ))
+            }
+            return events
+
+        case .nick(let jid, let value):
+            return [XMPPEvent(
+                clientID: clientID,
+                account: account,
+                sequence: sequence,
+                kind: .nickChanged(NickSnapshot(jid: jid, value: value))
+            )]
+
+        case .avatar(let jid):
+            return [XMPPEvent(
+                clientID: clientID,
+                account: account,
+                sequence: sequence,
+                kind: .avatarChanged(
+                    jid: jid,
+                    avatar: try avatarSnapshot(jid: jid, clientID: clientID)
+                )
+            )]
+
+        case .vCard(let jid):
+            return [XMPPEvent(
+                clientID: clientID,
+                account: account,
+                sequence: sequence,
+                kind: .vCardChanged(
+                    jid: jid,
+                    vCard: try vCardSnapshot(jid: jid, clientID: clientID)
+                )
+            )]
+
+        case .bookmarks:
+            return [XMPPEvent(
+                clientID: clientID,
+                account: account,
+                sequence: sequence,
+                kind: .bookmarksChanged(try bookmarkSnapshots(clientID: clientID))
+            )]
+
+        case .omemoDialog(let jid):
+            return [XMPPEvent(
+                clientID: clientID,
+                account: account,
+                sequence: sequence,
+                kind: .omemoDialogChanged(try omemoDialogSnapshot(jid: jid, clientID: clientID))
+            )]
+
+        case .omemoIdentities(let jid):
+            return [XMPPEvent(
+                clientID: clientID,
+                account: account,
+                sequence: sequence,
+                kind: .omemoIdentitiesChanged(
+                    jid: jid,
+                    identities: try omemoIdentitySnapshots(jid: jid, clientID: clientID)
+                )
+            )]
+
+        case .registration:
+            guard let eventKind = try registrationEventKind(clientID: clientID) else { return [] }
+            return [XMPPEvent(
+                clientID: clientID,
+                account: account,
+                sequence: sequence,
+                kind: eventKind
+            )]
+        }
+    }
+}
+
+extension XMPPRuntime {
     func chatSnapshot(clientID: XMPPClientID) throws -> ChatSnapshot {
         let client = try requiredClientPointer(for: clientID)
         var pointer: OpaquePointer?
         try checkXMPP(axc_client_chat_snapshot(client, &pointer))
-        guard let pointer else {
-            throw XMPPError.from(code: AXC_ERROR_INTERNAL)
+        guard let snapshot = pointer else {
+            throw XMPPError.from(code: AXC_STATUS_INTERNAL)
         }
-        defer { axc_chat_snapshot_free(pointer) }
+        defer {
+            var pointer: OpaquePointer? = snapshot
+            axc_chat_snapshot_free(&pointer)
+        }
 
         var items: [ChatSummarySnapshot] = []
-        items.reserveCapacity(axc_chat_snapshot_count(pointer))
-        for index in 0 ..< axc_chat_snapshot_count(pointer) {
+        items.reserveCapacity(axc_chat_snapshot_count(snapshot))
+        for index in 0 ..< axc_chat_snapshot_count(snapshot) {
             guard
-                let item = axc_chat_snapshot_item_at(pointer, index),
+                let item = axc_chat_snapshot_item_at(snapshot, index),
                 let peerValue = string(item.pointee.peer_jid),
                 let peerJID = try? BareJID(peerValue)
             else {
                 continue
             }
-
             items.append(ChatSummarySnapshot(
                 peerJID: peerJID,
                 lastLocalID: string(item.pointee.last_local_id) ?? "",
@@ -193,66 +218,54 @@ private extension XMPPRuntime {
                 timestamp: item.pointee.timestamp,
                 archiveSequence: item.pointee.archive_sequence,
                 direction: MessageDirection(item.pointee.direction),
-                delivery: MessageDeliveryState(item.pointee.delivery_state),
-                encryption: MessageEncryptionState(item.pointee.encryption_state),
-                unreadCount: item.pointee.unread_count
+                delivery: MessageDeliveryState(item.pointee.delivery),
+                encryption: MessageEncryptionState(item.pointee.encryption),
+                unreadCount: UInt64(item.pointee.unread_count)
             ))
         }
-
-        return ChatSnapshot(
-            revision: axc_chat_snapshot_revision(pointer),
-            items: items.sorted { lhs, rhs in
-                if lhs.timestamp != rhs.timestamp {
-                    return lhs.timestamp > rhs.timestamp
-                }
-                return lhs.peerJID < rhs.peerJID
-            }
-        )
+        return ChatSnapshot(revision: 0, items: items)
     }
 
     func rosterSnapshot(clientID: XMPPClientID) throws -> RosterSnapshot {
         let client = try requiredClientPointer(for: clientID)
         var pointer: OpaquePointer?
         try checkXMPP(axc_client_roster_snapshot(client, &pointer))
-        guard let pointer else {
-            throw XMPPError.from(code: AXC_ERROR_INTERNAL)
+        guard let snapshot = pointer else {
+            throw XMPPError.from(code: AXC_STATUS_INTERNAL)
         }
-        defer { axc_roster_snapshot_free(pointer) }
+        defer {
+            var pointer: OpaquePointer? = snapshot
+            axc_roster_snapshot_free(&pointer)
+        }
 
         var items: [RosterContactSnapshot] = []
-        items.reserveCapacity(axc_roster_snapshot_count(pointer))
-        for index in 0 ..< axc_roster_snapshot_count(pointer) {
+        items.reserveCapacity(axc_roster_snapshot_count(snapshot))
+        for index in 0 ..< axc_roster_snapshot_count(snapshot) {
             guard
-                let item = axc_roster_snapshot_item_at(pointer, index),
+                let item = axc_roster_snapshot_item_at(snapshot, index),
                 let jidValue = string(item.pointee.jid),
                 let jid = try? BareJID(jidValue)
             else {
                 continue
             }
-
             var groups: [String] = []
-            groups.reserveCapacity(item.pointee.group_count)
-            if let groupPointers = item.pointee.groups {
-                for groupIndex in 0 ..< item.pointee.group_count {
-                    if let value = string(groupPointers[groupIndex]) {
-                        groups.append(value)
-                    }
+            for groupIndex in 0 ..< item.pointee.group_count {
+                if let group = string(axc_roster_snapshot_group_at(snapshot, index, groupIndex)) {
+                    groups.append(group)
                 }
             }
-
             items.append(RosterContactSnapshot(
                 jid: jid,
                 name: string(item.pointee.name),
                 subscription: rosterSubscription(item.pointee.subscription),
-                ask: rosterAsk(item.pointee.ask),
+                ask: item.pointee.pending_out ? .subscribe : .none,
                 approved: item.pointee.approved,
                 groups: groups
             ))
         }
-
         return RosterSnapshot(
-            revision: axc_roster_snapshot_revision(pointer),
-            version: string(axc_roster_snapshot_version(pointer)),
+            revision: 0,
+            version: string(axc_roster_snapshot_version(snapshot)),
             items: items.sorted()
         )
     }
@@ -261,30 +274,28 @@ private extension XMPPRuntime {
         let client = try requiredClientPointer(for: clientID)
         var pointer: OpaquePointer?
         try checkXMPP(axc_client_presence_snapshot(client, &pointer))
-        guard let pointer else {
-            throw XMPPError.from(code: AXC_ERROR_INTERNAL)
+        guard let snapshot = pointer else {
+            throw XMPPError.from(code: AXC_STATUS_INTERNAL)
         }
-        defer { axc_presence_snapshot_free(pointer) }
+        defer {
+            var pointer: OpaquePointer? = snapshot
+            axc_presence_snapshot_free(&pointer)
+        }
 
-        let totalResourceCount = axc_presence_snapshot_resource_count(pointer)
         var contacts: [PresenceContactSnapshot] = []
-        contacts.reserveCapacity(axc_presence_snapshot_contact_count(pointer))
-
-        for index in 0 ..< axc_presence_snapshot_contact_count(pointer) {
+        contacts.reserveCapacity(axc_presence_snapshot_count(snapshot))
+        for index in 0 ..< axc_presence_snapshot_count(snapshot) {
             guard
-                let contact = axc_presence_snapshot_contact_at(pointer, index),
+                let contact = axc_presence_snapshot_contact_at(snapshot, index),
                 let jidValue = string(contact.pointee.jid),
                 let jid = try? BareJID(jidValue)
             else {
                 continue
             }
-
-            let start = min(contact.pointee.resource_offset, totalResourceCount)
-            let end = min(start + contact.pointee.resource_count, totalResourceCount)
             var resources: [PresenceResourceSnapshot] = []
-            resources.reserveCapacity(end - start)
-            for resourceIndex in start ..< end {
-                guard let resource = axc_presence_snapshot_resource_at(pointer, resourceIndex) else {
+            resources.reserveCapacity(contact.pointee.resource_count)
+            for resourceIndex in 0 ..< contact.pointee.resource_count {
+                guard let resource = axc_presence_snapshot_resource_at(snapshot, index, resourceIndex) else {
                     continue
                 }
                 resources.append(PresenceResourceSnapshot(
@@ -293,13 +304,12 @@ private extension XMPPRuntime {
                     show: presenceShow(resource.pointee.show),
                     status: string(resource.pointee.status),
                     priority: Int(resource.pointee.priority),
-                    capabilitiesNode: string(resource.pointee.caps_node),
-                    capabilitiesVersion: string(resource.pointee.caps_ver),
-                    capabilitiesHash: string(resource.pointee.caps_hash),
-                    updatedAt: Date(timeIntervalSince1970: TimeInterval(resource.pointee.updated_at))
+                    capabilitiesNode: nil,
+                    capabilitiesVersion: nil,
+                    capabilitiesHash: nil,
+                    updatedAt: Date()
                 ))
             }
-
             contacts.append(PresenceContactSnapshot(
                 jid: jid,
                 selectedFullJID: string(contact.pointee.selected_full_jid),
@@ -307,14 +317,12 @@ private extension XMPPRuntime {
                 status: string(contact.pointee.status),
                 priority: Int(contact.pointee.priority),
                 resources: resources,
-                updatedAt: Date(timeIntervalSince1970: TimeInterval(contact.pointee.updated_at))
+                pendingInboundSubscription: contact.pointee.pending_inbound_subscription,
+                pendingOutboundSubscription: contact.pointee.pending_outbound_subscription,
+                updatedAt: Date()
             ))
         }
-
-        return PresenceRosterSnapshot(
-            revision: axc_presence_snapshot_revision(pointer),
-            contacts: contacts
-        )
+        return PresenceRosterSnapshot(revision: 0, contacts: contacts)
     }
 
     func avatarSnapshot(jid: BareJID, clientID: XMPPClientID) throws -> AvatarSnapshot? {
@@ -323,27 +331,27 @@ private extension XMPPRuntime {
         let result = jid.rawValue.withCString { jidPointer in
             axc_client_avatar_snapshot(client, jidPointer, &pointer)
         }
-        if result == AXC_ERROR_NOT_FOUND {
+        if result == AXC_STATUS_NOT_FOUND {
             return nil
         }
         try checkXMPP(result)
-        guard let pointer else {
-            throw XMPPError.from(code: AXC_ERROR_INTERNAL)
+        guard let snapshot = pointer else {
+            throw XMPPError.from(code: AXC_STATUS_INTERNAL)
         }
-        defer { axc_avatar_snapshot_free(pointer) }
-        guard let item = axc_avatar_snapshot_item(pointer) else { return nil }
-
-        let data = item.pointee.data.map { pointer in
-            Data(bytes: pointer, count: item.pointee.data_length)
-        } ?? Data()
+        defer {
+            var pointer: OpaquePointer? = snapshot
+            axc_avatar_snapshot_free(&pointer)
+        }
+        let length = axc_avatar_snapshot_data_length(snapshot)
+        let data = axc_avatar_snapshot_data(snapshot).map { Data(bytes: $0, count: length) } ?? Data()
         return AvatarSnapshot(
             jid: jid,
-            hash: string(item.pointee.hash),
-            mimeType: string(item.pointee.mime),
-            source: avatarSource(item.pointee.source),
-            byteCount: Int(item.pointee.bytes),
-            width: UInt32(item.pointee.width),
-            height: UInt32(item.pointee.height),
+            hash: string(axc_avatar_snapshot_identifier(snapshot)),
+            mimeType: string(axc_avatar_snapshot_mime(snapshot)),
+            source: .unknown,
+            byteCount: length,
+            width: UInt32(axc_avatar_snapshot_width(snapshot)),
+            height: UInt32(axc_avatar_snapshot_height(snapshot)),
             data: data
         )
     }
@@ -354,20 +362,21 @@ private extension XMPPRuntime {
         let result = jid.rawValue.withCString { jidPointer in
             axc_client_vcard_snapshot(client, jidPointer, &pointer)
         }
-        if result == AXC_ERROR_NOT_FOUND {
+        if result == AXC_STATUS_NOT_FOUND {
             return nil
         }
         try checkXMPP(result)
-        guard let pointer else {
-            throw XMPPError.from(code: AXC_ERROR_INTERNAL)
+        guard let snapshot = pointer else {
+            throw XMPPError.from(code: AXC_STATUS_INTERNAL)
         }
-        defer { axc_vcard_snapshot_free(pointer) }
-        guard let item = axc_vcard_snapshot_item(pointer) else { return nil }
-
+        defer {
+            var pointer: OpaquePointer? = snapshot
+            axc_vcard_snapshot_free(&pointer)
+        }
         return VCardSnapshot(
             jid: jid,
-            fullName: string(item.pointee.full_name),
-            nickname: string(item.pointee.nickname)
+            fullName: string(axc_vcard_snapshot_full_name(snapshot)),
+            nickname: string(axc_vcard_snapshot_nickname(snapshot))
         )
     }
 
@@ -375,95 +384,153 @@ private extension XMPPRuntime {
         let client = try requiredClientPointer(for: clientID)
         var pointer: OpaquePointer?
         try checkXMPP(axc_client_bookmarks_snapshot(client, &pointer))
-        guard let pointer else {
-            throw XMPPError.from(code: AXC_ERROR_INTERNAL)
+        guard let snapshot = pointer else {
+            throw XMPPError.from(code: AXC_STATUS_INTERNAL)
         }
-        defer { axc_bookmarks_snapshot_free(pointer) }
+        defer {
+            var pointer: OpaquePointer? = snapshot
+            axc_bookmarks_snapshot_free(&pointer)
+        }
 
-        var snapshots: [BookmarkSnapshot] = []
-        snapshots.reserveCapacity(axc_bookmarks_snapshot_count(pointer))
-        for index in 0 ..< axc_bookmarks_snapshot_count(pointer) {
-            guard let itemPointer = axc_bookmarks_snapshot_item(pointer, index) else {
+        var items: [BookmarkSnapshot] = []
+        items.reserveCapacity(axc_bookmarks_snapshot_count(snapshot))
+        for index in 0 ..< axc_bookmarks_snapshot_count(snapshot) {
+            guard
+                let item = axc_bookmarks_snapshot_item_at(snapshot, index),
+                let roomValue = string(item.pointee.room_jid),
+                let roomJID = try? BareJID(roomValue)
+            else {
                 continue
             }
-            var item = itemPointer.pointee
-            let roomValue = fixedString(&item.room_jid, capacity: MemoryLayout.size(ofValue: item.room_jid))
-            guard let roomJID = try? BareJID(roomValue) else { continue }
-
-            snapshots.append(BookmarkSnapshot(
+            items.append(BookmarkSnapshot(
                 roomJID: roomJID,
-                name: item.has_name
-                    ? fixedString(&item.name, capacity: Int(AXC_BOOKMARKS_NAME_MAX + 1))
-                    : nil,
-                autojoin: item.autojoin,
-                nick: item.has_nick
-                    ? fixedString(&item.nick, capacity: Int(AXC_BOOKMARKS_NICK_MAX + 1))
-                    : nil,
-                password: item.has_password
-                    ? fixedString(&item.password, capacity: Int(AXC_BOOKMARKS_PASSWORD_MAX + 1))
-                    : nil,
-                extensionsXML: string(axc_bookmark_item_extensions_xml(itemPointer))
+                name: string(item.pointee.name),
+                autojoin: item.pointee.autojoin,
+                nick: string(item.pointee.nick),
+                password: string(item.pointee.password),
+                extensionsXML: string(item.pointee.extensions_xml)
             ))
         }
-        return snapshots.sorted { $0.roomJID < $1.roomJID }
+        return items.sorted { $0.roomJID < $1.roomJID }
     }
 
     func omemoDialogSnapshot(jid: BareJID, clientID: XMPPClientID) throws -> OMEMODialogSnapshot {
         let client = try requiredClientPointer(for: clientID)
-        let jidCString = try TemporaryCString(jid.rawValue)
         var pointer: OpaquePointer?
-        try checkXMPP(axc_client_omemo_dialog_snapshot(client, jidCString.constPointer, &pointer))
-        guard let pointer else {
-            throw XMPPError.from(code: AXC_ERROR_INTERNAL)
+        let result = jid.rawValue.withCString { jidPointer in
+            axc_client_omemo_snapshot(client, jidPointer, &pointer)
         }
-        defer { axc_omemo_dialog_snapshot_free(pointer) }
+        try checkXMPP(result)
+        guard let snapshot = pointer else {
+            throw XMPPError.from(code: AXC_STATUS_INTERNAL)
+        }
+        defer {
+            var pointer: OpaquePointer? = snapshot
+            axc_omemo_snapshot_free(&pointer)
+        }
+
+        let policy = OMEMOPolicy(axc_omemo_snapshot_policy(snapshot))
+        var trustedCount = 0
+        var unknownCount = 0
+        var distrustedCount = 0
+        var missingBundleCount = 0
+        var listedLegacy = 0
+        var listedV2 = 0
+        var sessionLegacy = 0
+        var sessionV2 = 0
+        let count = axc_omemo_snapshot_device_count(snapshot)
+        for index in 0 ..< count {
+            guard let device = axc_omemo_snapshot_device_at(snapshot, index) else { continue }
+            if device.pointee.listed {
+                if device.pointee.profile == AXC_OMEMO_PUBLIC_PROFILE_V2 {
+                    listedV2 += 1
+                } else if device.pointee.profile == AXC_OMEMO_PUBLIC_PROFILE_LEGACY {
+                    listedLegacy += 1
+                }
+            }
+            if device.pointee.session_present {
+                if device.pointee.profile == AXC_OMEMO_PUBLIC_PROFILE_V2 {
+                    sessionV2 += 1
+                } else if device.pointee.profile == AXC_OMEMO_PUBLIC_PROFILE_LEGACY {
+                    sessionLegacy += 1
+                }
+            }
+            if device.pointee.listed && !device.pointee.identity_present {
+                missingBundleCount += 1
+            }
+            switch device.pointee.trust {
+            case AXC_OMEMO_TRUST_TRUSTED: trustedCount += 1
+            case AXC_OMEMO_TRUST_DISTRUSTED: distrustedCount += 1
+            default: unknownCount += 1
+            }
+        }
+
+        let devicesKnown = axc_omemo_snapshot_devices_known(snapshot, AXC_OMEMO_PUBLIC_PROFILE_V2)
+            || axc_omemo_snapshot_devices_known(snapshot, AXC_OMEMO_PUBLIC_PROFILE_LEGACY)
+        let status: OMEMODialogStatus
+        if policy == .plaintext {
+            status = .disabled
+        } else if policy == .requireEncrypted {
+            status = .requiredUnavailable
+        } else if !devicesKnown {
+            status = .discoveringDevices
+        } else if listedV2 + listedLegacy == 0 {
+            status = .noDevices
+        } else if unknownCount + distrustedCount > 0 {
+            status = .untrustedIdentity
+        } else if missingBundleCount > 0 || sessionV2 + sessionLegacy < listedV2 + listedLegacy {
+            status = .fetchingBundles
+        } else if listedV2 > 0 {
+            status = .readyOMEMO2
+        } else {
+            status = .readyOMEMO1
+        }
 
         return OMEMODialogSnapshot(
             jid: jid,
-            revision: axc_omemo_dialog_snapshot_revision(pointer),
-            status: OMEMODialogStatus(axc_omemo_dialog_snapshot_status(pointer)),
-            trustedCount: axc_omemo_dialog_snapshot_trusted_count(pointer),
-            unknownCount: axc_omemo_dialog_snapshot_unknown_count(pointer),
-            distrustedCount: axc_omemo_dialog_snapshot_distrusted_count(pointer),
-            missingBundleCount: axc_omemo_dialog_snapshot_missing_bundle_count(pointer),
-            effectiveProtocol: OMEMOProtocol(axc_omemo_dialog_snapshot_effective_protocol(pointer)),
-            effectivePolicy: OMEMOPolicy(axc_omemo_dialog_snapshot_effective_policy(pointer)),
-            lastError: string(axc_omemo_dialog_snapshot_last_error(pointer))
+            revision: 0,
+            status: status,
+            trustedCount: trustedCount,
+            unknownCount: unknownCount,
+            distrustedCount: distrustedCount,
+            missingBundleCount: missingBundleCount,
+            effectiveProtocol: listedV2 > 0 ? .omemo2 : (listedLegacy > 0 ? .omemo1 : .none),
+            effectivePolicy: policy,
+            lastError: string(axc_omemo_snapshot_policy_reason(snapshot))
         )
     }
 
     func omemoIdentitySnapshots(jid: BareJID, clientID: XMPPClientID) throws -> [OMEMOIdentitySnapshot] {
         let client = try requiredClientPointer(for: clientID)
-        let jidCString = try TemporaryCString(jid.rawValue)
         var pointer: OpaquePointer?
-        try checkXMPP(axc_client_omemo_identity_snapshot(client, jidCString.constPointer, &pointer))
-        guard let pointer else {
-            throw XMPPError.from(code: AXC_ERROR_INTERNAL)
+        try checkXMPP(jid.rawValue.withCString { jidPointer in
+            axc_client_omemo_snapshot(client, jidPointer, &pointer)
+        })
+        guard let snapshot = pointer else {
+            throw XMPPError.from(code: AXC_STATUS_INTERNAL)
         }
-        defer { axc_omemo_identity_snapshot_free(pointer) }
+        defer {
+            var pointer: OpaquePointer? = snapshot
+            axc_omemo_snapshot_free(&pointer)
+        }
 
-        var snapshots: [OMEMOIdentitySnapshot] = []
-        snapshots.reserveCapacity(axc_omemo_identity_snapshot_count(pointer))
-        for index in 0 ..< axc_omemo_identity_snapshot_count(pointer) {
-            guard let itemPointer = axc_omemo_identity_snapshot_item_at(pointer, index) else {
+        var identities: [OMEMOIdentitySnapshot] = []
+        for index in 0 ..< axc_omemo_snapshot_device_count(snapshot) {
+            guard let item = axc_omemo_snapshot_device_at(snapshot, index) else { continue }
+            guard item.pointee.identity_present else { continue }
+            guard let fingerprint = string(item.pointee.fingerprint) else { continue }
+            guard let jidValue = string(item.pointee.jid), let identityJID = try? BareJID(jidValue) else {
                 continue
             }
-            var item = itemPointer.pointee
-            let jidValue = fixedString(&item.jid, capacity: MemoryLayout.size(ofValue: item.jid))
-            let fingerprint = fixedString(
-                &item.fingerprint,
-                capacity: MemoryLayout.size(ofValue: item.fingerprint)
-            )
-            guard let identityJID = try? BareJID(jidValue) else { continue }
-            snapshots.append(OMEMOIdentitySnapshot(
+            identities.append(OMEMOIdentitySnapshot(
                 jid: identityJID,
-                protocol: OMEMOProtocol(item.protocol),
-                deviceID: item.device_id,
-                trust: OMEMOTrust(item.trust),
+                protocol: OMEMOProtocol(item.pointee.profile),
+                deviceID: item.pointee.device_id,
+                trust: OMEMOTrust(item.pointee.trust),
                 fingerprint: fingerprint
             ))
         }
-        return snapshots.sorted {
+        return identities.sorted {
             if $0.protocol != $1.protocol {
                 return $0.protocol.sortOrder < $1.protocol.sortOrder
             }
@@ -471,54 +538,127 @@ private extension XMPPRuntime {
         }
     }
 
-    func fixedString<T>(_ value: inout T, capacity: Int) -> String {
-        withUnsafePointer(to: &value) { pointer in
-            pointer.withMemoryRebound(to: CChar.self, capacity: capacity) {
-                String(cString: $0)
+    func registrationEventKind(clientID: XMPPClientID) throws -> XMPPEventKind? {
+        let client = try requiredClientPointer(for: clientID)
+        var pointer: OpaquePointer?
+        try checkXMPP(axc_client_registration_snapshot(client, &pointer))
+        guard let snapshot = pointer else {
+            throw XMPPError.from(code: AXC_STATUS_INTERNAL)
+        }
+        defer {
+            var pointer: OpaquePointer? = snapshot
+            axc_registration_snapshot_free(&pointer)
+        }
+
+        switch axc_registration_snapshot_state(snapshot) {
+        case AXC_REGISTRATION_CHALLENGE:
+            return .registrationChallenge(registrationChallenge(snapshot))
+        case AXC_REGISTRATION_SUCCEEDED:
+            return .registrationSucceeded(RegistrationSuccess(
+                jid: string(axc_registration_snapshot_success_jid(snapshot)),
+                username: string(axc_registration_snapshot_success_username(snapshot))
+            ))
+        case AXC_REGISTRATION_FAILED, AXC_REGISTRATION_CANCELLED:
+            return .registrationFailed(XMPPError.from(code: AXC_STATUS_CONSTRAINT))
+        default:
+            return nil
+        }
+    }
+
+    func registrationChallenge(_ snapshot: OpaquePointer) -> RegistrationChallenge {
+        let challengeKind = axc_registration_snapshot_challenge_kind(snapshot)
+        let kind: RegistrationChallenge.Kind
+        if challengeKind == AXC_REGISTRATION_CHALLENGE_OOB {
+            kind = .outOfBand
+        } else if challengeKind == AXC_REGISTRATION_CHALLENGE_DATA_FORM
+            || challengeKind == AXC_REGISTRATION_CHALLENGE_LEGACY_FIELDS
+        {
+            kind = .form
+        } else {
+            kind = .unknown
+        }
+
+        let instructions = (0 ..< axc_registration_snapshot_instruction_count(snapshot))
+            .compactMap { string(axc_registration_snapshot_instruction_at(snapshot, $0)) }
+            .joined(separator: "\n")
+        var fields: [RegistrationField] = []
+        for index in 0 ..< axc_registration_snapshot_field_count(snapshot) {
+            guard let field = axc_registration_snapshot_field_at(snapshot, index) else { continue }
+            let values: [String] = (0 ..< field.pointee.value_count).compactMap { valueIndex in
+                guard let pointer = field.pointee.values else { return nil }
+                return string(pointer[valueIndex])
             }
+            var media: [RegistrationMedia] = []
+            if let mediaPointer = field.pointee.media {
+                for mediaIndex in 0 ..< field.pointee.media_count {
+                    let item = mediaPointer[mediaIndex]
+                    if let uriPointer = item.uris {
+                        for uriIndex in 0 ..< item.uri_count {
+                            let uri = uriPointer[uriIndex]
+                            let data = uri.data.map { Data(bytes: $0, count: uri.data_length) }
+                            media.append(RegistrationMedia(
+                                mimeType: string(uri.mime) ?? "application/octet-stream",
+                                uri: string(uri.uri) ?? "",
+                                data: data
+                            ))
+                        }
+                    }
+                }
+            }
+            fields.append(RegistrationField(
+                variable: string(field.pointee.variable) ?? "",
+                type: registrationFieldType(field.pointee.type),
+                label: string(field.pointee.label),
+                description: string(field.pointee.description),
+                required: field.pointee.required,
+                hidden: field.pointee.hidden,
+                fixed: field.pointee.fixed,
+                values: values,
+                media: media
+            ))
+        }
+        return RegistrationChallenge(
+            kind: kind,
+            title: string(axc_registration_snapshot_title(snapshot)),
+            instructions: instructions.isEmpty ? nil : instructions,
+            outOfBandURL: string(axc_registration_snapshot_oob_url(snapshot)).flatMap(URL.init(string:)),
+            outOfBandDescription: string(axc_registration_snapshot_oob_description(snapshot)),
+            fields: fields
+        )
+    }
+
+    func registrationFieldType(_ value: axc_registration_field_type_t) -> String {
+        switch value {
+        case AXC_REGISTRATION_FIELD_BOOLEAN: "boolean"
+        case AXC_REGISTRATION_FIELD_FIXED: "fixed"
+        case AXC_REGISTRATION_FIELD_HIDDEN: "hidden"
+        case AXC_REGISTRATION_FIELD_JID_MULTI: "jid-multi"
+        case AXC_REGISTRATION_FIELD_JID_SINGLE: "jid-single"
+        case AXC_REGISTRATION_FIELD_LIST_MULTI: "list-multi"
+        case AXC_REGISTRATION_FIELD_LIST_SINGLE: "list-single"
+        case AXC_REGISTRATION_FIELD_TEXT_MULTI: "text-multi"
+        case AXC_REGISTRATION_FIELD_TEXT_PRIVATE: "text-private"
+        case AXC_REGISTRATION_FIELD_TEXT_SINGLE: "text-single"
+        default: "text-single"
         }
     }
 
-    func rosterSubscription(_ value: axc_roster_subscription_t) -> RosterSubscription {
-        if value == AXC_ROSTER_SUBSCRIPTION_TO {
-            return .to
+    func rosterSubscription(_ value: axc_roster_snapshot_subscription_t) -> RosterSubscription {
+        switch value {
+        case AXC_ROSTER_SNAPSHOT_TO: .to
+        case AXC_ROSTER_SNAPSHOT_FROM: .from
+        case AXC_ROSTER_SNAPSHOT_BOTH: .both
+        default: .none
         }
-        if value == AXC_ROSTER_SUBSCRIPTION_FROM {
-            return .from
-        }
-        if value == AXC_ROSTER_SUBSCRIPTION_BOTH {
-            return .both
-        }
-        return .none
     }
 
-    func rosterAsk(_ value: axc_roster_ask_t) -> RosterAsk {
-        value == AXC_ROSTER_ASK_SUBSCRIBE ? .subscribe : .none
-    }
-
-    func presenceShow(_ value: axc_presence_show_t) -> PresenceShow {
-        if value == AXC_PRESENCE_SHOW_CHAT {
-            return .chat
+    func presenceShow(_ value: axc_presence_snapshot_show_t) -> PresenceShow {
+        switch value {
+        case AXC_PRESENCE_SNAPSHOT_CHAT: .chat
+        case AXC_PRESENCE_SNAPSHOT_AWAY: .away
+        case AXC_PRESENCE_SNAPSHOT_XA: .extendedAway
+        case AXC_PRESENCE_SNAPSHOT_DND: .doNotDisturb
+        default: .available
         }
-        if value == AXC_PRESENCE_SHOW_AWAY {
-            return .away
-        }
-        if value == AXC_PRESENCE_SHOW_XA {
-            return .extendedAway
-        }
-        if value == AXC_PRESENCE_SHOW_DND {
-            return .doNotDisturb
-        }
-        return .available
-    }
-
-    func avatarSource(_ value: axc_avatar_source_t) -> AvatarSnapshot.Source {
-        if value == AXC_AVATAR_SOURCE_PEP {
-            return .pep
-        }
-        if value == AXC_AVATAR_SOURCE_VCARD {
-            return .vCard
-        }
-        return .unknown
     }
 }

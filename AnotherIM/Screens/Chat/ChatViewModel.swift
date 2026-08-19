@@ -81,7 +81,7 @@ final class ChatViewModel: ObservableObject {
             return 1
 
         case .readyOMEMO2:
-            return Int(AXC_MESSAGE_ATTACHMENT_MAX)
+            return Int(AXC_ATTACHMENT_PUBLIC_MAX)
 
         default:
             return 0
@@ -241,7 +241,7 @@ final class ChatViewModel: ObservableObject {
                 return false
             }
             guard attachmentService != nil else {
-                lastError = XMPPError.from(code: AXC_ERROR_NOT_INITIALIZED).localizedDescription
+                lastError = XMPPError.from(code: AXC_STATUS_NOT_INITIALIZED).localizedDescription
                 return false
             }
             pendingDraftLocalID = localID
@@ -278,7 +278,7 @@ final class ChatViewModel: ObservableObject {
 
     func addPhotoAttachments(_ items: [PhotosPickerItem]) async {
         guard let attachmentService else {
-            lastError = XMPPError.from(code: AXC_ERROR_NOT_INITIALIZED).localizedDescription
+            lastError = XMPPError.from(code: AXC_STATUS_NOT_INITIALIZED).localizedDescription
             return
         }
         await addAttachments(items) { item in
@@ -301,7 +301,7 @@ final class ChatViewModel: ObservableObject {
 
     func addFileAttachments(_ urls: [URL]) async {
         guard let attachmentService else {
-            lastError = XMPPError.from(code: AXC_ERROR_NOT_INITIALIZED).localizedDescription
+            lastError = XMPPError.from(code: AXC_STATUS_NOT_INITIALIZED).localizedDescription
             return
         }
         await addAttachments(urls) { url in
@@ -340,7 +340,7 @@ final class ChatViewModel: ObservableObject {
 
     func attachmentContent(_ attachment: AttachmentSnapshot) async -> AttachmentContent? {
         guard let attachmentService else {
-            lastError = XMPPError.from(code: AXC_ERROR_NOT_INITIALIZED).localizedDescription
+            lastError = XMPPError.from(code: AXC_STATUS_NOT_INITIALIZED).localizedDescription
             return nil
         }
         guard busyAttachmentIDs.insert(attachment.attachmentID).inserted else { return nil }
@@ -405,7 +405,7 @@ final class ChatViewModel: ObservableObject {
             }
             do {
                 guard let clientID = await runtime.clientID(for: owner) else {
-                    throw XMPPError.from(code: AXC_ERROR_NOT_FOUND)
+                    throw XMPPError.from(code: AXC_STATUS_NOT_FOUND)
                 }
                 let operationID = try await runtime.syncOMEMO(for: chat.peerJID, account: owner)
                 _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
@@ -433,7 +433,7 @@ final class ChatViewModel: ObservableObject {
             }
             do {
                 guard let clientID = await runtime.clientID(for: owner) else {
-                    throw XMPPError.from(code: AXC_ERROR_NOT_FOUND)
+                    throw XMPPError.from(code: AXC_STATUS_NOT_FOUND)
                 }
                 let operationID: XMPPOperationID
                 if let policy {
@@ -473,7 +473,7 @@ final class ChatViewModel: ObservableObject {
             }
             do {
                 guard let clientID = await runtime.clientID(for: owner) else {
-                    throw XMPPError.from(code: AXC_ERROR_NOT_FOUND)
+                    throw XMPPError.from(code: AXC_STATUS_NOT_FOUND)
                 }
                 let operationID = try await runtime.setOMEMOTrust(
                     trust,
@@ -506,7 +506,7 @@ final class ChatViewModel: ObservableObject {
             }
             do {
                 guard let clientID = await runtime.clientID(for: owner) else {
-                    throw XMPPError.from(code: AXC_ERROR_NOT_FOUND)
+                    throw XMPPError.from(code: AXC_STATUS_NOT_FOUND)
                 }
                 let operationID = try await runtime.resetOMEMOSessions(
                     for: chat.peerJID,
@@ -660,7 +660,7 @@ private extension ChatViewModel {
             cancelOMEMOSynchronization()
             await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: false)
             lastError = omemoDialog?.lastError
-                ?? (error.code == AXC_OK.rawValue ? L10n.Omemo.Sync.error : error.localizedDescription)
+                ?? (error.code == Int32(AXC_STATUS_OK.rawValue) ? L10n.Omemo.Sync.error : error.localizedDescription)
 
         case .messagePageLoaded(let page):
             guard page.dialogJID == chat.peerJID else { return }

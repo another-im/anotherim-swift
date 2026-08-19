@@ -13,6 +13,21 @@ struct XMPPActionResult: Equatable {
     let actionType: UInt32
     let status: Status
     let error: XMPPError?
+    let messageIdentifier: String?
+
+    init(
+        operationID: XMPPOperationID,
+        actionType: UInt32,
+        status: Status,
+        error: XMPPError?,
+        messageIdentifier: String? = nil
+    ) {
+        self.operationID = operationID
+        self.actionType = actionType
+        self.status = status
+        self.error = error
+        self.messageIdentifier = messageIdentifier
+    }
 }
 
 enum XMPPEventKind: Equatable {

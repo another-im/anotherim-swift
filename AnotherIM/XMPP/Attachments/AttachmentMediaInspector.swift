@@ -68,7 +68,7 @@ enum AttachmentMediaInspector {
     static func thumbnailDataURI(for data: Data?) -> String? {
         guard let data else { return nil }
         let prefix = "data:image/jpeg,"
-        let maximumLength = Int(AXC_MESSAGE_ATTACHMENT_THUMBNAIL_URI_MAX) - prefix.utf8.count
+        let maximumLength = Int(AXC_ATTACHMENT_PUBLIC_THUMBNAIL_URI_MAX) - prefix.utf8.count
         for candidate in thumbnailCandidates(data) {
             let encoded = candidate.base64EncodedString()
             if encoded.utf8.count <= maximumLength {

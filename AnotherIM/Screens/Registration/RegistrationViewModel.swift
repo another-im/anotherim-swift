@@ -673,33 +673,31 @@ private enum RegistrationError: Error, Equatable {
 
     init(error: XMPPError, captchaExpected: Bool) {
         let serverText = error.serverText?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let captchaRejected = captchaExpected
-            && (
-                error.xmppCondition == Int32(AXC_XMPP_ERROR_NOT_ACCEPTABLE.rawValue)
-                    || serverText?.localizedCaseInsensitiveContains("captcha") == true
-            )
+        let normalized = serverText?.lowercased() ?? ""
+        let captchaRejected = captchaExpected && normalized.contains("captcha")
+        let usernameTaken = normalized.contains("conflict")
+            || (normalized.contains("username") && normalized.contains("taken"))
+        let rateLimited = normalized.contains("resource-constraint")
+            || normalized.contains("policy-violation")
+            || normalized.contains("too many")
 
-        if error.xmppCondition == Int32(AXC_XMPP_ERROR_CONFLICT.rawValue) {
+        if usernameTaken {
             self = .usernameTaken
-        } else if
-            error.xmppCondition == Int32(AXC_XMPP_ERROR_RESOURCE_CONSTRAINT.rawValue)
-            || error.xmppCondition == Int32(AXC_XMPP_ERROR_POLICY_VIOLATION.rawValue)
-        // swiftlint:disable:next opening_brace
-        {
+        } else if rateLimited {
             self = .tooManyRequests
         } else if captchaRejected {
             self = .captchaRejected
-        } else if
-            error.code == Int32(AXC_ERROR_REGISTRATION_UNAVAILABLE.rawValue)
-            || error.code == Int32(AXC_ERROR_REGISTRATION_UNSUPPORTED_CHALLENGE.rawValue)
-        // swiftlint:disable:next opening_brace
-        {
+        } else if error.code == Int32(AXC_STATUS_UNSUPPORTED.rawValue) {
             self = .registrationUnavailable
-        } else if error.code == Int32(AXC_ERROR_CERTIFICATE_REJECTED.rawValue) {
+        } else if error.code == Int32(AXC_STATUS_CERTIFICATE_UNTRUSTED.rawValue) {
             self = .certificateRejected
-        } else if error.code == Int32(AXC_ERROR_TIMEOUT.rawValue) {
+        } else if error.code == Int32(AXC_STATUS_TIMEOUT.rawValue) {
             self = .serverUnavailable
-        } else if error.category == Int32(AXC_ERROR_CATEGORY_TRANSPORT.rawValue) {
+        } else if [
+            AXC_STATUS_IO,
+            AXC_STATUS_TLS,
+            AXC_STATUS_CLOSED
+        ].contains(where: { error.code == Int32($0.rawValue) }) {
             self = .connectionFailed
         } else if let serverText, !serverText.isEmpty {
             self = .server(serverText)

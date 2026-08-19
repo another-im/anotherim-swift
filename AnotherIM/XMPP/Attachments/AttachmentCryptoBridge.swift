@@ -40,47 +40,38 @@ enum AttachmentCryptoBridge {
         }
 
         let sinkContext = try AttachmentFileSinkContext(destinationURL: destinationURL)
-        var key = [UInt8](repeating: 0, count: Int(AXC_ATTACHMENT_KEY_SIZE))
-        var iv = [UInt8](repeating: 0, count: Int(AXC_ATTACHMENT_IV_SIZE))
+        var key = [UInt8](repeating: 0, count: Int(AXC_ATTACHMENT_PUBLIC_KEY_SIZE))
+        var initialVector = [UInt8](repeating: 0, count: Int(AXC_ATTACHMENT_PUBLIC_IV_SIZE))
         defer {
             key.withUnsafeMutableBytes { bytes in
                 if let address = bytes.baseAddress {
                     memset(address, 0, bytes.count)
                 }
             }
-            iv.withUnsafeMutableBytes { bytes in
+            initialVector.withUnsafeMutableBytes { bytes in
                 if let address = bytes.baseAddress {
                     memset(address, 0, bytes.count)
                 }
             }
         }
-        try key.withUnsafeMutableBufferPointer { keyBuffer in
-            try iv.withUnsafeMutableBufferPointer { ivBuffer in
-                try checkXMPP(axc_attachment_crypto_generate(
-                    keyBuffer.baseAddress,
-                    ivBuffer.baseAddress
-                ))
-            }
-        }
-
-        var result = axc_attachment_crypto_result_t()
-        var sourceValue = axc_attachment_source_t(
+        var result = axc_attachment_public_crypto_result_t()
+        var sourceValue = axc_attachment_public_source_t(
             context: Unmanaged.passUnretained(sourceContext).toOpaque(),
             read: attachmentReadCallback
         )
-        var sinkValue = axc_attachment_sink_t(
+        var sinkValue = axc_attachment_public_sink_t(
             context: Unmanaged.passUnretained(sinkContext).toOpaque(),
             write: attachmentWriteFileCallback,
             commit: attachmentCommitFileCallback,
             abort: attachmentAbortFileCallback
         )
-        let code = key.withUnsafeBufferPointer { keyBuffer in
-            iv.withUnsafeBufferPointer { ivBuffer in
-                axc_attachment_crypto_encrypt(
+        let code = key.withUnsafeMutableBufferPointer { keyBuffer in
+            initialVector.withUnsafeMutableBufferPointer { vectorBuffer in
+                axc_attachment_encrypt_stream(
                     &sourceValue,
                     &sinkValue,
                     keyBuffer.baseAddress,
-                    ivBuffer.baseAddress,
+                    vectorBuffer.baseAddress,
                     &result
                 )
             }
@@ -88,7 +79,7 @@ enum AttachmentCryptoBridge {
         try checkXMPP(code)
         return AttachmentCryptoMaterial(
             key: Data(key),
-            iv: Data(iv),
+            iv: Data(initialVector),
             plainByteCount: result.plain_size,
             cipherByteCount: result.cipher_size,
             plainSHA256: fixedCryptoData(result.plain_sha256),
@@ -130,21 +121,21 @@ enum AttachmentCryptoBridge {
             let key = attachment.key,
             let iv = attachment.iv
         else {
-            throw XMPPError.from(code: AXC_ERROR_INVALID_ARGUMENT)
+            throw XMPPError.from(code: AXC_STATUS_INVALID_ARGUMENT)
         }
 
         let sinkContext = AttachmentDataSinkContext(maximumByteCount: maximumPlainByteCount)
-        var sourceValue = axc_attachment_source_t(
+        var sourceValue = axc_attachment_public_source_t(
             context: Unmanaged.passUnretained(sourceContext).toOpaque(),
             read: attachmentReadCallback
         )
-        var sinkValue = axc_attachment_sink_t(
+        var sinkValue = axc_attachment_public_sink_t(
             context: Unmanaged.passUnretained(sinkContext).toOpaque(),
             write: attachmentWriteDataCallback,
             commit: attachmentCommitDataCallback,
             abort: attachmentAbortDataCallback
         )
-        var result = axc_attachment_crypto_result_t()
+        var result = axc_attachment_public_crypto_result_t()
 
         var plainHash = attachment.plainSHA256.map(Array.init) ?? []
         var cipherHash = attachment.cipherSHA256.map(Array.init) ?? []
@@ -152,13 +143,13 @@ enum AttachmentCryptoBridge {
             iv.withUnsafeBytes { ivBytes in
                 plainHash.withUnsafeMutableBufferPointer { plainHashBuffer in
                     cipherHash.withUnsafeMutableBufferPointer { cipherHashBuffer in
-                        var expectation = axc_attachment_crypto_expectation_t(
+                        var expectation = axc_attachment_public_crypto_expectation_t(
                             plain_size: attachment.plainByteCount,
                             cipher_size: attachment.cipherByteCount,
                             plain_sha256: plainHashBuffer.isEmpty ? nil : plainHashBuffer.baseAddress,
                             cipher_sha256: cipherHashBuffer.isEmpty ? nil : cipherHashBuffer.baseAddress
                         )
-                        return axc_attachment_crypto_decrypt(
+                        return axc_attachment_decrypt_stream(
                             &sourceValue,
                             &sinkValue,
                             keyBytes.bindMemory(to: UInt8.self).baseAddress,
@@ -172,7 +163,7 @@ enum AttachmentCryptoBridge {
         }
         try checkXMPP(code)
         guard let data = sinkContext.takeCommittedData() else {
-            throw XMPPError.from(code: AXC_ERROR_INTERNAL)
+            throw XMPPError.from(code: AXC_STATUS_INTERNAL)
         }
         let mediaType = AttachmentMediaInspector.mediaType(
             for: data,
@@ -221,27 +212,27 @@ private final class AttachmentReadContext {
         try? handle?.close()
     }
 
-    func read(into buffer: UnsafeMutablePointer<UInt8>, capacity: Int) -> axc_error_t {
-        guard capacity > 0 else { return AXC_ERROR_INVALID_ARGUMENT }
-        guard !Task.isCancelled else { return AXC_ERROR_INTERRUPTED }
+    func read(into buffer: UnsafeMutablePointer<UInt8>, capacity: Int) -> axc_status_t {
+        guard capacity > 0 else { return AXC_STATUS_INVALID_ARGUMENT }
+        guard !Task.isCancelled else { return AXC_STATUS_INTERRUPTED }
         lastReadCount = 0
         do {
             let chunk: Data
             if let data {
-                guard offset < data.count else { return AXC_OK }
+                guard offset < data.count else { return AXC_STATUS_OK }
                 let count = min(capacity, data.count - offset)
                 chunk = data.subdata(in: offset ..< offset + count)
                 offset += count
             } else if let handle {
                 chunk = try handle.read(upToCount: capacity) ?? Data()
             } else {
-                return AXC_ERROR_INTERNAL
+                return AXC_STATUS_INTERNAL
             }
             chunk.copyBytes(to: buffer, count: chunk.count)
             lastReadCount = chunk.count
-            return AXC_OK
+            return AXC_STATUS_OK
         } catch {
-            return AXC_ERROR_INTERNAL
+            return AXC_STATUS_INTERNAL
         }
     }
 }
@@ -288,20 +279,20 @@ private final class AttachmentFileSinkContext {
         abort()
     }
 
-    func write(_ bytes: UnsafePointer<UInt8>, count: Int) -> axc_error_t {
-        guard !finished, let handle else { return AXC_ERROR_CLOSED }
-        guard !Task.isCancelled else { return AXC_ERROR_INTERRUPTED }
+    func write(_ bytes: UnsafePointer<UInt8>, count: Int) -> axc_status_t {
+        guard !finished, let handle else { return AXC_STATUS_CLOSED }
+        guard !Task.isCancelled else { return AXC_STATUS_INTERRUPTED }
         do {
             try handle.write(contentsOf: Data(bytes: bytes, count: count))
-            return AXC_OK
+            return AXC_STATUS_OK
         } catch {
-            return AXC_ERROR_INTERNAL
+            return AXC_STATUS_INTERNAL
         }
     }
 
-    func commit() -> axc_error_t {
-        guard !finished, let handle else { return AXC_ERROR_CLOSED }
-        guard !Task.isCancelled else { return AXC_ERROR_INTERRUPTED }
+    func commit() -> axc_status_t {
+        guard !finished, let handle else { return AXC_STATUS_CLOSED }
+        guard !Task.isCancelled else { return AXC_STATUS_INTERRUPTED }
         var installed = false
         do {
             try handle.synchronize()
@@ -316,11 +307,11 @@ private final class AttachmentFileSinkContext {
                 ofItemAtPath: destinationURL.path
             )
             finished = true
-            return AXC_OK
+            return AXC_STATUS_OK
         } catch {
             unlink(installed ? destinationURL.path : temporaryURL.path)
             finished = true
-            return AXC_ERROR_INTERNAL
+            return AXC_STATUS_INTERNAL
         }
     }
 
@@ -342,23 +333,23 @@ private final class AttachmentDataSinkContext {
         self.maximumByteCount = maximumByteCount
     }
 
-    func write(_ bytes: UnsafePointer<UInt8>, count: Int) -> axc_error_t {
-        guard count >= 0 else { return AXC_ERROR_INVALID_ARGUMENT }
-        guard !Task.isCancelled else { return AXC_ERROR_INTERRUPTED }
+    func write(_ bytes: UnsafePointer<UInt8>, count: Int) -> axc_status_t {
+        guard count >= 0 else { return AXC_STATUS_INVALID_ARGUMENT }
+        guard !Task.isCancelled else { return AXC_STATUS_INTERRUPTED }
         if let maximumByteCount {
             let remaining = maximumByteCount - Int64(data.count)
             guard remaining >= 0, Int64(count) <= remaining else {
-                return AXC_ERROR_BUFFER_TOO_SMALL
+                return AXC_STATUS_BUFFER_TOO_SMALL
             }
         }
         data.append(bytes, count: count)
-        return AXC_OK
+        return AXC_STATUS_OK
     }
 
-    func commit() -> axc_error_t {
-        guard !Task.isCancelled else { return AXC_ERROR_INTERRUPTED }
+    func commit() -> axc_status_t {
+        guard !Task.isCancelled else { return AXC_STATUS_INTERRUPTED }
         committed = true
-        return AXC_OK
+        return AXC_STATUS_OK
     }
 
     func abort() {
@@ -377,36 +368,36 @@ private final class AttachmentDataSinkContext {
     }
 }
 
-private let attachmentReadCallback: axc_attachment_read_fn = { context, buffer, capacity, length in
-    guard let context, let buffer, let length else { return AXC_ERROR_INVALID_ARGUMENT }
+private let attachmentReadCallback: axc_attachment_public_read_fn = { context, buffer, capacity, length in
+    guard let context, let buffer, let length else { return AXC_STATUS_INVALID_ARGUMENT }
     length.pointee = 0
     let reader = Unmanaged<AttachmentReadContext>
         .fromOpaque(context)
         .takeUnretainedValue()
     let code = reader.read(into: buffer, capacity: capacity)
-    if code == AXC_OK {
+    if code == AXC_STATUS_OK {
         length.pointee = reader.lastReadCount
     }
     return code
 }
 
-private let attachmentWriteFileCallback: axc_attachment_write_fn = { context, buffer, length in
-    guard let context, let buffer else { return AXC_ERROR_INVALID_ARGUMENT }
+private let attachmentWriteFileCallback: axc_attachment_public_write_fn = { context, buffer, length in
+    guard let context, let buffer else { return AXC_STATUS_INVALID_ARGUMENT }
     return Unmanaged<AttachmentFileSinkContext>
         .fromOpaque(context)
         .takeUnretainedValue()
         .write(buffer, count: length)
 }
 
-private let attachmentCommitFileCallback: axc_attachment_commit_fn = { context in
-    guard let context else { return AXC_ERROR_INVALID_ARGUMENT }
+private let attachmentCommitFileCallback: axc_attachment_public_commit_fn = { context in
+    guard let context else { return AXC_STATUS_INVALID_ARGUMENT }
     return Unmanaged<AttachmentFileSinkContext>
         .fromOpaque(context)
         .takeUnretainedValue()
         .commit()
 }
 
-private let attachmentAbortFileCallback: axc_attachment_abort_fn = { context in
+private let attachmentAbortFileCallback: axc_attachment_public_abort_fn = { context in
     guard let context else { return }
     Unmanaged<AttachmentFileSinkContext>
         .fromOpaque(context)
@@ -414,23 +405,23 @@ private let attachmentAbortFileCallback: axc_attachment_abort_fn = { context in
         .abort()
 }
 
-private let attachmentWriteDataCallback: axc_attachment_write_fn = { context, buffer, length in
-    guard let context, let buffer else { return AXC_ERROR_INVALID_ARGUMENT }
+private let attachmentWriteDataCallback: axc_attachment_public_write_fn = { context, buffer, length in
+    guard let context, let buffer else { return AXC_STATUS_INVALID_ARGUMENT }
     return Unmanaged<AttachmentDataSinkContext>
         .fromOpaque(context)
         .takeUnretainedValue()
         .write(buffer, count: length)
 }
 
-private let attachmentCommitDataCallback: axc_attachment_commit_fn = { context in
-    guard let context else { return AXC_ERROR_INVALID_ARGUMENT }
+private let attachmentCommitDataCallback: axc_attachment_public_commit_fn = { context in
+    guard let context else { return AXC_STATUS_INVALID_ARGUMENT }
     return Unmanaged<AttachmentDataSinkContext>
         .fromOpaque(context)
         .takeUnretainedValue()
         .commit()
 }
 
-private let attachmentAbortDataCallback: axc_attachment_abort_fn = { context in
+private let attachmentAbortDataCallback: axc_attachment_public_abort_fn = { context in
     guard let context else { return }
     Unmanaged<AttachmentDataSinkContext>
         .fromOpaque(context)

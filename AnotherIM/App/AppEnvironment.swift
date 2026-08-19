@@ -51,7 +51,7 @@ final class AppEnvironment: ObservableObject {
         do {
             let applicationSupportURL = try vault.applicationSupportURL
             guard let runtime else {
-                throw runtimeCreationError ?? XMPPError.from(code: AXC_ERROR_NOT_INITIALIZED)
+                throw runtimeCreationError ?? XMPPError.from(code: AXC_STATUS_NOT_INITIALIZED)
             }
             let attachmentStore = try AttachmentStore(applicationSupportURL: applicationSupportURL)
             attachmentCreationError = nil
@@ -98,7 +98,7 @@ final class AppEnvironment: ObservableObject {
 
     func xmppRuntime() throws -> XMPPRuntime {
         guard let runtime else {
-            throw runtimeCreationError ?? XMPPError.from(code: AXC_ERROR_NOT_INITIALIZED)
+            throw runtimeCreationError ?? XMPPError.from(code: AXC_STATUS_NOT_INITIALIZED)
         }
         return runtime
     }
@@ -107,7 +107,7 @@ final class AppEnvironment: ObservableObject {
         guard let attachments else {
             throw attachmentCreationError
                 ?? runtimeCreationError
-                ?? XMPPError.from(code: AXC_ERROR_NOT_INITIALIZED)
+                ?? XMPPError.from(code: AXC_STATUS_NOT_INITIALIZED)
         }
         return attachments
     }
@@ -125,7 +125,7 @@ extension AppEnvironment {
         let task = Task { @MainActor in
             do {
                 guard let runtime else {
-                    throw runtimeCreationError ?? XMPPError.from(code: AXC_ERROR_INTERNAL)
+                    throw runtimeCreationError ?? XMPPError.from(code: AXC_STATUS_INTERNAL)
                 }
                 await attachments?.start()
                 calls?.start()

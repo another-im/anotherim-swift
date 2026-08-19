@@ -5,16 +5,16 @@ extension XMPPRuntime {
     @discardableResult
     func startCall(to peer: BareJID, media: XMPPCallMedia, account: BareJID) throws -> XMPPOperationID {
         let peerCString = try TemporaryCString(peer.rawValue)
-        return try send(requiredOnlineAccountClientID(account)) { action, operationID in
-            axc_action_make_call_start(action, operationID, peerCString.constPointer, media.rawValue)
+        return try perform(try requiredOnlineAccountClientID(account)) { client, operationID in
+            axc_client_call_start(client, operationID, peerCString.constPointer, media.rawValue)
         }
     }
 
     @discardableResult
     func respondToCall(_ response: axc_call_response_t, sessionID: String, account: BareJID) throws -> XMPPOperationID {
         let sessionCString = try TemporaryCString(sessionID)
-        return try send(requiredOnlineAccountClientID(account)) { action, operationID in
-            axc_action_make_call_respond(action, operationID, sessionCString.constPointer, response)
+        return try perform(try requiredOnlineAccountClientID(account)) { client, operationID in
+            axc_client_call_respond(client, operationID, sessionCString.constPointer, response)
         }
     }
 
@@ -26,13 +26,13 @@ extension XMPPRuntime {
         account: BareJID
     ) throws -> XMPPOperationID {
         guard type != .unknown else {
-            throw XMPPError.from(code: AXC_ERROR_INVALID_ARGUMENT)
+            throw XMPPError.from(code: AXC_STATUS_INVALID_ARGUMENT)
         }
         let sessionCString = try TemporaryCString(sessionID)
         let sdpCString = try TemporaryCString(sdp)
-        return try send(requiredOnlineAccountClientID(account)) { action, operationID in
-            axc_action_make_call_set_local_description(
-                action,
+        return try perform(try requiredOnlineAccountClientID(account)) { client, operationID in
+            axc_client_call_set_local_description(
+                client,
                 operationID,
                 sessionCString.constPointer,
                 type.cValue,
@@ -52,9 +52,9 @@ extension XMPPRuntime {
         let sessionCString = try TemporaryCString(sessionID)
         let candidateCString = try TemporaryCString(candidate)
         let midCString = try mid.map(TemporaryCString.init)
-        return try send(requiredOnlineAccountClientID(account)) { action, operationID in
-            axc_action_make_call_add_ice_candidate(
-                action,
+        return try perform(try requiredOnlineAccountClientID(account)) { client, operationID in
+            axc_client_call_add_ice_candidate(
+                client,
                 operationID,
                 sessionCString.constPointer,
                 candidateCString.constPointer,
@@ -67,8 +67,8 @@ extension XMPPRuntime {
     @discardableResult
     func endCall(sessionID: String, reason: XMPPCallReason, account: BareJID) throws -> XMPPOperationID {
         let sessionCString = try TemporaryCString(sessionID)
-        return try send(requiredOnlineAccountClientID(account)) { action, operationID in
-            axc_action_make_call_end(action, operationID, sessionCString.constPointer, reason.cValue)
+        return try perform(try requiredClientID(for: account)) { client, operationID in
+            axc_client_call_end(client, operationID, sessionCString.constPointer, reason.cValue)
         }
     }
 
@@ -79,16 +79,11 @@ extension XMPPRuntime {
         account: BareJID
     ) throws -> XMPPOperationID {
         guard state != .unknown else {
-            throw XMPPError.from(code: AXC_ERROR_INVALID_ARGUMENT)
+            throw XMPPError.from(code: AXC_STATUS_INVALID_ARGUMENT)
         }
         let sessionCString = try TemporaryCString(sessionID)
-        return try send(requiredOnlineAccountClientID(account)) { action, operationID in
-            axc_action_make_call_report_media_state(
-                action,
-                operationID,
-                sessionCString.constPointer,
-                state.cValue
-            )
+        return try perform(try requiredClientID(for: account)) { client, operationID in
+            axc_client_call_report_media_state(client, operationID, sessionCString.constPointer, state.cValue)
         }
     }
 }

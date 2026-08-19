@@ -50,13 +50,17 @@ enum LoginError: Error, Equatable {
     }
 
     init(error: XMPPError) {
-        if error.saslCondition == Int32(AXC_SASL_ERROR_NOT_AUTHORIZED.rawValue) {
+        if error.code == Int32(AXC_STATUS_AUTHENTICATION_FAILED.rawValue) {
             self = .invalidCredentials
-        } else if error.code == Int32(AXC_ERROR_CERTIFICATE_REJECTED.rawValue) {
+        } else if error.code == Int32(AXC_STATUS_CERTIFICATE_UNTRUSTED.rawValue) {
             self = .certificateRejected
-        } else if error.code == Int32(AXC_ERROR_TIMEOUT.rawValue) {
+        } else if error.code == Int32(AXC_STATUS_TIMEOUT.rawValue) {
             self = .serverUnavailable
-        } else if error.category == Int32(AXC_ERROR_CATEGORY_TRANSPORT.rawValue) {
+        } else if [
+            AXC_STATUS_IO,
+            AXC_STATUS_TLS,
+            AXC_STATUS_CLOSED
+        ].contains(where: { error.code == Int32($0.rawValue) }) {
             self = .connectionFailed
         } else {
             self = .unknown

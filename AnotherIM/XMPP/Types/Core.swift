@@ -15,7 +15,7 @@ struct BareJID: Comparable, Hashable, Identifiable, Sendable {
         let parseResult = candidate.withCString { pointer in
             axc_jid_parse(&parsed, pointer)
         }
-        guard parseResult == AXC_OK else {
+        guard parseResult == AXC_STATUS_OK else {
             throw XMPPError.invalidJID(rawValue)
         }
 
@@ -24,7 +24,7 @@ struct BareJID: Comparable, Hashable, Identifiable, Sendable {
         var fullBuffer = [CChar](repeating: 0, count: capacity)
         let bareResult = axc_jid_format_bare(&parsed, &bareBuffer, bareBuffer.count)
         let fullResult = axc_jid_format_full(&parsed, &fullBuffer, fullBuffer.count)
-        guard bareResult == AXC_OK, fullResult == AXC_OK else {
+        guard bareResult == AXC_STATUS_OK, fullResult == AXC_STATUS_OK else {
             throw XMPPError.invalidJID(rawValue)
         }
 
@@ -164,6 +164,8 @@ struct PresenceContactSnapshot: Equatable, Identifiable {
     let status: String?
     let priority: Int
     let resources: [PresenceResourceSnapshot]
+    let pendingInboundSubscription: Bool
+    let pendingOutboundSubscription: Bool
     let updatedAt: Date
 
     var id: BareJID {

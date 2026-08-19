@@ -286,57 +286,45 @@ extension MessageDeliveryState {
 }
 
 extension MessageChangeType {
-    init(_ value: axc_message_change_type_t) {
-        switch value {
-        case AXC_MESSAGE_CHANGE_UPDATED: self = .updated
-        case AXC_MESSAGE_CHANGE_READ: self = .read
-        default: self = .inserted
-        }
+    init(_ value: axc_message_change_kind_t) {
+        self = value == AXC_MESSAGE_CHANGE_UPDATED ? .updated : .inserted
     }
 }
 
 extension MessageSemanticKind {
-    init(_ value: axc_message_semantic_kind_t) {
-        switch value {
-        case AXC_MESSAGE_SEMANTIC_CHAT_COMPOSING: self = .composing
-        case AXC_MESSAGE_SEMANTIC_CHAT_PAUSED: self = .paused
-        case AXC_MESSAGE_SEMANTIC_CHAT_INACTIVE: self = .inactive
-        case AXC_MESSAGE_SEMANTIC_CHAT_GONE: self = .gone
-        case AXC_MESSAGE_SEMANTIC_RECEIPT_REQUESTED: self = .receiptRequested
-        case AXC_MESSAGE_SEMANTIC_RECEIPT_RECEIVED: self = .receiptReceived
-        case AXC_MESSAGE_SEMANTIC_MARKABLE: self = .markable
-        case AXC_MESSAGE_SEMANTIC_DISPLAYED: self = .displayed
-        default: self = .active
-        }
-    }
-}
-
-extension MessageSyncReason {
-    init(_ value: axc_message_sync_reason_t) {
-        switch value {
-        case AXC_MESSAGE_SYNC_CATCH_UP: self = .catchUp
-        case AXC_MESSAGE_SYNC_PAGINATION: self = .pagination
-        default: self = .initial
+    init(_ value: axc_message_semantic_t) {
+        switch value.kind {
+        case AXC_MESSAGE_SEMANTIC_RECEIPT_REQUESTED:
+            self = .receiptRequested
+        case AXC_MESSAGE_SEMANTIC_MARKABLE:
+            self = .markable
+        case AXC_MESSAGE_SEMANTIC_DISPLAYED:
+            self = .displayed
+        case AXC_MESSAGE_SEMANTIC_CHAT_STATE:
+            switch value.chat_state {
+            case AXC_MESSAGE_CHAT_STATE_PUBLIC_COMPOSING: self = .composing
+            case AXC_MESSAGE_CHAT_STATE_PUBLIC_PAUSED: self = .paused
+            case AXC_MESSAGE_CHAT_STATE_PUBLIC_INACTIVE: self = .inactive
+            case AXC_MESSAGE_CHAT_STATE_PUBLIC_GONE: self = .gone
+            default: self = .active
+            }
+        default:
+            self = .active
         }
     }
 }
 
 extension MessageChatState {
-    var cValue: axc_message_chat_state_t {
+    var cValue: axc_message_public_chat_state_t {
         switch self {
-        case .composing:
-            return AXC_MESSAGE_CHAT_STATE_COMPOSING
-
-        case .paused:
-            return AXC_MESSAGE_CHAT_STATE_PAUSED
-
-        case .inactive:
-            return AXC_MESSAGE_CHAT_STATE_INACTIVE
+        case .composing: return AXC_MESSAGE_CHAT_STATE_PUBLIC_COMPOSING
+        case .paused: return AXC_MESSAGE_CHAT_STATE_PUBLIC_PAUSED
+        case .inactive: return AXC_MESSAGE_CHAT_STATE_PUBLIC_INACTIVE
         }
     }
 }
 
-func messageSnapshot(_ item: axc_message_item_t) -> MessageSnapshot? {
+func messageSnapshot(_ item: axc_message_snapshot_t) -> MessageSnapshot? {
     guard
         let localID = string(item.local_id),
         let dialogValue = string(item.dialog_jid),
@@ -352,77 +340,35 @@ func messageSnapshot(_ item: axc_message_item_t) -> MessageSnapshot? {
         source: MessageSource(item.source),
         direction: MessageDirection(item.direction),
         kind: MessageKind(item.kind),
-        encryption: MessageEncryptionState(item.encryption_state),
-        delivery: MessageDeliveryState(item.delivery_state),
+        encryption: MessageEncryptionState(item.encryption),
+        delivery: MessageDeliveryState(item.delivery),
         fromJID: string(item.from_jid) ?? "",
         toJID: string(item.to_jid) ?? "",
-        body: item.has_body ? string(item.body) : nil,
+        body: string(item.body),
         attachments: attachments,
         clientTimestamp: item.client_timestamp,
-        serverTimestamp: item.server_timestamp,
+        serverTimestamp: item.has_server_timestamp ? item.server_timestamp : 0,
         archiveSequence: item.archive_sequence
     )
 }
 
-extension MessageDirection {
-    var cValue: axc_message_direction_t {
-        switch self {
-        case .inbound:
-            return AXC_MESSAGE_DIRECTION_INBOUND
-
-        case .outbound:
-            return AXC_MESSAGE_DIRECTION_OUTBOUND
-        }
+func messageSemantic(_ value: axc_message_semantic_t) -> MessageSemantic? {
+    guard
+        let dialogValue = string(value.dialog_jid),
+        let dialogJID = try? BareJID(dialogValue)
+    else {
+        return nil
     }
-}
 
-extension MessageSource {
-    var cValue: axc_message_source_t {
-        switch self {
-        case .direct:
-            return AXC_MESSAGE_SOURCE_DIRECT
-
-        case .mam:
-            return AXC_MESSAGE_SOURCE_MAM
-
-        case .carbonReceived:
-            return AXC_MESSAGE_SOURCE_CARBON_RECEIVED
-
-        case .carbonSent:
-            return AXC_MESSAGE_SOURCE_CARBON_SENT
-        }
-    }
-}
-
-extension MessageSemanticKind {
-    var cValue: axc_message_semantic_kind_t {
-        switch self {
-        case .active:
-            return AXC_MESSAGE_SEMANTIC_CHAT_ACTIVE
-
-        case .composing:
-            return AXC_MESSAGE_SEMANTIC_CHAT_COMPOSING
-
-        case .paused:
-            return AXC_MESSAGE_SEMANTIC_CHAT_PAUSED
-
-        case .inactive:
-            return AXC_MESSAGE_SEMANTIC_CHAT_INACTIVE
-
-        case .gone:
-            return AXC_MESSAGE_SEMANTIC_CHAT_GONE
-
-        case .receiptRequested:
-            return AXC_MESSAGE_SEMANTIC_RECEIPT_REQUESTED
-
-        case .receiptReceived:
-            return AXC_MESSAGE_SEMANTIC_RECEIPT_RECEIVED
-
-        case .markable:
-            return AXC_MESSAGE_SEMANTIC_MARKABLE
-
-        case .displayed:
-            return AXC_MESSAGE_SEMANTIC_DISPLAYED
-        }
-    }
+    return MessageSemantic(
+        kind: MessageSemanticKind(value),
+        source: MessageSource(value.source),
+        direction: MessageDirection(value.direction),
+        dialogJID: dialogJID,
+        fromJID: string(value.from_jid) ?? "",
+        toJID: dialogJID.rawValue,
+        stanzaID: string(value.stanza_id),
+        targetID: string(value.target_id),
+        serverTimestamp: 0
+    )
 }

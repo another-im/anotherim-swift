@@ -424,7 +424,7 @@ actor AttachmentService {
             updateAvailable(metadata, attachment: attachment, account: account)
             return content
         } catch let error as XMPPError
-            where error.code == Int32(AXC_ERROR_BUFFER_TOO_SMALL.rawValue)
+            where error.code == Int32(AXC_STATUS_BUFFER_TOO_SMALL.rawValue)
         {
             throw AttachmentHTTPError.tooLarge
         } catch is CancellationError {
@@ -477,8 +477,8 @@ private extension AttachmentService {
         to dialogJID: BareJID,
         account: BareJID
     ) async throws -> [MessageAttachmentDraft] {
-        guard !attachments.isEmpty, attachments.count <= Int(AXC_MESSAGE_ATTACHMENT_MAX) else {
-            throw XMPPError.from(code: AXC_ERROR_INVALID_ARGUMENT)
+        guard !attachments.isEmpty, attachments.count <= Int(AXC_ATTACHMENT_PUBLIC_MAX) else {
+            throw XMPPError.from(code: AXC_STATUS_INVALID_ARGUMENT)
         }
         try requireActiveAccount(account)
         let generation = currentGeneration(for: account)
@@ -492,7 +492,7 @@ private extension AttachmentService {
                     attachments: attachments
                 )
             else {
-                throw XMPPError.from(code: AXC_ERROR_INVALID_ARGUMENT)
+                throw XMPPError.from(code: AXC_STATUS_INVALID_ARGUMENT)
             }
             if
                 stored.phase == .submitting,
@@ -715,8 +715,8 @@ private extension AttachmentService {
         let byteCount: Int64
         if attachment.plainByteCount >= 0 {
             byteCount = attachment.plainByteCount
-        } else if attachment.cipherByteCount >= Int64(AXC_ATTACHMENT_TAG_SIZE) {
-            byteCount = attachment.cipherByteCount - Int64(AXC_ATTACHMENT_TAG_SIZE)
+        } else if attachment.cipherByteCount >= Int64(AXC_ATTACHMENT_PUBLIC_GCM_TAG_SIZE) {
+            byteCount = attachment.cipherByteCount - Int64(AXC_ATTACHMENT_PUBLIC_GCM_TAG_SIZE)
         } else {
             byteCount = -1
         }
@@ -921,7 +921,7 @@ private extension AttachmentService {
         automatic: Bool
     ) async throws -> AttachmentContent? {
         guard attachment.canDecrypt, attachment.remoteURL != nil else {
-            throw XMPPError.from(code: AXC_ERROR_INVALID_ARGUMENT)
+            throw XMPPError.from(code: AXC_STATUS_INVALID_ARGUMENT)
         }
         let key = Key(account: account, attachmentID: attachment.attachmentID)
         if let active = activeDownloads[key] {
@@ -977,12 +977,12 @@ private extension AttachmentService {
         generation: UInt64
     ) async throws -> AttachmentContent {
         guard let remoteURL = attachment.remoteURL else {
-            throw XMPPError.from(code: AXC_ERROR_INVALID_ARGUMENT)
+            throw XMPPError.from(code: AXC_STATUS_INVALID_ARGUMENT)
         }
         if
             automatic,
             attachment.cipherByteCount >= 0,
-            attachment.cipherByteCount > maximumByteCount + Int64(AXC_ATTACHMENT_TAG_SIZE)
+            attachment.cipherByteCount > maximumByteCount + Int64(AXC_ATTACHMENT_PUBLIC_GCM_TAG_SIZE)
         {
             throw AttachmentHTTPError.tooLarge
         }
@@ -992,7 +992,7 @@ private extension AttachmentService {
         do {
             ciphertext = try await http.download(
                 from: remoteURL,
-                maximumByteCount: maximumByteCount + Int64(AXC_ATTACHMENT_TAG_SIZE)
+                maximumByteCount: maximumByteCount + Int64(AXC_ATTACHMENT_PUBLIC_GCM_TAG_SIZE)
             )
         } catch {
             try Task.checkCancellation()
@@ -1070,7 +1070,7 @@ private extension AttachmentService {
             updateAvailable(metadata, attachment: attachment, account: account)
             return true
         } catch let error as XMPPError
-            where error.code == Int32(AXC_ERROR_BUFFER_TOO_SMALL.rawValue)
+            where error.code == Int32(AXC_STATUS_BUFFER_TOO_SMALL.rawValue)
         {
             do {
                 let metadata = localMetadata(for: attachment)
@@ -1241,7 +1241,7 @@ private extension AttachmentService {
         }
         if attachment.cipherByteCount >= 0 {
             return attachment.cipherByteCount
-                <= Self.automaticDownloadLimit + Int64(AXC_ATTACHMENT_TAG_SIZE)
+                <= Self.automaticDownloadLimit + Int64(AXC_ATTACHMENT_PUBLIC_GCM_TAG_SIZE)
         }
         return true
     }
@@ -1268,7 +1268,7 @@ private extension AttachmentService {
         } else if currentExtension == "bin" || currentMediaType != mediaType {
             name = path.deletingPathExtension + "." + preferredExtension
         }
-        while name.utf8.count > Int(AXC_MESSAGE_ATTACHMENT_NAME_MAX) {
+        while name.utf8.count > Int(AXC_ATTACHMENT_PUBLIC_NAME_MAX) {
             name.removeLast()
         }
         return name

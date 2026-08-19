@@ -62,8 +62,8 @@ struct AttachmentSnapshot: Equatable, Identifiable, Sendable {
 
     var canDecrypt: Bool {
         cipher == .aes256GCM
-            && key?.count == Int(AXC_ATTACHMENT_KEY_SIZE)
-            && iv?.count == Int(AXC_ATTACHMENT_IV_SIZE)
+            && key?.count == Int(AXC_ATTACHMENT_PUBLIC_KEY_SIZE)
+            && iv?.count == Int(AXC_ATTACHMENT_PUBLIC_IV_SIZE)
     }
 }
 
@@ -136,7 +136,7 @@ struct HTTPUploadSlot: Equatable, Sendable {
     let headers: [HTTPUploadHeader]
 }
 
-func attachmentSnapshots(_ item: axc_message_item_t) -> [AttachmentSnapshot]? {
+func attachmentSnapshots(_ item: axc_message_snapshot_t) -> [AttachmentSnapshot]? {
     guard item.attachment_count > 0 else { return [] }
     guard let attachments = item.attachments else { return nil }
 
@@ -144,12 +144,8 @@ func attachmentSnapshots(_ item: axc_message_item_t) -> [AttachmentSnapshot]? {
     snapshots.reserveCapacity(item.attachment_count)
     for index in 0 ..< item.attachment_count {
         let attachment = attachments[index]
-        guard
-            let attachmentID = string(attachment.attachment_id),
-            let remoteURI = string(attachment.remote_uri)
-        else {
-            return nil
-        }
+        guard let remoteURI = string(attachment.remote_uri) else { return nil }
+        let attachmentID = string(attachment.sharing_id) ?? remoteURI
         snapshots.append(AttachmentSnapshot(
             attachmentID: attachmentID,
             remoteURI: remoteURI,
@@ -158,26 +154,32 @@ func attachmentSnapshots(_ item: axc_message_item_t) -> [AttachmentSnapshot]? {
             thumbnailDataURI: string(attachment.thumbnail_data_uri),
             plainByteCount: attachment.plain_size,
             cipherByteCount: attachment.cipher_size,
-            durationMilliseconds: attachment.duration_ms,
-            width: attachment.width,
-            height: attachment.height,
+            durationMilliseconds: attachment.has_duration ? attachment.duration_ms : 0,
+            width: attachment.has_width ? attachment.width : 0,
+            height: attachment.has_height ? attachment.height : 0,
             cipher: AttachmentCipher(attachment.cipher),
             disposition: AttachmentDisposition(attachment.disposition),
-            key: attachment.has_key ? fixedData(attachment.key, count: Int(AXC_ATTACHMENT_KEY_SIZE)) : nil,
-            iv: attachment.has_iv ? fixedData(attachment.iv, count: Int(AXC_ATTACHMENT_IV_SIZE)) : nil,
+            key: attachment.has_key
+                ? fixedData(attachment.key, count: Int(AXC_MESSAGE_ATTACHMENT_KEY_SIZE))
+                : nil,
+            iv: attachment.has_iv
+                ? fixedData(attachment.iv, count: Int(AXC_MESSAGE_ATTACHMENT_IV_SIZE))
+                : nil,
             plainSHA256: attachment.has_plain_sha256
-                ? fixedData(attachment.plain_sha256, count: Int(AXC_ATTACHMENT_HASH_SIZE))
+                ? fixedData(attachment.plain_sha256, count: Int(AXC_MESSAGE_ATTACHMENT_HASH_SIZE))
                 : nil,
             cipherSHA256: attachment.has_cipher_sha256
-                ? fixedData(attachment.cipher_sha256, count: Int(AXC_ATTACHMENT_HASH_SIZE))
+                ? fixedData(attachment.cipher_sha256, count: Int(AXC_MESSAGE_ATTACHMENT_HASH_SIZE))
                 : nil
         ))
     }
     return snapshots
 }
 
-func httpUploadSlot(_ value: axc_http_upload_slot_t) -> HTTPUploadSlot? {
+func httpUploadSlot(_ value: axc_upload_result_t) -> HTTPUploadSlot? {
     guard
+        value.operation == AXC_UPLOAD_REQUEST_SLOT,
+        value.status == AXC_STATUS_OK,
         let putValue = string(value.put_url),
         let getValue = string(value.get_url),
         let putURL = attachmentSecureHTTPURL(putValue),
@@ -194,7 +196,7 @@ func httpUploadSlot(_ value: axc_http_upload_slot_t) -> HTTPUploadSlot? {
     )
 }
 
-private func httpUploadHeaders(_ value: axc_http_upload_slot_t) -> [HTTPUploadHeader]? {
+private func httpUploadHeaders(_ value: axc_upload_result_t) -> [HTTPUploadHeader]? {
     guard value.header_count > 0 else { return [] }
     guard let headers = value.headers else { return nil }
 
@@ -234,21 +236,21 @@ private func fixedData<T>(_ value: T, count: Int) -> Data {
 }
 
 private extension AttachmentCipher {
-    init(_ value: axc_attachment_cipher_t) {
+    init(_ value: axc_message_attachment_cipher_t) {
         self = switch value {
-        case AXC_ATTACHMENT_CIPHER_AES_256_GCM: .aes256GCM
-        case AXC_ATTACHMENT_CIPHER_UNSUPPORTED: .unsupported
+        case AXC_MESSAGE_ATTACHMENT_CIPHER_AES_256_GCM: .aes256GCM
+        case AXC_MESSAGE_ATTACHMENT_CIPHER_UNSUPPORTED: .unsupported
         default: .unknown
         }
     }
 }
 
 private extension AttachmentDisposition {
-    init(_ value: axc_attachment_disposition_t) {
+    init(_ value: axc_message_attachment_disposition_t) {
         self = switch value {
-        case AXC_ATTACHMENT_DISPOSITION_UNSPECIFIED: .unspecified
-        case AXC_ATTACHMENT_DISPOSITION_ATTACHMENT: .attachment
-        case AXC_ATTACHMENT_DISPOSITION_INLINE: .inline
+        case AXC_MESSAGE_ATTACHMENT_DISPOSITION_UNSPECIFIED: .unspecified
+        case AXC_MESSAGE_ATTACHMENT_DISPOSITION_ATTACHMENT: .attachment
+        case AXC_MESSAGE_ATTACHMENT_DISPOSITION_INLINE: .inline
         default: .unknown
         }
     }
@@ -313,7 +315,7 @@ enum AttachmentMetadata {
         let normalized = rawValue
             .split(separator: ";", maxSplits: 1, omittingEmptySubsequences: false)[0]
             .trimmingCharacters(in: .whitespaces)
-        guard normalized.utf8.count <= Int(AXC_MESSAGE_ATTACHMENT_MEDIA_TYPE_MAX) else {
+        guard normalized.utf8.count <= Int(AXC_ATTACHMENT_PUBLIC_MEDIA_TYPE_MAX) else {
             return nil
         }
         let parts = normalized.split(separator: "/", omittingEmptySubsequences: false)

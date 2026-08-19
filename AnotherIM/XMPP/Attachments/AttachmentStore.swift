@@ -302,7 +302,7 @@ actor AttachmentStore {
 
 private extension AttachmentStore {
     func metadataKey(for attachment: AttachmentSnapshot) throws -> SymmetricKey {
-        guard let key = attachment.key, key.count == Int(AXC_ATTACHMENT_KEY_SIZE) else {
+        guard let key = attachment.key, key.count == Int(AXC_ATTACHMENT_PUBLIC_KEY_SIZE) else {
             throw CocoaError(.fileReadCorruptFile)
         }
         return HKDF<SHA256>.deriveKey(

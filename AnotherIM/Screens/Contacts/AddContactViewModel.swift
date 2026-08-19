@@ -69,7 +69,7 @@ final class AddContactViewModel: ObservableObject {
             do {
                 let runtime = try appEnv.xmppRuntime()
                 guard let clientID = await runtime.clientID(for: ownerCredentials) else {
-                    throw XMPPError.from(code: AXC_ERROR_NOT_FOUND)
+                    throw XMPPError.from(code: AXC_STATUS_NOT_FOUND)
                 }
 
                 let rosterOperation = try await runtime.setRosterItem(

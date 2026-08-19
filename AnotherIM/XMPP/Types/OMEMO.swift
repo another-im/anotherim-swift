@@ -6,19 +6,19 @@ enum OMEMOProtocol: Equatable, Hashable {
     case omemo1
     case omemo2
 
-    init(_ value: axc_omemo_protocol_t) {
+    init(_ value: axc_omemo_public_profile_t) {
         switch value {
-        case AXC_OMEMO_PROTOCOL_OMEMO1: self = .omemo1
-        case AXC_OMEMO_PROTOCOL_OMEMO2: self = .omemo2
+        case AXC_OMEMO_PUBLIC_PROFILE_LEGACY: self = .omemo1
+        case AXC_OMEMO_PUBLIC_PROFILE_V2: self = .omemo2
         default: self = .none
         }
     }
 
-    var cValue: axc_omemo_protocol_t {
+    var cValue: axc_omemo_public_profile_t {
         switch self {
-        case .none: return AXC_OMEMO_PROTOCOL_NONE
-        case .omemo1: return AXC_OMEMO_PROTOCOL_OMEMO1
-        case .omemo2: return AXC_OMEMO_PROTOCOL_OMEMO2
+        case .none: return AXC_OMEMO_PUBLIC_PROFILE_NONE
+        case .omemo1: return AXC_OMEMO_PUBLIC_PROFILE_LEGACY
+        case .omemo2: return AXC_OMEMO_PUBLIC_PROFILE_V2
         }
     }
 
@@ -40,24 +40,11 @@ enum OMEMOPolicy: CaseIterable, Equatable, Hashable, Identifiable {
         self
     }
 
-    init(_ value: axc_omemo_policy_t) {
+    init(_ value: axc_omemo_public_policy_t) {
         switch value {
-        case AXC_OMEMO_POLICY_PLAINTEXT: self = .plaintext
-        case AXC_OMEMO_POLICY_REQUIRE_ENCRYPTED: self = .requireEncrypted
+        case AXC_OMEMO_POLICY_PUBLIC_PLAINTEXT: self = .plaintext
+        case AXC_OMEMO_POLICY_PUBLIC_BLOCKED: self = .requireEncrypted
         default: self = .preferEncrypted
-        }
-    }
-
-    var cValue: axc_omemo_policy_t {
-        switch self {
-        case .plaintext:
-            return AXC_OMEMO_POLICY_PLAINTEXT
-
-        case .preferEncrypted:
-            return AXC_OMEMO_POLICY_PREFER_ENCRYPTED
-
-        case .requireEncrypted:
-            return AXC_OMEMO_POLICY_REQUIRE_ENCRYPTED
         }
     }
 
@@ -80,20 +67,6 @@ enum OMEMODialogStatus: Equatable {
     case untrustedIdentity
     case requiredUnavailable
     case failed
-
-    init(_ value: axc_omemo_dialog_status_t) {
-        switch value {
-        case AXC_OMEMO_DIALOG_DISABLED: self = .disabled
-        case AXC_OMEMO_DIALOG_FETCHING_BUNDLES: self = .fetchingBundles
-        case AXC_OMEMO_DIALOG_READY_OMEMO1: self = .readyOMEMO1
-        case AXC_OMEMO_DIALOG_READY_OMEMO2: self = .readyOMEMO2
-        case AXC_OMEMO_DIALOG_NO_DEVICES: self = .noDevices
-        case AXC_OMEMO_DIALOG_UNTRUSTED_IDENTITY: self = .untrustedIdentity
-        case AXC_OMEMO_DIALOG_REQUIRED_UNAVAILABLE: self = .requiredUnavailable
-        case AXC_OMEMO_DIALOG_FAILED: self = .failed
-        default: self = .discoveringDevices
-        }
-    }
 
     var title: String {
         switch self {
@@ -152,14 +125,6 @@ enum OMEMOIdentityChangeType: Equatable {
     case observed
     case changed
     case trustChanged
-
-    init(_ value: axc_omemo_identity_change_type_t) {
-        switch value {
-        case AXC_OMEMO_IDENTITY_CHANGED: self = .changed
-        case AXC_OMEMO_IDENTITY_TRUST_CHANGED: self = .trustChanged
-        default: self = .observed
-        }
-    }
 }
 
 struct OMEMOIdentityID: Hashable {

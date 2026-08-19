@@ -813,7 +813,7 @@ private extension CallsModel {
         let task = Task { [weak self, runtime] in
             do {
                 guard let clientID = await runtime.clientID(for: account) else {
-                    throw XMPPError.from(code: AXC_ERROR_NOT_FOUND)
+                    throw XMPPError.from(code: AXC_STATUS_NOT_FOUND)
                 }
                 _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
                 guard !Task.isCancelled else { return }
@@ -915,16 +915,20 @@ private extension CallsModel {
     }
 
     func isTransient(_ error: any Error) -> Bool {
-        (error as? XMPPError)?.code == Int32(AXC_ERROR_INTERRUPTED.rawValue)
+        (error as? XMPPError)?.code == Int32(AXC_STATUS_INTERRUPTED.rawValue)
     }
 
     func finishReason(
         _ error: any Error,
         fallback: Call.FinishReason
     ) -> Call.FinishReason {
+        guard let error = error as? XMPPError else {
+            return fallback
+        }
+        let detail = error.serverText?.lowercased() ?? ""
         guard
-            let error = error as? XMPPError,
-            error.code == Int32(AXC_ERROR_IDENTITY_UNTRUSTED.rawValue)
+            error.code == Int32(AXC_STATUS_CONSTRAINT.rawValue),
+            detail.contains("trust") || detail.contains("identity")
         else {
             return fallback
         }

@@ -314,7 +314,7 @@ private extension ContactsListViewModel {
         do {
             let runtime = try appEnv.xmppRuntime()
             guard let clientID = await runtime.clientID(for: owner) else {
-                throw XMPPError.from(code: AXC_ERROR_NOT_FOUND)
+                throw XMPPError.from(code: AXC_STATUS_NOT_FOUND)
             }
             try await operation(runtime, clientID)
             changingOwner = nil

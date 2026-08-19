@@ -26,7 +26,7 @@ options:
 
 packages:
   AnotherXMPPC:
-    path: ../../../another-xmpp-c
+    path: ../../another-xmpp-libc
   SwiftfulRouting:
     url: https://github.com/SwiftfulThinking/SwiftfulRouting
     majorVersion: 5.3.5

@@ -46,6 +46,7 @@ final class XMPPEventPump: @unchecked Sendable {
             self?.run()
         }
         thread.name = "im.narayana.anotherim.xmpp-events-\(clientID.rawValue)"
+        thread.qualityOfService = .userInitiated
         self.thread = thread
         thread.start()
     }
@@ -463,6 +464,9 @@ private extension XMPPEventPump {
 
     static func connectionState(_ value: axc_client_lifecycle_snapshot_t) -> XMPPConnectionState {
         switch value.state {
+        case AXC_CLIENT_STOPPED:
+            return .stopped
+
         case AXC_CLIENT_CONNECTING:
             return .connecting
 
@@ -474,6 +478,9 @@ private extension XMPPEventPump {
 
         case AXC_CLIENT_READY:
             return .ready
+
+        case AXC_CLIENT_DISCONNECTING:
+            return .disconnecting
 
         case AXC_CLIENT_SUSPENDED:
             return .suspended
@@ -491,7 +498,7 @@ private extension XMPPEventPump {
             return .failed(XMPPError.from(code: AXC_STATUS_INTERNAL))
 
         default:
-            return .stopped
+            return .failed(XMPPError.from(code: AXC_STATUS_INTERNAL))
         }
     }
 

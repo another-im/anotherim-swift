@@ -419,6 +419,9 @@ private extension XMPPConnectionState {
         case .ready:
             return L10n.Settings.Accounts.Status.online
 
+        case .disconnecting:
+            return L10n.Settings.Accounts.Status.offline
+
         case .suspended:
             return L10n.Settings.Accounts.Status.suspended
 

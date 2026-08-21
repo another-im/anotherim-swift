@@ -81,6 +81,7 @@ enum XMPPConnectionState: Equatable {
     case sessionReady
     case synchronizing
     case ready
+    case disconnecting
     case suspended
     case reconnecting(attempt: UInt32, retryInMilliseconds: UInt32)
     case failed(XMPPError)

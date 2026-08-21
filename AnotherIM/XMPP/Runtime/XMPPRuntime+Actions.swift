@@ -258,7 +258,7 @@ extension XMPPRuntime {
         identity: OMEMOIdentitySnapshot,
         account: BareJID
     ) throws -> XMPPOperationID {
-        guard trust != .unknown else {
+        guard trust.isUserSettable else {
             throw XMPPError.from(code: AXC_STATUS_INVALID_ARGUMENT)
         }
         let jidCString = try TemporaryCString(identity.jid.rawValue)

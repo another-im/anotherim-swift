@@ -12,6 +12,9 @@ struct ChatOMEMOSecuritySheet: View {
             statusSection
             policySection
             identitiesSection
+            if !viewModel.omemoOwnIdentityBlockers.isEmpty {
+                ownIdentitiesSection
+            }
             actionsSection
         }
         .sharedTopBar(
@@ -117,9 +120,9 @@ struct ChatOMEMOSecuritySheet: View {
                     Strings.Identities.trust,
                     selection: trustBinding(identity)
                 ) {
-                    if identity.trust == .unknown {
-                        Text(OMEMOTrust.unknown.title)
-                            .tag(OMEMOTrust.unknown)
+                    if !identity.trust.isUserSettable {
+                        Text(identity.trust.title)
+                            .tag(identity.trust)
                             .disabled(true)
                     }
                     Text(OMEMOTrust.trusted.title)
@@ -139,6 +142,18 @@ struct ChatOMEMOSecuritySheet: View {
             .padding(.top, UIConstants.Padding.small)
         }
         .padding(.vertical, UIConstants.Padding.small)
+    }
+
+    private var ownIdentitiesSection: some View {
+        Section {
+            ForEach(viewModel.omemoOwnIdentityBlockers) { identity in
+                identityRow(identity)
+            }
+        } header: {
+            Text(Strings.Identities.ownSection)
+        } footer: {
+            Text(Strings.Identities.ownFooter)
+        }
     }
 
     private var actionsSection: some View {
@@ -173,10 +188,11 @@ struct ChatOMEMOSecuritySheet: View {
         Binding(
             get: {
                 viewModel.omemoIdentities.first(where: { $0.id == identity.id })?.trust
+                    ?? viewModel.omemoOwnIdentityBlockers.first(where: { $0.id == identity.id })?.trust
                     ?? identity.trust
             },
             set: { trust in
-                guard trust != .unknown else { return }
+                guard trust.isUserSettable else { return }
                 viewModel.setTrust(trust, for: identity)
             }
         )

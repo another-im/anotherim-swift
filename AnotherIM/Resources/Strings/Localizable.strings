@@ -324,9 +324,13 @@
 "Omemo.security.identities.empty" = "No identities observed";
 "Omemo.security.identities.device" = "Device %d";
 "Omemo.security.identities.trust" = "Trust";
+"Omemo.security.identities.ownSection" = "Your devices requiring review";
+"Omemo.security.identities.ownFooter" = "New devices on your account must be trusted or rejected before they participate in encrypted messages.";
 "Omemo.security.trust.unknown" = "Unknown";
 "Omemo.security.trust.trusted" = "Trusted";
 "Omemo.security.trust.distrusted" = "Untrusted";
+"Omemo.security.trust.blindTrusted" = "Trusted automatically";
+"Omemo.security.trust.selfTofu" = "Trusted at setup";
 "Omemo.security.actions.synchronize" = "Synchronize keys";
 "Omemo.security.actions.reset" = "Reset sessions";
 "Omemo.security.proto.none" = "None";

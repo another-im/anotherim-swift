@@ -436,8 +436,6 @@ extension XMPPRuntime {
         var missingBundleCount = 0
         var listedLegacy = 0
         var listedV2 = 0
-        var sessionLegacy = 0
-        var sessionV2 = 0
         let count = axc_omemo_snapshot_device_count(snapshot)
         for index in 0 ..< count {
             guard let device = axc_omemo_snapshot_device_at(snapshot, index) else { continue }
@@ -448,25 +446,57 @@ extension XMPPRuntime {
                     listedLegacy += 1
                 }
             }
-            if device.pointee.session_present {
-                if device.pointee.profile == AXC_OMEMO_PUBLIC_PROFILE_V2 {
-                    sessionV2 += 1
-                } else if device.pointee.profile == AXC_OMEMO_PUBLIC_PROFILE_LEGACY {
-                    sessionLegacy += 1
-                }
-            }
             if device.pointee.listed && !device.pointee.identity_present {
                 missingBundleCount += 1
             }
             switch device.pointee.trust {
-            case AXC_OMEMO_TRUST_TRUSTED: trustedCount += 1
-            case AXC_OMEMO_TRUST_DISTRUSTED: distrustedCount += 1
-            default: unknownCount += 1
+            case AXC_OMEMO_TRUST_TRUSTED, AXC_OMEMO_TRUST_BLIND_TRUSTED, AXC_OMEMO_TRUST_SELF_TOFU:
+                trustedCount += 1
+
+            case AXC_OMEMO_TRUST_DISTRUSTED:
+                distrustedCount += 1
+
+            default:
+                unknownCount += 1
             }
         }
 
         let devicesKnown = axc_omemo_snapshot_devices_known(snapshot, AXC_OMEMO_PUBLIC_PROFILE_V2)
             || axc_omemo_snapshot_devices_known(snapshot, AXC_OMEMO_PUBLIC_PROFILE_LEGACY)
+        let effectiveProfile: axc_omemo_public_profile_t = if listedV2 > 0 {
+            AXC_OMEMO_PUBLIC_PROFILE_V2
+        } else if listedLegacy > 0 {
+            AXC_OMEMO_PUBLIC_PROFILE_LEGACY
+        } else {
+            AXC_OMEMO_PUBLIC_PROFILE_NONE
+        }
+        let effectiveProtocol = OMEMOProtocol(effectiveProfile)
+        let effectiveState = axc_omemo_snapshot_effective_state(snapshot, effectiveProfile)
+        let blockingOwnDeviceCount = Int(axc_omemo_snapshot_blocking_own_device_count(
+            snapshot,
+            effectiveProfile
+        ))
+        let blockingPeerDeviceCount = Int(axc_omemo_snapshot_blocking_peer_device_count(
+            snapshot,
+            effectiveProfile
+        ))
+        let trustBlockingOwnDeviceCount = Int(axc_omemo_snapshot_trust_blocking_own_device_count(
+            snapshot,
+            effectiveProfile
+        ))
+        let trustBlockingPeerDeviceCount = Int(axc_omemo_snapshot_trust_blocking_peer_device_count(
+            snapshot,
+            effectiveProfile
+        ))
+        let pendingOwnDeviceCount = Int(axc_omemo_snapshot_pending_own_device_count(
+            snapshot,
+            effectiveProfile
+        ))
+        let pendingPeerDeviceCount = Int(axc_omemo_snapshot_pending_peer_device_count(
+            snapshot,
+            effectiveProfile
+        ))
+        let hasTrustBlockers = trustBlockingOwnDeviceCount > 0 || trustBlockingPeerDeviceCount > 0
         let status: OMEMODialogStatus
         if policy == .plaintext {
             status = .disabled
@@ -474,16 +504,24 @@ extension XMPPRuntime {
             status = .requiredUnavailable
         } else if !devicesKnown {
             status = .discoveringDevices
-        } else if listedV2 + listedLegacy == 0 {
+        } else if effectiveProfile == AXC_OMEMO_PUBLIC_PROFILE_NONE {
             status = .noDevices
-        } else if unknownCount + distrustedCount > 0 {
+        } else if hasTrustBlockers {
             status = .untrustedIdentity
-        } else if missingBundleCount > 0 || sessionV2 + sessionLegacy < listedV2 + listedLegacy {
-            status = .fetchingBundles
-        } else if listedV2 > 0 {
-            status = .readyOMEMO2
         } else {
-            status = .readyOMEMO1
+            switch effectiveState {
+            case AXC_OMEMO_EFFECTIVE_READY:
+                status = effectiveProtocol == .omemo2 ? .readyOMEMO2 : .readyOMEMO1
+
+            case AXC_OMEMO_EFFECTIVE_PENDING:
+                status = .fetchingBundles
+
+            case AXC_OMEMO_EFFECTIVE_UNTRUSTED:
+                status = .untrustedIdentity
+
+            default:
+                status = .failed
+            }
         }
 
         return OMEMODialogSnapshot(
@@ -494,7 +532,13 @@ extension XMPPRuntime {
             unknownCount: unknownCount,
             distrustedCount: distrustedCount,
             missingBundleCount: missingBundleCount,
-            effectiveProtocol: listedV2 > 0 ? .omemo2 : (listedLegacy > 0 ? .omemo1 : .none),
+            blockingOwnDeviceCount: blockingOwnDeviceCount,
+            blockingPeerDeviceCount: blockingPeerDeviceCount,
+            trustBlockingOwnDeviceCount: trustBlockingOwnDeviceCount,
+            trustBlockingPeerDeviceCount: trustBlockingPeerDeviceCount,
+            pendingOwnDeviceCount: pendingOwnDeviceCount,
+            pendingPeerDeviceCount: pendingPeerDeviceCount,
+            effectiveProtocol: effectiveProtocol,
             effectivePolicy: policy,
             lastError: string(axc_omemo_snapshot_policy_reason(snapshot))
         )
@@ -527,6 +571,7 @@ extension XMPPRuntime {
                 protocol: OMEMOProtocol(item.pointee.profile),
                 deviceID: item.pointee.device_id,
                 trust: OMEMOTrust(item.pointee.trust),
+                currentDevice: item.pointee.current_device,
                 fingerprint: fingerprint
             ))
         }

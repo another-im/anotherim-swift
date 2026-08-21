@@ -11,6 +11,7 @@ final class ChatViewModel: ObservableObject {
     @Published private(set) var items: [ChatScreenItem] = []
     @Published private(set) var omemoDialog: OMEMODialogSnapshot?
     @Published private(set) var omemoIdentities: [OMEMOIdentitySnapshot] = []
+    @Published private(set) var omemoOwnIdentityBlockers: [OMEMOIdentitySnapshot] = []
     @Published private(set) var dialogPolicyOverride: OMEMODialogPolicyOverride?
     @Published private(set) var isInitialLoading = false
     @Published private(set) var isLoadingOlder = false
@@ -630,18 +631,30 @@ private extension ChatViewModel {
             await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: accountOnline)
 
         case .omemoDialogChanged(let snapshot):
-            guard supportsOMEMO, snapshot.jid == chat.peerJID else { return }
-            applyOMEMODialog(snapshot)
+            guard supportsOMEMO else { return }
+            if snapshot.jid == chat.peerJID {
+                applyOMEMODialog(snapshot)
+            } else if snapshot.jid == owner {
+                await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: false)
+            }
 
         case .omemoIdentitiesChanged(let jid, let identities):
-            guard supportsOMEMO, jid == chat.peerJID else { return }
-            omemoIdentityRefreshTask?.cancel()
-            omemoIdentityRefreshTask = nil
-            omemoIdentities = identities
+            guard supportsOMEMO else { return }
+            if jid == chat.peerJID {
+                omemoIdentityRefreshTask?.cancel()
+                omemoIdentityRefreshTask = nil
+                omemoIdentities = identities
+            } else if jid == owner {
+                applyOwnTrustBlockers(identities)
+            }
 
         case .omemoIdentityChanged(let change):
-            guard supportsOMEMO, change.identity.jid == chat.peerJID else { return }
-            scheduleOMEMOIdentityRefresh(runtime: runtime)
+            guard supportsOMEMO else { return }
+            if change.identity.jid == chat.peerJID {
+                scheduleOMEMOIdentityRefresh(runtime: runtime)
+            } else if change.identity.jid == owner {
+                await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: false)
+            }
 
         case .omemoSyncStarted(let sync):
             guard supportsOMEMO, sync.jid == chat.peerJID else { return }
@@ -712,6 +725,15 @@ private extension ChatViewModel {
                 for: chat.peerJID,
                 account: owner
             )
+            if snapshot.trustBlockingOwnDeviceCount > 0 {
+                let ownIdentities = try await runtime.omemoIdentitySnapshots(
+                    for: owner,
+                    account: owner
+                )
+                applyOwnTrustBlockers(ownIdentities)
+            } else {
+                omemoOwnIdentityBlockers = []
+            }
             dialogPolicyOverride = try await runtime.omemoDialogPolicyOverride(
                 for: chat.peerJID,
                 account: owner
@@ -739,6 +761,23 @@ private extension ChatViewModel {
             guard !Task.isCancelled, let identities else { return }
             omemoIdentities = identities
             omemoIdentityRefreshTask = nil
+        }
+    }
+
+    func applyOwnTrustBlockers(_ identities: [OMEMOIdentitySnapshot]) {
+        guard
+            let snapshot = omemoDialog,
+            snapshot.trustBlockingOwnDeviceCount > 0,
+            snapshot.effectiveProtocol != .none
+        else {
+            omemoOwnIdentityBlockers = []
+            return
+        }
+
+        omemoOwnIdentityBlockers = identities.filter { identity in
+            identity.protocol == snapshot.effectiveProtocol
+                && !identity.currentDevice
+                && identity.trust == .unknown
         }
     }
 

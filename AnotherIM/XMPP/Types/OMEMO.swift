@@ -86,6 +86,8 @@ enum OMEMOTrust: CaseIterable, Equatable, Hashable, Identifiable {
     case unknown
     case trusted
     case distrusted
+    case blindTrusted
+    case selfTofu
 
     var id: Self {
         self
@@ -95,6 +97,8 @@ enum OMEMOTrust: CaseIterable, Equatable, Hashable, Identifiable {
         switch value {
         case AXC_OMEMO_TRUST_TRUSTED: self = .trusted
         case AXC_OMEMO_TRUST_DISTRUSTED: self = .distrusted
+        case AXC_OMEMO_TRUST_BLIND_TRUSTED: self = .blindTrusted
+        case AXC_OMEMO_TRUST_SELF_TOFU: self = .selfTofu
         default: self = .unknown
         }
     }
@@ -109,7 +113,17 @@ enum OMEMOTrust: CaseIterable, Equatable, Hashable, Identifiable {
 
         case .distrusted:
             return AXC_OMEMO_TRUST_DISTRUSTED
+
+        case .blindTrusted:
+            return AXC_OMEMO_TRUST_BLIND_TRUSTED
+
+        case .selfTofu:
+            return AXC_OMEMO_TRUST_SELF_TOFU
         }
+    }
+
+    var isUserSettable: Bool {
+        self == .trusted || self == .distrusted
     }
 
     var title: String {
@@ -117,6 +131,8 @@ enum OMEMOTrust: CaseIterable, Equatable, Hashable, Identifiable {
         case .unknown: return L10n.Omemo.Security.Trust.unknown
         case .trusted: return L10n.Omemo.Security.Trust.trusted
         case .distrusted: return L10n.Omemo.Security.Trust.distrusted
+        case .blindTrusted: return L10n.Omemo.Security.Trust.blindTrusted
+        case .selfTofu: return L10n.Omemo.Security.Trust.selfTofu
         }
     }
 }
@@ -138,6 +154,7 @@ struct OMEMOIdentitySnapshot: Equatable, Identifiable {
     let `protocol`: OMEMOProtocol
     let deviceID: UInt32
     let trust: OMEMOTrust
+    let currentDevice: Bool
     let fingerprint: String
 
     var id: OMEMOIdentityID {
@@ -158,19 +175,25 @@ struct OMEMODialogSnapshot: Equatable {
     let unknownCount: Int
     let distrustedCount: Int
     let missingBundleCount: Int
+    let blockingOwnDeviceCount: Int
+    let blockingPeerDeviceCount: Int
+    let trustBlockingOwnDeviceCount: Int
+    let trustBlockingPeerDeviceCount: Int
+    let pendingOwnDeviceCount: Int
+    let pendingPeerDeviceCount: Int
     let effectiveProtocol: OMEMOProtocol
     let effectivePolicy: OMEMOPolicy
     let lastError: String?
 
     var permitsSending: Bool {
         switch status {
-        case .readyOMEMO1, .readyOMEMO2:
+        case .discoveringDevices, .fetchingBundles, .readyOMEMO1, .readyOMEMO2:
             return true
 
         case .disabled:
             return effectivePolicy == .plaintext
 
-        default:
+        case .noDevices, .untrustedIdentity, .requiredUnavailable, .failed:
             return false
         }
     }

@@ -290,7 +290,7 @@
 "Omemo.sync.stateLoading" = "Encryption state is loading…";
 "Omemo.sync.discovering" = "Discovering devices…";
 "Omemo.sync.noDevices" = "No encryption-capable devices";
-"Omemo.sync.keys.fetching" = "Fetching encryption keys…";
+"Omemo.sync.keys.fetching" = "Preparing encryption…";
 "Omemo.sync.keys.review" = "Review encryption keys";
 "Omemo.sync.unavailable" = "Encrypted session is unavailable";
 "Omemo.sync.setupFailed" = "Encryption setup failed";
@@ -310,7 +310,7 @@
 "Omemo.security.status.loading" = "Loading";
 "Omemo.security.status.disabled" = "Disabled";
 "Omemo.security.status.discoveringDevices" = "Discovering devices";
-"Omemo.security.status.fetchingBundles" = "Fetching bundles";
+"Omemo.security.status.fetchingBundles" = "Preparing encryption";
 "Omemo.security.status.ready" = "Ready";
 "Omemo.security.status.noDevices" = "No devices";
 "Omemo.security.status.trustRequired" = "Trust required";

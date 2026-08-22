@@ -237,10 +237,8 @@ extension OMEMOProtocol {
 }
 
 extension MessageSnapshot {
-    var permitsPlaintextRetry: Bool {
-        direction == .outbound
-            && delivery == .failed
-            && encryption == .none
+    var permitsRetry: Bool {
+        direction == .outbound && delivery == .failed
     }
 
     func permitsOMEMOPlaintextFallback(effectivePolicy: OMEMOPolicy?) -> Bool {

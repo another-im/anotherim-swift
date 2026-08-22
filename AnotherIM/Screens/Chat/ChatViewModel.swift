@@ -107,7 +107,6 @@ final class ChatViewModel: ObservableObject {
 
     var showsOMEMOStatusSurface: Bool {
         guard supportsOMEMO else { return false }
-        guard !showsOMEMOSyncProgress else { return true }
         guard let status = omemoDialog?.status else { return true }
 
         switch status {
@@ -117,10 +116,6 @@ final class ChatViewModel: ObservableObject {
         default:
             return true
         }
-    }
-
-    var showsOMEMOSyncProgress: Bool {
-        isOMEMOSynchronizing && (omemoDialog?.needsSynchronization ?? true)
     }
 
     func start() async {
@@ -524,7 +519,7 @@ final class ChatViewModel: ObservableObject {
     }
 
     func canRetry(_ message: MessageSnapshot) -> Bool {
-        message.permitsPlaintextRetry
+        message.permitsRetry
     }
 
     func allowsPlaintextFallback(_ message: MessageSnapshot) -> Bool {

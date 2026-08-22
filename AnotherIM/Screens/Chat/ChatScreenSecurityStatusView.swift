@@ -2,13 +2,12 @@ import SwiftUI
 
 struct ChatScreenSecurityStatusView: View {
     let snapshot: OMEMODialogSnapshot?
-    let isSynchronizing: Bool
     let action: () -> Void
 
     var body: some View {
         HStack(spacing: UIConstants.Spacing.medium) {
             Spacer()
-            if isSynchronizing {
+            if showsProgress {
                 ProgressView()
                     .controlSize(.small)
             } else {
@@ -32,6 +31,11 @@ struct ChatScreenSecurityStatusView: View {
         }
     }
 
+    private var showsProgress: Bool {
+        guard let snapshot else { return true }
+        return snapshot.status == .discoveringDevices || snapshot.status == .fetchingBundles
+    }
+
     private var iconName: String {
         guard let snapshot else { return "arrow.circlepath" }
         switch snapshot.status {
@@ -53,9 +57,6 @@ struct ChatScreenSecurityStatusView: View {
     }
 
     private var text: String {
-        if isSynchronizing {
-            return L10n.Omemo.Sync.establishing
-        }
         guard let snapshot else {
             return L10n.Omemo.Sync.stateLoading
         }

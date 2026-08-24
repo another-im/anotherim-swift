@@ -18,6 +18,9 @@ actor XMPPRuntime {
     private var pendingOperations: [XMPPOperationID: PendingOperation] = [:]
     private var completedOperations: [XMPPOperationID: CompletedOperation] = [:]
     private var completedOperationOrder: [XMPPOperationID] = []
+    private var suspendingClients: [XMPPClientID: XMPPOperationID] = [:]
+    private var resumingClients: [XMPPClientID: XMPPOperationID] = [:]
+    private var desiredSuspendedClients: Set<XMPPClientID> = []
     var httpUploadSlots: [XMPPOperationID: HTTPUploadSlot] = [:]
     private var nextClientID: UInt64 = 1
     private var nextOperationID: UInt64 = 1
@@ -118,7 +121,11 @@ actor XMPPRuntime {
 
 // MARK: - Client ownership
 extension XMPPRuntime {
-    func addAccount(_ account: AccountRecord, applicationSupportURL: URL) throws -> XMPPClientID {
+    func addAccount(
+        _ account: AccountRecord,
+        applicationSupportURL: URL,
+        preferredEndpoint: axc_client_endpoint_t? = nil
+    ) throws -> XMPPClientID {
         if let existing = accountClients[account.bareJID] {
             return existing
         }
@@ -128,7 +135,8 @@ extension XMPPRuntime {
             mode: AXC_CLIENT_MODE_REGULAR,
             purpose: .account(account.bareJID),
             registrationServiceDomain: nil,
-            registrationUsername: nil
+            registrationUsername: nil,
+            preferredEndpoint: preferredEndpoint
         )
         accountClients[account.bareJID] = clientID
         return clientID
@@ -169,8 +177,16 @@ extension XMPPRuntime {
         guard accountClients[account.bareJID] == nil else {
             throw AccountManagementError.alreadyExists(account.bareJID)
         }
+        let client = try requiredClientPointer(for: clientID)
+        var preferredEndpoint = axc_client_endpoint_t()
+        try checkXMPP(axc_client_endpoint_snapshot(client, &preferredEndpoint))
+
         try await removeClient(clientID)
-        return try addAccount(account, applicationSupportURL: applicationSupportURL)
+        return try addAccount(
+            account,
+            applicationSupportURL: applicationSupportURL,
+            preferredEndpoint: preferredEndpoint
+        )
     }
 
     func removeAccount(_ account: BareJID) async throws {
@@ -191,6 +207,9 @@ extension XMPPRuntime {
         try checkXMPP(axc_client_destroy(&clientPointer))
 
         pumps.removeValue(forKey: clientID)
+        suspendingClients.removeValue(forKey: clientID)
+        resumingClients.removeValue(forKey: clientID)
+        desiredSuspendedClients.remove(clientID)
         clients.removeValue(forKey: clientID)
         if let account = context.purpose.account, accountClients[account] == clientID {
             accountClients.removeValue(forKey: account)
@@ -226,7 +245,8 @@ extension XMPPRuntime {
         mode: axc_client_mode_t,
         purpose: XMPPClientPurpose,
         registrationServiceDomain: String?,
-        registrationUsername: String?
+        registrationUsername: String?,
+        preferredEndpoint: axc_client_endpoint_t? = nil
     ) throws -> XMPPClientID {
         guard started else {
             throw XMPPError.from(code: AXC_STATUS_NOT_INITIALIZED)
@@ -237,7 +257,8 @@ extension XMPPRuntime {
             databaseURL: databaseURL,
             mode: mode,
             registrationServiceDomain: registrationServiceDomain,
-            registrationUsername: registrationUsername
+            registrationUsername: registrationUsername,
+            preferredEndpoint: preferredEndpoint
         )
         let clientID = allocateClientID()
         clients[clientID] = ClientContext(
@@ -344,16 +365,71 @@ extension XMPPRuntime {
     }
 
     func suspendAccounts(excluding activeAccount: BareJID? = nil) {
-        for (account, clientID) in accountClients
-            where account != activeAccount && clients[clientID]?.state != .suspended
-        {
-            _ = try? perform(clientID, operation: axc_client_suspend)
+        for (account, clientID) in accountClients {
+            guard account != activeAccount else {
+                desiredSuspendedClients.remove(clientID)
+                continue
+            }
+            desiredSuspendedClients.insert(clientID)
+            dispatchSuspend(clientID, account: account)
         }
     }
 
     func resumeAccounts() {
-        for clientID in accountClients.values where clients[clientID]?.state == .suspended {
-            _ = try? perform(clientID, operation: axc_client_resume)
+        for (account, clientID) in accountClients {
+            desiredSuspendedClients.remove(clientID)
+            guard clients[clientID]?.state == .suspended else { continue }
+            dispatchResume(clientID, account: account)
+        }
+    }
+
+    private func dispatchSuspend(_ clientID: XMPPClientID, account: BareJID) {
+        guard suspendingClients[clientID] == nil else { return }
+        guard let state = clients[clientID]?.state, state != .stopped else { return }
+        guard state != .suspended || resumingClients[clientID] != nil else { return }
+        do {
+            suspendingClients[clientID] = try perform(clientID, operation: axc_client_suspend)
+        } catch {
+            logger.log(
+                "[lifecycle]",
+                .error,
+                "suspend dispatch failed",
+                [
+                    "account": account.rawValue,
+                    "client": String(clientID.rawValue),
+                    "error": error.localizedDescription
+                ],
+                nil
+            )
+        }
+    }
+
+    private func dispatchResume(_ clientID: XMPPClientID, account: BareJID) {
+        guard resumingClients[clientID] == nil else { return }
+        do {
+            resumingClients[clientID] = try perform(clientID, operation: axc_client_resume)
+            logger.log(
+                "[lifecycle]",
+                .trace,
+                "resume queued",
+                [
+                    "account": account.rawValue,
+                    "client": String(clientID.rawValue)
+                ],
+                nil
+            )
+        } catch {
+            logger.log(
+                "[lifecycle]",
+                .error,
+                "resume dispatch failed",
+                [
+                    "account": account.rawValue,
+                    "client": String(clientID.rawValue),
+                    "error": error.localizedDescription
+                ],
+                nil
+            )
         }
     }
 
@@ -405,6 +481,7 @@ extension XMPPRuntime {
         )
 
         if let result = copiedEvent.operationResult {
+            updateLifecycleOperation(result, clientID: event.clientID)
             resolveOperation(result, clientID: event.clientID)
         }
         updateState(from: event)
@@ -511,6 +588,8 @@ extension XMPPRuntime {
 
     func updateState(from event: XMPPEvent) {
         guard var context = clients[event.clientID] else { return }
+        var resumeAfterSuspend = false
+        var suspendAfterResume = false
         switch event.kind {
         case .sessionReady:
             context.state = context.initialSyncFinished ? .ready : .sessionReady
@@ -521,17 +600,47 @@ extension XMPPRuntime {
 
         case .lifecycleChanged(let state):
             context.state = state
+            if state == .suspended {
+                resumeAfterSuspend = !desiredSuspendedClients.contains(event.clientID)
+            } else {
+                resumingClients.removeValue(forKey: event.clientID)
+                suspendAfterResume = desiredSuspendedClients.contains(event.clientID)
+                    && suspendingClients[event.clientID] == nil
+            }
 
         case .disconnected(let error):
-            context.state = error.map(XMPPConnectionState.failed) ?? .stopped
+            let interruptedSuspend = error?.code == Int32(AXC_STATUS_INTERRUPTED.rawValue)
+                && suspendingClients.removeValue(forKey: event.clientID) != nil
+            if !interruptedSuspend {
+                resumingClients.removeValue(forKey: event.clientID)
+                context.state = error.map(XMPPConnectionState.failed) ?? .stopped
+            }
 
         case .saslFailed(let error), .registrationFailed(let error):
+            resumingClients.removeValue(forKey: event.clientID)
             context.state = .failed(error)
 
         default:
             break
         }
         clients[event.clientID] = context
+
+        guard let account = context.purpose.account else { return }
+        if resumeAfterSuspend {
+            dispatchResume(event.clientID, account: account)
+        } else if suspendAfterResume {
+            dispatchSuspend(event.clientID, account: account)
+        }
+    }
+
+    func updateLifecycleOperation(_ result: XMPPActionResult, clientID: XMPPClientID) {
+        guard result.status == .failed || result.status == .cancelled else { return }
+        if suspendingClients[clientID] == result.operationID {
+            suspendingClients.removeValue(forKey: clientID)
+        }
+        if resumingClients[clientID] == result.operationID {
+            resumingClients.removeValue(forKey: clientID)
+        }
     }
 
     func resolveOperation(_ result: XMPPActionResult, clientID: XMPPClientID) {
@@ -641,7 +750,8 @@ private extension XMPPRuntime {
         databaseURL: URL?,
         mode: axc_client_mode_t,
         registrationServiceDomain: String?,
-        registrationUsername: String?
+        registrationUsername: String?,
+        preferredEndpoint: axc_client_endpoint_t?
     ) throws -> OpaquePointer {
         let jid = try TemporaryCString(account.bareJID.rawValue)
         let password = try TemporaryCString(account.password)
@@ -688,7 +798,17 @@ private extension XMPPRuntime {
             localConfig.database.key_length = keyBuffer.count
 
             var client: OpaquePointer?
-            let status = axc_client_create(runtime, &localConfig, &client)
+            let status: axc_status_t
+            if var preferredEndpoint {
+                status = axc_client_create_with_preferred_endpoint(
+                    runtime,
+                    &localConfig,
+                    &preferredEndpoint,
+                    &client
+                )
+            } else {
+                status = axc_client_create(runtime, &localConfig, &client)
+            }
             return (status, client)
         }
 

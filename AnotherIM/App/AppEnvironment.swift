@@ -394,12 +394,46 @@ extension AppEnvironment {
 
         var didInsertAccount = false
         do {
+            logger.log(
+                "[account.cutover]",
+                .debug,
+                "save started",
+                ["jid": provisionalAccount.bareJID.rawValue],
+                nil
+            )
             _ = try await store.saveAccount(provisionalAccount)
             didInsertAccount = true
+            logger.log(
+                "[account.cutover]",
+                .debug,
+                "save completed",
+                ["jid": provisionalAccount.bareJID.rawValue],
+                nil
+            )
             await attachments?.resumeAccount(provisionalAccount.bareJID)
-            let operationID = try await runtime.connect(clientID)
-            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
+            _ = try await runtime.connect(clientID)
+            logger.log(
+                "[account.cutover]",
+                .debug,
+                "regular connect queued",
+                [
+                    "jid": provisionalAccount.bareJID.rawValue,
+                    "client": "\(clientID.rawValue)"
+                ],
+                nil
+            )
         } catch {
+            logger.log(
+                "[account.cutover]",
+                .error,
+                "rollback",
+                [
+                    "jid": provisionalAccount.bareJID.rawValue,
+                    "client": "\(clientID.rawValue)",
+                    "error": error.localizedDescription
+                ],
+                nil
+            )
             await attachments?.suspendAccount(provisionalAccount.bareJID)
             try? await runtime.removeClient(clientID)
             if didInsertAccount {
@@ -409,6 +443,13 @@ extension AppEnvironment {
             throw error
         }
         await publishAccountsChange()
+        logger.log(
+            "[account.cutover]",
+            .debug,
+            "published",
+            ["jid": provisionalAccount.bareJID.rawValue],
+            nil
+        )
     }
 
     func discardProvisionalAccount(_ account: AccountRecord, clientID: XMPPClientID?) async {

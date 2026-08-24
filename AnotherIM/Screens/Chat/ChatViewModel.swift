@@ -608,7 +608,11 @@ private extension ChatViewModel {
         guard event.account == owner else { return }
 
         switch event.kind {
-        case .sessionReady, .mamInitialReady, .initialSyncComplete:
+        case .sessionReady(let resumed):
+            accountOnline = true
+            await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: !resumed)
+
+        case .mamInitialReady, .initialSyncComplete:
             accountOnline = true
             await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: true)
 
@@ -618,11 +622,7 @@ private extension ChatViewModel {
 
         case .lifecycleChanged:
             accountOnline = await runtime.state(for: owner).permitsOnlineActions
-            if accountOnline {
-                await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: true)
-            } else {
-                updateCanSend()
-            }
+            updateCanSend()
 
         case .omemoSelfReady, .omemoDialogsInvalidated:
             guard supportsOMEMO else { return }

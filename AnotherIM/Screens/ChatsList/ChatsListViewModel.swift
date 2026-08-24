@@ -187,8 +187,10 @@ private extension ChatsListViewModel {
             synchronizingOwners.insert(owner)
             updateSynchronizingState()
 
-        case .sessionReady:
-            await reloadChats(for: owner, runtime: runtime)
+        case .sessionReady(let resumed):
+            if !resumed {
+                await reloadChats(for: owner, runtime: runtime)
+            }
 
         case .messageSyncFinished(let sync):
             guard sync.dialogJID == nil else { return }

@@ -113,7 +113,9 @@ private extension XMPPEventPump {
             }
 
         case AXC_EVENT_SESSION_READY:
-            kind = .sessionReady
+            if let ready = axc_client_event_session_ready(event) {
+                kind = .sessionReady(resumed: ready.pointee.resumed)
+            }
 
         case AXC_EVENT_SESSION_CLOSED:
             if let closed = axc_client_event_session_closed(event) {

@@ -44,7 +44,7 @@ enum XMPPEventKind: Equatable {
     case streamManagementFailed(XMPPError)
     case streamManagementResumed
     case streamManagementResumeFailed(XMPPError)
-    case sessionReady
+    case sessionReady(resumed: Bool)
     case mamInitialReady
     case initialSyncComplete
     case rosterChanged(RosterSnapshot)

@@ -12,7 +12,6 @@ actor XMPPRuntime {
     private var pumps: [XMPPClientID: XMPPEventPump] = [:]
     private let (eventStream, eventContinuation) = AsyncStream<CopiedXMPPEvent>.makeStream()
     private var eventConsumerTask: Task<Void, Never>?
-    private var transferredCertificateTrust: [BareJID: [CertificateChallenge]] = [:]
     private var subscriptionRequests: [BareJID: Set<BareJID>] = [:]
     private var subscribers: [UUID: AsyncStream<XMPPEvent>.Continuation] = [:]
     private var operationClients: [XMPPOperationID: XMPPClientID] = [:]
@@ -165,28 +164,18 @@ extension XMPPRuntime {
     func promoteClient(
         _ clientID: XMPPClientID,
         to account: AccountRecord,
-        applicationSupportURL: URL,
-        trustedCertificates: [CertificateChallenge]
+        applicationSupportURL: URL
     ) async throws -> XMPPClientID {
         guard accountClients[account.bareJID] == nil else {
             throw AccountManagementError.alreadyExists(account.bareJID)
         }
         try await removeClient(clientID)
-        if !trustedCertificates.isEmpty {
-            transferredCertificateTrust[account.bareJID] = trustedCertificates
-        }
-        do {
-            return try addAccount(account, applicationSupportURL: applicationSupportURL)
-        } catch {
-            transferredCertificateTrust.removeValue(forKey: account.bareJID)
-            throw error
-        }
+        return try addAccount(account, applicationSupportURL: applicationSupportURL)
     }
 
     func removeAccount(_ account: BareJID) async throws {
         guard let clientID = accountClients[account] else {
             subscriptionRequests.removeValue(forKey: account)
-            transferredCertificateTrust.removeValue(forKey: account)
             return
         }
         try await removeClient(clientID)
@@ -206,7 +195,6 @@ extension XMPPRuntime {
         if let account = context.purpose.account, accountClients[account] == clientID {
             accountClients.removeValue(forKey: account)
             subscriptionRequests.removeValue(forKey: account)
-            transferredCertificateTrust.removeValue(forKey: account)
         }
     }
 
@@ -243,9 +231,7 @@ extension XMPPRuntime {
         guard started else {
             throw XMPPError.from(code: AXC_STATUS_NOT_INITIALIZED)
         }
-        let databaseURL = mode == AXC_CLIENT_MODE_REGULAR
-            ? try account.xmppDatabaseURL(applicationSupportURL: applicationSupportURL)
-            : nil
+        let databaseURL = try account.xmppDatabaseURL(applicationSupportURL: applicationSupportURL)
         let client = try makeClient(
             account: account,
             databaseURL: databaseURL,
@@ -283,13 +269,17 @@ extension XMPPRuntime {
     }
 
     @discardableResult
-    func approveCertificate(_: CertificateChallenge, for clientID: XMPPClientID) throws -> XMPPOperationID {
-        try perform(clientID, operation: axc_client_approve_certificate)
+    func approveCertificate(_ challenge: CertificateChallenge, for clientID: XMPPClientID) throws -> XMPPOperationID {
+        try perform(clientID) { client, operationID in
+            axc_client_approve_certificate_challenge(client, operationID, challenge.id)
+        }
     }
 
     @discardableResult
-    func rejectCertificate(_: CertificateChallenge, for clientID: XMPPClientID) throws -> XMPPOperationID {
-        try perform(clientID, operation: axc_client_reject_certificate)
+    func rejectCertificate(_ challenge: CertificateChallenge, for clientID: XMPPClientID) throws -> XMPPOperationID {
+        try perform(clientID) { client, operationID in
+            axc_client_reject_certificate_challenge(client, operationID, challenge.id)
+        }
     }
 
     func submitRegistration(values: [String: String], for clientID: XMPPClientID) throws -> XMPPOperationID {
@@ -414,9 +404,6 @@ extension XMPPRuntime {
             kind: rawEvent.kind
         )
 
-        if autoApproveTransferredCertificate(for: event) {
-            return
-        }
         if let result = copiedEvent.operationResult {
             resolveOperation(result, clientID: event.clientID)
         }
@@ -501,24 +488,6 @@ extension XMPPRuntime {
         guard semantic.kind == .receiptRequested else { return }
         guard semantic.direction == .inbound, semantic.source == .direct else { return }
         _ = try? sendReceipt(for: semantic, account: account)
-    }
-
-    func autoApproveTransferredCertificate(for event: XMPPEvent) -> Bool {
-        guard let account = event.account else { return false }
-        guard case .certificateChallenge(let challenge) = event.kind else { return false }
-        guard
-            transferredCertificateTrust[account]?.contains(where: {
-                $0.matchesEndpointAndFingerprint(challenge)
-            }) == true
-        else {
-            return false
-        }
-        do {
-            _ = try approveCertificate(challenge, for: event.clientID)
-            return true
-        } catch {
-            return false
-        }
     }
 
     func updateSubscriptionRequests(from event: XMPPEvent) {

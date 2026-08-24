@@ -4,6 +4,16 @@ import os
 import SwiftUI
 
 // MARK: - Vault state
+struct CertificateDecisionRequest: Equatable, Identifiable {
+    let clientID: XMPPClientID
+    let account: BareJID
+    let challenge: CertificateChallenge
+
+    var id: String {
+        "\(clientID.rawValue):\(challenge.id)"
+    }
+}
+
 enum AccountsVaultState {
     case ready(AccountsVault)
     case failed(Error)
@@ -27,11 +37,14 @@ final class AppEnvironment: ObservableObject {
     @Published private(set) var rootState: RootState
     @Published private(set) var accountsRevision: UInt64 = 0
     @Published private(set) var clientScopeRevision: UInt64 = 0
+    @Published private(set) var certificateDecisionRequest: CertificateDecisionRequest? = nil
 
     private(set) var vault: AccountsVaultState
     private(set) var store: AccountsStore?
     private let logger: LogSink
     private var bootstrapTask: Task<Void, Never>?
+    private var certificateEventTask: Task<Void, Never>?
+    private var certificateDecisionQueue: [CertificateDecisionRequest] = []
 
     private let runtime: XMPPRuntime?
     private(set) var calls: CallsModel?
@@ -130,6 +143,7 @@ extension AppEnvironment {
                 await attachments?.start()
                 calls?.start()
                 try await runtime.start()
+                startCertificateEventConsumer(runtime: runtime)
                 await refreshAppState()
             } catch {
                 await calls?.stop()
@@ -144,6 +158,100 @@ extension AppEnvironment {
     func retryBootstrap() async {
         rootState = .loading
         await bootstrap()
+    }
+}
+
+// MARK: - Certificate trust
+extension AppEnvironment {
+    func resolveCurrentCertificateDecision(approved: Bool) async {
+        guard let request = certificateDecisionRequest, let runtime else { return }
+
+        do {
+            let operationID = if approved {
+                try await runtime.approveCertificate(request.challenge, for: request.clientID)
+            } else {
+                try await runtime.rejectCertificate(request.challenge, for: request.clientID)
+            }
+            _ = try await runtime.waitForCompletion(operationID, clientID: request.clientID)
+        } catch {
+            logger.log(
+                "[certificate]",
+                .error,
+                "certificate decision failed",
+                [
+                    "jid": request.account.rawValue,
+                    "client": "\(request.clientID.rawValue)",
+                    "challenge": "\(request.challenge.id)",
+                    "error": error.localizedDescription
+                ],
+                nil
+            )
+        }
+
+        finishCertificateDecision(request)
+    }
+
+    private func startCertificateEventConsumer(runtime: XMPPRuntime) {
+        guard certificateEventTask == nil else { return }
+        certificateEventTask = Task { @MainActor [weak self] in
+            let events = await runtime.events()
+            for await event in events {
+                guard let self else { return }
+                handleCertificateEvent(event)
+            }
+        }
+    }
+
+    private func handleCertificateEvent(_ event: XMPPEvent) {
+        guard let account = event.account else { return }
+
+        switch event.kind {
+        case .certificateChallenge(let challenge):
+            enqueueCertificateDecision(
+                CertificateDecisionRequest(
+                    clientID: event.clientID,
+                    account: account,
+                    challenge: challenge
+                )
+            )
+
+        case .sessionReady, .disconnected:
+            removeCertificateDecisions(for: event.clientID)
+
+        default:
+            break
+        }
+    }
+
+    private func enqueueCertificateDecision(_ request: CertificateDecisionRequest) {
+        if certificateDecisionRequest?.clientID == request.clientID {
+            certificateDecisionRequest = request
+            return
+        }
+        if certificateDecisionRequest?.id == request.id { return }
+        if certificateDecisionQueue.contains(where: { $0.id == request.id }) { return }
+
+        certificateDecisionQueue.removeAll { $0.clientID == request.clientID }
+        if certificateDecisionRequest == nil {
+            certificateDecisionRequest = request
+        } else {
+            certificateDecisionQueue.append(request)
+        }
+    }
+
+    private func finishCertificateDecision(_ request: CertificateDecisionRequest) {
+        guard certificateDecisionRequest?.id == request.id else { return }
+        certificateDecisionRequest = certificateDecisionQueue.isEmpty
+            ? nil
+            : certificateDecisionQueue.removeFirst()
+    }
+
+    private func removeCertificateDecisions(for clientID: XMPPClientID) {
+        certificateDecisionQueue.removeAll { $0.clientID == clientID }
+        guard certificateDecisionRequest?.clientID == clientID else { return }
+        certificateDecisionRequest = certificateDecisionQueue.isEmpty
+            ? nil
+            : certificateDecisionQueue.removeFirst()
     }
 }
 
@@ -255,6 +363,8 @@ extension AppEnvironment {
         if let runtime {
             await runtime.removeAllClients()
         }
+        certificateDecisionQueue.removeAll()
+        certificateDecisionRequest = nil
         store = nil
         await refreshAppState()
         clientScopeRevision &+= 1
@@ -266,7 +376,6 @@ extension AppEnvironment {
     func saveAndStartAccount(
         _ provisionalAccount: AccountRecord,
         provisionalClientID: XMPPClientID,
-        trustedCertificates: [CertificateChallenge],
         onPromoted: @MainActor () async -> Void
     ) async throws {
         guard let store else {
@@ -279,8 +388,7 @@ extension AppEnvironment {
         let clientID = try await runtime.promoteClient(
             provisionalClientID,
             to: provisionalAccount,
-            applicationSupportURL: applicationSupportURL,
-            trustedCertificates: trustedCertificates
+            applicationSupportURL: applicationSupportURL
         )
         await onPromoted()
 

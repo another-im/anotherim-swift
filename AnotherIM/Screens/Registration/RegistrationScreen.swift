@@ -298,11 +298,13 @@ private extension RegistrationScreen {
                 CertificateApprovalSheet(
                     challenge: challenge,
                     approve: {
+                        router.dismissScreen()
                         Task {
                             await viewModel.approveCert()
                         }
                     },
                     reject: {
+                        router.dismissScreen()
                         Task {
                             await viewModel.rejectCert()
                         }

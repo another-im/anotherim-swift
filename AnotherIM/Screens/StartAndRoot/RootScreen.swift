@@ -20,6 +20,28 @@ struct RootScreen: View {
                 CallOverlay(calls: calls)
             }
         }
+        .sheet(item: certificateDecisionBinding) { request in
+            CertificateApprovalSheet(
+                challenge: request.challenge,
+                approve: {
+                    Task {
+                        await env.resolveCurrentCertificateDecision(approved: true)
+                    }
+                },
+                reject: {
+                    Task {
+                        await env.resolveCurrentCertificateDecision(approved: false)
+                    }
+                }
+            )
+        }
+    }
+
+    private var certificateDecisionBinding: Binding<CertificateDecisionRequest?> {
+        Binding(
+            get: { env.certificateDecisionRequest },
+            set: { _ in }
+        )
     }
 
     @ViewBuilder

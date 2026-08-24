@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct CertificateApprovalSheet: View {
-    @Environment(\.router) private var router
     let challenge: CertificateChallenge
     let approve: () -> Void
     let reject: () -> Void
@@ -51,7 +50,6 @@ struct CertificateApprovalSheet: View {
             Spacer(minLength: UIConstants.Spacing.default)
 
             Button {
-                router.dismissScreen()
                 approve()
             } label: {
                 Text(L10n.Certificate.approveTemporary)
@@ -59,7 +57,6 @@ struct CertificateApprovalSheet: View {
             .buttonStyle(PrimaryButtonStyle())
 
             Button(role: .destructive) {
-                router.dismissScreen()
                 reject()
             } label: {
                 Text(L10n.Certificate.reject)

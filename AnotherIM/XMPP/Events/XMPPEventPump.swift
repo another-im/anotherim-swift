@@ -137,7 +137,7 @@ private extension XMPPEventPump {
 
         case AXC_EVENT_CERTIFICATE_UNTRUSTED:
             if let certificate = axc_client_event_certificate_untrusted(event) {
-                kind = .certificateChallenge(copyCertificate(certificate.pointee, challengeID: sequence))
+                kind = .certificateChallenge(copyCertificate(certificate.pointee))
             }
 
         case AXC_EVENT_SESSION_RESUME_FAILED:
@@ -409,14 +409,13 @@ private extension XMPPEventPump {
     }
 
     static func copyCertificate(
-        _ value: axc_client_certificate_untrusted_event_t,
-        challengeID: UInt64
+        _ value: axc_client_certificate_untrusted_event_t
     ) -> CertificateChallenge {
         let fingerprint = value.has_fingerprint_sha256
             ? fingerprintHex(value.fingerprint_sha256)
             : ""
         return CertificateChallenge(
-            id: challengeID,
+            id: value.challenge_id,
             domain: string(value.domain) ?? "",
             host: string(value.host) ?? "",
             port: value.port,

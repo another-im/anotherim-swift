@@ -113,6 +113,9 @@ final class ChatViewModel: ObservableObject {
         case .readyOMEMO1, .readyOMEMO2:
             return false
 
+        case .fetchingBundles:
+            return omemoDialog?.readinessActive == true
+
         default:
             return true
         }

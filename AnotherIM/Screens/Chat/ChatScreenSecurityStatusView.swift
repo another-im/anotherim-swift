@@ -33,7 +33,8 @@ struct ChatScreenSecurityStatusView: View {
 
     private var showsProgress: Bool {
         guard let snapshot else { return true }
-        return snapshot.status == .discoveringDevices || snapshot.status == .fetchingBundles
+        return snapshot.status == .discoveringDevices
+            || (snapshot.status == .fetchingBundles && snapshot.readinessActive)
     }
 
     private var iconName: String {

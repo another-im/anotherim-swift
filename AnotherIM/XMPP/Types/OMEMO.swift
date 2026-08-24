@@ -181,6 +181,7 @@ struct OMEMODialogSnapshot: Equatable {
     let trustBlockingPeerDeviceCount: Int
     let pendingOwnDeviceCount: Int
     let pendingPeerDeviceCount: Int
+    let readinessActive: Bool
     let effectiveProtocol: OMEMOProtocol
     let effectivePolicy: OMEMOPolicy
     let lastError: String?
@@ -199,13 +200,7 @@ struct OMEMODialogSnapshot: Equatable {
     }
 
     var needsSynchronization: Bool {
-        switch status {
-        case .discoveringDevices, .fetchingBundles:
-            return true
-
-        default:
-            return false
-        }
+        status == .discoveringDevices
     }
 }
 

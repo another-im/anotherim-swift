@@ -496,6 +496,7 @@ extension XMPPRuntime {
             snapshot,
             effectiveProfile
         ))
+        let readinessActive = axc_omemo_snapshot_readiness_active(snapshot, effectiveProfile)
         let hasTrustBlockers = trustBlockingOwnDeviceCount > 0 || trustBlockingPeerDeviceCount > 0
         let status: OMEMODialogStatus
         if policy == .plaintext {
@@ -538,6 +539,7 @@ extension XMPPRuntime {
             trustBlockingPeerDeviceCount: trustBlockingPeerDeviceCount,
             pendingOwnDeviceCount: pendingOwnDeviceCount,
             pendingPeerDeviceCount: pendingPeerDeviceCount,
+            readinessActive: readinessActive,
             effectiveProtocol: effectiveProtocol,
             effectivePolicy: policy,
             lastError: string(axc_omemo_snapshot_policy_reason(snapshot))

@@ -380,6 +380,12 @@ private actor RegistrationWorker {
             try Task.checkCancellation()
 
             switch event.kind {
+            case .registrationFlows(let flows):
+                guard let flow = flows.first(where: Self.supportsRegistrationFlow) else {
+                    throw RegistrationError.registrationUnavailable
+                }
+                _ = try await runtime.selectRegistrationFlow(flow.identifier, for: clientID)
+
             case .registrationSucceeded(let success):
                 let registeredJID = try registeredBareJID(
                     success: success,
@@ -405,8 +411,10 @@ private actor RegistrationWorker {
                     throw RegistrationError.registrationUnavailable
                 }
                 guard
-                    let values = await requestRegistrationValues(
+                    let values = try await requestRegistrationValues(
                         challenge: challenge,
+                        username: username,
+                        password: account.password,
                         setPhase: setPhase
                     )
                 else {
@@ -505,6 +513,11 @@ private actor RegistrationWorker {
         return fallback
     }
 
+    private static func supportsRegistrationFlow(_ flow: RegistrationFlow) -> Bool {
+        !flow.challengeTypes.isEmpty
+            && flow.challengeTypes.allSatisfy { $0 == "jabber:x:data" }
+    }
+
     private func requestCertificateDecision(
         challenge: CertificateChallenge,
         setPhase: @escaping @MainActor @Sendable (RegistrationPhase) -> Void
@@ -520,16 +533,42 @@ private actor RegistrationWorker {
 
     private func requestRegistrationValues(
         challenge: RegistrationChallenge,
+        username: String,
+        password: String,
         setPhase: @escaping @MainActor @Sendable (RegistrationPhase) -> Void
-    ) async -> [String: String]? {
-        registrationContinuation?.resume(returning: nil)
-        registrationContinuation = nil
-        return await withCheckedContinuation { continuation in
-            registrationContinuation = continuation
-            Task { @MainActor in
-                setPhase(.captchaRequired(RegistrationCaptchaState(challenge: challenge)))
+    ) async throws -> [String: String]? {
+        if let captchaState = RegistrationCaptchaState(challenge: challenge) {
+            registrationContinuation?.resume(returning: nil)
+            registrationContinuation = nil
+            return await withCheckedContinuation { continuation in
+                registrationContinuation = continuation
+                Task { @MainActor in
+                    setPhase(.captchaRequired(captchaState))
+                }
             }
         }
+
+        var values: [String: String] = [:]
+        for field in challenge.fields where !field.hidden && !field.fixed {
+            values[field.variable] = field.values.first ?? ""
+        }
+        if values["username"] != nil {
+            values["username"] = username
+        }
+        if values["password"] != nil {
+            values["password"] = password
+        }
+        let unsupportedRequiredField = challenge.fields.contains { field in
+            guard !field.hidden, !field.fixed, field.required else { return false }
+            if field.variable == "username" || field.variable == "password" {
+                return false
+            }
+            return (values[field.variable] ?? "").isEmpty
+        }
+        guard !unsupportedRequiredField else {
+            throw RegistrationError.registrationUnavailable
+        }
+        return values
     }
 }
 
@@ -560,14 +599,17 @@ struct RegistrationCaptchaState: Equatable {
     let imageURL: URL?
     let fallbackURL: URL?
 
-    init(challenge: RegistrationChallenge) {
+    init?(challenge: RegistrationChallenge) {
+        guard let fieldName = Self.captchaFieldName(challenge.fields) else {
+            return nil
+        }
         var values: [String: String] = [:]
         for field in challenge.fields where !field.hidden && !field.fixed {
             values[field.variable] = field.values.first ?? ""
         }
 
         self.values = values
-        fieldName = Self.captchaFieldName(challenge.fields)
+        self.fieldName = fieldName
         imageData = challenge.fields
             .flatMap(\.media)
             .first { $0.mimeType.hasPrefix("image/") && $0.data != nil }?
@@ -579,21 +621,19 @@ struct RegistrationCaptchaState: Equatable {
         fallbackURL = challenge.outOfBandURL
     }
 
-    private static func captchaFieldName(_ fields: [RegistrationField]) -> String {
+    private static func captchaFieldName(_ fields: [RegistrationField]) -> String? {
         let visibleFields = fields.filter {
             !$0.hidden && !$0.fixed && $0.variable != "username" && $0.variable != "password"
         }
-        if let field = visibleFields.first(where: { !$0.media.isEmpty }) {
+        if let field = visibleFields.first(where: {
+            $0.media.contains { $0.mimeType.hasPrefix("image/") }
+        }) {
             return field.variable
         }
-        let field = visibleFields.first(where: {
+        return visibleFields.first(where: {
             let name = $0.variable.lowercased()
             return name.contains("captcha") || name.contains("ocr")
-        })
-        if let field {
-            return field.variable
-        }
-        return visibleFields.first(where: \.required)?.variable ?? "ocr"
+        })?.variable
     }
 }
 

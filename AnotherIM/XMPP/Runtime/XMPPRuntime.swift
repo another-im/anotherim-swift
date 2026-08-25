@@ -204,7 +204,25 @@ extension XMPPRuntime {
         cancelPendingOperations(for: clientID)
 
         var clientPointer: OpaquePointer? = context.pointer
-        try checkXMPP(axc_client_destroy(&clientPointer))
+        let clock = ContinuousClock()
+        let destroyDeadline = clock.now.advanced(by: .seconds(5))
+        while true {
+            let status = axc_client_destroy(&clientPointer)
+            if status == AXC_STATUS_OK {
+                break
+            }
+            guard status == AXC_STATUS_BUSY else {
+                try checkXMPP(status)
+                break
+            }
+            guard clock.now < destroyDeadline else {
+                throw XMPPError.from(code: AXC_STATUS_TIMEOUT)
+            }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        guard clientPointer == nil else {
+            throw XMPPError.from(code: AXC_STATUS_INTERNAL)
+        }
 
         pumps.removeValue(forKey: clientID)
         suspendingClients.removeValue(forKey: clientID)
@@ -300,6 +318,17 @@ extension XMPPRuntime {
     func rejectCertificate(_ challenge: CertificateChallenge, for clientID: XMPPClientID) throws -> XMPPOperationID {
         try perform(clientID) { client, operationID in
             axc_client_reject_certificate_challenge(client, operationID, challenge.id)
+        }
+    }
+
+    @discardableResult
+    func selectRegistrationFlow(
+        _ identifier: String,
+        for clientID: XMPPClientID
+    ) throws -> XMPPOperationID {
+        let identifier = try TemporaryCString(identifier)
+        return try perform(clientID) { client, operationID in
+            axc_client_registration_select(client, operationID, identifier.constPointer)
         }
     }
 

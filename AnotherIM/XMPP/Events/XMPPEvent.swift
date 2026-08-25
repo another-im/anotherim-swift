@@ -74,6 +74,7 @@ enum XMPPEventKind: Equatable {
     case omemoSyncStarted(OMEMOSync)
     case omemoSyncFinished(OMEMOSync)
     case omemoSyncFailed(sync: OMEMOSync?, error: XMPPError)
+    case registrationFlows([RegistrationFlow])
     case registrationChallenge(RegistrationChallenge)
     case registrationSucceeded(RegistrationSuccess)
     case registrationFailed(XMPPError)

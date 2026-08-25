@@ -286,6 +286,11 @@ struct RegistrationField: Equatable {
     let media: [RegistrationMedia]
 }
 
+struct RegistrationFlow: Equatable {
+    let identifier: String
+    let challengeTypes: [String]
+}
+
 struct RegistrationChallenge: Equatable {
     enum Kind: Equatable {
         case form

@@ -598,6 +598,8 @@ extension XMPPRuntime {
         }
 
         switch axc_registration_snapshot_state(snapshot) {
+        case AXC_REGISTRATION_FLOWS:
+            return .registrationFlows(registrationFlows(snapshot))
         case AXC_REGISTRATION_CHALLENGE:
             return .registrationChallenge(registrationChallenge(snapshot))
         case AXC_REGISTRATION_SUCCEEDED:
@@ -606,10 +608,29 @@ extension XMPPRuntime {
                 username: string(axc_registration_snapshot_success_username(snapshot))
             ))
         case AXC_REGISTRATION_FAILED, AXC_REGISTRATION_CANCELLED:
-            return .registrationFailed(XMPPError.from(code: AXC_STATUS_CONSTRAINT))
+            return nil
         default:
             return nil
         }
+    }
+
+    func registrationFlows(_ snapshot: OpaquePointer) -> [RegistrationFlow] {
+        var flows: [RegistrationFlow] = []
+        for flowIndex in 0 ..< axc_registration_snapshot_flow_count(snapshot) {
+            guard
+                let flow = axc_registration_snapshot_flow_at(snapshot, flowIndex),
+                let identifier = string(flow.pointee.identifier)
+            else {
+                continue
+            }
+            let challengeTypes: [String] = (0 ..< flow.pointee.challenge_count).compactMap {
+                challengeIndex in
+                guard let pointer = flow.pointee.challenge_types else { return nil }
+                return string(pointer[challengeIndex])
+            }
+            flows.append(RegistrationFlow(identifier: identifier, challengeTypes: challengeTypes))
+        }
+        return flows
     }
 
     func registrationChallenge(_ snapshot: OpaquePointer) -> RegistrationChallenge {

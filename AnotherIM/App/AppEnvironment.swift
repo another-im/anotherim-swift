@@ -38,6 +38,7 @@ final class AppEnvironment: ObservableObject {
     @Published private(set) var accountsRevision: UInt64 = 0
     @Published private(set) var clientScopeRevision: UInt64 = 0
     @Published private(set) var certificateDecisionRequest: CertificateDecisionRequest? = nil
+    @Published private(set) var privacySettings: AppPrivacySettings
 
     private(set) var vault: AccountsVaultState
     private(set) var store: AccountsStore?
@@ -59,6 +60,7 @@ final class AppEnvironment: ObservableObject {
         self.rootState = rootState
         self.logger = logger
         self.runtime = runtime
+        privacySettings = AppPrivacySettings.load()
         calls = runtime.map { CallsModel(runtime: $0, logger: logger) }
         self.runtimeCreationError = runtimeCreationError
         do {
@@ -126,6 +128,26 @@ final class AppEnvironment: ObservableObject {
     }
 }
 
+// MARK: - Privacy settings
+extension AppEnvironment {
+    func setDeliveryReceiptsEnabled(_ enabled: Bool) async {
+        privacySettings.deliveryReceipts = enabled
+        privacySettings.save()
+        await runtime?.setDeliveryReceiptsEnabled(enabled)
+    }
+
+    func setTypingStatusEnabled(_ enabled: Bool) {
+        privacySettings.typingStatus = enabled
+        privacySettings.save()
+    }
+
+    func setCallsFromUnknownEnabled(_ enabled: Bool) {
+        privacySettings.callsFromUnknown = enabled
+        privacySettings.save()
+        calls?.setCallsFromUnknownEnabled(enabled)
+    }
+}
+
 // MARK: - Bootstrap
 extension AppEnvironment {
     func bootstrap() async {
@@ -141,6 +163,8 @@ extension AppEnvironment {
                     throw runtimeCreationError ?? XMPPError.from(code: AXC_STATUS_INTERNAL)
                 }
                 await attachments?.start()
+                await runtime.setDeliveryReceiptsEnabled(privacySettings.deliveryReceipts)
+                calls?.setCallsFromUnknownEnabled(privacySettings.callsFromUnknown)
                 calls?.start()
                 try await runtime.start()
                 startCertificateEventConsumer(runtime: runtime)

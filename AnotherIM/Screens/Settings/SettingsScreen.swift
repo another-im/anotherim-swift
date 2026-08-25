@@ -156,7 +156,16 @@ private extension SettingsScreen {
                     title: L10n.Settings.General.security,
                     warning: true
                 )
-                settingsRow(icon: "lock", title: L10n.Settings.General.privacy)
+                SharedListAttributedRow(
+                    iconName: "lock",
+                    title: L10n.Settings.General.privacy,
+                    actionIconType: .app,
+                    action: {
+                        router.showScreen(.push) { _ in
+                            PrivacySettingsScreen()
+                        }
+                    }
+                )
 
                 SharedListAttributedRow(
                     iconName: "apple.logo",

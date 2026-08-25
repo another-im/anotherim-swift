@@ -204,6 +204,7 @@ final class ChatViewModel: ObservableObject {
             }
         }
 
+        guard appEnv.privacySettings.typingStatus else { return }
         guard canSend, let runtime = try? appEnv.xmppRuntime() else { return }
         Task {
             _ = try? await runtime.sendChatState(.inactive, to: chat.peerJID, account: owner)
@@ -279,7 +280,9 @@ final class ChatViewModel: ObservableObject {
             pendingDraftLocalID = nil
             typingTask?.cancel()
             typingTask = nil
-            _ = try? await runtime.sendChatState(.inactive, to: chat.peerJID, account: owner)
+            if appEnv.privacySettings.typingStatus {
+                _ = try? await runtime.sendChatState(.inactive, to: chat.peerJID, account: owner)
+            }
             return true
         } catch {
             setError(error, operation: "message.send")
@@ -583,6 +586,7 @@ final class ChatViewModel: ObservableObject {
     func inputChanged(_ text: String) {
         typingTask?.cancel()
         typingTask = nil
+        guard appEnv.privacySettings.typingStatus else { return }
         guard canSend, let runtime = try? appEnv.xmppRuntime() else { return }
 
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)

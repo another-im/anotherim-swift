@@ -43,6 +43,7 @@ final class CallsModel: ObservableObject {
     private var cancelledStartAccounts: [XMPPOperationID: BareJID] = [:]
     private var pendingLocalICE: [UUID: [WebRTCWrapper.ICE]] = [:]
     private var acceptsIncomingCalls = true
+    private var allowsCallsFromUnknown = true
 
     init(runtime: XMPPRuntime, logger: LogSink) {
         self.runtime = runtime
@@ -122,6 +123,10 @@ final class CallsModel: ObservableObject {
 
     func setForeground(_ foreground: Bool) {
         acceptsIncomingCalls = foreground
+    }
+
+    func setCallsFromUnknownEnabled(_ enabled: Bool) {
+        allowsCallsFromUnknown = enabled
     }
 
     func startOutgoing(owner: BareJID, peer: BareJID, name: String, media: Call.Media) {
@@ -403,6 +408,27 @@ private extension CallsModel {
             let sessionID = event.sessionID,
             let peerRaw = event.peerJID,
             let peer = bareJID(peerRaw) else { return }
+
+        if !allowsCallsFromUnknown {
+            let isKnown = await isKnownContact(peer, account: account)
+            if !allowsCallsFromUnknown, !isKnown {
+                do {
+                    _ = try await runtime.respondToCall(
+                        AXC_CALL_RESPONSE_REJECT,
+                        sessionID: sessionID,
+                        account: account
+                    )
+                } catch {
+                    log(
+                        "unknown caller rejection failed",
+                        owner: account,
+                        sessionID: sessionID,
+                        error: error
+                    )
+                }
+                return
+            }
+        }
 
         if !acceptsIncomingCalls || hasLiveCall {
             do {
@@ -1058,6 +1084,12 @@ private extension CallsModel {
     func contactName(_ peer: BareJID, account: BareJID) async -> String {
         let snapshot = try? await runtime.rosterSnapshot(for: account)
         return snapshot?.items.first(where: { $0.jid == peer })?.name ?? peer.rawValue
+    }
+
+    func isKnownContact(_ peer: BareJID, account: BareJID) async -> Bool {
+        if peer == account { return true }
+        guard let snapshot = try? await runtime.rosterSnapshot(for: account) else { return false }
+        return snapshot.items.contains { $0.jid == peer }
     }
     // swiftlint:disable:next file_length
 }

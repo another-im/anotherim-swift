@@ -581,19 +581,19 @@
 //"Security.screenshotProtection.header" = "Screenshot Protection";
 //"Security.screenshotProtection.footer" = "Attempts to block screenshots in chats on this device";
 //
-//// MARK: - Privacy
-//"Privacy.messaging.header" = "Messaging";
-//"Privacy.messaging.delivery" = "Delivery Receipts";
+// MARK: - Privacy
+"Privacy.messaging.header" = "Messaging";
+"Privacy.messaging.delivery" = "Delivery Receipts";
 //"Privacy.messaging.read" = "Read Receipts";
-//"Privacy.messaging.typing" = "Typing Status";
-//"Privacy.messaging.footer" = "Control what others see about your sent and typed messages";
+"Privacy.messaging.typing" = "Typing Status";
+"Privacy.messaging.footer" = "Control whether others receive delivery and typing status information";
 //"Privacy.activity.header" = "Activity";
 //"Privacy.activity.online" = "Online Status";
 //"Privacy.activity.footer" = "Manage whether your contacts can see when you are online";
-//"Privacy.incoming.header" = "Incoming";
+"Privacy.incoming.header" = "Incoming";
 //"Privacy.incoming.messages" = "Messages from Unknown";
-//"Privacy.incoming.calls" = "Calls from Unknown";
-//"Privacy.incoming.footer" = "Decide if people outside your contacts can reach you";
+"Privacy.incoming.calls" = "Calls from Unknown";
+"Privacy.incoming.footer" = "Decide if people outside your contacts can reach you";
 //"Privacy.software.header" = "Software";
 //"Privacy.software.version" = "Share Software Versions";
 //"Privacy.software.footer" = "Choose whether to share your app and iOS versions with contacts";

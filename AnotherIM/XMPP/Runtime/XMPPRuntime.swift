@@ -25,6 +25,7 @@ actor XMPPRuntime {
     private var nextClientID: UInt64 = 1
     private var nextOperationID: UInt64 = 1
     private var localSequence: UInt64 = 1
+    private var deliveryReceiptsEnabled = true
     private var started = false
     private var shutdown = false
 
@@ -46,6 +47,10 @@ actor XMPPRuntime {
             throw XMPPError.from(code: AXC_STATUS_INTERNAL)
         }
         runtime = runtimePointer
+    }
+
+    func setDeliveryReceiptsEnabled(_ enabled: Bool) {
+        deliveryReceiptsEnabled = enabled
     }
 
     func start() throws {
@@ -591,6 +596,7 @@ extension XMPPRuntime {
     func acknowledgeReceiptIfNeeded(for event: XMPPEvent) {
         guard let account = event.account else { return }
         guard case .messageSemantic(let semantic) = event.kind else { return }
+        guard deliveryReceiptsEnabled else { return }
         guard semantic.kind == .receiptRequested else { return }
         guard semantic.direction == .inbound, semantic.source == .direct else { return }
         _ = try? sendReceipt(for: semantic, account: account)

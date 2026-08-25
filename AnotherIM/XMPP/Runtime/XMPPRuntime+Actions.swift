@@ -92,6 +92,14 @@ extension XMPPRuntime {
     }
 
     @discardableResult
+    func fetchNick(_ jid: BareJID, account: BareJID) throws -> XMPPOperationID {
+        let jidCString = try TemporaryCString(jid.rawValue)
+        return try perform(try requiredClientID(for: account)) { client, operationID in
+            axc_client_nick_get(client, operationID, jidCString.constPointer)
+        }
+    }
+
+    @discardableResult
     func setNick(_ nick: String?, account: BareJID) throws -> XMPPOperationID {
         let nickCString = try nick.map(TemporaryCString.init)
         return try perform(try requiredClientID(for: account)) { client, operationID in

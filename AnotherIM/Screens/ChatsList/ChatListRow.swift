@@ -90,7 +90,8 @@ struct ChatListRow: View {
             ChatScreen(viewModel: .init(
                 appEnv: env,
                 owner: owner,
-                chat: chatSummary
+                chat: chatSummary,
+                displayName: displayName
             ))
         }
     }

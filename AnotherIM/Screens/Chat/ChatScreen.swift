@@ -56,6 +56,7 @@ struct ChatScreen: View {
             subtitle: viewModel.subtitle,
             titleIcon: headerEncryptionIcon,
             titleIconAction: headerEncryptionAction,
+            titleAction: showContactInfo,
             background: .material(.ultraThinMaterial),
             leading: {
                 SharedTopBarButton(
@@ -207,6 +208,17 @@ private extension ChatScreen {
                 .padding(.trailing, UIConstants.Padding.medium)
                 .padding(.bottom, inputHeight + UIConstants.Padding.small)
             }
+        }
+    }
+
+    func showContactInfo() {
+        guard viewModel.chat.peerJID != viewModel.owner else { return }
+        router.showScreen(.push) { _ in
+            ContactInfoScreen(viewModel: .init(
+                appEnv: env,
+                owner: viewModel.owner,
+                peerJID: viewModel.chat.peerJID
+            ))
         }
     }
 

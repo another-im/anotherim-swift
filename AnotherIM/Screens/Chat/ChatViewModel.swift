@@ -26,6 +26,7 @@ final class ChatViewModel: ObservableObject {
     @Published private(set) var attachmentStates: [String: AttachmentPresentationState] = [:]
     @Published private(set) var messageContentVersions: [String: UInt64] = [:]
     @Published private(set) var subtitle = L10n.Chat.Status.inactive
+    @Published private(set) var peerDisplayName: String?
     @Published private(set) var lastError: String?
 
     let owner: BareJID
@@ -45,15 +46,23 @@ final class ChatViewModel: ObservableObject {
     private var omemoControlTask: Task<Void, Never>?
     private var typingTask: Task<Void, Never>?
     private var lastMarkedReadTimelineKey: MessageTimelineKey?
+    private var peerRosterName: String?
+    private var peerNickName: String?
     private var loggedEncryptionInvariantIDs = Set<String>()
     private var pendingDraftLocalID: String?
     private var attachmentStageGeneration: UInt64 = 0
     private var isActive = false
 
-    init(appEnv: AppEnvironment, owner: BareJID, chat: ChatSummarySnapshot) {
+    init(
+        appEnv: AppEnvironment,
+        owner: BareJID,
+        chat: ChatSummarySnapshot,
+        displayName: String? = nil
+    ) {
         self.appEnv = appEnv
         self.owner = owner
         self.chat = chat
+        peerDisplayName = displayName
         attachmentService = try? appEnv.attachmentService()
     }
 
@@ -68,7 +77,10 @@ final class ChatViewModel: ObservableObject {
     }
 
     var title: String {
-        chat.peerJID == owner ? L10n.ChatsList.savedMessages : chat.title
+        if chat.peerJID == owner {
+            return L10n.ChatsList.savedMessages
+        }
+        return peerDisplayName ?? chat.title
     }
 
     var supportsOMEMO: Bool {
@@ -143,6 +155,7 @@ final class ChatViewModel: ObservableObject {
                     }
                 }
             }
+            await refreshPeerDisplayName(runtime: runtime)
             loadInitial(runtime: runtime)
             if supportsOMEMO {
                 await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: accountOnline)
@@ -630,6 +643,29 @@ private extension ChatViewModel {
             accountOnline = await runtime.state(for: owner).permitsOnlineActions
             updateCanSend()
 
+        case .rosterChanged(let snapshot):
+            applyRosterDisplayName(snapshot)
+            if peerRosterName == nil {
+                await refreshPeerDisplayName(runtime: runtime)
+            }
+
+        case .nickChanged(let snapshot) where snapshot.jid == chat.peerJID:
+            peerNickName = normalizedDisplayName(snapshot.value)
+            if peerRosterName == nil {
+                if let peerNickName {
+                    peerDisplayName = peerNickName
+                } else {
+                    await refreshPeerDisplayName(runtime: runtime)
+                }
+            }
+
+        case .vCardChanged(let jid, let snapshot) where jid == chat.peerJID:
+            if peerRosterName == nil, peerNickName == nil {
+                peerDisplayName = normalizedDisplayName(snapshot?.fullName)
+                    ?? normalizedDisplayName(snapshot?.nickname)
+                    ?? chat.title
+            }
+
         case .omemoSelfReady, .omemoDialogsInvalidated:
             guard supportsOMEMO else { return }
             await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: accountOnline)
@@ -713,6 +749,47 @@ private extension ChatViewModel {
         default:
             break
         }
+    }
+
+    func refreshPeerDisplayName(runtime: XMPPRuntime) async {
+        guard chat.peerJID != owner else { return }
+
+        let roster = try? await runtime.rosterSnapshot(for: owner)
+        peerRosterName = rosterDisplayName(runtimeSnapshot: roster)
+        if let peerRosterName {
+            peerDisplayName = peerRosterName
+            return
+        }
+
+        if let peerNickName {
+            peerDisplayName = peerNickName
+            return
+        }
+
+        let vCard = try? await runtime.vCardSnapshot(for: chat.peerJID, account: owner)
+        peerDisplayName = normalizedDisplayName(vCard?.fullName)
+            ?? normalizedDisplayName(vCard?.nickname)
+            ?? peerDisplayName
+            ?? chat.title
+    }
+
+    func applyRosterDisplayName(_ snapshot: RosterSnapshot) {
+        peerRosterName = rosterDisplayName(runtimeSnapshot: snapshot)
+        if let peerRosterName {
+            peerDisplayName = peerRosterName
+        }
+    }
+
+    func rosterDisplayName(runtimeSnapshot snapshot: RosterSnapshot?) -> String? {
+        snapshot?.items
+            .first(where: { $0.jid == chat.peerJID })
+            .flatMap { normalizedDisplayName($0.name) }
+    }
+
+    func normalizedDisplayName(_ value: String?) -> String? {
+        guard let value else { return nil }
+        let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return normalized.isEmpty ? nil : normalized
     }
 
     func refreshOMEMO(runtime: XMPPRuntime, synchronizeIfNeeded: Bool) async {

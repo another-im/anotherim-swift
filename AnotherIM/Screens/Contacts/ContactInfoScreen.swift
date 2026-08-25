@@ -1,0 +1,512 @@
+import AnotherXMPPC
+import SwiftfulRouting
+import SwiftUI
+import UIKit
+
+private typealias Strings = L10n.ContactInfo
+
+struct ContactInfoScreen: View {
+    @Environment(\.router) private var router
+    @EnvironmentObject private var env: AppEnvironment
+    @StateObject private var viewModel: ContactInfoViewModel
+    @State private var showsRemoveAlert = false
+
+    init(viewModel: ContactInfoViewModel) {
+        _viewModel = StateObject(wrappedValue: viewModel)
+    }
+
+    var body: some View {
+        Form {
+            profileSection
+            presenceSection
+            resourcesSection
+            encryptionSection
+            if viewModel.rosterItem != nil {
+                removeSection
+            }
+        }
+        .background(Color.Material.Background.light)
+        .sharedTopBar(
+            title: Strings.title,
+            leading: {
+                SharedTopBarButton(
+                    image: Image(systemName: "chevron.left"),
+                    action: {
+                        router.dismissScreen()
+                    }
+                )
+            }
+        )
+        .task {
+            await viewModel.activate()
+        }
+        .onDisappear {
+            viewModel.stop()
+        }
+        .onChange(of: viewModel.didRemoveContact) { _, didRemove in
+            guard didRemove else { return }
+            router.dismissScreen()
+        }
+        .alert(
+            L10n.Global.error,
+            isPresented: Binding(
+                get: { viewModel.errorMessage != nil },
+                set: { if !$0 { viewModel.errorMessage = nil } }
+            )
+        ) {
+            Button(L10n.Global.ok, role: .cancel) {}
+        } message: {
+            Text(viewModel.errorMessage ?? "")
+        }
+        .alert(Strings.Remove.title, isPresented: $showsRemoveAlert) {
+            Button(L10n.Global.cancel, role: .cancel) {}
+            Button(Strings.Remove.title, role: .destructive) {
+                Task {
+                    await viewModel.removeContact()
+                }
+            }
+        } message: {
+            Text(Strings.Remove.message)
+        }
+    }
+}
+
+private extension ContactInfoScreen {
+    var profileSection: some View {
+        Section {
+            VStack(spacing: UIConstants.Spacing.default) {
+                SharedAvatarView(
+                    iconType: avatarIcon,
+                    iconSize: .large
+                )
+
+                Text(viewModel.displayName)
+                    .font(.head2semibold)
+                    .foregroundStyle(Color.Material.Text.main)
+
+                Button {
+                    UIPasteboard.general.string = viewModel.peerJID.rawValue
+                    router.showStatusToast(.normal(
+                        iconName: "document.on.document",
+                        title: Strings.CopyJid.confirmation
+                    ))
+                } label: {
+                    HStack(spacing: UIConstants.Spacing.small) {
+                        Text(viewModel.peerJID.rawValue)
+                            .foregroundStyle(Color.Material.Text.sub)
+                        Image(systemName: "document.on.document")
+                            .foregroundStyle(Color.Material.Elements.active)
+                    }
+                    .font(.body3)
+                }
+
+                if let calls = env.calls {
+                    callActions(calls)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .listRowBackground(Color.clear)
+
+            if viewModel.rosterItem != nil {
+                TextField(Strings.displayName, text: $viewModel.rosterName)
+                    .textInputAutocapitalization(.words)
+                    .disabled(!viewModel.canEditRoster || viewModel.isWorking)
+
+                Button(L10n.Global.save) {
+                    Task {
+                        await viewModel.saveRosterName()
+                    }
+                }
+                .disabled(!viewModel.canSaveRosterName || viewModel.isWorking)
+            }
+        }
+    }
+
+    var presenceSection: some View {
+        Section(Strings.Presence.section) {
+            LabeledContent(
+                Strings.Presence.status,
+                value: viewModel.presenceTitle
+            )
+
+            if let status = viewModel.presence?.status, !status.isEmpty {
+                LabeledContent(Strings.Presence.message, value: status)
+            }
+        }
+    }
+
+    var resourcesSection: some View {
+        Section(Strings.Resources.section) {
+            if viewModel.resources.isEmpty {
+                Text(Strings.Resources.empty)
+                    .foregroundStyle(Color.Material.Text.sub)
+            } else {
+                ForEach(viewModel.resources) { resource in
+                    VStack(alignment: .leading, spacing: UIConstants.Spacing.small) {
+                        Text(resource.resource)
+                            .font(.body2)
+                        HStack {
+                            Text(viewModel.presenceTitle(resource.show))
+                            Spacer()
+                            Text("\(Strings.Resources.priority): \(resource.priority)")
+                        }
+                        .font(.body3)
+                        .foregroundStyle(Color.Material.Text.sub)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    var encryptionSection: some View {
+        if let snapshot = viewModel.omemoDialog {
+            Section(Strings.Encryption.section) {
+                LabeledContent(
+                    L10n.Omemo.Security.Status.state,
+                    value: snapshot.status.title
+                )
+                LabeledContent(
+                    L10n.Omemo.Security.Status.protocol,
+                    value: snapshot.effectiveProtocol.title
+                )
+                LabeledContent(
+                    L10n.Omemo.Security.Policy.title,
+                    value: snapshot.effectivePolicy.title
+                )
+                LabeledContent(
+                    L10n.Omemo.Security.Status.trustedDevices,
+                    value: String(snapshot.trustedCount)
+                )
+                LabeledContent(
+                    L10n.Omemo.Security.Status.unknownDevices,
+                    value: String(snapshot.unknownCount)
+                )
+                LabeledContent(
+                    L10n.Omemo.Security.Status.distrustedDevices,
+                    value: String(snapshot.distrustedCount)
+                )
+                LabeledContent(
+                    L10n.Omemo.Security.Status.missingBundles,
+                    value: String(snapshot.missingBundleCount)
+                )
+
+                if let reason = snapshot.policyReason, !reason.isEmpty {
+                    LabeledContent(L10n.Omemo.Security.Policy.reason, value: reason)
+                }
+            }
+        }
+    }
+
+    var removeSection: some View {
+        Section {
+            Button(Strings.Remove.title, role: .destructive) {
+                showsRemoveAlert = true
+            }
+            .disabled(!viewModel.canEditRoster || viewModel.isWorking)
+        }
+    }
+
+    func callActions(_ calls: CallsModel) -> some View {
+        HStack(spacing: UIConstants.Spacing.default) {
+            contactActionButton(
+                title: Strings.Action.audioCall,
+                systemImage: "phone.fill",
+                enabled: viewModel.canCall && !calls.hasLiveCall
+            ) {
+                calls.startOutgoing(
+                    owner: viewModel.owner,
+                    peer: viewModel.peerJID,
+                    name: viewModel.displayName,
+                    media: .audio
+                )
+            }
+
+            contactActionButton(
+                title: Strings.Action.videoCall,
+                systemImage: "video.fill",
+                enabled: viewModel.canCall && !calls.hasLiveCall
+            ) {
+                calls.startOutgoing(
+                    owner: viewModel.owner,
+                    peer: viewModel.peerJID,
+                    name: viewModel.displayName,
+                    media: .video
+                )
+            }
+        }
+    }
+
+    func contactActionButton(
+        title: String,
+        systemImage: String,
+        enabled: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            VStack(spacing: UIConstants.Spacing.small) {
+                Image(systemName: systemImage)
+                    .font(.head2semibold)
+                Text(title)
+                    .font(.body3)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, UIConstants.Padding.default)
+        }
+        .buttonStyle(.bordered)
+        .disabled(!enabled)
+    }
+
+    var avatarIcon: SharedListRowIconType {
+        guard
+            let data = viewModel.avatar?.data,
+            let image = UIImage(data: data)
+        else {
+            return .charCircle(viewModel.displayName)
+        }
+        return .image(Image(uiImage: image), .clear)
+    }
+}
+
+@MainActor
+final class ContactInfoViewModel: ObservableObject {
+    @Published private(set) var rosterItem: RosterContactSnapshot?
+    @Published private(set) var avatar: AvatarSnapshot?
+    @Published private(set) var vCard: VCardSnapshot?
+    @Published private(set) var nickName: String?
+    @Published private(set) var presence: PresenceContactSnapshot?
+    @Published private(set) var omemoDialog: OMEMODialogSnapshot?
+    @Published private(set) var connection: XMPPConnectionState = .stopped
+    @Published var rosterName = ""
+    @Published private(set) var isWorking = false
+    @Published private(set) var didRemoveContact = false
+    @Published var errorMessage: String?
+
+    let owner: BareJID
+    let peerJID: BareJID
+
+    private let appEnv: AppEnvironment
+    private var eventsTask: Task<Void, Never>?
+    private var loadGeneration: UInt64 = 0
+
+    init(appEnv: AppEnvironment, owner: BareJID, peerJID: BareJID) {
+        self.appEnv = appEnv
+        self.owner = owner
+        self.peerJID = peerJID
+    }
+
+    deinit {
+        eventsTask?.cancel()
+    }
+
+    var displayName: String {
+        normalized(rosterItem?.name)
+            ?? normalized(nickName)
+            ?? normalized(vCard?.fullName)
+            ?? normalized(vCard?.nickname)
+            ?? peerJID.localpart
+            ?? peerJID.rawValue
+    }
+
+    var canEditRoster: Bool {
+        rosterItem != nil && connection.permitsOnlineActions
+    }
+
+    var canSaveRosterName: Bool {
+        guard let rosterItem else { return false }
+        return canEditRoster && normalized(rosterName) != normalized(rosterItem.name)
+    }
+
+    var canCall: Bool {
+        peerJID != owner && peerJID.localpart != nil && connection.permitsOnlineActions
+    }
+
+    var resources: [PresenceResourceSnapshot] {
+        presence?.resources.sorted { lhs, rhs in
+            if lhs.priority != rhs.priority {
+                return lhs.priority > rhs.priority
+            }
+            return lhs.resource.localizedCaseInsensitiveCompare(rhs.resource) == .orderedAscending
+        } ?? []
+    }
+
+    var presenceTitle: String {
+        guard let presence, presence.isAvailable else {
+            return L10n.Contacts.Presence.offline
+        }
+        return presenceTitle(presence.show)
+    }
+
+    func presenceTitle(_ show: PresenceShow) -> String {
+        switch show {
+        case .available:
+            L10n.Contacts.Presence.online
+        case .chat:
+            Strings.Presence.chat
+        case .away:
+            Strings.Presence.away
+        case .extendedAway:
+            Strings.Presence.extendedAway
+        case .doNotDisturb:
+            Strings.Presence.doNotDisturb
+        }
+    }
+
+    func activate() async {
+        do {
+            let runtime = try appEnv.xmppRuntime()
+            await startEventsIfNeeded(runtime: runtime)
+            await reload(runtime: runtime)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func stop() {
+        eventsTask?.cancel()
+        eventsTask = nil
+    }
+
+    func saveRosterName() async {
+        guard let rosterItem else { return }
+        let succeeded = await perform { runtime, clientID in
+            let operationID = try await runtime.setRosterItem(
+                self.peerJID,
+                name: self.normalized(self.rosterName),
+                groups: rosterItem.groups,
+                account: self.owner
+            )
+            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
+        }
+        if succeeded {
+            await reloadRoster()
+        }
+    }
+
+    func removeContact() async {
+        guard rosterItem != nil else { return }
+        let succeeded = await perform { runtime, clientID in
+            let operationID = try await runtime.removeRosterItem(
+                self.peerJID,
+                account: self.owner
+            )
+            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
+        }
+        if succeeded {
+            didRemoveContact = true
+        }
+    }
+}
+
+private extension ContactInfoViewModel {
+    func startEventsIfNeeded(runtime: XMPPRuntime) async {
+        guard eventsTask == nil else { return }
+        let events = await runtime.events()
+        eventsTask = Task { [weak self] in
+            for await event in events {
+                guard !Task.isCancelled else { return }
+                await self?.handle(event, runtime: runtime)
+            }
+        }
+    }
+
+    func reload(runtime: XMPPRuntime) async {
+        loadGeneration &+= 1
+        let generation = loadGeneration
+        connection = await runtime.state(for: owner)
+
+        let roster = try? await runtime.rosterSnapshot(for: owner)
+        let avatar = try? await runtime.avatarSnapshot(for: peerJID, account: owner)
+        let vCard = try? await runtime.vCardSnapshot(for: peerJID, account: owner)
+        let presence = try? await runtime.presenceSnapshot(for: owner)
+        let omemoDialog = try? await runtime.omemoDialogSnapshot(for: peerJID, account: owner)
+
+        guard generation == loadGeneration else { return }
+        applyRoster(roster)
+        self.avatar = avatar
+        self.vCard = vCard
+        self.presence = presence?.contacts.first(where: { $0.jid == peerJID })
+        self.omemoDialog = omemoDialog
+
+        if connection == .ready {
+            _ = try? await runtime.fetchNick(peerJID, account: owner)
+            _ = try? await runtime.fetchVCard(peerJID, account: owner)
+        }
+    }
+
+    func reloadRoster() async {
+        guard let runtime = try? appEnv.xmppRuntime() else { return }
+        let roster = try? await runtime.rosterSnapshot(for: owner)
+        applyRoster(roster)
+    }
+
+    func handle(_ event: XMPPEvent, runtime: XMPPRuntime) async {
+        guard event.account == owner else { return }
+
+        if event.kind.affectsConnectionState {
+            connection = await runtime.state(for: owner)
+        }
+
+        switch event.kind {
+        case .rosterChanged(let snapshot):
+            applyRoster(snapshot)
+
+        case .presenceChanged(let snapshot):
+            presence = snapshot.contacts.first(where: { $0.jid == peerJID })
+
+        case .avatarChanged(let jid, let snapshot) where jid == peerJID:
+            avatar = snapshot
+
+        case .nickChanged(let snapshot) where snapshot.jid == peerJID:
+            nickName = snapshot.value
+
+        case .vCardChanged(let jid, let snapshot) where jid == peerJID:
+            vCard = snapshot
+
+        case .omemoDialogChanged(let snapshot) where snapshot.jid == peerJID:
+            omemoDialog = snapshot
+
+        case .omemoDialogsInvalidated:
+            omemoDialog = try? await runtime.omemoDialogSnapshot(for: peerJID, account: owner)
+
+        default:
+            break
+        }
+    }
+
+    func applyRoster(_ snapshot: RosterSnapshot?) {
+        let shouldReplaceName = rosterItem == nil
+            || normalized(rosterName) == normalized(rosterItem?.name)
+        let item = snapshot?.items.first(where: { $0.jid == peerJID })
+        rosterItem = item
+        if shouldReplaceName {
+            rosterName = item?.name ?? ""
+        }
+    }
+
+    func perform(
+        operation: (XMPPRuntime, XMPPClientID) async throws -> Void
+    ) async -> Bool {
+        guard !isWorking, connection.permitsOnlineActions else { return false }
+        isWorking = true
+        defer { isWorking = false }
+
+        do {
+            let runtime = try appEnv.xmppRuntime()
+            guard let clientID = await runtime.clientID(for: owner) else {
+                throw XMPPError.from(code: AXC_STATUS_NOT_FOUND)
+            }
+            try await operation(runtime, clientID)
+            return true
+        } catch {
+            errorMessage = error.localizedDescription
+            return false
+        }
+    }
+
+    func normalized(_ value: String?) -> String? {
+        guard let value else { return nil }
+        let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return normalized.isEmpty ? nil : normalized
+    }
+}

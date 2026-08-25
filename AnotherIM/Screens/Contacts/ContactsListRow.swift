@@ -53,9 +53,7 @@ struct ContactsListRow: View {
 
                 Divider()
 
-                Button(L10n.Contacts.Action.editContact) {
-                    print("\nEdit contact not implemented\n")
-                }
+                Button(L10n.Contacts.Action.editContact, action: showContactInfo)
 
                 Button(L10n.Contacts.Action.selectContact) {
                     print("\nSelect contactnot implemented\n")
@@ -142,12 +140,23 @@ private extension ContactsListRow {
         }
     }
 
+    func showContactInfo() {
+        router.showScreen(.push) { _ in
+            ContactInfoScreen(viewModel: .init(
+                appEnv: env,
+                owner: owner,
+                peerJID: jid
+            ))
+        }
+    }
+
     func startChat() {
         router.showScreen(.push) { _ in
             ChatScreen(viewModel: .init(
                 appEnv: env,
                 owner: owner,
-                chat: .empty(peerJID: jid)
+                chat: .empty(peerJID: jid),
+                displayName: item?.name
             ))
         }
     }

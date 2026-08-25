@@ -197,6 +197,26 @@
 "Contacts.Subscription.stopSharing" = "Stop sharing presence";
 "Contacts.Subscription.revokeApproval" = "Revoke pre-approval";
 
+// MARK: - Contact info
+"ContactInfo.title" = "Contact";
+"ContactInfo.displayName" = "Display Name";
+"ContactInfo.copyJid.confirmation" = "JID copied";
+"ContactInfo.presence.section" = "Presence";
+"ContactInfo.presence.status" = "Status";
+"ContactInfo.presence.message" = "Message";
+"ContactInfo.presence.chat" = "Free for chat";
+"ContactInfo.presence.away" = "Away";
+"ContactInfo.presence.extendedAway" = "Extended away";
+"ContactInfo.presence.doNotDisturb" = "Do not disturb";
+"ContactInfo.resources.section" = "Active Resources";
+"ContactInfo.resources.empty" = "No active resources";
+"ContactInfo.resources.priority" = "Priority";
+"ContactInfo.encryption.section" = "Encryption";
+"ContactInfo.action.audioCall" = "Audio";
+"ContactInfo.action.videoCall" = "Video";
+"ContactInfo.remove.title" = "Remove from Contacts";
+"ContactInfo.remove.message" = "Contact will be removed from your roster.";
+
 // MARK: - Chats list screen
 "ChatsList.title" = "Chats";
 "ChatsList.savedMessages" = "Saved Messages";

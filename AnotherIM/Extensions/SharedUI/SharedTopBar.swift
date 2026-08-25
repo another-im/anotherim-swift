@@ -27,6 +27,7 @@ extension View {
         subtitle: String? = nil,
         titleIcon: Image? = nil,
         titleIconAction: (() -> Void)? = nil,
+        titleAction: (() -> Void)? = nil,
         background: SharedTopBarBackground = .material(.ultraThinMaterial),
         showsSeparator: Bool = false,
         @ViewBuilder leading: @escaping () -> Leading = { EmptyView() },
@@ -39,6 +40,7 @@ extension View {
             subtitle: subtitle,
             titleIcon: titleIcon,
             titleIconAction: titleIconAction,
+            titleAction: titleAction,
             background: background,
             showSeparator: showsSeparator,
             leading: leading,
@@ -55,6 +57,7 @@ private struct SharedTopBarModifier<Leading: View, Trailing: View, Expandable: V
     let subtitle: String?
     let titleIcon: Image?
     let titleIconAction: (() -> Void)?
+    let titleAction: (() -> Void)?
     let background: SharedTopBarBackground
     let showSeparator: Bool
     let leading: () -> Leading
@@ -72,6 +75,7 @@ private struct SharedTopBarModifier<Leading: View, Trailing: View, Expandable: V
                     subtitle: subtitle,
                     titleIcon: titleIcon,
                     titleIconAction: titleIconAction,
+                    titleAction: titleAction,
                     background: background,
                     showSeparator: showSeparator,
                     leading: leading,
@@ -89,6 +93,7 @@ private struct SharedTopBarView<Leading: View, Trailing: View, Expandable: View>
     let subtitle: String?
     let titleIcon: Image?
     let titleIconAction: (() -> Void)?
+    let titleAction: (() -> Void)?
     let background: SharedTopBarBackground
     let showSeparator: Bool
     let leading: () -> Leading
@@ -143,6 +148,10 @@ private struct SharedTopBarView<Leading: View, Trailing: View, Expandable: View>
                         .font(.title1)
                         .foregroundStyle(Color.Material.Text.main)
                         .lineLimit(1)
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            titleAction?()
+                        }
                 }
             }
 
@@ -151,6 +160,10 @@ private struct SharedTopBarView<Leading: View, Trailing: View, Expandable: View>
                     .font(.sub1)
                     .foregroundStyle(Color.Material.Text.sub)
                     .lineLimit(1)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        titleAction?()
+                    }
             }
         }
     }

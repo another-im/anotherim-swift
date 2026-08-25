@@ -607,7 +607,19 @@ extension XMPPRuntime {
                 jid: string(axc_registration_snapshot_success_jid(snapshot)),
                 username: string(axc_registration_snapshot_success_username(snapshot))
             ))
-        case AXC_REGISTRATION_FAILED, AXC_REGISTRATION_CANCELLED:
+        case AXC_REGISTRATION_FAILED:
+            let status = axc_registration_snapshot_failure_status(snapshot)
+            let condition = string(axc_registration_snapshot_failure_condition(snapshot))
+            let text = string(axc_registration_snapshot_failure_text(snapshot))
+            let detail = [condition, text]
+                .compactMap { $0 }
+                .filter { !$0.isEmpty }
+                .joined(separator: ": ")
+            return .registrationFailed(XMPPError.from(
+                code: status == AXC_STATUS_OK ? AXC_STATUS_CONSTRAINT : status,
+                detail: detail.isEmpty ? nil : detail
+            ))
+        case AXC_REGISTRATION_CANCELLED:
             return nil
         default:
             return nil

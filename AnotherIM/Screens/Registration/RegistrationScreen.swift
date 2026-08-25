@@ -294,17 +294,17 @@ private extension RegistrationScreen {
             focus = .captcha
 
         case .certApprovalRequested(let challenge):
-            router.showScreen(.sheet) { _ in
+            router.showScreen(.sheet) { sheetRouter in
                 CertificateApprovalSheet(
                     challenge: challenge,
                     approve: {
-                        router.dismissScreen()
+                        sheetRouter.dismissScreen()
                         Task {
                             await viewModel.approveCert()
                         }
                     },
                     reject: {
-                        router.dismissScreen()
+                        sheetRouter.dismissScreen()
                         Task {
                             await viewModel.rejectCert()
                         }

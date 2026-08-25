@@ -82,7 +82,6 @@
 "Settings.Diagnostics.deleteConfirmation" = "Delete the current application log file?";
 "Settings.Diagnostics.deleteSuccess" = "Logs deleted";
 "Settings.Diagnostics.deleteFailed" = "Unable to delete logs";
-"Settings.Placeholder.message" = "This setting has not been migrated yet.";
 "Settings.lock" = "Lock Application";
 
 // MARK: - Certificate
@@ -295,6 +294,13 @@
 "Chat.status.active" = "active";
 "Chat.status.composing" = "... composing";
 "Chat.status.inactive" = "inactive";
+
+// MARK: - Security
+"Security.devices.empty" = "No OMEMO devices are available.";
+"Security.devices.current" = "Current";
+"Security.devices.synchronize" = "Synchronize Devices";
+"Security.devices.accountDisabled" = "Enable this account to inspect its OMEMO devices.";
+"Security.devices.footer" = "OMEMO identities observed for this account. Trust changes affect encrypted messaging on this device.";
 
 // MARK: - OMEMO
 "Omemo.policy.encrypted" = "Encrypted";

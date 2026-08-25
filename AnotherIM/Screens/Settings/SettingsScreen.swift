@@ -17,6 +17,7 @@ struct SettingsScreen: View {
     @State private var showsAddAccountDialog = false
     @State private var accountPendingDisable: BareJID?
     @State private var showsDeleteLogsAlert = false
+    @State private var showsSupportAccountDialog = false
     @State private var sharePayload: SettingsSharePayload?
     @State private var isExportingLogs = false
     @State private var isDeletingLogs = false
@@ -60,6 +61,18 @@ struct SettingsScreen: View {
             }
             Button(L10n.Settings.Accounts.Actions.register) {
                 showRegistration()
+            }
+            Button(L10n.Global.cancel, role: .cancel) {}
+        }
+        .confirmationDialog(
+            L10n.Settings.Support.help,
+            isPresented: $showsSupportAccountDialog,
+            titleVisibility: .visible
+        ) {
+            ForEach(supportAccounts) { account in
+                Button(account.bareJID.rawValue) {
+                    showSupportChat(account)
+                }
             }
             Button(L10n.Global.cancel, role: .cancel) {}
         }
@@ -151,10 +164,18 @@ private extension SettingsScreen {
     var globalSettingsSections: some View {
         Group {
             Section(L10n.Settings.General.header) {
-                settingsRow(
-                    icon: "shield",
+                SharedListAttributedRow(
+                    iconName: "shield",
                     title: L10n.Settings.General.security,
-                    warning: true
+                    actionIconType: .app,
+                    action: {
+                        router.showScreen(.push) { _ in
+                            SecuritySettingsScreen(
+                                appEnv: env,
+                                settingsViewModel: viewModel
+                            )
+                        }
+                    }
                 )
                 SharedListAttributedRow(
                     iconName: "lock",
@@ -188,7 +209,6 @@ private extension SettingsScreen {
                         }
                     }
                 )
-                settingsRow(icon: "bell", title: L10n.Settings.Preferences.notifications)
                 SharedListAttributedRow(
                     iconName: "paperclip",
                     title: L10n.Settings.Preferences.attachments,
@@ -202,8 +222,15 @@ private extension SettingsScreen {
             }
 
             Section(L10n.Settings.Support.header) {
-                settingsRow(icon: "questionmark.circle", title: L10n.Settings.Support.help)
-                settingsRow(icon: "text.book.closed", title: L10n.Settings.Support.faq)
+                SharedListAttributedRow(
+                    iconName: "questionmark.circle",
+                    title: L10n.Settings.Support.help,
+                    actionIconType: .app,
+                    action: {
+                        requestSupportChat()
+                    }
+                )
+                .disabled(supportAccounts.isEmpty)
             }
 
             Section(
@@ -217,8 +244,22 @@ private extension SettingsScreen {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, UIConstants.Padding.small)
             ) {
-                settingsRow(icon: "app", title: L10n.Settings.About.application)
-                settingsRow(icon: "hand.raised", title: L10n.Settings.About.privacy)
+                SharedListAttributedRow(
+                    iconName: "app",
+                    title: L10n.Settings.About.application,
+                    actionIconType: .outside,
+                    action: {
+                        openURL(AppVersion.applicationUrlString)
+                    }
+                )
+                SharedListAttributedRow(
+                    iconName: "hand.raised",
+                    title: L10n.Settings.About.privacy,
+                    actionIconType: .outside,
+                    action: {
+                        openURL(AppVersion.privacyPolicyUrlString)
+                    }
+                )
 
                 SharedListAttributedRow(
                     iconName: "ellipsis.curlybraces",
@@ -296,17 +337,33 @@ private extension SettingsScreen {
         )
     }
 
-    func settingsRow(icon: String, title: String, warning: Bool = false) -> some View {
-        SharedListAttributedRow(
-            iconName: icon,
-            title: title,
-            actionIconType: warning ? .appWithWarning : .app,
-            action: {
-                router.showScreen(.push) { _ in
-                    SettingsPlaceholderScreen(title: title)
-                }
-            }
-        )
+    var supportAccounts: [AccountRecord] {
+        viewModel.accounts.compactMap { account in
+            guard viewModel.isEnabled(account) else { return nil }
+            return account.record
+        }
+    }
+
+    func requestSupportChat() {
+        guard let account = supportAccounts.first else { return }
+        if supportAccounts.count == 1 {
+            showSupportChat(account)
+        } else {
+            showsSupportAccountDialog = true
+        }
+    }
+
+    func showSupportChat(_ account: AccountRecord) {
+        guard let peerJID = try? BareJID(AppVersion.supportConversationId) else { return }
+
+        router.showScreen(.push) { _ in
+            ChatScreen(viewModel: .init(
+                appEnv: env,
+                owner: account.bareJID,
+                chat: .empty(peerJID: peerJID),
+                displayName: L10n.Settings.Support.help
+            ))
+        }
     }
 
     func showAccount(_ account: AccountRecord) {
@@ -380,34 +437,6 @@ private extension SettingsScreen {
         } catch {
             router.showStatusToast(.warning(title: L10n.Settings.Diagnostics.deleteFailed))
         }
-    }
-}
-
-private struct SettingsPlaceholderScreen: View {
-    @Environment(\.router) private var router
-
-    let title: String
-
-    var body: some View {
-        ContentUnavailableView(
-            title,
-            systemImage: "hammer",
-            description: Text(L10n.Settings.Placeholder.message)
-        )
-        .containerRelativeFrame([.horizontal, .vertical])
-        .background(Color.Material.Background.light)
-        .sharedTopBar(
-            title: title,
-            subtitle: nil,
-            leading: {
-                SharedTopBarButton(
-                    image: Image(systemName: "chevron.left"),
-                    action: {
-                        router.dismissScreen()
-                    }
-                )
-            }
-        )
     }
 }
 

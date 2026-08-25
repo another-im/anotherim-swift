@@ -13,6 +13,14 @@ enum AppVersion {
         Bundle.main.bundleIdentifier ?? "another.im"
     }
 
+    static var applicationUrlString: String {
+        "https://another.im/about.html"
+    }
+
+    static var privacyPolicyUrlString: String {
+        "https://another.im/privacy.html"
+    }
+
     static var openSourceUrlString: String {
         "https://dev.narayana.im/anotherim/another-im-ios"
     }

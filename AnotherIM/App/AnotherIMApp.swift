@@ -6,6 +6,7 @@ struct AnotherIMApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @AppStorage("AppAppearance") private var appearance: AppAppearance = .system
     @StateObject private var env = AppEnvironment.makeDefault()
 
     init() {
@@ -17,6 +18,7 @@ struct AnotherIMApp: App {
         WindowGroup {
             RootScreen()
                 .environmentObject(env)
+                .preferredColorScheme(appearance.colorScheme)
                 .onChange(of: scenePhase) { _, phase in
                     Task {
                         await env.handleScenePhase(phase)

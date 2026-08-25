@@ -1,8 +1,8 @@
 import Foundation
 import Network
 
-struct NetworkPathState: Equatable, CustomStringConvertible {
-    enum Status: String {
+struct NetworkPathState: Equatable, CustomStringConvertible, Sendable {
+    enum Status: String, Sendable {
         case satisfied
         case unsatisfied
         case requiresConnection = "requires-connection"
@@ -86,7 +86,7 @@ extension NetworkPathState {
     }
 }
 
-struct NetworkPathChange: Equatable {
+struct NetworkPathChange: Equatable, Sendable {
     let previous: NetworkPathState
     let current: NetworkPathState
 }
@@ -127,15 +127,18 @@ final class NetworkChangeMonitor: @unchecked Sendable {
     private let monitor = NWPathMonitor()
     private let queue = DispatchQueue(label: "im.narayana.anotherim.network-monitor")
     private let debounceInterval: DispatchTimeInterval
+    private let onState: @Sendable (NetworkPathState) -> Void
     private let onChange: @Sendable (NetworkPathChange) -> Void
     private var filter = NetworkPathChangeFilter()
     private var sequence: UInt64 = 0
 
     init(
         debounceInterval: DispatchTimeInterval = .milliseconds(500),
+        onState: @escaping @Sendable (NetworkPathState) -> Void = { _ in },
         onChange: @escaping @Sendable (NetworkPathChange) -> Void
     ) {
         self.debounceInterval = debounceInterval
+        self.onState = onState
         self.onChange = onChange
         monitor.pathUpdateHandler = { [weak self] path in
             self?.pathDidChange(path)
@@ -148,7 +151,9 @@ final class NetworkChangeMonitor: @unchecked Sendable {
     }
 
     private func pathDidChange(_ path: NWPath) {
-        switch filter.observe(NetworkPathState(path: path)) {
+        let state = NetworkPathState(path: path)
+        onState(state)
+        switch filter.observe(state) {
         case .ignored:
             break
 

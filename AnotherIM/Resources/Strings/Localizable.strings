@@ -618,14 +618,14 @@
 //"Profile.delete.alert" = "If you delete your profile, this action cannot be undone";
 //
 //// MARK: - Preferences
-//"Preferences.Interface.appearance.header" = "App Appearance";
-//"Preferences.Interface.appearance.options.system" = "System";
-//"Preferences.Interface.appearance.options.light" = "Light";
-//"Preferences.Interface.appearance.options.dark" = "Dark";
+"Preferences.Interface.appearance.header" = "App Appearance";
+"Preferences.Interface.appearance.options.system" = "System";
+"Preferences.Interface.appearance.options.light" = "Light";
+"Preferences.Interface.appearance.options.dark" = "Dark";
 //"Preferences.Interface.linkPreview" = "Show Link Preview";
 //"Preferences.Interface.useSafari" = "Open Links In Safari";
-//"Preferences.Interface.autofocus.header" = "Conversation Autofocus";
-//"Preferences.Interface.autofocus.footer" = "Autofocus on the input field when opening a conversation";
+"Preferences.Interface.autofocus.header" = "Conversation Autofocus";
+"Preferences.Interface.autofocus.footer" = "Autofocus on the input field when opening a conversation";
 //
 //"Preferences.Notifications.allow" = "Allow Notifications";
 //"Preferences.Notifications.displayMode.header" = "Preview Mode";
@@ -634,13 +634,13 @@
 //"Preferences.Notifications.displayMode.options.hidden" = "No preview";
 //"Preferences.Notifications.displayMode.new" = "New Message";
 //
-//"Preferences.Attachments.media.header" = "Media";
-//"Preferences.Attachments.media.autodownload" = "Auto-download";
-//"Preferences.Attachments.media.accessFromFiles" = "Access from Files";
-//"Preferences.Attachments.limits.header" = "File Size Limits";
-//"Preferences.Attachments.limits.wifi" = "Wi-Fi Downloads";
-//"Preferences.Attachments.limits.cellular" = "Cellular Downloads";
-//"Preferences.Attachments.limits.mb" = "%@ MB";
+"Preferences.Attachments.media.header" = "Media";
+"Preferences.Attachments.media.autodownload" = "Auto-download";
+"Preferences.Attachments.media.accessFromFiles" = "Access from Files";
+"Preferences.Attachments.limits.header" = "File Size Limits";
+"Preferences.Attachments.limits.wifi" = "Wi-Fi Downloads";
+"Preferences.Attachments.limits.cellular" = "Cellular Downloads";
+"Preferences.Attachments.limits.mb" = "%@ MB";
 //"Preferences.Attachments.images.header" = "Images";
 //"Preferences.Attachments.images.original" = "Send Original Images";
 //"Preferences.Attachments.images.jpegQuality" = "JPEG Quality";

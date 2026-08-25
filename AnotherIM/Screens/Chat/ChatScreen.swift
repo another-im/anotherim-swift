@@ -155,6 +155,8 @@ private extension ChatScreen {
             isFocused: $isInputFocused,
             isEnabled: viewModel.canSend,
             canAttach: viewModel.canAttach,
+            allowsFileAttachments: env.attachmentSettings.accessFromFiles,
+            autofocusAllowed: env.interfaceSettings.chatAutofocus,
             attachmentLimit: viewModel.attachmentLimit,
             allowsAttachmentCaption: viewModel.allowsAttachmentCaption,
             attachments: viewModel.pendingAttachments,

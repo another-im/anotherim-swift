@@ -39,6 +39,8 @@ final class AppEnvironment: ObservableObject {
     @Published private(set) var clientScopeRevision: UInt64 = 0
     @Published private(set) var certificateDecisionRequest: CertificateDecisionRequest? = nil
     @Published private(set) var privacySettings: AppPrivacySettings
+    @Published private(set) var interfaceSettings: AppInterfaceSettings
+    @Published private(set) var attachmentSettings: AppAttachmentSettings
 
     private(set) var vault: AccountsVaultState
     private(set) var store: AccountsStore?
@@ -61,6 +63,9 @@ final class AppEnvironment: ObservableObject {
         self.logger = logger
         self.runtime = runtime
         privacySettings = AppPrivacySettings.load()
+        interfaceSettings = AppInterfaceSettings.load()
+        let attachmentSettings = AppAttachmentSettings.load()
+        self.attachmentSettings = attachmentSettings
         calls = runtime.map { CallsModel(runtime: $0, logger: logger) }
         self.runtimeCreationError = runtimeCreationError
         do {
@@ -73,7 +78,8 @@ final class AppEnvironment: ObservableObject {
             attachments = AttachmentService(
                 runtime: runtime,
                 logger: logger,
-                store: attachmentStore
+                store: attachmentStore,
+                automaticDownloadPolicy: attachmentSettings.automaticDownloadPolicy
             )
         } catch {
             attachmentCreationError = error
@@ -81,11 +87,27 @@ final class AppEnvironment: ObservableObject {
         }
 
         if runtime != nil {
-            networkChangeMonitor = NetworkChangeMonitor { [weak self] change in
-                Task { @MainActor [weak self] in
-                    await self?.handleNetworkPathChange(change)
+            let attachments = attachments
+            networkChangeMonitor = NetworkChangeMonitor(
+                onState: { state in
+                    let network: AttachmentAutomaticDownloadNetwork
+                    if state.interfaces & NetworkPathState.cellular != 0 {
+                        network = .cellular
+                    } else if state.interfaces & (NetworkPathState.wifi | NetworkPathState.wiredEthernet) != 0 {
+                        network = .wifi
+                    } else {
+                        network = .cellular
+                    }
+                    Task {
+                        await attachments?.setAutomaticDownloadNetwork(network)
+                    }
+                },
+                onChange: { [weak self] change in
+                    Task { @MainActor [weak self] in
+                        await self?.handleNetworkPathChange(change)
+                    }
                 }
-            }
+            )
         }
     }
 
@@ -145,6 +167,53 @@ extension AppEnvironment {
         privacySettings.callsFromUnknown = enabled
         privacySettings.save()
         calls?.setCallsFromUnknownEnabled(enabled)
+    }
+}
+
+// MARK: - Interface settings
+extension AppEnvironment {
+    func setChatAutofocusEnabled(_ enabled: Bool) {
+        interfaceSettings.chatAutofocus = enabled
+        interfaceSettings.save()
+    }
+}
+
+// MARK: - Attachment settings
+extension AppEnvironment {
+    func setAttachmentAutomaticDownloadEnabled(_ enabled: Bool) async {
+        attachmentSettings.automaticDownload = enabled
+        attachmentSettings.save()
+        await applyAttachmentDownloadPolicy()
+    }
+
+    func setAttachmentAccessFromFilesEnabled(_ enabled: Bool) {
+        attachmentSettings.accessFromFiles = enabled
+        attachmentSettings.save()
+    }
+
+    func setAttachmentWifiDownloadLimit(_ megabytes: Int) async {
+        attachmentSettings.wifiLimitMegabytes = clampedAttachmentLimit(megabytes)
+        attachmentSettings.save()
+        await applyAttachmentDownloadPolicy()
+    }
+
+    func setAttachmentCellularDownloadLimit(_ megabytes: Int) async {
+        attachmentSettings.cellularLimitMegabytes = clampedAttachmentLimit(megabytes)
+        attachmentSettings.save()
+        await applyAttachmentDownloadPolicy()
+    }
+
+    private func clampedAttachmentLimit(_ megabytes: Int) -> Int {
+        min(
+            max(megabytes, AppAttachmentSettings.minimumLimitMegabytes),
+            AppAttachmentSettings.maximumLimitMegabytes
+        )
+    }
+
+    private func applyAttachmentDownloadPolicy() async {
+        await attachments?.setAutomaticDownloadPolicy(
+            attachmentSettings.automaticDownloadPolicy
+        )
     }
 }
 

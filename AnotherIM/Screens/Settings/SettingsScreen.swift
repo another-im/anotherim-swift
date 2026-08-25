@@ -178,9 +178,27 @@ private extension SettingsScreen {
             }
 
             Section(L10n.Settings.Preferences.header) {
-                settingsRow(icon: "paintpalette", title: L10n.Settings.Preferences.interface)
+                SharedListAttributedRow(
+                    iconName: "paintpalette",
+                    title: L10n.Settings.Preferences.interface,
+                    actionIconType: .app,
+                    action: {
+                        router.showScreen(.push) { _ in
+                            InterfaceSettingsScreen()
+                        }
+                    }
+                )
                 settingsRow(icon: "bell", title: L10n.Settings.Preferences.notifications)
-                settingsRow(icon: "paperclip", title: L10n.Settings.Preferences.attachments)
+                SharedListAttributedRow(
+                    iconName: "paperclip",
+                    title: L10n.Settings.Preferences.attachments,
+                    actionIconType: .app,
+                    action: {
+                        router.showScreen(.push) { _ in
+                            AttachmentsSettingsScreen()
+                        }
+                    }
+                )
             }
 
             Section(L10n.Settings.Support.header) {

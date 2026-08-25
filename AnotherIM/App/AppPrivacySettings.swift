@@ -7,17 +7,17 @@ struct AppPrivacySettings: Equatable {
 
     static func load(from defaults: UserDefaults = .standard) -> AppPrivacySettings {
         AppPrivacySettings(
-            deliveryReceipts: bool(
+            deliveryReceipts: AppSettingsDefaults.value(
                 forKey: Keys.deliveryReceipts,
                 defaultValue: true,
                 defaults: defaults
             ),
-            typingStatus: bool(
+            typingStatus: AppSettingsDefaults.value(
                 forKey: Keys.typingStatus,
                 defaultValue: true,
                 defaults: defaults
             ),
-            callsFromUnknown: bool(
+            callsFromUnknown: AppSettingsDefaults.value(
                 forKey: Keys.callsFromUnknown,
                 defaultValue: true,
                 defaults: defaults
@@ -37,14 +37,5 @@ private extension AppPrivacySettings {
         static let deliveryReceipts = "deliveryReceipts"
         static let typingStatus = "typingStatus"
         static let callsFromUnknown = "callsFromUnknown"
-    }
-
-    static func bool(
-        forKey key: String,
-        defaultValue: Bool,
-        defaults: UserDefaults
-    ) -> Bool {
-        guard defaults.object(forKey: key) != nil else { return defaultValue }
-        return defaults.bool(forKey: key)
     }
 }

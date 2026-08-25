@@ -7,6 +7,8 @@ struct ChatScreenInputBox: View {
     @FocusState.Binding var isFocused: Bool
     let isEnabled: Bool
     let canAttach: Bool
+    let allowsFileAttachments: Bool
+    let autofocusAllowed: Bool
     let attachmentLimit: Int
     let allowsAttachmentCaption: Bool
     let attachments: [MessageAttachmentDraft]
@@ -39,8 +41,10 @@ struct ChatScreenInputBox: View {
             Button(L10n.Chat.Attachments.Source.photoVideo, systemImage: "photo.on.rectangle") {
                 showsPhotoPicker = true
             }
-            Button(L10n.Chat.Attachments.Source.file, systemImage: "doc") {
-                showsFilePicker = true
+            if allowsFileAttachments {
+                Button(L10n.Chat.Attachments.Source.file, systemImage: "doc") {
+                    showsFilePicker = true
+                }
             }
         }
         .photosPicker(
@@ -64,9 +68,13 @@ struct ChatScreenInputBox: View {
                 selectedPhotos = []
             }
         }
+        .onAppear(perform: autofocusIfNeeded)
         .onChange(of: isEnabled) { _, isEnabled in
-            guard !isEnabled else { return }
-            isFocused = false
+            if isEnabled {
+                autofocusIfNeeded()
+            } else {
+                isFocused = false
+            }
         }
     }
 }
@@ -142,6 +150,13 @@ private extension ChatScreenInputBox {
             .disabled(!canSend)
         }
         .opacity(isEnabled ? 1 : 0.45)
+    }
+
+    func autofocusIfNeeded() {
+        guard autofocusAllowed, isEnabled else { return }
+        withTransaction(Transaction(animation: nil)) {
+            isFocused = true
+        }
     }
 
     var trimmedText: String {

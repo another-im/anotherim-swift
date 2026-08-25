@@ -17,8 +17,18 @@ enum AttachmentSendCancellation {
     case restored([MessageAttachmentDraft])
 }
 
+struct AttachmentAutomaticDownloadPolicy: Equatable, Sendable {
+    let enabled: Bool
+    let wifiMaximumByteCount: Int64
+    let cellularMaximumByteCount: Int64
+}
+
+enum AttachmentAutomaticDownloadNetwork: Equatable, Sendable {
+    case wifi
+    case cellular
+}
+
 actor AttachmentService {
-    static let automaticDownloadLimit: Int64 = 10 * 1024 * 1024
     private static let previewLimit: Int64 = 32 * 1024 * 1024
     private static let openLimit: Int64 = 128 * 1024 * 1024
     private static let ciphertextMediaType = "application/octet-stream"
@@ -31,6 +41,7 @@ actor AttachmentService {
     private struct ActiveDownload {
         let id: UUID
         let maximumByteCount: Int64
+        let automatic: Bool
         let task: Task<AttachmentContent, Error>
     }
 
@@ -64,15 +75,45 @@ actor AttachmentService {
     private var automaticDownloadRequests = Set<Key>()
     private var automaticDownloadExclusions = Set<Key>()
     private var activeSends: [SendKey: ActiveSend] = [:]
+    private var automaticDownloadPolicy: AttachmentAutomaticDownloadPolicy
+    private var automaticDownloadNetwork: AttachmentAutomaticDownloadNetwork = .cellular
     private var accountGenerations: [BareJID: UInt64] = [:]
     private var initializedAccounts = Set<BareJID>()
     private var suspendedAccounts = Set<BareJID>()
     private var subscribers: [UUID: AsyncStream<AttachmentServiceEvent>.Continuation] = [:]
 
-    init(runtime: XMPPRuntime, logger: LogSink, store: AttachmentStore) {
+    init(
+        runtime: XMPPRuntime,
+        logger: LogSink,
+        store: AttachmentStore,
+        automaticDownloadPolicy: AttachmentAutomaticDownloadPolicy
+    ) {
         self.runtime = runtime
         self.logger = logger
         self.store = store
+        self.automaticDownloadPolicy = automaticDownloadPolicy
+    }
+
+    func setAutomaticDownloadPolicy(_ policy: AttachmentAutomaticDownloadPolicy) async {
+        guard automaticDownloadPolicy != policy else { return }
+        let previousLimit = automaticDownloadMaximumByteCount
+        automaticDownloadPolicy = policy
+        guard previousLimit != automaticDownloadMaximumByteCount else { return }
+        automaticDownloadExclusions.removeAll()
+        if restrictsAutomaticDownloads(from: previousLimit) {
+            await cancelAutomaticDownloads()
+        }
+    }
+
+    func setAutomaticDownloadNetwork(_ network: AttachmentAutomaticDownloadNetwork) async {
+        guard automaticDownloadNetwork != network else { return }
+        let previousLimit = automaticDownloadMaximumByteCount
+        automaticDownloadNetwork = network
+        guard previousLimit != automaticDownloadMaximumByteCount else { return }
+        automaticDownloadExclusions.removeAll()
+        if restrictsAutomaticDownloads(from: previousLimit) {
+            await cancelAutomaticDownloads()
+        }
     }
 
     func start() {
@@ -895,10 +936,11 @@ private extension AttachmentService {
         generation: UInt64
     ) async {
         do {
+            guard let maximumByteCount = automaticDownloadMaximumByteCount else { return }
             _ = try await ensureDownloaded(
                 attachment,
                 account: account,
-                maximumByteCount: Self.automaticDownloadLimit,
+                maximumByteCount: maximumByteCount,
                 automatic: true
             )
         } catch AttachmentHTTPError.tooLarge {
@@ -953,6 +995,7 @@ private extension AttachmentService {
         activeDownloads[key] = ActiveDownload(
             id: id,
             maximumByteCount: maximumByteCount,
+            automatic: automatic,
             task: task
         )
         do {
@@ -1234,16 +1277,70 @@ private extension AttachmentService {
         }
     }
 
+    var automaticDownloadMaximumByteCount: Int64? {
+        guard automaticDownloadPolicy.enabled else { return nil }
+        switch automaticDownloadNetwork {
+        case .wifi:
+            return automaticDownloadPolicy.wifiMaximumByteCount
+
+        case .cellular:
+            return automaticDownloadPolicy.cellularMaximumByteCount
+        }
+    }
+
+    func restrictsAutomaticDownloads(from previousLimit: Int64?) -> Bool {
+        switch (previousLimit, automaticDownloadMaximumByteCount) {
+        case (.some, .none):
+            true
+
+        case let (.some(previous), .some(current)):
+            current < previous
+
+        default:
+            false
+        }
+    }
+
     func shouldAutomaticallyDownload(_ attachment: AttachmentSnapshot) -> Bool {
-        guard attachment.canDecrypt else { return false }
+        guard
+            attachment.canDecrypt,
+            let maximumByteCount = automaticDownloadMaximumByteCount
+        else {
+            return false
+        }
         if attachment.plainByteCount >= 0 {
-            return attachment.plainByteCount <= Self.automaticDownloadLimit
+            return attachment.plainByteCount <= maximumByteCount
         }
         if attachment.cipherByteCount >= 0 {
             return attachment.cipherByteCount
-                <= Self.automaticDownloadLimit + Int64(AXC_ATTACHMENT_PUBLIC_GCM_TAG_SIZE)
+                <= maximumByteCount + Int64(AXC_ATTACHMENT_PUBLIC_GCM_TAG_SIZE)
         }
         return true
+    }
+
+    func cancelAutomaticDownloads() async {
+        let keys = activeDownloads.compactMap { key, value in
+            value.automatic ? key : nil
+        }
+        var tasks: [Task<AttachmentContent, Error>] = []
+        for key in keys {
+            guard let active = activeDownloads.removeValue(forKey: key) else { continue }
+            active.task.cancel()
+            tasks.append(active.task)
+            guard let current = states[key], current.phase == .downloading else { continue }
+            let state = AttachmentPresentationState(
+                phase: .remote,
+                name: current.name,
+                mediaType: current.mediaType,
+                byteCount: current.byteCount,
+                thumbnailData: current.thumbnailData
+            )
+            states[key] = state
+            publish(key, state: state)
+        }
+        for task in tasks {
+            _ = try? await task.value
+        }
     }
 
     func normalizedMediaType(_ value: String?, name: String) -> String {

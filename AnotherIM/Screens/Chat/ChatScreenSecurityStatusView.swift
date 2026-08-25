@@ -49,8 +49,11 @@ struct ChatScreenSecurityStatusView: View {
         case .untrustedIdentity:
             return "lock.trianglebadge.exclamationmark"
 
-        case .failed, .noDevices, .requiredUnavailable:
+        case .failed, .noDevices:
             return "lock.slash"
+
+        case .blocked:
+            return "lock.trianglebadge.exclamationmark"
 
         case .discoveringDevices, .fetchingBundles:
             return "arrow.circlepath"
@@ -86,11 +89,11 @@ struct ChatScreenSecurityStatusView: View {
         case .untrustedIdentity:
             return L10n.Omemo.Sync.Keys.review
 
-        case .requiredUnavailable:
-            return L10n.Omemo.Sync.unavailable
+        case .blocked:
+            return L10n.Omemo.Sync.plaintextRequested
 
         case .failed:
-            return snapshot.lastError ?? L10n.Omemo.Sync.setupFailed
+            return L10n.Omemo.Sync.setupFailed
         }
     }
 
@@ -103,10 +106,10 @@ struct ChatScreenSecurityStatusView: View {
         case .discoveringDevices, .fetchingBundles:
             return Color.Rainbow.yellowDark500
 
-        case .untrustedIdentity:
+        case .untrustedIdentity, .blocked:
             return Color.Rainbow.orangeDark800
 
-        case .disabled, .noDevices, .requiredUnavailable, .failed:
+        case .disabled, .noDevices, .failed:
             return Color.Rainbow.red800
         }
     }

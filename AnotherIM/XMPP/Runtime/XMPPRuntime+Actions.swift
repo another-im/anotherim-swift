@@ -195,30 +195,15 @@ extension XMPPRuntime {
     }
 
     @discardableResult
-    func setOMEMOGlobalPolicy(_ policy: OMEMOPolicy, account: BareJID) throws -> XMPPOperationID {
-        guard policy == .preferEncrypted else {
-            throw XMPPError.from(code: AXC_STATUS_UNSUPPORTED)
-        }
-        return try completeLocalOperation(try requiredClientID(for: account))
-    }
-
-    @discardableResult
-    func setOMEMODialogPolicy(
-        _ policy: OMEMOPolicy,
-        for jid: BareJID,
-        account: BareJID
-    ) throws -> XMPPOperationID {
-        guard policy == .preferEncrypted else {
-            throw XMPPError.from(code: AXC_STATUS_UNSUPPORTED)
-        }
+    func confirmOMEMOPlaintext(for jid: BareJID, account: BareJID) throws -> XMPPOperationID {
         let jidCString = try TemporaryCString(jid.rawValue)
         return try perform(try requiredClientID(for: account)) { client, operationID in
-            axc_client_omemo_resume_encrypted(client, operationID, jidCString.constPointer)
+            axc_client_omemo_confirm_plaintext(client, operationID, jidCString.constPointer)
         }
     }
 
     @discardableResult
-    func clearOMEMODialogPolicy(for jid: BareJID, account: BareJID) throws -> XMPPOperationID {
+    func resumeOMEMOEncrypted(for jid: BareJID, account: BareJID) throws -> XMPPOperationID {
         let jidCString = try TemporaryCString(jid.rawValue)
         return try perform(try requiredClientID(for: account)) { client, operationID in
             axc_client_omemo_resume_encrypted(client, operationID, jidCString.constPointer)

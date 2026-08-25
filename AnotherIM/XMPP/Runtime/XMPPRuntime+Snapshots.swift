@@ -34,21 +34,6 @@ extension XMPPRuntime {
         try omemoIdentitySnapshots(jid: jid, clientID: requiredClientID(for: account))
     }
 
-    func omemoGlobalPolicy(for _: BareJID) throws -> OMEMOPolicy {
-        .preferEncrypted
-    }
-
-    func omemoDialogPolicyOverride(
-        for jid: BareJID,
-        account: BareJID
-    ) throws -> OMEMODialogPolicyOverride {
-        let snapshot = try omemoDialogSnapshot(for: jid, account: account)
-        return OMEMODialogPolicyOverride(
-            hasOverride: snapshot.effectivePolicy != .preferEncrypted,
-            policy: snapshot.effectivePolicy
-        )
-    }
-
     func clientID(for account: BareJID) -> XMPPClientID? {
         accountClients[account]
     }
@@ -501,8 +486,8 @@ extension XMPPRuntime {
         let status: OMEMODialogStatus
         if policy == .plaintext {
             status = .disabled
-        } else if policy == .requireEncrypted {
-            status = .requiredUnavailable
+        } else if policy == .blocked {
+            status = .blocked
         } else if !devicesKnown {
             status = .discoveringDevices
         } else if effectiveProfile == AXC_OMEMO_PUBLIC_PROFILE_NONE {
@@ -542,7 +527,7 @@ extension XMPPRuntime {
             readinessActive: readinessActive,
             effectiveProtocol: effectiveProtocol,
             effectivePolicy: policy,
-            lastError: string(axc_omemo_snapshot_policy_reason(snapshot))
+            policyReason: string(axc_omemo_snapshot_policy_reason(snapshot))
         )
     }
 

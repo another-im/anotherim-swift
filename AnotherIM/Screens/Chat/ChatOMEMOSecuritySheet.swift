@@ -62,27 +62,33 @@ struct ChatOMEMOSecuritySheet: View {
                     Strings.Status.missingBundles,
                     value: String(snapshot.missingBundleCount)
                 )
-
-                if let lastError = snapshot.lastError, !lastError.isEmpty {
-                    Text(lastError)
-                        .foregroundStyle(Color.Rainbow.red800)
-                }
             }
         }
     }
 
     private var policySection: some View {
         Section {
-            Picker(Strings.Policy.title, selection: policyBinding) {
-                Text(Strings.Policy.accountDefault)
-                    .tag(OMEMOPolicy?.none)
+            if let policy = viewModel.omemoDialog?.effectivePolicy {
+                LabeledContent(Strings.Policy.title, value: policy.title)
 
-                ForEach(OMEMOPolicy.allCases) { policy in
-                    Text(policy.title)
-                        .tag(Optional(policy))
+                if let reason = viewModel.omemoDialog?.policyReason, !reason.isEmpty {
+                    LabeledContent(Strings.Policy.reason, value: reason)
                 }
+
+                if policy == .blocked {
+                    Button(Strings.Policy.confirmPlaintext) {
+                        viewModel.confirmOMEMOPlaintext()
+                    }
+                    .disabled(viewModel.isOMEMOWorking)
+                } else if policy == .plaintext {
+                    Button(Strings.Policy.resumeEncrypted) {
+                        viewModel.resumeOMEMOEncrypted()
+                    }
+                    .disabled(viewModel.isOMEMOWorking)
+                }
+            } else {
+                LabeledContent(Strings.Policy.title, value: Strings.Status.loading)
             }
-            .disabled(viewModel.isOMEMOWorking)
         } header: {
             Text(Strings.Policy.section)
         } footer: {
@@ -168,20 +174,6 @@ struct ChatOMEMOSecuritySheet: View {
             }
             .disabled(viewModel.isOMEMOWorking)
         }
-    }
-
-    private var policyBinding: Binding<OMEMOPolicy?> {
-        Binding(
-            get: {
-                guard viewModel.dialogPolicyOverride?.hasOverride == true else {
-                    return nil
-                }
-                return viewModel.dialogPolicyOverride?.policy
-            },
-            set: { policy in
-                viewModel.setDialogPolicy(policy)
-            }
-        )
     }
 
     private func trustBinding(_ identity: OMEMOIdentitySnapshot) -> Binding<OMEMOTrust> {

@@ -31,28 +31,24 @@ enum OMEMOProtocol: Equatable, Hashable {
     }
 }
 
-enum OMEMOPolicy: CaseIterable, Equatable, Hashable, Identifiable {
+enum OMEMOPolicy: Equatable, Hashable {
+    case encrypted
+    case blocked
     case plaintext
-    case preferEncrypted
-    case requireEncrypted
-
-    var id: Self {
-        self
-    }
 
     init(_ value: axc_omemo_public_policy_t) {
         switch value {
+        case AXC_OMEMO_POLICY_PUBLIC_BLOCKED: self = .blocked
         case AXC_OMEMO_POLICY_PUBLIC_PLAINTEXT: self = .plaintext
-        case AXC_OMEMO_POLICY_PUBLIC_BLOCKED: self = .requireEncrypted
-        default: self = .preferEncrypted
+        default: self = .encrypted
         }
     }
 
     var title: String {
         switch self {
+        case .encrypted: return L10n.Omemo.Policy.encrypted
+        case .blocked: return L10n.Omemo.Policy.blocked
         case .plaintext: return L10n.Omemo.Policy.plainText
-        case .preferEncrypted: return L10n.Omemo.Policy.preferEncrypted
-        case .requireEncrypted: return L10n.Omemo.Policy.requireEncrypted
         }
     }
 }
@@ -65,7 +61,7 @@ enum OMEMODialogStatus: Equatable {
     case readyOMEMO2
     case noDevices
     case untrustedIdentity
-    case requiredUnavailable
+    case blocked
     case failed
 
     var title: String {
@@ -76,7 +72,7 @@ enum OMEMODialogStatus: Equatable {
         case .readyOMEMO1, .readyOMEMO2: return L10n.Omemo.Security.Status.ready
         case .noDevices: return L10n.Omemo.Security.Status.noDevices
         case .untrustedIdentity: return L10n.Omemo.Security.Status.trustRequired
-        case .requiredUnavailable: return L10n.Omemo.Security.Status.requiredUnavailable
+        case .blocked: return L10n.Omemo.Security.Status.blocked
         case .failed: return L10n.Omemo.Security.Status.failed
         }
     }
@@ -184,7 +180,7 @@ struct OMEMODialogSnapshot: Equatable {
     let readinessActive: Bool
     let effectiveProtocol: OMEMOProtocol
     let effectivePolicy: OMEMOPolicy
-    let lastError: String?
+    let policyReason: String?
 
     var permitsSending: Bool {
         switch status {
@@ -194,7 +190,7 @@ struct OMEMODialogSnapshot: Equatable {
         case .disabled:
             return effectivePolicy == .plaintext
 
-        case .noDevices, .untrustedIdentity, .requiredUnavailable, .failed:
+        case .noDevices, .untrustedIdentity, .blocked, .failed:
             return false
         }
     }
@@ -209,11 +205,6 @@ struct OMEMOSync: Equatable {
     let jid: BareJID
     let status: OMEMODialogStatus
     let revision: UInt64
-}
-
-struct OMEMODialogPolicyOverride: Equatable {
-    let hasOverride: Bool
-    let policy: OMEMOPolicy
 }
 
 extension OMEMOProtocol {
@@ -239,7 +230,7 @@ extension MessageSnapshot {
     func permitsOMEMOPlaintextFallback(effectivePolicy: OMEMOPolicy?) -> Bool {
         guard direction == .outbound else { return false }
         guard delivery == .pending else { return false }
-        guard effectivePolicy == .preferEncrypted else { return false }
+        guard let effectivePolicy, effectivePolicy != .blocked else { return false }
         guard body?.isEmpty == false else { return false }
         return encryption == .omemo1 || encryption == .omemo2
     }

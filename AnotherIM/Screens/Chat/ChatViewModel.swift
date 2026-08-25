@@ -12,7 +12,6 @@ final class ChatViewModel: ObservableObject {
     @Published private(set) var omemoDialog: OMEMODialogSnapshot?
     @Published private(set) var omemoIdentities: [OMEMOIdentitySnapshot] = []
     @Published private(set) var omemoOwnIdentityBlockers: [OMEMOIdentitySnapshot] = []
-    @Published private(set) var dialogPolicyOverride: OMEMODialogPolicyOverride?
     @Published private(set) var isInitialLoading = false
     @Published private(set) var isLoadingOlder = false
     @Published private(set) var isOMEMOSynchronizing = false
@@ -417,7 +416,26 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
-    func setDialogPolicy(_ policy: OMEMOPolicy?) {
+    func confirmOMEMOPlaintext() {
+        let peerJID = chat.peerJID
+        let account = owner
+        updateOMEMOPolicy(operation: "omemo.confirm-plaintext") { runtime in
+            try await runtime.confirmOMEMOPlaintext(for: peerJID, account: account)
+        }
+    }
+
+    func resumeOMEMOEncrypted() {
+        let peerJID = chat.peerJID
+        let account = owner
+        updateOMEMOPolicy(operation: "omemo.resume-encrypted") { runtime in
+            try await runtime.resumeOMEMOEncrypted(for: peerJID, account: account)
+        }
+    }
+
+    private func updateOMEMOPolicy(
+        operation: String,
+        action: @escaping @Sendable (XMPPRuntime) async throws -> XMPPOperationID
+    ) {
         guard supportsOMEMO, omemoControlTask == nil else { return }
         guard let runtime = try? appEnv.xmppRuntime() else { return }
         isOMEMOWorking = true
@@ -434,25 +452,13 @@ final class ChatViewModel: ObservableObject {
                 guard let clientID = await runtime.clientID(for: owner) else {
                     throw XMPPError.from(code: AXC_STATUS_NOT_FOUND)
                 }
-                let operationID: XMPPOperationID
-                if let policy {
-                    operationID = try await runtime.setOMEMODialogPolicy(
-                        policy,
-                        for: chat.peerJID,
-                        account: owner
-                    )
-                } else {
-                    operationID = try await runtime.clearOMEMODialogPolicy(
-                        for: chat.peerJID,
-                        account: owner
-                    )
-                }
+                let operationID = try await action(runtime)
                 _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
                 await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: accountOnline)
             } catch is CancellationError {
                 return
             } catch {
-                setError(error, operation: "omemo.policy")
+                setError(error, operation: operation)
             }
         }
     }
@@ -670,8 +676,9 @@ private extension ChatViewModel {
             guard supportsOMEMO, sync == nil || sync?.jid == chat.peerJID else { return }
             cancelOMEMOSynchronization()
             await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: false)
-            lastError = omemoDialog?.lastError
-                ?? (error.code == Int32(AXC_STATUS_OK.rawValue) ? L10n.Omemo.Sync.error : error.localizedDescription)
+            lastError = error.code == Int32(AXC_STATUS_OK.rawValue)
+                ? L10n.Omemo.Sync.error
+                : error.localizedDescription
 
         case .messagePageLoaded(let page):
             guard page.dialogJID == chat.peerJID else { return }
@@ -732,11 +739,6 @@ private extension ChatViewModel {
             } else {
                 omemoOwnIdentityBlockers = []
             }
-            dialogPolicyOverride = try await runtime.omemoDialogPolicyOverride(
-                for: chat.peerJID,
-                account: owner
-            )
-
             if synchronizeIfNeeded, snapshot.needsSynchronization, !isOMEMOSynchronizing {
                 synchronizeOMEMO()
             }

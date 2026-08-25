@@ -18,7 +18,6 @@ struct AccountSettingsScreen: View {
         Form {
             if let account = viewModel.account {
                 profileSection(account)
-                encryptionSection
                 removeSection(account)
             } else {
                 ContentUnavailableView(
@@ -126,31 +125,6 @@ private extension AccountSettingsScreen {
         }
     }
 
-    var encryptionSection: some View {
-        Section {
-            Picker(
-                L10n.Settings.Encryption.policy,
-                selection: Binding(
-                    get: { viewModel.omemoGlobalPolicy },
-                    set: { policy in
-                        Task {
-                            await viewModel.setOMEMOGlobalPolicy(policy)
-                        }
-                    }
-                )
-            ) {
-                ForEach(OMEMOPolicy.allCases) { policy in
-                    Text(policy.title).tag(policy)
-                }
-            }
-            .disabled(!viewModel.canEditProfile || viewModel.isWorking)
-        } header: {
-            Text(L10n.Settings.Encryption.header)
-        } footer: {
-            Text(L10n.Settings.Encryption.footer)
-        }
-    }
-
     func removeSection(_ account: AccountRecord) -> some View {
         Section {
             Button(L10n.Settings.Accounts.Remove.action, role: .destructive) {
@@ -229,7 +203,6 @@ final class AccountSettingsViewModel: ObservableObject {
     @Published private(set) var avatar: AvatarSnapshot?
     @Published var fullName = ""
     @Published var nickname = ""
-    @Published private(set) var omemoGlobalPolicy = OMEMOPolicy.requireEncrypted
     @Published private(set) var isWorking = false
     @Published var errorMessage: String?
 
@@ -306,19 +279,6 @@ final class AccountSettingsViewModel: ObservableObject {
         }
     }
 
-    func setOMEMOGlobalPolicy(_ policy: OMEMOPolicy) async {
-        let succeeded = await perform { runtime, clientID in
-            let operationID = try await runtime.setOMEMOGlobalPolicy(
-                policy,
-                account: self.bareJID
-            )
-            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
-        }
-        if succeeded {
-            omemoGlobalPolicy = policy
-        }
-    }
-
     func removeAccount() async -> Bool {
         guard !isWorking, let account else { return false }
         isWorking = true
@@ -364,11 +324,9 @@ private extension AccountSettingsViewModel {
 
             let vCard = try? await runtime.vCardSnapshot(for: bareJID, account: bareJID)
             let avatar = try? await runtime.avatarSnapshot(for: bareJID, account: bareJID)
-            let policy = try? await runtime.omemoGlobalPolicy(for: bareJID)
             guard generation == loadGeneration else { return }
 
             self.avatar = avatar
-            omemoGlobalPolicy = policy ?? .requireEncrypted
             fullName = vCard?.fullName ?? ""
             nickname = vCard?.nickname ?? ""
 
@@ -398,11 +356,6 @@ private extension AccountSettingsViewModel {
             fullName = value?.fullName ?? ""
             nickname = value?.nickname ?? nickname
 
-        case .omemoDialogsInvalidated:
-            if let policy = try? await runtime.omemoGlobalPolicy(for: bareJID) {
-                omemoGlobalPolicy = policy
-            }
-
         default:
             break
         }
@@ -431,7 +384,6 @@ private extension AccountSettingsViewModel {
 
     func clearProfile() {
         avatar = nil
-        omemoGlobalPolicy = .requireEncrypted
         fullName = ""
         nickname = ""
     }

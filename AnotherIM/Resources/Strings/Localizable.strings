@@ -58,9 +58,6 @@
 "Settings.Profile.clearAvatar" = "Clear Avatar";
 "Settings.Profile.offline" = "Enable this account and wait for it to connect before editing the profile.";
 "Settings.Profile.copyJid.confirmation" = "JID copied to clipboard";
-"Settings.Encryption.header" = "Encryption";
-"Settings.Encryption.policy" = "Default Chat Policy";
-"Settings.Encryption.footer" = "Requiring encryption blocks sending until an OMEMO 1 or OMEMO 2 session is ready.";
 "Settings.General.header" = "General";
 "Settings.General.security" = "Security & Encryption";
 "Settings.General.privacy" = "Privacy & Visibility";
@@ -280,9 +277,9 @@
 "Chat.status.inactive" = "inactive";
 
 // MARK: - OMEMO
-"Omemo.policy.plainText" = "Plaintext"; 
-"Omemo.policy.preferEncrypted" = "Prefer encrypted"; 
-"Omemo.policy.requireEncrypted" = "Require encrypted"; 
+"Omemo.policy.encrypted" = "Encrypted";
+"Omemo.policy.blocked" = "Blocked";
+"Omemo.policy.plainText" = "Plaintext";
 "Omemo.policy.disabled" = "Encryption disabled"; 
 "Omemo.policy.disabledThis" = "Encryption disabled for this chat"; 
 "Omemo.sync.error" = "OMEMO synchronization failed";
@@ -292,7 +289,7 @@
 "Omemo.sync.noDevices" = "No encryption-capable devices";
 "Omemo.sync.keys.fetching" = "Preparing encryption…";
 "Omemo.sync.keys.review" = "Review encryption keys";
-"Omemo.sync.unavailable" = "Encrypted session is unavailable";
+"Omemo.sync.plaintextRequested" = "Contact requested plaintext";
 "Omemo.sync.setupFailed" = "Encryption setup failed";
 "Omemo.ready.omemo1" = "Encrypted with OMEMO 1";
 "Omemo.ready.omemo2" = "Encrypted with OMEMO 2";
@@ -314,12 +311,14 @@
 "Omemo.security.status.ready" = "Ready";
 "Omemo.security.status.noDevices" = "No devices";
 "Omemo.security.status.trustRequired" = "Trust required";
-"Omemo.security.status.requiredUnavailable" = "Required but unavailable";
+"Omemo.security.status.blocked" = "Blocked";
 "Omemo.security.status.failed" = "Failed";
 "Omemo.security.policy.title" = "Policy";
 "Omemo.security.policy.section" = "Chat policy";
-"Omemo.security.policy.accountDefault" = "Use account default";
-"Omemo.security.policy.footer" = "Plaintext is sent only after an explicit policy change or explicit fallback action.";
+"Omemo.security.policy.reason" = "Reason";
+"Omemo.security.policy.confirmPlaintext" = "Allow plaintext";
+"Omemo.security.policy.resumeEncrypted" = "Resume encryption";
+"Omemo.security.policy.footer" = "An authenticated OMEMO opt-out blocks outgoing messages until you explicitly allow plaintext. Encryption can be resumed at any time.";
 "Omemo.security.identities.section" = "Encryption keys";
 "Omemo.security.identities.empty" = "No identities observed";
 "Omemo.security.identities.device" = "Device %d";

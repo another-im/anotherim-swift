@@ -57,7 +57,7 @@ settingGroups:
     base:
       PROJECT_NAME: another.im
       MARKETING_VERSION: "0.2.0"
-      CURRENT_PROJECT_VERSION: 59
+      CURRENT_PROJECT_VERSION: 60
 
 
 targets:

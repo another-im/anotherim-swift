@@ -211,6 +211,13 @@
 "ContactInfo.resources.empty" = "No active resources";
 "ContactInfo.resources.priority" = "Priority";
 "ContactInfo.encryption.section" = "Encryption";
+"ContactInfo.attachments.title" = "Shared Media & Files";
+"ContactAttachments.title" = "Shared Attachments";
+"ContactAttachments.filter" = "Attachment Type";
+"ContactAttachments.media" = "Media";
+"ContactAttachments.files" = "Files";
+"ContactAttachments.empty" = "No attachments in loaded history";
+"ContactAttachments.loadOlder" = "Load Older";
 "ContactInfo.action.audioCall" = "Audio";
 "ContactInfo.action.videoCall" = "Video";
 "ContactInfo.remove.title" = "Remove from Contacts";

@@ -239,7 +239,7 @@ final class ChatViewModel: ObservableObject {
         guard !isPreparingAttachments, !isSendingMessage else { return false }
         guard canSend else {
             lastError = attachments.isEmpty
-                ? L10n.Omemo.Sync.unavailable
+                ? L10n.Omemo.Sync.setupFailed
                 : L10n.Chat.Attachments.Error.encryptionRequired
             return false
         }
@@ -1072,4 +1072,5 @@ private extension ChatViewModel {
             return false
         }
     }
+    // swiftlint:disable:next file_length
 }

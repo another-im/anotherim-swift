@@ -20,6 +20,7 @@ struct ContactInfoScreen: View {
             profileSection
             presenceSection
             resourcesSection
+            attachmentsSection
             encryptionSection
             if viewModel.rosterItem != nil {
                 removeSection
@@ -155,6 +156,25 @@ private extension ContactInfoScreen {
                     }
                 }
             }
+        }
+    }
+
+    var attachmentsSection: some View {
+        Section {
+            SharedListAttributedRow(
+                iconName: "photo.on.rectangle.angled",
+                title: Strings.Attachments.title,
+                actionIconType: .app,
+                action: {
+                    router.showScreen(.push) { _ in
+                        ContactAttachmentsScreen(viewModel: .init(
+                            appEnv: env,
+                            owner: viewModel.owner,
+                            peerJID: viewModel.peerJID
+                        ))
+                    }
+                }
+            )
         }
     }
 

@@ -358,6 +358,24 @@ extension XMPPRuntime {
         return true
     }
 
+    func messagePageSnapshot(
+        for dialogJID: BareJID,
+        before cursor: MessageCursor? = nil,
+        limit: Int = 50,
+        account: BareJID
+    ) throws -> MessagePage {
+        guard limit > 0 else {
+            throw XMPPError.from(code: AXC_STATUS_INVALID_ARGUMENT)
+        }
+        let clientID = try requiredClientID(for: account)
+        return try messagePageSnapshot(
+            for: dialogJID,
+            before: cursor,
+            limit: limit,
+            clientID: clientID
+        )
+    }
+
     @discardableResult
     func loadMessagePage(
         for dialogJID: BareJID,
@@ -369,50 +387,17 @@ extension XMPPRuntime {
             throw XMPPError.from(code: AXC_STATUS_INVALID_ARGUMENT)
         }
         let clientID = try requiredClientID(for: account)
-        let client = try requiredClientPointer(for: clientID)
-        let dialog = try TemporaryCString(dialogJID.rawValue)
-        let localID = try cursor.map { try TemporaryCString($0.localID) }
-        var cCursor = axc_message_cursor_t()
-        if let cursor {
-            cCursor.timestamp = cursor.timestamp
-            cCursor.archive_sequence = cursor.archiveSequence
-            cCursor.local_id = localID?.constPointer
-        }
-        var pointer: OpaquePointer?
-        let result: axc_status_t
-        if cursor == nil {
-            result = axc_client_message_page(
-                client,
-                dialog.constPointer,
-                limit,
-                nil,
-                &pointer
-            )
-        } else {
-            result = withUnsafePointer(to: &cCursor) { cursorPointer in
-                axc_client_message_page(
-                    client,
-                    dialog.constPointer,
-                    limit,
-                    cursorPointer,
-                    &pointer
-                )
-            }
-        }
-        try checkXMPP(result)
-        guard let page = pointer else {
-            throw XMPPError.from(code: AXC_STATUS_INTERNAL)
-        }
-        defer {
-            var pointer: OpaquePointer? = page
-            axc_message_page_free(&pointer)
-        }
-        let operationID = allocateOperationID()
+        let page = try messagePageSnapshot(
+            for: dialogJID,
+            before: cursor,
+            limit: limit,
+            clientID: clientID
+        )
         publishLocal(
             clientID: clientID,
-            kind: .messagePageLoaded(try copyMessagePage(page, operationID: operationID))
+            kind: .messagePageLoaded(page)
         )
-        return operationID
+        return page.operationID
     }
 
     @discardableResult
@@ -538,6 +523,53 @@ extension XMPPRuntime {
 }
 
 private extension XMPPRuntime {
+    func messagePageSnapshot(
+        for dialogJID: BareJID,
+        before cursor: MessageCursor?,
+        limit: Int,
+        clientID: XMPPClientID
+    ) throws -> MessagePage {
+        let client = try requiredClientPointer(for: clientID)
+        let dialog = try TemporaryCString(dialogJID.rawValue)
+        let localID = try cursor.map { try TemporaryCString($0.localID) }
+        var cCursor = axc_message_cursor_t()
+        if let cursor {
+            cCursor.timestamp = cursor.timestamp
+            cCursor.archive_sequence = cursor.archiveSequence
+            cCursor.local_id = localID?.constPointer
+        }
+        var pointer: OpaquePointer?
+        let result: axc_status_t
+        if cursor == nil {
+            result = axc_client_message_page(
+                client,
+                dialog.constPointer,
+                limit,
+                nil,
+                &pointer
+            )
+        } else {
+            result = withUnsafePointer(to: &cCursor) { cursorPointer in
+                axc_client_message_page(
+                    client,
+                    dialog.constPointer,
+                    limit,
+                    cursorPointer,
+                    &pointer
+                )
+            }
+        }
+        try checkXMPP(result)
+        guard let page = pointer else {
+            throw XMPPError.from(code: AXC_STATUS_INTERNAL)
+        }
+        defer {
+            var pointer: OpaquePointer? = page
+            axc_message_page_free(&pointer)
+        }
+        return try copyMessagePage(page, operationID: allocateOperationID())
+    }
+
     func presenceAction(
         _ function: (OpaquePointer?, UInt64, UnsafePointer<CChar>?) -> axc_status_t,
         jid: BareJID,

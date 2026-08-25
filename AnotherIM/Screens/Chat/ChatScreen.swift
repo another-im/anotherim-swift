@@ -250,7 +250,7 @@ private extension ChatScreen {
     }
 }
 
-private struct ChatAttachmentPayload: Identifiable {
+struct ChatAttachmentPayload: Identifiable {
     let id = UUID()
     let content: AttachmentContent
 
@@ -269,7 +269,7 @@ private struct ChatAttachmentPayload: Identifiable {
     }
 }
 
-private struct ChatAttachmentPreview: View {
+struct ChatAttachmentPreview: View {
     @Environment(\.dismiss) private var dismiss
     let payload: ChatAttachmentPayload
 
@@ -428,7 +428,7 @@ private final class ChatAttachmentZoomScrollView: UIScrollView, UIScrollViewDele
     }
 }
 
-private struct ChatAttachmentActivityView: UIViewControllerRepresentable {
+struct ChatAttachmentActivityView: UIViewControllerRepresentable {
     let item: NSItemProvider
 
     func makeUIViewController(context _: Context) -> UIActivityViewController {

@@ -98,19 +98,19 @@ struct ChatScreenSecurityStatusView: View {
     }
 
     private var color: Color {
-        guard let snapshot else { return Color.Rainbow.yellowDark500 }
+        guard let snapshot else { return Color.Status.yellow }
         switch snapshot.status {
         case .readyOMEMO1, .readyOMEMO2:
-            return Color.Rainbow.greenDark500
+            return Color.Status.green
 
         case .discoveringDevices, .fetchingBundles:
-            return Color.Rainbow.yellowDark500
+            return Color.Status.yellow
 
         case .untrustedIdentity, .blocked:
-            return Color.Rainbow.orangeDark800
+            return Color.Status.orange
 
         case .disabled, .noDevices, .failed:
-            return Color.Rainbow.red800
+            return Color.Status.red
         }
     }
 }

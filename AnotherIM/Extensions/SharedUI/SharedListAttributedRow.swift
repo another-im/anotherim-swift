@@ -79,7 +79,7 @@ struct SharedSettingsAccessoryItem: View {
             case .appWithWarning:
                 HStack(spacing: 4) {
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(Color.Rainbow.red800)
+                        .foregroundStyle(Color.Status.red)
 
                     Image(systemName: "chevron.right")
                 }
@@ -125,7 +125,7 @@ enum SharedListAtributedRowRole {
             Color.Material.Text.main
 
         case .destructive:
-            Color.Rainbow.red800
+            Color.Status.red
         }
     }
 
@@ -135,7 +135,7 @@ enum SharedListAtributedRowRole {
             Color.Material.Shape.black
 
         case .destructive:
-            Color.Rainbow.red800
+            Color.Status.red
         }
     }
 }

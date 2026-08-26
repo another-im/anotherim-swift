@@ -80,7 +80,7 @@ struct ChatListRow: View {
 
     private var iconType: SharedListRowIconType {
         guard let avatar, let image = UIImage(data: avatar.data) else {
-            return .charCircle(displayName)
+            return .charCircle(chatSummary.peerJID.rawValue)
         }
         return .image(Image(uiImage: image), .clear)
     }

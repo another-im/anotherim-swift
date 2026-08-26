@@ -118,7 +118,7 @@ private extension ContactsListRow {
 
     var iconType: SharedListRowIconType {
         guard let avatar, let image = UIImage(data: avatar.data) else {
-            return .charCircle(name.firstLetter)
+            return .charCircle(jid.rawValue)
         }
         return .image(Image(uiImage: image), .clear)
     }
@@ -250,19 +250,19 @@ extension ContactsListRow {
 
         switch presence.show {
         case .available:
-            return Color.Rainbow.greenDark300
+            return Color.Status.greenLight
 
         case .chat:
-            return Color.Rainbow.greenDark500
+            return Color.Status.green
 
         case .away:
-            return Color.Rainbow.yellowDark500
+            return Color.Status.yellow
 
         case .extendedAway:
-            return Color.Rainbow.orangeDark500
+            return Color.Status.orange
 
         case .doNotDisturb:
-            return Color.Rainbow.red800
+            return Color.Status.red
         }
     }
 }

@@ -209,16 +209,6 @@ private struct OMEMOFingerprintView: View {
     let proto: OMEMOProtocol
 
     private let fingerprintGroups: [String]
-    private let colors: [Color] = [
-        .Rainbow.blueDark500,
-        .Rainbow.yellowDark500,
-        .Rainbow.blue500,
-        .Rainbow.orangeDark500,
-        .Rainbow.red500,
-        .Rainbow.greenDark500,
-        .Rainbow.magentaDark500,
-        .Rainbow.tortoiseDark300
-    ]
 
     init(fingerprint: String, type: OMEMOProtocol) {
         identityFingerprintStr = fingerprint
@@ -245,7 +235,7 @@ private struct OMEMOFingerprintView: View {
                     .fixedSize(horizontal: true, vertical: false)
                     .frame(maxWidth: .infinity)
                     .font(.body3semibold)
-                    .foregroundColor(colors[index])
+                    .foregroundColor(fingerprintGroups[index].colorize)
             }
         }
     }

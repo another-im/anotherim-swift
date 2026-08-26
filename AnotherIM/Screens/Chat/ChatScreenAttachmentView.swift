@@ -27,9 +27,11 @@ struct ChatScreenAttachmentView: View {
 
                             Text(statusText(state))
                                 .font(.sub1)
-                                .foregroundStyle(state.phase == .failed
-                                    ? Color.Rainbow.red800
-                                    : Color.Material.Text.sub)
+                                .foregroundStyle(
+                                    state.phase == .failed
+                                        ? Color.Status.red
+                                        : Color.Material.Text.sub
+                                )
                                 .lineLimit(1)
                         }
 
@@ -54,7 +56,6 @@ struct ChatScreenAttachmentView: View {
         }
     }
 
-    @ViewBuilder
     private func preview(_ state: AttachmentPresentationState) -> some View {
         ZStack {
             RoundedRectangle(cornerRadius: UIConstants.CornerRadius.default)
@@ -80,7 +81,7 @@ struct ChatScreenAttachmentView: View {
                 .controlSize(.small)
         } else if state.phase == .failed {
             Image(systemName: "exclamationmark.circle.fill")
-                .foregroundStyle(Color.Rainbow.red800)
+                .foregroundStyle(Color.Status.red)
         } else if state.phase == .remote {
             Image(systemName: "arrow.down.circle.fill")
                 .foregroundStyle(Color.Material.Elements.active)

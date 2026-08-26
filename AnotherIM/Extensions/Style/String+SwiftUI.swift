@@ -1,79 +1,32 @@
 import SwiftUI
 
 extension String {
-    var firstLetterColor: Color {
-        let firstLetter = self.firstLetter
-        switch firstLetter {
-        case "A", "M", "Y":
-            return Color.Rainbow.tortoiseLight500
+    var colorize: Color {
+        let colorsArray = [
+            Color.Sunsetberry.terracotta,
+            Color.Sunsetberry.apricot,
+            Color.Sunsetberry.honeygold,
+            Color.Sunsetberry.sage,
+            Color.Sunsetberry.teal,
+            Color.Sunsetberry.steelblue,
+            Color.Sunsetberry.lavender,
+            Color.Sunsetberry.orchid,
+            Color.Sunsetberry.berrypink,
+            Color.Sunsetberry.rosered
+        ]
 
-        case "B", "N", "Z":
-            return Color.Rainbow.orangeLight500
-
-        case "C", "O":
-            return Color.Rainbow.yellowLight500
-
-        case "D", "P":
-            return Color.Rainbow.greenLight500
-
-        case "E", "Q":
-            return Color.Rainbow.blueLight500
-
-        case "F", "R":
-            return Color.Rainbow.magentaLight500
-
-        case "G", "S":
-            return Color.Rainbow.tortoiseDark500
-
-        case "H", "T":
-            return Color.Rainbow.orangeDark500
-
-        case "I", "U":
-            return Color.Rainbow.yellowDark500
-
-        case "J", "V":
-            return Color.Rainbow.greenDark500
-
-        case "K", "W":
-            return Color.Rainbow.blueDark500
-
-        case "L", "X":
-            return Color.Rainbow.magentaDark500
-
-        default:
-            return Color.Rainbow.tortoiseLight500
-        }
+        let index = colorIndex(for: self)
+        return colorsArray[index]
     }
 
-    var encryptionKeyString: AttributedString {
-        let groups = self.split(whereSeparator: \.isWhitespace).map(String.init)
-        var result = AttributedString()
+    private func colorIndex(for string: String, count: Int = 10) -> Int {
+        var hash: UInt64 = 14_695_981_039_346_656_037
 
-        for index in groups.indices {
-            var part = AttributedString(groups[index].uppercased())
-
-            let color: Color = switch index {
-            case 0: Color.Rainbow.red800
-            case 1: Color.Rainbow.orangeLight800
-            case 2: Color.Rainbow.yellowDark800
-            case 3: Color.Rainbow.greenLight800
-            case 4: Color.Rainbow.blueLight300
-            case 5: Color.Rainbow.blueDark300
-            case 6: Color.Rainbow.magentaDark300
-            case 7: Color.Rainbow.pink300
-            default: Color.Rainbow.brown800
-            }
-
-            part.foregroundColor = color
-            part.font = .body2
-
-            result.append(part)
-
-            if index + 1 < groups.count {
-                result.append(AttributedString(" "))
-            }
+        for byte in string.utf8 {
+            hash ^= UInt64(byte)
+            hash &*= 1_099_511_628_211
         }
 
-        return result
+        return Int(hash % UInt64(count))
     }
 }

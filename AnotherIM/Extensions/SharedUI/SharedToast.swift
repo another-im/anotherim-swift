@@ -57,7 +57,7 @@ struct SharedToast: View {
         var iconColor: Color {
             switch self {
             case .warning:
-                Color.Rainbow.red800
+                Color.Status.red
 
             case .normal:
                 Color.Material.Text.main

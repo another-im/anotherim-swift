@@ -194,7 +194,7 @@ private struct UniversalInputModifier<T: Hashable>: ViewModifier {
                     RoundedRectangle(cornerRadius: UIConstants.CornerRadius.default)
                         .foregroundStyle(Color.Material.Background.dark)
                     RoundedRectangle(cornerRadius: UIConstants.CornerRadius.default)
-                        .stroke(error?.wrappedValue != nil ? Color.Rainbow.red800 : Color.Material.Shape.lightBorder)
+                        .stroke(error?.wrappedValue != nil ? Color.Status.red : Color.Material.Shape.lightBorder)
                 }
             }
             .contentShape(Rectangle())
@@ -212,11 +212,11 @@ private struct UniversalInputModifier<T: Hashable>: ViewModifier {
                 HStack(alignment: .top, spacing: 6) {
                     Image(systemName: "exclamationmark.circle.fill")
                         .imageScale(.small)
-                        .foregroundStyle(Color.Rainbow.red800)
+                        .foregroundStyle(Color.Status.red)
 
                     Text(error)
                         .font(.body3)
-                        .foregroundStyle(Color.Rainbow.red800)
+                        .foregroundStyle(Color.Status.red)
                 }
             }
         }

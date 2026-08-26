@@ -49,13 +49,11 @@ struct SharedAvatarView: View {
     var body: some View {
         switch iconType {
         case .charCircle(let str):
-            let char = str.firstLetter
-            let color = str.firstLetterColor
             ZStack {
                 Circle()
                     .frame(width: iconSize.size, height: iconSize.size)
-                    .foregroundStyle(color)
-                Text(char)
+                    .foregroundStyle(str.colorize)
+                Text(str.firstLetter)
                     .foregroundStyle(.white)
                     .font(iconSize.font)
             }

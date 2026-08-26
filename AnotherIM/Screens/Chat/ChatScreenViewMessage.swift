@@ -168,7 +168,7 @@ private extension ChatScreenViewMessage {
         case .failed:
             Image(systemName: "exclamationmark.circle.fill")
                 .font(.sub1)
-                .foregroundStyle(Color.Rainbow.red800)
+                .foregroundStyle(Color.Status.red)
 
         case .delivered:
             Image(systemName: "checkmark.circle.fill")
@@ -190,7 +190,7 @@ private extension ChatScreenViewMessage {
 private extension ChatScreenViewMessage {
     var avatarView: some View {
         SharedAvatarView(
-            iconType: .charCircle(container.config.senderDisplayName),
+            iconType: .charCircle(container.message.dialogJID.rawValue),
             iconSize: .extraSmall
         )
     }

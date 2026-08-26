@@ -102,23 +102,38 @@ struct ChatOMEMOSecuritySheet: View {
                 Text(Strings.Identities.empty)
                     .foregroundStyle(Color.Material.Text.sub)
             } else {
-                ForEach(viewModel.omemoIdentities) { identity in
-                    identityRow(identity)
+                ForEach(viewModel.omemoIdentities.groupedByDevice()) { group in
+                    deviceGroupRow(group)
                 }
             }
         }
     }
 
-    private func identityRow(_ identity: OMEMOIdentitySnapshot) -> some View {
-        VStack(alignment: .leading, spacing: UIConstants.Spacing.small) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(Strings.Identities.device(Int(identity.deviceID)))
-                        .font(.body2)
-                    Text(identity.protocol.title)
-                        .font(.body3)
+    private func deviceGroupRow(_ group: OMEMODeviceGroup) -> some View {
+        VStack(alignment: .leading, spacing: UIConstants.Spacing.default) {
+            HStack(spacing: UIConstants.Spacing.small) {
+                Text(Strings.Identities.device(Int(group.deviceID)))
+                    .font(.body2)
+                if group.currentDevice {
+                    Text(L10n.Security.Devices.current)
+                        .font(.body4)
                         .foregroundStyle(Color.Material.Text.sub)
                 }
+            }
+
+            ForEach(group.identities) { identity in
+                identityProtocolRow(identity)
+            }
+        }
+        .padding(.vertical, UIConstants.Padding.small)
+    }
+
+    private func identityProtocolRow(_ identity: OMEMOIdentitySnapshot) -> some View {
+        VStack(alignment: .leading, spacing: UIConstants.Spacing.small) {
+            HStack {
+                Text(identity.protocol.title)
+                    .font(.body3)
+                    .foregroundStyle(Color.Material.Text.sub)
 
                 Spacer()
 
@@ -138,22 +153,20 @@ struct ChatOMEMOSecuritySheet: View {
                 }
                 .labelsHidden()
                 .pickerStyle(.menu)
-                .disabled(viewModel.isOMEMOWorking)
+                .disabled(identity.currentDevice || viewModel.isOMEMOWorking)
             }
 
             OMEMOFingerprintView(
                 fingerprint: identity.fingerprint,
                 type: identity.protocol
             )
-            .padding(.top, UIConstants.Padding.small)
         }
-        .padding(.vertical, UIConstants.Padding.small)
     }
 
     private var ownIdentitiesSection: some View {
         Section {
-            ForEach(viewModel.omemoOwnIdentityBlockers) { identity in
-                identityRow(identity)
+            ForEach(viewModel.omemoOwnIdentityBlockers.groupedByDevice()) { group in
+                deviceGroupRow(group)
             }
         } header: {
             Text(Strings.Identities.ownSection)

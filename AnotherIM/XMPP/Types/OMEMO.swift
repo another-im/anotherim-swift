@@ -158,6 +158,49 @@ struct OMEMOIdentitySnapshot: Equatable, Identifiable {
     }
 }
 
+
+struct OMEMODeviceGroupID: Hashable {
+    let jid: BareJID
+    let deviceID: UInt32
+}
+
+struct OMEMODeviceGroup: Identifiable {
+    let jid: BareJID
+    let deviceID: UInt32
+    let identities: [OMEMOIdentitySnapshot]
+
+    var id: OMEMODeviceGroupID {
+        OMEMODeviceGroupID(jid: jid, deviceID: deviceID)
+    }
+
+    var currentDevice: Bool {
+        identities.contains(where: \.currentDevice)
+    }
+}
+
+extension Array where Element == OMEMOIdentitySnapshot {
+    func groupedByDevice() -> [OMEMODeviceGroup] {
+        Dictionary(grouping: self) { identity in
+            OMEMODeviceGroupID(jid: identity.jid, deviceID: identity.deviceID)
+        }
+        .map { identifier, identities in
+            OMEMODeviceGroup(
+                jid: identifier.jid,
+                deviceID: identifier.deviceID,
+                identities: identities.sorted {
+                    $0.protocol.sortOrder > $1.protocol.sortOrder
+                }
+            )
+        }
+        .sorted { lhs, rhs in
+            if lhs.currentDevice != rhs.currentDevice {
+                return lhs.currentDevice
+            }
+            return lhs.deviceID < rhs.deviceID
+        }
+    }
+}
+
 struct OMEMOIdentityChange: Equatable {
     let type: OMEMOIdentityChangeType
     let identity: OMEMOIdentitySnapshot

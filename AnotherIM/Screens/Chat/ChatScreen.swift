@@ -56,7 +56,7 @@ struct ChatScreen: View {
             subtitle: viewModel.subtitle,
             titleIcon: headerEncryptionIcon,
             titleIconAction: headerEncryptionAction,
-            titleAction: showContactInfo,
+            titleAction: showConversationInfo,
             background: .material(.ultraThinMaterial),
             leading: {
                 SharedTopBarButton(
@@ -67,7 +67,7 @@ struct ChatScreen: View {
                 )
             },
             trailing: {
-                if let calls = env.calls {
+                if viewModel.chat.peerJID != viewModel.owner, let calls = env.calls {
                     ChatCallButtons(
                         calls: calls,
                         owner: viewModel.owner,
@@ -213,8 +213,26 @@ private extension ChatScreen {
         }
     }
 
-    func showContactInfo() {
-        guard viewModel.chat.peerJID != viewModel.owner else { return }
+    func showConversationInfo() {
+        if viewModel.chat.peerJID == viewModel.owner {
+            Task { @MainActor in
+                guard
+                    let store = env.store,
+                    let accounts = try? await store.accounts(),
+                    let account = accounts.first(where: { $0.bareJID == viewModel.owner })
+                else {
+                    return
+                }
+
+                router.showScreen(.push) { _ in
+                    AccountSettingsScreen(
+                        viewModel: AccountSettingsViewModel(appEnv: env, account: account)
+                    )
+                }
+            }
+            return
+        }
+
         router.showScreen(.push) { _ in
             ContactInfoScreen(viewModel: .init(
                 appEnv: env,

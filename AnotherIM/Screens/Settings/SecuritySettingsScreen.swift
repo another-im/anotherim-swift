@@ -57,8 +57,8 @@ private extension SecuritySettingsScreen {
                 Text(L10n.Security.Devices.empty)
                     .foregroundStyle(Color.Material.Text.sub)
             } else {
-                ForEach(viewModel.identities[account.id, default: []]) { identity in
-                    identityRow(identity, owner: account.id)
+                ForEach(viewModel.identities[account.id, default: []].groupedByDevice()) { group in
+                    deviceGroupRow(group, owner: account.id)
                 }
             }
 
@@ -78,24 +78,31 @@ private extension SecuritySettingsScreen {
         }
     }
 
-    func identityRow(_ identity: OMEMOIdentitySnapshot, owner: BareJID) -> some View {
-        VStack(alignment: .leading, spacing: UIConstants.Spacing.small) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: UIConstants.Spacing.small) {
-                        Text(L10n.Omemo.Security.Identities.device(Int(identity.deviceID)))
-                            .font(.body2)
-                        if identity.currentDevice {
-                            Text(L10n.Security.Devices.current)
-                                .font(.body4)
-                                .foregroundStyle(Color.Material.Text.sub)
-                        }
-                    }
-
-                    Text(identity.protocol.title)
-                        .font(.body3)
+    func deviceGroupRow(_ group: OMEMODeviceGroup, owner: BareJID) -> some View {
+        VStack(alignment: .leading, spacing: UIConstants.Spacing.default) {
+            HStack(spacing: UIConstants.Spacing.small) {
+                Text(L10n.Omemo.Security.Identities.device(Int(group.deviceID)))
+                    .font(.body2)
+                if group.currentDevice {
+                    Text(L10n.Security.Devices.current)
+                        .font(.body4)
                         .foregroundStyle(Color.Material.Text.sub)
                 }
+            }
+
+            ForEach(group.identities) { identity in
+                identityProtocolRow(identity, owner: owner)
+            }
+        }
+        .padding(.vertical, UIConstants.Padding.small)
+    }
+
+    func identityProtocolRow(_ identity: OMEMOIdentitySnapshot, owner: BareJID) -> some View {
+        VStack(alignment: .leading, spacing: UIConstants.Spacing.small) {
+            HStack {
+                Text(identity.protocol.title)
+                    .font(.body3)
+                    .foregroundStyle(Color.Material.Text.sub)
 
                 Spacer()
 
@@ -126,7 +133,6 @@ private extension SecuritySettingsScreen {
                 .foregroundStyle(Color.Material.Text.sub)
                 .textSelection(.enabled)
         }
-        .padding(.vertical, UIConstants.Padding.small)
     }
 
     func trustBinding(_ identity: OMEMOIdentitySnapshot, owner: BareJID) -> Binding<OMEMOTrust> {

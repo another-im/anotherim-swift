@@ -130,7 +130,7 @@ final class CallsModel: ObservableObject {
     }
 
     func startOutgoing(owner: BareJID, peer: BareJID, name: String, media: Call.Media) {
-        guard !hasLiveCall else { return }
+        guard owner != peer, !hasLiveCall else { return }
         cleanupTask?.cancel()
         activeCall = Call(
             id: UUID(),

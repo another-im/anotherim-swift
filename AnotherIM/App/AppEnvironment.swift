@@ -112,6 +112,17 @@ final class AppEnvironment: ObservableObject {
     }
 
     static func makeDefault() -> AppEnvironment {
+        if ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PLAYGROUNDS"] == "1" {
+            let error = XMPPError.from(code: AXC_STATUS_NOT_INITIALIZED)
+
+            return AppEnvironment(
+                vault: .failed(error),
+                rootState: .failed("Preview"),
+                runtime: nil,
+                runtimeCreationError: error,
+                logger: makeLogger()
+            )
+        }
         do {
             let logger = AppEnvironment.makeLogger()
             return try AppEnvironment(

@@ -6,49 +6,62 @@ struct SharedOMEMODeviceView: View {
     let onTrustChange: (OMEMOTrust, [OMEMOIdentitySnapshot]) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: UIConstants.Spacing.default) {
-            HStack(spacing: UIConstants.Spacing.small) {
-                Text(L10n.Omemo.Security.Identities.device(Int(group.deviceID)))
-                    .font(.body2)
+        VStack(alignment: .leading, spacing: UIConstants.Spacing.medium) {
+            HStack {
+                Text(L10n.Omemo.Security.Identities.device)
+                    .font(.body3)
+                Spacer()
+                Text("\(group.deviceID)")
+                    .font(.body3)
 
                 if group.currentDevice {
-                    Text(L10n.Security.Devices.current)
+                    Text("(\(L10n.Security.Devices.current))")
                         .font(.body4)
                         .foregroundStyle(Color.Material.Text.sub)
                 }
             }
-
             ForEach(presentedIdentities) { identity in
                 VStack(alignment: .leading, spacing: UIConstants.Spacing.small) {
                     HStack(spacing: UIConstants.Spacing.small) {
+                        Text(L10n.Omemo.Security.Status.protocol)
+                            .font(.body3)
+                        Spacer()
                         Text(identity.title)
                             .font(.body3)
-                            .foregroundStyle(Color.Material.Text.sub)
+                    }
 
+                    HStack(spacing: UIConstants.Spacing.small) {
+                        Text(L10n.Omemo.Security.Status.section)
+                            .font(.body3)
                         Spacer()
-
-                        Picker(
-                            L10n.Omemo.Security.Identities.trust,
-                            selection: trustBinding(identity)
-                        ) {
-                            if !identity.trust.isUserSettable {
-                                Text(identity.trust.title)
-                                    .tag(identity.trust)
-                                    .disabled(true)
+                        Menu {
+                            Button(OMEMOTrust.trusted.title) {
+                                trustBinding(identity).wrappedValue = .trusted
                             }
-                            Text(OMEMOTrust.trusted.title)
-                                .tag(OMEMOTrust.trusted)
-                            Text(OMEMOTrust.distrusted.title)
-                                .tag(OMEMOTrust.distrusted)
+
+                            Button(OMEMOTrust.distrusted.title) {
+                                trustBinding(identity).wrappedValue = .distrusted
+                            }
+                        } label: {
+                            Group {
+                                HStack(spacing: UIConstants.Spacing.small) {
+                                    Text(identity.trust.title)
+                                    Image(systemName: "chevron.down")
+                                }
+                            }
+                            .font(.body2)
+                            .foregroundStyle(Color.Sunsetberry.steelblue)
                         }
-                        .labelsHidden()
-                        .pickerStyle(.menu)
-                        .tint(Color.Material.Elements.active)
                         .disabled(group.currentDevice || isWorking)
-                        .font(.body4)
+                        .foregroundStyle(
+                            identity.trust.isUserSettable
+                                ? Color.Material.Elements.active
+                                : Color.Material.Text.sub
+                        )
                     }
 
                     SharedOMEMOFingerprintView(fingerprint: identity.primary.fingerprint)
+                        .padding(.top, UIConstants.Padding.small)
                 }
             }
         }
@@ -112,3 +125,50 @@ private struct PresentedIdentity: Identifiable {
         return primary.protocol.title
     }
 }
+
+// MARK: - preview Sandbox
+// private struct OMEMODevicePreviewSandbox: View {
+//     @State private var trust: OMEMOTrust = .trusted
+//
+//     // swiftlint:disable:next force_try
+//     private let jid = try! BareJID("test@another.im")
+//
+//     var body: some View {
+//         SharedOMEMODeviceView(
+//             group: group,
+//             isWorking: false,
+//             onTrustChange: { trust, _ in
+//                 self.trust = trust
+//             }
+//         )
+//         .background(Color.Material.Background.dark)
+//         .padding()
+//     }
+//
+//     private var group: OMEMODeviceGroup {
+//         OMEMODeviceGroup(
+//             jid: jid,
+//             deviceID: 358_033_794,
+//             identities: [
+//                 identity(protocol: .omemo2),
+//                 identity(protocol: .omemo1)
+//             ]
+//         )
+//     }
+//
+//     private func identity(protocol: OMEMOProtocol) -> OMEMOIdentitySnapshot {
+//         OMEMOIdentitySnapshot(
+//             jid: jid,
+//             protocol: `protocol`,
+//             deviceID: 358_033_794,
+//             trust: trust,
+//             currentDevice: true,
+//             fingerprint: "0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF"
+//         )
+//     }
+// }
+//
+// #Preview {
+//     OMEMODevicePreviewSandbox()
+//     Text("ME")
+// }

@@ -70,12 +70,27 @@ private extension CallScreen {
             VStack(spacing: 24) {
                 avatar(size: 156)
                     .shadow(color: .black.opacity(0.4), radius: 24, y: 12)
-                Text(call.name)
+                peerTitle
                     .font(.largeTitle.weight(.semibold))
-                    .lineLimit(2)
                     .multilineTextAlignment(.center)
             }
             .padding(.horizontal, 36)
+        }
+    }
+
+    @ViewBuilder
+    var peerTitle: some View {
+        if call.name == call.peer.rawValue, let localpart = call.peer.localpart {
+            VStack(spacing: 0) {
+                Text(localpart)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Text("@\(call.peer.domain)")
+            }
+        } else {
+            Text(call.name)
+                .lineLimit(1)
+                .truncationMode(.tail)
         }
     }
 

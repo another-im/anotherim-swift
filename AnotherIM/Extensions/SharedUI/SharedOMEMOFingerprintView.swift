@@ -13,7 +13,7 @@ struct SharedOMEMOFingerprintView: View {
 
     var body: some View {
         if fingerprint.count == 64, fingerprint.allSatisfy(\.isHexDigit) {
-            VStack(spacing: UIConstants.Spacing.halfBig) {
+            VStack(spacing: UIConstants.Spacing.small) {
                 fingerprintRow(0 ..< 4)
                 fingerprintRow(4 ..< 8)
             }

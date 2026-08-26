@@ -354,7 +354,7 @@
 "Omemo.security.policy.footer" = "An authenticated OMEMO opt-out blocks outgoing messages until you explicitly allow plaintext. Encryption can be resumed at any time.";
 "Omemo.security.identities.section" = "Encryption keys";
 "Omemo.security.identities.empty" = "No identities observed";
-"Omemo.security.identities.device" = "Device %d";
+"Omemo.security.identities.device" = "Device";
 "Omemo.security.identities.trust" = "Trust";
 "Omemo.security.identities.ownSection" = "Your devices requiring review";
 "Omemo.security.identities.ownFooter" = "New devices on your account must be trusted or rejected before they participate in encrypted messages.";

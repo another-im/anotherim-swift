@@ -156,10 +156,7 @@ struct ChatOMEMOSecuritySheet: View {
                 .disabled(identity.currentDevice || viewModel.isOMEMOWorking)
             }
 
-            OMEMOFingerprintView(
-                fingerprint: identity.fingerprint,
-                type: identity.protocol
-            )
+            SharedOMEMOFingerprintView(fingerprint: identity.fingerprint)
         }
     }
 
@@ -201,56 +198,5 @@ struct ChatOMEMOSecuritySheet: View {
                 viewModel.setTrust(trust, for: identity)
             }
         )
-    }
-}
-
-private struct OMEMOFingerprintView: View {
-    let identityFingerprintStr: String
-    let proto: OMEMOProtocol
-
-    private let fingerprintGroups: [String]
-
-    init(fingerprint: String, type: OMEMOProtocol) {
-        identityFingerprintStr = fingerprint
-        proto = type
-        fingerprintGroups = OMEMOFingerprintView.calcGroups(value: fingerprint, proto: type)
-    }
-
-    var body: some View {
-        if fingerprintGroups.count != 8 {
-            Text("Damaged fingerprint")
-        } else {
-            VStack(spacing: 8) {
-                fingerprintRow(0 ..< 4)
-                fingerprintRow(4 ..< 8)
-            }
-        }
-    }
-
-    private func fingerprintRow(_ range: Range<Int>) -> some View {
-        HStack(spacing: 8) {
-            ForEach(range, id: \.self) { index in
-                Text(fingerprintGroups[index])
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .frame(maxWidth: .infinity)
-                    .font(.body3semibold)
-                    .foregroundColor(fingerprintGroups[index].colorize)
-            }
-        }
-    }
-
-    private static func calcGroups(value: String, proto: OMEMOProtocol) -> [String] {
-        let start = proto == .omemo1 ? 2 : 0
-        return stride(from: start, to: value.count, by: 8)
-            .map { offset in
-                let start = value.index(value.startIndex, offsetBy: offset)
-                let end = value.index(
-                    start,
-                    offsetBy: min(8, value.distance(from: start, to: value.endIndex))
-                )
-                return String(value[start ..< end])
-            }
-            .map { $0.uppercased() }
     }
 }

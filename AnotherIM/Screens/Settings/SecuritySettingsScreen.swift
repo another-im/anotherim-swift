@@ -128,10 +128,7 @@ private extension SecuritySettingsScreen {
                 )
             }
 
-            Text(formattedFingerprint(identity.fingerprint))
-                .font(.caption.monospaced())
-                .foregroundStyle(Color.Material.Text.sub)
-                .textSelection(.enabled)
+            SharedOMEMOFingerprintView(fingerprint: identity.fingerprint)
         }
     }
 
@@ -149,24 +146,6 @@ private extension SecuritySettingsScreen {
                 }
             }
         )
-    }
-
-    func formattedFingerprint(_ value: String) -> String {
-        let normalized = value.filter(\.isHexDigit).uppercased()
-        var groups: [String] = []
-        var start = normalized.startIndex
-
-        while start < normalized.endIndex {
-            let end = normalized.index(
-                start,
-                offsetBy: 8,
-                limitedBy: normalized.endIndex
-            ) ?? normalized.endIndex
-            groups.append(String(normalized[start ..< end]))
-            start = end
-        }
-
-        return groups.joined(separator: " ")
     }
 }
 

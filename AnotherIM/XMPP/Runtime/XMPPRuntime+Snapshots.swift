@@ -553,13 +553,19 @@ extension XMPPRuntime {
             guard let jidValue = string(item.pointee.jid), let identityJID = try? BareJID(jidValue) else {
                 continue
             }
+            let identityProtocol = OMEMOProtocol(item.pointee.profile)
+            let normalizedFingerprint = identityProtocol == .omemo1
+                && fingerprint.count == 66
+                && fingerprint.hasPrefix("05")
+                ? String(fingerprint.dropFirst(2))
+                : fingerprint
             identities.append(OMEMOIdentitySnapshot(
                 jid: identityJID,
-                protocol: OMEMOProtocol(item.pointee.profile),
+                protocol: identityProtocol,
                 deviceID: item.pointee.device_id,
                 trust: OMEMOTrust(item.pointee.trust),
                 currentDevice: item.pointee.current_device,
-                fingerprint: fingerprint
+                fingerprint: normalizedFingerprint
             ))
         }
         return identities.sorted {

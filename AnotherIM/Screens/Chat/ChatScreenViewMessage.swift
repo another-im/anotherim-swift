@@ -190,7 +190,7 @@ private extension ChatScreenViewMessage {
 private extension ChatScreenViewMessage {
     var avatarView: some View {
         SharedAvatarView(
-            iconType: .charCircle(container.message.dialogJID.rawValue),
+            iconType: .charCircle(container.message.dialogJID),
             iconSize: .extraSmall
         )
     }

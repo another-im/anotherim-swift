@@ -260,7 +260,7 @@ private extension ContactInfoScreen {
             let data = viewModel.avatar?.data,
             let image = UIImage(data: data)
         else {
-            return .charCircle(viewModel.peerJID.rawValue)
+            return .charCircle(viewModel.peerJID)
         }
         return .image(Image(uiImage: image), .clear)
     }

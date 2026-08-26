@@ -166,7 +166,7 @@ private extension AccountSettingsScreen {
             let data = viewModel.avatar?.data,
             let image = UIImage(data: data)
         else {
-            return .charCircle(account.rawValue)
+            return .charCircle(account)
         }
         return .image(Image(uiImage: image), .clear)
     }

@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum SharedListRowIconType {
-    case charCircle(String)
+    case charCircle(BareJID)
     case image(Image, Color)
     case none
 }
@@ -48,12 +48,12 @@ struct SharedAvatarView: View {
 
     var body: some View {
         switch iconType {
-        case .charCircle(let str):
+        case .charCircle(let jid):
             ZStack {
                 Circle()
                     .frame(width: iconSize.size, height: iconSize.size)
-                    .foregroundStyle(str.colorize)
-                Text(str.firstLetter)
+                    .foregroundStyle(jid.rawValue.colorize)
+                Text(jid.rawValue.firstLetter)
                     .foregroundStyle(.white)
                     .font(iconSize.font)
             }

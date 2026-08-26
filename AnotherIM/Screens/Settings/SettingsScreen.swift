@@ -129,7 +129,7 @@ private extension SettingsScreen {
         Section(L10n.Settings.Accounts.header) {
             ForEach(viewModel.accounts) { account in
                 SharedActionListRow(
-                    iconType: .charCircle(account.record.bareJID.rawValue),
+                    iconType: .charCircle(account.record.bareJID),
                     text: account.record.bareJID.rawValue,
                     isTextPlaceholder: false,
                     controlType: .switcher(isOn: enabledBinding(for: account)),

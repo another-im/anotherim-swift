@@ -118,7 +118,7 @@ private extension ContactsListRow {
 
     var iconType: SharedListRowIconType {
         guard let avatar, let image = UIImage(data: avatar.data) else {
-            return .charCircle(jid.rawValue)
+            return .charCircle(jid)
         }
         return .image(Image(uiImage: image), .clear)
     }

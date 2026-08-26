@@ -479,8 +479,8 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
-    func setTrust(_ trust: OMEMOTrust, for identity: OMEMOIdentitySnapshot) {
-        guard supportsOMEMO, omemoControlTask == nil else { return }
+    func setTrust(_ trust: OMEMOTrust, for identities: [OMEMOIdentitySnapshot]) {
+        guard supportsOMEMO, omemoControlTask == nil, !identities.isEmpty else { return }
         guard let runtime = try? appEnv.xmppRuntime() else { return }
         isOMEMOWorking = true
         updateCanSend()
@@ -496,12 +496,14 @@ final class ChatViewModel: ObservableObject {
                 guard let clientID = await runtime.clientID(for: owner) else {
                     throw XMPPError.from(code: AXC_STATUS_NOT_FOUND)
                 }
-                let operationID = try await runtime.setOMEMOTrust(
-                    trust,
-                    identity: identity,
-                    account: owner
-                )
-                _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
+                for identity in identities {
+                    let operationID = try await runtime.setOMEMOTrust(
+                        trust,
+                        identity: identity,
+                        account: owner
+                    )
+                    _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
+                }
                 await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: accountOnline)
             } catch is CancellationError {
                 return

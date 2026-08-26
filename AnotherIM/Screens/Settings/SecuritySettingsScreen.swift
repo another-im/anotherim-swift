@@ -79,70 +79,12 @@ private extension SecuritySettingsScreen {
     }
 
     func deviceGroupRow(_ group: OMEMODeviceGroup, owner: BareJID) -> some View {
-        VStack(alignment: .leading, spacing: UIConstants.Spacing.default) {
-            HStack(spacing: UIConstants.Spacing.small) {
-                Text(L10n.Omemo.Security.Identities.device(Int(group.deviceID)))
-                    .font(.body2)
-                if group.currentDevice {
-                    Text(L10n.Security.Devices.current)
-                        .font(.body4)
-                        .foregroundStyle(Color.Material.Text.sub)
-                }
-            }
-
-            ForEach(group.identities) { identity in
-                identityProtocolRow(identity, owner: owner)
-            }
-        }
-        .padding(.vertical, UIConstants.Padding.small)
-    }
-
-    func identityProtocolRow(_ identity: OMEMOIdentitySnapshot, owner: BareJID) -> some View {
-        VStack(alignment: .leading, spacing: UIConstants.Spacing.small) {
-            HStack {
-                Text(identity.protocol.title)
-                    .font(.body3)
-                    .foregroundStyle(Color.Material.Text.sub)
-
-                Spacer()
-
-                Picker(
-                    L10n.Omemo.Security.Identities.trust,
-                    selection: trustBinding(identity, owner: owner)
-                ) {
-                    if !identity.trust.isUserSettable {
-                        Text(identity.trust.title)
-                            .tag(identity.trust)
-                            .disabled(true)
-                    }
-                    Text(OMEMOTrust.trusted.title)
-                        .tag(OMEMOTrust.trusted)
-                    Text(OMEMOTrust.distrusted.title)
-                        .tag(OMEMOTrust.distrusted)
-                }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .disabled(
-                    identity.currentDevice
-                        || viewModel.workingAccounts.contains(owner)
-                )
-            }
-
-            SharedOMEMOFingerprintView(fingerprint: identity.fingerprint)
-        }
-    }
-
-    func trustBinding(_ identity: OMEMOIdentitySnapshot, owner: BareJID) -> Binding<OMEMOTrust> {
-        Binding(
-            get: {
-                viewModel.identities[owner, default: []]
-                    .first(where: { $0.id == identity.id })?
-                    .trust ?? identity.trust
-            },
-            set: { trust in
-                guard trust.isUserSettable else { return }
+        SharedOMEMODeviceView(
+            group: group,
+            isWorking: viewModel.workingAccounts.contains(owner),
+            onTrustChange: { trust, identities in
                 Task {
-                    await viewModel.setTrust(trust, identity: identity, owner: owner)
+                    await viewModel.setTrust(trust, identities: identities, owner: owner)
                 }
             }
         )
@@ -179,14 +121,20 @@ final class SecuritySettingsViewModel: ObservableObject {
         }
     }
 
-    func setTrust(_ trust: OMEMOTrust, identity: OMEMOIdentitySnapshot, owner: BareJID) async {
+    func setTrust(
+        _ trust: OMEMOTrust,
+        identities: [OMEMOIdentitySnapshot],
+        owner: BareJID
+    ) async {
         await perform(owner) { runtime, clientID in
-            let operationID = try await runtime.setOMEMOTrust(
-                trust,
-                identity: identity,
-                account: owner
-            )
-            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
+            for identity in identities {
+                let operationID = try await runtime.setOMEMOTrust(
+                    trust,
+                    identity: identity,
+                    account: owner
+                )
+                _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
+            }
         }
     }
 }

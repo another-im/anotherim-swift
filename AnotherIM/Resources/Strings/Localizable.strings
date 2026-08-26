@@ -368,6 +368,7 @@
 "Omemo.security.proto.none" = "None";
 "Omemo.security.proto.omemo1" = "OMEMO 1";
 "Omemo.security.proto.omemo2" = "OMEMO 2";
+"Omemo.security.proto.omemo21" = "OMEMO2(1)";
 
 // MARK: - Call
 "Call.status.preparing" = "Preparing…";

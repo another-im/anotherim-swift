@@ -110,54 +110,13 @@ struct ChatOMEMOSecuritySheet: View {
     }
 
     private func deviceGroupRow(_ group: OMEMODeviceGroup) -> some View {
-        VStack(alignment: .leading, spacing: UIConstants.Spacing.default) {
-            HStack(spacing: UIConstants.Spacing.small) {
-                Text(Strings.Identities.device(Int(group.deviceID)))
-                    .font(.body2)
-                if group.currentDevice {
-                    Text(L10n.Security.Devices.current)
-                        .font(.body4)
-                        .foregroundStyle(Color.Material.Text.sub)
-                }
+        SharedOMEMODeviceView(
+            group: group,
+            isWorking: viewModel.isOMEMOWorking,
+            onTrustChange: { trust, identities in
+                viewModel.setTrust(trust, for: identities)
             }
-
-            ForEach(group.identities) { identity in
-                identityProtocolRow(identity)
-            }
-        }
-        .padding(.vertical, UIConstants.Padding.small)
-    }
-
-    private func identityProtocolRow(_ identity: OMEMOIdentitySnapshot) -> some View {
-        VStack(alignment: .leading, spacing: UIConstants.Spacing.small) {
-            HStack {
-                Text(identity.protocol.title)
-                    .font(.body3)
-                    .foregroundStyle(Color.Material.Text.sub)
-
-                Spacer()
-
-                Picker(
-                    Strings.Identities.trust,
-                    selection: trustBinding(identity)
-                ) {
-                    if !identity.trust.isUserSettable {
-                        Text(identity.trust.title)
-                            .tag(identity.trust)
-                            .disabled(true)
-                    }
-                    Text(OMEMOTrust.trusted.title)
-                        .tag(OMEMOTrust.trusted)
-                    Text(OMEMOTrust.distrusted.title)
-                        .tag(OMEMOTrust.distrusted)
-                }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .disabled(identity.currentDevice || viewModel.isOMEMOWorking)
-            }
-
-            SharedOMEMOFingerprintView(fingerprint: identity.fingerprint)
-        }
+        )
     }
 
     private var ownIdentitiesSection: some View {
@@ -184,19 +143,5 @@ struct ChatOMEMOSecuritySheet: View {
             }
             .disabled(viewModel.isOMEMOWorking)
         }
-    }
-
-    private func trustBinding(_ identity: OMEMOIdentitySnapshot) -> Binding<OMEMOTrust> {
-        Binding(
-            get: {
-                viewModel.omemoIdentities.first(where: { $0.id == identity.id })?.trust
-                    ?? viewModel.omemoOwnIdentityBlockers.first(where: { $0.id == identity.id })?.trust
-                    ?? identity.trust
-            },
-            set: { trust in
-                guard trust.isUserSettable else { return }
-                viewModel.setTrust(trust, for: identity)
-            }
-        )
     }
 }

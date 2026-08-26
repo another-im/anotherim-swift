@@ -17,13 +17,13 @@ enum AttachmentSendCancellation {
     case restored([MessageAttachmentDraft])
 }
 
-struct AttachmentAutomaticDownloadPolicy: Equatable, Sendable {
+struct AttachmentAutomaticDownloadPolicy: Equatable {
     let enabled: Bool
     let wifiMaximumByteCount: Int64
     let cellularMaximumByteCount: Int64
 }
 
-enum AttachmentAutomaticDownloadNetwork: Equatable, Sendable {
+enum AttachmentAutomaticDownloadNetwork: Equatable {
     case wifi
     case cellular
 }

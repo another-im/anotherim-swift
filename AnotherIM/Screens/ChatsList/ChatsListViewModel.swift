@@ -1,3 +1,4 @@
+import AnotherXMPPC
 import Foundation
 import SwiftUI
 
@@ -47,7 +48,7 @@ final class ChatsListViewModel: ObservableObject {
 
     func displayName(for peerJID: BareJID, owner: BareJID) -> String {
         if peerJID == owner {
-            return L10n.ChatsList.savedMessages
+            return L10n.ChatsList.selfNotes
         }
         return displayNames[owner]?[peerJID]
             ?? peerJID.localpart
@@ -331,7 +332,7 @@ private extension ChatsListViewModel {
         displayNames[owner] = items.reduce(into: [:]) { result, item in
             let peerJID = item.peerJID
             if peerJID == owner {
-                result[peerJID] = L10n.ChatsList.savedMessages
+                result[peerJID] = L10n.ChatsList.selfNotes
             } else {
                 result[peerJID] = rosterNames[owner]?[peerJID]
                     ?? nicknames[owner]?[peerJID]

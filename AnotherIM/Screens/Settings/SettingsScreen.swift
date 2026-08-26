@@ -64,18 +64,18 @@ struct SettingsScreen: View {
             }
             Button(L10n.Global.cancel, role: .cancel) {}
         }
-        .confirmationDialog(
-            L10n.Settings.Support.help,
-            isPresented: $showsSupportAccountDialog,
-            titleVisibility: .visible
-        ) {
-            ForEach(supportAccounts) { account in
-                Button(account.bareJID.rawValue) {
-                    showSupportChat(account)
-                }
-            }
-            Button(L10n.Global.cancel, role: .cancel) {}
-        }
+        // .confirmationDialog(
+        //     L10n.Settings.Support.help,
+        //     isPresented: $showsSupportAccountDialog,
+        //     titleVisibility: .visible
+        // ) {
+        //     ForEach(supportAccounts) { account in
+        //         Button(account.bareJID.rawValue) {
+        //             showSupportChat(account)
+        //         }
+        //     }
+        //     Button(L10n.Global.cancel, role: .cancel) {}
+        // }
         .alert(
             L10n.Settings.Accounts.Actions.Alert.warning,
             isPresented: Binding(
@@ -227,7 +227,7 @@ private extension SettingsScreen {
                     title: L10n.Settings.Support.help,
                     actionIconType: .app,
                     action: {
-                        requestSupportChat()
+                        openURL(AppVersion.supportContactUrl)
                     }
                 )
                 .disabled(supportAccounts.isEmpty)
@@ -341,28 +341,6 @@ private extension SettingsScreen {
         viewModel.accounts.compactMap { account in
             guard viewModel.isEnabled(account) else { return nil }
             return account.record
-        }
-    }
-
-    func requestSupportChat() {
-        guard let account = supportAccounts.first else { return }
-        if supportAccounts.count == 1 {
-            showSupportChat(account)
-        } else {
-            showsSupportAccountDialog = true
-        }
-    }
-
-    func showSupportChat(_ account: AccountRecord) {
-        guard let peerJID = try? BareJID(AppVersion.supportConversationId) else { return }
-
-        router.showScreen(.push) { _ in
-            ChatScreen(viewModel: .init(
-                appEnv: env,
-                owner: account.bareJID,
-                chat: .empty(peerJID: peerJID),
-                displayName: L10n.Settings.Support.help
-            ))
         }
     }
 

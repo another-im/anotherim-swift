@@ -229,10 +229,9 @@ private extension ContactInfoScreen {
 
     func callActions(_ calls: CallsModel) -> some View {
         HStack(spacing: UIConstants.Spacing.default) {
-            contactActionButton(
-                title: Strings.Action.audioCall,
-                systemImage: "phone.fill",
-                enabled: viewModel.canCall && !calls.hasLiveCall
+            SharedTopBarButton(
+                image: Image(systemName: "phone.fill"),
+                isEnabled: viewModel.canCall && !calls.hasLiveCall
             ) {
                 calls.startOutgoing(
                     owner: viewModel.owner,
@@ -242,10 +241,9 @@ private extension ContactInfoScreen {
                 )
             }
 
-            contactActionButton(
-                title: Strings.Action.videoCall,
-                systemImage: "video.fill",
-                enabled: viewModel.canCall && !calls.hasLiveCall
+            SharedTopBarButton(
+                image: Image(systemName: "video.fill"),
+                isEnabled: viewModel.canCall && !calls.hasLiveCall
             ) {
                 calls.startOutgoing(
                     owner: viewModel.owner,
@@ -255,26 +253,6 @@ private extension ContactInfoScreen {
                 )
             }
         }
-    }
-
-    func contactActionButton(
-        title: String,
-        systemImage: String,
-        enabled: Bool,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            VStack(spacing: UIConstants.Spacing.small) {
-                Image(systemName: systemImage)
-                    .font(.head2semibold)
-                Text(title)
-                    .font(.body3)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, UIConstants.Padding.default)
-        }
-        .buttonStyle(.bordered)
-        .disabled(!enabled)
     }
 
     var avatarIcon: SharedListRowIconType {
@@ -361,12 +339,16 @@ final class ContactInfoViewModel: ObservableObject {
         switch show {
         case .available:
             L10n.Contacts.Presence.online
+
         case .chat:
             Strings.Presence.chat
+
         case .away:
             Strings.Presence.away
+
         case .extendedAway:
             Strings.Presence.extendedAway
+
         case .doNotDisturb:
             Strings.Presence.doNotDisturb
         }

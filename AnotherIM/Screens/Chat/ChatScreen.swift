@@ -66,17 +66,6 @@ struct ChatScreen: View {
                     }
                 )
             },
-            trailing: {
-                if viewModel.chat.peerJID != viewModel.owner, let calls = env.calls {
-                    ChatCallButtons(
-                        calls: calls,
-                        owner: viewModel.owner,
-                        peer: viewModel.chat.peerJID,
-                        name: viewModel.title,
-                        enabled: viewModel.canCall
-                    )
-                }
-            },
             expandable: { _ in
                 securityStatusSurface
             }
@@ -454,29 +443,4 @@ struct ChatAttachmentActivityView: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_: UIActivityViewController, context _: Context) {}
-}
-
-private struct ChatCallButtons: View {
-    @ObservedObject var calls: CallsModel
-    let owner: BareJID
-    let peer: BareJID
-    let name: String
-    let enabled: Bool
-
-    var body: some View {
-        HStack(spacing: UIConstants.Spacing.small) {
-            SharedTopBarButton(
-                image: Image(systemName: "phone.fill"),
-                isEnabled: enabled && !calls.hasLiveCall
-            ) {
-                calls.startOutgoing(owner: owner, peer: peer, name: name, media: .audio)
-            }
-            SharedTopBarButton(
-                image: Image(systemName: "video.fill"),
-                isEnabled: enabled && !calls.hasLiveCall
-            ) {
-                calls.startOutgoing(owner: owner, peer: peer, name: name, media: .video)
-            }
-        }
-    }
 }

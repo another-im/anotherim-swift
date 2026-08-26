@@ -158,7 +158,6 @@ struct OMEMOIdentitySnapshot: Equatable, Identifiable {
     }
 }
 
-
 struct OMEMODeviceGroupID: Hashable {
     let jid: BareJID
     let deviceID: UInt32

@@ -58,11 +58,7 @@ private extension AppAttachmentSettings {
         static let cellularLimitMegabytes = "fileLimitForMobileData"
     }
 
-    static func limit(
-        forKey key: String,
-        defaultValue: Int,
-        defaults: UserDefaults
-    ) -> Int {
+    static func limit(forKey key: String, defaultValue: Int, defaults: UserDefaults) -> Int {
         let value: Int = AppSettingsDefaults.value(
             forKey: key,
             defaultValue: defaultValue,

@@ -22,7 +22,11 @@ enum AppVersion {
     }
 
     static var openSourceUrlString: String {
-        "https://dev.narayana.im/anotherim/another-im-ios"
+        "https://another.im/source.html"
+    }
+
+    static var supportContactUrl: String {
+        "another.im/contact.html"
     }
 
     static var appstoreId: String {
@@ -31,10 +35,6 @@ enum AppVersion {
 
     static var appstoreReviewUrlString: String {
         "https://apps.apple.com/app/id\(appstoreId)?action=write-review"
-    }
-
-    static var supportConversationId: String {
-        "support@another.im"
     }
 }
 

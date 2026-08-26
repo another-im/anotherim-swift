@@ -43,6 +43,7 @@ extension CallsModel {
         case .busy, .timeout:
             .unanswered
 
+        // swiftlint:disable indentation_width
         case .unsupported,
              .connectivityError,
              .applicationError,
@@ -52,5 +53,6 @@ extension CallsModel {
              .accountUnavailable:
             .failed
         }
+        // swiftlint:enable indentation_width
     }
 }

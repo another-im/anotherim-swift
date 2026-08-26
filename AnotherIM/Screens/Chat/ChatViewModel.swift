@@ -78,7 +78,7 @@ final class ChatViewModel: ObservableObject {
 
     var title: String {
         if chat.peerJID == owner {
-            return L10n.ChatsList.savedMessages
+            return L10n.ChatsList.selfNotes
         }
         return peerDisplayName ?? chat.title
     }
@@ -151,7 +151,7 @@ final class ChatViewModel: ObservableObject {
                 attachmentEventsTask = Task { [weak self] in
                     for await event in attachmentEvents {
                         guard !Task.isCancelled else { return }
-                        await self?.handleAttachmentEvent(event)
+                        self?.handleAttachmentEvent(event)
                     }
                 }
             }

@@ -1,8 +1,8 @@
 import Foundation
 import Network
 
-struct NetworkPathState: Equatable, CustomStringConvertible, Sendable {
-    enum Status: String, Sendable {
+struct NetworkPathState: Equatable, CustomStringConvertible {
+    enum Status: String {
         case satisfied
         case unsatisfied
         case requiresConnection = "requires-connection"
@@ -86,7 +86,7 @@ extension NetworkPathState {
     }
 }
 
-struct NetworkPathChange: Equatable, Sendable {
+struct NetworkPathChange: Equatable {
     let previous: NetworkPathState
     let current: NetworkPathState
 }

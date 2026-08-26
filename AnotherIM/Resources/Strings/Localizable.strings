@@ -225,7 +225,7 @@
 
 // MARK: - Chats list screen
 "ChatsList.title" = "Chats";
-"ChatsList.savedMessages" = "Saved Messages";
+"ChatsList.selfNotes" = "Self Notes";
 "ChatsList.Empty.title" = "No Chats Yet";
 "ChatsList.Empty.subtitle" = "Start a conversation with someone";
 "ChatsList.Search.emptyTitle" = "Nothing found";

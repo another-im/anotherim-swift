@@ -3,6 +3,15 @@ import CoreMedia
 import Foundation
 @preconcurrency import WebRTC
 
+struct WebRTCCallbackContext: Equatable, Sendable {
+    let session: CallSessionIdentity
+    let generation: UUID
+
+    func matches(_ current: Self?) -> Bool {
+        self == current
+    }
+}
+
 final actor WebRTCWrapper {
     struct ICE: Equatable {
         let sdp: String
@@ -63,6 +72,7 @@ final actor WebRTCWrapper {
     private let continuation: AsyncStream<Event>.Continuation
     private var connection: RTCPeerConnection?
     private var delegate: WebRTCPeerConnectionDelegate?
+    private var callbackContext: WebRTCCallbackContext?
     private var session: CallSessionIdentity?
     private var remoteDescriptionApplied = false
     private var remoteICE: [ICE] = []
@@ -115,7 +125,12 @@ final actor WebRTCWrapper {
             mandatoryConstraints: ["DtlsSrtpKeyAgreement": kRTCMediaConstraintsValueTrue],
             optionalConstraints: nil
         )
-        let delegate = WebRTCPeerConnectionDelegate(wrapper: self)
+        let callbackContext = WebRTCCallbackContext(session: session, generation: UUID())
+        let delegate = WebRTCPeerConnectionDelegate(
+            wrapper: self,
+            callbackContext: callbackContext
+        )
+        self.callbackContext = callbackContext
         guard let connection = factory.peerConnection(with: configuration, constraints: constraints, delegate: delegate)
         else {
             continuation.yield(.failed(session, "WebRTC peer connection creation failed"))
@@ -145,6 +160,7 @@ final actor WebRTCWrapper {
         await registry.clear()
         connection = nil
         delegate = nil
+        callbackContext = nil
         session = nil
         localVideoTrack = nil
         remoteVideoTrack = nil
@@ -223,13 +239,14 @@ final actor WebRTCWrapper {
         }
     }
 
-    func localCandidate(_ ice: ICE) {
-        guard let session else { return }
-        continuation.yield(.localICE(session, ice))
+    func localCandidate(_ ice: ICE, callbackContext: WebRTCCallbackContext) {
+        guard callbackContext.matches(self.callbackContext) else { return }
+        continuation.yield(.localICE(callbackContext.session, ice))
     }
 
-    func connectionChanged(_ state: ConnectionState) {
-        guard let session else { return }
+    func connectionChanged(_ state: ConnectionState, callbackContext: WebRTCCallbackContext) {
+        guard callbackContext.matches(self.callbackContext) else { return }
+        let session = callbackContext.session
 
         switch state {
         case .connected:
@@ -247,10 +264,10 @@ final actor WebRTCWrapper {
             continuation.yield(.mediaState(session, .disconnected))
             disconnectTask?.cancel()
             let grace: Duration = hasEverConnected ? .seconds(8) : .seconds(15)
-            disconnectTask = Task { [weak self, session] in
+            disconnectTask = Task { [weak self, callbackContext] in
                 try? await Task.sleep(for: grace)
                 guard !Task.isCancelled else { return }
-                await self?.failIfCurrent(session)
+                await self?.failIfCurrent(callbackContext)
             }
 
         case .failed:
@@ -268,8 +285,9 @@ final actor WebRTCWrapper {
         }
     }
 
-    func refreshRemoteVideo() async {
-        guard let connection, let session else { return }
+    func refreshRemoteVideo(callbackContext: WebRTCCallbackContext) async {
+        guard callbackContext.matches(self.callbackContext), let connection else { return }
+        let session = callbackContext.session
         let track = connection.transceivers
             .first { $0.mediaType == .video }?
             .receiver
@@ -277,6 +295,7 @@ final actor WebRTCWrapper {
         guard track !== remoteVideoTrack else { return }
         remoteVideoTrack = track
         await registry.setTrack(track.map(RTCVideoTrackBox.init), kind: .remote)
+        guard callbackContext.matches(self.callbackContext) else { return }
         continuation.yield(.remoteVideo(session, track != nil))
     }
 
@@ -490,9 +509,9 @@ private extension WebRTCWrapper {
         ]
     }
 
-    func failIfCurrent(_ session: CallSessionIdentity) {
-        guard self.session == session else { return }
-        continuation.yield(.failed(session, "WebRTC connection timed out"))
+    func failIfCurrent(_ callbackContext: WebRTCCallbackContext) {
+        guard callbackContext.matches(self.callbackContext) else { return }
+        continuation.yield(.failed(callbackContext.session, "WebRTC connection timed out"))
     }
 
     func fail(_ session: CallSessionIdentity, _ message: String) {

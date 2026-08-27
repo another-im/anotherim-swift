@@ -3,25 +3,29 @@ import Foundation
 
 final class WebRTCPeerConnectionDelegate: NSObject, RTCPeerConnectionDelegate {
     weak var wrapper: WebRTCWrapper?
+    private let callbackContext: WebRTCCallbackContext
 
-    init(wrapper: WebRTCWrapper) {
+    init(wrapper: WebRTCWrapper, callbackContext: WebRTCCallbackContext) {
         self.wrapper = wrapper
+        self.callbackContext = callbackContext
         super.init()
     }
 
     func peerConnection(_: RTCPeerConnection, didGenerate candidate: RTCIceCandidate) {
         guard let wrapper else { return }
         let ice = WebRTCWrapper.ICE(candidate)
+        let context = callbackContext
         Task {
-            await wrapper.localCandidate(ice)
+            await wrapper.localCandidate(ice, callbackContext: context)
         }
     }
 
     func peerConnection(_: RTCPeerConnection, didChange state: RTCPeerConnectionState) {
         guard let wrapper else { return }
         let state = WebRTCWrapper.ConnectionState(state)
+        let context = callbackContext
         Task {
-            await wrapper.connectionChanged(state)
+            await wrapper.connectionChanged(state, callbackContext: context)
         }
     }
 
@@ -46,8 +50,9 @@ final class WebRTCPeerConnectionDelegate: NSObject, RTCPeerConnectionDelegate {
 
     private func refreshRemoteVideo() {
         guard let wrapper else { return }
+        let context = callbackContext
         Task {
-            await wrapper.refreshRemoteVideo()
+            await wrapper.refreshRemoteVideo(callbackContext: context)
         }
     }
 }

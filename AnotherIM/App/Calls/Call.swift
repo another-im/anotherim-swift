@@ -1,6 +1,6 @@
 import Foundation
 
-struct CallSessionIdentity: Equatable, Hashable {
+struct CallSessionIdentity: Equatable, Hashable, Sendable {
     let callID: UUID
     let sessionID: String
 }

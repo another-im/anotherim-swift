@@ -165,19 +165,22 @@ final class CallsModel: ObservableObject {
         guard var call = activeCall, !call.isCallKitEndRequested else { return }
         call.isCallKitEndRequested = true
         call.localFailureReason = nil
+        call.phase = .ending
+        activeCall = call
+        if let session = call.session {
+            Task { [rtc] in
+                await rtc.stop(session: session)
+            }
+        }
         if call.isKnownToCallKit {
-            activeCall = call
             callKit.requestEnd(call)
         } else if call.isCallKitStartRequested || call.startOperationID != nil {
             call.cancelBeforeSession = true
-            call.phase = .ending
             activeCall = call
             Task { [weak self] in
                 await self?.endWithoutCallKit(callID: call.id)
             }
         } else {
-            call.phase = .ending
-            activeCall = call
             Task { [weak self] in
                 await self?.finish(callID: call.id, reason: .cancelled, reportCallKit: false)
             }
@@ -236,10 +239,10 @@ final class CallsModel: ObservableObject {
         call.phase = .ending
         call.finishedAt = Date()
         activeCall = call
+        await rtc.stop(session: call.session)
         if let sessionID = call.sessionID {
             _ = try? await runtime.endCall(sessionID: sessionID, reason: call.connectedAt == nil ? .cancel : .success, account: call.owner)
         }
-        await rtc.stop(session: call.session)
         if call.isKnownToCallKit {
             callKit.reportEnded(call, reason: .failed)
         }
@@ -296,17 +299,6 @@ private extension CallsModel {
             services[account] = event.services.filter(\.isUsable)
             return
         }
-        if
-            event.state == .outgoingProposed,
-            let sessionID = event.sessionID,
-            let operationID = event.operationID,
-            let owner = cancelledStartAccounts.removeValue(forKey: operationID)
-        // swiftlint:disable:next opening_brace
-        {
-            _ = try? await runtime.endCall(sessionID: sessionID, reason: .cancel, account: owner)
-            return
-        }
-
         switch event.kind {
         case .stateChanged:
             await handleState(event, account: account)
@@ -343,22 +335,7 @@ private extension CallsModel {
         }
 
         guard var call = matchingCall(event, account: account) else { return }
-
-        if
-            call.sessionID == nil,
-            event.state == .outgoingProposed,
-            event.operationID == call.startOperationID,
-            let sessionID = event.sessionID
-        // swiftlint:disable:next opening_brace
-        {
-            call.sessionID = sessionID
-            call.signalingState = event.state
-            activeCall = call
-            if call.cancelBeforeSession {
-                await sendEnd(callID: call.id, reason: .cancel)
-            }
-            return
-        }
+        guard call.acceptsSignalingEvent(event.state) else { return }
 
         call.signalingState = event.state
         call.mediaState = event.mediaState
@@ -593,8 +570,9 @@ private extension CallsModel {
 
         do {
             let operation = try await runtime.startCall(to: call.peer, media: call.media.xmpp, account: call.owner)
-            guard var current = activeCall, current.id == callID else {
+            guard let current = activeCall, current.id == callID else {
                 cancelledStartAccounts[operation] = call.owner
+                track(operation, as: .start(callID), account: call.owner)
                 callKit.complete(.start, callID: callID, success: false)
                 return
             }
@@ -690,12 +668,22 @@ private extension CallsModel {
         call.isCallKitEndRequested = true
         call.localFailureReason = nil
         activeCall = call
+        await rtc.stop(session: call.session)
+
+        guard var current = activeCall, current.id == callID else {
+            callKit.complete(.end, callID: callID, success: true)
+            return
+        }
+        if case .finished = current.phase {
+            callKit.complete(.end, callID: callID, success: true)
+            return
+        }
+        call = current
         callKit.complete(.end, callID: callID, success: true)
 
         guard let sessionID = call.sessionID else {
             call.cancelBeforeSession = true
             activeCall = call
-            await rtc.stop(session: call.session)
             return
         }
 
@@ -801,6 +789,11 @@ private extension CallsModel {
                 break
             }
             activeCall = call
+            if state == .failed {
+                await rtc.stop(session: session)
+                guard let current = activeCall, current.id == call.id else { return }
+                if case .finished = current.phase { return }
+            }
             do {
                 let operation = try await runtime.reportCallMediaState(
                     state,
@@ -841,30 +834,48 @@ private extension CallsModel {
                 guard let clientID = await runtime.clientID(for: account) else {
                     throw XMPPError.from(code: AXC_STATUS_NOT_FOUND)
                 }
-                _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
+                let result = try await runtime.waitForCompletion(operationID, clientID: clientID)
                 guard !Task.isCancelled else { return }
-                await self?.complete(operationID, operation: operation, error: nil)
+                await self?.complete(operationID, operation: operation, result: result, error: nil)
             } catch is CancellationError {
                 return
             } catch {
                 guard !Task.isCancelled else { return }
-                await self?.complete(operationID, operation: operation, error: error)
+                await self?.complete(operationID, operation: operation, result: nil, error: error)
             }
         }
         operationTasks[operationID] = OperationTask(kind: operation, task: task)
     }
 
-    private func complete(_ operationID: XMPPOperationID, operation: OperationKind, error: (any Error)?) async {
+    private func complete(
+        _ operationID: XMPPOperationID,
+        operation: OperationKind,
+        result: XMPPActionResult?,
+        error: (any Error)?
+    ) async {
         operationTasks.removeValue(forKey: operationID)
-        if cancelledStartAccounts[operationID] != nil {
-            if error != nil {
-                cancelledStartAccounts.removeValue(forKey: operationID)
-            }
+        if let owner = cancelledStartAccounts.removeValue(forKey: operationID) {
+            guard error == nil, let sessionID = result?.sessionID else { return }
+            _ = try? await runtime.endCall(sessionID: sessionID, reason: .cancel, account: owner)
             return
         }
         guard let call = activeCall, call.id == operation.callID else { return }
 
         guard let error else {
+            if case .start = operation {
+                guard call.startOperationID == operationID else { return }
+                guard let result else { return }
+                var updated = call
+                guard Self.bindStartSession(operationID: operationID, result: result, call: &updated) else {
+                    await finish(callID: call.id, reason: .applicationError, reportCallKit: true)
+                    return
+                }
+                activeCall = updated
+                if updated.cancelBeforeSession {
+                    await sendEnd(callID: updated.id, reason: .cancel)
+                }
+                return
+            }
             if case .description = operation {
                 var updated = call
                 updated.isLocalDescriptionPending = false
@@ -997,6 +1008,10 @@ private extension CallsModel {
         guard var call = activeCall, call.id == callID, let sessionID = call.sessionID else { return }
         call.phase = .ending
         activeCall = call
+        await rtc.stop(session: call.session)
+        guard let current = activeCall, current.id == callID else { return }
+        if case .finished = current.phase { return }
+        call = current
         do {
             let operation = try await runtime.endCall(sessionID: sessionID, reason: reason, account: call.owner)
             track(operation, as: .end(callID), account: call.owner)
@@ -1016,12 +1031,31 @@ private extension CallsModel {
         updated.phase = .ending
         updated.localFailureReason = reason
         activeCall = updated
+        await rtc.stop(session: session)
+        guard let current = activeCall, current.id == call.id else { return }
+        if case .finished = current.phase { return }
         do {
             let operation = try await runtime.reportCallMediaState(.failed, sessionID: session.sessionID, account: call.owner)
             track(operation, as: .media(call.id), account: call.owner)
         } catch {
             await finish(callID: call.id, reason: reason, reportCallKit: true)
         }
+    }
+}
+
+extension CallsModel {
+    nonisolated static func bindStartSession(
+        operationID: XMPPOperationID,
+        result: XMPPActionResult,
+        call: inout Call
+    ) -> Bool {
+        guard call.startOperationID == operationID, call.sessionID == nil, let sessionID = result.sessionID else {
+            return false
+        }
+        call.startOperationID = nil
+        call.sessionID = sessionID
+        call.signalingState = .outgoingProposed
+        return true
     }
 }
 
@@ -1058,14 +1092,13 @@ private extension CallsModel {
     }
 
     func matchingCall(_ event: XMPPCallEvent, account: BareJID) -> Call? {
-        guard let call = activeCall, call.owner == account else { return nil }
-        if let sessionID = event.sessionID, let localSessionID = call.sessionID {
-            return sessionID == localSessionID ? call : nil
-        }
-        if call.sessionID == nil, event.operationID == call.startOperationID {
-            return call
-        }
-        return nil
+        guard
+            let call = activeCall,
+            call.owner == account,
+            let sessionID = event.sessionID,
+            sessionID == call.sessionID
+        else { return nil }
+        return call
     }
 
     func matchingCall(_ session: CallSessionIdentity) -> Call? {

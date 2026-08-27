@@ -178,11 +178,7 @@ private extension XMPPEventPump {
 
         case AXC_EVENT_CALL_RESULT:
             if let result = axc_client_event_call_result(event) {
-                operationResult = actionResult(
-                    operationID: result.pointee.operation_id,
-                    actionType: UInt32(result.pointee.operation.rawValue),
-                    status: result.pointee.status
-                )
+                operationResult = callActionResult(result.pointee)
             }
 
         case AXC_EVENT_MESSAGE_PAGE_LOADED, AXC_EVENT_MESSAGE_DETAIL_LOADED:
@@ -326,11 +322,21 @@ private extension XMPPEventPump {
         )
     }
 
+    static func callActionResult(_ result: axc_call_result_t) -> XMPPActionResult {
+        actionResult(
+            operationID: result.operation_id,
+            actionType: UInt32(result.operation.rawValue),
+            status: result.status,
+            sessionID: string(result.session_id)
+        )
+    }
+
     static func actionResult(
         operationID: UInt64,
         actionType: UInt32,
         status: axc_status_t,
-        messageIdentifier: String? = nil
+        messageIdentifier: String? = nil,
+        sessionID: String? = nil
     ) -> XMPPActionResult {
         XMPPActionResult(
             operationID: XMPPOperationID(rawValue: operationID),
@@ -343,7 +349,8 @@ private extension XMPPEventPump {
                     operationID: operationID,
                     actionType: actionType
                 ),
-            messageIdentifier: messageIdentifier
+            messageIdentifier: messageIdentifier,
+            sessionID: sessionID
         )
     }
 
@@ -530,7 +537,6 @@ private extension XMPPEventPump {
             descriptionType: callDescriptionType(value.description_type),
             reason: callReason(value.reason),
             media: XMPPCallMedia(rawValue: value.media_mask),
-            operationID: nil,
             sessionID: string(value.session_id),
             peerJID: string(value.peer_jid),
             selectedFullJID: string(value.selected_full_jid),

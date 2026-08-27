@@ -110,4 +110,8 @@ struct Call: Equatable, Identifiable {
         default: false
         }
     }
+
+    func acceptsSignalingEvent(_ state: XMPPCallState) -> Bool {
+        state == .ended || !isEndingOrFinished
+    }
 }

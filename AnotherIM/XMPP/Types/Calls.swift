@@ -113,7 +113,6 @@ struct XMPPCallEvent: Equatable, Sendable {
     let descriptionType: XMPPCallDescriptionType
     let reason: XMPPCallReason
     let media: XMPPCallMedia
-    let operationID: XMPPOperationID?
     let sessionID: String?
     let peerJID: String?
     let selectedFullJID: String?

@@ -14,19 +14,22 @@ struct XMPPActionResult: Equatable {
     let status: Status
     let error: XMPPError?
     let messageIdentifier: String?
+    let sessionID: String?
 
     init(
         operationID: XMPPOperationID,
         actionType: UInt32,
         status: Status,
         error: XMPPError?,
-        messageIdentifier: String? = nil
+        messageIdentifier: String? = nil,
+        sessionID: String? = nil
     ) {
         self.operationID = operationID
         self.actionType = actionType
         self.status = status
         self.error = error
         self.messageIdentifier = messageIdentifier
+        self.sessionID = sessionID
     }
 }
 

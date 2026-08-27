@@ -3,9 +3,13 @@ import Foundation
 
 extension XMPPRuntime {
     @discardableResult
-    func startCall(to peer: BareJID, media: XMPPCallMedia, account: BareJID) throws -> XMPPOperationID {
+    func startCall(to peer: BareJID, media: XMPPCallMedia, account: BareJID) throws -> XMPPOperationID? {
+        guard
+            let clientID = accountClients[account],
+            clients[clientID]?.state.permitsOnlineActions == true
+        else { return nil }
         let peerCString = try TemporaryCString(peer.rawValue)
-        return try perform(try requiredOnlineAccountClientID(account)) { client, operationID in
+        return try perform(clientID) { client, operationID in
             axc_client_call_start(client, operationID, peerCString.constPointer, media.rawValue)
         }
     }

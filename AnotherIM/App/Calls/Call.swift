@@ -132,6 +132,14 @@ struct Call: Equatable, Identifiable {
         }
     }
 
+    var needsOutgoingSignalingStart: Bool {
+        direction == .outgoing &&
+            isKnownToCallKit &&
+            sessionID == nil &&
+            startOperationID == nil &&
+            !isEndingOrFinished
+    }
+
     func acceptsSignalingEvent(_ state: XMPPCallState) -> Bool {
         state == .ended || !isEndingOrFinished
     }

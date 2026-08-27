@@ -308,6 +308,10 @@ private extension CallsModel {
         case .disconnected, .streamManagementFailed, .streamManagementResumeFailed:
             handleSignalingInterruption(account: account)
 
+        case .sessionReady:
+            guard let call = activeCall, call.owner == account, call.needsOutgoingSignalingStart else { return }
+            await startOutgoingSignalingIfPossible(callID: call.id)
+
         case .saslFailed:
             guard let call = activeCall, call.owner == account, !call.isEndingOrFinished else { return }
             await finish(callID: call.id, reason: .accountUnavailable, reportCallKit: true)
@@ -658,7 +662,7 @@ private extension CallsModel {
     }
 
     func startCallKitAction(_ callID: UUID, actionID: UUID) async {
-        guard let call = activeCall, call.id == callID, call.direction == .outgoing else {
+        guard var call = activeCall, call.id == callID, call.direction == .outgoing else {
             callKit.complete(actionID, success: false)
             return
         }
@@ -668,31 +672,41 @@ private extension CallsModel {
             return
         }
 
+        call.isKnownToCallKit = true
+        call.phase = .calling
+        activeCall = call
+        callKit.complete(actionID, success: true)
+        await startOutgoingSignalingIfPossible(callID: callID)
+    }
+
+    func startOutgoingSignalingIfPossible(callID: UUID) async {
+        guard let call = activeCall, call.id == callID, call.needsOutgoingSignalingStart else { return }
+
         do {
-            let operation = try await runtime.startCall(to: call.peer, media: call.media.xmpp, account: call.owner)
-            guard var current = activeCall, current.id == callID else {
+            guard let operation = try await runtime.startCall(
+                to: call.peer,
+                media: call.media.xmpp,
+                account: call.owner
+            ) else { return }
+            guard var current = activeCall, current.id == callID, current.needsOutgoingSignalingStart else {
                 cancelledStartAccounts[operation] = call.owner
                 track(operation, as: .start(callID), account: call.owner)
-                callKit.complete(actionID, success: false)
                 return
             }
             current.startOperationID = operation
-            current.isKnownToCallKit = true
-            current.phase = current.isCallKitEndRequested ? .ending : .calling
-            current.cancelBeforeSession = current.cancelBeforeSession || current.isCallKitEndRequested
             activeCall = current
             track(operation, as: .start(callID), account: call.owner)
-            callKit.complete(actionID, success: true)
-            if current.isCallKitEndRequested {
-                callKit.requestEnd(current)
-            }
         } catch {
-            callKit.complete(actionID, success: false)
+            guard let current = activeCall, current.id == callID, !current.isEndingOrFinished else { return }
+            if Self.shouldRetryOutgoingStart(error) {
+                log("outgoing call start deferred", owner: call.owner, callID: callID, error: error)
+                return
+            }
             log("outgoing call start failed", owner: call.owner, callID: callID, error: error)
             await finish(
                 callID: callID,
-                reason: finishReason(error, fallback: .accountUnavailable),
-                reportCallKit: false
+                reason: Self.outgoingStartFailureReason(error),
+                reportCallKit: true
             )
         }
     }
@@ -811,8 +825,12 @@ private extension CallsModel {
         callKit.complete(actionID, success: true)
 
         guard let sessionID = call.sessionID else {
-            call.cancelBeforeSession = true
-            activeCall = call
+            if call.startOperationID != nil {
+                call.cancelBeforeSession = true
+                activeCall = call
+            } else {
+                await finish(callID: callID, reason: .cancelled, reportCallKit: false)
+            }
             return
         }
 
@@ -1030,7 +1048,20 @@ private extension CallsModel {
                 )
                 return
 
-            case .start, .respond, .description:
+            case .start:
+                var updated = call
+                updated.startOperationID = nil
+                updated.phase = .reconnecting
+                activeCall = updated
+                log(
+                    "outgoing call start interrupted by reconnect",
+                    owner: call.owner,
+                    callID: call.id,
+                    error: error
+                )
+                return
+
+            case .respond, .description:
                 log(
                     "call signaling interrupted by reconnect",
                     owner: call.owner,
@@ -1050,9 +1081,14 @@ private extension CallsModel {
             var updated = call
             updated.startOperationID = nil
             activeCall = updated
+            if Self.shouldRetryOutgoingStart(error) {
+                updated.phase = .reconnecting
+                activeCall = updated
+                return
+            }
             await finish(
                 callID: call.id,
-                reason: finishReason(error, fallback: .accountUnavailable),
+                reason: Self.outgoingStartFailureReason(error),
                 reportCallKit: true
             )
 
@@ -1176,6 +1212,27 @@ private extension CallsModel {
 }
 
 extension CallsModel {
+    nonisolated static func shouldRetryOutgoingStart(_ error: any Error) -> Bool {
+        guard let error = error as? XMPPError else { return false }
+        return error.code == Int32(AXC_STATUS_INTERRUPTED.rawValue) ||
+            error.code == Int32(AXC_STATUS_CLOSED.rawValue) ||
+            error.code == Int32(AXC_STATUS_IO.rawValue)
+    }
+
+    nonisolated static func outgoingStartFailureReason(_ error: any Error) -> Call.FinishReason {
+        guard let error = error as? XMPPError else { return .applicationError }
+        switch error.code {
+        case Int32(AXC_STATUS_BUSY.rawValue):
+            return .busy
+
+        case Int32(AXC_STATUS_TIMEOUT.rawValue):
+            return .timeout
+
+        default:
+            return .applicationError
+        }
+    }
+
     nonisolated static func bindStartSession(
         operationID: XMPPOperationID,
         result: XMPPActionResult,

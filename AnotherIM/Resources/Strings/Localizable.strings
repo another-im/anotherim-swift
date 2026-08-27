@@ -399,6 +399,7 @@
 "Call.finish.permission" = "Microphone or camera access is disabled";
 "Call.finish.callkit" = "The system could not start the call";
 "Call.finish.account" = "Account is offline";
+"Call.finish.answeredElsewhere" = "Answered on another device";
 
 
 

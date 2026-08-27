@@ -341,6 +341,7 @@ private extension CallScreen {
         case .permissionDenied: L10n.Call.Finish.permission
         case .callKitFailed: L10n.Call.Finish.callkit
         case .accountUnavailable: L10n.Call.Finish.account
+        case .answeredElsewhere: L10n.Call.Finish.answeredElsewhere
         }
     }
 }

@@ -116,6 +116,7 @@ struct XMPPCallEvent: Equatable, Sendable {
     let sessionID: String?
     let peerJID: String?
     let selectedFullJID: String?
+    let selectedHere: Bool
     let sdp: String?
     let candidate: String?
     let mid: String?

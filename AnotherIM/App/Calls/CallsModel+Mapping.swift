@@ -35,13 +35,16 @@ extension CallsModel {
         }
     }
 
-    func callKitReason(_ reason: Call.FinishReason) -> CXCallEndedReason {
+    nonisolated static func callKitReason(_ reason: Call.FinishReason) -> CXCallEndedReason {
         switch reason {
         case .ended, .declined, .cancelled:
             .remoteEnded
 
         case .busy, .timeout:
             .unanswered
+
+        case .answeredElsewhere:
+            .answeredElsewhere
 
         // swiftlint:disable indentation_width
         case .unsupported,

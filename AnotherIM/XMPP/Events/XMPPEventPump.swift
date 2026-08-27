@@ -322,15 +322,6 @@ private extension XMPPEventPump {
         )
     }
 
-    static func callActionResult(_ result: axc_call_result_t) -> XMPPActionResult {
-        actionResult(
-            operationID: result.operation_id,
-            actionType: UInt32(result.operation.rawValue),
-            status: result.status,
-            sessionID: string(result.session_id)
-        )
-    }
-
     static func actionResult(
         operationID: UInt64,
         actionType: UInt32,
@@ -510,44 +501,6 @@ private extension XMPPEventPump {
         }
     }
 
-    static func copyCall(_ value: axc_call_event_t) -> XMPPCallEvent {
-        var services: [XMPPCallExternalService] = []
-        if let pointer = value.services {
-            services.reserveCapacity(value.service_count)
-            for index in 0 ..< value.service_count {
-                let service = pointer[index]
-                services.append(XMPPCallExternalService(
-                    type: service.type == AXC_CALL_EXTERNAL_SERVICE_TURN ? .turn : .stun,
-                    transport: callTransport(service.transport),
-                    host: string(service.host) ?? "",
-                    port: service.port,
-                    restricted: service.restricted,
-                    expiresAt: service.expires_at > 0
-                        ? Date(timeIntervalSince1970: TimeInterval(service.expires_at))
-                        : nil,
-                    username: string(service.username),
-                    password: string(service.password)
-                ))
-            }
-        }
-        return XMPPCallEvent(
-            kind: callEventKind(value.kind),
-            state: callState(value.state),
-            mediaState: callMediaState(value.media_state),
-            descriptionType: callDescriptionType(value.description_type),
-            reason: callReason(value.reason),
-            media: XMPPCallMedia(rawValue: value.media_mask),
-            sessionID: string(value.session_id),
-            peerJID: string(value.peer_jid),
-            selectedFullJID: string(value.selected_full_jid),
-            sdp: string(value.sdp),
-            candidate: string(value.candidate),
-            mid: string(value.mid),
-            mLineIndex: value.mline_index,
-            services: services
-        )
-    }
-
     static func callEventKind(_ value: axc_call_event_kind_t) -> XMPPCallEventKind {
         switch value {
         case AXC_CALL_EVENT_STATE_CHANGED: .stateChanged
@@ -618,5 +571,55 @@ private extension XMPPEventPump {
         case AXC_CALL_EXTERNAL_SERVICE_TRANSPORT_UNSPECIFIED: .unspecified
         default: .unknown
         }
+    }
+}
+
+extension XMPPEventPump {
+    static func callActionResult(_ result: axc_call_result_t) -> XMPPActionResult {
+        actionResult(
+            operationID: result.operation_id,
+            actionType: UInt32(result.operation.rawValue),
+            status: result.status,
+            sessionID: string(result.session_id)
+        )
+    }
+
+    static func copyCall(_ value: axc_call_event_t) -> XMPPCallEvent {
+        var services: [XMPPCallExternalService] = []
+        if let pointer = value.services {
+            services.reserveCapacity(value.service_count)
+            for index in 0 ..< value.service_count {
+                let service = pointer[index]
+                services.append(XMPPCallExternalService(
+                    type: service.type == AXC_CALL_EXTERNAL_SERVICE_TURN ? .turn : .stun,
+                    transport: callTransport(service.transport),
+                    host: string(service.host) ?? "",
+                    port: service.port,
+                    restricted: service.restricted,
+                    expiresAt: service.expires_at > 0
+                        ? Date(timeIntervalSince1970: TimeInterval(service.expires_at))
+                        : nil,
+                    username: string(service.username),
+                    password: string(service.password)
+                ))
+            }
+        }
+        return XMPPCallEvent(
+            kind: callEventKind(value.kind),
+            state: callState(value.state),
+            mediaState: callMediaState(value.media_state),
+            descriptionType: callDescriptionType(value.description_type),
+            reason: callReason(value.reason),
+            media: XMPPCallMedia(rawValue: value.media_mask),
+            sessionID: string(value.session_id),
+            peerJID: string(value.peer_jid),
+            selectedFullJID: string(value.selected_full_jid),
+            selectedHere: value.selected_here,
+            sdp: string(value.sdp),
+            candidate: string(value.candidate),
+            mid: string(value.mid),
+            mLineIndex: value.mline_index,
+            services: services
+        )
     }
 }

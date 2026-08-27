@@ -2,6 +2,26 @@ import AVFoundation
 import CallKit
 import Foundation
 
+struct CallKitActionStore {
+    private(set) var actions: [UUID: CXAction] = [:]
+
+    var count: Int {
+        actions.count
+    }
+
+    mutating func store(_ action: CXAction) {
+        actions[action.uuid] = action
+    }
+
+    mutating func take(_ actionID: UUID) -> CXAction? {
+        actions.removeValue(forKey: actionID)
+    }
+
+    mutating func removeAll() {
+        actions.removeAll()
+    }
+}
+
 final class CallKitController: NSObject, CXProviderDelegate, @unchecked Sendable {
     enum ActionKind: Hashable {
         case start
@@ -11,24 +31,19 @@ final class CallKitController: NSObject, CXProviderDelegate, @unchecked Sendable
     }
 
     enum Event {
-        case action(ActionKind, UUID)
-        case mute(UUID, Bool)
+        case action(ActionKind, UUID, UUID)
+        case mute(UUID, UUID, Bool)
         case transactionFailed(ActionKind, UUID, String)
         case actionTimedOut(ActionKind, UUID)
         case audioSession(Bool)
         case reset
     }
 
-    private struct ActionKey: Hashable {
-        let kind: ActionKind
-        let callID: UUID
-    }
-
     private let provider: CXProvider
     private let controller = CXCallController()
     private let continuation: AsyncStream<Event>.Continuation
     private let lock = NSLock()
-    private var actions: [ActionKey: CXAction] = [:]
+    private var actions = CallKitActionStore()
     let events: AsyncStream<Event>
 
     override init() {
@@ -80,8 +95,8 @@ final class CallKitController: NSObject, CXProviderDelegate, @unchecked Sendable
         provider.reportCall(with: call.id, endedAt: call.finishedAt ?? Date(), reason: reason)
     }
 
-    func complete(_ kind: ActionKind, callID: UUID, success: Bool) {
-        let action = takeAction(kind, callID: callID)
+    func complete(_ actionID: UUID, success: Bool) {
+        let action = takeAction(actionID)
         if success {
             action?.fulfill()
         } else {
@@ -91,23 +106,23 @@ final class CallKitController: NSObject, CXProviderDelegate, @unchecked Sendable
 
     func provider(_: CXProvider, perform action: CXStartCallAction) {
         provider.reportOutgoingCall(with: action.callUUID, startedConnectingAt: Date())
-        store(action, kind: .start)
-        continuation.yield(.action(.start, action.callUUID))
+        store(action)
+        continuation.yield(.action(.start, action.callUUID, action.uuid))
     }
 
     func provider(_: CXProvider, perform action: CXAnswerCallAction) {
-        store(action, kind: .answer)
-        continuation.yield(.action(.answer, action.callUUID))
+        store(action)
+        continuation.yield(.action(.answer, action.callUUID, action.uuid))
     }
 
     func provider(_: CXProvider, perform action: CXEndCallAction) {
-        store(action, kind: .end)
-        continuation.yield(.action(.end, action.callUUID))
+        store(action)
+        continuation.yield(.action(.end, action.callUUID, action.uuid))
     }
 
     func provider(_: CXProvider, perform action: CXSetMutedCallAction) {
-        store(action, kind: .mute)
-        continuation.yield(.mute(action.callUUID, action.isMuted))
+        store(action)
+        continuation.yield(.mute(action.callUUID, action.uuid, action.isMuted))
     }
 
     func provider(_: CXProvider, perform action: CXSetHeldCallAction) {
@@ -156,7 +171,7 @@ final class CallKitController: NSObject, CXProviderDelegate, @unchecked Sendable
         default:
             return
         }
-        _ = takeAction(kind, callID: callAction.callUUID)
+        _ = takeAction(action.uuid)
         continuation.yield(.actionTimedOut(kind, callAction.callUUID))
     }
 
@@ -172,16 +187,16 @@ final class CallKitController: NSObject, CXProviderDelegate, @unchecked Sendable
         CXHandle(type: .generic, value: call.name)
     }
 
-    private func store(_ action: CXAction, kind: ActionKind) {
-        guard let callAction = action as? CXCallAction else { return }
+    private func store(_ action: CXAction) {
+        guard action is CXCallAction else { return }
         lock.locked {
-            actions[ActionKey(kind: kind, callID: callAction.callUUID)] = action
+            actions.store(action)
         }
     }
 
-    private func takeAction(_ kind: ActionKind, callID: UUID) -> CXAction? {
+    private func takeAction(_ actionID: UUID) -> CXAction? {
         lock.locked {
-            actions.removeValue(forKey: ActionKey(kind: kind, callID: callID))
+            actions.take(actionID)
         }
     }
 }

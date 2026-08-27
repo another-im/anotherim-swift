@@ -12,6 +12,18 @@ struct WebRTCCallbackContext: Equatable, Sendable {
     }
 }
 
+struct WebRTCCameraState {
+    private(set) var position: AVCaptureDevice.Position = .front
+
+    mutating func reset() {
+        position = .front
+    }
+
+    mutating func toggle() {
+        position = position == .front ? .back : .front
+    }
+}
+
 final actor WebRTCWrapper {
     struct ICE: Equatable {
         let sdp: String
@@ -79,7 +91,7 @@ final actor WebRTCWrapper {
     private var localVideoTrack: RTCVideoTrack?
     private var remoteVideoTrack: RTCVideoTrack?
     private var capturer: RTCCameraVideoCapturer?
-    private var cameraPosition: AVCaptureDevice.Position = .front
+    private var cameraState = WebRTCCameraState()
     private var wantsVideo = false
     private var disconnectTask: Task<Void, Never>?
     private var hasEverConnected = false
@@ -109,17 +121,13 @@ final actor WebRTCWrapper {
     func start(session: CallSessionIdentity, video: Bool, services: [XMPPCallExternalService]) async {
         await stop()
         self.session = session
+        cameraState.reset()
         wantsVideo = video
         remoteDescriptionApplied = false
         remoteICE.removeAll()
         hasEverConnected = false
 
-        let configuration = RTCConfiguration()
-        configuration.sdpSemantics = .unifiedPlan
-        configuration.bundlePolicy = .maxBundle
-        configuration.rtcpMuxPolicy = .require
-        configuration.continualGatheringPolicy = .gatherContinually
-        configuration.iceServers = makeICEServers(services)
+        let configuration = makeConfiguration(services)
 
         let constraints = RTCMediaConstraints(
             mandatoryConstraints: ["DtlsSrtpKeyAgreement": kRTCMediaConstraintsValueTrue],
@@ -239,6 +247,13 @@ final actor WebRTCWrapper {
         }
     }
 
+    func updateICEServers(session expected: CallSessionIdentity, services: [XMPPCallExternalService]) -> Bool? {
+        guard session == expected, let connection else { return nil }
+        let configuration = connection.configuration
+        configuration.iceServers = makeICEServers(services)
+        return connection.setConfiguration(configuration)
+    }
+
     func localCandidate(_ ice: ICE, callbackContext: WebRTCCallbackContext) {
         guard callbackContext.matches(self.callbackContext) else { return }
         continuation.yield(.localICE(callbackContext.session, ice))
@@ -335,20 +350,30 @@ final actor WebRTCWrapper {
     func setVideo(_ enabled: Bool) async {
         localVideoTrack?.isEnabled = enabled
         if enabled {
-            await startCapture(position: cameraPosition)
+            await startCapture(position: cameraState.position)
         } else {
             await stopCapture(report: true)
         }
     }
 
     func switchCamera() async {
-        cameraPosition = cameraPosition == .front ? .back : .front
+        cameraState.toggle()
         await stopCapture(report: false)
-        await startCapture(position: cameraPosition)
+        await startCapture(position: cameraState.position)
     }
 }
 
 private extension WebRTCWrapper {
+    func makeConfiguration(_ services: [XMPPCallExternalService]) -> RTCConfiguration {
+        let configuration = RTCConfiguration()
+        configuration.sdpSemantics = .unifiedPlan
+        configuration.bundlePolicy = .maxBundle
+        configuration.rtcpMuxPolicy = .require
+        configuration.continualGatheringPolicy = .gatherContinually
+        configuration.iceServers = makeICEServers(services)
+        return configuration
+    }
+
     func makeICEServers(_ services: [XMPPCallExternalService]) -> [RTCIceServer] {
         services.compactMap { service in
             guard service.isUsable, !service.host.isEmpty else { return nil }
@@ -410,7 +435,7 @@ private extension WebRTCWrapper {
         connection.add(track, streamIds: ["stream"])
         await registry.setTrack(RTCVideoTrackBox(track), kind: .local)
         continuation.yield(.localVideo(session, true))
-        await startCapture(position: .front)
+        await startCapture(position: cameraState.position)
     }
 
     func startCapture(position: AVCaptureDevice.Position) async {

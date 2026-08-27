@@ -11,6 +11,16 @@ struct Call: Equatable, Identifiable {
         case outgoing
     }
 
+    enum SignalingOrigin: Equatable {
+        case jmi
+        case directJingle
+    }
+
+    struct RemoteDescription: Equatable {
+        let type: XMPPCallDescriptionType
+        let sdp: String
+    }
+
     enum Media: Equatable {
         case audio
         case video
@@ -47,10 +57,11 @@ struct Call: Equatable, Identifiable {
         case permissionDenied
         case callKitFailed
         case accountUnavailable
+        case answeredElsewhere
 
         var keepsScreenVisible: Bool {
             switch self {
-            case .ended, .cancelled: false
+            case .ended, .cancelled, .answeredElsewhere: false
             default: true
             }
         }
@@ -72,6 +83,8 @@ struct Call: Equatable, Identifiable {
     let direction: Direction
     let media: Media
     var phase: Phase
+    var signalingOrigin: SignalingOrigin = .jmi
+    var pendingRemoteDescription: RemoteDescription?
     var signalingState: XMPPCallState = .none
     var mediaState: XMPPCallMediaState = .new
     var connectedAt: Date?
@@ -98,6 +111,14 @@ struct Call: Equatable, Identifiable {
 
     var isVideo: Bool {
         media == .video
+    }
+
+    var requiresJMIProceed: Bool {
+        signalingOrigin == .jmi
+    }
+
+    var shouldDeferRemoteMedia: Bool {
+        direction == .incoming && signalingOrigin == .directJingle && !isAnswered
     }
 
     var isIncomingRinging: Bool {

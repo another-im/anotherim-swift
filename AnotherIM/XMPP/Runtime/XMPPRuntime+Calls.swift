@@ -13,9 +13,19 @@ extension XMPPRuntime {
     @discardableResult
     func respondToCall(_ response: axc_call_response_t, sessionID: String, account: BareJID) throws -> XMPPOperationID {
         let sessionCString = try TemporaryCString(sessionID)
-        return try perform(try requiredOnlineAccountClientID(account)) { client, operationID in
+        let clientID: XMPPClientID
+        if Self.callResponseRequiresOnlineClient(response) {
+            clientID = try requiredOnlineAccountClientID(account)
+        } else {
+            clientID = try requiredClientID(for: account)
+        }
+        return try perform(clientID) { client, operationID in
             axc_client_call_respond(client, operationID, sessionCString.constPointer, response)
         }
+    }
+
+    nonisolated static func callResponseRequiresOnlineClient(_ response: axc_call_response_t) -> Bool {
+        response != AXC_CALL_RESPONSE_REJECT
     }
 
     @discardableResult

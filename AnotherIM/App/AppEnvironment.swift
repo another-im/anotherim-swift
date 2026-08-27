@@ -723,6 +723,7 @@ extension AppEnvironment {
         case .active:
             isForeground = true
             calls?.setForeground(true)
+            await runtime?.setApplicationActive(true)
             await bootstrap()
             if let runtime {
                 await runtime.resumeAccounts()
@@ -732,11 +733,12 @@ extension AppEnvironment {
             isForeground = false
             calls?.setForeground(false)
             if let runtime {
+                await runtime.setApplicationActive(false)
                 await runtime.suspendAccounts(excluding: calls?.activeAccount)
             }
 
         case .inactive:
-            break
+            await runtime?.setApplicationActive(false)
 
         @unknown default:
             break

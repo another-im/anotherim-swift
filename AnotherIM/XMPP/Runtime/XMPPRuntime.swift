@@ -26,6 +26,7 @@ actor XMPPRuntime {
     private var nextOperationID: UInt64 = 1
     private var localSequence: UInt64 = 1
     private var deliveryReceiptsEnabled = true
+    private var applicationActive = true
     private var started = false
     private var shutdown = false
 
@@ -304,7 +305,13 @@ extension XMPPRuntime {
 extension XMPPRuntime {
     @discardableResult
     func connect(_ clientID: XMPPClientID, timeoutMilliseconds _: UInt32 = 45000) throws -> XMPPOperationID {
-        try perform(clientID, operation: axc_client_start)
+        if clients[clientID]?.purpose.account != nil {
+            let activity = applicationActive ? AXC_CLIENT_ACTIVITY_ACTIVE : AXC_CLIENT_ACTIVITY_INACTIVE
+            _ = try perform(clientID) { client, operationID in
+                axc_client_set_activity(client, operationID, activity)
+            }
+        }
+        return try perform(clientID, operation: axc_client_start)
     }
 
     @discardableResult
@@ -398,6 +405,13 @@ extension XMPPRuntime {
         }
     }
 
+    func setApplicationActive(_ active: Bool) {
+        applicationActive = active
+        for (account, clientID) in accountClients {
+            dispatchActivity(clientID, account: account, active: active)
+        }
+    }
+
     func suspendAccounts(excluding activeAccount: BareJID? = nil) {
         for (account, clientID) in accountClients {
             guard account != activeAccount else {
@@ -414,6 +428,27 @@ extension XMPPRuntime {
             desiredSuspendedClients.remove(clientID)
             guard clients[clientID]?.state == .suspended else { continue }
             dispatchResume(clientID, account: account)
+        }
+    }
+
+    private func dispatchActivity(_ clientID: XMPPClientID, account: BareJID, active: Bool) {
+        let activity = active ? AXC_CLIENT_ACTIVITY_ACTIVE : AXC_CLIENT_ACTIVITY_INACTIVE
+        do {
+            _ = try perform(clientID) { client, operationID in
+                axc_client_set_activity(client, operationID, activity)
+            }
+        } catch {
+            logger.log(
+                "[lifecycle]",
+                .error,
+                "activity dispatch failed",
+                [
+                    "account": account.rawValue,
+                    "client": String(clientID.rawValue),
+                    "error": error.localizedDescription
+                ],
+                nil
+            )
         }
     }
 

@@ -299,6 +299,7 @@ private extension XMPPEventPump {
                     dialogJID: dialog,
                     importedCount: result.pointee.imported_count,
                     complete: result.pointee.complete,
+                    hasMoreBefore: result.pointee.has_more_before,
                     firstArchiveID: nil,
                     lastArchiveID: nil
                 )

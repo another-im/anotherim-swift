@@ -37,6 +37,13 @@ final class ChatViewModel: ObservableObject {
     private let pageSize = 50
     private var accountOnline = false
     private var cursor: MessageCursor?
+    private var localHasMore = false
+    private var archiveHasMoreBefore: Bool?
+    private var didLoadInitialLocalPage = false
+    private var isArchiveLoading = false
+    private var initialArchiveFetchAttempted = false
+    private var isLatestRefreshLoading = false
+    private var needsLatestRefresh = false
     private var eventsTask: Task<Void, Never>?
     private var attachmentEventsTask: Task<Void, Never>?
     private var attachmentRefreshTask: Task<Void, Never>?
@@ -213,23 +220,19 @@ final class ChatViewModel: ObservableObject {
 
     func loadOlder() {
         guard hasMore, !isLoadingOlder else { return }
+        guard !isInitialLoading, !isLatestRefreshLoading else { return }
         guard let runtime = try? appEnv.xmppRuntime() else { return }
-        isLoadingOlder = true
         lastError = nil
 
-        Task {
-            do {
-                _ = try await runtime.loadMessagePage(
-                    for: chat.peerJID,
-                    before: cursor,
-                    limit: pageSize,
-                    account: owner
-                )
-            } catch {
-                isLoadingOlder = false
-                setError(error, operation: "messages.loadOlder")
-            }
+        if localHasMore {
+            isLoadingOlder = true
+            loadOlderLocalPage(runtime: runtime)
+            return
         }
+
+        guard accountOnline, archiveHasMoreBefore != false else { return }
+        isLoadingOlder = true
+        fetchOlderArchive(runtime: runtime)
     }
 
     func sendMessage(_ text: String) async -> Bool {
@@ -612,41 +615,48 @@ final class ChatViewModel: ObservableObject {
 
 private extension ChatViewModel {
     func loadInitial(runtime: XMPPRuntime) {
+        didLoadInitialLocalPage = false
         isInitialLoading = true
         lastError = nil
-
-        Task {
-            do {
-                _ = try await runtime.loadMessagePage(
-                    for: chat.peerJID,
-                    limit: pageSize,
-                    account: owner
-                )
-            } catch {
-                isInitialLoading = false
-                setError(error, operation: "messages.loadInitial")
-            }
-        }
+        loadLatestLocalPage(runtime: runtime, operation: "messages.loadInitial")
     }
 
+    // swiftlint:disable:next cyclomatic_complexity
     func handle(_ event: XMPPEvent, runtime: XMPPRuntime) async {
         guard event.account == owner else { return }
 
         switch event.kind {
         case .sessionReady(let resumed):
             accountOnline = true
+            updateHistoryAvailability()
+            fetchInitialArchiveIfNeeded(runtime: runtime)
             await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: !resumed)
 
-        case .mamInitialReady, .initialSyncComplete:
+        case .mamInitialReady:
             accountOnline = true
+            updateHistoryAvailability()
+            fetchInitialArchiveIfNeeded(runtime: runtime)
+            await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: true)
+
+        case .initialSyncComplete:
+            accountOnline = true
+            updateHistoryAvailability()
+            fetchInitialArchiveIfNeeded(runtime: runtime)
+            requestLatestRefresh(runtime: runtime)
             await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: true)
 
         case .disconnected, .saslFailed, .streamManagementFailed, .streamManagementResumeFailed:
             accountOnline = false
+            initialArchiveFetchAttempted = false
+            updateHistoryAvailability()
             updateCanSend()
 
         case .lifecycleChanged:
             accountOnline = await runtime.state(for: owner).permitsOnlineActions
+            updateHistoryAvailability()
+            if accountOnline {
+                fetchInitialArchiveIfNeeded(runtime: runtime)
+            }
             updateCanSend()
 
         case .rosterChanged(let snapshot):
@@ -724,11 +734,7 @@ private extension ChatViewModel {
 
         case .messagePageLoaded(let page):
             guard page.dialogJID == chat.peerJID else { return }
-            merge(page.items)
-            cursor = page.before
-            hasMore = page.hasMore
-            isInitialLoading = false
-            isLoadingOlder = false
+            handleMessagePage(page, runtime: runtime)
 
         case .messageChanged(let change):
             guard change.dialogJID == chat.peerJID else { return }
@@ -746,15 +752,187 @@ private extension ChatViewModel {
             guard semantic.dialogJID == chat.peerJID else { return }
             handle(semantic)
 
+        case .messageSyncFinished(let sync):
+            if sync.dialogJID == nil {
+                requestLatestRefresh(runtime: runtime)
+                return
+            }
+            guard sync.dialogJID == chat.peerJID else { return }
+            archiveHasMoreBefore = sync.hasMoreBefore
+            updateHistoryAvailability()
+            if isArchiveLoading {
+                isArchiveLoading = false
+                if isInitialLoading {
+                    loadLatestLocalPage(runtime: runtime, operation: "messages.archiveInitial")
+                } else if isLoadingOlder {
+                    loadOlderLocalPage(runtime: runtime)
+                }
+            } else {
+                requestLatestRefresh(runtime: runtime)
+            }
+
         case .messageSyncFailed(let sync, let error):
-            guard sync?.dialogJID == nil || sync?.dialogJID == chat.peerJID else { return }
-            setError(error, operation: "messages.sync")
+            guard sync?.dialogJID == chat.peerJID else { return }
+            isArchiveLoading = false
+            if error.code == Int32(AXC_STATUS_UNSUPPORTED.rawValue) {
+                archiveHasMoreBefore = false
+            } else if messages.isEmpty {
+                initialArchiveFetchAttempted = false
+            }
+            updateHistoryAvailability()
             isInitialLoading = false
             isLoadingOlder = false
+            drainLatestRefreshIfNeeded(runtime: runtime)
+            setError(error, operation: "messages.sync")
 
         default:
             break
         }
+    }
+
+    func handleMessagePage(_ page: MessagePage, runtime: XMPPRuntime) {
+        if isInitialLoading {
+            didLoadInitialLocalPage = true
+            merge(page.items)
+            if let before = page.before {
+                cursor = before
+            }
+            localHasMore = page.hasMore
+            updateHistoryAvailability()
+            if page.items.isEmpty {
+                fetchInitialArchiveIfNeeded(runtime: runtime)
+                if isArchiveLoading {
+                    return
+                }
+            }
+            isInitialLoading = false
+            drainLatestRefreshIfNeeded(runtime: runtime)
+            return
+        }
+
+        if isLoadingOlder {
+            merge(page.items)
+            if let before = page.before {
+                cursor = before
+            }
+            localHasMore = page.hasMore
+            updateHistoryAvailability()
+            isLoadingOlder = false
+            drainLatestRefreshIfNeeded(runtime: runtime)
+            return
+        }
+
+        if isLatestRefreshLoading {
+            let shouldInitializePagination = cursor == nil
+            merge(page.items)
+            if shouldInitializePagination, let before = page.before {
+                cursor = before
+                localHasMore = page.hasMore
+                updateHistoryAvailability()
+            }
+            isLatestRefreshLoading = false
+            drainLatestRefreshIfNeeded(runtime: runtime)
+            return
+        }
+
+        merge(page.items)
+    }
+
+    func loadLatestLocalPage(runtime: XMPPRuntime, operation: String) {
+        Task {
+            do {
+                _ = try await runtime.loadMessagePage(
+                    for: chat.peerJID,
+                    limit: pageSize,
+                    account: owner
+                )
+            } catch {
+                isInitialLoading = false
+                isLatestRefreshLoading = false
+                drainLatestRefreshIfNeeded(runtime: runtime)
+                setError(error, operation: operation)
+            }
+        }
+    }
+
+    func loadOlderLocalPage(runtime: XMPPRuntime) {
+        let before = cursor
+        Task {
+            do {
+                _ = try await runtime.loadMessagePage(
+                    for: chat.peerJID,
+                    before: before,
+                    limit: pageSize,
+                    account: owner
+                )
+            } catch {
+                isLoadingOlder = false
+                drainLatestRefreshIfNeeded(runtime: runtime)
+                setError(error, operation: "messages.loadOlder")
+            }
+        }
+    }
+
+    func fetchInitialArchiveIfNeeded(runtime: XMPPRuntime) {
+        guard isActive, didLoadInitialLocalPage, messages.isEmpty else { return }
+        guard accountOnline, archiveHasMoreBefore != false else { return }
+        guard !isArchiveLoading, !initialArchiveFetchAttempted else { return }
+
+        initialArchiveFetchAttempted = true
+        isInitialLoading = true
+        isArchiveLoading = true
+        fetchOlderArchive(runtime: runtime)
+    }
+
+    func fetchOlderArchive(runtime: XMPPRuntime) {
+        isArchiveLoading = true
+        let limit = UInt32(clamping: pageSize)
+        Task {
+            do {
+                _ = try await runtime.fetchOlderMessages(
+                    for: chat.peerJID,
+                    limit: limit,
+                    account: owner
+                )
+            } catch {
+                isArchiveLoading = false
+                isInitialLoading = false
+                isLoadingOlder = false
+                if
+                    let xmppError = error as? XMPPError,
+                    xmppError.code == Int32(AXC_STATUS_UNSUPPORTED.rawValue)
+                {
+                    archiveHasMoreBefore = false
+                } else if messages.isEmpty {
+                    initialArchiveFetchAttempted = false
+                }
+                updateHistoryAvailability()
+                drainLatestRefreshIfNeeded(runtime: runtime)
+                setError(error, operation: "messages.archiveOlder")
+            }
+        }
+    }
+
+    func requestLatestRefresh(runtime: XMPPRuntime) {
+        guard isActive else { return }
+        if isInitialLoading || isLoadingOlder || isArchiveLoading || isLatestRefreshLoading {
+            needsLatestRefresh = true
+            return
+        }
+
+        needsLatestRefresh = false
+        isLatestRefreshLoading = true
+        loadLatestLocalPage(runtime: runtime, operation: "messages.refresh")
+    }
+
+    func drainLatestRefreshIfNeeded(runtime: XMPPRuntime) {
+        guard needsLatestRefresh else { return }
+        needsLatestRefresh = false
+        requestLatestRefresh(runtime: runtime)
+    }
+
+    func updateHistoryAvailability() {
+        hasMore = localHasMore || (accountOnline && archiveHasMoreBefore != false)
     }
 
     func refreshPeerDisplayName(runtime: XMPPRuntime) async {

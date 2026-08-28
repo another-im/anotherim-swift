@@ -207,6 +207,7 @@ struct MessageSync: Equatable {
     let dialogJID: BareJID?
     let importedCount: Int
     let complete: Bool
+    let hasMoreBefore: Bool
     let firstArchiveID: String?
     let lastArchiveID: String?
 }

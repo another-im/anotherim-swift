@@ -210,6 +210,14 @@ private extension ChatsListViewModel {
             updateSynchronizingState()
             await reloadChats(for: owner, runtime: runtime)
 
+        case .lifecycleChanged(let state):
+            if state == .synchronizing {
+                synchronizingOwners.insert(owner)
+            } else {
+                synchronizingOwners.remove(owner)
+            }
+            updateSynchronizingState()
+
         default:
             break
         }

@@ -401,6 +401,26 @@ extension XMPPRuntime {
     }
 
     @discardableResult
+    func fetchOlderMessages(
+        for dialogJID: BareJID,
+        limit: UInt32 = 50,
+        account: BareJID
+    ) async throws -> XMPPOperationID {
+        let clientID = try requiredOnlineAccountClientID(account)
+        let dialog = try TemporaryCString(dialogJID.rawValue)
+        let operationID = try perform(clientID) { client, operationID in
+            axc_client_message_archive_fetch_older(
+                client,
+                operationID,
+                dialog.constPointer,
+                limit
+            )
+        }
+        _ = try await waitForCompletion(operationID, clientID: clientID)
+        return operationID
+    }
+
+    @discardableResult
     func loadMessageDetail(_ localID: String, account: BareJID) throws -> XMPPOperationID {
         let clientID = try requiredClientID(for: account)
         let client = try requiredClientPointer(for: clientID)

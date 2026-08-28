@@ -670,6 +670,7 @@ extension XMPPRuntime {
 
         case .lifecycleChanged(let state):
             context.state = state
+            context.initialSyncFinished = state == .ready
             if state == .suspended {
                 resumeAfterSuspend = !desiredSuspendedClients.contains(event.clientID)
             } else {

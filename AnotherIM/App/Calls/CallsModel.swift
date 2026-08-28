@@ -305,7 +305,7 @@ private extension CallsModel {
         case .call(let callEvent):
             await handle(callEvent, account: account)
 
-        case .disconnected, .streamManagementFailed, .streamManagementResumeFailed:
+        case .disconnected:
             handleSignalingInterruption(account: account)
 
         case .sessionReady:

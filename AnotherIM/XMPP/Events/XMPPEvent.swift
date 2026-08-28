@@ -43,10 +43,6 @@ enum XMPPEventKind: Equatable {
     case saslSucceeded
     case saslFailed(XMPPError)
     case bound
-    case streamManagementEnabled
-    case streamManagementFailed(XMPPError)
-    case streamManagementResumed
-    case streamManagementResumeFailed(XMPPError)
     case sessionReady(resumed: Bool)
     case mamInitialReady
     case initialSyncComplete

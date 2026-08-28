@@ -142,10 +142,7 @@ private extension XMPPEventPump {
                 kind = .certificateChallenge(copyCertificate(certificate.pointee))
             }
 
-        case AXC_EVENT_SESSION_RESUME_FAILED:
-            kind = .streamManagementResumeFailed(XMPPError.from(code: AXC_STATUS_CONSTRAINT))
-
-        case AXC_EVENT_SESSION_ACKNOWLEDGED, AXC_EVENT_STANZA:
+        case AXC_EVENT_STANZA:
             break
 
         case AXC_EVENT_ROSTER_CHANGED, AXC_EVENT_ROSTER_READY:

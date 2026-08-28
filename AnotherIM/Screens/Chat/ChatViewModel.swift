@@ -645,7 +645,7 @@ private extension ChatViewModel {
             requestLatestRefresh(runtime: runtime)
             await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: true)
 
-        case .disconnected, .saslFailed, .streamManagementFailed, .streamManagementResumeFailed:
+        case .disconnected, .saslFailed:
             accountOnline = false
             initialArchiveFetchAttempted = false
             updateHistoryAvailability()

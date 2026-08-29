@@ -6,6 +6,7 @@ struct ContactsListRow: View {
 
     let owner: BareJID
     let jid: BareJID
+    let displayName: String
     let item: RosterContactSnapshot?
     let presence: PresenceContactSnapshot?
     let hasIncomingRequest: Bool
@@ -18,7 +19,7 @@ struct ContactsListRow: View {
     var body: some View {
         SharedActionListRow(
             iconType: iconType,
-            text: name,
+            text: displayName,
             isTextPlaceholder: item == nil,
             controlType: .none,
             iconOverlay: iconMark,
@@ -113,10 +114,6 @@ private extension ContactsListRow {
 
 // MARK: - helpers
 private extension ContactsListRow {
-    var name: String {
-        item?.name ?? jid.rawValue
-    }
-
     var iconType: SharedListRowIconType {
         env.avatars.iconType(for: jid, account: owner)
     }
@@ -155,7 +152,7 @@ private extension ContactsListRow {
                 appEnv: env,
                 owner: owner,
                 chat: .empty(peerJID: jid),
-                displayName: item?.name
+                displayName: displayName
             ))
         }
     }

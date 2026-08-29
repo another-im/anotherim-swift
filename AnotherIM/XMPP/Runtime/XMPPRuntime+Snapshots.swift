@@ -22,6 +22,10 @@ extension XMPPRuntime {
         try vCardSnapshot(jid: jid, clientID: requiredClientID(for: account))
     }
 
+    func nickSnapshot(for jid: BareJID, account: BareJID) throws -> NickSnapshot? {
+        try nickSnapshot(jid: jid, clientID: requiredClientID(for: account))
+    }
+
     func bookmarkSnapshots(for account: BareJID) throws -> [BookmarkSnapshot] {
         try bookmarkSnapshots(clientID: requiredClientID(for: account))
     }
@@ -103,12 +107,15 @@ extension XMPPRuntime {
             }
             return events
 
-        case .nick(let jid, let value):
+        case .nick(let jid):
             return [XMPPEvent(
                 clientID: clientID,
                 account: account,
                 sequence: sequence,
-                kind: .nickChanged(NickSnapshot(jid: jid, value: value))
+                kind: .nickChanged(
+                    try nickSnapshot(jid: jid, clientID: clientID)
+                        ?? NickSnapshot(jid: jid, value: nil)
+                )
             )]
 
         case .avatar(let jid):
@@ -308,6 +315,29 @@ extension XMPPRuntime {
             ))
         }
         return PresenceRosterSnapshot(revision: 0, contacts: contacts)
+    }
+
+    func nickSnapshot(jid: BareJID, clientID: XMPPClientID) throws -> NickSnapshot? {
+        let client = try requiredClientPointer(for: clientID)
+        var pointer: OpaquePointer?
+        let result = jid.rawValue.withCString { jidPointer in
+            axc_client_nick_snapshot(client, jidPointer, &pointer)
+        }
+        if result == AXC_STATUS_NOT_FOUND {
+            return nil
+        }
+        try checkXMPP(result)
+        guard let snapshot = pointer else {
+            throw XMPPError.from(code: AXC_STATUS_INTERNAL)
+        }
+        defer {
+            var pointer: OpaquePointer? = snapshot
+            axc_nick_snapshot_free(&pointer)
+        }
+        return NickSnapshot(
+            jid: jid,
+            value: string(axc_nick_snapshot_nickname(snapshot))
+        )
     }
 
     func avatarSnapshot(jid: BareJID, clientID: XMPPClientID) throws -> AvatarSnapshot? {

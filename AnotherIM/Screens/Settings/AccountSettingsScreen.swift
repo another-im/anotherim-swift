@@ -199,6 +199,7 @@ final class AccountSettingsViewModel: ObservableObject {
     private let bareJID: BareJID
     private var eventsTask: Task<Void, Never>?
     private var loadGeneration: UInt64 = 0
+    private var nickRefreshRequested = false
 
     init(appEnv: AppEnvironment, account: AccountRecord) {
         self.appEnv = appEnv
@@ -286,8 +287,11 @@ private extension AccountSettingsViewModel {
                 return
             }
 
-            if connection == .ready {
-                _ = try? await runtime.fetchNick(bareJID, account: bareJID)
+            if let nick = try? await runtime.nickSnapshot(for: bareJID, account: bareJID) {
+                applyNickname(nick.value)
+            }
+            if connection.permitsOnlineActions {
+                await refreshNickIfNeeded(runtime: runtime)
             }
         } catch {
             errorMessage = error.localizedDescription
@@ -299,18 +303,32 @@ private extension AccountSettingsViewModel {
 
         if event.kind.affectsConnectionState {
             connection = await runtime.state(for: bareJID)
+            if connection.permitsOnlineActions {
+                await refreshNickIfNeeded(runtime: runtime)
+            }
         }
 
         switch event.kind {
         case .nickChanged(let nick) where nick.jid == bareJID:
-            let shouldReplace = normalized(nickname) == normalized(savedNickname)
-            savedNickname = nick.value ?? ""
-            if shouldReplace {
-                nickname = savedNickname
-            }
+            applyNickname(nick.value)
 
         default:
             break
+        }
+    }
+
+    func refreshNickIfNeeded(runtime: XMPPRuntime) async {
+        guard !nickRefreshRequested else { return }
+        if (try? await runtime.fetchNick(bareJID, account: bareJID)) != nil {
+            nickRefreshRequested = true
+        }
+    }
+
+    func applyNickname(_ value: String?) {
+        let shouldReplace = normalized(nickname) == normalized(savedNickname)
+        savedNickname = value ?? ""
+        if shouldReplace {
+            nickname = savedNickname
         }
     }
 

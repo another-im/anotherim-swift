@@ -12,6 +12,7 @@ enum ContactsListScreenChangingPhase: Equatable {
 @MainActor
 final class ContactsListViewModel: ObservableObject {
     @Published private(set) var contacts: [BareJID: [RosterContactSnapshot]] = [:]
+    @Published private(set) var displayNames: [BareJID: [BareJID: String]] = [:]
     @Published private(set) var presences: [BareJID: [BareJID: PresenceContactSnapshot]] = [:]
     @Published private(set) var subscriptionRequests: [BareJID: Set<BareJID>] = [:]
     @Published private(set) var changingPhase: ContactsListScreenChangingPhase = .idle
@@ -48,7 +49,7 @@ final class ContactsListViewModel: ObservableObject {
                 eventsTask = Task { [weak self] in
                     for await event in events {
                         guard !Task.isCancelled else { return }
-                        await self?.handle(event)
+                        await self?.handle(event, runtime: runtime)
                     }
                 }
             } catch {
@@ -109,10 +110,16 @@ final class ContactsListViewModel: ObservableObject {
         !visibleOwners.isEmpty
     }
 
+    func displayName(for jid: BareJID, owner: BareJID) -> String {
+        displayNames[owner]?[jid]
+            ?? jid.localpart
+            ?? jid.rawValue
+    }
+
     func requestOnlyJIDs(for owner: BareJID) -> [BareJID] {
         let rosterJIDs = Set(allContacts[owner, default: []].map(\.jid))
         return subscriptionRequests[owner, default: []]
-            .filter { $0 != owner && !rosterJIDs.contains($0) && matchesSearch($0) }
+            .filter { $0 != owner && !rosterJIDs.contains($0) && matchesSearch($0, owner: owner) }
             .sorted()
     }
 
@@ -232,10 +239,11 @@ private extension ContactsListViewModel {
                 guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
                 updatePresence(snapshot, for: owner)
             }
+            await refreshDisplayNames(for: owner, runtime: runtime, generation: generation)
         }
     }
 
-    func handle(_ event: XMPPEvent) async {
+    func handle(_ event: XMPPEvent, runtime: XMPPRuntime) async {
         guard let owner = event.account, enabledOwners.contains(owner) else { return }
 
         switch event.kind {
@@ -243,6 +251,7 @@ private extension ContactsListViewModel {
             hasLoaded = true
             let items = snapshot.items.filter { $0.jid != owner }
             updateContacts(items: items, for: owner)
+            await refreshDisplayNames(for: owner, runtime: runtime, generation: accountScopeGeneration)
 
         case .presenceChanged(let snapshot):
             updatePresence(snapshot, for: owner)
@@ -250,9 +259,14 @@ private extension ContactsListViewModel {
         case .subscriptionRequest(let jid):
             guard jid != owner else { return }
             subscriptionRequests[owner, default: []].insert(jid)
+            await refreshDisplayNames(for: owner, runtime: runtime, generation: accountScopeGeneration)
 
         case .subscriptionApproved(let jid), .subscriptionRemoved(let jid):
             subscriptionRequests[owner]?.remove(jid)
+            await refreshDisplayNames(for: owner, runtime: runtime, generation: accountScopeGeneration)
+
+        case .nickChanged, .vCardChanged:
+            await refreshDisplayNames(for: owner, runtime: runtime, generation: accountScopeGeneration)
 
         case .error:
             if changingPhase == .startChanging, changingOwner == owner {
@@ -277,6 +291,44 @@ private extension ContactsListViewModel {
 
     func updateContacts(items: [RosterContactSnapshot], for owner: BareJID) {
         allContacts[owner] = items.sorted()
+        applyFilter()
+    }
+
+    func refreshDisplayNames(for owner: BareJID, runtime: XMPPRuntime, generation: UInt64) async {
+        let currentJIDs = Set(allContacts[owner, default: []].map(\.jid))
+            .union(subscriptionRequests[owner, default: []])
+            .subtracting([owner])
+        let rosterNames = Dictionary(uniqueKeysWithValues: allContacts[owner, default: []].compactMap { item in
+            normalized(item.name).map { (item.jid, $0) }
+        })
+        var values: [BareJID: String] = [:]
+
+        for jid in currentJIDs {
+            guard
+                !Task.isCancelled,
+                generation == accountScopeGeneration,
+                enabledOwners.contains(owner)
+            else {
+                return
+            }
+            if let rosterName = rosterNames[jid] {
+                values[jid] = rosterName
+                continue
+            }
+            let nick = try? await runtime.nickSnapshot(for: jid, account: owner)
+            if let nickname = normalized(nick?.value) {
+                values[jid] = nickname
+                continue
+            }
+            let vCard = try? await runtime.vCardSnapshot(for: jid, account: owner)
+            values[jid] = normalized(vCard?.fullName)
+                ?? normalized(vCard?.nickname)
+                ?? jid.localpart
+                ?? jid.rawValue
+        }
+
+        guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
+        displayNames[owner] = values
         applyFilter()
     }
 
@@ -316,6 +368,7 @@ private extension ContactsListViewModel {
     func pruneOwners(keeping owners: Set<BareJID>) {
         allContacts = allContacts.filter { owners.contains($0.key) }
         contacts = contacts.filter { owners.contains($0.key) }
+        displayNames = displayNames.filter { owners.contains($0.key) }
         presences = presences.filter { owners.contains($0.key) }
         subscriptionRequests = subscriptionRequests.filter { owners.contains($0.key) }
 
@@ -340,9 +393,10 @@ private extension ContactsListViewModel {
         }
 
         contacts = allContacts.reduce(into: [:]) { result, entry in
+            let owner = entry.key
             let items = entry.value.filter { item in
                 item.jid.rawValue.lowercased().contains(query)
-                    || item.name?.lowercased().contains(query) == true
+                    || displayName(for: item.jid, owner: owner).lowercased().contains(query)
             }
             if !items.isEmpty {
                 result[entry.key] = items
@@ -356,7 +410,15 @@ private extension ContactsListViewModel {
             .lowercased()
     }
 
-    func matchesSearch(_ jid: BareJID) -> Bool {
-        normalizedSearch.isEmpty || jid.rawValue.lowercased().contains(normalizedSearch)
+    func matchesSearch(_ jid: BareJID, owner: BareJID) -> Bool {
+        normalizedSearch.isEmpty
+            || jid.rawValue.lowercased().contains(normalizedSearch)
+            || displayName(for: jid, owner: owner).lowercased().contains(normalizedSearch)
+    }
+
+    func normalized(_ value: String?) -> String? {
+        guard let value else { return nil }
+        let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return normalized.isEmpty ? nil : normalized
     }
 }

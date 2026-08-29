@@ -312,6 +312,7 @@ final class ContactInfoViewModel: ObservableObject {
     private var savedRosterName = ""
     private var eventsTask: Task<Void, Never>?
     private var loadGeneration: UInt64 = 0
+    private var nickRefreshRequested = false
 
     init(
         appEnv: AppEnvironment,
@@ -454,19 +455,21 @@ private extension ContactInfoViewModel {
         connection = await runtime.state(for: owner)
 
         let roster = try? await runtime.rosterSnapshot(for: owner)
+        let nick = try? await runtime.nickSnapshot(for: peerJID, account: owner)
         let vCard = try? await runtime.vCardSnapshot(for: peerJID, account: owner)
         let presence = try? await runtime.presenceSnapshot(for: owner)
         let omemoDialog = try? await runtime.omemoDialogSnapshot(for: peerJID, account: owner)
 
         guard generation == loadGeneration else { return }
         applyRoster(roster)
+        nickName = nick?.value
         self.vCard = vCard
         syncRosterNameIfPristine()
         self.presence = presence?.contacts.first(where: { $0.jid == peerJID })
         self.omemoDialog = omemoDialog
 
-        if connection == .ready {
-            _ = try? await runtime.fetchNick(peerJID, account: owner)
+        if connection.permitsOnlineActions {
+            await refreshNickIfNeeded(runtime: runtime)
             _ = try? await runtime.fetchVCard(peerJID, account: owner)
         }
     }
@@ -482,6 +485,9 @@ private extension ContactInfoViewModel {
 
         if event.kind.affectsConnectionState {
             connection = await runtime.state(for: owner)
+            if connection.permitsOnlineActions {
+                await refreshNickIfNeeded(runtime: runtime)
+            }
         }
 
         switch event.kind {
@@ -507,6 +513,13 @@ private extension ContactInfoViewModel {
 
         default:
             break
+        }
+    }
+
+    func refreshNickIfNeeded(runtime: XMPPRuntime) async {
+        guard !nickRefreshRequested else { return }
+        if (try? await runtime.fetchNick(peerJID, account: owner)) != nil {
+            nickRefreshRequested = true
         }
     }
 

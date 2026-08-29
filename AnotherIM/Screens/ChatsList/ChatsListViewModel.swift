@@ -23,6 +23,7 @@ final class ChatsListViewModel: ObservableObject {
     private var rosterNames: [BareJID: [BareJID: String]] = [:]
     private var nicknames: [BareJID: [BareJID: String]] = [:]
     private var vCardNames: [BareJID: [BareJID: String]] = [:]
+    private var nickRefreshRequested: [BareJID: Set<BareJID>] = [:]
     private var enabledOwners: Set<BareJID> = []
     private var synchronizingOwners: Set<BareJID> = []
     private var eventsTask: Task<Void, Never>?
@@ -182,6 +183,13 @@ private extension ChatsListViewModel {
         case .sessionReady(let resumed):
             if !resumed {
                 await reloadChats(for: owner, runtime: runtime)
+            } else {
+                await refreshMetadata(
+                    for: allChats[owner] ?? [],
+                    owner: owner,
+                    runtime: runtime,
+                    generation: accountScopeGeneration
+                )
             }
 
         case .messageSyncFinished(let sync):
@@ -237,6 +245,8 @@ private extension ChatsListViewModel {
 
     func refreshMetadata(for items: [ChatSummarySnapshot], owner: BareJID, runtime: XMPPRuntime, generation: UInt64) async {
         let currentJIDs = Set(items.map(\.peerJID))
+        let canRefreshNick = await runtime.state(for: owner).permitsOnlineActions
+        var nickValues = nicknames[owner, default: [:]].filter { currentJIDs.contains($0.key) }
         var vCardValues = vCardNames[owner, default: [:]].filter { currentJIDs.contains($0.key) }
 
         for item in items {
@@ -249,8 +259,27 @@ private extension ChatsListViewModel {
             }
 
             if item.peerJID == owner {
+                nickValues.removeValue(forKey: owner)
                 vCardValues.removeValue(forKey: owner)
                 continue
+            }
+
+            if let nick = try? await runtime.nickSnapshot(for: item.peerJID, account: owner) {
+                if let value = normalized(nick.value) {
+                    nickValues[item.peerJID] = value
+                } else {
+                    nickValues.removeValue(forKey: item.peerJID)
+                }
+            } else {
+                nickValues.removeValue(forKey: item.peerJID)
+                if
+                    canRefreshNick,
+                    rosterNames[owner]?[item.peerJID] == nil,
+                    !nickRefreshRequested[owner, default: []].contains(item.peerJID),
+                    (try? await runtime.fetchNick(item.peerJID, account: owner)) != nil
+                {
+                    nickRefreshRequested[owner, default: []].insert(item.peerJID)
+                }
             }
 
             if let vCard = try? await runtime.vCardSnapshot(for: item.peerJID, account: owner) {
@@ -266,6 +295,7 @@ private extension ChatsListViewModel {
         }
 
         guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
+        nicknames[owner] = nickValues
         vCardNames[owner] = vCardValues
         rebuildDisplayNames(for: owner)
         applyFilter()
@@ -342,6 +372,7 @@ private extension ChatsListViewModel {
         rosterNames = rosterNames.filter { owners.contains($0.key) }
         nicknames = nicknames.filter { owners.contains($0.key) }
         vCardNames = vCardNames.filter { owners.contains($0.key) }
+        nickRefreshRequested = nickRefreshRequested.filter { owners.contains($0.key) }
         synchronizingOwners.formIntersection(owners)
         updateSynchronizingState()
         updateUnreadCount()

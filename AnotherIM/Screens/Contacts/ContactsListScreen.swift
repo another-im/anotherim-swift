@@ -90,6 +90,7 @@ struct ContactsListScreen: View {
         ContactsListRow(
             owner: owner,
             jid: jid,
+            displayName: viewModel.displayName(for: jid, owner: owner),
             item: item,
             presence: viewModel.presences[owner]?[jid],
             hasIncomingRequest: viewModel.subscriptionRequests[owner]?.contains(jid) == true,

@@ -55,6 +55,7 @@ final class ChatViewModel: ObservableObject {
     private var lastMarkedReadTimelineKey: MessageTimelineKey?
     private var peerRosterName: String?
     private var peerNickName: String?
+    private var peerNickRefreshRequested = false
     private var loggedEncryptionInvariantIDs = Set<String>()
     private var pendingDraftLocalID: String?
     private var attachmentStageGeneration: UInt64 = 0
@@ -630,6 +631,7 @@ private extension ChatViewModel {
             accountOnline = true
             updateHistoryAvailability()
             fetchInitialArchiveIfNeeded(runtime: runtime)
+            await refreshPeerDisplayName(runtime: runtime)
             await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: !resumed)
 
         case .mamInitialReady:
@@ -643,6 +645,7 @@ private extension ChatViewModel {
             updateHistoryAvailability()
             fetchInitialArchiveIfNeeded(runtime: runtime)
             requestLatestRefresh(runtime: runtime)
+            await refreshPeerDisplayName(runtime: runtime)
             await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: true)
 
         case .disconnected, .saslFailed:
@@ -945,9 +948,19 @@ private extension ChatViewModel {
             return
         }
 
+        let nick = try? await runtime.nickSnapshot(for: chat.peerJID, account: owner)
+        peerNickName = normalizedDisplayName(nick?.value)
         if let peerNickName {
             peerDisplayName = peerNickName
             return
+        }
+
+        if
+            accountOnline,
+            !peerNickRefreshRequested,
+            (try? await runtime.fetchNick(chat.peerJID, account: owner)) != nil
+        {
+            peerNickRefreshRequested = true
         }
 
         let vCard = try? await runtime.vCardSnapshot(for: chat.peerJID, account: owner)

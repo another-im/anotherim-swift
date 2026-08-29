@@ -5,7 +5,7 @@ enum XMPPSnapshotHint {
     case chats
     case roster
     case presence
-    case nick(jid: BareJID, value: String?)
+    case nick(BareJID)
     case avatar(BareJID)
     case vCard(BareJID)
     case bookmarks
@@ -201,10 +201,7 @@ private extension XMPPEventPump {
                 let jid = try? BareJID(jidValue)
             {
                 if change.pointee.kind == AXC_PROFILE_CHANGE_NICK {
-                    let nickname = change.pointee.action == AXC_PROFILE_CHANGE_REMOVED
-                        ? nil
-                        : string(change.pointee.nickname)
-                    hints.append(.nick(jid: jid, value: nickname))
+                    hints.append(.nick(jid))
                 } else {
                     hints.append(.avatar(jid))
                 }

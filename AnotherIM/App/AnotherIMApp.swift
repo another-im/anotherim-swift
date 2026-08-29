@@ -18,6 +18,7 @@ struct AnotherIMApp: App {
         WindowGroup {
             RootScreen()
                 .environmentObject(env)
+                .environmentObject(env.avatars)
                 .preferredColorScheme(appearance.colorScheme)
                 .onChange(of: scenePhase) { _, phase in
                     Task {

@@ -1,14 +1,13 @@
 import SwiftUI
-import UIKit
 
 struct ChatListRow: View {
     @EnvironmentObject private var env: AppEnvironment
     @Environment(\.router) private var router
+    @ObservedObject var avatars: AvatarService
 
     let owner: BareJID
     let chatSummary: ChatSummarySnapshot
     let displayName: String
-    let avatar: AvatarSnapshot?
 
     var body: some View {
         HStack(spacing: UIConstants.Spacing.default) {
@@ -54,6 +53,9 @@ struct ChatListRow: View {
         .background(Color.Material.Background.light)
         .contentShape(Rectangle())
         .onTapGesture(perform: openChat)
+        .task {
+            await avatars.request(chatSummary.peerJID, account: owner)
+        }
         .contextMenu {
             Button(L10n.ChatsList.Actions.sendMessage, systemImage: "message", action: openChat)
         }
@@ -79,10 +81,7 @@ struct ChatListRow: View {
     }
 
     private var iconType: SharedListRowIconType {
-        guard let avatar, let image = UIImage(data: avatar.data) else {
-            return .charCircle(chatSummary.peerJID)
-        }
-        return .image(Image(uiImage: image), .clear)
+        avatars.iconType(for: chatSummary.peerJID, account: owner)
     }
 
     private func openChat() {

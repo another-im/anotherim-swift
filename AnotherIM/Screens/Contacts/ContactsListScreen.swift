@@ -91,7 +91,6 @@ struct ContactsListScreen: View {
             owner: owner,
             jid: jid,
             item: item,
-            avatar: viewModel.avatars[owner]?[jid],
             presence: viewModel.presences[owner]?[jid],
             hasIncomingRequest: viewModel.subscriptionRequests[owner]?.contains(jid) == true,
             onRequest: {

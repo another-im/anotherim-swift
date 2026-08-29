@@ -40,6 +40,7 @@ struct ContactInfoScreen: View {
         )
         .task {
             await viewModel.activate()
+            await env.avatars.request(viewModel.peerJID, account: viewModel.owner)
         }
         .onDisappear {
             viewModel.stop()
@@ -77,7 +78,7 @@ private extension ContactInfoScreen {
         Section {
             VStack(spacing: UIConstants.Spacing.default) {
                 SharedAvatarView(
-                    iconType: avatarIcon,
+                    iconType: env.avatars.iconType(for: viewModel.peerJID, account: viewModel.owner),
                     iconSize: .large
                 )
 
@@ -254,22 +255,11 @@ private extension ContactInfoScreen {
             }
         }
     }
-
-    var avatarIcon: SharedListRowIconType {
-        guard
-            let data = viewModel.avatar?.data,
-            let image = UIImage(data: data)
-        else {
-            return .charCircle(viewModel.peerJID)
-        }
-        return .image(Image(uiImage: image), .clear)
-    }
 }
 
 @MainActor
 final class ContactInfoViewModel: ObservableObject {
     @Published private(set) var rosterItem: RosterContactSnapshot?
-    @Published private(set) var avatar: AvatarSnapshot?
     @Published private(set) var vCard: VCardSnapshot?
     @Published private(set) var nickName: String?
     @Published private(set) var presence: PresenceContactSnapshot?
@@ -418,14 +408,12 @@ private extension ContactInfoViewModel {
         connection = await runtime.state(for: owner)
 
         let roster = try? await runtime.rosterSnapshot(for: owner)
-        let avatar = try? await runtime.avatarSnapshot(for: peerJID, account: owner)
         let vCard = try? await runtime.vCardSnapshot(for: peerJID, account: owner)
         let presence = try? await runtime.presenceSnapshot(for: owner)
         let omemoDialog = try? await runtime.omemoDialogSnapshot(for: peerJID, account: owner)
 
         guard generation == loadGeneration else { return }
         applyRoster(roster)
-        self.avatar = avatar
         self.vCard = vCard
         self.presence = presence?.contacts.first(where: { $0.jid == peerJID })
         self.omemoDialog = omemoDialog
@@ -455,9 +443,6 @@ private extension ContactInfoViewModel {
 
         case .presenceChanged(let snapshot):
             presence = snapshot.contacts.first(where: { $0.jid == peerJID })
-
-        case .avatarChanged(let jid, let snapshot) where jid == peerJID:
-            avatar = snapshot
 
         case .nickChanged(let snapshot) where snapshot.jid == peerJID:
             nickName = snapshot.value

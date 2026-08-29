@@ -12,7 +12,6 @@ enum ContactsListScreenChangingPhase: Equatable {
 @MainActor
 final class ContactsListViewModel: ObservableObject {
     @Published private(set) var contacts: [BareJID: [RosterContactSnapshot]] = [:]
-    @Published private(set) var avatars: [BareJID: [BareJID: AvatarSnapshot]] = [:]
     @Published private(set) var presences: [BareJID: [BareJID: PresenceContactSnapshot]] = [:]
     @Published private(set) var subscriptionRequests: [BareJID: Set<BareJID>] = [:]
     @Published private(set) var changingPhase: ContactsListScreenChangingPhase = .idle
@@ -228,12 +227,6 @@ private extension ContactsListViewModel {
                 guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
                 let items = snapshot.items.filter { $0.jid != owner }
                 updateContacts(items: items, for: owner)
-                await refreshAvatars(
-                    for: items,
-                    owner: owner,
-                    runtime: runtime,
-                    generation: generation
-                )
             }
             if let snapshot = try? await runtime.presenceSnapshot(for: owner) {
                 guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
@@ -250,24 +243,9 @@ private extension ContactsListViewModel {
             hasLoaded = true
             let items = snapshot.items.filter { $0.jid != owner }
             updateContacts(items: items, for: owner)
-            if let runtime = try? appEnv.xmppRuntime() {
-                await refreshAvatars(
-                    for: items,
-                    owner: owner,
-                    runtime: runtime,
-                    generation: accountScopeGeneration
-                )
-            }
 
         case .presenceChanged(let snapshot):
             updatePresence(snapshot, for: owner)
-
-        case .avatarChanged(let jid, let avatar):
-            if let avatar {
-                avatars[owner, default: [:]][jid] = avatar
-            } else {
-                avatars[owner]?[jid] = nil
-            }
 
         case .subscriptionRequest(let jid):
             guard jid != owner else { return }
@@ -322,9 +300,10 @@ private extension ContactsListViewModel {
             return generation == accountScopeGeneration && enabledOwners.contains(owner)
         } catch {
             changingOwner = nil
-            if generation == accountScopeGeneration,
-               enabledOwners.contains(owner),
-               await isAccountEnabled(owner)
+            if
+                generation == accountScopeGeneration,
+                enabledOwners.contains(owner),
+                await isAccountEnabled(owner)
             {
                 changingPhase = .changingError
             } else {
@@ -334,38 +313,9 @@ private extension ContactsListViewModel {
         }
     }
 
-    func refreshAvatars(
-        for items: [RosterContactSnapshot],
-        owner: BareJID,
-        runtime: XMPPRuntime,
-        generation: UInt64
-    ) async {
-        var values = avatars[owner] ?? [:]
-        let currentJIDs = Set(items.map(\.jid))
-        values = values.filter { currentJIDs.contains($0.key) }
-
-        for item in items {
-            guard
-                !Task.isCancelled,
-                generation == accountScopeGeneration,
-                enabledOwners.contains(owner)
-            else {
-                return
-            }
-            if let avatar = try? await runtime.avatarSnapshot(for: item.jid, account: owner) {
-                values[item.jid] = avatar
-            } else {
-                values.removeValue(forKey: item.jid)
-            }
-        }
-        guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
-        avatars[owner] = values
-    }
-
     func pruneOwners(keeping owners: Set<BareJID>) {
         allContacts = allContacts.filter { owners.contains($0.key) }
         contacts = contacts.filter { owners.contains($0.key) }
-        avatars = avatars.filter { owners.contains($0.key) }
         presences = presences.filter { owners.contains($0.key) }
         subscriptionRequests = subscriptionRequests.filter { owners.contains($0.key) }
 

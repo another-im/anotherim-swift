@@ -95,6 +95,7 @@ struct ChatScreen: View {
             ChatAttachmentActivityView(item: payload.itemProvider)
         }
         .task {
+            await env.avatars.request(viewModel.chat.peerJID, account: viewModel.owner)
             await viewModel.start()
         }
         .onDisappear {
@@ -109,6 +110,8 @@ private extension ChatScreen {
         switch item {
         case .message(let container):
             ChatScreenViewMessage(
+                avatars: env.avatars,
+                owner: viewModel.owner,
                 container: container,
                 canRetry: viewModel.canRetry(container.message),
                 allowsPlaintextFallback: viewModel.allowsPlaintextFallback(container.message),

@@ -52,7 +52,7 @@ struct SharedAvatarView: View {
             ZStack {
                 Circle()
                     .frame(width: iconSize.size, height: iconSize.size)
-                    .foregroundStyle(jid.rawValue.colorize)
+                    .foregroundStyle(jid.rawValue.avatarGradient)
                 Text(jid.rawValue.firstLetter)
                     .foregroundStyle(.white)
                     .font(iconSize.font)

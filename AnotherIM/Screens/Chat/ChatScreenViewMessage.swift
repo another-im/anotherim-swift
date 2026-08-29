@@ -3,6 +3,9 @@ import UIKit
 
 // MARK: - Row
 struct ChatScreenViewMessage: View {
+    @ObservedObject var avatars: AvatarService
+
+    let owner: BareJID
     let container: ChatMessageContainerItem
     let canRetry: Bool
     let allowsPlaintextFallback: Bool
@@ -190,7 +193,7 @@ private extension ChatScreenViewMessage {
 private extension ChatScreenViewMessage {
     var avatarView: some View {
         SharedAvatarView(
-            iconType: .charCircle(container.message.dialogJID),
+            iconType: avatars.iconType(for: container.message.dialogJID, account: owner),
             iconSize: .extraSmall
         )
     }

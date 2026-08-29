@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 struct ContactsListRow: View {
     @Environment(\.router) private var router
@@ -8,7 +7,6 @@ struct ContactsListRow: View {
     let owner: BareJID
     let jid: BareJID
     let item: RosterContactSnapshot?
-    let avatar: AvatarSnapshot?
     let presence: PresenceContactSnapshot?
     let hasIncomingRequest: Bool
     let onRequest: () -> Void
@@ -28,6 +26,9 @@ struct ContactsListRow: View {
         )
         .onTapGesture {
             startChat()
+        }
+        .task {
+            await env.avatars.request(jid, account: owner)
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             if item != nil {
@@ -117,10 +118,7 @@ private extension ContactsListRow {
     }
 
     var iconType: SharedListRowIconType {
-        guard let avatar, let image = UIImage(data: avatar.data) else {
-            return .charCircle(jid)
-        }
-        return .image(Image(uiImage: image), .clear)
+        env.avatars.iconType(for: jid, account: owner)
     }
 
     func showDeleteAlert() {

@@ -101,9 +101,9 @@ extension XMPPRuntime {
 
     @discardableResult
     func setNick(_ nick: String?, account: BareJID) throws -> XMPPOperationID {
-        let nickCString = try nick.map(TemporaryCString.init)
+        let nickCString = try TemporaryCString(nick ?? "")
         return try perform(try requiredClientID(for: account)) { client, operationID in
-            axc_client_nick_set(client, operationID, nickCString?.constPointer)
+            axc_client_nick_set(client, operationID, nickCString.constPointer)
         }
     }
 
@@ -133,6 +133,51 @@ extension XMPPRuntime {
     @discardableResult
     func clearAvatar(account: BareJID) throws -> XMPPOperationID {
         try perform(try requiredClientID(for: account), operation: axc_client_avatar_clear)
+    }
+
+    @discardableResult
+    func refreshAvatar(_ jid: BareJID, account: BareJID) throws -> XMPPOperationID {
+        let jidCString = try TemporaryCString(jid.rawValue)
+        return try perform(try requiredClientID(for: account)) { client, operationID in
+            axc_client_avatar_refresh(client, operationID, jidCString.constPointer)
+        }
+    }
+
+    @discardableResult
+    func completeAvatarHTTP(
+        requestID: UInt64,
+        status: axc_status_t,
+        data: Data?,
+        clientID: XMPPClientID
+    ) throws -> XMPPOperationID {
+        if status != AXC_STATUS_OK {
+            return try perform(clientID) { client, operationID in
+                axc_client_avatar_http_complete(
+                    client,
+                    operationID,
+                    requestID,
+                    status,
+                    nil,
+                    0
+                )
+            }
+        }
+
+        guard let data, !data.isEmpty else {
+            throw XMPPError.from(code: AXC_STATUS_INVALID_ARGUMENT)
+        }
+        return try data.withUnsafeBytes { bytes in
+            try perform(clientID) { client, operationID in
+                axc_client_avatar_http_complete(
+                    client,
+                    operationID,
+                    requestID,
+                    status,
+                    bytes.baseAddress?.assumingMemoryBound(to: UInt8.self),
+                    bytes.count
+                )
+            }
+        }
     }
 
     @discardableResult

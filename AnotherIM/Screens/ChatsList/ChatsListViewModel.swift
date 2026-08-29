@@ -5,7 +5,6 @@ import SwiftUI
 @MainActor
 final class ChatsListViewModel: ObservableObject {
     @Published private(set) var chats: [BareJID: [ChatSummarySnapshot]] = [:]
-    @Published private(set) var avatars: [BareJID: [BareJID: AvatarSnapshot]] = [:]
     @Published private(set) var displayNames: [BareJID: [BareJID: String]] = [:]
     @Published private(set) var totalUnreadCount: UInt64 = 0
     @Published private(set) var hasLoaded = false
@@ -175,14 +174,6 @@ private extension ChatsListViewModel {
             rebuildDisplayNames(for: owner)
             applyFilter()
 
-        case .avatarChanged(let jid, let avatar):
-            guard allChats[owner]?.contains(where: { $0.peerJID == jid }) == true else { return }
-            if let avatar {
-                avatars[owner, default: [:]][jid] = avatar
-            } else {
-                avatars[owner]?[jid] = nil
-            }
-
         case .messageSyncStarted(let sync):
             guard sync.dialogJID == nil else { return }
             synchronizingOwners.insert(owner)
@@ -244,14 +235,8 @@ private extension ChatsListViewModel {
         }
     }
 
-    func refreshMetadata(
-        for items: [ChatSummarySnapshot],
-        owner: BareJID,
-        runtime: XMPPRuntime,
-        generation: UInt64
-    ) async {
+    func refreshMetadata(for items: [ChatSummarySnapshot], owner: BareJID, runtime: XMPPRuntime, generation: UInt64) async {
         let currentJIDs = Set(items.map(\.peerJID))
-        var avatarValues = avatars[owner, default: [:]].filter { currentJIDs.contains($0.key) }
         var vCardValues = vCardNames[owner, default: [:]].filter { currentJIDs.contains($0.key) }
 
         for item in items {
@@ -264,15 +249,8 @@ private extension ChatsListViewModel {
             }
 
             if item.peerJID == owner {
-                avatarValues.removeValue(forKey: owner)
                 vCardValues.removeValue(forKey: owner)
                 continue
-            }
-
-            if let avatar = try? await runtime.avatarSnapshot(for: item.peerJID, account: owner) {
-                avatarValues[item.peerJID] = avatar
-            } else {
-                avatarValues.removeValue(forKey: item.peerJID)
             }
 
             if let vCard = try? await runtime.vCardSnapshot(for: item.peerJID, account: owner) {
@@ -288,7 +266,6 @@ private extension ChatsListViewModel {
         }
 
         guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
-        avatars[owner] = avatarValues
         vCardNames[owner] = vCardValues
         rebuildDisplayNames(for: owner)
         applyFilter()
@@ -355,14 +332,12 @@ private extension ChatsListViewModel {
 private extension ChatsListViewModel {
     func pruneMetadata(for owner: BareJID) {
         let currentJIDs = Set(allChats[owner, default: []].map(\.peerJID))
-        avatars[owner] = avatars[owner, default: [:]].filter { currentJIDs.contains($0.key) }
         nicknames[owner] = nicknames[owner, default: [:]].filter { currentJIDs.contains($0.key) }
         vCardNames[owner] = vCardNames[owner, default: [:]].filter { currentJIDs.contains($0.key) }
     }
 
     func pruneOwners(keeping owners: Set<BareJID>) {
         allChats = allChats.filter { owners.contains($0.key) }
-        avatars = avatars.filter { owners.contains($0.key) }
         displayNames = displayNames.filter { owners.contains($0.key) }
         rosterNames = rosterNames.filter { owners.contains($0.key) }
         nicknames = nicknames.filter { owners.contains($0.key) }

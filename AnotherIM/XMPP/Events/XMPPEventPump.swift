@@ -210,6 +210,21 @@ private extension XMPPEventPump {
                 }
             }
 
+        case AXC_EVENT_AVATAR_HTTP_REQUEST:
+            if
+                let request = axc_client_event_avatar_http_request(event),
+                let jidValue = string(request.pointee.jid),
+                let jid = try? BareJID(jidValue),
+                let url = string(request.pointee.url)
+            {
+                kind = .avatarHTTPRequest(XMPPAvatarHTTPRequest(
+                    requestID: request.pointee.request_id,
+                    jid: jid,
+                    url: url,
+                    expectedByteCount: request.pointee.expected_bytes
+                ))
+            }
+
         case AXC_EVENT_REGISTRATION_CHANGED:
             hints.append(.registration)
 

@@ -33,6 +33,13 @@ struct XMPPActionResult: Equatable {
     }
 }
 
+struct XMPPAvatarHTTPRequest: Equatable, Sendable {
+    let requestID: UInt64
+    let jid: BareJID
+    let url: String
+    let expectedByteCount: Int
+}
+
 enum XMPPEventKind: Equatable {
     case started
     case stopped
@@ -53,6 +60,7 @@ enum XMPPEventKind: Equatable {
     case subscriptionRemoved(BareJID)
     case nickChanged(NickSnapshot)
     case avatarChanged(jid: BareJID, avatar: AvatarSnapshot?)
+    case avatarHTTPRequest(XMPPAvatarHTTPRequest)
     case vCardChanged(jid: BareJID, vCard: VCardSnapshot?)
     case bookmarksChanged([BookmarkSnapshot])
     case chatsChanged(ChatSnapshot)

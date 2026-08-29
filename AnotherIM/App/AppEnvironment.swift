@@ -41,6 +41,7 @@ final class AppEnvironment: ObservableObject {
     @Published private(set) var privacySettings: AppPrivacySettings
     @Published private(set) var interfaceSettings: AppInterfaceSettings
     @Published private(set) var attachmentSettings: AppAttachmentSettings
+    @Published private(set) var avatars: AvatarService
 
     private(set) var vault: AccountsVaultState
     private(set) var store: AccountsStore?
@@ -62,6 +63,7 @@ final class AppEnvironment: ObservableObject {
         self.rootState = rootState
         self.logger = logger
         self.runtime = runtime
+        avatars = AvatarService(runtime: runtime, logger: logger)
         privacySettings = AppPrivacySettings.load()
         interfaceSettings = AppInterfaceSettings.load()
         let attachmentSettings = AppAttachmentSettings.load()
@@ -247,6 +249,7 @@ extension AppEnvironment {
                 calls?.setCallsFromUnknownEnabled(privacySettings.callsFromUnknown)
                 calls?.start()
                 try await runtime.start()
+                avatars.start()
                 startCertificateEventConsumer(runtime: runtime)
                 await refreshAppState()
             } catch {
@@ -467,6 +470,7 @@ extension AppEnvironment {
         if let runtime {
             await runtime.removeAllClients()
         }
+        avatars.removeAll()
         certificateDecisionQueue.removeAll()
         certificateDecisionRequest = nil
         store = nil
@@ -657,6 +661,7 @@ extension AppEnvironment {
         try await runtime.removeAccount(account.bareJID)
         try await store.removeAccount(account.bareJID)
         await attachments?.removeAccount(account.bareJID)
+        avatars.removeAccount(account.bareJID)
         await publishAccountsChange()
 
         do {
@@ -723,9 +728,9 @@ extension AppEnvironment {
         case .active:
             isForeground = true
             calls?.setForeground(true)
-            await runtime?.setApplicationActive(true)
             await bootstrap()
             if let runtime {
+                await runtime.setApplicationActive(true)
                 await runtime.resumeAccounts()
             }
 
@@ -738,7 +743,7 @@ extension AppEnvironment {
             }
 
         case .inactive:
-            await runtime?.setApplicationActive(false)
+            break
 
         @unknown default:
             break

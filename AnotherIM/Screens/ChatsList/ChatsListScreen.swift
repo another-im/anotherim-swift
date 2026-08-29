@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ChatsListScreen: View {
+    @EnvironmentObject private var env: AppEnvironment
     @ObservedObject private var viewModel: ChatsListViewModel
     private let onNewChat: () -> Void
 
@@ -67,10 +68,10 @@ struct ChatsListScreen: View {
                 }
                 ForEach(viewModel.chats[owner] ?? []) { chat in
                     ChatListRow(
+                        avatars: env.avatars,
                         owner: owner,
                         chatSummary: chat,
-                        displayName: viewModel.displayName(for: chat.peerJID, owner: owner),
-                        avatar: viewModel.avatars[owner]?[chat.peerJID]
+                        displayName: viewModel.displayName(for: chat.peerJID, owner: owner)
                     )
                 }
             }

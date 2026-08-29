@@ -1,11 +1,11 @@
 import PhotosUI
 import SwiftfulRouting
 import SwiftUI
-import UIKit
 
 struct AccountSettingsScreen: View {
     @Environment(\.router) private var router
     @EnvironmentObject private var env: AppEnvironment
+    @EnvironmentObject private var avatars: AvatarService
     @StateObject private var viewModel: AccountSettingsViewModel
     @State private var selectedPhoto: PhotosPickerItem?
     @State private var showsRemovalAlert = false
@@ -41,6 +41,9 @@ struct AccountSettingsScreen: View {
         )
         .task(id: env.accountsRevision) {
             await viewModel.activate()
+            if let account = viewModel.account {
+                await avatars.request(account.bareJID, account: account.bareJID)
+            }
         }
         .onChange(of: selectedPhoto) { _, item in
             guard let item else { return }
@@ -105,15 +108,23 @@ private extension AccountSettingsScreen {
             PhotosPicker(selection: $selectedPhoto, matching: .images) {
                 Label(L10n.Settings.Profile.setAvatar, systemImage: "photo")
             }
-            .disabled(!viewModel.canEditProfile || viewModel.isWorking)
+            .disabled(
+                !viewModel.canEditProfile
+                    || viewModel.isWorking
+                    || avatars.isUpdating(account.bareJID)
+            )
 
-            if viewModel.avatar != nil {
+            if avatars.hasAvatar(for: account.bareJID, account: account.bareJID) {
                 Button(L10n.Settings.Profile.clearAvatar, role: .destructive) {
                     Task {
-                        await viewModel.clearAvatar()
+                        await clearAvatar(account.bareJID)
                     }
                 }
-                .disabled(!viewModel.canEditProfile || viewModel.isWorking)
+                .disabled(
+                    !viewModel.canEditProfile
+                        || viewModel.isWorking
+                        || avatars.isUpdating(account.bareJID)
+                )
             }
 
             Button(L10n.Global.save) {
@@ -139,7 +150,7 @@ private extension AccountSettingsScreen {
     func profileAvatar(_ account: BareJID) -> some View {
         VStack(spacing: UIConstants.Spacing.default) {
             SharedAvatarView(
-                iconType: avatarIcon(account),
+                iconType: avatars.iconType(for: account, account: account),
                 iconSize: .large
             )
 
@@ -161,35 +172,28 @@ private extension AccountSettingsScreen {
         }
     }
 
-    func avatarIcon(_ account: BareJID) -> SharedListRowIconType {
-        guard
-            let data = viewModel.avatar?.data,
-            let image = UIImage(data: data)
-        else {
-            return .charCircle(account)
-        }
-        return .image(Image(uiImage: image), .clear)
-    }
-
     func importAvatar(_ item: PhotosPickerItem) async {
         defer { selectedPhoto = nil }
+        viewModel.errorMessage = nil
 
         do {
             guard
-                let data = try await item.loadTransferable(type: Data.self),
-                let image = UIImage(data: data),
-                let cgImage = image.cgImage,
-                let pngData = image.pngData()
+                let account = viewModel.account?.bareJID,
+                let data = try await item.loadTransferable(type: Data.self)
             else {
                 throw CocoaError(.fileReadCorruptFile)
             }
+            try await avatars.publish(data, account: account)
+        } catch {
+            viewModel.errorMessage = error.localizedDescription
+        }
+    }
 
-            await viewModel.setAvatar(
-                data: pngData,
-                mimeType: "image/png",
-                width: UInt32(cgImage.width),
-                height: UInt32(cgImage.height)
-            )
+    func clearAvatar(_ account: BareJID) async {
+        viewModel.errorMessage = nil
+
+        do {
+            try await avatars.clear(account: account)
         } catch {
             viewModel.errorMessage = error.localizedDescription
         }
@@ -200,7 +204,6 @@ private extension AccountSettingsScreen {
 final class AccountSettingsViewModel: ObservableObject {
     @Published private(set) var account: AccountRecord?
     @Published private(set) var connection: XMPPConnectionState = .stopped
-    @Published private(set) var avatar: AvatarSnapshot?
     @Published var fullName = ""
     @Published var nickname = ""
     @Published private(set) var isWorking = false
@@ -254,31 +257,6 @@ final class AccountSettingsViewModel: ObservableObject {
         }
     }
 
-    func setAvatar(data: Data, mimeType: String, width: UInt32, height: UInt32) async {
-        await perform { runtime, clientID in
-            let operationID = try await runtime.setAvatar(
-                AvatarPublish(
-                    data: data,
-                    mimeType: mimeType,
-                    width: width,
-                    height: height
-                ),
-                account: self.bareJID
-            )
-            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
-        }
-    }
-
-    func clearAvatar() async {
-        let succeeded = await perform { runtime, clientID in
-            let operationID = try await runtime.clearAvatar(account: self.bareJID)
-            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
-        }
-        if succeeded {
-            avatar = nil
-        }
-    }
-
     func removeAccount() async -> Bool {
         guard !isWorking, let account else { return false }
         isWorking = true
@@ -323,10 +301,8 @@ private extension AccountSettingsViewModel {
             }
 
             let vCard = try? await runtime.vCardSnapshot(for: bareJID, account: bareJID)
-            let avatar = try? await runtime.avatarSnapshot(for: bareJID, account: bareJID)
             guard generation == loadGeneration else { return }
 
-            self.avatar = avatar
             fullName = vCard?.fullName ?? ""
             nickname = vCard?.nickname ?? ""
 
@@ -348,9 +324,6 @@ private extension AccountSettingsViewModel {
         switch event.kind {
         case .nickChanged(let nick) where nick.jid == bareJID:
             nickname = nick.value ?? ""
-
-        case .avatarChanged(let jid, let value) where jid == bareJID:
-            avatar = value
 
         case .vCardChanged(let jid, let value) where jid == bareJID:
             fullName = value?.fullName ?? ""
@@ -383,7 +356,6 @@ private extension AccountSettingsViewModel {
     }
 
     func clearProfile() {
-        avatar = nil
         fullName = ""
         nickname = ""
     }

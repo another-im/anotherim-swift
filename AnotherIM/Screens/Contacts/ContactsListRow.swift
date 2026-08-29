@@ -143,7 +143,8 @@ private extension ContactsListRow {
             ContactInfoScreen(viewModel: .init(
                 appEnv: env,
                 owner: owner,
-                peerJID: jid
+                peerJID: jid,
+                initialItem: item
             ))
         }
     }

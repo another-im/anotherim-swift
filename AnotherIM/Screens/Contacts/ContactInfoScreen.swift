@@ -8,6 +8,7 @@ private typealias Strings = L10n.ContactInfo
 struct ContactInfoScreen: View {
     @Environment(\.router) private var router
     @EnvironmentObject private var env: AppEnvironment
+    @EnvironmentObject private var avatars: AvatarService
     @StateObject private var viewModel: ContactInfoViewModel
     @State private var showsRemoveAlert = false
 
@@ -18,7 +19,11 @@ struct ContactInfoScreen: View {
     var body: some View {
         Form {
             profileSection
-            presenceSection
+            // if viewModel.rosterItem != nil {
+            //     nicknameSection
+            // }
+            // presenceSection
+            statusSection
             resourcesSection
             attachmentsSection
             encryptionSection
@@ -40,7 +45,7 @@ struct ContactInfoScreen: View {
         )
         .task {
             await viewModel.activate()
-            await env.avatars.request(viewModel.peerJID, account: viewModel.owner)
+            await avatars.request(viewModel.peerJID, account: viewModel.owner)
         }
         .onDisappear {
             viewModel.stop()
@@ -78,7 +83,7 @@ private extension ContactInfoScreen {
         Section {
             VStack(spacing: UIConstants.Spacing.default) {
                 SharedAvatarView(
-                    iconType: env.avatars.iconType(for: viewModel.peerJID, account: viewModel.owner),
+                    iconType: avatars.iconType(for: viewModel.peerJID, account: viewModel.owner),
                     iconSize: .large
                 )
 
@@ -107,25 +112,55 @@ private extension ContactInfoScreen {
                 }
             }
             .frame(maxWidth: .infinity)
-            .listRowBackground(Color.clear)
+        }
+        .listRowBackground(Color.clear)
+    }
 
-            if viewModel.rosterItem != nil {
-                TextField(Strings.displayName, text: $viewModel.rosterName)
-                    .textInputAutocapitalization(.words)
-                    .disabled(!viewModel.canEditRoster || viewModel.isWorking)
+    // var nicknameSection: some View {
+    //     Section(L10n.Settings.Profile.nickname) {
+    //         SharedNicknameEditor(
+    //             title: L10n.Settings.Profile.nickname,
+    //             text: $viewModel.rosterName,
+    //             isEnabled: viewModel.canEditRoster,
+    //             canSave: viewModel.canSaveRosterName,
+    //             isWorking: viewModel.isWorking,
+    //             action: {
+    //                 Task {
+    //                     await viewModel.saveRosterName()
+    //                 }
+    //             }
+    //         )
+    //     }
+    // }
+    //
+    // var presenceSection: some View {
+    //     Section(Strings.Presence.section) {
+    //         LabeledContent(
+    //             Strings.Presence.status,
+    //             value: viewModel.presenceTitle
+    //         )
+    //
+    //         if let status = viewModel.presence?.status, !status.isEmpty {
+    //             LabeledContent(Strings.Presence.message, value: status)
+    //         }
+    //     }
+    // }
 
-                Button(L10n.Global.save) {
+    var statusSection: some View {
+        Section {
+            SharedNicknameEditor(
+                title: L10n.Settings.Profile.nickname,
+                text: $viewModel.rosterName,
+                isEnabled: viewModel.canEditRoster,
+                canSave: viewModel.canSaveRosterName,
+                isWorking: viewModel.isWorking,
+                action: {
                     Task {
                         await viewModel.saveRosterName()
                     }
                 }
-                .disabled(!viewModel.canSaveRosterName || viewModel.isWorking)
-            }
-        }
-    }
+            )
 
-    var presenceSection: some View {
-        Section(Strings.Presence.section) {
             LabeledContent(
                 Strings.Presence.status,
                 value: viewModel.presenceTitle
@@ -274,13 +309,22 @@ final class ContactInfoViewModel: ObservableObject {
     let peerJID: BareJID
 
     private let appEnv: AppEnvironment
+    private var savedRosterName = ""
     private var eventsTask: Task<Void, Never>?
     private var loadGeneration: UInt64 = 0
 
-    init(appEnv: AppEnvironment, owner: BareJID, peerJID: BareJID) {
+    init(
+        appEnv: AppEnvironment,
+        owner: BareJID,
+        peerJID: BareJID,
+        initialItem: RosterContactSnapshot? = nil
+    ) {
         self.appEnv = appEnv
         self.owner = owner
         self.peerJID = peerJID
+        rosterItem = initialItem
+        rosterName = initialItem?.name ?? ""
+        savedRosterName = initialItem?.name ?? ""
     }
 
     deinit {
@@ -301,8 +345,7 @@ final class ContactInfoViewModel: ObservableObject {
     }
 
     var canSaveRosterName: Bool {
-        guard let rosterItem else { return false }
-        return canEditRoster && normalized(rosterName) != normalized(rosterItem.name)
+        canEditRoster && normalized(rosterName) != normalized(savedRosterName)
     }
 
     var canCall: Bool {
@@ -361,16 +404,19 @@ final class ContactInfoViewModel: ObservableObject {
 
     func saveRosterName() async {
         guard let rosterItem else { return }
+        let value = normalized(rosterName) ?? ""
         let succeeded = await perform { runtime, clientID in
             let operationID = try await runtime.setRosterItem(
                 self.peerJID,
-                name: self.normalized(self.rosterName),
+                name: self.normalized(value),
                 groups: rosterItem.groups,
                 account: self.owner
             )
             _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
         }
         if succeeded {
+            rosterName = value
+            savedRosterName = value
             await reloadRoster()
         }
     }
@@ -415,6 +461,7 @@ private extension ContactInfoViewModel {
         guard generation == loadGeneration else { return }
         applyRoster(roster)
         self.vCard = vCard
+        syncRosterNameIfPristine()
         self.presence = presence?.contacts.first(where: { $0.jid == peerJID })
         self.omemoDialog = omemoDialog
 
@@ -446,9 +493,11 @@ private extension ContactInfoViewModel {
 
         case .nickChanged(let snapshot) where snapshot.jid == peerJID:
             nickName = snapshot.value
+            syncRosterNameIfPristine()
 
         case .vCardChanged(let jid, let snapshot) where jid == peerJID:
             vCard = snapshot
+            syncRosterNameIfPristine()
 
         case .omemoDialogChanged(let snapshot) where snapshot.jid == peerJID:
             omemoDialog = snapshot
@@ -462,13 +511,26 @@ private extension ContactInfoViewModel {
     }
 
     func applyRoster(_ snapshot: RosterSnapshot?) {
-        let shouldReplaceName = rosterItem == nil
-            || normalized(rosterName) == normalized(rosterItem?.name)
-        let item = snapshot?.items.first(where: { $0.jid == peerJID })
-        rosterItem = item
-        if shouldReplaceName {
-            rosterName = item?.name ?? ""
-        }
+        guard let snapshot else { return }
+        let wasPristine = normalized(rosterName) == normalized(savedRosterName)
+        rosterItem = snapshot.items.first(where: { $0.jid == peerJID })
+        guard wasPristine else { return }
+        syncRosterName()
+    }
+
+    func syncRosterNameIfPristine() {
+        guard normalized(rosterName) == normalized(savedRosterName) else { return }
+        syncRosterName()
+    }
+
+    func syncRosterName() {
+        let value = normalized(rosterItem?.name)
+            ?? normalized(nickName)
+            ?? normalized(vCard?.fullName)
+            ?? normalized(vCard?.nickname)
+            ?? ""
+        rosterName = value
+        savedRosterName = value
     }
 
     func perform(

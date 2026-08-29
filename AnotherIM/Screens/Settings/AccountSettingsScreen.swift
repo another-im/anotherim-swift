@@ -17,7 +17,8 @@ struct AccountSettingsScreen: View {
     var body: some View {
         Form {
             if let account = viewModel.account {
-                profileSection(account)
+                avatarSection(account)
+                nicknameSection
                 removeSection(account)
             } else {
                 ContentUnavailableView(
@@ -82,57 +83,33 @@ struct AccountSettingsScreen: View {
 }
 
 private extension AccountSettingsScreen {
-    func profileSection(_ account: AccountRecord) -> some View {
+    func avatarSection(_ account: AccountRecord) -> some View {
         Section(L10n.Settings.Profile.edit) {
-            HStack {
-                Spacer()
-                profileAvatar(account.bareJID)
-                Spacer()
-            }
-            .listRowBackground(Color.clear)
+            profileAvatar(account.bareJID)
+                .padding(.vertical, UIConstants.Padding.small)
 
             if !viewModel.canEditProfile {
                 Text(L10n.Settings.Profile.offline)
                     .font(.body3)
                     .foregroundStyle(Color.Material.Text.sub)
             }
+        }
+    }
 
-            TextField(L10n.Settings.Profile.fullName, text: $viewModel.fullName)
-                .textInputAutocapitalization(.words)
-                .disabled(!viewModel.canEditProfile || viewModel.isWorking)
-
-            TextField(L10n.Settings.Profile.nickname, text: $viewModel.nickname)
-                .textInputAutocapitalization(.words)
-                .disabled(!viewModel.canEditProfile || viewModel.isWorking)
-
-            PhotosPicker(selection: $selectedPhoto, matching: .images) {
-                Label(L10n.Settings.Profile.setAvatar, systemImage: "photo")
-            }
-            .disabled(
-                !viewModel.canEditProfile
-                    || viewModel.isWorking
-                    || avatars.isUpdating(account.bareJID)
-            )
-
-            if avatars.hasAvatar(for: account.bareJID, account: account.bareJID) {
-                Button(L10n.Settings.Profile.clearAvatar, role: .destructive) {
+    var nicknameSection: some View {
+        Section(L10n.Settings.Profile.nickname) {
+            SharedNicknameEditor(
+                title: L10n.Settings.Profile.nickname,
+                text: $viewModel.nickname,
+                isEnabled: viewModel.canEditProfile,
+                canSave: viewModel.canSaveNickname,
+                isWorking: viewModel.isWorking,
+                action: {
                     Task {
-                        await clearAvatar(account.bareJID)
+                        await viewModel.saveNickname()
                     }
                 }
-                .disabled(
-                    !viewModel.canEditProfile
-                        || viewModel.isWorking
-                        || avatars.isUpdating(account.bareJID)
-                )
-            }
-
-            Button(L10n.Global.save) {
-                Task {
-                    await viewModel.saveProfile()
-                }
-            }
-            .disabled(!viewModel.canEditProfile || viewModel.isWorking)
+            )
         }
     }
 
@@ -141,7 +118,7 @@ private extension AccountSettingsScreen {
             Button(L10n.Settings.Accounts.Remove.action, role: .destructive) {
                 showsRemovalAlert = true
             }
-            .disabled(viewModel.isWorking)
+            .disabled(viewModel.isWorking || avatars.isUpdating(account.bareJID))
         } footer: {
             Text(account.bareJID.rawValue)
         }
@@ -149,9 +126,17 @@ private extension AccountSettingsScreen {
 
     func profileAvatar(_ account: BareJID) -> some View {
         VStack(spacing: UIConstants.Spacing.default) {
-            SharedAvatarView(
+            SharedEditableAvatarView(
                 iconType: avatars.iconType(for: account, account: account),
-                iconSize: .large
+                hasAvatar: avatars.hasAvatar(for: account, account: account),
+                isEnabled: viewModel.canEditProfile,
+                isUpdating: avatars.isUpdating(account),
+                selection: $selectedPhoto,
+                clearAction: {
+                    Task {
+                        await clearAvatar(account)
+                    }
+                }
             )
 
             Button {
@@ -161,7 +146,7 @@ private extension AccountSettingsScreen {
                     title: L10n.Settings.Profile.CopyJid.confirmation
                 ))
             } label: {
-                HStack(spacing: UIConstants.Spacing.default) {
+                HStack(spacing: UIConstants.Spacing.small) {
                     Text(account.rawValue)
                         .foregroundStyle(Color.Material.Text.sub)
                     Image(systemName: "document.on.document")
@@ -170,6 +155,7 @@ private extension AccountSettingsScreen {
                 .font(.body3)
             }
         }
+        .frame(maxWidth: .infinity)
     }
 
     func importAvatar(_ item: PhotosPickerItem) async {
@@ -204,8 +190,8 @@ private extension AccountSettingsScreen {
 final class AccountSettingsViewModel: ObservableObject {
     @Published private(set) var account: AccountRecord?
     @Published private(set) var connection: XMPPConnectionState = .stopped
-    @Published var fullName = ""
     @Published var nickname = ""
+    @Published private(set) var savedNickname = ""
     @Published private(set) var isWorking = false
     @Published var errorMessage: String?
 
@@ -228,6 +214,10 @@ final class AccountSettingsViewModel: ObservableObject {
         account?.enabled == true && connection.permitsOnlineActions
     }
 
+    var canSaveNickname: Bool {
+        canEditProfile && normalized(nickname) != normalized(savedNickname)
+    }
+
     func activate() async {
         do {
             let runtime = try appEnv.xmppRuntime()
@@ -238,22 +228,18 @@ final class AccountSettingsViewModel: ObservableObject {
         }
     }
 
-    func saveProfile() async {
-        await perform { runtime, clientID in
-            let nickOperation = try await runtime.setNick(
-                self.nickname.nilIfEmpty,
+    func saveNickname() async {
+        let value = normalized(nickname) ?? ""
+        let succeeded = await perform { runtime, clientID in
+            let operationID = try await runtime.setNick(
+                value.isEmpty ? nil : value,
                 account: self.bareJID
             )
-            _ = try await runtime.waitForCompletion(nickOperation, clientID: clientID)
-
-            let vCardOperation = try await runtime.setVCard(
-                VCardUpdate(
-                    fullName: self.fullName.nilIfEmpty,
-                    nickname: self.nickname.nilIfEmpty
-                ),
-                account: self.bareJID
-            )
-            _ = try await runtime.waitForCompletion(vCardOperation, clientID: clientID)
+            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
+        }
+        if succeeded {
+            savedNickname = value
+            nickname = value
         }
     }
 
@@ -300,14 +286,8 @@ private extension AccountSettingsViewModel {
                 return
             }
 
-            let vCard = try? await runtime.vCardSnapshot(for: bareJID, account: bareJID)
-            guard generation == loadGeneration else { return }
-
-            fullName = vCard?.fullName ?? ""
-            nickname = vCard?.nickname ?? ""
-
             if connection == .ready {
-                _ = try? await runtime.fetchVCard(bareJID, account: bareJID)
+                _ = try? await runtime.fetchNick(bareJID, account: bareJID)
             }
         } catch {
             errorMessage = error.localizedDescription
@@ -323,11 +303,11 @@ private extension AccountSettingsViewModel {
 
         switch event.kind {
         case .nickChanged(let nick) where nick.jid == bareJID:
-            nickname = nick.value ?? ""
-
-        case .vCardChanged(let jid, let value) where jid == bareJID:
-            fullName = value?.fullName ?? ""
-            nickname = value?.nickname ?? nickname
+            let shouldReplace = normalized(nickname) == normalized(savedNickname)
+            savedNickname = nick.value ?? ""
+            if shouldReplace {
+                nickname = savedNickname
+            }
 
         default:
             break
@@ -356,14 +336,13 @@ private extension AccountSettingsViewModel {
     }
 
     func clearProfile() {
-        fullName = ""
         nickname = ""
+        savedNickname = ""
     }
-}
 
-private extension String {
-    var nilIfEmpty: String? {
-        let trimmed = trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
+    func normalized(_ value: String?) -> String? {
+        guard let value else { return nil }
+        let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return normalized.isEmpty ? nil : normalized
     }
 }

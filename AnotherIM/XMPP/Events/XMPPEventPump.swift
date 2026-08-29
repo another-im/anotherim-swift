@@ -93,7 +93,7 @@ final class XMPPEventPump: @unchecked Sendable {
 }
 
 private extension XMPPEventPump {
-    // swiftlint:disable:next function_body_length
+    // swiftlint:disable:next function_body_length cyclomatic_complexity
     static func copy(clientID: XMPPClientID, event: OpaquePointer) -> CopiedXMPPEvent {
         let type = axc_client_event_type(event)
         let sequence = axc_client_event_sequence(event)
@@ -225,6 +225,9 @@ private extension XMPPEventPump {
         case AXC_EVENT_REGISTRATION_CHANGED:
             hints.append(.registration)
 
+        case AXC_EVENT_BLOCKING_CHANGED:
+            kind = .blockingChanged
+
         case AXC_EVENT_MESSAGE_RESULT:
             if let result = axc_client_event_message_result(event) {
                 operationResult = actionResult(
@@ -233,6 +236,13 @@ private extension XMPPEventPump {
                     status: result.pointee.status,
                     messageIdentifier: string(result.pointee.message_identifier)
                 )
+                if
+                    result.pointee.operation == AXC_MESSAGE_CLEAR_HISTORY,
+                    result.pointee.status == AXC_STATUS_OK
+                {
+                    kind = .messageHistoryCleared
+                    hints.append(.chats)
+                }
                 if let jidValue = string(result.pointee.dialog_jid), let jid = try? BareJID(jidValue) {
                     hints.append(.omemoDialog(jid))
                 }

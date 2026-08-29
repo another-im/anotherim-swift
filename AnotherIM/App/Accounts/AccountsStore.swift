@@ -38,6 +38,7 @@ extension AccountsStore {
             bare_jid,
             password,
             enabled,
+            status_message,
             storage_id,
             xmpp_database_key,
             created_at_ms,
@@ -53,6 +54,7 @@ extension AccountsStore {
             bare_jid,
             password,
             enabled,
+            status_message,
             storage_id,
             xmpp_database_key,
             created_at_ms,
@@ -88,27 +90,26 @@ extension AccountsStore {
             bare_jid,
             password,
             enabled,
+            status_message,
             storage_id,
             xmpp_database_key,
             created_at_ms,
             updated_at_ms
-        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """)
 
         try statement.run(
             account.bareJID.rawValue,
             account.password,
             account.enabled ? 1 : 0,
+            account.statusMessage ?? "",
             account.storageID,
             Blob(bytes: Array(account.xmppDatabaseKey)),
             Int64(account.createdAt.timeIntervalSince1970 * 1000),
             Int64(Date().timeIntervalSince1970 * 1000)
         )
 
-        guard let saved = try self.account(for: account.bareJID) else {
-            throw AccountsStoreError.missingAccount(account.bareJID.rawValue)
-        }
-        return saved
+        return try requiredAccount(account.bareJID)
     }
 
     func setAccountEnabled(_ enabled: Bool, for bareJID: BareJID) throws -> AccountRecord {
@@ -122,11 +123,38 @@ extension AccountsStore {
             Int64(Date().timeIntervalSince1970 * 1000),
             bareJID.rawValue
         )
+        return try requiredAccount(bareJID)
+    }
 
-        guard let updated = try account(for: bareJID) else {
-            throw AccountsStoreError.missingAccount(bareJID.rawValue)
+    func setStatusMessage(_ statusMessage: String?, for bareJID: BareJID) throws -> AccountRecord {
+        let statement = try connection.prepare("""
+        UPDATE accounts
+        SET status_message = ?, updated_at_ms = ?
+        WHERE bare_jid = ?
+        """)
+        try statement.run(
+            statusMessage ?? "",
+            Int64(Date().timeIntervalSince1970 * 1000),
+            bareJID.rawValue
+        )
+        return try requiredAccount(bareJID)
+    }
+
+    func setPassword(_ password: String, for bareJID: BareJID) throws -> AccountRecord {
+        guard !password.isEmpty else {
+            throw AccountsStoreError.invalidAccountRecord(bareJID.rawValue)
         }
-        return updated
+        let statement = try connection.prepare("""
+        UPDATE accounts
+        SET password = ?, updated_at_ms = ?
+        WHERE bare_jid = ?
+        """)
+        try statement.run(
+            password,
+            Int64(Date().timeIntervalSince1970 * 1000),
+            bareJID.rawValue
+        )
+        return try requiredAccount(bareJID)
     }
 
     func removeAccount(_ bareJID: BareJID) throws {
@@ -143,6 +171,7 @@ private extension AccountsStore {
             bare_jid,
             password,
             enabled,
+            status_message,
             storage_id,
             xmpp_database_key,
             created_at_ms,
@@ -153,6 +182,13 @@ private extension AccountsStore {
         return try fetchAccounts(statement.bind(bareJID.rawValue)).first
     }
 
+    func requiredAccount(_ bareJID: BareJID) throws -> AccountRecord {
+        guard let account = try account(for: bareJID) else {
+            throw AccountsStoreError.missingAccount(bareJID.rawValue)
+        }
+        return account
+    }
+
     func fetchAccounts(_ statement: Statement) throws -> [AccountRecord] {
         var accounts: [AccountRecord] = []
         for row in statement {
@@ -160,10 +196,11 @@ private extension AccountsStore {
                 let bareJIDValue = row[0] as? String,
                 let password = row[1] as? String,
                 let enabled = row[2] as? Int64,
-                let storageID = row[3] as? String,
-                let databaseKey = row[4] as? Blob,
-                let createdAtMilliseconds = row[5] as? Int64,
-                let updatedAtMilliseconds = row[6] as? Int64,
+                let statusMessage = row[3] as? String,
+                let storageID = row[4] as? String,
+                let databaseKey = row[5] as? Blob,
+                let createdAtMilliseconds = row[6] as? Int64,
+                let updatedAtMilliseconds = row[7] as? Int64,
                 let bareJID = try? BareJID(bareJIDValue),
                 databaseKey.bytes.count == 32
             else {
@@ -174,6 +211,7 @@ private extension AccountsStore {
                 bareJID: bareJID,
                 password: password,
                 enabled: enabled == 1,
+                statusMessage: statusMessage.isEmpty ? nil : statusMessage,
                 storageID: storageID,
                 xmppDatabaseKey: Data(databaseKey.bytes),
                 createdAt: Date(timeIntervalSince1970: Double(createdAtMilliseconds) / 1000),
@@ -185,28 +223,37 @@ private extension AccountsStore {
 
     static func createSchema(_ connection: Connection) throws {
         let version = connection.userVersion ?? 0
-        guard version <= 1 else {
+        guard version <= 2 else {
             throw AccountsStoreError.unsupportedSchemaVersion(version)
         }
-        guard version == 0 else { return }
 
+        if version == 0 {
+            try connection.transaction {
+                try connection.execute("""
+                CREATE TABLE accounts (
+                    bare_jid TEXT NOT NULL PRIMARY KEY,
+                    password TEXT NOT NULL,
+                    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+                    status_message TEXT NOT NULL DEFAULT '',
+                    storage_id TEXT NOT NULL UNIQUE,
+                    xmpp_database_key BLOB NOT NULL CHECK (length(xmpp_database_key) = 32),
+                    created_at_ms INTEGER NOT NULL,
+                    updated_at_ms INTEGER NOT NULL
+                ) WITHOUT ROWID
+                """)
+                try connection.execute("""
+                CREATE INDEX accounts_enabled_updated_idx
+                ON accounts(enabled, updated_at_ms DESC)
+                """)
+                connection.userVersion = 2
+            }
+            return
+        }
+
+        guard version == 1 else { return }
         try connection.transaction {
-            try connection.execute("""
-            CREATE TABLE accounts (
-                bare_jid TEXT NOT NULL PRIMARY KEY,
-                password TEXT NOT NULL,
-                enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
-                storage_id TEXT NOT NULL UNIQUE,
-                xmpp_database_key BLOB NOT NULL CHECK (length(xmpp_database_key) = 32),
-                created_at_ms INTEGER NOT NULL,
-                updated_at_ms INTEGER NOT NULL
-            ) WITHOUT ROWID
-            """)
-            try connection.execute("""
-            CREATE INDEX accounts_enabled_updated_idx
-            ON accounts(enabled, updated_at_ms DESC)
-            """)
-            connection.userVersion = 1
+            try connection.execute("ALTER TABLE accounts ADD COLUMN status_message TEXT NOT NULL DEFAULT ''")
+            connection.userVersion = 2
         }
     }
 

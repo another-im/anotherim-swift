@@ -35,6 +35,7 @@ struct AccountRecord: Equatable, Identifiable {
     let bareJID: BareJID
     let password: String
     let enabled: Bool
+    let statusMessage: String?
     let storageID: String
     let xmppDatabaseKey: Data
     let createdAt: Date
@@ -50,6 +51,7 @@ struct AccountRecord: Equatable, Identifiable {
             bareJID: bareJID,
             password: password,
             enabled: true,
+            statusMessage: nil,
             storageID: Data.randomBytes(count: 18).lowerHexString,
             xmppDatabaseKey: Data.randomBytes(count: 32),
             createdAt: now,

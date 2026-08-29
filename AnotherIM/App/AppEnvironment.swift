@@ -608,6 +608,22 @@ extension AppEnvironment {
         }
     }
 
+    func updateAccountStatusMessage(_ statusMessage: String?, for bareJID: BareJID) async throws {
+        guard let store else {
+            throw AccountsStoreError.missingAccount(bareJID.rawValue)
+        }
+        _ = try await store.setStatusMessage(statusMessage, for: bareJID)
+        await publishAccountsChange()
+    }
+
+    func updateAccountPassword(_ password: String, for bareJID: BareJID) async throws {
+        guard let store else {
+            throw AccountsStoreError.missingAccount(bareJID.rawValue)
+        }
+        _ = try await store.setPassword(password, for: bareJID)
+        await publishAccountsChange()
+    }
+
     func setAccountEnabled(_ enabled: Bool, for bareJID: BareJID) async throws {
         guard let store else {
             throw AccountsStoreError.missingAccount(bareJID.rawValue)
@@ -642,7 +658,7 @@ extension AppEnvironment {
         await publishAccountsChange()
     }
 
-    func removeAccount(_ account: AccountRecord) async throws {
+    func removeAccountLocally(_ account: AccountRecord) async throws {
         guard let store else {
             throw AccountsStoreError.missingAccount(account.bareJID.rawValue)
         }
@@ -652,11 +668,6 @@ extension AppEnvironment {
         if calls?.activeAccount == account.bareJID {
             await calls?.terminateActiveCall()
         }
-        try await deactivateOMEMOForRemoval(
-            account,
-            runtime: runtime,
-            applicationSupportURL: applicationSupportURL
-        )
         await attachments?.suspendAccount(account.bareJID)
         try await runtime.removeAccount(account.bareJID)
         try await store.removeAccount(account.bareJID)
@@ -677,41 +688,6 @@ extension AppEnvironment {
                 ],
                 nil
             )
-        }
-    }
-
-    private func deactivateOMEMOForRemoval(
-        _ account: AccountRecord,
-        runtime: XMPPRuntime,
-        applicationSupportURL: URL
-    ) async throws {
-        let existingClientID = await runtime.clientID(for: account.bareJID)
-        let clientID: XMPPClientID
-        if let existingClientID {
-            clientID = existingClientID
-        } else {
-            clientID = try await runtime.addAccount(
-                account,
-                applicationSupportURL: applicationSupportURL
-            )
-        }
-
-        do {
-            if !(await runtime.state(for: account.bareJID).permitsOnlineActions) {
-                let connectOperation = try await runtime.connect(clientID)
-                _ = try await runtime.waitForCompletion(connectOperation, clientID: clientID)
-            }
-
-            let disableOperation = try await runtime.setOMEMOEnabled(
-                false,
-                account: account.bareJID
-            )
-            _ = try await runtime.waitForCompletion(disableOperation, clientID: clientID)
-        } catch {
-            if existingClientID == nil {
-                try? await runtime.removeClient(clientID)
-            }
-            throw error
         }
     }
 

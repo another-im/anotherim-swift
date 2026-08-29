@@ -3,6 +3,53 @@ import Foundation
 
 extension XMPPRuntime {
     @discardableResult
+    func refreshBlocking(account: BareJID) throws -> XMPPOperationID {
+        try perform(try requiredClientID(for: account), operation: axc_client_blocking_refresh)
+    }
+
+    @discardableResult
+    func unblock(_ jids: [String], account: BareJID) throws -> XMPPOperationID {
+        guard !jids.isEmpty else {
+            throw XMPPError.from(code: AXC_STATUS_INVALID_ARGUMENT)
+        }
+        let values = try jids.map(TemporaryCString.init)
+        let pointers: [UnsafePointer<CChar>?] = values.map(\.constPointer)
+        return try perform(try requiredClientID(for: account)) { client, operationID in
+            pointers.withUnsafeBufferPointer { buffer in
+                axc_client_unblock(client, operationID, buffer.baseAddress, buffer.count)
+            }
+        }
+    }
+
+    @discardableResult
+    func unblockAll(account: BareJID) throws -> XMPPOperationID {
+        try perform(try requiredClientID(for: account), operation: axc_client_unblock_all)
+    }
+
+    @discardableResult
+    func changePassword(_ password: String, account: BareJID) throws -> XMPPOperationID {
+        let password = try TemporaryCString(password)
+        return try perform(try requiredClientID(for: account)) { client, operationID in
+            axc_client_registration_change_password(client, operationID, password.constPointer)
+        }
+    }
+
+    @discardableResult
+    func unregister(account: BareJID) throws -> XMPPOperationID {
+        try perform(try requiredClientID(for: account), operation: axc_client_registration_unregister)
+    }
+
+    @discardableResult
+    func cancelRegistration(for clientID: XMPPClientID) throws -> XMPPOperationID {
+        try perform(clientID, operation: axc_client_registration_cancel)
+    }
+
+    @discardableResult
+    func clearMessageHistory(account: BareJID) throws -> XMPPOperationID {
+        try perform(try requiredClientID(for: account), operation: axc_client_message_clear_history)
+    }
+
+    @discardableResult
     func networkChanged() throws -> [XMPPOperationID] {
         try accountClients.values.map { clientID in
             try perform(clientID, operation: axc_client_network_changed)

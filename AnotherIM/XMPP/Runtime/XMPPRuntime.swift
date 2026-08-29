@@ -345,6 +345,16 @@ extension XMPPRuntime {
     }
 
     func submitRegistration(values: [String: String], for clientID: XMPPClientID) throws -> XMPPOperationID {
+        try submitRegistration(
+            values: values.mapValues { [$0] },
+            for: clientID
+        )
+    }
+
+    func submitRegistration(
+        values: [String: [String]],
+        for clientID: XMPPClientID
+    ) throws -> XMPPOperationID {
         let client = try requiredClientPointer(for: clientID)
         var snapshotPointer: OpaquePointer?
         try checkXMPP(axc_client_registration_snapshot(client, &snapshotPointer))
@@ -357,7 +367,7 @@ extension XMPPRuntime {
         }
 
         let submissions = try values.sorted { $0.key < $1.key }.map {
-            try RegistrationFieldSubmission(variable: $0.key, value: $0.value)
+            try RegistrationFieldSubmission(variable: $0.key, values: $0.value)
         }
         let fields = submissions.map(\.field)
         return try perform(clientID) { client, operationID in
@@ -836,6 +846,7 @@ private extension XMPPRuntime {
         let capsNode = try TemporaryCString("https://another.im/ios")
         let serviceDomain = try registrationServiceDomain.map(TemporaryCString.init)
         let username = try registrationUsername.map(TemporaryCString.init)
+        let statusMessage = try account.statusMessage.map(TemporaryCString.init)
 
         var config = axc_client_config_t()
         config.mode = mode
@@ -851,6 +862,7 @@ private extension XMPPRuntime {
         config.user_agent.identity_type = identityType.constPointer
         config.user_agent.identity_name = identityName.constPointer
         config.user_agent.caps_node = capsNode.constPointer
+        config.initial_presence.status = statusMessage?.constPointer
         config.database.location = databaseURL == nil ? AXC_DATABASE_MEMORY : AXC_DATABASE_FILE
         config.database.path = databasePath?.constPointer
         config.certificate_challenge_timeout_ms = 60000
@@ -906,23 +918,32 @@ private extension XMPPRuntime {
 
 private final class RegistrationFieldSubmission {
     let variable: TemporaryCString
-    let value: TemporaryCString
-    let valuesPointer: UnsafeMutablePointer<UnsafePointer<CChar>?>
+    let values: [TemporaryCString]
+    let valuesPointer: UnsafeMutablePointer<UnsafePointer<CChar>?>?
     var field: axc_registration_field_values_t
 
-    init(variable: String, value: String) throws {
+    init(variable: String, values: [String]) throws {
         self.variable = try TemporaryCString(variable)
-        self.value = try TemporaryCString(value)
-        valuesPointer = .allocate(capacity: 1)
-        valuesPointer.initialize(to: self.value.constPointer)
+        self.values = try values.map(TemporaryCString.init)
+        if self.values.isEmpty {
+            valuesPointer = nil
+        } else {
+            let pointer = UnsafeMutablePointer<UnsafePointer<CChar>?>.allocate(
+                capacity: self.values.count
+            )
+            for (index, value) in self.values.enumerated() {
+                pointer.advanced(by: index).initialize(to: value.constPointer)
+            }
+            valuesPointer = pointer
+        }
         field = axc_registration_field_values_t()
         field.variable = self.variable.constPointer
-        field.values = UnsafePointer(valuesPointer)
-        field.value_count = 1
+        field.values = valuesPointer.map { UnsafePointer($0) }
+        field.value_count = self.values.count
     }
 
     deinit {
-        valuesPointer.deinitialize(count: 1)
-        valuesPointer.deallocate()
+        valuesPointer?.deinitialize(count: values.count)
+        valuesPointer?.deallocate()
     }
 }

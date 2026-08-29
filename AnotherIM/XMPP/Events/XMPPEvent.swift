@@ -63,6 +63,8 @@ enum XMPPEventKind: Equatable {
     case avatarHTTPRequest(XMPPAvatarHTTPRequest)
     case vCardChanged(jid: BareJID, vCard: VCardSnapshot?)
     case bookmarksChanged([BookmarkSnapshot])
+    case blockingChanged
+    case messageHistoryCleared
     case chatsChanged(ChatSnapshot)
     case messageChanged(MessageChange)
     case messagePageLoaded(MessagePage)

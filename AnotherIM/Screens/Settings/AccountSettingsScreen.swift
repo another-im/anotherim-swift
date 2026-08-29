@@ -8,7 +8,11 @@ struct AccountSettingsScreen: View {
     @EnvironmentObject private var avatars: AvatarService
     @StateObject private var viewModel: AccountSettingsViewModel
     @State private var selectedPhoto: PhotosPickerItem?
-    @State private var showsRemovalAlert = false
+    @State private var showsPasswordSheet = false
+    @State private var pendingPasswordChange: String?
+    @State private var showsClearHistoryAlert = false
+    @State private var showsLocalRemovalAlert = false
+    @State private var showsServerDeletionAlert = false
 
     init(viewModel: AccountSettingsViewModel) {
         _viewModel = StateObject(wrappedValue: viewModel)
@@ -19,7 +23,11 @@ struct AccountSettingsScreen: View {
             if let account = viewModel.account {
                 avatarSection(account)
                 nicknameSection
-                removeSection(account)
+                presenceSection
+                securitySection(account)
+                blockingSection
+                capabilitiesSection
+                accountActionsSection(account)
             } else {
                 ContentUnavailableView(
                     L10n.Settings.Accounts.Error.missing,
@@ -52,6 +60,44 @@ struct AccountSettingsScreen: View {
                 await importAvatar(item)
             }
         }
+        .onDisappear {
+            viewModel.cancelRegistrationChallenge()
+        }
+        .sheet(
+            isPresented: $showsPasswordSheet,
+            onDismiss: {
+                guard let password = pendingPasswordChange else { return }
+                pendingPasswordChange = nil
+                Task {
+                    if await viewModel.changePassword(password) {
+                        router.showStatusToast(.normal(
+                            iconName: "checkmark.circle",
+                            title: L10n.Settings.Account.Password.changed
+                        ))
+                    }
+                }
+            }
+        ) {
+            AccountPasswordSheet { password in
+                pendingPasswordChange = password
+                showsPasswordSheet = false
+            }
+        }
+        .sheet(
+            isPresented: Binding(
+                get: { viewModel.registrationChallenge != nil },
+                set: { if !$0 { viewModel.cancelRegistrationChallenge() } }
+            )
+        ) {
+            if let challenge = viewModel.registrationChallenge {
+                AccountRegistrationChallengeSheet(
+                    challenge: challenge,
+                    initialValues: viewModel.registrationInitialValues,
+                    submit: viewModel.finishRegistrationChallenge(values:),
+                    cancel: viewModel.cancelRegistrationChallenge
+                )
+            }
+        }
         .alert(
             L10n.Global.error,
             isPresented: Binding(
@@ -63,21 +109,42 @@ struct AccountSettingsScreen: View {
         } message: {
             Text(viewModel.errorMessage ?? "")
         }
-        .alert(
-            L10n.Settings.Accounts.Remove.title,
-            isPresented: $showsRemovalAlert
-        ) {
+        .alert(L10n.Settings.Account.History.title, isPresented: $showsClearHistoryAlert) {
             Button(L10n.Global.cancel, role: .cancel) {}
-            Button(L10n.Settings.Accounts.Remove.action, role: .destructive) {
+            Button(L10n.Settings.Account.History.clear, role: .destructive) {
                 Task {
-                    guard await viewModel.removeAccount() else { return }
-                    if env.rootState == .main {
-                        router.dismissScreen()
+                    if await viewModel.clearMessageHistory() {
+                        router.showStatusToast(.normal(
+                            iconName: "trash",
+                            title: L10n.Settings.Account.History.cleared
+                        ))
                     }
                 }
             }
         } message: {
-            Text(viewModel.account?.bareJID.rawValue ?? "")
+            Text(L10n.Settings.Account.History.message)
+        }
+        .alert(L10n.Settings.Account.RemoveLocal.title, isPresented: $showsLocalRemovalAlert) {
+            Button(L10n.Global.cancel, role: .cancel) {}
+            Button(L10n.Settings.Account.RemoveLocal.action, role: .destructive) {
+                Task {
+                    guard await viewModel.removeAccountLocally() else { return }
+                    dismissAfterRemoval()
+                }
+            }
+        } message: {
+            Text(L10n.Settings.Account.RemoveLocal.message)
+        }
+        .alert(L10n.Settings.Account.DeleteServer.title, isPresented: $showsServerDeletionAlert) {
+            Button(L10n.Global.cancel, role: .cancel) {}
+            Button(L10n.Settings.Account.DeleteServer.action, role: .destructive) {
+                Task {
+                    guard await viewModel.deleteAccountFromServer() else { return }
+                    dismissAfterRemoval()
+                }
+            }
+        } message: {
+            Text(L10n.Settings.Account.DeleteServer.message)
         }
     }
 }
@@ -113,14 +180,158 @@ private extension AccountSettingsScreen {
         }
     }
 
-    func removeSection(_ account: AccountRecord) -> some View {
+    var presenceSection: some View {
+        // Section(L10n.Settings.Account.Presence.header) {
         Section {
-            Button(L10n.Settings.Accounts.Remove.action, role: .destructive) {
-                showsRemovalAlert = true
+            VStack {
+                TextField(
+                    L10n.Settings.Account.Presence.status,
+                    text: $viewModel.statusMessage,
+                    axis: .vertical
+                )
+                .lineLimit(1 ... 4)
+
+                Button(L10n.Settings.Account.Presence.save) {
+                    Task {
+                        await viewModel.saveStatusMessage()
+                    }
+                }
+                .disabled(!viewModel.canSaveStatusMessage || viewModel.isWorking)
+            }
+        } footer: {
+            Text(L10n.Settings.Account.Presence.footer)
+        }
+    }
+
+    func securitySection(_ account: AccountRecord) -> some View {
+        Section(L10n.Settings.Account.Security.header) {
+            SharedListAttributedRow(
+                iconName: "lock.shield",
+                title: L10n.Settings.General.security,
+                actionIconType: .app,
+                action: {
+                    router.showScreen(.push) { _ in
+                        SecuritySettingsScreen(appEnv: env, account: account)
+                    }
+                }
+            )
+        }
+    }
+
+    var blockingSection: some View {
+        Section(L10n.Settings.Account.Blocking.header) {
+            if let snapshot = viewModel.blocking {
+                switch snapshot.support {
+                case .unsupported:
+                    Text(L10n.Settings.Account.Blocking.unsupported)
+                        .foregroundStyle(Color.Material.Text.sub)
+
+                case .unknown:
+                    blockingLoading(snapshot)
+
+                case .supported:
+                    if snapshot.ready {
+                        if snapshot.jids.isEmpty {
+                            Text(L10n.Settings.Account.Blocking.empty)
+                                .foregroundStyle(Color.Material.Text.sub)
+                        } else {
+                            ForEach(snapshot.jids, id: \.self) { jid in
+                                HStack {
+                                    Text(jid)
+                                    Spacer()
+                                    Button(L10n.Settings.Account.Blocking.unblock) {
+                                        Task {
+                                            await viewModel.unblock(jid)
+                                        }
+                                    }
+                                    .disabled(!viewModel.canUseServerControls || viewModel.isWorking)
+                                }
+                            }
+                            Button(L10n.Settings.Account.Blocking.unblockAll, role: .destructive) {
+                                Task {
+                                    await viewModel.unblockAll()
+                                }
+                            }
+                            .disabled(!viewModel.canUseServerControls || viewModel.isWorking)
+                        }
+                    } else {
+                        blockingLoading(snapshot)
+                    }
+                }
+            } else {
+                Text(L10n.Settings.Account.Blocking.unavailable)
+                    .foregroundStyle(Color.Material.Text.sub)
+            }
+
+            Button(L10n.Settings.Account.Blocking.refresh) {
+                Task {
+                    await viewModel.refreshBlocking()
+                }
+            }
+            .disabled(!viewModel.canUseServerControls || viewModel.isWorking)
+        }
+    }
+
+    var capabilitiesSection: some View {
+        Section(L10n.Settings.Account.Capabilities.header) {
+            if let snapshot = viewModel.capabilities {
+                if snapshot.pending && !snapshot.ready {
+                    ProgressView(L10n.Settings.Account.Capabilities.loading)
+                } else if let error = snapshot.error, !snapshot.ready {
+                    Text(error.localizedDescription)
+                        .foregroundStyle(Color.Material.Text.sub)
+                } else if snapshot.features.isEmpty {
+                    Text(L10n.Settings.Account.Capabilities.empty)
+                        .foregroundStyle(Color.Material.Text.sub)
+                } else {
+                    ForEach(Array(snapshot.features.enumerated()), id: \.offset) { _, feature in
+                        Text(feature)
+                            .font(.caption.monospaced())
+                            .textSelection(.enabled)
+                    }
+                }
+            } else {
+                Text(L10n.Settings.Account.Capabilities.unavailable)
+                    .foregroundStyle(Color.Material.Text.sub)
+            }
+        }
+    }
+
+    func accountActionsSection(_ account: AccountRecord) -> some View {
+        Section {
+            Button(L10n.Settings.Account.Password.change) {
+                showsPasswordSheet = true
+            }
+            .disabled(!viewModel.canUseServerControls || viewModel.isWorking)
+
+            Button(L10n.Settings.Account.History.clear, role: .destructive) {
+                showsClearHistoryAlert = true
+            }
+            .disabled(!account.enabled || viewModel.isWorking)
+
+            Button(L10n.Settings.Account.RemoveLocal.action, role: .destructive) {
+                showsLocalRemovalAlert = true
             }
             .disabled(viewModel.isWorking || avatars.isUpdating(account.bareJID))
+
+            Button(L10n.Settings.Account.DeleteServer.action, role: .destructive) {
+                showsServerDeletionAlert = true
+            }
+            .disabled(!viewModel.canUseServerControls || viewModel.isWorking)
+        } header: {
+            Text(L10n.Settings.Account.Actions.header)
         } footer: {
             Text(account.bareJID.rawValue)
+        }
+    }
+
+    @ViewBuilder
+    func blockingLoading(_ snapshot: BlockingSnapshot) -> some View {
+        if let error = snapshot.error, !snapshot.pending {
+            Text(error.localizedDescription)
+                .foregroundStyle(Color.Material.Text.sub)
+        } else {
+            ProgressView(L10n.Settings.Account.Blocking.loading)
         }
     }
 
@@ -184,183 +395,10 @@ private extension AccountSettingsScreen {
             viewModel.errorMessage = error.localizedDescription
         }
     }
-}
 
-@MainActor
-final class AccountSettingsViewModel: ObservableObject {
-    @Published private(set) var account: AccountRecord?
-    @Published private(set) var connection: XMPPConnectionState = .stopped
-    @Published var nickname = ""
-    @Published private(set) var savedNickname = ""
-    @Published private(set) var isWorking = false
-    @Published var errorMessage: String?
-
-    private let appEnv: AppEnvironment
-    private let bareJID: BareJID
-    private var eventsTask: Task<Void, Never>?
-    private var loadGeneration: UInt64 = 0
-    private var nickRefreshRequested = false
-
-    init(appEnv: AppEnvironment, account: AccountRecord) {
-        self.appEnv = appEnv
-        bareJID = account.bareJID
-        self.account = account
-    }
-
-    deinit {
-        eventsTask?.cancel()
-    }
-
-    var canEditProfile: Bool {
-        account?.enabled == true && connection.permitsOnlineActions
-    }
-
-    var canSaveNickname: Bool {
-        canEditProfile && normalized(nickname) != normalized(savedNickname)
-    }
-
-    func activate() async {
-        do {
-            let runtime = try appEnv.xmppRuntime()
-            await startEventsIfNeeded(runtime: runtime)
-            await reload(runtime: runtime)
-        } catch {
-            errorMessage = error.localizedDescription
+    func dismissAfterRemoval() {
+        if env.rootState == .main {
+            router.dismissScreen()
         }
-    }
-
-    func saveNickname() async {
-        let value = normalized(nickname) ?? ""
-        let succeeded = await perform { runtime, clientID in
-            let operationID = try await runtime.setNick(
-                value.isEmpty ? nil : value,
-                account: self.bareJID
-            )
-            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
-        }
-        if succeeded {
-            savedNickname = value
-            nickname = value
-        }
-    }
-
-    func removeAccount() async -> Bool {
-        guard !isWorking, let account else { return false }
-        isWorking = true
-        defer { isWorking = false }
-
-        do {
-            try await appEnv.removeAccount(account)
-            return true
-        } catch {
-            errorMessage = error.localizedDescription
-            return false
-        }
-    }
-}
-
-private extension AccountSettingsViewModel {
-    func startEventsIfNeeded(runtime: XMPPRuntime) async {
-        guard eventsTask == nil else { return }
-        let events = await runtime.events()
-        eventsTask = Task { [weak self] in
-            for await event in events {
-                guard !Task.isCancelled else { return }
-                await self?.handle(event, runtime: runtime)
-            }
-            self?.eventsTask = nil
-        }
-    }
-
-    func reload(runtime: XMPPRuntime) async {
-        loadGeneration &+= 1
-        let generation = loadGeneration
-
-        do {
-            account = try await appEnv.accounts().first { $0.bareJID == bareJID }
-            guard generation == loadGeneration, let account else { return }
-            connection = await runtime.state(for: bareJID)
-            guard generation == loadGeneration else { return }
-
-            guard account.enabled else {
-                clearProfile()
-                return
-            }
-
-            if let nick = try? await runtime.nickSnapshot(for: bareJID, account: bareJID) {
-                applyNickname(nick.value)
-            }
-            if connection.permitsOnlineActions {
-                await refreshNickIfNeeded(runtime: runtime)
-            }
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    func handle(_ event: XMPPEvent, runtime: XMPPRuntime) async {
-        guard event.account == bareJID else { return }
-
-        if event.kind.affectsConnectionState {
-            connection = await runtime.state(for: bareJID)
-            if connection.permitsOnlineActions {
-                await refreshNickIfNeeded(runtime: runtime)
-            }
-        }
-
-        switch event.kind {
-        case .nickChanged(let nick) where nick.jid == bareJID:
-            applyNickname(nick.value)
-
-        default:
-            break
-        }
-    }
-
-    func refreshNickIfNeeded(runtime: XMPPRuntime) async {
-        guard !nickRefreshRequested else { return }
-        if (try? await runtime.fetchNick(bareJID, account: bareJID)) != nil {
-            nickRefreshRequested = true
-        }
-    }
-
-    func applyNickname(_ value: String?) {
-        let shouldReplace = normalized(nickname) == normalized(savedNickname)
-        savedNickname = value ?? ""
-        if shouldReplace {
-            nickname = savedNickname
-        }
-    }
-
-    @discardableResult
-    func perform(
-        operation: (XMPPRuntime, XMPPClientID) async throws -> Void
-    ) async -> Bool {
-        guard !isWorking, canEditProfile else { return false }
-        isWorking = true
-        defer { isWorking = false }
-
-        do {
-            let runtime = try appEnv.xmppRuntime()
-            guard let clientID = await runtime.clientID(for: bareJID) else {
-                throw AccountManagementError.unavailable(bareJID)
-            }
-            try await operation(runtime, clientID)
-            return true
-        } catch {
-            errorMessage = error.localizedDescription
-            return false
-        }
-    }
-
-    func clearProfile() {
-        nickname = ""
-        savedNickname = ""
-    }
-
-    func normalized(_ value: String?) -> String? {
-        guard let value else { return nil }
-        let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return normalized.isEmpty ? nil : normalized
     }
 }

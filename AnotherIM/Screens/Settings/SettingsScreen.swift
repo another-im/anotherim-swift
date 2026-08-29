@@ -165,19 +165,6 @@ private extension SettingsScreen {
         Group {
             Section(L10n.Settings.General.header) {
                 SharedListAttributedRow(
-                    iconName: "shield",
-                    title: L10n.Settings.General.security,
-                    actionIconType: .app,
-                    action: {
-                        router.showScreen(.push) { _ in
-                            SecuritySettingsScreen(
-                                appEnv: env,
-                                settingsViewModel: viewModel
-                            )
-                        }
-                    }
-                )
-                SharedListAttributedRow(
                     iconName: "lock",
                     title: L10n.Settings.General.privacy,
                     actionIconType: .app,

@@ -274,6 +274,11 @@ struct RegistrationMedia: Equatable {
     let data: Data?
 }
 
+struct RegistrationOption: Equatable {
+    let label: String?
+    let value: String
+}
+
 struct RegistrationField: Equatable {
     let variable: String
     let type: String
@@ -283,6 +288,7 @@ struct RegistrationField: Equatable {
     let hidden: Bool
     let fixed: Bool
     let values: [String]
+    let options: [RegistrationOption]
     let media: [RegistrationMedia]
 }
 

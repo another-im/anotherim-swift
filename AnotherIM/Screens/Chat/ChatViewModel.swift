@@ -735,6 +735,9 @@ private extension ChatViewModel {
                 ? L10n.Omemo.Sync.error
                 : error.localizedDescription
 
+        case .messageHistoryCleared:
+            resetClearedHistory()
+
         case .messagePageLoaded(let page):
             guard page.dialogJID == chat.peerJID else { return }
             handleMessagePage(page, runtime: runtime)
@@ -839,6 +842,27 @@ private extension ChatViewModel {
         }
 
         merge(page.items)
+    }
+
+    func resetClearedHistory() {
+        messages = []
+        items = []
+        cursor = nil
+        localHasMore = false
+        archiveHasMoreBefore = false
+        didLoadInitialLocalPage = true
+        initialArchiveFetchAttempted = true
+        isInitialLoading = false
+        isLoadingOlder = false
+        isArchiveLoading = false
+        isLatestRefreshLoading = false
+        needsLatestRefresh = false
+        lastMarkedReadTimelineKey = nil
+        attachmentStates = [:]
+        busyAttachmentIDs = []
+        messageContentVersions = [:]
+        loggedEncryptionInvariantIDs = []
+        updateHistoryAvailability()
     }
 
     func loadLatestLocalPage(runtime: XMPPRuntime, operation: String) {

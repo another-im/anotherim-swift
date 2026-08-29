@@ -38,6 +38,14 @@ extension XMPPRuntime {
         try omemoIdentitySnapshots(jid: jid, clientID: requiredClientID(for: account))
     }
 
+    func blockingSnapshot(for account: BareJID) throws -> BlockingSnapshot {
+        try blockingSnapshot(clientID: requiredClientID(for: account))
+    }
+
+    func serverCapabilitiesSnapshot(for account: BareJID) throws -> ServerCapabilitiesSnapshot {
+        try serverCapabilitiesSnapshot(clientID: requiredClientID(for: account))
+    }
+
     func clientID(for account: BareJID) -> XMPPClientID? {
         accountClients[account]
     }
@@ -176,6 +184,62 @@ extension XMPPRuntime {
                 kind: eventKind
             )]
         }
+    }
+}
+
+extension XMPPRuntime {
+    func blockingSnapshot(clientID: XMPPClientID) throws -> BlockingSnapshot {
+        let client = try requiredClientPointer(for: clientID)
+        var pointer: OpaquePointer?
+        try checkXMPP(axc_client_blocking_snapshot(client, &pointer))
+        guard let snapshot = pointer else {
+            throw XMPPError.from(code: AXC_STATUS_INTERNAL)
+        }
+        defer {
+            var pointer: OpaquePointer? = snapshot
+            axc_blocking_snapshot_free(&pointer)
+        }
+
+        let support: BlockingSupport = switch axc_blocking_snapshot_support(snapshot) {
+        case AXC_BLOCKING_SNAPSHOT_UNSUPPORTED: .unsupported
+        case AXC_BLOCKING_SNAPSHOT_SUPPORTED: .supported
+        default: .unknown
+        }
+        let status = axc_blocking_snapshot_status(snapshot)
+        let values = (0 ..< axc_blocking_snapshot_count(snapshot))
+            .compactMap { string(axc_blocking_snapshot_item_at(snapshot, $0)) }
+            .sorted()
+        return BlockingSnapshot(
+            support: support,
+            ready: axc_blocking_snapshot_ready(snapshot),
+            pending: axc_blocking_snapshot_pending(snapshot),
+            error: status == AXC_STATUS_OK ? nil : XMPPError.from(code: status),
+            jids: values
+        )
+    }
+
+    func serverCapabilitiesSnapshot(clientID: XMPPClientID) throws -> ServerCapabilitiesSnapshot {
+        let client = try requiredClientPointer(for: clientID)
+        var pointer: OpaquePointer?
+        try checkXMPP(axc_client_server_capabilities_snapshot(client, &pointer))
+        guard let snapshot = pointer else {
+            throw XMPPError.from(code: AXC_STATUS_INTERNAL)
+        }
+        defer {
+            var pointer: OpaquePointer? = snapshot
+            axc_server_capabilities_snapshot_free(&pointer)
+        }
+
+        let status = axc_server_capabilities_snapshot_status(snapshot)
+        let values = (0 ..< axc_server_capabilities_snapshot_count(snapshot))
+            .compactMap { string(axc_server_capabilities_snapshot_feature_at(snapshot, $0)) }
+            .sorted()
+        return ServerCapabilitiesSnapshot(
+            ready: axc_server_capabilities_snapshot_ready(snapshot),
+            pending: axc_server_capabilities_snapshot_pending(snapshot),
+            error: status == AXC_STATUS_OK ? nil : XMPPError.from(code: status),
+            features: values
+        )
     }
 }
 
@@ -706,6 +770,18 @@ extension XMPPRuntime {
                     }
                 }
             }
+            var options: [RegistrationOption] = []
+            if let optionsPointer = field.pointee.options {
+                options.reserveCapacity(field.pointee.option_count)
+                for optionIndex in 0 ..< field.pointee.option_count {
+                    let option = optionsPointer[optionIndex]
+                    guard let value = string(option.value) else { continue }
+                    options.append(RegistrationOption(
+                        label: string(option.label),
+                        value: value
+                    ))
+                }
+            }
             fields.append(RegistrationField(
                 variable: string(field.pointee.variable) ?? "",
                 type: registrationFieldType(field.pointee.type),
@@ -715,6 +791,7 @@ extension XMPPRuntime {
                 hidden: field.pointee.hidden,
                 fixed: field.pointee.fixed,
                 values: values,
+                options: options,
                 media: media
             ))
         }

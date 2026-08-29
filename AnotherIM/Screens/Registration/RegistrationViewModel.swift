@@ -396,6 +396,7 @@ private actor RegistrationWorker {
                     bareJID: registeredJID,
                     password: account.password,
                     enabled: account.enabled,
+                    statusMessage: account.statusMessage,
                     storageID: account.storageID,
                     xmppDatabaseKey: account.xmppDatabaseKey,
                     createdAt: account.createdAt,

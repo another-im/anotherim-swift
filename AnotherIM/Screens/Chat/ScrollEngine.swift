@@ -411,7 +411,9 @@ private extension ScrollEngineCoordinator {
     }
 
     func refreshVisibleContentIfNeeded(to controller: ScrollEngineController) {
-        guard !isApplyingUpdate else { return }
+        guard !isApplyingUpdate, !isChangingSize else { return }
+        guard parent.items == renderedItems else { return }
+
         let changedIDs = ScrollEngineContentUpdate.changedIDs(
             source: renderedContentVersions,
             target: parent.contentVersions,
@@ -419,18 +421,17 @@ private extension ScrollEngineCoordinator {
         )
         guard !changedIDs.isEmpty else { return }
 
-        renderedContentVersions = parent.contentVersions
-        for indexPath in controller.collectionView.indexPathsForVisibleItems {
-            guard
-                let item = renderedItems[safe: indexPath.item],
-                changedIDs.contains(item.id),
-                let cell = controller.collectionView.cellForItem(at: indexPath)
-                    as? ScrollEngineHostingCell
-            else {
-                continue
-            }
-            configure(cell, with: item)
+        let indexPaths = renderedItems.indices.compactMap { index -> IndexPath? in
+            guard changedIDs.contains(renderedItems[index].id) else { return nil }
+            return IndexPath(item: index, section: 0)
         }
+        guard !indexPaths.isEmpty else { return }
+
+        controller.layout.reconfigureItems(at: indexPaths)
+        UIView.performWithoutAnimation {
+            controller.collectionView.reconfigureItems(at: indexPaths)
+        }
+        renderedContentVersions = parent.contentVersions
     }
 }
 

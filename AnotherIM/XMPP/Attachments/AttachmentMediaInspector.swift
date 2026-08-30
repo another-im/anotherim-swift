@@ -9,9 +9,13 @@ struct AttachmentMediaInspection: Sendable {
     let width: UInt32
     let height: UInt32
     let thumbnailData: Data?
+    let displayPreviewData: Data?
 }
 
 enum AttachmentMediaInspector {
+    // ponytail: 1600 px covers the current iPhone-only UI; revisit if iPad is added.
+    private static let displayPreviewMaximumPixelSize = 1600
+
     static func inspect(data: Data, declared: String?) -> AttachmentMediaInspection {
         inspect(
             source: CGImageSourceCreateWithData(data as CFData, nil),
@@ -29,7 +33,11 @@ enum AttachmentMediaInspector {
     }
 
     static func mediaType(for data: Data, declared: String?) -> String {
-        inspect(data: data, declared: declared).mediaType
+        let source = CGImageSourceCreateWithData(data as CFData, nil)
+        return source.flatMap(imageType)
+            ?? binaryMediaType(data)
+            ?? AttachmentMetadata.normalizedMediaType(declared)
+            ?? "application/octet-stream"
     }
 
     static func name(for attachment: AttachmentSnapshot, mediaType: String) -> String {
@@ -73,7 +81,8 @@ private extension AttachmentMediaInspector {
             mediaType: mediaType,
             width: dimensions.0,
             height: dimensions.1,
-            thumbnailData: previewData(source: source)
+            thumbnailData: previewData(source: source),
+            displayPreviewData: displayPreviewData(source: source)
         )
     }
 
@@ -150,9 +159,21 @@ private extension AttachmentMediaInspector {
         else {
             return (0, 0)
         }
-        return (
-            UInt32(clamping: width.uint64Value),
-            UInt32(clamping: height.uint64Value)
+        let pixelWidth = UInt32(clamping: width.uint64Value)
+        let pixelHeight = UInt32(clamping: height.uint64Value)
+        let orientation = (properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
+        if (5 ... 8).contains(orientation) {
+            return (pixelHeight, pixelWidth)
+        }
+        return (pixelWidth, pixelHeight)
+    }
+
+    static func displayPreviewData(source: CGImageSource?) -> Data? {
+        guard let source else { return nil }
+        return encodedThumbnail(
+            source: source,
+            maximumPixelSize: displayPreviewMaximumPixelSize,
+            compressionQuality: 0.82
         )
     }
 

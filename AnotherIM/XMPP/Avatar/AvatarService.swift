@@ -404,10 +404,7 @@ private extension AvatarService {
         throw XMPPError.from(code: AXC_STATUS_OVERFLOW)
     }
 
-    private nonisolated static func prepare(
-        _ source: CGImageSource,
-        maximumDimension: Int
-    ) throws -> PreparedAvatar {
+    private nonisolated static func prepare(_ source: CGImageSource, maximumDimension: Int) throws -> PreparedAvatar {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,

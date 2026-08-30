@@ -63,6 +63,59 @@ actor AttachmentStore {
         try attachmentProtect(destinationURL)
     }
 
+    func installDisplayPreview(
+        _ data: Data,
+        attachmentID: String,
+        account: BareJID
+    ) throws {
+        let fileID = attachmentDigest(attachmentID)
+        let sealed = try AES.GCM.seal(
+            data,
+            using: outboxKey,
+            authenticating: displayPreviewAAD(account: account, fileID: fileID)
+        )
+        guard let combined = sealed.combined else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        let url = try assetURL(
+            attachmentID: attachmentID,
+            asset: .displayPreview,
+            account: account
+        )
+        try combined.write(to: url, options: .atomic)
+        try attachmentProtect(url)
+    }
+
+    func displayPreviewData(attachmentID: String, account: BareJID) throws -> Data {
+        let fileID = attachmentDigest(attachmentID)
+        let url = try assetURL(
+            attachmentID: attachmentID,
+            asset: .displayPreview,
+            account: account
+        )
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            throw CocoaError(.fileNoSuchFile)
+        }
+        let combined = try Data(contentsOf: url, options: .mappedIfSafe)
+        let box = try AES.GCM.SealedBox(combined: combined)
+        return try AES.GCM.open(
+            box,
+            using: outboxKey,
+            authenticating: displayPreviewAAD(account: account, fileID: fileID)
+        )
+    }
+
+    func containsDisplayPreview(attachmentID: String, account: BareJID) -> Bool {
+        guard let url = try? assetURL(
+            attachmentID: attachmentID,
+            asset: .displayPreview,
+            account: account
+        ) else {
+            return false
+        }
+        return FileManager.default.fileExists(atPath: url.path)
+    }
+
     func originalURL(attachmentID: String, account: BareJID) throws -> URL {
         let url = try assetURL(attachmentID: attachmentID, asset: .original, account: account)
         guard FileManager.default.fileExists(atPath: url.path) else {
@@ -106,7 +159,7 @@ actor AttachmentStore {
     }
 
     func removeAttachment(attachmentID: String, account: BareJID) {
-        for asset in [AttachmentStoredAsset.original, .preview] {
+        for asset in [AttachmentStoredAsset.original, .preview, .displayPreview] {
             guard let url = try? assetURL(
                 attachmentID: attachmentID,
                 asset: asset,
@@ -211,6 +264,7 @@ actor AttachmentStore {
 private enum AttachmentStoredAsset {
     case original
     case preview
+    case displayPreview
 
     var suffix: String {
         switch self {
@@ -219,6 +273,9 @@ private enum AttachmentStoredAsset {
 
         case .preview:
             ".preview.blob"
+
+        case .displayPreview:
+            ".display-preview.blob"
         }
     }
 }
@@ -249,6 +306,15 @@ private extension AttachmentStore {
     func transactionAAD(account: BareJID, fileID: String) -> Data {
         Data(
             ("another.im attachment outbox v2\u{0}"
+                + account.rawValue
+                + "\u{0}"
+                + fileID).utf8
+        )
+    }
+
+    func displayPreviewAAD(account: BareJID, fileID: String) -> Data {
+        Data(
+            ("another.im attachment display preview v1\u{0}"
                 + account.rawValue
                 + "\u{0}"
                 + fileID).utf8

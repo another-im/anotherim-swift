@@ -64,18 +64,21 @@ struct ContactsListRow: View {
 
                 Divider()
 
-                if item != nil {
-                    Button(L10n.Contacts.Action.deleteContact, systemImage: "trash", role: .destructive) {
-                        showDeleteAlert()
-                    }
-                }
-
                 Button(
                     String(localized: "Contacts.Action.block"),
                     systemImage: "hand.raised.fill",
                     role: .destructive,
                     action: onBlock
                 )
+
+                Divider()
+
+                if item != nil {
+                    Button(L10n.Contacts.Action.deleteContact, systemImage: "trash", role: .destructive) {
+                        showDeleteAlert()
+                    }
+                }
+
             }
             // preview: {
             //     ConversationPreviewScreen()

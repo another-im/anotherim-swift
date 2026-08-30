@@ -99,6 +99,7 @@ struct AttachmentLocalMetadata: Codable, Equatable, Sendable {
     let width: UInt32
     let height: UInt32
     let thumbnailData: Data?
+    let displayPreviewData: Data?
 
     var presentationState: AttachmentPresentationState {
         AttachmentPresentationState(
@@ -106,7 +107,7 @@ struct AttachmentLocalMetadata: Codable, Equatable, Sendable {
             name: name,
             mediaType: mediaType,
             byteCount: byteCount,
-            thumbnailData: thumbnailData
+            thumbnailData: displayPreviewData ?? thumbnailData
         )
     }
 }

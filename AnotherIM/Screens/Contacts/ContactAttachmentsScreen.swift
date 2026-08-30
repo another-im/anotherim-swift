@@ -85,7 +85,7 @@ private extension ContactAttachmentsScreen {
             if viewModel.mediaItems.isEmpty {
                 emptyState
             } else {
-                LazyVGrid(columns: mediaColumns, spacing: 2) {
+                LazyVGrid(columns: mediaColumns, spacing: 1) {
                     ForEach(viewModel.mediaItems) { item in
                         Button {
                             open(item.attachment)
@@ -112,50 +112,7 @@ private extension ContactAttachmentsScreen {
                     .listRowBackground(Color.clear)
             } else {
                 ForEach(viewModel.fileItems) { item in
-                    let state = viewModel.state(for: item.attachment)
-                    Button {
-                        open(item.attachment)
-                    } label: {
-                        HStack(spacing: UIConstants.Spacing.default) {
-                            Image(systemName: fileIconName(state.mediaType))
-                                .font(.title2)
-                                .foregroundStyle(Color.Material.Elements.active)
-                                .frame(width: 36)
-
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(state.name)
-                                    .font(.body2semibold)
-                                    .foregroundStyle(Color.Material.Text.main)
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-
-                                HStack(spacing: UIConstants.Spacing.small) {
-                                    Text(byteCountText(state))
-                                    Text("·")
-                                    Text(item.timestamp.formatted(date: .abbreviated, time: .omitted))
-                                }
-                                .font(.body3)
-                                .foregroundStyle(Color.Material.Text.sub)
-                            }
-
-                            Spacer()
-
-                            if viewModel.busyAttachmentIDs.contains(item.attachment.attachmentID)
-                                || state.phase == .downloading
-                            {
-                                ProgressView()
-                                    .controlSize(.small)
-                            } else {
-                                Image(systemName: "chevron.right")
-                                    .foregroundStyle(Color.Material.Elements.inactive)
-                            }
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(viewModel.busyAttachmentIDs.contains(item.attachment.attachmentID))
-                    .contextMenu {
-                        attachmentMenu(item.attachment)
-                    }
+                    fileRow(item)
                 }
             }
 
@@ -163,6 +120,60 @@ private extension ContactAttachmentsScreen {
                 .listRowBackground(Color.clear)
         }
         .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+    }
+
+    func fileRow(_ item: ContactAttachmentItem) -> some View {
+        let state = viewModel.state(for: item.attachment)
+        return Button {
+            open(item.attachment)
+        } label: {
+            HStack(spacing: UIConstants.Spacing.default) {
+                Image(systemName: fileIconName(state.mediaType))
+                    .font(.title2)
+                    .foregroundStyle(Color.Material.Elements.active)
+                    .frame(width: 44, height: 44)
+                    .background(
+                        Color.Material.Elements.inactive.opacity(0.14),
+                        in: RoundedRectangle(cornerRadius: UIConstants.CornerRadius.medium)
+                    )
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(state.name)
+                        .font(.body2semibold)
+                        .foregroundStyle(Color.Material.Text.main)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+
+                    HStack(spacing: UIConstants.Spacing.small) {
+                        Text(byteCountText(state))
+                        Text("·")
+                        Text(item.timestamp.formatted(date: .abbreviated, time: .omitted))
+                    }
+                    .font(.body3)
+                    .foregroundStyle(Color.Material.Text.sub)
+                }
+
+                Spacer()
+
+                if viewModel.busyAttachmentIDs.contains(item.attachment.attachmentID) || state.phase == .downloading {
+                    ProgressView()
+                        .controlSize(.small)
+                } else if state.phase == .remote {
+                    Image(systemName: "arrow.down.circle")
+                        .foregroundStyle(Color.Material.Elements.inactive)
+                } else {
+                    Image(systemName: "chevron.right")
+                        .foregroundStyle(Color.Material.Elements.inactive)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .padding(.vertical, 2)
+        .disabled(viewModel.busyAttachmentIDs.contains(item.attachment.attachmentID))
+        .contextMenu {
+            attachmentMenu(item.attachment)
+        }
     }
 
     var emptyState: some View {
@@ -192,33 +203,37 @@ private extension ContactAttachmentsScreen {
     }
 
     var mediaColumns: [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: 2), count: 3)
+        Array(repeating: GridItem(.flexible(minimum: 0), spacing: 1), count: 3)
     }
 
     func mediaPreview(_ item: ContactAttachmentItem) -> some View {
         let state = viewModel.state(for: item.attachment)
-        return ZStack {
-            Color.Material.Shape.separator
+        return Color.Material.Shape.separator
+            .aspectRatio(1, contentMode: .fit)
+            .overlay {
+                ZStack {
+                    if let data = state.thumbnailData, let image = UIImage(data: data) {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        Image(
+                            systemName: state.mediaType?.hasPrefix("video/") == true
+                                ? "video.fill"
+                                : "photo.fill"
+                        )
+                        .font(.title)
+                        .foregroundStyle(Color.Material.Elements.active)
+                    }
 
-            if let data = state.thumbnailData, let image = UIImage(data: data) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-            } else {
-                Image(systemName: state.mediaType?.hasPrefix("video/") == true ? "video.fill" : "photo.fill")
-                    .font(.title)
-                    .foregroundStyle(Color.Material.Elements.active)
+                    if viewModel.busyAttachmentIDs.contains(item.attachment.attachmentID) || state.phase == .downloading {
+                        ProgressView()
+                            .controlSize(.regular)
+                    }
+                }
             }
-
-            if viewModel.busyAttachmentIDs.contains(item.attachment.attachmentID)
-                || state.phase == .downloading
-            {
-                ProgressView()
-                    .controlSize(.regular)
-            }
-        }
-        .aspectRatio(1, contentMode: .fill)
-        .clipped()
+            .clipped()
     }
 
     @ViewBuilder
@@ -264,7 +279,9 @@ private enum ContactAttachmentSection: String, CaseIterable, Identifiable {
     case media
     case files
 
-    var id: String { rawValue }
+    var id: String {
+        rawValue
+    }
 
     var title: String {
         switch self {

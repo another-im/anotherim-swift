@@ -415,14 +415,16 @@ actor AttachmentService {
         await store.removeAccount(account)
     }
 
-    func presentation(
-        for attachment: AttachmentSnapshot,
-        account: BareJID
-    ) async -> AttachmentPresentationState {
+    func presentation(for attachment: AttachmentSnapshot, account: BareJID) async -> AttachmentPresentationState {
         let key = Key(account: account, attachmentID: attachment.attachmentID)
         var state = states[key] ?? AttachmentPresentationState.remote(attachment)
+
         if state.thumbnailData == nil, !suspendedAccounts.contains(account) {
-            if let thumbnailData = try? await resolvePreviewData(attachment, account: account) {
+            var thumbnailData = try? await store.displayPreviewData(attachmentID: attachment.attachmentID, account: account)
+            if thumbnailData == nil {
+                thumbnailData = try? await resolvePreviewData(attachment, account: account)
+            }
+            if let thumbnailData {
                 state = AttachmentPresentationState(
                     phase: state.phase,
                     name: state.name,
@@ -432,6 +434,7 @@ actor AttachmentService {
                 )
             }
         }
+
         states[key] = state
         if state.phase != .available, state.phase != .downloading || activeDownloads[key] == nil {
             scheduleAvailabilityCheck(attachment, account: account, automatic: false)
@@ -483,6 +486,11 @@ actor AttachmentService {
                 account: account,
                 generation: generation
             )
+            await cacheDisplayPreviewIfNeeded(
+                metadata.displayPreviewData,
+                attachmentID: attachment.attachmentID,
+                account: account
+            )
             try requireCurrentGeneration(generation, account: account)
             updateAvailable(metadata, attachment: attachment, account: account)
             return content
@@ -522,6 +530,11 @@ actor AttachmentService {
                     attachment: attachment,
                     account: account,
                     generation: generation
+                )
+                await cacheDisplayPreviewIfNeeded(
+                    metadata.displayPreviewData,
+                    attachmentID: attachment.attachmentID,
+                    account: account
                 )
                 try requireCurrentGeneration(generation, account: account)
                 updateAvailable(metadata, attachment: attachment, account: account)
@@ -753,10 +766,12 @@ private extension AttachmentService {
             for: key,
             maximumByteCount: Int64(AXC_ATTACHMENT_PUBLIC_PREVIEW_MAX_BYTES)
         ) {
-            if !(await store.containsPreview(
-                attachmentID: attachment.attachmentID,
-                account: account
-            )) {
+            if
+                !(await store.containsPreview(
+                    attachmentID: attachment.attachmentID,
+                    account: account
+                ))
+            {
                 guard attachment.hasWirePreview else {
                     throw CocoaError(.fileNoSuchFile)
                 }
@@ -810,7 +825,8 @@ private extension AttachmentService {
             byteCount: Int64(content.data.count),
             width: inspection.width,
             height: inspection.height,
-            thumbnailData: inspection.thumbnailData
+            thumbnailData: inspection.thumbnailData,
+            displayPreviewData: inspection.displayPreviewData
         )
     }
 
@@ -831,7 +847,8 @@ private extension AttachmentService {
             byteCount: byteCount,
             width: attachment.width,
             height: attachment.height,
-            thumbnailData: nil
+            thumbnailData: nil,
+            displayPreviewData: nil
         )
     }
 
@@ -842,10 +859,12 @@ private extension AttachmentService {
         generation: UInt64
     ) async throws {
         guard let data else { return }
-        guard !(await store.containsPreview(
-            attachmentID: attachment.attachmentID,
-            account: account
-        )) else {
+        guard
+            !(await store.containsPreview(
+                attachmentID: attachment.attachmentID,
+                account: account
+            ))
+        else {
             return
         }
         do {
@@ -863,6 +882,37 @@ private extension AttachmentService {
                 .error,
                 "failed to cache attachment preview",
                 ["account": account.rawValue, "attachment": attachment.attachmentID],
+                ("orig", error)
+            )
+        }
+    }
+
+    func cacheDisplayPreviewIfNeeded(
+        _ data: Data?,
+        attachmentID: String,
+        account: BareJID
+    ) async {
+        guard let data else { return }
+        guard
+            !(await store.containsDisplayPreview(
+                attachmentID: attachmentID,
+                account: account
+            ))
+        else {
+            return
+        }
+        do {
+            try await store.installDisplayPreview(
+                data,
+                attachmentID: attachmentID,
+                account: account
+            )
+        } catch {
+            logger.log(
+                "[attachment]",
+                .error,
+                "failed to cache attachment display preview",
+                ["account": account.rawValue, "attachment": attachmentID],
                 ("orig", error)
             )
         }
@@ -915,6 +965,12 @@ private extension AttachmentService {
                 )
             }
         }
+
+        await cacheDisplayPreviewIfNeeded(
+            inspection.displayPreviewData,
+            attachmentID: attachmentID,
+            account: account
+        )
 
         do {
             try requireCurrentGeneration(generation, account: account)
@@ -1140,7 +1196,8 @@ private extension AttachmentService {
         let maximumCipherByteCount = Self.maximumCipherByteCount(
             forPlaintextLimit: maximumByteCount
         )
-        if attachment.plainByteCount > maximumByteCount
+        if
+            attachment.plainByteCount > maximumByteCount
             || attachment.cipherByteCount > maximumCipherByteCount
         {
             throw AttachmentHTTPError.tooLarge
@@ -1197,6 +1254,11 @@ private extension AttachmentService {
             account: account,
             generation: generation
         )
+        await cacheDisplayPreviewIfNeeded(
+            metadata.displayPreviewData,
+            attachmentID: attachment.attachmentID,
+            account: account
+        )
         guard accountGenerations[account, default: 0] == generation else {
             await store.removeAttachment(
                 attachmentID: attachment.attachmentID,
@@ -1213,21 +1275,76 @@ private extension AttachmentService {
         account: BareJID,
         generation: UInt64
     ) async -> Bool {
-        guard await store.containsOriginal(
-            attachmentID: attachment.attachmentID,
-            account: account
-        ) else {
+        guard
+            await store.containsOriginal(
+                attachmentID: attachment.attachmentID,
+                account: account
+            )
+        else {
             return false
         }
         var metadata = localMetadata(for: attachment)
-        if let thumbnailData = try? await resolvePreviewData(attachment, account: account) {
+        var displayPreviewData = try? await store.displayPreviewData(
+            attachmentID: attachment.attachmentID,
+            account: account
+        )
+        if displayPreviewData == nil, metadata.mediaType.hasPrefix("image/") {
+            if
+                let content = try? await resolveStoredContent(
+                    attachment,
+                    account: account,
+                    maximumPlainByteCount: Self.openLimit,
+                    priority: .utility
+                )
+            {
+                let inspection = AttachmentMediaInspector.inspect(
+                    data: content.data,
+                    declared: content.mediaType
+                )
+                displayPreviewData = inspection.displayPreviewData
+                await cacheDisplayPreviewIfNeeded(
+                    displayPreviewData,
+                    attachmentID: attachment.attachmentID,
+                    account: account
+                )
+                metadata = AttachmentLocalMetadata(
+                    name: AttachmentMediaInspector.name(
+                        for: attachment,
+                        mediaType: inspection.mediaType
+                    ),
+                    mediaType: inspection.mediaType,
+                    byteCount: Int64(content.data.count),
+                    width: inspection.width,
+                    height: inspection.height,
+                    thumbnailData: inspection.thumbnailData,
+                    displayPreviewData: displayPreviewData
+                )
+            }
+        }
+        if
+            metadata.thumbnailData == nil, let thumbnailData = try? await resolvePreviewData(
+                attachment,
+                account: account
+            )
+        {
             metadata = AttachmentLocalMetadata(
                 name: metadata.name,
                 mediaType: metadata.mediaType,
                 byteCount: metadata.byteCount,
                 width: metadata.width,
                 height: metadata.height,
-                thumbnailData: thumbnailData
+                thumbnailData: thumbnailData,
+                displayPreviewData: displayPreviewData
+            )
+        } else if metadata.displayPreviewData == nil, displayPreviewData != nil {
+            metadata = AttachmentLocalMetadata(
+                name: metadata.name,
+                mediaType: metadata.mediaType,
+                byteCount: metadata.byteCount,
+                width: metadata.width,
+                height: metadata.height,
+                thumbnailData: metadata.thumbnailData,
+                displayPreviewData: displayPreviewData
             )
         }
         guard accountGenerations[account, default: 0] == generation else { return false }

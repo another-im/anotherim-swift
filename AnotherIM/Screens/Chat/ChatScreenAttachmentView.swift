@@ -98,11 +98,11 @@ struct ChatScreenAttachmentView: View {
         _ attachment: AttachmentSnapshot,
         state: AttachmentPresentationState
     ) -> CGFloat {
-        if attachment.width > 0, attachment.height > 0 {
-            return CGFloat(attachment.width) / CGFloat(attachment.height)
-        }
         if let data = state.thumbnailData, let image = UIImage(data: data), image.size.height > 0 {
             return image.size.width / image.size.height
+        }
+        if attachment.width > 0, attachment.height > 0 {
+            return CGFloat(attachment.width) / CGFloat(attachment.height)
         }
         return 4.0 / 3.0
     }

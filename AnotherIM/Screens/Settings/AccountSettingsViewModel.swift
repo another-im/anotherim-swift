@@ -10,7 +10,6 @@ final class AccountSettingsViewModel: ObservableObject {
     @Published private(set) var savedNickname = ""
     @Published var statusMessage = ""
     @Published private(set) var savedStatusMessage = ""
-    @Published private(set) var blocking: BlockingSnapshot?
     @Published private(set) var registrationChallenge: RegistrationChallenge?
     @Published private(set) var registrationInitialValues: [String: [String]] = [:]
     @Published private(set) var isWorking = false
@@ -98,33 +97,6 @@ final class AccountSettingsViewModel: ObservableObject {
         }
     }
 
-    func refreshBlocking() async {
-        let succeeded = await perform(requireOnline: true) { runtime, clientID in
-            let operationID = try await runtime.refreshBlocking(account: self.bareJID)
-            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
-        }
-        guard succeeded, let runtime = try? appEnv.xmppRuntime() else { return }
-        await reloadAccountControls(runtime: runtime)
-    }
-
-    func unblock(_ jid: String) async {
-        let succeeded = await perform(requireOnline: true) { runtime, clientID in
-            let operationID = try await runtime.unblock([jid], account: self.bareJID)
-            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
-        }
-        guard succeeded, let runtime = try? appEnv.xmppRuntime() else { return }
-        await reloadAccountControls(runtime: runtime)
-    }
-
-    func unblockAll() async {
-        let succeeded = await perform(requireOnline: true) { runtime, clientID in
-            let operationID = try await runtime.unblockAll(account: self.bareJID)
-            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
-        }
-        guard succeeded, let runtime = try? appEnv.xmppRuntime() else { return }
-        await reloadAccountControls(runtime: runtime)
-    }
-
     func clearMessageHistory() async -> Bool {
         await perform(requireOnline: false) { runtime, clientID in
             let operationID = try await runtime.clearMessageHistory(account: self.bareJID)
@@ -210,7 +182,6 @@ private extension AccountSettingsViewModel {
                 return
             }
 
-            await reloadAccountControls(runtime: runtime)
             if let nick = try? await runtime.nickSnapshot(for: bareJID, account: bareJID) {
                 applyNickname(nick.value)
             }
@@ -229,7 +200,6 @@ private extension AccountSettingsViewModel {
             connection = await runtime.state(for: bareJID)
             if connection.permitsOnlineActions {
                 await refreshNickIfNeeded(runtime: runtime)
-                await reloadAccountControls(runtime: runtime)
             }
         }
 
@@ -237,24 +207,8 @@ private extension AccountSettingsViewModel {
         case .nickChanged(let nick) where nick.jid == bareJID:
             applyNickname(nick.value)
 
-        case .blockingChanged:
-            await reloadAccountControls(runtime: runtime)
-
         default:
             break
-        }
-    }
-
-    func reloadAccountControls(runtime: XMPPRuntime) async {
-        guard await runtime.clientID(for: bareJID) != nil else {
-            blocking = nil
-            return
-        }
-        do {
-            blocking = try await runtime.blockingSnapshot(for: bareJID)
-        } catch {
-            blocking = nil
-            errorMessage = error.localizedDescription
         }
     }
 
@@ -414,7 +368,6 @@ private extension AccountSettingsViewModel {
     func clearRuntimeState() {
         nickname = ""
         savedNickname = ""
-        blocking = nil
     }
 
     func normalized(_ value: String?) -> String? {

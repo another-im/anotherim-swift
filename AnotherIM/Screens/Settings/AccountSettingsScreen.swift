@@ -25,7 +25,7 @@ struct AccountSettingsScreen: View {
                 nicknameSection
                 presenceSection
                 securitySection(account)
-                blockingSection
+                blockingSection(account)
                 capabilitiesSection(account)
                 accountActionsSection(account)
             } else {
@@ -218,57 +218,18 @@ private extension AccountSettingsScreen {
         }
     }
 
-    var blockingSection: some View {
+    func blockingSection(_ account: AccountRecord) -> some View {
         Section(L10n.Settings.Account.Blocking.header) {
-            if let snapshot = viewModel.blocking {
-                switch snapshot.support {
-                case .unsupported:
-                    Text(L10n.Settings.Account.Blocking.unsupported)
-                        .foregroundStyle(Color.Material.Text.sub)
-
-                case .unknown:
-                    blockingLoading(snapshot)
-
-                case .supported:
-                    if snapshot.ready {
-                        if snapshot.jids.isEmpty {
-                            Text(L10n.Settings.Account.Blocking.empty)
-                                .foregroundStyle(Color.Material.Text.sub)
-                        } else {
-                            ForEach(snapshot.jids, id: \.self) { jid in
-                                HStack {
-                                    Text(jid)
-                                    Spacer()
-                                    Button(L10n.Settings.Account.Blocking.unblock) {
-                                        Task {
-                                            await viewModel.unblock(jid)
-                                        }
-                                    }
-                                    .disabled(!viewModel.canUseServerControls || viewModel.isWorking)
-                                }
-                            }
-                            Button(L10n.Settings.Account.Blocking.unblockAll, role: .destructive) {
-                                Task {
-                                    await viewModel.unblockAll()
-                                }
-                            }
-                            .disabled(!viewModel.canUseServerControls || viewModel.isWorking)
-                        }
-                    } else {
-                        blockingLoading(snapshot)
+            SharedListAttributedRow(
+                iconName: "person.crop.circle.badge.xmark",
+                title: L10n.Settings.Account.Blocking.header,
+                actionIconType: .app,
+                action: {
+                    router.showScreen(.push) { _ in
+                        BlockedContactsScreen(appEnv: env, account: account.bareJID)
                     }
                 }
-            } else {
-                Text(L10n.Settings.Account.Blocking.unavailable)
-                    .foregroundStyle(Color.Material.Text.sub)
-            }
-
-            Button(L10n.Settings.Account.Blocking.refresh) {
-                Task {
-                    await viewModel.refreshBlocking()
-                }
-            }
-            .disabled(!viewModel.canUseServerControls || viewModel.isWorking)
+            )
         }
     }
 
@@ -312,16 +273,6 @@ private extension AccountSettingsScreen {
             Text(L10n.Settings.Account.Actions.header)
         } footer: {
             Text(account.bareJID.rawValue)
-        }
-    }
-
-    @ViewBuilder
-    func blockingLoading(_ snapshot: BlockingSnapshot) -> some View {
-        if let error = snapshot.error, !snapshot.pending {
-            Text(error.localizedDescription)
-                .foregroundStyle(Color.Material.Text.sub)
-        } else {
-            ProgressView(L10n.Settings.Account.Blocking.loading)
         }
     }
 

@@ -83,7 +83,7 @@ private extension ChatScreenViewMessage {
     @ViewBuilder
     var messageContent: some View {
         switch container.message.encryption {
-        case .notForThisDevice where container.message.body == nil:
+        case .notForThisDevice where container.message.body == nil && container.message.attachments.isEmpty:
             HStack(alignment: .top, spacing: 6) {
                 Image(systemName: "iphone.slash")
                     .frame(width: 16, alignment: .top)
@@ -95,7 +95,7 @@ private extension ChatScreenViewMessage {
             .font(.body2)
             .foregroundStyle(Color.Material.Chat.systemText)
 
-        case .failed where container.message.body == nil:
+        case .failed where container.message.body == nil && container.message.attachments.isEmpty:
             HStack(alignment: .top, spacing: 6) {
                 Image(systemName: "lock.slash")
                     .frame(width: 16, alignment: .top)

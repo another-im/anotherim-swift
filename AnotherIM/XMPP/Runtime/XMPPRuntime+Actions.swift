@@ -410,10 +410,10 @@ extension XMPPRuntime {
         let dialog = try TemporaryCString(dialogJID.rawValue)
         let local = try TemporaryCString(localID)
         let bodyCString = try body.map(TemporaryCString.init)
-        let drafts = try attachments.map(MessageAttachmentDraftCValue.init)
-        let values = drafts.map(\.value)
+        let attachmentIDs = try attachments.map { try TemporaryCString($0.attachmentID) }
+        let pointers: [UnsafePointer<CChar>?] = attachmentIDs.map(\.constPointer)
         let operationID = try perform(clientID) { client, operationID in
-            values.withUnsafeBufferPointer { buffer in
+            pointers.withUnsafeBufferPointer { buffer in
                 axc_client_message_send_with_identifier(
                     client,
                     operationID,
@@ -426,7 +426,7 @@ extension XMPPRuntime {
                 )
             }
         }
-        withExtendedLifetime(drafts) {}
+        withExtendedLifetime(attachmentIDs) {}
         let result = try await waitForCompletion(operationID, clientID: clientID)
         guard result.messageIdentifier == localID else {
             throw XMPPError.from(code: AXC_STATUS_INTERNAL)
@@ -732,56 +732,6 @@ extension PresenceShow {
         case .away: AXC_PRESENCE_SNAPSHOT_AWAY
         case .extendedAway: AXC_PRESENCE_SNAPSHOT_XA
         case .doNotDisturb: AXC_PRESENCE_SNAPSHOT_DND
-        }
-    }
-}
-
-private final class MessageAttachmentDraftCValue {
-    let sharingID: TemporaryCString
-    let remoteURI: TemporaryCString
-    let name: TemporaryCString
-    let mediaType: TemporaryCString
-    let thumbnailDataURI: TemporaryCString?
-    var value: axc_attachment_draft_t
-
-    init(_ draft: MessageAttachmentDraft) throws {
-        sharingID = try TemporaryCString(draft.id.uuidString.lowercased())
-        guard let remoteValue = draft.remoteURI else {
-            throw XMPPError.from(code: AXC_STATUS_INVALID_ARGUMENT)
-        }
-        remoteURI = try TemporaryCString(remoteValue)
-        name = try TemporaryCString(draft.name)
-        mediaType = try TemporaryCString(draft.mediaType)
-        thumbnailDataURI = try draft.thumbnailDataURI.map(TemporaryCString.init)
-        value = axc_attachment_draft_t()
-        value.sharing_id = sharingID.constPointer
-        value.remote_uri = remoteURI.constPointer
-        value.name = name.constPointer
-        value.media_type = mediaType.constPointer
-        value.thumbnail_data_uri = thumbnailDataURI?.constPointer
-        value.cipher = AXC_ATTACHMENT_PUBLIC_CIPHER_AES_256_GCM
-        value.disposition = AXC_ATTACHMENT_PUBLIC_DISPOSITION_ATTACHMENT
-        value.plain_size = draft.plainByteCount
-        value.cipher_size = draft.cipherByteCount
-        value.duration_ms = draft.durationMilliseconds
-        value.width = draft.width
-        value.height = draft.height
-        value.has_duration = draft.durationMilliseconds > 0
-        value.has_width = draft.width > 0
-        value.has_height = draft.height > 0
-        copy(draft.key, into: &value.key)
-        copy(draft.iv, into: &value.iv)
-        copy(draft.plainSHA256, into: &value.plain_sha256)
-        copy(draft.cipherSHA256, into: &value.cipher_sha256)
-        value.has_key = draft.key.count == Int(AXC_ATTACHMENT_PUBLIC_KEY_SIZE)
-        value.has_iv = draft.iv.count == Int(AXC_ATTACHMENT_PUBLIC_IV_SIZE)
-        value.has_plain_sha256 = draft.plainSHA256.count == Int(AXC_ATTACHMENT_PUBLIC_HASH_SIZE)
-        value.has_cipher_sha256 = draft.cipherSHA256.count == Int(AXC_ATTACHMENT_PUBLIC_HASH_SIZE)
-    }
-
-    private func copy<T>(_ data: Data, into value: inout T) {
-        _ = withUnsafeMutableBytes(of: &value) { destination in
-            data.prefix(destination.count).copyBytes(to: destination)
         }
     }
 }

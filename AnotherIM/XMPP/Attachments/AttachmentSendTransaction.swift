@@ -6,7 +6,7 @@ struct AttachmentSendTransaction: Codable, Equatable, Sendable {
         case submitting
     }
 
-    static let currentVersion = 1
+    static let currentVersion = 2
 
     let version: Int
     let localID: String
@@ -51,7 +51,7 @@ struct AttachmentSendTransaction: Codable, Equatable, Sendable {
 
 private extension MessageAttachmentDraft {
     func hasSamePayload(as other: MessageAttachmentDraft) -> Bool {
-        id == other.id
+        attachmentID == other.attachmentID
             && name == other.name
             && mediaType == other.mediaType
             && plainByteCount == other.plainByteCount
@@ -59,11 +59,6 @@ private extension MessageAttachmentDraft {
             && durationMilliseconds == other.durationMilliseconds
             && width == other.width
             && height == other.height
-            && key == other.key
-            && iv == other.iv
-            && plainSHA256 == other.plainSHA256
             && cipherSHA256 == other.cipherSHA256
-            && thumbnailData == other.thumbnailData
-            && thumbnailDataURI == other.thumbnailDataURI
     }
 }

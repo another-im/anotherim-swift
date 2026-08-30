@@ -3,8 +3,7 @@ import Foundation
 import UniformTypeIdentifiers
 
 struct MessageAttachmentDraft: Codable, Equatable, Identifiable, Sendable {
-    let id: UUID
-    var storage: AttachmentStorageKey
+    let attachmentID: String
     let name: String
     let mediaType: String
     let plainByteCount: Int64
@@ -12,13 +11,13 @@ struct MessageAttachmentDraft: Codable, Equatable, Identifiable, Sendable {
     let durationMilliseconds: Int64
     let width: UInt32
     let height: UInt32
-    let key: Data
-    let iv: Data
-    let plainSHA256: Data
     let cipherSHA256: Data
     let thumbnailData: Data?
-    let thumbnailDataURI: String?
     var remoteURI: String?
+
+    var id: String {
+        attachmentID
+    }
 
     var isImage: Bool {
         mediaType.hasPrefix("image/")
@@ -29,17 +28,11 @@ struct MessageAttachmentDraft: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
-enum AttachmentStorageKey: Codable, Equatable, Hashable, Sendable {
-    case draft(UUID)
-    case message(String)
-}
-
 struct AttachmentSnapshot: Equatable, Identifiable, Sendable {
     let attachmentID: String
     let remoteURI: String
     let name: String?
     let mediaType: String?
-    let thumbnailDataURI: String?
     let plainByteCount: Int64
     let cipherByteCount: Int64
     let durationMilliseconds: Int64
@@ -47,10 +40,12 @@ struct AttachmentSnapshot: Equatable, Identifiable, Sendable {
     let height: UInt32
     let cipher: AttachmentCipher
     let disposition: AttachmentDisposition
-    let key: Data?
-    let iv: Data?
     let plainSHA256: Data?
     let cipherSHA256: Data?
+    let previewCipherByteCount: Int64
+    let previewCipherSHA256: Data?
+    let hasPreview: Bool
+    let hasWirePreview: Bool
 
     var id: String {
         attachmentID
@@ -62,8 +57,6 @@ struct AttachmentSnapshot: Equatable, Identifiable, Sendable {
 
     var canDecrypt: Bool {
         cipher == .aes256GCM
-            && key?.count == Int(AXC_ATTACHMENT_PUBLIC_KEY_SIZE)
-            && iv?.count == Int(AXC_ATTACHMENT_PUBLIC_IV_SIZE)
     }
 }
 
@@ -144,14 +137,17 @@ func attachmentSnapshots(_ item: axc_message_snapshot_t) -> [AttachmentSnapshot]
     snapshots.reserveCapacity(item.attachment_count)
     for index in 0 ..< item.attachment_count {
         let attachment = attachments[index]
-        guard let remoteURI = string(attachment.remote_uri) else { return nil }
-        let attachmentID = string(attachment.sharing_id) ?? remoteURI
+        guard
+            let attachmentID = string(attachment.attachment_id),
+            let remoteURI = string(attachment.remote_uri)
+        else {
+            return nil
+        }
         snapshots.append(AttachmentSnapshot(
             attachmentID: attachmentID,
             remoteURI: remoteURI,
             name: string(attachment.name),
             mediaType: string(attachment.media_type),
-            thumbnailDataURI: string(attachment.thumbnail_data_uri),
             plainByteCount: attachment.plain_size,
             cipherByteCount: attachment.cipher_size,
             durationMilliseconds: attachment.has_duration ? attachment.duration_ms : 0,
@@ -159,18 +155,21 @@ func attachmentSnapshots(_ item: axc_message_snapshot_t) -> [AttachmentSnapshot]
             height: attachment.has_height ? attachment.height : 0,
             cipher: AttachmentCipher(attachment.cipher),
             disposition: AttachmentDisposition(attachment.disposition),
-            key: attachment.has_key
-                ? fixedData(attachment.key, count: Int(AXC_MESSAGE_ATTACHMENT_KEY_SIZE))
-                : nil,
-            iv: attachment.has_iv
-                ? fixedData(attachment.iv, count: Int(AXC_MESSAGE_ATTACHMENT_IV_SIZE))
-                : nil,
             plainSHA256: attachment.has_plain_sha256
                 ? fixedData(attachment.plain_sha256, count: Int(AXC_MESSAGE_ATTACHMENT_HASH_SIZE))
                 : nil,
             cipherSHA256: attachment.has_cipher_sha256
                 ? fixedData(attachment.cipher_sha256, count: Int(AXC_MESSAGE_ATTACHMENT_HASH_SIZE))
-                : nil
+                : nil,
+            previewCipherByteCount: attachment.has_preview ? attachment.preview_cipher_size : -1,
+            previewCipherSHA256: attachment.has_preview
+                ? fixedData(
+                    attachment.preview_cipher_sha256,
+                    count: Int(AXC_MESSAGE_ATTACHMENT_HASH_SIZE)
+                )
+                : nil,
+            hasPreview: attachment.has_preview,
+            hasWirePreview: attachment.has_wire_preview
         ))
     }
     return snapshots
@@ -265,7 +264,7 @@ extension AttachmentPresentationState {
             byteCount: attachment.plainByteCount >= 0
                 ? attachment.plainByteCount
                 : attachment.cipherByteCount,
-            thumbnailData: AttachmentMetadata.thumbnailData(for: attachment)
+            thumbnailData: nil
         )
     }
 }
@@ -296,16 +295,6 @@ enum AttachmentMetadata {
             return nil
         }
         return UTType(filenameExtension: fileExtension)?.preferredMIMEType
-    }
-
-    static func thumbnailData(for attachment: AttachmentSnapshot) -> Data? {
-        guard
-            let value = attachment.thumbnailDataURI,
-            value.hasPrefix("data:image/jpeg,")
-        else {
-            return nil
-        }
-        return Data(base64Encoded: String(value.dropFirst("data:image/jpeg,".count)))
     }
 
     static func normalizedMediaType(_ value: String?) -> String? {

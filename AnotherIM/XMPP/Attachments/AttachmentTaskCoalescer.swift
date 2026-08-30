@@ -50,17 +50,25 @@ actor AttachmentTaskCoalescer<Key: Hashable & Sendable, Value: Sendable> {
         }
     }
 
-    func cancel(where predicate: @Sendable (Key) -> Bool) {
+    func cancel(where predicate: @Sendable (Key) -> Bool) async {
         let keys = entries.keys.filter(predicate)
-        for key in keys {
-            entries.removeValue(forKey: key)?.task.cancel()
+        let tasks = keys.compactMap { entries.removeValue(forKey: $0)?.task }
+        for task in tasks {
+            task.cancel()
+        }
+        for task in tasks {
+            _ = try? await task.value
         }
     }
 
-    func cancelAll() {
-        for entry in entries.values {
-            entry.task.cancel()
-        }
+    func cancelAll() async {
+        let tasks = entries.values.map(\.task)
         entries.removeAll()
+        for task in tasks {
+            task.cancel()
+        }
+        for task in tasks {
+            _ = try? await task.value
+        }
     }
 }

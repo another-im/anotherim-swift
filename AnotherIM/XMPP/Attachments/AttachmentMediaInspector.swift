@@ -49,33 +49,12 @@ enum AttachmentMediaInspector {
         return path.deletingPathExtension + "." + fileExtension
     }
 
-    static func thumbnailData(for data: Data, maximumPixelSize: Int = 320) -> Data? {
-        thumbnailData(
-            source: CGImageSourceCreateWithData(data as CFData, nil),
-            maximumPixelSize: maximumPixelSize,
-            compressionQuality: 0.7
-        )
+    static func thumbnailData(for data: Data) -> Data? {
+        previewData(source: CGImageSourceCreateWithData(data as CFData, nil))
     }
 
-    static func thumbnailData(for url: URL, maximumPixelSize: Int = 320) -> Data? {
-        thumbnailData(
-            source: CGImageSourceCreateWithURL(url as CFURL, nil),
-            maximumPixelSize: maximumPixelSize,
-            compressionQuality: 0.7
-        )
-    }
-
-    static func thumbnailDataURI(for data: Data?) -> String? {
-        guard let data else { return nil }
-        let prefix = "data:image/jpeg,"
-        let maximumLength = Int(AXC_ATTACHMENT_PUBLIC_THUMBNAIL_URI_MAX) - prefix.utf8.count
-        for candidate in thumbnailCandidates(data) {
-            let encoded = candidate.base64EncodedString()
-            if encoded.utf8.count <= maximumLength {
-                return prefix + encoded
-            }
-        }
-        return nil
+    static func thumbnailData(for url: URL) -> Data? {
+        previewData(source: CGImageSourceCreateWithURL(url as CFURL, nil))
     }
 }
 
@@ -94,11 +73,7 @@ private extension AttachmentMediaInspector {
             mediaType: mediaType,
             width: dimensions.0,
             height: dimensions.1,
-            thumbnailData: thumbnailData(
-                source: source,
-                maximumPixelSize: 320,
-                compressionQuality: 0.7
-            )
+            thumbnailData: previewData(source: source)
         )
     }
 
@@ -181,44 +156,41 @@ private extension AttachmentMediaInspector {
         )
     }
 
-    static func thumbnailData(
-        source: CGImageSource?,
-        maximumPixelSize: Int,
-        compressionQuality: CGFloat
-    ) -> Data? {
-        guard
-            let source,
-            let image = CGImageSourceCreateThumbnailAtIndex(
-                source,
-                0,
-                [
-                    kCGImageSourceCreateThumbnailFromImageAlways: true,
-                    kCGImageSourceCreateThumbnailWithTransform: true,
-                    kCGImageSourceThumbnailMaxPixelSize: maximumPixelSize
-                ] as CFDictionary
-            )
-        else {
-            return nil
-        }
-        return UIImage(cgImage: image).jpegData(compressionQuality: compressionQuality)
-    }
-
-    static func thumbnailCandidates(_ data: Data) -> [Data] {
-        var candidates = [data]
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
-            return candidates
-        }
-        for pixelSize in [192, 128, 96] {
-            for quality in [0.6, 0.4, 0.25] {
-                if let candidate = thumbnailData(
+    static func previewData(source: CGImageSource?) -> Data? {
+        guard let source else { return nil }
+        for pixelSize in [150, 128, 96, 64] {
+            for quality in [0.65, 0.5, 0.35, 0.25] {
+                guard let data = encodedThumbnail(
                     source: source,
                     maximumPixelSize: pixelSize,
                     compressionQuality: quality
-                ) {
-                    candidates.append(candidate)
+                ) else {
+                    continue
+                }
+                if data.count <= Int(AXC_ATTACHMENT_PUBLIC_PREVIEW_MAX_BYTES) {
+                    return data
                 }
             }
         }
-        return candidates
+        return nil
+    }
+
+    static func encodedThumbnail(
+        source: CGImageSource,
+        maximumPixelSize: Int,
+        compressionQuality: CGFloat
+    ) -> Data? {
+        guard let image = CGImageSourceCreateThumbnailAtIndex(
+            source,
+            0,
+            [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: maximumPixelSize
+            ] as CFDictionary
+        ) else {
+            return nil
+        }
+        return UIImage(cgImage: image).jpegData(compressionQuality: compressionQuality)
     }
 }

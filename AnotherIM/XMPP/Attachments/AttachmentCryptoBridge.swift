@@ -1,182 +1,200 @@
 import AnotherXMPPC
 #if canImport(Darwin)
-import Darwin
+    import Darwin
 #endif
 import Foundation
 
-enum AttachmentPlainSource: Sendable {
+enum AttachmentPlainSource {
     case data(Data)
     case file(URL, securityScoped: Bool)
 }
 
-struct AttachmentCryptoMaterial: Sendable {
-    let key: Data
-    let iv: Data
+struct AttachmentCryptoMetadata {
+    let name: String
+    let mediaType: String
+    let durationMilliseconds: Int64
+    let width: UInt32
+    let height: UInt32
+}
+
+struct AttachmentCryptoMaterial {
+    let attachmentID: String?
     let plainByteCount: Int64
     let cipherByteCount: Int64
-    let plainSHA256: Data
     let cipherSHA256: Data
 }
 
 enum AttachmentCryptoBridge {
-    static func encrypt(
+    static func encryptOriginal(
+        client: OpaquePointer,
         source: AttachmentPlainSource,
+        metadata: AttachmentCryptoMetadata,
         destinationURL: URL
     ) throws -> AttachmentCryptoMaterial {
-        let accessURL: URL?
-        let sourceContext: AttachmentReadContext
-        switch source {
-        case .data(let data):
-            accessURL = nil
-            sourceContext = AttachmentReadContext(data: data)
-
-        case .file(let url, let securityScoped):
-            let accessed = securityScoped && url.startAccessingSecurityScopedResource()
-            accessURL = accessed ? url : nil
-            sourceContext = try AttachmentReadContext(fileURL: url)
-        }
-        defer {
-            accessURL?.stopAccessingSecurityScopedResource()
-        }
-
+        let sourceContext = try AttachmentReadContext(source: source)
+        defer { sourceContext.stopAccessingSecurityScopedResource() }
         let sinkContext = try AttachmentFileSinkContext(destinationURL: destinationURL)
-        var key = [UInt8](repeating: 0, count: Int(AXC_ATTACHMENT_PUBLIC_KEY_SIZE))
-        var initialVector = [UInt8](repeating: 0, count: Int(AXC_ATTACHMENT_PUBLIC_IV_SIZE))
-        defer {
-            key.withUnsafeMutableBytes { bytes in
-                if let address = bytes.baseAddress {
-                    memset(address, 0, bytes.count)
-                }
-            }
-            initialVector.withUnsafeMutableBytes { bytes in
-                if let address = bytes.baseAddress {
-                    memset(address, 0, bytes.count)
-                }
-            }
-        }
-        var result = axc_attachment_public_crypto_result_t()
-        var sourceValue = axc_attachment_public_source_t(
-            context: Unmanaged.passUnretained(sourceContext).toOpaque(),
-            read: attachmentReadCallback
-        )
-        var sinkValue = axc_attachment_public_sink_t(
-            context: Unmanaged.passUnretained(sinkContext).toOpaque(),
-            write: attachmentWriteFileCallback,
-            commit: attachmentCommitFileCallback,
-            abort: attachmentAbortFileCallback
-        )
-        let code = key.withUnsafeMutableBufferPointer { keyBuffer in
-            initialVector.withUnsafeMutableBufferPointer { vectorBuffer in
-                axc_attachment_encrypt_stream(
+        var sourceValue = sourceContext.cValue
+        var sinkValue = sinkContext.cValue
+        var storageInfo = axc_attachment_storage_info_t()
+        let code = metadata.name.withCString { name in
+            metadata.mediaType.withCString { mediaType in
+                var metadataValue = axc_attachment_metadata_t(
+                    name: name,
+                    media_type: mediaType,
+                    disposition: AXC_ATTACHMENT_PUBLIC_DISPOSITION_ATTACHMENT,
+                    duration_ms: metadata.durationMilliseconds,
+                    width: metadata.width,
+                    height: metadata.height,
+                    has_duration: metadata.durationMilliseconds >= 0,
+                    has_width: metadata.width > 0,
+                    has_height: metadata.height > 0
+                )
+                return axc_client_attachment_encrypt(
+                    client,
+                    AXC_ATTACHMENT_ASSET_ORIGINAL,
+                    nil,
+                    &metadataValue,
                     &sourceValue,
                     &sinkValue,
-                    keyBuffer.baseAddress,
-                    vectorBuffer.baseAddress,
-                    &result
+                    &storageInfo
                 )
             }
         }
         try checkXMPP(code)
+        guard let attachmentID = fixedCString(storageInfo.attachment_id) else {
+            throw XMPPError.from(code: AXC_STATUS_INTERNAL)
+        }
         return AttachmentCryptoMaterial(
-            key: Data(key),
-            iv: Data(initialVector),
-            plainByteCount: result.plain_size,
-            cipherByteCount: result.cipher_size,
-            plainSHA256: fixedCryptoData(result.plain_sha256),
-            cipherSHA256: fixedCryptoData(result.cipher_sha256)
+            attachmentID: attachmentID,
+            plainByteCount: sourceContext.totalReadCount,
+            cipherByteCount: Int64(storageInfo.cipher_size),
+            cipherSHA256: fixedCryptoData(
+                storageInfo.cipher_sha256,
+                count: Int(AXC_ATTACHMENT_PUBLIC_HASH_SIZE)
+            )
+        )
+    }
+
+    static func encryptPreview(
+        client: OpaquePointer,
+        attachmentID: String,
+        data: Data,
+        destinationURL: URL
+    ) throws -> AttachmentCryptoMaterial {
+        let sourceContext = AttachmentReadContext(data: data)
+        let sinkContext = try AttachmentFileSinkContext(destinationURL: destinationURL)
+        var sourceValue = sourceContext.cValue
+        var sinkValue = sinkContext.cValue
+        var storageInfo = axc_attachment_storage_info_t()
+        let code = attachmentID.withCString { attachmentID in
+            axc_client_attachment_encrypt(
+                client,
+                AXC_ATTACHMENT_ASSET_PREVIEW,
+                attachmentID,
+                nil,
+                &sourceValue,
+                &sinkValue,
+                &storageInfo
+            )
+        }
+        try checkXMPP(code)
+        return AttachmentCryptoMaterial(
+            attachmentID: nil,
+            plainByteCount: sourceContext.totalReadCount,
+            cipherByteCount: Int64(storageInfo.cipher_size),
+            cipherSHA256: fixedCryptoData(
+                storageInfo.cipher_sha256,
+                count: Int(AXC_ATTACHMENT_PUBLIC_HASH_SIZE)
+            )
+        )
+    }
+
+    static func encryptWirePreview(
+        client: OpaquePointer,
+        attachmentID: String,
+        destinationURL: URL
+    ) throws -> AttachmentCryptoMaterial {
+        let sinkContext = try AttachmentFileSinkContext(destinationURL: destinationURL)
+        var sinkValue = sinkContext.cValue
+        var storageInfo = axc_attachment_storage_info_t()
+        let code = attachmentID.withCString { attachmentID in
+            axc_client_attachment_encrypt_wire_preview(
+                client,
+                attachmentID,
+                &sinkValue,
+                &storageInfo
+            )
+        }
+        try checkXMPP(code)
+        return AttachmentCryptoMaterial(
+            attachmentID: nil,
+            plainByteCount: -1,
+            cipherByteCount: Int64(storageInfo.cipher_size),
+            cipherSHA256: fixedCryptoData(
+                storageInfo.cipher_sha256,
+                count: Int(AXC_ATTACHMENT_PUBLIC_HASH_SIZE)
+            )
         )
     }
 
     static func decrypt(
+        client: OpaquePointer,
         sourceURL: URL,
-        attachment: AttachmentSnapshot,
-        maximumPlainByteCount: Int64? = nil
-    ) throws -> AttachmentContent {
-        try decrypt(
-            sourceContext: AttachmentReadContext(fileURL: sourceURL),
-            attachment: attachment,
+        attachmentID: String,
+        asset: axc_attachment_asset_t,
+        maximumPlainByteCount: Int64
+    ) throws -> Data {
+        let sourceContext = try AttachmentReadContext(fileURL: sourceURL)
+        return try decrypt(
+            client: client,
+            sourceContext: sourceContext,
+            attachmentID: attachmentID,
+            asset: asset,
             maximumPlainByteCount: maximumPlainByteCount
         )
     }
 
     static func decrypt(
+        client: OpaquePointer,
         ciphertext: Data,
-        attachment: AttachmentSnapshot,
-        maximumPlainByteCount: Int64? = nil
-    ) throws -> AttachmentContent {
+        attachmentID: String,
+        asset: axc_attachment_asset_t,
+        maximumPlainByteCount: Int64
+    ) throws -> Data {
         try decrypt(
+            client: client,
             sourceContext: AttachmentReadContext(data: ciphertext),
-            attachment: attachment,
+            attachmentID: attachmentID,
+            asset: asset,
             maximumPlainByteCount: maximumPlainByteCount
         )
     }
 
     private static func decrypt(
+        client: OpaquePointer,
         sourceContext: AttachmentReadContext,
-        attachment: AttachmentSnapshot,
-        maximumPlainByteCount: Int64?
-    ) throws -> AttachmentContent {
-        guard
-            attachment.canDecrypt,
-            let key = attachment.key,
-            let iv = attachment.iv
-        else {
-            throw XMPPError.from(code: AXC_STATUS_INVALID_ARGUMENT)
-        }
-
+        attachmentID: String,
+        asset: axc_attachment_asset_t,
+        maximumPlainByteCount: Int64
+    ) throws -> Data {
         let sinkContext = AttachmentDataSinkContext(maximumByteCount: maximumPlainByteCount)
-        var sourceValue = axc_attachment_public_source_t(
-            context: Unmanaged.passUnretained(sourceContext).toOpaque(),
-            read: attachmentReadCallback
-        )
-        var sinkValue = axc_attachment_public_sink_t(
-            context: Unmanaged.passUnretained(sinkContext).toOpaque(),
-            write: attachmentWriteDataCallback,
-            commit: attachmentCommitDataCallback,
-            abort: attachmentAbortDataCallback
-        )
-        var result = axc_attachment_public_crypto_result_t()
-
-        var plainHash = attachment.plainSHA256.map(Array.init) ?? []
-        var cipherHash = attachment.cipherSHA256.map(Array.init) ?? []
-        let code = key.withUnsafeBytes { keyBytes in
-            iv.withUnsafeBytes { ivBytes in
-                plainHash.withUnsafeMutableBufferPointer { plainHashBuffer in
-                    cipherHash.withUnsafeMutableBufferPointer { cipherHashBuffer in
-                        var expectation = axc_attachment_public_crypto_expectation_t(
-                            plain_size: attachment.plainByteCount,
-                            cipher_size: attachment.cipherByteCount,
-                            plain_sha256: plainHashBuffer.isEmpty ? nil : plainHashBuffer.baseAddress,
-                            cipher_sha256: cipherHashBuffer.isEmpty ? nil : cipherHashBuffer.baseAddress
-                        )
-                        return axc_attachment_decrypt_stream(
-                            &sourceValue,
-                            &sinkValue,
-                            keyBytes.bindMemory(to: UInt8.self).baseAddress,
-                            ivBytes.bindMemory(to: UInt8.self).baseAddress,
-                            &expectation,
-                            &result
-                        )
-                    }
-                }
-            }
+        var sourceValue = sourceContext.cValue
+        var sinkValue = sinkContext.cValue
+        let code = attachmentID.withCString { attachmentID in
+            axc_client_attachment_decrypt(
+                client,
+                attachmentID,
+                asset,
+                &sourceValue,
+                &sinkValue
+            )
         }
         try checkXMPP(code)
         guard let data = sinkContext.takeCommittedData() else {
             throw XMPPError.from(code: AXC_STATUS_INTERNAL)
         }
-        let mediaType = AttachmentMediaInspector.mediaType(
-            for: data,
-            declared: AttachmentMetadata.mediaType(for: attachment)
-        )
-        return AttachmentContent(
-            data: data,
-            name: AttachmentMediaInspector.name(
-                for: attachment,
-                mediaType: mediaType
-            ),
-            mediaType: mediaType
-        )
+        return data
     }
 }
 
@@ -198,7 +216,29 @@ private final class AttachmentReadContext {
     private var data: Data?
     private var offset = 0
     private var handle: FileHandle?
+    private var securityScopedURL: URL?
     private(set) var lastReadCount = 0
+    private(set) var totalReadCount: Int64 = 0
+
+    var cValue: axc_attachment_public_source_t {
+        axc_attachment_public_source_t(
+            context: Unmanaged.passUnretained(self).toOpaque(),
+            read: attachmentReadCallback
+        )
+    }
+
+    convenience init(source: AttachmentPlainSource) throws {
+        switch source {
+        case .data(let data):
+            self.init(data: data)
+
+        case .file(let url, let securityScoped):
+            try self.init(fileURL: url)
+            if securityScoped, url.startAccessingSecurityScopedResource() {
+                securityScopedURL = url
+            }
+        }
+    }
 
     init(data: Data) {
         self.data = data
@@ -210,6 +250,12 @@ private final class AttachmentReadContext {
 
     deinit {
         try? handle?.close()
+        stopAccessingSecurityScopedResource()
+    }
+
+    func stopAccessingSecurityScopedResource() {
+        securityScopedURL?.stopAccessingSecurityScopedResource()
+        securityScopedURL = nil
     }
 
     func read(into buffer: UnsafeMutablePointer<UInt8>, capacity: Int) -> axc_status_t {
@@ -230,6 +276,7 @@ private final class AttachmentReadContext {
             }
             chunk.copyBytes(to: buffer, count: chunk.count)
             lastReadCount = chunk.count
+            totalReadCount += Int64(chunk.count)
             return AXC_STATUS_OK
         } catch {
             return AXC_STATUS_INTERNAL
@@ -242,6 +289,15 @@ private final class AttachmentFileSinkContext {
     private let temporaryURL: URL
     private var handle: FileHandle?
     private var finished = false
+
+    var cValue: axc_attachment_public_sink_t {
+        axc_attachment_public_sink_t(
+            context: Unmanaged.passUnretained(self).toOpaque(),
+            write: attachmentWriteFileCallback,
+            commit: attachmentCommitFileCallback,
+            abort: attachmentAbortFileCallback
+        )
+    }
 
     init(destinationURL: URL) throws {
         self.destinationURL = destinationURL
@@ -263,10 +319,7 @@ private final class AttachmentFileSinkContext {
         }
         handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         do {
-            try FileManager.default.setAttributes(
-                [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
-                ofItemAtPath: temporaryURL.path
-            )
+            try attachmentProtectFile(temporaryURL)
         } catch {
             try? handle?.close()
             handle = nil
@@ -293,7 +346,6 @@ private final class AttachmentFileSinkContext {
     func commit() -> axc_status_t {
         guard !finished, let handle else { return AXC_STATUS_CLOSED }
         guard !Task.isCancelled else { return AXC_STATUS_INTERRUPTED }
-        var installed = false
         do {
             try handle.synchronize()
             try handle.close()
@@ -301,15 +353,10 @@ private final class AttachmentFileSinkContext {
             guard rename(temporaryURL.path, destinationURL.path) == 0 else {
                 throw CocoaError(.fileWriteUnknown)
             }
-            installed = true
-            try FileManager.default.setAttributes(
-                [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
-                ofItemAtPath: destinationURL.path
-            )
             finished = true
             return AXC_STATUS_OK
         } catch {
-            unlink(installed ? destinationURL.path : temporaryURL.path)
+            unlink(temporaryURL.path)
             finished = true
             return AXC_STATUS_INTERNAL
         }
@@ -325,22 +372,29 @@ private final class AttachmentFileSinkContext {
 }
 
 private final class AttachmentDataSinkContext {
-    private let maximumByteCount: Int64?
+    private let maximumByteCount: Int64
     private var data = Data()
     private var committed = false
 
-    init(maximumByteCount: Int64?) {
+    var cValue: axc_attachment_public_sink_t {
+        axc_attachment_public_sink_t(
+            context: Unmanaged.passUnretained(self).toOpaque(),
+            write: attachmentWriteDataCallback,
+            commit: attachmentCommitDataCallback,
+            abort: attachmentAbortDataCallback
+        )
+    }
+
+    init(maximumByteCount: Int64) {
         self.maximumByteCount = maximumByteCount
     }
 
     func write(_ bytes: UnsafePointer<UInt8>, count: Int) -> axc_status_t {
         guard count >= 0 else { return AXC_STATUS_INVALID_ARGUMENT }
         guard !Task.isCancelled else { return AXC_STATUS_INTERRUPTED }
-        if let maximumByteCount {
-            let remaining = maximumByteCount - Int64(data.count)
-            guard remaining >= 0, Int64(count) <= remaining else {
-                return AXC_STATUS_BUFFER_TOO_SMALL
-            }
+        let remaining = maximumByteCount - Int64(data.count)
+        guard remaining >= 0, Int64(count) <= remaining else {
+            return AXC_STATUS_BUFFER_TOO_SMALL
         }
         data.append(bytes, count: count)
         return AXC_STATUS_OK
@@ -429,7 +483,23 @@ private let attachmentAbortDataCallback: axc_attachment_public_abort_fn = { cont
         .abort()
 }
 
-private func fixedCryptoData<T>(_ value: T) -> Data {
+private func fixedCString<T>(_ value: T) -> String? {
     var copy = value
-    return withUnsafeBytes(of: &copy) { Data($0) }
+    return withUnsafeBytes(of: &copy) { bytes in
+        let data = Data(bytes)
+        guard let end = data.firstIndex(of: 0), end > data.startIndex else { return nil }
+        return String(data: data[..<end], encoding: .utf8)
+    }
+}
+
+private func fixedCryptoData<T>(_ value: T, count: Int) -> Data {
+    var copy = value
+    return withUnsafeBytes(of: &copy) { Data($0.prefix(count)) }
+}
+
+private func attachmentProtectFile(_ url: URL) throws {
+    try FileManager.default.setAttributes(
+        [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+        ofItemAtPath: url.path
+    )
 }

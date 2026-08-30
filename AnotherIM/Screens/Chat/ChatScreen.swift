@@ -64,14 +64,17 @@ struct ChatScreen: View {
                     }
                 )
             },
-            titleTrailing: {
+            trailing: {
                 SharedAvatarView(
                     iconType: env.avatars.iconType(
                         for: viewModel.chat.peerJID,
                         account: viewModel.owner
                     ),
-                    iconSize: .extraSmall
+                    iconSize: .medium
                 )
+                .onTapGesture {
+                    showConversationInfo()
+                }
             },
             expandable: { _ in
                 securityStatusSurface
@@ -259,7 +262,6 @@ private extension ChatScreen {
             showsJumpButton = shouldShow
         }
     }
-
 }
 
 struct ChatAttachmentPayload: Identifiable {

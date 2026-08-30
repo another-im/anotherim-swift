@@ -15,6 +15,7 @@ struct ContactsListRow: View {
     let onApprove: () -> Void
     let onReject: () -> Void
     let onDelete: () -> Void
+    let onBlock: () -> Void
 
     var body: some View {
         SharedActionListRow(
@@ -68,6 +69,13 @@ struct ContactsListRow: View {
                         showDeleteAlert()
                     }
                 }
+
+                Button(
+                    String(localized: "Contacts.Action.block"),
+                    systemImage: "hand.raised.fill",
+                    role: .destructive,
+                    action: onBlock
+                )
             }
             // preview: {
             //     ConversationPreviewScreen()

@@ -71,12 +71,21 @@ struct ChatsListScreen: View {
                         avatars: env.avatars,
                         owner: owner,
                         chatSummary: chat,
-                        displayName: viewModel.displayName(for: chat.peerJID, owner: owner)
+                        displayName: viewModel.displayName(for: chat.peerJID, owner: owner),
+                        onBlock: chat.peerJID == owner ? nil : {
+                            blockChat(owner: owner, chat: chat)
+                        }
                     )
                 }
             }
         }
         .background(Color.Material.Background.light)
+    }
+
+    func blockChat(owner: BareJID, chat: ChatSummarySnapshot) {
+        Task {
+            await viewModel.block(owner: owner, peerJID: chat.peerJID)
+        }
     }
 
     private var emptyChatsView: some View {

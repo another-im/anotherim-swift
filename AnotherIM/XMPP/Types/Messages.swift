@@ -64,6 +64,7 @@ struct MessageSnapshot: Equatable, Identifiable {
     let kind: MessageKind
     let encryption: MessageEncryptionState
     let delivery: MessageDeliveryState
+    let displayed: Bool
     let fromJID: String
     let toJID: String
     let body: String?
@@ -121,6 +122,7 @@ struct ChatSummarySnapshot: Equatable, Identifiable {
     let archiveSequence: Int64
     let direction: MessageDirection
     let delivery: MessageDeliveryState
+    let displayed: Bool
     let encryption: MessageEncryptionState
     let unreadCount: UInt64
 
@@ -147,6 +149,7 @@ struct ChatSummarySnapshot: Equatable, Identifiable {
             archiveSequence: 0,
             direction: .inbound,
             delivery: .received,
+            displayed: false,
             encryption: .none,
             unreadCount: 0
         )
@@ -343,6 +346,7 @@ func messageSnapshot(_ item: axc_message_snapshot_t) -> MessageSnapshot? {
         kind: MessageKind(item.kind),
         encryption: MessageEncryptionState(item.encryption),
         delivery: MessageDeliveryState(item.delivery),
+        displayed: item.displayed,
         fromJID: string(item.from_jid) ?? "",
         toJID: string(item.to_jid) ?? "",
         body: string(item.body),

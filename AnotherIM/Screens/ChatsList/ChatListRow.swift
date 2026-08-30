@@ -8,6 +8,7 @@ struct ChatListRow: View {
     let owner: BareJID
     let chatSummary: ChatSummarySnapshot
     let displayName: String
+    let onBlock: (() -> Void)?
 
     var body: some View {
         HStack(spacing: UIConstants.Spacing.default) {
@@ -25,6 +26,8 @@ struct ChatListRow: View {
 
                     Spacer()
 
+                    deliveryStatus
+
                     if let date = chatSummary.date {
                         Text(date.chatListDateString())
                             .font(.body4)
@@ -33,7 +36,7 @@ struct ChatListRow: View {
                 }
 
                 HStack(spacing: 6) {
-                    messageStatus
+                    encryptionStatusView
 
                     Text(previewText)
                         .foregroundStyle(Color.Material.Text.sub)
@@ -58,6 +61,14 @@ struct ChatListRow: View {
         }
         .contextMenu {
             Button(L10n.ChatsList.Actions.sendMessage, systemImage: "message", action: openChat)
+            if let onBlock {
+                Button(
+                    String(localized: "ChatsList.actions.block"),
+                    systemImage: "hand.raised.fill",
+                    role: .destructive,
+                    action: onBlock
+                )
+            }
         }
         .overlay(alignment: .bottom) {
             Rectangle()
@@ -66,14 +77,16 @@ struct ChatListRow: View {
         }
     }
 
-    @ViewBuilder private var messageStatus: some View {
-        if let deliveryStatus {
-            Image(systemName: deliveryStatus.icon)
-                .font(.body4)
-                .foregroundStyle(deliveryStatus.color)
-                .accessibilityLabel(deliveryStatus.label)
+    @ViewBuilder private var deliveryStatus: some View {
+        if chatSummary.direction == .outbound {
+            SharedMessageDeliveryIndicator(
+                delivery: chatSummary.delivery,
+                displayed: chatSummary.displayed
+            )
         }
+    }
 
+    private var encryptionStatusView: some View {
         Image(systemName: encryptionStatus.icon)
             .font(.body4)
             .foregroundStyle(encryptionStatus.color)
@@ -119,50 +132,6 @@ struct ChatListRow: View {
 
         case .none, .decrypted:
             return L10n.ChatsList.LastMsg.message
-        }
-    }
-
-    private var deliveryStatus: MessageStatus? {
-        guard chatSummary.direction == .outbound else { return nil }
-
-        switch chatSummary.delivery {
-        case .pending:
-            return MessageStatus(
-                icon: "clock",
-                label: L10n.ChatsList.Status.Delivery.pending,
-                color: Color.Material.Elements.inactive
-            )
-
-        case .sent:
-            return MessageStatus(
-                icon: "checkmark",
-                label: L10n.ChatsList.Status.Delivery.sent,
-                color: Color.Material.Text.sub
-            )
-
-        case .delivered:
-            return MessageStatus(
-                icon: "checkmark.circle",
-                label: L10n.ChatsList.Status.Delivery.delivered,
-                color: Color.Material.Text.sub
-            )
-
-        case .archived:
-            return MessageStatus(
-                icon: "checkmark.circle.fill",
-                label: L10n.ChatsList.Status.Delivery.archived,
-                color: Color.Material.Text.sub
-            )
-
-        case .failed:
-            return MessageStatus(
-                icon: "exclamationmark.circle.fill",
-                label: L10n.ChatsList.Status.Delivery.failed,
-                color: Color.red
-            )
-
-        case .received:
-            return nil
         }
     }
 

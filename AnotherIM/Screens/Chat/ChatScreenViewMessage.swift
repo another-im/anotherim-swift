@@ -108,30 +108,26 @@ private extension ChatScreenViewMessage {
             .foregroundStyle(Color.Material.Chat.systemText)
 
         default:
-            VStack(alignment: .leading, spacing: UIConstants.Spacing.small) {
-                if !container.message.attachments.isEmpty {
-                    ChatScreenAttachmentView(
-                        attachments: container.message.attachments,
-                        states: attachmentStates,
-                        busyAttachmentIDs: busyAttachmentIDs,
-                        onOpen: onOpenAttachment,
-                        onShare: onShareAttachment
-                    )
-                }
-
-                if let body = container.message.body, !body.isEmpty {
-                    Text(body)
-                        .font(.body2)
-                        .foregroundStyle(Color.Material.Text.main)
-                        .multilineTextAlignment(.leading)
-                        .lineLimit(nil)
-                } else if container.message.attachments.isEmpty {
-                    Text(fallbackText)
-                        .font(.body2)
-                        .foregroundStyle(Color.Material.Text.main)
-                        .multilineTextAlignment(.leading)
-                        .lineLimit(nil)
-                }
+            if !container.message.attachments.isEmpty {
+                ChatScreenAttachmentView(
+                    attachments: container.message.attachments,
+                    states: attachmentStates,
+                    busyAttachmentIDs: busyAttachmentIDs,
+                    onOpen: onOpenAttachment,
+                    onShare: onShareAttachment
+                )
+            } else if let body = container.message.body, !body.isEmpty {
+                Text(body)
+                    .font(.body2)
+                    .foregroundStyle(Color.Material.Text.main)
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(nil)
+            } else {
+                Text(fallbackText)
+                    .font(.body2)
+                    .foregroundStyle(Color.Material.Text.main)
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(nil)
             }
         }
     }
@@ -148,7 +144,7 @@ private extension ChatScreenViewMessage {
             .foregroundStyle(metaColor)
             .opacity(0.7)
 
-            if lockVisible {
+            if lockVisible && container.message.attachments.isEmpty {
                 Image(systemName: encryptionIconName)
                     .font(.sub1)
                     .foregroundStyle(metaColor)
@@ -163,29 +159,12 @@ private extension ChatScreenViewMessage {
 
     @ViewBuilder
     var deliveryView: some View {
-        switch container.message.delivery {
-        case .pending:
-            ProgressView()
-                .controlSize(.small)
-
-        case .failed:
-            Image(systemName: "exclamationmark.circle.fill")
-                .font(.sub1)
-                .foregroundStyle(Color.Status.red)
-
-        case .delivered:
-            Image(systemName: "checkmark.circle.fill")
-                .font(.sub1)
-                .foregroundStyle(metaColor)
-
-        case .sent, .archived:
-            Image(systemName: "paperplane.fill")
-                .font(.sub1)
-                .foregroundStyle(metaColor)
-
-        case .received:
-            EmptyView()
-        }
+        SharedMessageDeliveryIndicator(
+            delivery: container.message.delivery,
+            displayed: container.message.displayed,
+            paleColor: metaColor,
+            brightColor: metaColor
+        )
     }
 }
 

@@ -22,15 +22,14 @@ enum SharedTopBarBackground {
 
 // MARK: - Extension
 extension View {
-    func sharedTopBar<Leading: View, Trailing: View, Expandable: View>(
+    func sharedTopBar<Leading: View, TitleTrailing: View, Trailing: View, Expandable: View>(
         title: String? = nil,
         subtitle: String? = nil,
-        titleIcon: Image? = nil,
-        titleIconAction: (() -> Void)? = nil,
         titleAction: (() -> Void)? = nil,
         background: SharedTopBarBackground = .material(.ultraThinMaterial),
         showsSeparator: Bool = false,
         @ViewBuilder leading: @escaping () -> Leading = { EmptyView() },
+        @ViewBuilder titleTrailing: @escaping () -> TitleTrailing = { EmptyView() },
         @ViewBuilder trailing: @escaping () -> Trailing = { EmptyView() },
         @ViewBuilder expandable: @escaping (Binding<ScrollGeometry?>) -> Expandable = { _ in EmptyView() },
         scrollGeometry: Binding<ScrollGeometry?> = .constant(nil)
@@ -38,12 +37,11 @@ extension View {
         modifier(SharedTopBarModifier(
             title: title,
             subtitle: subtitle,
-            titleIcon: titleIcon,
-            titleIconAction: titleIconAction,
             titleAction: titleAction,
             background: background,
             showSeparator: showsSeparator,
             leading: leading,
+            titleTrailing: titleTrailing,
             trailing: trailing,
             expandable: expandable,
             scrollGeometry: scrollGeometry
@@ -52,15 +50,19 @@ extension View {
 }
 
 // MARK: - Modifier
-private struct SharedTopBarModifier<Leading: View, Trailing: View, Expandable: View>: ViewModifier {
+private struct SharedTopBarModifier<
+    Leading: View,
+    TitleTrailing: View,
+    Trailing: View,
+    Expandable: View
+>: ViewModifier {
     let title: String?
     let subtitle: String?
-    let titleIcon: Image?
-    let titleIconAction: (() -> Void)?
     let titleAction: (() -> Void)?
     let background: SharedTopBarBackground
     let showSeparator: Bool
     let leading: () -> Leading
+    let titleTrailing: () -> TitleTrailing
     let trailing: () -> Trailing
     let expandable: (Binding<ScrollGeometry?>) -> Expandable
 
@@ -73,12 +75,11 @@ private struct SharedTopBarModifier<Leading: View, Trailing: View, Expandable: V
                 SharedTopBarView(
                     title: title,
                     subtitle: subtitle,
-                    titleIcon: titleIcon,
-                    titleIconAction: titleIconAction,
                     titleAction: titleAction,
                     background: background,
                     showSeparator: showSeparator,
                     leading: leading,
+                    titleTrailing: titleTrailing,
                     trailing: trailing,
                     expandable: expandable,
                     scrollGeometry: $scrollGeometry
@@ -88,15 +89,19 @@ private struct SharedTopBarModifier<Leading: View, Trailing: View, Expandable: V
 }
 
 // MARK: - Top bar
-private struct SharedTopBarView<Leading: View, Trailing: View, Expandable: View>: View {
+private struct SharedTopBarView<
+    Leading: View,
+    TitleTrailing: View,
+    Trailing: View,
+    Expandable: View
+>: View {
     let title: String?
     let subtitle: String?
-    let titleIcon: Image?
-    let titleIconAction: (() -> Void)?
     let titleAction: (() -> Void)?
     let background: SharedTopBarBackground
     let showSeparator: Bool
     let leading: () -> Leading
+    let titleTrailing: () -> TitleTrailing
     let trailing: () -> Trailing
     let expandable: (Binding<ScrollGeometry?>) -> Expandable
 
@@ -142,16 +147,16 @@ private struct SharedTopBarView<Leading: View, Trailing: View, Expandable: View>
         VStack(spacing: 0) {
             if let title {
                 HStack(spacing: UIConstants.Spacing.small) {
-                    titleIconView
-
                     Text(title)
                         .font(.title1)
                         .foregroundStyle(Color.Material.Text.main)
                         .lineLimit(1)
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            titleAction?()
-                        }
+
+                    titleTrailing()
+                }
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    titleAction?()
                 }
             }
 
@@ -168,27 +173,6 @@ private struct SharedTopBarView<Leading: View, Trailing: View, Expandable: View>
         }
     }
 
-    @ViewBuilder
-    private var titleIconView: some View {
-        if let titleIcon {
-            if let titleIconAction {
-                Button(action: titleIconAction) {
-                    titleIconLabel(titleIcon)
-                }
-                .buttonStyle(.plain)
-            } else {
-                titleIconLabel(titleIcon)
-            }
-        }
-    }
-
-    private func titleIconLabel(_ image: Image) -> some View {
-        image
-            .font(.sub1)
-            .foregroundStyle(Color.Material.Text.main)
-            .frame(width: 24, height: 24)
-            .contentShape(Rectangle())
-    }
 }
 
 // MARK: - Top bar button

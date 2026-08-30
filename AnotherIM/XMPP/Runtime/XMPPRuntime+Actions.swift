@@ -8,6 +8,20 @@ extension XMPPRuntime {
     }
 
     @discardableResult
+    func block(_ jids: [String], account: BareJID) throws -> XMPPOperationID {
+        guard !jids.isEmpty else {
+            throw XMPPError.from(code: AXC_STATUS_INVALID_ARGUMENT)
+        }
+        let values = try jids.map(TemporaryCString.init)
+        let pointers: [UnsafePointer<CChar>?] = values.map(\.constPointer)
+        return try perform(try requiredClientID(for: account)) { client, operationID in
+            pointers.withUnsafeBufferPointer { buffer in
+                axc_client_block(client, operationID, buffer.baseAddress, buffer.count)
+            }
+        }
+    }
+
+    @discardableResult
     func unblock(_ jids: [String], account: BareJID) throws -> XMPPOperationID {
         guard !jids.isEmpty else {
             throw XMPPError.from(code: AXC_STATUS_INVALID_ARGUMENT)
@@ -24,6 +38,23 @@ extension XMPPRuntime {
     @discardableResult
     func unblockAll(account: BareJID) throws -> XMPPOperationID {
         try perform(try requiredClientID(for: account), operation: axc_client_unblock_all)
+    }
+
+    @discardableResult
+    func requestSoftwareVersion(jid: String, account: BareJID) throws -> XMPPOperationID {
+        let jidCString = try TemporaryCString(jid)
+        let clientID = try requiredClientID(for: account)
+        let client = try requiredClientPointer(for: clientID)
+        let operationID = allocateOperationID()
+        let result = axc_client_software_version_request(
+            client,
+            operationID.rawValue,
+            jidCString.constPointer
+        )
+        guard result == AXC_STATUS_OK else {
+            throw XMPPError.from(code: result, operationID: operationID.rawValue)
+        }
+        return operationID
     }
 
     @discardableResult

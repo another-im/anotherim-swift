@@ -148,6 +148,11 @@ private extension ContactInfoScreen {
 
     var statusSection: some View {
         Section {
+            LabeledContent(
+                String(localized: "ContactInfo.account"),
+                value: viewModel.owner.rawValue
+            )
+
             SharedNicknameEditor(
                 title: L10n.Settings.Profile.nickname,
                 text: $viewModel.rosterName,
@@ -216,41 +221,34 @@ private extension ContactInfoScreen {
 
     @ViewBuilder
     var encryptionSection: some View {
-        if let snapshot = viewModel.omemoDialog {
+        if viewModel.supportsOMEMO {
             Section(Strings.Encryption.section) {
-                LabeledContent(
-                    L10n.Omemo.Security.Status.state,
-                    value: snapshot.status.title
-                )
-                LabeledContent(
-                    L10n.Omemo.Security.Status.protocol,
-                    value: snapshot.effectiveProtocol.title
-                )
-                LabeledContent(
-                    L10n.Omemo.Security.Policy.title,
-                    value: snapshot.effectivePolicy.title
-                )
-                LabeledContent(
-                    L10n.Omemo.Security.Status.trustedDevices,
-                    value: String(snapshot.trustedCount)
-                )
-                LabeledContent(
-                    L10n.Omemo.Security.Status.unknownDevices,
-                    value: String(snapshot.unknownCount)
-                )
-                LabeledContent(
-                    L10n.Omemo.Security.Status.distrustedDevices,
-                    value: String(snapshot.distrustedCount)
-                )
-                LabeledContent(
-                    L10n.Omemo.Security.Status.missingBundles,
-                    value: String(snapshot.missingBundleCount)
+                SharedListAttributedRow(
+                    iconName: viewModel.isOMEMOReady
+                        ? "lock.fill"
+                        : "lock.open",
+                    title: L10n.Omemo.Security.title,
+                    actionIconType: .app,
+                    action: showEncryptionDetails
                 )
 
-                if let reason = snapshot.policyReason, !reason.isEmpty {
-                    LabeledContent(L10n.Omemo.Security.Policy.reason, value: reason)
+                if let snapshot = viewModel.omemoDialog {
+                    LabeledContent(
+                        L10n.Omemo.Security.Status.state,
+                        value: snapshot.status.title
+                    )
                 }
             }
+        }
+    }
+
+    func showEncryptionDetails() {
+        router.showScreen(.fullScreenCover) { _ in
+            OMEMOSecuritySheet(
+                appEnv: env,
+                owner: viewModel.owner,
+                peerJID: viewModel.peerJID
+            )
         }
     }
 
@@ -299,6 +297,7 @@ final class ContactInfoViewModel: ObservableObject {
     @Published private(set) var nickName: String?
     @Published private(set) var presence: PresenceContactSnapshot?
     @Published private(set) var omemoDialog: OMEMODialogSnapshot?
+    @Published private(set) var isBlocked = false
     @Published private(set) var connection: XMPPConnectionState = .stopped
     @Published var rosterName = ""
     @Published private(set) var isWorking = false
@@ -345,12 +344,28 @@ final class ContactInfoViewModel: ObservableObject {
         rosterItem != nil && connection.permitsOnlineActions
     }
 
+    var supportsOMEMO: Bool {
+        peerJID.localpart != nil
+    }
+
+    var isOMEMOReady: Bool {
+        switch omemoDialog?.status {
+        case .readyOMEMO1, .readyOMEMO2:
+            return true
+        default:
+            return false
+        }
+    }
+
     var canSaveRosterName: Bool {
         canEditRoster && normalized(rosterName) != normalized(savedRosterName)
     }
 
     var canCall: Bool {
-        peerJID != owner && peerJID.localpart != nil && connection.permitsOnlineActions
+        peerJID != owner
+            && peerJID.localpart != nil
+            && connection.permitsOnlineActions
+            && !isBlocked
     }
 
     var resources: [PresenceResourceSnapshot] {
@@ -459,6 +474,7 @@ private extension ContactInfoViewModel {
         let vCard = try? await runtime.vCardSnapshot(for: peerJID, account: owner)
         let presence = try? await runtime.presenceSnapshot(for: owner)
         let omemoDialog = try? await runtime.omemoDialogSnapshot(for: peerJID, account: owner)
+        let blocking = try? await runtime.blockingSnapshot(for: owner)
 
         guard generation == loadGeneration else { return }
         applyRoster(roster)
@@ -467,6 +483,7 @@ private extension ContactInfoViewModel {
         syncRosterNameIfPristine()
         self.presence = presence?.contacts.first(where: { $0.jid == peerJID })
         self.omemoDialog = omemoDialog
+        isBlocked = blocking?.jids.contains(peerJID.rawValue) == true
 
         if connection.permitsOnlineActions {
             await refreshNickIfNeeded(runtime: runtime)
@@ -510,6 +527,11 @@ private extension ContactInfoViewModel {
 
         case .omemoDialogsInvalidated:
             omemoDialog = try? await runtime.omemoDialogSnapshot(for: peerJID, account: owner)
+
+        case .blockingChanged:
+            isBlocked = (try? await runtime.blockingSnapshot(for: owner))?.jids.contains(
+                peerJID.rawValue
+            ) == true
 
         default:
             break

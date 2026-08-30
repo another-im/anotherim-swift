@@ -46,6 +46,10 @@ extension XMPPRuntime {
         try serverCapabilitiesSnapshot(clientID: requiredClientID(for: account))
     }
 
+    func serverEndpointSnapshot(for account: BareJID) throws -> ServerEndpointSnapshot {
+        try serverEndpointSnapshot(clientID: requiredClientID(for: account))
+    }
+
     func clientID(for account: BareJID) -> XMPPClientID? {
         accountClients[account]
     }
@@ -231,6 +235,23 @@ extension XMPPRuntime {
         }
 
         let status = axc_server_capabilities_snapshot_status(snapshot)
+        var identities: [ServerIdentitySnapshot] = []
+        identities.reserveCapacity(axc_server_capabilities_snapshot_identity_count(snapshot))
+        for index in 0 ..< axc_server_capabilities_snapshot_identity_count(snapshot) {
+            var identity = axc_server_identity_snapshot_t()
+            guard axc_server_capabilities_snapshot_identity_at(snapshot, index, &identity) else {
+                continue
+            }
+            guard let category = string(identity.category), let type = string(identity.type) else {
+                continue
+            }
+            identities.append(ServerIdentitySnapshot(
+                category: category,
+                type: type,
+                name: string(identity.name),
+                language: string(identity.language)
+            ))
+        }
         let values = (0 ..< axc_server_capabilities_snapshot_count(snapshot))
             .compactMap { string(axc_server_capabilities_snapshot_feature_at(snapshot, $0)) }
             .sorted()
@@ -238,7 +259,26 @@ extension XMPPRuntime {
             ready: axc_server_capabilities_snapshot_ready(snapshot),
             pending: axc_server_capabilities_snapshot_pending(snapshot),
             error: status == AXC_STATUS_OK ? nil : XMPPError.from(code: status),
+            identities: identities,
             features: values
+        )
+    }
+
+    func serverEndpointSnapshot(clientID: XMPPClientID) throws -> ServerEndpointSnapshot {
+        let client = try requiredClientPointer(for: clientID)
+        var endpoint = axc_client_endpoint_t()
+        try checkXMPP(axc_client_endpoint_snapshot(client, &endpoint))
+        var host = endpoint.host
+        let capacity = MemoryLayout.size(ofValue: host)
+        let hostValue = withUnsafePointer(to: &host) { pointer in
+            pointer.withMemoryRebound(to: CChar.self, capacity: capacity) {
+                String(cString: $0)
+            }
+        }
+        return ServerEndpointSnapshot(
+            host: hostValue,
+            port: endpoint.port,
+            tlsMode: endpoint.tls_mode == AXC_CERTIFICATE_TLS_DIRECT ? .directTLS : .startTLS
         )
     }
 }
@@ -275,6 +315,7 @@ extension XMPPRuntime {
                 archiveSequence: item.pointee.archive_sequence,
                 direction: MessageDirection(item.pointee.direction),
                 delivery: MessageDeliveryState(item.pointee.delivery),
+                displayed: item.pointee.displayed,
                 encryption: MessageEncryptionState(item.pointee.encryption),
                 unreadCount: UInt64(item.pointee.unread_count)
             ))

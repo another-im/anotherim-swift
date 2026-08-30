@@ -29,10 +29,58 @@ struct UnionTabView<Tab: Hashable, Content: View, TabItemContent: View>: View {
                             .frame(height: 58)
                     }
                 }
-                .background(Color.Material.Background.dark)
-                .clipShape(Capsule())
-                .padding(2)
+                .padding(3)
+                .background {
+                    SharedAquaCapsule()
+                }
                 .padding(.horizontal, UIConstants.Padding.default)
+                .padding(.bottom, 2)
             }
+    }
+}
+
+private struct SharedAquaCapsule: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        Capsule()
+            .fill(baseColor)
+            .overlay {
+                Capsule()
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(colorScheme == .dark ? 0.18 : 0.72),
+                                Color.white.opacity(colorScheme == .dark ? 0.04 : 0.20),
+                                Color.black.opacity(colorScheme == .dark ? 0.12 : 0.04)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+            }
+            .overlay {
+                Capsule()
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(colorScheme == .dark ? 0.38 : 0.92),
+                                Color.white.opacity(0.12),
+                                Color.black.opacity(colorScheme == .dark ? 0.32 : 0.12)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 0.75
+                    )
+            }
+            .shadow(color: Color.black.opacity(0.14), radius: 14, x: 0, y: 7)
+            .shadow(color: Color.white.opacity(0.16), radius: 1, x: 0, y: -1)
+    }
+
+    private var baseColor: Color {
+        colorScheme == .dark
+            ? Color(red: 0.10, green: 0.11, blue: 0.13).opacity(0.82)
+            : Color(red: 0.88, green: 0.94, blue: 0.98).opacity(0.72)
     }
 }

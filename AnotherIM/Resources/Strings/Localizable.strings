@@ -47,6 +47,14 @@
 "Settings.Account.capabilities.loading" = "Loading server capabilities…";
 "Settings.Account.capabilities.empty" = "The server reported no capabilities.";
 "Settings.Account.capabilities.unavailable" = "Server capabilities are unavailable.";
+"Settings.Account.capabilities.server" = "Server";
+"Settings.Account.capabilities.domain" = "Domain";
+"Settings.Account.capabilities.software" = "Software";
+"Settings.Account.capabilities.version" = "Version";
+"Settings.Account.capabilities.os" = "Operating system";
+"Settings.Account.capabilities.endpoint" = "Connected endpoint";
+"Settings.Account.capabilities.transport" = "Transport";
+"Settings.Account.capabilities.identities" = "Server identities";
 "Settings.Account.password.change" = "Change password";
 "Settings.Account.password.new" = "New password";
 "Settings.Account.password.confirm" = "Confirm new password";
@@ -205,6 +213,7 @@
 "Contacts.Action.editContact" = "Edit contact";
 "Contacts.Action.selectContact" = "Select contact";
 "Contacts.Action.deleteContact" = "Delete contact";
+"Contacts.Action.block" = "Block contact";
 "Contacts.Add.title" = "Add Contact";
 "Contacts.Add.explanation" = "Contact JID usually looks like name@domain.tld";
 "Contacts.Add.useAccountLabel" = "Use account";
@@ -234,6 +243,7 @@
 // MARK: - Contact info
 "ContactInfo.title" = "Contact";
 "ContactInfo.displayName" = "Display Name";
+"ContactInfo.account" = "Account";
 "ContactInfo.copyJid.confirmation" = "JID copied";
 "ContactInfo.presence.section" = "Presence";
 "ContactInfo.presence.status" = "Status";
@@ -266,6 +276,7 @@
 "ChatsList.Search.emptyTitle" = "Nothing found";
 "ChatsList.Search.emptySubtitle" = "Try changing your search query";
 "ChatsList.actions.sendMessage" = "Send message";
+"ChatsList.actions.block" = "Block contact";
 "ChatsList.lastMsg.noMessages" = "No messages yet";
 "ChatsList.lastMsg.encrypted" = "Encrypted message";
 "ChatsList.lastMsg.notForThisDevice" = "Encrypted message for another device";
@@ -279,6 +290,7 @@
 "ChatsList.Status.Delivery.pending" = "Message pending";
 "ChatsList.Status.Delivery.sent" = "Message sent";
 "ChatsList.Status.Delivery.delivered" = "Message delivered";
+"ChatsList.Status.Delivery.displayed" = "Message read";
 "ChatsList.Status.Delivery.archived" = "Message archived";
 "ChatsList.Status.Delivery.failed" = "Message failed";
 "ChatsList.Status.Encryption.plaintext" = "Unencrypted message";
@@ -336,6 +348,8 @@
 "Chat.status.active" = "active";
 "Chat.status.composing" = "... composing";
 "Chat.status.inactive" = "inactive";
+"Chat.status.blocked" = "blocked";
+"Chat.Error.blocked" = "This contact is blocked.";
 
 // MARK: - Security
 "Security.devices.empty" = "No OMEMO devices are available.";

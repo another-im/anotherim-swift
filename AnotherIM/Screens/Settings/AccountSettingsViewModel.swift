@@ -11,7 +11,6 @@ final class AccountSettingsViewModel: ObservableObject {
     @Published var statusMessage = ""
     @Published private(set) var savedStatusMessage = ""
     @Published private(set) var blocking: BlockingSnapshot?
-    @Published private(set) var capabilities: ServerCapabilitiesSnapshot?
     @Published private(set) var registrationChallenge: RegistrationChallenge?
     @Published private(set) var registrationInitialValues: [String: [String]] = [:]
     @Published private(set) var isWorking = false
@@ -249,19 +248,12 @@ private extension AccountSettingsViewModel {
     func reloadAccountControls(runtime: XMPPRuntime) async {
         guard await runtime.clientID(for: bareJID) != nil else {
             blocking = nil
-            capabilities = nil
             return
         }
         do {
             blocking = try await runtime.blockingSnapshot(for: bareJID)
         } catch {
             blocking = nil
-            errorMessage = error.localizedDescription
-        }
-        do {
-            capabilities = try await runtime.serverCapabilitiesSnapshot(for: bareJID)
-        } catch {
-            capabilities = nil
             errorMessage = error.localizedDescription
         }
     }
@@ -423,7 +415,6 @@ private extension AccountSettingsViewModel {
         nickname = ""
         savedNickname = ""
         blocking = nil
-        capabilities = nil
     }
 
     func normalized(_ value: String?) -> String? {

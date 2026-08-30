@@ -26,6 +26,7 @@ final class ContactsListViewModel: ObservableObject {
 
     private let appEnv: AppEnvironment
     private var allContacts: [BareJID: [RosterContactSnapshot]] = [:]
+    private var blockedJIDs: [BareJID: Set<BareJID>] = [:]
     private var enabledOwners: Set<BareJID> = []
     private var eventsTask: Task<Void, Never>?
     private var refreshing = false
@@ -119,7 +120,12 @@ final class ContactsListViewModel: ObservableObject {
     func requestOnlyJIDs(for owner: BareJID) -> [BareJID] {
         let rosterJIDs = Set(allContacts[owner, default: []].map(\.jid))
         return subscriptionRequests[owner, default: []]
-            .filter { $0 != owner && !rosterJIDs.contains($0) && matchesSearch($0, owner: owner) }
+            .filter {
+                $0 != owner
+                    && !isBlocked($0, owner: owner)
+                    && !rosterJIDs.contains($0)
+                    && matchesSearch($0, owner: owner)
+            }
             .sorted()
     }
 
@@ -169,6 +175,14 @@ extension ContactsListViewModel {
     func removeContact(owner: BareJID, item: RosterContactSnapshot) async {
         _ = await perform(owner: owner) { runtime, clientID in
             let operationID = try await runtime.removeRosterItem(item.jid, account: owner)
+            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
+        }
+    }
+
+    func block(owner: BareJID, jid: BareJID) async {
+        guard jid != owner else { return }
+        _ = await perform(owner: owner) { runtime, clientID in
+            let operationID = try await runtime.block([jid.rawValue], account: owner)
             _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
         }
     }
@@ -225,6 +239,10 @@ private extension ContactsListViewModel {
         for account in accounts {
             try Task.checkCancellation()
             let owner = account.bareJID
+            if let snapshot = try? await runtime.blockingSnapshot(for: owner) {
+                guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
+                updateBlocking(snapshot, for: owner)
+            }
             let pendingRequests = Set(await runtime.pendingSubscriptionRequests(for: owner))
                 .subtracting([owner])
             guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
@@ -267,6 +285,11 @@ private extension ContactsListViewModel {
 
         case .nickChanged, .vCardChanged:
             await refreshDisplayNames(for: owner, runtime: runtime, generation: accountScopeGeneration)
+
+        case .blockingChanged:
+            if let snapshot = try? await runtime.blockingSnapshot(for: owner) {
+                updateBlocking(snapshot, for: owner)
+            }
 
         case .error:
             if changingPhase == .startChanging, changingOwner == owner {
@@ -371,6 +394,7 @@ private extension ContactsListViewModel {
         displayNames = displayNames.filter { owners.contains($0.key) }
         presences = presences.filter { owners.contains($0.key) }
         subscriptionRequests = subscriptionRequests.filter { owners.contains($0.key) }
+        blockedJIDs = blockedJIDs.filter { owners.contains($0.key) }
 
         if let changingOwner, !owners.contains(changingOwner) {
             self.changingOwner = nil
@@ -386,16 +410,12 @@ private extension ContactsListViewModel {
 
     func applyFilter() {
         let query = normalizedSearch
-
-        guard !query.isEmpty else {
-            contacts = allContacts
-            return
-        }
-
         contacts = allContacts.reduce(into: [:]) { result, entry in
             let owner = entry.key
             let items = entry.value.filter { item in
-                item.jid.rawValue.lowercased().contains(query)
+                guard !isBlocked(item.jid, owner: owner) else { return false }
+                return query.isEmpty
+                    || item.jid.rawValue.lowercased().contains(query)
                     || displayName(for: item.jid, owner: owner).lowercased().contains(query)
             }
             if !items.isEmpty {
@@ -420,5 +440,14 @@ private extension ContactsListViewModel {
         guard let value else { return nil }
         let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines)
         return normalized.isEmpty ? nil : normalized
+    }
+
+    func updateBlocking(_ snapshot: BlockingSnapshot, for owner: BareJID) {
+        blockedJIDs[owner] = Set(snapshot.jids.compactMap { try? BareJID($0) })
+        applyFilter()
+    }
+
+    func isBlocked(_ jid: BareJID, owner: BareJID) -> Bool {
+        jid != owner && blockedJIDs[owner, default: []].contains(jid)
     }
 }

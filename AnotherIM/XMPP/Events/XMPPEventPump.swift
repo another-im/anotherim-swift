@@ -228,6 +228,20 @@ private extension XMPPEventPump {
         case AXC_EVENT_BLOCKING_CHANGED:
             kind = .blockingChanged
 
+        case AXC_EVENT_SOFTWARE_VERSION_RESULT:
+            if let result = axc_client_event_software_version_result(event) {
+                kind = .softwareVersionResult(SoftwareVersionResult(
+                    operationID: XMPPOperationID(rawValue: result.pointee.operation_id),
+                    error: result.pointee.status == AXC_STATUS_OK
+                        ? nil
+                        : XMPPError.from(code: result.pointee.status),
+                    jid: string(result.pointee.jid) ?? "",
+                    name: string(result.pointee.name),
+                    version: string(result.pointee.version),
+                    os: string(result.pointee.os)
+                ))
+            }
+
         case AXC_EVENT_MESSAGE_RESULT:
             if let result = axc_client_event_message_result(event) {
                 operationResult = actionResult(

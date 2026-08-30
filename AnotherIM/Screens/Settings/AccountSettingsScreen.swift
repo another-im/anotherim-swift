@@ -26,7 +26,7 @@ struct AccountSettingsScreen: View {
                 presenceSection
                 securitySection(account)
                 blockingSection
-                capabilitiesSection
+                capabilitiesSection(account)
                 accountActionsSection(account)
             } else {
                 ContentUnavailableView(
@@ -272,28 +272,18 @@ private extension AccountSettingsScreen {
         }
     }
 
-    var capabilitiesSection: some View {
+    func capabilitiesSection(_ account: AccountRecord) -> some View {
         Section(L10n.Settings.Account.Capabilities.header) {
-            if let snapshot = viewModel.capabilities {
-                if snapshot.pending && !snapshot.ready {
-                    ProgressView(L10n.Settings.Account.Capabilities.loading)
-                } else if let error = snapshot.error, !snapshot.ready {
-                    Text(error.localizedDescription)
-                        .foregroundStyle(Color.Material.Text.sub)
-                } else if snapshot.features.isEmpty {
-                    Text(L10n.Settings.Account.Capabilities.empty)
-                        .foregroundStyle(Color.Material.Text.sub)
-                } else {
-                    ForEach(Array(snapshot.features.enumerated()), id: \.offset) { _, feature in
-                        Text(feature)
-                            .font(.caption.monospaced())
-                            .textSelection(.enabled)
+            SharedListAttributedRow(
+                iconName: "server.rack",
+                title: L10n.Settings.Account.Capabilities.header,
+                actionIconType: .app,
+                action: {
+                    router.showScreen(.push) { _ in
+                        ServerCapabilitiesScreen(appEnv: env, account: account.bareJID)
                     }
                 }
-            } else {
-                Text(L10n.Settings.Account.Capabilities.unavailable)
-                    .foregroundStyle(Color.Material.Text.sub)
-            }
+            )
         }
     }
 

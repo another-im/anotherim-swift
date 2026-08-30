@@ -57,6 +57,8 @@ private struct SharedTabBarButton<Item: SharedTabBarItem>: View {
     let badgeCount: UInt64
     @Binding var selectedTab: Item
 
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
         Button {
             selectedTab = item
@@ -80,15 +82,56 @@ private struct SharedTabBarButton<Item: SharedTabBarItem>: View {
             .padding(.vertical, 4)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background {
-                if selectedTab == item {
-                    Capsule()
-                        .fill(Color.Material.Background.light)
-                        .lightShadow()
-                }
+                Capsule()
+                    .fill(buttonBaseColor)
+                    .overlay {
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        Color.white.opacity(topHighlightOpacity),
+                                        Color.white.opacity(0.03)
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                    }
+                    .overlay {
+                        Capsule()
+                            .strokeBorder(
+                                Color.white.opacity(selectedTab == item ? 0.34 : 0.16),
+                                lineWidth: 0.75
+                            )
+                    }
+                    .shadow(
+                        color: Color.black.opacity(selectedTab == item ? 0.10 : 0.04),
+                        radius: selectedTab == item ? 5 : 2,
+                        x: 0,
+                        y: selectedTab == item ? 2 : 1
+                    )
             }
             .padding(4)
             .sensoryFeedback(.selection, trigger: selectedTab)
         }
         .buttonStyle(.plain)
+    }
+
+    private var buttonBaseColor: Color {
+        if selectedTab == item {
+            return colorScheme == .dark
+                ? Color.white.opacity(0.10)
+                : Color.white.opacity(0.42)
+        }
+        return colorScheme == .dark
+            ? Color.white.opacity(0.035)
+            : Color.white.opacity(0.16)
+    }
+
+    private var topHighlightOpacity: Double {
+        if selectedTab == item {
+            return colorScheme == .dark ? 0.16 : 0.72
+        }
+        return colorScheme == .dark ? 0.07 : 0.30
     }
 }

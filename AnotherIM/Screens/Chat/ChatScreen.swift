@@ -54,8 +54,6 @@ struct ChatScreen: View {
         .sharedTopBar(
             title: viewModel.title,
             subtitle: viewModel.subtitle,
-            titleIcon: headerEncryptionIcon,
-            titleIconAction: headerEncryptionAction,
             titleAction: showConversationInfo,
             background: .material(.ultraThinMaterial),
             leading: {
@@ -64,6 +62,15 @@ struct ChatScreen: View {
                     action: {
                         router.dismissScreen()
                     }
+                )
+            },
+            titleTrailing: {
+                SharedAvatarView(
+                    iconType: env.avatars.iconType(
+                        for: viewModel.chat.peerJID,
+                        account: viewModel.owner
+                    ),
+                    iconSize: .extraSmall
                 )
             },
             expandable: { _ in
@@ -237,7 +244,11 @@ private extension ChatScreen {
     func showEncryptionDetails() {
         guard viewModel.supportsOMEMO else { return }
         router.showScreen(.fullScreenCover) { _ in
-            ChatOMEMOSecuritySheet(viewModel: viewModel)
+            OMEMOSecuritySheet(
+                appEnv: env,
+                owner: viewModel.owner,
+                peerJID: viewModel.chat.peerJID
+            )
         }
     }
 
@@ -249,15 +260,6 @@ private extension ChatScreen {
         }
     }
 
-    var headerEncryptionIcon: Image? {
-        guard viewModel.supportsOMEMO else { return nil }
-        return Image(systemName: viewModel.omemoHeaderIconName)
-    }
-
-    var headerEncryptionAction: (() -> Void)? {
-        guard viewModel.supportsOMEMO else { return nil }
-        return showEncryptionDetails
-    }
 }
 
 struct ChatAttachmentPayload: Identifiable {

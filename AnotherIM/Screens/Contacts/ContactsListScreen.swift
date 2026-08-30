@@ -119,6 +119,11 @@ struct ContactsListScreen: View {
                 Task {
                     await viewModel.removeContact(owner: owner, item: item)
                 }
+            },
+            onBlock: {
+                Task {
+                    await viewModel.block(owner: owner, jid: jid)
+                }
             }
         )
     }

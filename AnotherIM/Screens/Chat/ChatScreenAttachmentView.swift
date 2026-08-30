@@ -15,30 +15,7 @@ struct ChatScreenAttachmentView: View {
                 Button {
                     onOpen(attachment)
                 } label: {
-                    HStack(spacing: UIConstants.Spacing.small) {
-                        preview(state)
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(state.name)
-                                .font(.body3)
-                                .foregroundStyle(Color.Material.Text.main)
-                                .lineLimit(2)
-                                .truncationMode(.middle)
-
-                            Text(statusText(state))
-                                .font(.sub1)
-                                .foregroundStyle(
-                                    state.phase == .failed
-                                        ? Color.Status.red
-                                        : Color.Material.Text.sub
-                                )
-                                .lineLimit(1)
-                        }
-
-                        Spacer(minLength: 0)
-                        accessory(attachment, state: state)
-                    }
-                    .frame(width: 216, alignment: .leading)
+                    preview(attachment, state: state)
                 }
                 .buttonStyle(.plain)
                 .disabled(busyAttachmentIDs.contains(attachment.attachmentID))
@@ -54,60 +31,80 @@ struct ChatScreenAttachmentView: View {
                 }
             }
         }
+        .frame(maxWidth: .infinity)
     }
 
-    private func preview(_ state: AttachmentPresentationState) -> some View {
+    private func preview(_ attachment: AttachmentSnapshot, state: AttachmentPresentationState) -> some View {
         ZStack {
             RoundedRectangle(cornerRadius: UIConstants.CornerRadius.default)
                 .fill(Color.Material.Elements.inactive.opacity(0.18))
+
             if let data = state.thumbnailData, let image = UIImage(data: data) {
                 Image(uiImage: image)
                     .resizable()
-                    .scaledToFill()
+                    .scaledToFit()
             } else {
-                Image(systemName: iconName(state.mediaType))
-                    .font(.title2)
-                    .foregroundStyle(Color.Material.Elements.active)
+                VStack(spacing: UIConstants.Spacing.small) {
+                    Image(systemName: iconName(state.mediaType))
+                        .font(.largeTitle)
+                        .foregroundStyle(Color.Material.Elements.active)
+
+                    if !state.name.isEmpty {
+                        Text(state.name)
+                            .font(.body3)
+                            .foregroundStyle(Color.Material.Text.sub)
+                            .lineLimit(2)
+                            .truncationMode(.middle)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, UIConstants.Padding.small)
+                    }
+                }
             }
+
+            transferOverlay(attachment, state: state)
         }
-        .frame(width: 52, height: 52)
+        .frame(maxWidth: .infinity)
+        .aspectRatio(aspectRatio(attachment, state: state), contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: UIConstants.CornerRadius.default))
     }
 
     @ViewBuilder
-    private func accessory(_ attachment: AttachmentSnapshot, state: AttachmentPresentationState) -> some View {
+    private func transferOverlay(
+        _ attachment: AttachmentSnapshot,
+        state: AttachmentPresentationState
+    ) -> some View {
         if busyAttachmentIDs.contains(attachment.attachmentID) || state.phase == .downloading {
             ProgressView()
-                .controlSize(.small)
+                .controlSize(.regular)
+                .padding(10)
+                .background(.black.opacity(0.28), in: Circle())
+                .tint(.white)
         } else if state.phase == .failed {
             Image(systemName: "exclamationmark.circle.fill")
+                .font(.title2)
                 .foregroundStyle(Color.Status.red)
+                .padding(10)
+                .background(.black.opacity(0.28), in: Circle())
         } else if state.phase == .remote {
             Image(systemName: "arrow.down.circle.fill")
-                .foregroundStyle(Color.Material.Elements.active)
-        } else {
-            Image(systemName: "chevron.right")
-                .foregroundStyle(Color.Material.Elements.inactive)
+                .font(.title2)
+                .foregroundStyle(.white)
+                .padding(10)
+                .background(.black.opacity(0.28), in: Circle())
         }
     }
 
-    private func statusText(_ state: AttachmentPresentationState) -> String {
-        switch state.phase {
-        case .downloading:
-            return L10n.Chat.Attachments.downloading
-
-        case .failed:
-            return L10n.Chat.Attachments.failed
-
-        case .remote, .available:
-            guard state.byteCount >= 0 else {
-                return state.mediaType ?? ""
-            }
-            return ByteCountFormatter.string(
-                fromByteCount: state.byteCount,
-                countStyle: .file
-            )
+    private func aspectRatio(
+        _ attachment: AttachmentSnapshot,
+        state: AttachmentPresentationState
+    ) -> CGFloat {
+        if attachment.width > 0, attachment.height > 0 {
+            return CGFloat(attachment.width) / CGFloat(attachment.height)
         }
+        if let data = state.thumbnailData, let image = UIImage(data: data), image.size.height > 0 {
+            return image.size.width / image.size.height
+        }
+        return 4.0 / 3.0
     }
 
     private func iconName(_ mediaType: String?) -> String {

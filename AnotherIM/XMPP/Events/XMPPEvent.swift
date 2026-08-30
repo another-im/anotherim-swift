@@ -64,6 +64,7 @@ enum XMPPEventKind: Equatable {
     case vCardChanged(jid: BareJID, vCard: VCardSnapshot?)
     case bookmarksChanged([BookmarkSnapshot])
     case blockingChanged
+    case softwareVersionResult(SoftwareVersionResult)
     case messageHistoryCleared
     case chatsChanged(ChatSnapshot)
     case messageChanged(MessageChange)

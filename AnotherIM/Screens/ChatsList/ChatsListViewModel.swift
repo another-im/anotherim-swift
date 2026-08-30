@@ -20,6 +20,7 @@ final class ChatsListViewModel: ObservableObject {
 
     private let appEnv: AppEnvironment
     private var allChats: [BareJID: [ChatSummarySnapshot]] = [:]
+    private var blockedJIDs: [BareJID: Set<BareJID>] = [:]
     private var rosterNames: [BareJID: [BareJID: String]] = [:]
     private var nicknames: [BareJID: [BareJID: String]] = [:]
     private var vCardNames: [BareJID: [BareJID: String]] = [:]
@@ -43,7 +44,9 @@ final class ChatsListViewModel: ObservableObject {
     }
 
     var hasAnyChats: Bool {
-        allChats.values.contains { !$0.isEmpty }
+        allChats.contains { entry in
+            entry.value.contains { !isBlocked($0.peerJID, owner: entry.key) }
+        }
     }
 
     func displayName(for peerJID: BareJID, owner: BareJID) -> String {
@@ -98,6 +101,20 @@ final class ChatsListViewModel: ObservableObject {
         synchronizingOwners.removeAll()
         updateSynchronizingState()
     }
+
+    func block(owner: BareJID, peerJID: BareJID) async {
+        guard peerJID != owner else { return }
+        do {
+            let runtime = try appEnv.xmppRuntime()
+            guard let clientID = await runtime.clientID(for: owner) else {
+                throw XMPPError.from(code: AXC_STATUS_NOT_FOUND)
+            }
+            let operationID = try await runtime.block([peerJID.rawValue], account: owner)
+            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
+        } catch {
+            loadError = error.localizedDescription
+        }
+    }
 }
 
 private extension ChatsListViewModel {
@@ -125,6 +142,10 @@ private extension ChatsListViewModel {
             guard !Task.isCancelled else { throw CancellationError() }
 
             let owner = account.bareJID
+            if let blockingSnapshot = try? await runtime.blockingSnapshot(for: owner) {
+                guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
+                updateBlocking(blockingSnapshot, for: owner)
+            }
             let chatSnapshot = try await runtime.chatSnapshot(for: owner)
             guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
             update(chatSnapshot, for: owner)
@@ -174,6 +195,11 @@ private extension ChatsListViewModel {
             updateVCardName(value, jid: jid, owner: owner)
             rebuildDisplayNames(for: owner)
             applyFilter()
+
+        case .blockingChanged:
+            if let snapshot = try? await runtime.blockingSnapshot(for: owner) {
+                updateBlocking(snapshot, for: owner)
+            }
 
         case .messageSyncStarted(let sync):
             guard sync.dialogJID == nil else { return }
@@ -372,6 +398,7 @@ private extension ChatsListViewModel {
         rosterNames = rosterNames.filter { owners.contains($0.key) }
         nicknames = nicknames.filter { owners.contains($0.key) }
         vCardNames = vCardNames.filter { owners.contains($0.key) }
+        blockedJIDs = blockedJIDs.filter { owners.contains($0.key) }
         nickRefreshRequested = nickRefreshRequested.filter { owners.contains($0.key) }
         synchronizingOwners.formIntersection(owners)
         updateSynchronizingState()
@@ -380,8 +407,10 @@ private extension ChatsListViewModel {
     }
 
     func updateUnreadCount() {
-        totalUnreadCount = allChats.values
-            .joined()
+        totalUnreadCount = allChats
+            .flatMap { entry in
+                entry.value.filter { !isBlocked($0.peerJID, owner: entry.key) }
+            }
             .reduce(UInt64(0)) { total, chat in
                 let (value, overflow) = total.addingReportingOverflow(chat.unreadCount)
                 return overflow ? UInt64.max : value
@@ -397,15 +426,12 @@ private extension ChatsListViewModel {
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased()
 
-        guard !query.isEmpty else {
-            chats = allChats
-            return
-        }
-
         chats = allChats.reduce(into: [:]) { result, entry in
             let owner = entry.key
             let values = entry.value.filter { chat in
-                chat.peerJID.rawValue.lowercased().contains(query)
+                guard !isBlocked(chat.peerJID, owner: owner) else { return false }
+                return query.isEmpty
+                    || chat.peerJID.rawValue.lowercased().contains(query)
                     || displayName(for: chat.peerJID, owner: owner).lowercased().contains(query)
                     || chat.preview?.lowercased().contains(query) == true
             }
@@ -419,5 +445,15 @@ private extension ChatsListViewModel {
         guard let value else { return nil }
         let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines)
         return normalized.isEmpty ? nil : normalized
+    }
+
+    func updateBlocking(_ snapshot: BlockingSnapshot, for owner: BareJID) {
+        blockedJIDs[owner] = Set(snapshot.jids.compactMap { try? BareJID($0) })
+        updateUnreadCount()
+        applyFilter()
+    }
+
+    func isBlocked(_ jid: BareJID, owner: BareJID) -> Bool {
+        jid != owner && blockedJIDs[owner, default: []].contains(jid)
     }
 }

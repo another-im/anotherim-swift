@@ -12,7 +12,7 @@ struct ChatsListScreen: View {
 
     var body: some View {
         SharedRevealScrollView(
-            revealHeight: UIConstants.SearchBar.height,
+            revealHeight: SharedStyle.SearchBar.height,
             canKeepRevealPresented: {
                 !viewModel.searchString.isEmpty
             },
@@ -40,24 +40,24 @@ struct ChatsListScreen: View {
             await viewModel.refresh()
         }
         .sharedTopBar(
-            title: L10n.ChatsList.title,
+            title: String(localized: .chatsListTitle),
             subtitle: topBarSubtitle,
             trailing: {
                 SharedTopBarButton(
                     image: Image(systemName: "square.and.pencil"),
                     action: onNewChat
                 )
-                .accessibilityLabel(L10n.ChatsList.newChat)
+                .accessibilityLabel(String(localized: .chatsListNewChat))
             }
         )
-        .background(Color.Material.Background.light)
+        .background(SharedStyle.Colors.Background.light)
     }
 
     private var topBarSubtitle: String? {
         if viewModel.loadError != nil {
-            return L10n.ChatsList.Error.refreshFailed
+            return String(localized: .chatsListErrorRefreshFailed)
         }
-        return viewModel.isSynchronizing ? L10n.ChatsList.syncing : nil
+        return viewModel.isSynchronizing ? String(localized: .chatsListSyncing) : nil
     }
 
     private var chatsView: some View {
@@ -79,7 +79,7 @@ struct ChatsListScreen: View {
                 }
             }
         }
-        .background(Color.Material.Background.light)
+        .background(SharedStyle.Colors.Background.light)
     }
 
     func blockChat(owner: BareJID, chat: ChatSummarySnapshot) {
@@ -90,11 +90,11 @@ struct ChatsListScreen: View {
 
     private var emptyChatsView: some View {
         ContentUnavailableView {
-            Label(L10n.ChatsList.Empty.title, systemImage: "bubble.left.and.bubble.right")
+            Label(String(localized: .chatsListEmptyTitle), systemImage: "bubble.left.and.bubble.right")
         } description: {
-            Text(L10n.ChatsList.Empty.subtitle)
+            Text(String(localized: .chatsListEmptySubtitle))
         } actions: {
-            Button(L10n.ChatsList.newChat, action: onNewChat)
+            Button(String(localized: .chatsListNewChat), action: onNewChat)
                 .buttonStyle(.borderedProminent)
         }
         .containerRelativeFrame([.horizontal, .vertical])
@@ -102,20 +102,20 @@ struct ChatsListScreen: View {
 
     private var emptySearchResultsView: some View {
         ContentUnavailableView {
-            Label(L10n.ChatsList.Search.emptyTitle, systemImage: "magnifyingglass")
+            Label(String(localized: .chatsListSearchEmptyTitle), systemImage: "magnifyingglass")
         } description: {
-            Text(L10n.ChatsList.Search.emptySubtitle)
+            Text(String(localized: .chatsListSearchEmptySubtitle))
         }
         .containerRelativeFrame([.horizontal, .vertical])
     }
 
     private var errorView: some View {
         ContentUnavailableView {
-            Label(L10n.ChatsList.Error.title, systemImage: "exclamationmark.triangle")
+            Label(String(localized: .chatsListErrorTitle), systemImage: "exclamationmark.triangle")
         } description: {
-            Text(L10n.ChatsList.Error.subtitle)
+            Text(String(localized: .chatsListErrorSubtitle))
         } actions: {
-            Button(L10n.Global.retry) {
+            Button(String(localized: .globalRetry)) {
                 Task {
                     await viewModel.refresh()
                 }

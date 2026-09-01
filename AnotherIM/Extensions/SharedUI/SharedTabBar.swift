@@ -43,7 +43,7 @@ struct SharedUnreadBadge: View {
             .foregroundStyle(Color.white)
             .padding(.horizontal, 5)
             .frame(minWidth: 18, minHeight: 18)
-            .background(Color.Material.Elements.active, in: Capsule())
+            .background(SharedStyle.Colors.Elements.active, in: Capsule())
             .accessibilityLabel(String(count))
     }
 
@@ -66,7 +66,7 @@ private struct SharedTabBarButton<Item: SharedTabBarItem>: View {
             VStack(spacing: 2) {
                 Image(systemName: item.icon)
                     .font(.system(size: 24, weight: .light))
-                    .foregroundStyle(selectedTab == item ? Color.Material.Elements.active : Color.Material.Elements.inactive)
+                    .foregroundStyle(selectedTab == item ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Elements.inactive)
                     .symbolRenderingMode(.hierarchical)
                     .overlay(alignment: .topTrailing) {
                         if badgeCount > 0 {
@@ -76,8 +76,8 @@ private struct SharedTabBarButton<Item: SharedTabBarItem>: View {
                     }
 
                 Text(item.title)
-                    .font(.sub1)
-                    .foregroundStyle(selectedTab == item ? Color.Material.Text.main : Color.Material.Elements.inactive)
+                    .font(SharedStyle.Fonts.sub1)
+                    .foregroundStyle(selectedTab == item ? SharedStyle.Colors.Text.main : SharedStyle.Colors.Elements.inactive)
             }
             .padding(.vertical, 4)
             .frame(maxWidth: .infinity, maxHeight: .infinity)

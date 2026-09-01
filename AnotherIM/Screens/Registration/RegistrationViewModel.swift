@@ -220,7 +220,7 @@ private extension RegistrationViewModel {
         guard let captchaState else { return }
         let value = captcha.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else {
-            captchaError = L10n.Registration.Captcha.error
+            captchaError = String(localized: .registrationCaptchaError)
             return
         }
 
@@ -280,7 +280,7 @@ extension RegistrationViewModel {
         let server = customServer.trimmingCharacters(in: .whitespacesAndNewlines)
         let pattern = #"^(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$"#
         customServerError = server.range(of: pattern, options: .regularExpression) == nil
-            ? L10n.Registration.ManualServer.Error.invalid
+            ? String(localized: .registrationManualServerErrorInvalid)
             : nil
     }
 
@@ -291,7 +291,7 @@ extension RegistrationViewModel {
         }
         let username = username.trimmingCharacters(in: .whitespacesAndNewlines)
         usernameError = username.wholeMatch(of: /[A-Za-z0-9._-]+/) == nil
-            ? L10n.Registration.Username.Error.symbols
+            ? String(localized: .registrationUsernameErrorSymbols)
             : nil
     }
 
@@ -303,25 +303,25 @@ extension RegistrationViewModel {
 
         var errors: [String] = []
         if password.count < 8 {
-            errors.append(L10n.Registration.Password.Error.Validation.characters)
+            errors.append(String(localized: .registrationPasswordErrorValidationCharacters))
         }
         if password.range(of: #"\d"#, options: .regularExpression) == nil {
-            errors.append(L10n.Registration.Password.Error.Validation.number)
+            errors.append(String(localized: .registrationPasswordErrorValidationNumber))
         }
         if password.range(of: #"[A-Z]"#, options: .regularExpression) == nil {
-            errors.append(L10n.Registration.Password.Error.Validation.uppercase)
+            errors.append(String(localized: .registrationPasswordErrorValidationUppercase))
         }
         if password.range(of: #"[a-z]"#, options: .regularExpression) == nil {
-            errors.append(L10n.Registration.Password.Error.Validation.lowercase)
+            errors.append(String(localized: .registrationPasswordErrorValidationLowercase))
         }
         if password.range(of: #"[^\w\s]"#, options: .regularExpression) == nil {
-            errors.append(L10n.Registration.Password.Error.Validation.specialChar)
+            errors.append(String(localized: .registrationPasswordErrorValidationSpecialChar))
         }
 
         if errors.isEmpty {
             passwordError = nil
         } else {
-            errors.insert(L10n.Registration.Password.Error.Validation.title, at: 0)
+            errors.insert(String(localized: .registrationPasswordErrorValidationTitle), at: 0)
             passwordError = errors.joined()
         }
         validateConfirmPassword()
@@ -334,7 +334,7 @@ extension RegistrationViewModel {
         }
         confirmPasswordError = password == confirmPassword
             ? nil
-            : L10n.Registration.ConfirmPassword.error
+            : String(localized: .registrationConfirmPasswordError)
     }
 }
 
@@ -582,7 +582,7 @@ struct RegistrationServer: Identifiable, Equatable, Hashable, UniversalInputSele
 
     static let anotherIM = RegistrationServer(id: "another.im", domain: "another.im", text: "another.im")
     static let conversationsIM = RegistrationServer(id: "conversations.im", domain: "conversations.im", text: "conversations.im")
-    static let manual = RegistrationServer(id: "manual", domain: "", text: L10n.Registration.Server.manual)
+    static let manual = RegistrationServer(id: "manual", domain: "", text: String(localized: .registrationServerManual))
 
     static func == (lhs: RegistrationServer, rhs: RegistrationServer) -> Bool {
         lhs.id == rhs.id
@@ -626,9 +626,11 @@ struct RegistrationCaptchaState: Equatable {
         let visibleFields = fields.filter {
             !$0.hidden && !$0.fixed && $0.variable != "username" && $0.variable != "password"
         }
-        if let field = visibleFields.first(where: {
-            $0.media.contains { $0.mimeType.hasPrefix("image/") }
-        }) {
+        if
+            let field = visibleFields.first(where: {
+                $0.media.contains { $0.mimeType.hasPrefix("image/") }
+            })
+        {
             return field.variable
         }
         return visibleFields.first(where: {
@@ -656,43 +658,43 @@ private enum RegistrationError: Error, Equatable {
     var localizedText: String {
         switch self {
         case .invalidInput:
-            L10n.Registration.Error.invalidInput
+            String(localized: .registrationErrorInvalidInput)
 
         case .registrationUnavailable:
-            L10n.Registration.Error.notAvailable
+            String(localized: .registrationErrorNotAvailable)
 
         case .usernameTaken:
-            L10n.Registration.Username.Error.inUse
+            String(localized: .registrationUsernameErrorInUse)
 
         case .tooManyRequests:
-            L10n.Registration.Error.tooManyRequests
+            String(localized: .registrationErrorTooManyRequests)
 
         case .captchaRejected:
-            L10n.Registration.Captcha.error
+            String(localized: .registrationCaptchaError)
 
         case .certificateRejected:
-            L10n.Certificate.Error.certificateRejected
+            String(localized: .certificateErrorCertificateRejected)
 
         case .certificateApprovalFailed:
-            L10n.Certificate.Error.certificateApprovalFailed
+            String(localized: .certificateErrorCertificateApprovalFailed)
 
         case .serverUnavailable:
-            L10n.Login.Error.serverUnavailable
+            String(localized: .loginErrorServerUnavailable)
 
         case .connectionFailed:
-            L10n.Login.Error.connectionFailed
+            String(localized: .loginErrorConnectionFailed)
 
         case .streamClosed:
-            L10n.Login.Error.streamClosed
+            String(localized: .loginErrorStreamClosed)
 
         case .accountAlreadyExists:
-            L10n.Settings.Accounts.Error.alreadyExists
+            String(localized: .settingsAccountsErrorAlreadyExists)
 
         case .server(let text):
             text
 
         case .unknown:
-            L10n.Registration.Error.unknown
+            String(localized: .registrationErrorUnknown)
         }
     }
 
@@ -718,11 +720,13 @@ private enum RegistrationError: Error, Equatable {
             self = .certificateRejected
         } else if error.code == Int32(AXC_STATUS_TIMEOUT.rawValue) {
             self = .serverUnavailable
-        } else if [
-            AXC_STATUS_IO,
-            AXC_STATUS_TLS,
-            AXC_STATUS_CLOSED
-        ].contains(where: { error.code == Int32($0.rawValue) }) {
+        } else if
+            [
+                AXC_STATUS_IO,
+                AXC_STATUS_TLS,
+                AXC_STATUS_CLOSED
+            ].contains(where: { error.code == Int32($0.rawValue) })
+        {
             self = .connectionFailed
         } else if let serverText, !serverText.isEmpty {
             self = .server(serverText)

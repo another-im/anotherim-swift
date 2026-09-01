@@ -23,27 +23,27 @@ struct LoginScreen: View {
         // content
         VStack(alignment: .center, spacing: 32) {
             // icon
-            Image.logo
+            Image(.logo)
                 .resizable()
                 .aspectRatio(contentMode: .fit)
                 .frame(width: 120, height: 120)
 
             // texts
-            VStack(spacing: UIConstants.Spacing.default) {
-                Text(L10n.Login.title)
-                    .font(.head1semibold)
-                    .foregroundStyle(Color.Material.Text.main)
+            VStack(spacing: SharedStyle.Spacing.default) {
+                Text(.loginTitle)
+                    .font(SharedStyle.Fonts.head1semibold)
+                    .foregroundStyle(SharedStyle.Colors.Text.main)
                     .fixedSize(horizontal: true, vertical: false)
-                Text(L10n.Login.subtitle)
-                    .font(.body2)
-                    .foregroundStyle(Color.Material.Text.sub)
+                Text(.loginSubtitle)
+                    .font(SharedStyle.Fonts.body2)
+                    .foregroundStyle(SharedStyle.Colors.Text.sub)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
 
-                HStack(spacing: UIConstants.Spacing.medium) {
-                    Text(L10n.Login.noAccount)
-                        .font(.body2)
-                        .foregroundStyle(Color.Material.Text.main)
+                HStack(spacing: SharedStyle.Spacing.medium) {
+                    Text(.loginNoAccount)
+                        .font(SharedStyle.Fonts.body2)
+                        .foregroundStyle(SharedStyle.Colors.Text.main)
 
                     Button {
                         router.showScreen(.push) { _ in
@@ -53,20 +53,20 @@ struct LoginScreen: View {
                             )
                         }
                     } label: {
-                        Text(L10n.Login.createNew)
-                            .font(.body2)
+                        Text(.loginCreateNew)
+                            .font(SharedStyle.Fonts.body2)
                             .underline()
-                            .foregroundStyle(Color.Material.Text.sub)
+                            .foregroundStyle(SharedStyle.Colors.Text.sub)
                             .contentShape(Rectangle())
                     }
                 }
             }
 
-            VStack(spacing: UIConstants.Input.externalPadding) {
+            VStack(spacing: SharedStyle.Input.externalPadding) {
                 // login
-                SharedInputView(header: L10n.Login.Label.jid) {
+                SharedInputView(header: String(localized: .loginLabelJid)) {
                     UniversalInputCollection.TextField(
-                        prompt: L10n.Login.Hint.jid,
+                        prompt: String(localized: .loginHintJid),
                         text: $viewModel.jidText,
                         focus: $focus,
                         fieldType: .userJid,
@@ -80,9 +80,9 @@ struct LoginScreen: View {
                 }
 
                 // password
-                SharedInputView(header: L10n.Login.Label.password) {
+                SharedInputView(header: String(localized: .loginLabelPassword)) {
                     UniversalInputCollection.SecureField(
-                        prompt: L10n.Login.Hint.password,
+                        prompt: String(localized: .loginHintPassword),
                         text: $viewModel.password,
                         focus: $focus,
                         fieldType: .password,
@@ -97,7 +97,7 @@ struct LoginScreen: View {
                     focus = nil
                     viewModel.startLogin()
                 } label: {
-                    Text(L10n.Login.btn)
+                    Text(.loginBtn)
                 }
                 .buttonStyle(PrimaryButtonStyle())
                 .disabled(!viewModel.isInputValid || viewModel.isLoading)
@@ -105,7 +105,7 @@ struct LoginScreen: View {
 
             Spacer()
         }
-        .padding(.horizontal, UIConstants.Padding.default)
+        .padding(.horizontal, SharedStyle.Padding.default)
         .skeleton { viewModel.isLoading }
         .navigationBarBackButtonHidden()
         .sharedTopBar(
@@ -122,7 +122,7 @@ struct LoginScreen: View {
             }
         )
         .background(
-            Color.Material.Background.light
+            SharedStyle.Colors.Background.light
                 .ignoresSafeArea()
         )
         .contentShape(Rectangle())
@@ -134,10 +134,10 @@ struct LoginScreen: View {
             case .error(let err):
                 router.showAlert(
                     .alert,
-                    title: L10n.Global.error,
+                    title: String(localized: .globalError),
                     subtitle: err
                 ) {
-                    Button(L10n.Global.ok, role: .cancel) {
+                    Button(.globalOk, role: .cancel) {
                         Task {
                             await viewModel.reset()
                         }

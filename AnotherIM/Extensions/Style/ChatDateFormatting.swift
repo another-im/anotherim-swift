@@ -76,11 +76,11 @@ extension Date {
         let calendar = ChatDateFormatting.autoupdatingCalendar
 
         if calendar.isDateInToday(self) {
-            return L10n.Chat.Date.today
+            return String(localized: .chatDateToday)
         }
 
         if calendar.isDateInYesterday(self) {
-            return L10n.Chat.Date.yesterday
+            return String(localized: .chatDateYesterday)
         }
 
         if calendar.isDate(self, equalTo: referenceDate, toGranularity: .year) {
@@ -98,7 +98,7 @@ extension Date {
         }
 
         if calendar.isDateInYesterday(self) {
-            return L10n.Chat.Date.yesterday
+            return String(localized: .chatDateYesterday)
         }
 
         let startOfThisDate = calendar.startOfDay(for: self)

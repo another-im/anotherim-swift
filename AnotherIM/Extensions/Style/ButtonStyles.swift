@@ -13,13 +13,13 @@ struct PrimaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration
             .label
-            .font(.head2semibold)
+            .font(SharedStyle.Fonts.head2semibold)
             .padding(ButtonSizes.padding)
             .frame(maxWidth: .infinity)
-            .foregroundStyle(Color.Material.Text.primaryButton)
+            .foregroundStyle(SharedStyle.Colors.Text.primaryButton)
             .background {
                 RoundedRectangle(cornerRadius: ButtonSizes.cornerRadius)
-                    .foregroundStyle(isEnabled ? Color.Material.Elements.active : .Material.Shape.separator)
+                    .foregroundStyle(isEnabled ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Shape.separator)
             }
             .contentShape(Rectangle())
             .scaleEffect(configuration.isPressed ? ButtonSizes.scaleEffect : 1.0)
@@ -34,13 +34,13 @@ struct SecondaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration
             .label
-            .font(.head2semibold)
+            .font(SharedStyle.Fonts.head2semibold)
             .padding(ButtonSizes.padding)
             .frame(maxWidth: .infinity)
-            .foregroundStyle(isEnabled ? Color.Material.Elements.active : .Material.Shape.separator)
+            .foregroundStyle(isEnabled ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Shape.separator)
             .background {
                 RoundedRectangle(cornerRadius: ButtonSizes.cornerRadius)
-                    .stroke(isEnabled ? Color.Material.Elements.active : Color.Material.Shape.separator)
+                    .stroke(isEnabled ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Shape.separator)
             }
             .contentShape(Rectangle())
             .scaleEffect(configuration.isPressed ? ButtonSizes.scaleEffect : 1.0)
@@ -53,14 +53,14 @@ struct MicroButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration
             .label
-            .font(.body2semibold)
-            .foregroundStyle(Color.Material.Text.main)
+            .font(SharedStyle.Fonts.body2semibold)
+            .foregroundStyle(SharedStyle.Colors.Text.main)
             .padding(.vertical, 8)
             .padding(.horizontal, 12)
             .background {
                 Capsule()
-                    .fill(Color.Material.Background.light)
-                    .stroke(Color.Material.Shape.lightBorder, lineWidth: 1)
+                    .fill(SharedStyle.Colors.Background.light)
+                    .stroke(SharedStyle.Colors.Shape.lightBorder, lineWidth: 1)
             }
             .contentShape(Capsule())
             .scaleEffect(configuration.isPressed ? ButtonSizes.scaleEffect : 1.0)

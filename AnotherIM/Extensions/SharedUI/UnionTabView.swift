@@ -33,7 +33,7 @@ struct UnionTabView<Tab: Hashable, Content: View, TabItemContent: View>: View {
                 .background {
                     SharedAquaCapsule()
                 }
-                .padding(.horizontal, UIConstants.Padding.default)
+                .padding(.horizontal, SharedStyle.Padding.default)
                 .padding(.bottom, 2)
             }
     }

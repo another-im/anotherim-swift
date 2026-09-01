@@ -10,9 +10,9 @@ struct PrivacySettingsScreen: View {
             messagingSection
             incomingSection
         }
-        .background(Color.Material.Background.light)
+        .background(SharedStyle.Colors.Background.light)
         .sharedTopBar(
-            title: L10n.Settings.General.privacy,
+            title: String(localized: .settingsGeneralPrivacy),
             subtitle: nil,
             leading: {
                 SharedTopBarButton(
@@ -31,19 +31,19 @@ private extension PrivacySettingsScreen {
         Section {
             settingsToggleRow(
                 icon: "checkmark.bubble",
-                title: L10n.Privacy.Messaging.delivery,
+                title: String(localized: .privacyMessagingDelivery),
                 isOn: deliveryReceiptsBinding
             )
 
             settingsToggleRow(
                 icon: "ellipsis.bubble",
-                title: L10n.Privacy.Messaging.typing,
+                title: String(localized: .privacyMessagingTyping),
                 isOn: typingStatusBinding
             )
         } header: {
-            Text(L10n.Privacy.Messaging.header)
+            Text(.privacyMessagingHeader)
         } footer: {
-            Text(L10n.Privacy.Messaging.footer)
+            Text(.privacyMessagingFooter)
         }
     }
 
@@ -51,13 +51,13 @@ private extension PrivacySettingsScreen {
         Section {
             settingsToggleRow(
                 icon: "questionmark.video",
-                title: L10n.Privacy.Incoming.calls,
+                title: String(localized: .privacyIncomingCalls),
                 isOn: callsFromUnknownBinding
             )
         } header: {
-            Text(L10n.Privacy.Incoming.header)
+            Text(.privacyIncomingHeader)
         } footer: {
-            Text(L10n.Privacy.Incoming.footer)
+            Text(.privacyIncomingFooter)
         }
     }
 
@@ -99,7 +99,7 @@ private extension PrivacySettingsScreen {
             trailingItem: {
                 Toggle("", isOn: isOn)
                     .labelsHidden()
-                    .tint(Color.Material.Elements.active)
+                    .tint(SharedStyle.Colors.Elements.active)
             }
         )
     }

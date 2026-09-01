@@ -17,7 +17,7 @@ struct ChatScreenViewMessage: View {
     let onShareAttachment: (AttachmentSnapshot) -> Void
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: UIConstants.Spacing.small) {
+        HStack(alignment: .bottom, spacing: SharedStyle.Spacing.small) {
             if isOwn {
                 Spacer(minLength: 0)
             }
@@ -27,7 +27,7 @@ struct ChatScreenViewMessage: View {
                 Spacer(minLength: 0)
             }
         }
-        .padding(.horizontal, UIConstants.Padding.small)
+        .padding(.horizontal, SharedStyle.Padding.small)
         .padding(.vertical, 4)
         .frame(maxWidth: .infinity, alignment: isOwn ? .trailing : .leading)
     }
@@ -70,8 +70,8 @@ private extension ChatScreenViewMessage {
     var senderNameView: some View {
         if container.config.showsSenderName && !isOwn {
             Text(container.config.senderDisplayName)
-                .font(.body3)
-                .foregroundStyle(Color.Material.Chat.inboundAttr.opacity(0.7))
+                .font(SharedStyle.Fonts.body3)
+                .foregroundStyle(SharedStyle.Colors.Chat.inboundAttr.opacity(0.7))
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .padding(.leading, 10)
@@ -92,8 +92,8 @@ private extension ChatScreenViewMessage {
                     .multilineTextAlignment(.leading)
                     .lineLimit(nil)
             }
-            .font(.body2)
-            .foregroundStyle(Color.Material.Chat.systemText)
+            .font(SharedStyle.Fonts.body2)
+            .foregroundStyle(SharedStyle.Colors.Chat.systemText)
 
         case .failed where container.message.body == nil && container.message.attachments.isEmpty:
             HStack(alignment: .top, spacing: 6) {
@@ -104,8 +104,8 @@ private extension ChatScreenViewMessage {
                     .multilineTextAlignment(.leading)
                     .lineLimit(nil)
             }
-            .font(.body2)
-            .foregroundStyle(Color.Material.Chat.systemText)
+            .font(SharedStyle.Fonts.body2)
+            .foregroundStyle(SharedStyle.Colors.Chat.systemText)
 
         default:
             if !container.message.attachments.isEmpty {
@@ -118,14 +118,14 @@ private extension ChatScreenViewMessage {
                 )
             } else if let body = container.message.body, !body.isEmpty {
                 Text(body)
-                    .font(.body2)
-                    .foregroundStyle(Color.Material.Text.main)
+                    .font(SharedStyle.Fonts.body2)
+                    .foregroundStyle(SharedStyle.Colors.Text.main)
                     .multilineTextAlignment(.leading)
                     .lineLimit(nil)
             } else {
                 Text(fallbackText)
-                    .font(.body2)
-                    .foregroundStyle(Color.Material.Text.main)
+                    .font(SharedStyle.Fonts.body2)
+                    .foregroundStyle(SharedStyle.Colors.Text.main)
                     .multilineTextAlignment(.leading)
                     .lineLimit(nil)
             }
@@ -136,17 +136,17 @@ private extension ChatScreenViewMessage {
 // MARK: - Meta
 private extension ChatScreenViewMessage {
     var metaRow: some View {
-        HStack(spacing: UIConstants.Spacing.small) {
+        HStack(spacing: SharedStyle.Spacing.small) {
             Text(ChatDateFormatting.chatBubbleTimeString(
                 for: container.message.timestamp.unixTsMilliseconds
             ))
-            .font(.sub1)
+            .font(SharedStyle.Fonts.sub1)
             .foregroundStyle(metaColor)
             .opacity(0.7)
 
             if lockVisible && container.message.attachments.isEmpty {
                 Image(systemName: encryptionIconName)
-                    .font(.sub1)
+                    .font(SharedStyle.Fonts.sub1)
                     .foregroundStyle(metaColor)
             }
 
@@ -157,7 +157,6 @@ private extension ChatScreenViewMessage {
         .padding(metaPadding)
     }
 
-    @ViewBuilder
     var deliveryView: some View {
         SharedMessageDeliveryIndicator(
             delivery: container.message.delivery,
@@ -181,7 +180,7 @@ private extension ChatScreenViewMessage {
     var menuView: some View {
         if canRetry {
             Button(
-                L10n.Chat.Message.Actions.retry,
+                String(localized: .chatMessageActionsRetry),
                 systemImage: "paperplane.fill",
                 action: onRetry
             )
@@ -196,7 +195,7 @@ private extension ChatScreenViewMessage {
         }
 
         if let body = container.message.body, !body.isEmpty {
-            Button(L10n.Chat.Message.Actions.copy, systemImage: "document.on.document") {
+            Button(String(localized: .chatMessageActionsCopy), systemImage: "document.on.document") {
                 UIPasteboard.general.string = body
             }
         }
@@ -215,7 +214,7 @@ private extension ChatScreenViewMessage {
     }
 
     var metaColor: Color {
-        isOwn ? .Material.Chat.outboundAttr : .Material.Chat.inboundAttr
+        isOwn ? SharedStyle.Colors.Chat.outboundAttr : SharedStyle.Colors.Chat.inboundAttr
     }
 
     var bubbleBackground: AnyShapeStyle {
@@ -223,8 +222,8 @@ private extension ChatScreenViewMessage {
             return AnyShapeStyle(
                 LinearGradient(
                     colors: [
-                        Color.Material.Chat.outboundStartGradient,
-                        Color.Material.Chat.outboundEndGradient
+                        SharedStyle.Colors.Chat.outboundStartGradient,
+                        SharedStyle.Colors.Chat.outboundEndGradient
                     ],
                     startPoint: .top,
                     endPoint: .bottom
@@ -232,7 +231,7 @@ private extension ChatScreenViewMessage {
             )
         }
 
-        return AnyShapeStyle(Color.Material.Chat.inbound)
+        return AnyShapeStyle(SharedStyle.Colors.Chat.inbound)
     }
 
     var contentPadding: EdgeInsets {
@@ -287,8 +286,8 @@ private struct ChatMessageBubble: Shape {
                     ? [.topLeft, .topRight, .bottomLeft]
                     : [.topLeft, .topRight, .bottomRight],
                 cornerRadii: .init(
-                    width: UIConstants.CornerRadius.default,
-                    height: UIConstants.CornerRadius.default
+                    width: SharedStyle.CornerRadius.default,
+                    height: SharedStyle.CornerRadius.default
                 )
             ).cgPath
         )

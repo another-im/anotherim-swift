@@ -58,7 +58,7 @@ final class PinCodeViewModel: ObservableObject {
         guard firstPin == pinCode else {
             firstPin = nil
             updateText()
-            fail(L10n.PinCode.notMatch)
+            fail(String(localized: .pinCodeNotMatch))
             return
         }
 
@@ -72,7 +72,7 @@ final class PinCodeViewModel: ObservableObject {
         let err = await env.unlock(pin: pinCode)
         isBusy = false
         if err != nil {
-            fail(L10n.PinCode.wrong)
+            fail(String(localized: .pinCodeWrong))
         }
     }
 
@@ -91,12 +91,16 @@ final class PinCodeViewModel: ObservableObject {
     private func updateText() {
         switch mode {
         case .unlock:
-            title = L10n.PinCode.enter
-            message = L10n.PinCode.msg1
+            title = String(localized: .pinCodeEnter)
+            message = String(localized: .pinCodeMsg1)
 
         case .setup:
-            title = firstPin == nil ? L10n.PinCode.create : L10n.PinCode.repeat
-            message = firstPin == nil ? L10n.PinCode.msg2 : L10n.PinCode.confirm
+            title = firstPin == nil ?
+                String(localized: .pinCodeCreate) :
+                String(localized: .pinCodeRepeat)
+            message = firstPin == nil ?
+                String(localized: .pinCodeMsg2) :
+                String(localized: .pinCodeConfirm)
         }
     }
 }

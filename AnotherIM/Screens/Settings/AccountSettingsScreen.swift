@@ -30,14 +30,14 @@ struct AccountSettingsScreen: View {
                 accountActionsSection(account)
             } else {
                 ContentUnavailableView(
-                    L10n.Settings.Accounts.Error.missing,
+                    String(localized: .settingsAccountsErrorMissing),
                     systemImage: "person.crop.circle.badge.xmark"
                 )
             }
         }
-        .background(Color.Material.Background.light)
+        .background(SharedStyle.Colors.Background.light)
         .sharedTopBar(
-            title: L10n.Settings.Account.title,
+            title: String(localized: .settingsAccountTitle),
             subtitle: nil,
             leading: {
                 SharedTopBarButton(
@@ -72,7 +72,7 @@ struct AccountSettingsScreen: View {
                     if await viewModel.changePassword(password) {
                         router.showStatusToast(.normal(
                             iconName: "checkmark.circle",
-                            title: L10n.Settings.Account.Password.changed
+                            title: String(localized: .settingsAccountPasswordChanged)
                         ))
                     }
                 }
@@ -99,74 +99,74 @@ struct AccountSettingsScreen: View {
             }
         }
         .alert(
-            L10n.Global.error,
+            String(localized: .globalError),
             isPresented: Binding(
                 get: { viewModel.errorMessage != nil },
                 set: { if !$0 { viewModel.errorMessage = nil } }
             )
         ) {
-            Button(L10n.Global.ok, role: .cancel) {}
+            Button(String(localized: .globalOk), role: .cancel) {}
         } message: {
             Text(viewModel.errorMessage ?? "")
         }
-        .alert(L10n.Settings.Account.History.title, isPresented: $showsClearHistoryAlert) {
-            Button(L10n.Global.cancel, role: .cancel) {}
-            Button(L10n.Settings.Account.History.clear, role: .destructive) {
+        .alert(String(localized: .settingsAccountHistoryTitle), isPresented: $showsClearHistoryAlert) {
+            Button(String(localized: .globalCancel), role: .cancel) {}
+            Button(String(localized: .settingsAccountHistoryClear), role: .destructive) {
                 Task {
                     if await viewModel.clearMessageHistory() {
                         router.showStatusToast(.normal(
                             iconName: "trash",
-                            title: L10n.Settings.Account.History.cleared
+                            title: String(localized: .settingsAccountHistoryCleared)
                         ))
                     }
                 }
             }
         } message: {
-            Text(L10n.Settings.Account.History.message)
+            Text(.settingsAccountHistoryMessage)
         }
-        .alert(L10n.Settings.Account.RemoveLocal.title, isPresented: $showsLocalRemovalAlert) {
-            Button(L10n.Global.cancel, role: .cancel) {}
-            Button(L10n.Settings.Account.RemoveLocal.action, role: .destructive) {
+        .alert(String(localized: .settingsAccountRemoveLocalTitle), isPresented: $showsLocalRemovalAlert) {
+            Button(String(localized: .globalCancel), role: .cancel) {}
+            Button(String(localized: .settingsAccountRemoveLocalAction), role: .destructive) {
                 Task {
                     guard await viewModel.removeAccountLocally() else { return }
                     dismissAfterRemoval()
                 }
             }
         } message: {
-            Text(L10n.Settings.Account.RemoveLocal.message)
+            Text(.settingsAccountRemoveLocalMessage)
         }
-        .alert(L10n.Settings.Account.DeleteServer.title, isPresented: $showsServerDeletionAlert) {
-            Button(L10n.Global.cancel, role: .cancel) {}
-            Button(L10n.Settings.Account.DeleteServer.action, role: .destructive) {
+        .alert(String(localized: .settingsAccountDeleteServerTitle), isPresented: $showsServerDeletionAlert) {
+            Button(String(localized: .globalCancel), role: .cancel) {}
+            Button(String(localized: .settingsAccountDeleteServerAction), role: .destructive) {
                 Task {
                     guard await viewModel.deleteAccountFromServer() else { return }
                     dismissAfterRemoval()
                 }
             }
         } message: {
-            Text(L10n.Settings.Account.DeleteServer.message)
+            Text(.settingsAccountDeleteServerMessage)
         }
     }
 }
 
 private extension AccountSettingsScreen {
     func avatarSection(_ account: AccountRecord) -> some View {
-        Section(L10n.Settings.Profile.edit) {
+        Section(String(localized: .settingsProfileEdit)) {
             profileAvatar(account.bareJID)
-                .padding(.vertical, UIConstants.Padding.small)
+                .padding(.vertical, SharedStyle.Padding.small)
 
             if !viewModel.canEditProfile {
-                Text(L10n.Settings.Profile.offline)
-                    .font(.body3)
-                    .foregroundStyle(Color.Material.Text.sub)
+                Text(String(localized: .settingsProfileOffline))
+                    .font(SharedStyle.Fonts.body3)
+                    .foregroundStyle(SharedStyle.Colors.Text.sub)
             }
         }
     }
 
     var nicknameSection: some View {
-        Section(L10n.Settings.Profile.nickname) {
+        Section(String(localized: .settingsProfileNickname)) {
             SharedNicknameEditor(
-                title: L10n.Settings.Profile.nickname,
+                title: String(localized: .settingsProfileNickname),
                 text: $viewModel.nickname,
                 isEnabled: viewModel.canEditProfile,
                 canSave: viewModel.canSaveNickname,
@@ -181,17 +181,17 @@ private extension AccountSettingsScreen {
     }
 
     var presenceSection: some View {
-        // Section(L10n.Settings.Account.Presence.header) {
+        // Section(String(localized:).Settings.Account.Presence.header) {
         Section {
             VStack {
                 TextField(
-                    L10n.Settings.Account.Presence.status,
+                    String(localized: .settingsAccountPresenceStatus),
                     text: $viewModel.statusMessage,
                     axis: .vertical
                 )
                 .lineLimit(1 ... 4)
 
-                Button(L10n.Settings.Account.Presence.save) {
+                Button(String(localized: .settingsAccountPresenceSave)) {
                     Task {
                         await viewModel.saveStatusMessage()
                     }
@@ -199,15 +199,15 @@ private extension AccountSettingsScreen {
                 .disabled(!viewModel.canSaveStatusMessage || viewModel.isWorking)
             }
         } footer: {
-            Text(L10n.Settings.Account.Presence.footer)
+            Text(.settingsAccountPresenceFooter)
         }
     }
 
     func securitySection(_ account: AccountRecord) -> some View {
-        Section(L10n.Settings.Account.Security.header) {
+        Section(String(localized: .settingsAccountSecurityHeader)) {
             SharedListAttributedRow(
                 iconName: "lock.shield",
-                title: L10n.Settings.General.security,
+                title: String(localized: .settingsGeneralSecurity),
                 actionIconType: .app,
                 action: {
                     router.showScreen(.push) { _ in
@@ -219,10 +219,10 @@ private extension AccountSettingsScreen {
     }
 
     func blockingSection(_ account: AccountRecord) -> some View {
-        Section(L10n.Settings.Account.Blocking.header) {
+        Section(String(localized: .settingsAccountBlockingHeader)) {
             SharedListAttributedRow(
                 iconName: "person.crop.circle.badge.xmark",
-                title: L10n.Settings.Account.Blocking.header,
+                title: String(localized: .settingsAccountBlockingHeader),
                 actionIconType: .app,
                 action: {
                     router.showScreen(.push) { _ in
@@ -234,10 +234,10 @@ private extension AccountSettingsScreen {
     }
 
     func capabilitiesSection(_ account: AccountRecord) -> some View {
-        Section(L10n.Settings.Account.Capabilities.header) {
+        Section(String(localized: .settingsAccountCapabilitiesHeader)) {
             SharedListAttributedRow(
                 iconName: "server.rack",
-                title: L10n.Settings.Account.Capabilities.header,
+                title: String(localized: .settingsAccountCapabilitiesHeader),
                 actionIconType: .app,
                 action: {
                     router.showScreen(.push) { _ in
@@ -250,34 +250,34 @@ private extension AccountSettingsScreen {
 
     func accountActionsSection(_ account: AccountRecord) -> some View {
         Section {
-            Button(L10n.Settings.Account.Password.change) {
+            Button(String(localized: .settingsAccountPasswordChange)) {
                 showsPasswordSheet = true
             }
             .disabled(!viewModel.canUseServerControls || viewModel.isWorking)
 
-            Button(L10n.Settings.Account.History.clear, role: .destructive) {
+            Button(String(localized: .settingsAccountHistoryClear), role: .destructive) {
                 showsClearHistoryAlert = true
             }
             .disabled(!account.enabled || viewModel.isWorking)
 
-            Button(L10n.Settings.Account.RemoveLocal.action, role: .destructive) {
+            Button(String(localized: .settingsAccountRemoveLocalAction), role: .destructive) {
                 showsLocalRemovalAlert = true
             }
             .disabled(viewModel.isWorking || avatars.isUpdating(account.bareJID))
 
-            Button(L10n.Settings.Account.DeleteServer.action, role: .destructive) {
+            Button(String(localized: .settingsAccountDeleteServerAction), role: .destructive) {
                 showsServerDeletionAlert = true
             }
             .disabled(!viewModel.canUseServerControls || viewModel.isWorking)
         } header: {
-            Text(L10n.Settings.Account.Actions.header)
+            Text(String(localized: .settingsAccountActionsHeader))
         } footer: {
             Text(account.bareJID.rawValue)
         }
     }
 
     func profileAvatar(_ account: BareJID) -> some View {
-        VStack(spacing: UIConstants.Spacing.default) {
+        VStack(spacing: SharedStyle.Spacing.default) {
             SharedEditableAvatarView(
                 iconType: avatars.iconType(for: account, account: account),
                 hasAvatar: avatars.hasAvatar(for: account, account: account),
@@ -295,16 +295,16 @@ private extension AccountSettingsScreen {
                 UIPasteboard.general.string = account.rawValue
                 router.showStatusToast(.normal(
                     iconName: "document.on.document",
-                    title: L10n.Settings.Profile.CopyJid.confirmation
+                    title: String(localized: .settingsProfileCopyJidConfirmation)
                 ))
             } label: {
-                HStack(spacing: UIConstants.Spacing.small) {
+                HStack(spacing: SharedStyle.Spacing.small) {
                     Text(account.rawValue)
-                        .foregroundStyle(Color.Material.Text.sub)
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
                     Image(systemName: "document.on.document")
-                        .foregroundStyle(Color.Material.Elements.active)
+                        .foregroundStyle(SharedStyle.Colors.Elements.active)
                 }
-                .font(.body3)
+                .font(SharedStyle.Fonts.body3)
             }
         }
         .frame(maxWidth: .infinity)

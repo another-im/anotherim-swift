@@ -11,24 +11,24 @@ struct AccountPasswordSheet: View {
     var body: some View {
         Form {
             Section {
-                SecureField(L10n.Settings.Account.Password.new, text: $password)
+                SecureField(String(localized: .settingsAccountPasswordNew), text: $password)
                     .textContentType(.newPassword)
-                SecureField(L10n.Settings.Account.Password.confirm, text: $confirmation)
+                SecureField(String(localized: .settingsAccountPasswordConfirm), text: $confirmation)
                     .textContentType(.newPassword)
             } footer: {
                 if !confirmation.isEmpty, password != confirmation {
-                    Text(L10n.Settings.Account.Password.mismatch)
+                    Text(.settingsAccountPasswordMismatch)
                         .foregroundStyle(.red)
                 }
             }
 
             Section {
-                Button(L10n.Settings.Account.Password.action) {
+                Button(.settingsAccountPasswordAction) {
                     submit(password)
                 }
                 .disabled(password.isEmpty || password != confirmation)
 
-                Button(L10n.Global.cancel, role: .cancel) {
+                Button(.globalCancel, role: .cancel) {
                     dismiss()
                 }
             }
@@ -89,7 +89,7 @@ struct AccountRegistrationChallengeSheet: View {
             }
 
             Section {
-                Button(L10n.Settings.Account.Registration.submit) {
+                Button(.settingsAccountRegistrationSubmit) {
                     didFinish = true
                     let result = values
                     dismiss()
@@ -97,7 +97,7 @@ struct AccountRegistrationChallengeSheet: View {
                 }
                 .disabled(!isValid)
 
-                Button(L10n.Global.cancel, role: .cancel) {
+                Button(.globalCancel, role: .cancel) {
                     didFinish = true
                     dismiss()
                     cancel()
@@ -135,7 +135,7 @@ private extension AccountRegistrationChallengeSheet {
         switch field.type {
         case "fixed":
             Text(field.values.joined(separator: "\n"))
-                .foregroundStyle(Color.Material.Text.sub)
+                .foregroundStyle(SharedStyle.Colors.Text.sub)
 
         case "boolean":
             Toggle(
@@ -175,7 +175,6 @@ private extension AccountRegistrationChallengeSheet {
         }
     }
 
-    @ViewBuilder
     func mediaView(_ field: RegistrationField) -> some View {
         ForEach(Array(field.media.enumerated()), id: \.offset) { _, media in
             if let data = media.data, let image = UIImage(data: data) {

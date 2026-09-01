@@ -13,7 +13,7 @@ struct InterfaceSettingsScreen: View {
                     leadingItem: {
                         SharedSettingsItemSystemIcon(iconName: "swirl.circle.righthalf.filled")
                     },
-                    title: L10n.Preferences.Interface.Appearance.header,
+                    title: String(localized: .preferencesInterfaceAppearanceHeader),
                     trailingItem: {
                         Picker("", selection: $appearance) {
                             ForEach(AppAppearance.allCases) { option in
@@ -30,16 +30,16 @@ struct InterfaceSettingsScreen: View {
             Section {
                 settingsToggleRow(
                     icon: "character.cursor.ibeam",
-                    title: L10n.Preferences.Interface.Autofocus.header,
+                    title: String(localized: .preferencesInterfaceAutofocusHeader),
                     isOn: autofocusBinding
                 )
             } footer: {
-                Text(L10n.Preferences.Interface.Autofocus.footer)
+                Text(.preferencesInterfaceAutofocusFooter)
             }
         }
-        .background(Color.Material.Background.light)
+        .background(SharedStyle.Colors.Background.light)
         .sharedTopBar(
-            title: L10n.Settings.Preferences.interface,
+            title: String(localized: .settingsPreferencesInterface),
             subtitle: nil,
             leading: {
                 SharedTopBarButton(
@@ -72,7 +72,7 @@ private extension InterfaceSettingsScreen {
             trailingItem: {
                 Toggle("", isOn: isOn)
                     .labelsHidden()
-                    .tint(Color.Material.Elements.active)
+                    .tint(SharedStyle.Colors.Elements.active)
             }
         )
     }

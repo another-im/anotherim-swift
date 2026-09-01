@@ -13,12 +13,12 @@ struct ChatScreenRowViewDateSeparator: View {
             Spacer()
 
             Text(separator.title)
-                .font(.body3semibold)
-                .foregroundStyle(Color.Material.Text.main)
+                .font(SharedStyle.Fonts.body3semibold)
+                .foregroundStyle(SharedStyle.Colors.Text.main)
                 .padding(.vertical, 4)
                 .padding(.horizontal, 8)
                 .materialBackground(
-                    cornerRadius: UIConstants.CornerRadius.big
+                    cornerRadius: SharedStyle.CornerRadius.big
                 )
 
             Spacer()

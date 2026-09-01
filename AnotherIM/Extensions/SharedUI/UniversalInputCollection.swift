@@ -44,10 +44,10 @@ public enum UniversalInputCollection {
 extension UniversalInputCollection.TextField: View {
     var body: some View {
         TextField("", text: $text)
-            .padding(.horizontal, UIConstants.Input.padding)
+            .padding(.horizontal, SharedStyle.Input.padding)
             .focused(focus, equals: fieldType)
-            .font(.body2)
-            .foregroundStyle(Color.Material.Text.main)
+            .font(SharedStyle.Fonts.body2)
+            .foregroundStyle(SharedStyle.Colors.Text.main)
             .autocorrectionDisabled(true)
             .autocapitalization(.none)
             .textContentType(contentType)
@@ -80,10 +80,10 @@ extension UniversalInputCollection.SecureField: View {
             TextField("", text: $text)
                 .opacity(isSecured ? 0 : 1)
         }
-        .padding(.horizontal, UIConstants.Input.padding)
+        .padding(.horizontal, SharedStyle.Input.padding)
         .focused(focus, equals: fieldType)
-        .font(.body2)
-        .foregroundStyle(Color.Material.Text.main)
+        .font(SharedStyle.Fonts.body2)
+        .foregroundStyle(SharedStyle.Colors.Text.main)
         .autocorrectionDisabled(true)
         .textInputAutocapitalization(.never)
         .textContentType(isNewPassword ? .newPassword : .password)
@@ -106,7 +106,7 @@ extension UniversalInputCollection.SecureField: View {
             } label: {
                 Image(systemName: isSecured ? "eye.slash.fill" : "eye")
                     .foregroundStyle(Color.gray)
-                    .padding(.horizontal, UIConstants.Input.padding)
+                    .padding(.horizontal, SharedStyle.Input.padding)
                     .padding(.vertical, 14)
                     .contentShape(Rectangle())
             }
@@ -123,9 +123,9 @@ extension UniversalInputCollection.DropDownMenu: View {
         ZStack {
             HStack {
                 Text(text)
-                    .font(.body2)
-                    .foregroundStyle(Color.Material.Text.main)
-                    .padding(.leading, UIConstants.Input.padding)
+                    .font(SharedStyle.Fonts.body2)
+                    .foregroundStyle(SharedStyle.Colors.Text.main)
+                    .padding(.leading, SharedStyle.Input.padding)
                 Spacer()
             }
             .modifier(UniversalInputModifier(
@@ -180,9 +180,9 @@ private struct UniversalInputModifier<T: Hashable>: ViewModifier {
             ZStack {
                 HStack {
                     Text(isActive ? "" : prompt)
-                        .font(.body2)
-                        .foregroundStyle(Color.Material.Text.placeholder)
-                        .padding(UIConstants.Input.padding)
+                        .font(SharedStyle.Fonts.body2)
+                        .foregroundStyle(SharedStyle.Colors.Text.placeholder)
+                        .padding(SharedStyle.Input.padding)
                     Spacer()
                 }
                 content
@@ -191,10 +191,10 @@ private struct UniversalInputModifier<T: Hashable>: ViewModifier {
             .frame(height: 48)
             .background {
                 ZStack {
-                    RoundedRectangle(cornerRadius: UIConstants.CornerRadius.default)
-                        .foregroundStyle(Color.Material.Background.dark)
-                    RoundedRectangle(cornerRadius: UIConstants.CornerRadius.default)
-                        .stroke(error?.wrappedValue != nil ? Color.Status.red : Color.Material.Shape.lightBorder)
+                    RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default)
+                        .foregroundStyle(SharedStyle.Colors.Background.dark)
+                    RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default)
+                        .stroke(error?.wrappedValue != nil ? SharedStyle.Colors.Status.red : SharedStyle.Colors.Shape.lightBorder)
                 }
             }
             .contentShape(Rectangle())
@@ -212,11 +212,11 @@ private struct UniversalInputModifier<T: Hashable>: ViewModifier {
                 HStack(alignment: .top, spacing: 6) {
                     Image(systemName: "exclamationmark.circle.fill")
                         .imageScale(.small)
-                        .foregroundStyle(Color.Status.red)
+                        .foregroundStyle(SharedStyle.Colors.Status.red)
 
                     Text(error)
-                        .font(.body3)
-                        .foregroundStyle(Color.Status.red)
+                        .font(SharedStyle.Fonts.body3)
+                        .foregroundStyle(SharedStyle.Colors.Status.red)
                 }
             }
         }

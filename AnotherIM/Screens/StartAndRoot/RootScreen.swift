@@ -69,12 +69,12 @@ struct RootScreen: View {
 
         case .failed(let reason):
             VStack(spacing: 16) {
-                Text(L10n.Global.startupError)
+                Text(.globalStartupError)
                     .font(.headline)
                 Text(reason)
                     .font(.footnote)
                     .multilineTextAlignment(.center)
-                Button(L10n.Global.retry) {
+                Button(.globalRetry) {
                     Task {
                         await env.retryBootstrap()
                     }

@@ -64,10 +64,10 @@ struct ChatDaySeparatorItem: Identifiable, Equatable {
 
     var title: String {
         if Calendar.current.isDateInToday(timestamp) {
-            return L10n.Chat.Date.today
+            return String(localized: .chatDateToday)
         }
         if Calendar.current.isDateInYesterday(timestamp) {
-            return L10n.Chat.Date.yesterday
+            return String(localized: .chatDateYesterday)
         }
         return ChatDaySeparatorItem.formatter.string(from: timestamp)
     }

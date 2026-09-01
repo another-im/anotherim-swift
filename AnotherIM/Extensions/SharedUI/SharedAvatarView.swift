@@ -31,13 +31,13 @@ enum SharedListRowIconSize {
     var font: Font {
         switch self {
         case .extraSmall:
-            .body3
+            SharedStyle.Fonts.body3
 
         case .small, .medium:
-            .body1
+            SharedStyle.Fonts.body1
 
         case .large:
-            .head1semibold
+            SharedStyle.Fonts.head1semibold
         }
     }
 }

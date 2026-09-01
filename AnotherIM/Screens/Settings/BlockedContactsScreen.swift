@@ -16,9 +16,9 @@ struct BlockedContactsScreen: View {
         Form {
             blockingSection
         }
-        .background(Color.Material.Background.light)
+        .background(SharedStyle.Colors.Background.light)
         .sharedTopBar(
-            title: L10n.Settings.Account.Blocking.header,
+            title: String(localized: .settingsAccountBlockingHeader),
             leading: {
                 SharedTopBarButton(
                     image: Image(systemName: "chevron.left"),
@@ -35,13 +35,13 @@ struct BlockedContactsScreen: View {
             viewModel.stop()
         }
         .alert(
-            L10n.Global.error,
+            .globalError,
             isPresented: Binding(
                 get: { viewModel.errorMessage != nil },
                 set: { if !$0 { viewModel.errorMessage = nil } }
             )
         ) {
-            Button(L10n.Global.ok, role: .cancel) {}
+            Button(.globalOk, role: .cancel) {}
         } message: {
             Text(viewModel.errorMessage ?? "")
         }
@@ -54,8 +54,8 @@ private extension BlockedContactsScreen {
             if let snapshot = viewModel.blocking {
                 switch snapshot.support {
                 case .unsupported:
-                    Text(L10n.Settings.Account.Blocking.unsupported)
-                        .foregroundStyle(Color.Material.Text.sub)
+                    Text(.settingsAccountBlockingUnsupported)
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
 
                 case .unknown:
                     loading(snapshot)
@@ -68,11 +68,11 @@ private extension BlockedContactsScreen {
                     }
                 }
             } else {
-                Text(L10n.Settings.Account.Blocking.unavailable)
-                    .foregroundStyle(Color.Material.Text.sub)
+                Text(.settingsAccountBlockingUnavailable)
+                    .foregroundStyle(SharedStyle.Colors.Text.sub)
             }
 
-            Button(L10n.Settings.Account.Blocking.refresh) {
+            Button(.settingsAccountBlockingRefresh) {
                 Task {
                     await viewModel.refresh()
                 }
@@ -84,14 +84,14 @@ private extension BlockedContactsScreen {
     @ViewBuilder
     func blockedContacts(_ jids: [String]) -> some View {
         if jids.isEmpty {
-            Text(L10n.Settings.Account.Blocking.empty)
-                .foregroundStyle(Color.Material.Text.sub)
+            Text(.settingsAccountBlockingEmpty)
+                .foregroundStyle(SharedStyle.Colors.Text.sub)
         } else {
             ForEach(jids, id: \.self) { jid in
                 HStack {
                     Text(jid)
                     Spacer()
-                    Button(L10n.Settings.Account.Blocking.unblock) {
+                    Button(.settingsAccountBlockingUnblock) {
                         Task {
                             await viewModel.unblock(jid)
                         }
@@ -100,7 +100,7 @@ private extension BlockedContactsScreen {
                 }
             }
 
-            Button(L10n.Settings.Account.Blocking.unblockAll, role: .destructive) {
+            Button(.settingsAccountBlockingUnblockAll, role: .destructive) {
                 Task {
                     await viewModel.unblockAll()
                 }
@@ -113,9 +113,9 @@ private extension BlockedContactsScreen {
     func loading(_ snapshot: BlockingSnapshot) -> some View {
         if let error = snapshot.error, !snapshot.pending {
             Text(error.localizedDescription)
-                .foregroundStyle(Color.Material.Text.sub)
+                .foregroundStyle(SharedStyle.Colors.Text.sub)
         } else {
-            ProgressView(L10n.Settings.Account.Blocking.loading)
+            ProgressView(.settingsAccountBlockingLoading)
         }
     }
 }

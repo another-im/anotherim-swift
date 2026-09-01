@@ -24,28 +24,28 @@ enum LoginError: Error, Equatable {
     var localizedText: String {
         switch self {
         case .invalidCredentials:
-            L10n.Login.Error.invalidCredentials
+            String(localized: .loginErrorInvalidCredentials)
 
         case .certificateRejected:
-            L10n.Certificate.Error.certificateRejected
+            String(localized: .certificateErrorCertificateRejected)
 
         case .serverUnavailable:
-            L10n.Login.Error.serverUnavailable
+            String(localized: .loginErrorServerUnavailable)
 
         case .connectionFailed:
-            L10n.Login.Error.connectionFailed
+            String(localized: .loginErrorConnectionFailed)
 
         case .certificateApprovalFailed:
-            L10n.Certificate.Error.certificateApprovalFailed
+            String(localized: .certificateErrorCertificateApprovalFailed)
 
         case .streamClosed:
-            L10n.Login.Error.streamClosed
+            String(localized: .loginErrorStreamClosed)
 
         case .accountAlreadyExists:
-            L10n.Settings.Accounts.Error.alreadyExists
+            String(localized: .settingsAccountsErrorAlreadyExists)
 
         case .unknown:
-            L10n.Login.Error.unknown
+            String(localized: .loginErrorUnknown)
         }
     }
 
@@ -56,11 +56,10 @@ enum LoginError: Error, Equatable {
             self = .certificateRejected
         } else if error.code == Int32(AXC_STATUS_TIMEOUT.rawValue) {
             self = .serverUnavailable
-        } else if [
-            AXC_STATUS_IO,
-            AXC_STATUS_TLS,
-            AXC_STATUS_CLOSED
-        ].contains(where: { error.code == Int32($0.rawValue) }) {
+        } else if
+            [AXC_STATUS_IO, AXC_STATUS_TLS, AXC_STATUS_CLOSED]
+                .contains(where: { error.code == Int32($0.rawValue) })
+        {
             self = .connectionFailed
         } else {
             self = .unknown

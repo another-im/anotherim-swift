@@ -3,8 +3,6 @@ import SwiftfulRouting
 import SwiftUI
 import UIKit
 
-private typealias Strings = L10n.ContactInfo
-
 struct ContactInfoScreen: View {
     @Environment(\.router) private var router
     @EnvironmentObject private var env: AppEnvironment
@@ -31,9 +29,9 @@ struct ContactInfoScreen: View {
                 removeSection
             }
         }
-        .background(Color.Material.Background.light)
+        .background(SharedStyle.Colors.Background.light)
         .sharedTopBar(
-            title: Strings.title,
+            title: String(localized: .contactInfoTitle),
             leading: {
                 SharedTopBarButton(
                     image: Image(systemName: "chevron.left"),
@@ -55,25 +53,25 @@ struct ContactInfoScreen: View {
             router.dismissScreen()
         }
         .alert(
-            L10n.Global.error,
+            String(localized: .globalError),
             isPresented: Binding(
                 get: { viewModel.errorMessage != nil },
                 set: { if !$0 { viewModel.errorMessage = nil } }
             )
         ) {
-            Button(L10n.Global.ok, role: .cancel) {}
+            Button(.globalOk, role: .cancel) {}
         } message: {
             Text(viewModel.errorMessage ?? "")
         }
-        .alert(Strings.Remove.title, isPresented: $showsRemoveAlert) {
-            Button(L10n.Global.cancel, role: .cancel) {}
-            Button(Strings.Remove.title, role: .destructive) {
+        .alert(String(localized: .contactInfoTitle), isPresented: $showsRemoveAlert) {
+            Button(.globalCancel, role: .cancel) {}
+            Button(String(localized: .contactInfoRemoveTitle), role: .destructive) {
                 Task {
                     await viewModel.removeContact()
                 }
             }
         } message: {
-            Text(Strings.Remove.message)
+            Text(.contactInfoRemoveMessage)
         }
     }
 }
@@ -81,30 +79,30 @@ struct ContactInfoScreen: View {
 private extension ContactInfoScreen {
     var profileSection: some View {
         Section {
-            VStack(spacing: UIConstants.Spacing.default) {
+            VStack(spacing: SharedStyle.Spacing.default) {
                 SharedAvatarView(
                     iconType: avatars.iconType(for: viewModel.peerJID, account: viewModel.owner),
                     iconSize: .large
                 )
 
                 Text(viewModel.displayName)
-                    .font(.head2semibold)
-                    .foregroundStyle(Color.Material.Text.main)
+                    .font(SharedStyle.Fonts.head2semibold)
+                    .foregroundStyle(SharedStyle.Colors.Text.main)
 
                 Button {
                     UIPasteboard.general.string = viewModel.peerJID.rawValue
                     router.showStatusToast(.normal(
                         iconName: "document.on.document",
-                        title: Strings.CopyJid.confirmation
+                        title: String(localized: .contactInfoCopyJidConfirmation)
                     ))
                 } label: {
-                    HStack(spacing: UIConstants.Spacing.small) {
+                    HStack(spacing: SharedStyle.Spacing.small) {
                         Text(viewModel.peerJID.rawValue)
-                            .foregroundStyle(Color.Material.Text.sub)
+                            .foregroundStyle(SharedStyle.Colors.Text.sub)
                         Image(systemName: "document.on.document")
-                            .foregroundStyle(Color.Material.Elements.active)
+                            .foregroundStyle(SharedStyle.Colors.Elements.active)
                     }
-                    .font(.body3)
+                    .font(SharedStyle.Fonts.body3)
                 }
 
                 if let calls = env.calls {
@@ -117,9 +115,9 @@ private extension ContactInfoScreen {
     }
 
     // var nicknameSection: some View {
-    //     Section(L10n.Settings.Profile.nickname) {
+    //     Section(String(localized:).Settings.Profile.nickname) {
     //         SharedNicknameEditor(
-    //             title: L10n.Settings.Profile.nickname,
+    //             title: String(localized:).Settings.Profile.nickname,
     //             text: $viewModel.rosterName,
     //             isEnabled: viewModel.canEditRoster,
     //             canSave: viewModel.canSaveRosterName,
@@ -154,7 +152,7 @@ private extension ContactInfoScreen {
             )
 
             SharedNicknameEditor(
-                title: L10n.Settings.Profile.nickname,
+                title: String(localized: .settingsProfileNickname),
                 text: $viewModel.rosterName,
                 isEnabled: viewModel.canEditRoster,
                 canSave: viewModel.canSaveRosterName,
@@ -167,33 +165,33 @@ private extension ContactInfoScreen {
             )
 
             LabeledContent(
-                Strings.Presence.status,
+                String(localized: .contactInfoPresenceStatus),
                 value: viewModel.presenceTitle
             )
 
             if let status = viewModel.presence?.status, !status.isEmpty {
-                LabeledContent(Strings.Presence.message, value: status)
+                LabeledContent(String(localized: .contactInfoPresenceMessage), value: status)
             }
         }
     }
 
     var resourcesSection: some View {
-        Section(Strings.Resources.section) {
+        Section(String(localized: .contactInfoResourcesSection)) {
             if viewModel.resources.isEmpty {
-                Text(Strings.Resources.empty)
-                    .foregroundStyle(Color.Material.Text.sub)
+                Text(.contactInfoResourcesEmpty)
+                    .foregroundStyle(SharedStyle.Colors.Text.sub)
             } else {
                 ForEach(viewModel.resources) { resource in
-                    VStack(alignment: .leading, spacing: UIConstants.Spacing.small) {
+                    VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
                         Text(resource.resource)
-                            .font(.body2)
+                            .font(SharedStyle.Fonts.body2)
                         HStack {
                             Text(viewModel.presenceTitle(resource.show))
                             Spacer()
-                            Text("\(Strings.Resources.priority): \(resource.priority)")
+                            Text("\(String(localized: .contactInfoResourcesPriority)) : \(resource.priority)")
                         }
-                        .font(.body3)
-                        .foregroundStyle(Color.Material.Text.sub)
+                        .font(SharedStyle.Fonts.body3)
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
                     }
                 }
             }
@@ -204,7 +202,7 @@ private extension ContactInfoScreen {
         Section {
             SharedListAttributedRow(
                 iconName: "photo.on.rectangle.angled",
-                title: Strings.Attachments.title,
+                title: String(localized: .contactInfoAttachmentsTitle),
                 actionIconType: .app,
                 action: {
                     router.showScreen(.push) { _ in
@@ -222,19 +220,19 @@ private extension ContactInfoScreen {
     @ViewBuilder
     var encryptionSection: some View {
         if viewModel.supportsOMEMO {
-            Section(Strings.Encryption.section) {
+            Section(String(localized: .contactInfoEncryptionSection)) {
                 SharedListAttributedRow(
                     iconName: viewModel.isOMEMOReady
                         ? "lock.fill"
                         : "lock.open",
-                    title: L10n.Omemo.Security.title,
+                    title: String(localized: .omemoSecurityTitle),
                     actionIconType: .app,
                     action: showEncryptionDetails
                 )
 
                 if let snapshot = viewModel.omemoDialog {
                     LabeledContent(
-                        L10n.Omemo.Security.Status.state,
+                        String(localized: .omemoSecurityStatusState),
                         value: snapshot.status.title
                     )
                 }
@@ -254,7 +252,7 @@ private extension ContactInfoScreen {
 
     var removeSection: some View {
         Section {
-            Button(Strings.Remove.title, role: .destructive) {
+            Button(.contactInfoRemoveTitle, role: .destructive) {
                 showsRemoveAlert = true
             }
             .disabled(!viewModel.canEditRoster || viewModel.isWorking)
@@ -262,7 +260,7 @@ private extension ContactInfoScreen {
     }
 
     func callActions(_ calls: CallsModel) -> some View {
-        HStack(spacing: UIConstants.Spacing.default) {
+        HStack(spacing: SharedStyle.Spacing.default) {
             SharedTopBarButton(
                 image: Image(systemName: "phone.fill"),
                 isEnabled: viewModel.canCall && !calls.hasLiveCall
@@ -352,6 +350,7 @@ final class ContactInfoViewModel: ObservableObject {
         switch omemoDialog?.status {
         case .readyOMEMO1, .readyOMEMO2:
             return true
+
         default:
             return false
         }
@@ -379,7 +378,7 @@ final class ContactInfoViewModel: ObservableObject {
 
     var presenceTitle: String {
         guard let presence, presence.isAvailable else {
-            return L10n.Contacts.Presence.offline
+            return String(localized: .contactsPresenceOnline)
         }
         return presenceTitle(presence.show)
     }
@@ -387,19 +386,19 @@ final class ContactInfoViewModel: ObservableObject {
     func presenceTitle(_ show: PresenceShow) -> String {
         switch show {
         case .available:
-            L10n.Contacts.Presence.online
+            return String(localized: .contactsPresenceOnline)
 
         case .chat:
-            Strings.Presence.chat
+            return String(localized: .contactInfoPresenceChat)
 
         case .away:
-            Strings.Presence.away
+            return String(localized: .contactInfoPresenceAway)
 
         case .extendedAway:
-            Strings.Presence.extendedAway
+            return String(localized: .contactInfoPresenceExtendedAway)
 
         case .doNotDisturb:
-            Strings.Presence.doNotDisturb
+            return String(localized: .contactInfoPresenceDoNotDisturb)
         }
     }
 
@@ -568,9 +567,7 @@ private extension ContactInfoViewModel {
         savedRosterName = value
     }
 
-    func perform(
-        operation: (XMPPRuntime, XMPPClientID) async throws -> Void
-    ) async -> Bool {
+    func perform(operation: (XMPPRuntime, XMPPClientID) async throws -> Void) async -> Bool {
         guard !isWorking, connection.permitsOnlineActions else { return false }
         isWorking = true
         defer { isWorking = false }

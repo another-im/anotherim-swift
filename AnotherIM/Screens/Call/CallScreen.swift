@@ -28,7 +28,7 @@ struct CallScreen: View {
             .padding(.horizontal, 24)
             .padding(.vertical, 18)
         }
-        .background(Color.Material.Background.dark)
+        .background(SharedStyle.Colors.Background.dark)
         .foregroundStyle(.white)
         .ignoresSafeArea()
         .contentShape(Rectangle())
@@ -191,26 +191,26 @@ private extension CallScreen {
                 HStack(spacing: 24) {
                     control(
                         icon: call.isSpeakerEnabled ? "speaker.wave.3.fill" : "speaker.wave.2.fill",
-                        title: L10n.Call.Action.speaker,
+                        title: String(localized: .callActionSpeaker),
                         selected: call.isSpeakerEnabled,
                         action: calls.toggleSpeaker
                     )
                     control(
                         icon: call.isMuted ? "mic.slash.fill" : "mic.fill",
-                        title: L10n.Call.Action.mute,
+                        title: String(localized: .callActionMute),
                         selected: call.isMuted,
                         action: calls.toggleMute
                     )
                     if call.isVideo {
                         control(
                             icon: call.isVideoEnabled ? "video.fill" : "video.slash.fill",
-                            title: L10n.Call.Action.video,
+                            title: String(localized: .callActionVideo),
                             selected: call.isVideoEnabled,
                             action: calls.toggleVideo
                         )
                         control(
                             icon: "camera.rotate.fill",
-                            title: L10n.Call.Action.flip,
+                            title: String(localized: .callActionFlip),
                             selected: false,
                             action: calls.switchCamera
                         )
@@ -225,7 +225,7 @@ private extension CallScreen {
                         .clipShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(L10n.Call.Action.end)
+                .accessibilityLabel(.callActionEnd)
             }
             .padding(.bottom, 34)
         }
@@ -239,17 +239,17 @@ private extension CallScreen {
 
             HStack(spacing: 16) {
                 if reason == .permissionDenied {
-                    Button(L10n.Call.Action.settings) {
+                    Button(.callActionSettings) {
                         guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
                         openURL(url)
                     }
                     .buttonStyle(.borderedProminent)
                 } else if call.direction == .outgoing, reason.permitsRetry {
-                    Button(L10n.Call.Action.retry, action: calls.retry)
+                    Button(.callActionRetry, action: calls.retry)
                         .buttonStyle(.borderedProminent)
                 }
 
-                Button(L10n.Call.Action.close, action: calls.closeFinished)
+                Button(.callActionClose, action: calls.closeFinished)
                     .buttonStyle(.bordered)
             }
         }
@@ -292,29 +292,29 @@ private extension CallScreen {
     func status(at date: Date) -> String {
         switch call.phase {
         case .preparing:
-            L10n.Call.Status.preparing
+            String(localized: .callStatusPreparing)
 
         case .calling:
-            L10n.Call.Status.calling
+            String(localized: .callStatusCalling)
 
         case .ringing:
             if call.direction == .incoming {
-                L10n.Call.Status.incoming
+                String(localized: .callStatusIncoming)
             } else {
-                L10n.Call.Status.ringing
+                String(localized: .callStatusRinging)
             }
 
         case .connecting:
-            L10n.Call.Status.connecting
+            String(localized: .callStatusConnecting)
 
         case .connected:
             duration(from: call.connectedAt, to: date)
 
         case .reconnecting:
-            L10n.Call.Status.reconnecting
+            String(localized: .callStatusReconnecting)
 
         case .ending:
-            L10n.Call.Status.ending
+            String(localized: .callStatusEnding)
 
         case .finished(let reason):
             finishText(reason)
@@ -322,26 +322,26 @@ private extension CallScreen {
     }
 
     func duration(from start: Date?, to end: Date) -> String {
-        guard let start else { return L10n.Call.Status.active }
+        guard let start else { return String(localized: .callStatusActive) }
         let seconds = max(0, Int(end.timeIntervalSince(start)))
         return String(format: "%02d:%02d", seconds / 60, seconds % 60)
     }
 
     func finishText(_ reason: Call.FinishReason) -> String {
         switch reason {
-        case .ended: L10n.Call.Finish.ended
-        case .busy: L10n.Call.Finish.busy
-        case .declined: L10n.Call.Finish.declined
-        case .cancelled: L10n.Call.Finish.cancelled
-        case .timeout: L10n.Call.Finish.timeout
-        case .unsupported: L10n.Call.Finish.unsupported
-        case .connectivityError: L10n.Call.Finish.connectivity
-        case .applicationError: L10n.Call.Finish.application
-        case .identityUntrusted: L10n.Call.Finish.identityUntrusted
-        case .permissionDenied: L10n.Call.Finish.permission
-        case .callKitFailed: L10n.Call.Finish.callkit
-        case .accountUnavailable: L10n.Call.Finish.account
-        case .answeredElsewhere: L10n.Call.Finish.answeredElsewhere
+        case .ended: String(localized: .callFinishEnded)
+        case .busy: String(localized: .callFinishBusy)
+        case .declined: String(localized: .callFinishDeclined)
+        case .cancelled: String(localized: .callFinishCancelled)
+        case .timeout: String(localized: .callFinishTimeout)
+        case .unsupported: String(localized: .callFinishUnsupported)
+        case .connectivityError: String(localized: .callFinishConnectivity)
+        case .applicationError: String(localized: .callFinishApplication)
+        case .identityUntrusted: String(localized: .callFinishIdentityUntrusted)
+        case .permissionDenied: String(localized: .callFinishPermission)
+        case .callKitFailed: String(localized: .callFinishCallkit)
+        case .accountUnavailable: String(localized: .callFinishAccount)
+        case .answeredElsewhere: String(localized: .callFinishAnsweredElsewhere)
         }
     }
 }

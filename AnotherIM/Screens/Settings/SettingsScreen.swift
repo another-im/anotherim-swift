@@ -33,9 +33,9 @@ struct SettingsScreen: View {
             globalSettingsSections
             diagnosticsSection
         }
-        .background(Color.Material.Background.light)
+        .background(SharedStyle.Colors.Background.light)
         .sharedTopBar(
-            title: L10n.Settings.Main.title,
+            title: String(localized: .settingsMainTitle),
             subtitle: nil,
             leading: {
                 if presentation == .welcome {
@@ -52,20 +52,20 @@ struct SettingsScreen: View {
             await viewModel.activate()
         }
         .confirmationDialog(
-            L10n.Settings.Accounts.new,
+            String(localized: .settingsAccountsNew),
             isPresented: $showsAddAccountDialog,
             titleVisibility: .visible
         ) {
-            Button(L10n.Settings.Accounts.Actions.login) {
+            Button(String(localized: .settingsAccountsActionsLogin)) {
                 showLogin()
             }
-            Button(L10n.Settings.Accounts.Actions.register) {
+            Button(String(localized: .settingsAccountsActionsRegister)) {
                 showRegistration()
             }
-            Button(L10n.Global.cancel, role: .cancel) {}
+            Button(.globalCancel, role: .cancel) {}
         }
         // .confirmationDialog(
-        //     L10n.Settings.Support.help,
+        //     String(localized:).Settings.Support.help,
         //     isPresented: $showsSupportAccountDialog,
         //     titleVisibility: .visible
         // ) {
@@ -74,17 +74,17 @@ struct SettingsScreen: View {
         //             showSupportChat(account)
         //         }
         //     }
-        //     Button(L10n.Global.cancel, role: .cancel) {}
+        //     Button(String(localized:).Global.cancel, role: .cancel) {}
         // }
         .alert(
-            L10n.Settings.Accounts.Actions.Alert.warning,
+            String(localized: .settingsAccountsActionsAlertWarning),
             isPresented: Binding(
                 get: { accountPendingDisable != nil },
                 set: { if !$0 { accountPendingDisable = nil } }
             )
         ) {
-            Button(L10n.Global.cancel, role: .cancel) {}
-            Button(L10n.Settings.Accounts.Actions.Alert.disable, role: .destructive) {
+            Button(.globalCancel, role: .cancel) {}
+            Button(String(localized: .settingsAccountsActionsAlertDisable), role: .destructive) {
                 guard let accountPendingDisable else { return }
                 self.accountPendingDisable = nil
                 Task {
@@ -92,29 +92,29 @@ struct SettingsScreen: View {
                 }
             }
         } message: {
-            Text(L10n.Settings.Accounts.Actions.Alert.message)
+            Text(.settingsAccountsActionsAlertMessage)
         }
         .alert(
-            L10n.Settings.Diagnostics.deleteLogs,
+            String(localized: .settingsDiagnosticsDeleteLogs),
             isPresented: $showsDeleteLogsAlert
         ) {
-            Button(L10n.Global.cancel, role: .cancel) {}
-            Button(L10n.Settings.Diagnostics.deleteLogs, role: .destructive) {
+            Button(.globalCancel, role: .cancel) {}
+            Button(.settingsDiagnosticsDeleteLogs, role: .destructive) {
                 Task {
                     await deleteLogs()
                 }
             }
         } message: {
-            Text(L10n.Settings.Diagnostics.deleteConfirmation)
+            Text(.settingsDiagnosticsDeleteConfirmation)
         }
         .alert(
-            L10n.Global.error,
+            String(localized: .globalError),
             isPresented: Binding(
                 get: { viewModel.errorMessage != nil },
                 set: { if !$0 { viewModel.errorMessage = nil } }
             )
         ) {
-            Button(L10n.Global.ok, role: .cancel) {}
+            Button(.globalOk, role: .cancel) {}
         } message: {
             Text(viewModel.errorMessage ?? "")
         }
@@ -126,7 +126,7 @@ struct SettingsScreen: View {
 
 private extension SettingsScreen {
     var accountsSection: some View {
-        Section(L10n.Settings.Accounts.header) {
+        Section(String(localized: .settingsAccountsHeader)) {
             ForEach(viewModel.accounts) { account in
                 SharedActionListRow(
                     iconType: .charCircle(account.record.bareJID),
@@ -141,7 +141,7 @@ private extension SettingsScreen {
                     },
                     subBlock: {
                         Text(account.connection.label(enabled: viewModel.isEnabled(account)))
-                            .font(.body3)
+                            .font(SharedStyle.Fonts.body3)
                             .foregroundStyle(account.connection.tint(enabled: viewModel.isEnabled(account)))
                             .lineLimit(1)
                     }
@@ -151,7 +151,7 @@ private extension SettingsScreen {
 
             SharedListAttributedRow(
                 iconName: "person.badge.plus",
-                title: L10n.Settings.Accounts.new,
+                title: String(localized: .settingsAccountsNew),
                 actionIconType: .add,
                 action: {
                     showsAddAccountDialog = true
@@ -163,10 +163,10 @@ private extension SettingsScreen {
 
     var globalSettingsSections: some View {
         Group {
-            Section(L10n.Settings.General.header) {
+            Section(String(localized: .settingsGeneralHeader)) {
                 SharedListAttributedRow(
                     iconName: "lock",
-                    title: L10n.Settings.General.privacy,
+                    title: String(localized: .settingsGeneralPrivacy),
                     actionIconType: .app,
                     action: {
                         router.showScreen(.push) { _ in
@@ -177,7 +177,7 @@ private extension SettingsScreen {
 
                 SharedListAttributedRow(
                     iconName: "apple.logo",
-                    title: L10n.Settings.General.ios,
+                    title: String(localized: .settingsGeneralIos),
                     actionIconType: .outside,
                     action: {
                         openURL(UIApplication.openSettingsURLString)
@@ -185,10 +185,10 @@ private extension SettingsScreen {
                 )
             }
 
-            Section(L10n.Settings.Preferences.header) {
+            Section(String(localized: .settingsPreferencesHeader)) {
                 SharedListAttributedRow(
                     iconName: "paintpalette",
-                    title: L10n.Settings.Preferences.interface,
+                    title: String(localized: .settingsPreferencesInterface),
                     actionIconType: .app,
                     action: {
                         router.showScreen(.push) { _ in
@@ -198,7 +198,7 @@ private extension SettingsScreen {
                 )
                 SharedListAttributedRow(
                     iconName: "paperclip",
-                    title: L10n.Settings.Preferences.attachments,
+                    title: String(localized: .settingsPreferencesAttachments),
                     actionIconType: .app,
                     action: {
                         router.showScreen(.push) { _ in
@@ -208,10 +208,10 @@ private extension SettingsScreen {
                 )
             }
 
-            Section(L10n.Settings.Support.header) {
+            Section(String(localized: .settingsSupportHeader)) {
                 SharedListAttributedRow(
                     iconName: "questionmark.circle",
-                    title: L10n.Settings.Support.help,
+                    title: String(localized: .settingsSupportHelp),
                     actionIconType: .app,
                     action: {
                         openURL(AppVersion.supportContactUrl)
@@ -221,19 +221,19 @@ private extension SettingsScreen {
             }
 
             Section(
-                header: Text(L10n.Settings.About.header),
-                footer: VStack(spacing: UIConstants.Spacing.default) {
+                header: Text(.settingsAboutHeader),
+                footer: VStack(spacing: SharedStyle.Spacing.default) {
                     Text(AppVersion.version)
-                        .font(.body3)
-                        .foregroundStyle(Color.Material.Text.sub)
+                        .font(SharedStyle.Fonts.body3)
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, UIConstants.Padding.small)
+                .padding(.vertical, SharedStyle.Padding.small)
             ) {
                 SharedListAttributedRow(
                     iconName: "app",
-                    title: L10n.Settings.About.application,
+                    title: String(localized: .settingsAboutApplication),
                     actionIconType: .outside,
                     action: {
                         openURL(AppVersion.applicationUrlString)
@@ -241,7 +241,7 @@ private extension SettingsScreen {
                 )
                 SharedListAttributedRow(
                     iconName: "hand.raised",
-                    title: L10n.Settings.About.privacy,
+                    title: String(localized: .settingsAboutPrivacy),
                     actionIconType: .outside,
                     action: {
                         openURL(AppVersion.privacyPolicyUrlString)
@@ -250,7 +250,7 @@ private extension SettingsScreen {
 
                 SharedListAttributedRow(
                     iconName: "ellipsis.curlybraces",
-                    title: L10n.Settings.About.opensource,
+                    title: String(localized: .settingsAboutOpensource),
                     actionIconType: .outside,
                     action: {
                         openURL(AppVersion.openSourceUrlString)
@@ -259,7 +259,7 @@ private extension SettingsScreen {
 
                 SharedListAttributedRow(
                     iconName: "star",
-                    title: L10n.Settings.About.rate,
+                    title: String(localized: .settingsAboutRate),
                     actionIconType: .outside,
                     action: {
                         openURL(AppVersion.appstoreReviewUrlString)
@@ -270,10 +270,10 @@ private extension SettingsScreen {
     }
 
     var diagnosticsSection: some View {
-        Section(L10n.Settings.Diagnostics.header) {
+        Section(String(localized: .settingsDiagnosticsHeader)) {
             SharedListAttributedRow(
                 iconName: "square.and.arrow.up",
-                title: L10n.Settings.Diagnostics.shareLogs,
+                title: String(localized: .settingsDiagnosticsShareLogs),
                 role: .normal,
                 actionIconType: .none,
                 action: {
@@ -285,7 +285,7 @@ private extension SettingsScreen {
             .disabled(isDeletingLogs)
             SharedListAttributedRow(
                 iconName: "trash",
-                title: L10n.Settings.Diagnostics.deleteLogs,
+                title: String(localized: .settingsDiagnosticsDeleteLogs),
                 role: .destructive,
                 actionIconType: .none,
                 action: {
@@ -295,7 +295,7 @@ private extension SettingsScreen {
             .disabled(isDeletingLogs)
             SharedListAttributedRow(
                 iconName: "lock.fill",
-                title: L10n.Settings.lock,
+                title: String(localized: .settingsLock),
                 role: .destructive,
                 actionIconType: .none,
                 action: {
@@ -378,12 +378,12 @@ private extension SettingsScreen {
 
         do {
             guard let url = try await env.exportLogURL() else {
-                router.showStatusToast(.warning(title: L10n.Settings.Diagnostics.noLogs))
+                router.showStatusToast(.warning(title: String(localized: .settingsDiagnosticsNoLogs)))
                 return
             }
             sharePayload = SettingsSharePayload(url: url)
         } catch {
-            router.showStatusToast(.warning(title: L10n.Settings.Diagnostics.exportFailed))
+            router.showStatusToast(.warning(title: String(localized: .settingsDiagnosticsExportFailed)))
         }
     }
 
@@ -397,10 +397,10 @@ private extension SettingsScreen {
             try await env.clearLogs()
             router.showStatusToast(.normal(
                 iconName: "trash",
-                title: L10n.Settings.Diagnostics.deleteSuccess
+                title: String(localized: .settingsDiagnosticsDeleteSuccess)
             ))
         } catch {
-            router.showStatusToast(.warning(title: L10n.Settings.Diagnostics.deleteFailed))
+            router.showStatusToast(.warning(title: String(localized: .settingsDiagnosticsDeleteFailed)))
         }
     }
 }
@@ -422,40 +422,40 @@ private struct SettingsActivityView: UIViewControllerRepresentable {
 
 private extension XMPPConnectionState {
     func label(enabled: Bool) -> String {
-        guard enabled else { return L10n.Settings.Accounts.Status.disabled }
+        guard enabled else { return String(localized: .settingsAccountsStatusDisabled) }
 
         switch self {
         case .stopped:
-            return L10n.Settings.Accounts.Status.offline
+            return String(localized: .settingsAccountsStatusOffline)
 
         case .connecting:
-            return L10n.Settings.Accounts.Status.connecting
+            return String(localized: .settingsAccountsStatusConnecting)
 
         case .authenticating:
-            return L10n.Settings.Accounts.Status.authenticating
+            return String(localized: .settingsAccountsStatusAuthenticating)
 
         case .sessionReady, .synchronizing:
-            return L10n.Settings.Accounts.Status.synchronizing
+            return String(localized: .settingsAccountsStatusSynchronizing)
 
         case .ready:
-            return L10n.Settings.Accounts.Status.online
+            return String(localized: .settingsAccountsStatusOnline)
 
         case .disconnecting:
-            return L10n.Settings.Accounts.Status.offline
+            return String(localized: .settingsAccountsStatusOffline)
 
         case .suspended:
-            return L10n.Settings.Accounts.Status.suspended
+            return String(localized: .settingsAccountsStatusSuspended)
 
         case .reconnecting:
-            return L10n.Settings.Accounts.Status.reconnecting
+            return String(localized: .settingsAccountsStatusReconnecting)
 
         case .failed:
-            return L10n.Settings.Accounts.Status.failed
+            return String(localized: .settingsAccountsStatusFailed)
         }
     }
 
     func tint(enabled: Bool) -> Color {
-        guard enabled else { return Color.Material.Text.sub }
+        guard enabled else { return SharedStyle.Colors.Text.sub }
 
         switch self {
         case .ready:
@@ -465,7 +465,7 @@ private extension XMPPConnectionState {
             return .red
 
         case .stopped, .suspended:
-            return Color.Material.Text.sub
+            return SharedStyle.Colors.Text.sub
 
         default:
             return .orange

@@ -28,7 +28,7 @@ struct ChatScreen: View {
             contentVersions: viewModel.messageContentVersions,
             isLoadingOlder: viewModel.isLoadingOlder,
             contentInsets: .init(
-                top: UIConstants.TopBar.height + securityStatusHeight,
+                top: SharedStyle.TopBar.height + securityStatusHeight,
                 left: 0,
                 bottom: inputHeight,
                 right: 0
@@ -170,8 +170,8 @@ private extension ChatScreen {
             onPickerError: viewModel.reportAttachmentPickerError,
             onSend: viewModel.sendMessage
         )
-        .padding(.horizontal, UIConstants.Padding.default)
-        .padding(.vertical, UIConstants.Padding.small)
+        .padding(.horizontal, SharedStyle.Padding.default)
+        .padding(.vertical, SharedStyle.Padding.small)
         .onGeometryChange(for: CGFloat.self) { geometry in
             geometry.size.height
         } action: { newHeight in
@@ -205,12 +205,12 @@ private extension ChatScreen {
                     scrollCommandToken &+= 1
                 } label: {
                     Image(systemName: "arrow.down")
-                        .foregroundStyle(Color.Material.Elements.active)
+                        .foregroundStyle(SharedStyle.Colors.Elements.active)
                         .frame(width: 44, height: 44)
-                        .materialBackground(cornerRadius: UIConstants.CornerRadius.big)
+                        .materialBackground(cornerRadius: SharedStyle.CornerRadius.big)
                 }
-                .padding(.trailing, UIConstants.Padding.medium)
-                .padding(.bottom, inputHeight + UIConstants.Padding.small)
+                .padding(.trailing, SharedStyle.Padding.medium)
+                .padding(.bottom, inputHeight + SharedStyle.Padding.small)
             }
         }
     }
@@ -294,16 +294,16 @@ struct ChatAttachmentPreview: View {
                     .background(Color.black)
                     .ignoresSafeArea()
             } else {
-                VStack(spacing: UIConstants.Spacing.medium) {
+                VStack(spacing: SharedStyle.Spacing.medium) {
                     Image(systemName: "doc.fill")
                         .font(.system(size: 64))
-                        .foregroundStyle(Color.Material.Elements.active)
+                        .foregroundStyle(SharedStyle.Colors.Elements.active)
                     Text(payload.content.name)
-                        .font(.body1)
+                        .font(SharedStyle.Fonts.body1)
                         .multilineTextAlignment(.center)
                     Text(payload.content.data.count.formatted(.byteCount(style: .file)))
-                        .font(.sub1)
-                        .foregroundStyle(Color.Material.Text.sub)
+                        .font(SharedStyle.Fonts.sub1)
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }
                 .padding()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -319,7 +319,7 @@ struct ChatAttachmentPreview: View {
                     .foregroundStyle(.white)
             }
             .padding()
-            .accessibilityLabel(L10n.Global.cancel)
+            .accessibilityLabel(.globalCancel)
         }
         .background(Color.black.ignoresSafeArea())
     }

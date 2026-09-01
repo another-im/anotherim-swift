@@ -5,14 +5,14 @@ private struct LightShadowView: ViewModifier {
         content
             .shadow(
                 // color: Color.black.opacity(0.08),
-                color: Color.Material.Shape.black.opacity(0.08),
+                color: SharedStyle.Colors.Shape.black.opacity(0.08),
                 radius: 12,
                 x: 0,
                 y: 4
             )
             .shadow(
                 // color: Color.black.opacity(0.04),
-                color: Color.Material.Shape.black.opacity(0.04),
+                color: SharedStyle.Colors.Shape.black.opacity(0.04),
                 radius: 4,
                 x: 0,
                 y: 2

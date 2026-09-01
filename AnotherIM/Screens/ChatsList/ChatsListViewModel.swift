@@ -51,7 +51,7 @@ final class ChatsListViewModel: ObservableObject {
 
     func displayName(for peerJID: BareJID, owner: BareJID) -> String {
         if peerJID == owner {
-            return L10n.ChatsList.selfNotes
+            return String(localized: .chatsListSelfNotes)
         }
         return displayNames[owner]?[peerJID]
             ?? peerJID.localpart
@@ -373,7 +373,7 @@ private extension ChatsListViewModel {
         displayNames[owner] = items.reduce(into: [:]) { result, item in
             let peerJID = item.peerJID
             if peerJID == owner {
-                result[peerJID] = L10n.ChatsList.selfNotes
+                result[peerJID] = String(localized: .chatsListSelfNotes)
             } else {
                 result[peerJID] = rosterNames[owner]?[peerJID]
                     ?? nicknames[owner]?[peerJID]

@@ -11,8 +11,8 @@ struct SharedSearchBar: View {
 
     init(
         text: Binding<String>,
-        placeholder: String = L10n.Global.search,
-        cancelTitle: String = L10n.Global.cancel,
+        placeholder: String = String(localized: .globalSearch),
+        cancelTitle: String = String(localized: .globalCancel),
         onCancel: @escaping @MainActor () -> Void = {}
     ) {
         _text = text
@@ -22,12 +22,12 @@ struct SharedSearchBar: View {
     }
 
     var body: some View {
-        HStack(spacing: UIConstants.Spacing.halfBig) {
+        HStack(spacing: SharedStyle.Spacing.halfBig) {
             fieldView
-                .frame(height: UIConstants.SearchBar.fieldHeight)
+                .frame(height: SharedStyle.SearchBar.fieldHeight)
                 .background(Material.ultraThinMaterial)
                 .clipShape(RoundedRectangle(
-                    cornerRadius: UIConstants.SearchBar.fieldHeight / 2.0,
+                    cornerRadius: SharedStyle.SearchBar.fieldHeight / 2.0,
                     style: .continuous
                 ))
 
@@ -37,26 +37,26 @@ struct SharedSearchBar: View {
                     isFocused = false
                     onCancel()
                 }
-                .font(.body1)
-                .foregroundStyle(Color.Material.Elements.active)
+                .font(SharedStyle.Fonts.body1)
+                .foregroundStyle(SharedStyle.Colors.Elements.active)
                 .buttonStyle(.plain)
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
-        .padding(.horizontal, UIConstants.Padding.default)
-        .padding(.vertical, UIConstants.Padding.medium)
+        .padding(.horizontal, SharedStyle.Padding.default)
+        .padding(.vertical, SharedStyle.Padding.medium)
         .animation(.snappy(duration: 0.18), value: isFocused)
     }
 
     private var fieldView: some View {
-        HStack(spacing: UIConstants.Spacing.halfBig) {
+        HStack(spacing: SharedStyle.Spacing.halfBig) {
             Image(systemName: "magnifyingglass")
-                .font(.body1)
-                .foregroundStyle(Color.Material.Text.sub)
+                .font(SharedStyle.Fonts.body1)
+                .foregroundStyle(SharedStyle.Colors.Text.sub)
 
             TextField(placeholder, text: $text)
-                .font(.body1)
-                .foregroundStyle(Color.Material.Text.sub)
+                .font(SharedStyle.Fonts.body1)
+                .foregroundStyle(SharedStyle.Colors.Text.sub)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .focused($isFocused)
@@ -66,12 +66,12 @@ struct SharedSearchBar: View {
                     text = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.body1)
-                        .foregroundStyle(Color.Material.Text.sub)
+                        .font(SharedStyle.Fonts.body1)
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, UIConstants.Padding.small)
+        .padding(.horizontal, SharedStyle.Padding.small)
     }
 }

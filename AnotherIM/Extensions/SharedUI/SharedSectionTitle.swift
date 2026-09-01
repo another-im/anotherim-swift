@@ -7,8 +7,8 @@ struct SharedSectionTitle: View {
         HStack(spacing: 0) {
             // Text
             Text(text)
-                .foregroundStyle(Color.Material.Text.sub)
-                .font(.body3)
+                .foregroundStyle(SharedStyle.Colors.Text.sub)
+                .font(SharedStyle.Fonts.body3)
                 .padding(.leading, 16)
                 .padding(.top, 16)
             Spacer()
@@ -16,6 +16,6 @@ struct SharedSectionTitle: View {
         .listRowInsets(.zero)
         .listRowSeparator(.hidden)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.Material.Background.light)
+        .background(SharedStyle.Colors.Background.light)
     }
 }

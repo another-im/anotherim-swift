@@ -39,7 +39,7 @@ final class AddContactViewModel: ObservableObject {
                 .sorted()
             ownerCredentials = ownerCredentials ?? activeAccounts.first
         } catch {
-            addPhase = .failed(L10n.Contacts.Add.Error.noAccount)
+            addPhase = .failed(String(localized: .contactsAddErrorNoAccount))
         }
     }
 
@@ -51,11 +51,11 @@ final class AddContactViewModel: ObservableObject {
     func save() {
         guard addPhase != .inProgress else { return }
         guard let ownerCredentials else {
-            addPhase = .failed(L10n.Contacts.Add.Error.noAccount)
+            addPhase = .failed(String(localized: .contactsAddErrorNoAccount))
             return
         }
         guard let contactJID = Self.makeContactJID(contactJID) else {
-            addPhase = .failed(L10n.Contacts.Add.Error.invalidJid)
+            addPhase = .failed(String(localized: .contactsAddErrorInvalidJid))
             return
         }
         guard contactJID != ownerCredentials else {
@@ -89,7 +89,7 @@ final class AddContactViewModel: ObservableObject {
             } catch is CancellationError {
                 addPhase = .idle
             } catch {
-                addPhase = .failed(L10n.Contacts.Add.Error.performing)
+                addPhase = .failed(String(localized: .contactsAddErrorPerforming))
             }
         }
     }

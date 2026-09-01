@@ -20,20 +20,20 @@ struct PinCodeScreen: View {
 
                 VStack(spacing: 24) {
                     Text(viewModel.title)
-                        .font(.head2semibold)
-                        .foregroundStyle(Color.Material.Text.main)
+                        .font(SharedStyle.Fonts.head2semibold)
+                        .foregroundStyle(SharedStyle.Colors.Text.main)
 
                     if let message = viewModel.message {
                         Text(message)
-                            .font(.body2)
+                            .font(SharedStyle.Fonts.body2)
                             .multilineTextAlignment(.center)
-                            .foregroundStyle(Color.Material.Text.sub)
+                            .foregroundStyle(SharedStyle.Colors.Text.sub)
                             .lineLimit(nil)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.horizontal, 16)
                     }
 
-                    HStack(spacing: UIConstants.Spacing.big) {
+                    HStack(spacing: SharedStyle.Spacing.big) {
                         ForEach(0 ..< 6, id: \.self) { index in
                             PinDotView(isFilled: index < viewModel.pinCode.count)
                         }
@@ -50,7 +50,7 @@ struct PinCodeScreen: View {
 
                 Spacer()
             }
-            .padding(UIConstants.Padding.default)
+            .padding(SharedStyle.Padding.default)
             .disabled(viewModel.isBusy)
             .skeleton { viewModel.isBusy }
         }
@@ -64,11 +64,11 @@ private struct PinDotView: View {
 
     var body: some View {
         Circle()
-            .fill(isFilled ? Color.Material.Shape.transparentLight : Color.Material.Shape.transparentLight.opacity(0.3))
+            .fill(isFilled ? SharedStyle.Colors.Shape.transparentLight : SharedStyle.Colors.Shape.transparentLight.opacity(0.3))
             .frame(width: 14, height: 14)
             .overlay(
                 Circle()
-                    .stroke(Color.Material.Shape.transparentLight.opacity(0.5), lineWidth: 1)
+                    .stroke(SharedStyle.Colors.Shape.transparentLight.opacity(0.5), lineWidth: 1)
             )
             .scaleEffect(isFilled ? 1.0 : 0.9)
             .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isFilled)
@@ -90,7 +90,7 @@ private struct PinKeyboardView: View {
 
     var body: some View {
         // Pin Keyboard
-        VStack(spacing: UIConstants.Spacing.big) {
+        VStack(spacing: SharedStyle.Spacing.big) {
             // Buttons 1-9
             ForEach(0 ..< 3) { row in
                 HStack(spacing: Style.buttonSpacing) {
@@ -117,7 +117,7 @@ private struct PinKeyboardView: View {
                 Button(action: onDelete) {
                     Image(systemName: "delete.left.fill")
                         .font(Style.buttonFont)
-                        .foregroundStyle(Color.Material.Shape.transparentLight)
+                        .foregroundStyle(SharedStyle.Colors.Shape.transparentLight)
                 }
                 .frame(width: Style.buttonSize, height: Style.buttonSize, alignment: .trailing)
                 .opacity(isDeleteVisible ? 1 : 0)
@@ -136,11 +136,11 @@ private struct PinNumberButton: View {
         Button(action: action) {
             Text(number)
                 .font(Style.buttonFont)
-                .foregroundStyle(Color.Material.Text.main)
+                .foregroundStyle(SharedStyle.Colors.Text.main)
                 .frame(width: Style.buttonSize, height: Style.buttonSize)
                 .background {
                     Circle()
-                        .fill(Color.Material.Shape.transparentLight.opacity(0.2))
+                        .fill(SharedStyle.Colors.Shape.transparentLight.opacity(0.2))
                 }
         }
         .buttonStyle(PressableButtonStyle())

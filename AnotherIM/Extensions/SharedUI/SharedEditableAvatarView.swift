@@ -31,7 +31,7 @@ private extension SharedEditableAvatarView {
                 Button {
                     showsPicker = true
                 } label: {
-                    Label(L10n.Settings.Profile.setAvatar, systemImage: "photo")
+                    Label(String(localized: .settingsProfileSetAvatar), systemImage: "photo")
                 }
 
                 Divider()
@@ -39,7 +39,7 @@ private extension SharedEditableAvatarView {
                 Button(role: .destructive) {
                     clearAction()
                 } label: {
-                    Label(L10n.Settings.Profile.clearAvatar, systemImage: "trash")
+                    Label(String(localized: .settingsProfileClearAvatar), systemImage: "trash")
                 }
             } label: {
                 avatarLabel
@@ -67,14 +67,14 @@ private extension SharedEditableAvatarView {
     var editBadge: some View {
         ZStack {
             Circle()
-                .fill(Color.Material.Background.light)
+                .fill(SharedStyle.Colors.Background.light)
 
             if isUpdating {
                 ProgressView()
             } else {
                 Image(systemName: "camera.fill")
-                    .font(.body4)
-                    .foregroundStyle(Color.Material.Elements.active)
+                    .font(SharedStyle.Fonts.body4)
+                    .foregroundStyle(SharedStyle.Colors.Elements.active)
             }
         }
         .frame(
@@ -83,7 +83,7 @@ private extension SharedEditableAvatarView {
         )
         .overlay {
             Circle()
-                .stroke(Color.Material.Shape.lightBorder, lineWidth: 1)
+                .stroke(SharedStyle.Colors.Shape.lightBorder, lineWidth: 1)
         }
         .lightShadow()
     }

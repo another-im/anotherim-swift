@@ -6,33 +6,33 @@ struct SharedOMEMODeviceView: View {
     let onTrustChange: (OMEMOTrust, [OMEMOIdentitySnapshot]) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: UIConstants.Spacing.medium) {
+        VStack(alignment: .leading, spacing: SharedStyle.Spacing.medium) {
             HStack {
-                Text(L10n.Omemo.Security.Identities.device)
-                    .font(.body3)
+                Text(.omemoSecurityIdentitiesDevice)
+                    .font(SharedStyle.Fonts.body3)
                 Spacer()
                 Text("\(group.deviceID)")
-                    .font(.body3)
+                    .font(SharedStyle.Fonts.body3)
 
                 if group.currentDevice {
-                    Text("(\(L10n.Security.Devices.current))")
-                        .font(.body4)
-                        .foregroundStyle(Color.Material.Text.sub)
+                    Text(.securityDevicesCurrent)
+                        .font(SharedStyle.Fonts.body4)
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }
             }
             ForEach(presentedIdentities) { identity in
-                VStack(alignment: .leading, spacing: UIConstants.Spacing.small) {
-                    HStack(spacing: UIConstants.Spacing.small) {
-                        Text(L10n.Omemo.Security.Status.protocol)
-                            .font(.body3)
+                VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
+                    HStack(spacing: SharedStyle.Spacing.small) {
+                        Text(.omemoSecurityStatusProtocol)
+                            .font(SharedStyle.Fonts.body3)
                         Spacer()
                         Text(identity.title)
-                            .font(.body3)
+                            .font(SharedStyle.Fonts.body3)
                     }
 
-                    HStack(spacing: UIConstants.Spacing.small) {
-                        Text(L10n.Omemo.Security.Status.section)
-                            .font(.body3)
+                    HStack(spacing: SharedStyle.Spacing.small) {
+                        Text(.omemoSecurityStatusSection)
+                            .font(SharedStyle.Fonts.body3)
                         Spacer()
                         Menu {
                             Button(OMEMOTrust.trusted.title) {
@@ -44,29 +44,29 @@ struct SharedOMEMODeviceView: View {
                             }
                         } label: {
                             Group {
-                                HStack(spacing: UIConstants.Spacing.small) {
+                                HStack(spacing: SharedStyle.Spacing.small) {
                                     Text(identity.trust.title)
                                     Image(systemName: "chevron.down")
                                 }
                             }
-                            .font(.body2)
-                            .foregroundStyle(Color.Sunsetberry.steelblue)
+                            .font(SharedStyle.Fonts.body2)
+                            .foregroundStyle(SharedStyle.Colors.Sunsetberry.steelblue)
                         }
                         .disabled(group.currentDevice || isWorking)
                         .foregroundStyle(
                             identity.trust.isUserSettable
-                                ? Color.Material.Elements.active
-                                : Color.Material.Text.sub
+                                ? SharedStyle.Colors.Elements.active
+                                : SharedStyle.Colors.Text.sub
                         )
                     }
 
                     SharedOMEMOFingerprintView(fingerprint: identity.primary.fingerprint)
-                        .padding(.top, UIConstants.Padding.small)
+                        .padding(.top, SharedStyle.Padding.small)
                 }
             }
         }
-        .padding(.horizontal, UIConstants.Padding.default)
-        .padding(.vertical, UIConstants.Padding.small)
+        .padding(.horizontal, SharedStyle.Padding.default)
+        .padding(.vertical, SharedStyle.Padding.small)
     }
 
     private var presentedIdentities: [PresentedIdentity] {
@@ -120,7 +120,7 @@ private struct PresentedIdentity: Identifiable {
     var title: String {
         let protocols = Set(identities.map(\.protocol))
         if protocols.contains(.omemo2), protocols.contains(.omemo1) {
-            return L10n.Omemo.Security.Proto.omemo21
+            return String(localized: .omemoSecurityProtoOmemo21)
         }
         return primary.protocol.title
     }
@@ -141,7 +141,7 @@ private struct PresentedIdentity: Identifiable {
 //                 self.trust = trust
 //             }
 //         )
-//         .background(Color.Material.Background.dark)
+//         .background(SharedStyle.Colors.Background.dark)
 //         .padding()
 //     }
 //

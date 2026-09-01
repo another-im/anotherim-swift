@@ -13,11 +13,11 @@ struct SecuritySettingsScreen: View {
         Form {
             Section {
                 if !viewModel.account.enabled {
-                    Text(L10n.Security.Devices.accountDisabled)
-                        .foregroundStyle(Color.Material.Text.sub)
+                    Text(.securityDevicesAccountDisabled)
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
                 } else if viewModel.identities.isEmpty {
-                    Text(L10n.Security.Devices.empty)
-                        .foregroundStyle(Color.Material.Text.sub)
+                    Text(.securityDevicesEmpty)
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
                 } else {
                     ForEach(viewModel.identities.groupedByDevice()) { group in
                         SharedOMEMODeviceView(
@@ -32,7 +32,7 @@ struct SecuritySettingsScreen: View {
                     }
                 }
 
-                Button(L10n.Security.Devices.synchronize) {
+                Button(.securityDevicesSynchronize) {
                     Task {
                         await viewModel.synchronize()
                     }
@@ -41,12 +41,12 @@ struct SecuritySettingsScreen: View {
             } header: {
                 Text(viewModel.account.bareJID.rawValue)
             } footer: {
-                Text(L10n.Security.Devices.footer)
+                Text(.securityDevicesFooter)
             }
         }
-        .background(Color.Material.Background.light)
+        .background(SharedStyle.Colors.Background.light)
         .sharedTopBar(
-            title: L10n.Settings.General.security,
+            title: String(localized: .settingsGeneralSecurity),
             subtitle: nil,
             leading: {
                 SharedTopBarButton(
@@ -61,13 +61,13 @@ struct SecuritySettingsScreen: View {
             await viewModel.activate()
         }
         .alert(
-            L10n.Global.error,
+            String(localized: .globalError),
             isPresented: Binding(
                 get: { viewModel.errorMessage != nil },
                 set: { if !$0 { viewModel.errorMessage = nil } }
             )
         ) {
-            Button(L10n.Global.ok, role: .cancel) {}
+            Button(.globalOk, role: .cancel) {}
         } message: {
             Text(viewModel.errorMessage ?? "")
         }

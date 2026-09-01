@@ -3,8 +3,6 @@ import SwiftfulRouting
 import SwiftUI
 import UIKit
 
-private typealias Strings = L10n.ContactAttachments
-
 struct ContactAttachmentsScreen: View {
     @Environment(\.router) private var router
     @StateObject private var viewModel: ContactAttachmentsViewModel
@@ -18,7 +16,7 @@ struct ContactAttachmentsScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker(Strings.filter, selection: $selection) {
+            Picker(String(localized: .contactAttachmentsFilter), selection: $selection) {
                 ForEach(ContactAttachmentSection.allCases) { section in
                     Text(section.title)
                         .tag(section)
@@ -29,9 +27,9 @@ struct ContactAttachmentsScreen: View {
 
             content
         }
-        .background(Color.Material.Background.light)
+        .background(SharedStyle.Colors.Background.light)
         .sharedTopBar(
-            title: Strings.title,
+            title: String(localized: .contactAttachmentsTitle),
             subtitle: viewModel.peerJID.rawValue,
             leading: {
                 SharedTopBarButton(
@@ -55,13 +53,13 @@ struct ContactAttachmentsScreen: View {
             ChatAttachmentActivityView(item: payload.itemProvider)
         }
         .alert(
-            L10n.Global.error,
+            .globalError,
             isPresented: Binding(
                 get: { viewModel.errorMessage != nil },
                 set: { if !$0 { viewModel.errorMessage = nil } }
             )
         ) {
-            Button(L10n.Global.ok, role: .cancel) {}
+            Button(.globalOk, role: .cancel) {}
         } message: {
             Text(viewModel.errorMessage ?? "")
         }
@@ -128,30 +126,30 @@ private extension ContactAttachmentsScreen {
         return Button {
             open(item.attachment)
         } label: {
-            HStack(spacing: UIConstants.Spacing.default) {
+            HStack(spacing: SharedStyle.Spacing.default) {
                 Image(systemName: fileIconName(state.mediaType))
                     .font(.title2)
-                    .foregroundStyle(Color.Material.Elements.active)
+                    .foregroundStyle(SharedStyle.Colors.Elements.active)
                     .frame(width: 44, height: 44)
                     .background(
-                        Color.Material.Elements.inactive.opacity(0.14),
-                        in: RoundedRectangle(cornerRadius: UIConstants.CornerRadius.medium)
+                        SharedStyle.Colors.Elements.inactive.opacity(0.14),
+                        in: RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.medium)
                     )
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(state.name)
-                        .font(.body2semibold)
-                        .foregroundStyle(Color.Material.Text.main)
+                        .font(SharedStyle.Fonts.body2semibold)
+                        .foregroundStyle(SharedStyle.Colors.Text.main)
                         .lineLimit(1)
                         .truncationMode(.middle)
 
-                    HStack(spacing: UIConstants.Spacing.small) {
+                    HStack(spacing: SharedStyle.Spacing.small) {
                         Text(byteCountText(state))
                         Text("·")
                         Text(item.timestamp.formatted(date: .abbreviated, time: .omitted))
                     }
-                    .font(.body3)
-                    .foregroundStyle(Color.Material.Text.sub)
+                    .font(SharedStyle.Fonts.body3)
+                    .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }
 
                 Spacer()
@@ -161,10 +159,10 @@ private extension ContactAttachmentsScreen {
                         .controlSize(.small)
                 } else if state.phase == .remote {
                     Image(systemName: "arrow.down.circle")
-                        .foregroundStyle(Color.Material.Elements.inactive)
+                        .foregroundStyle(SharedStyle.Colors.Elements.inactive)
                 } else {
                     Image(systemName: "chevron.right")
-                        .foregroundStyle(Color.Material.Elements.inactive)
+                        .foregroundStyle(SharedStyle.Colors.Elements.inactive)
                 }
             }
         }
@@ -178,7 +176,7 @@ private extension ContactAttachmentsScreen {
 
     var emptyState: some View {
         ContentUnavailableView(
-            Strings.empty,
+            String(localized: .contactAttachmentsEmpty),
             systemImage: selection == .media ? "photo.on.rectangle.angled" : "folder"
         )
         .frame(maxWidth: .infinity)
@@ -192,7 +190,7 @@ private extension ContactAttachmentsScreen {
                 .frame(maxWidth: .infinity)
                 .padding()
         } else if viewModel.hasMore {
-            Button(Strings.loadOlder) {
+            Button(String(localized: .contactAttachmentsLoadOlder)) {
                 Task {
                     await viewModel.loadMore()
                 }
@@ -208,7 +206,7 @@ private extension ContactAttachmentsScreen {
 
     func mediaPreview(_ item: ContactAttachmentItem) -> some View {
         let state = viewModel.state(for: item.attachment)
-        return Color.Material.Shape.separator
+        return SharedStyle.Colors.Shape.separator
             .aspectRatio(1, contentMode: .fit)
             .overlay {
                 ZStack {
@@ -224,7 +222,7 @@ private extension ContactAttachmentsScreen {
                                 : "photo.fill"
                         )
                         .font(.title)
-                        .foregroundStyle(Color.Material.Elements.active)
+                        .foregroundStyle(SharedStyle.Colors.Elements.active)
                     }
 
                     if viewModel.busyAttachmentIDs.contains(item.attachment.attachmentID) || state.phase == .downloading {
@@ -239,10 +237,10 @@ private extension ContactAttachmentsScreen {
     @ViewBuilder
     func attachmentMenu(_ attachment: AttachmentSnapshot) -> some View {
         if viewModel.state(for: attachment).phase == .available {
-            Button(L10n.Chat.Attachments.open, systemImage: "eye") {
+            Button(.chatAttachmentsOpen, systemImage: "eye") {
                 open(attachment)
             }
-            Button(L10n.Chat.Attachments.share, systemImage: "square.and.arrow.up") {
+            Button(.chatAttachmentsShare, systemImage: "square.and.arrow.up") {
                 share(attachment)
             }
         }
@@ -286,10 +284,10 @@ private enum ContactAttachmentSection: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .media:
-            Strings.media
+            String(localized: .contactAttachmentsMedia)
 
         case .files:
-            Strings.files
+            String(localized: .contactAttachmentsFiles)
         }
     }
 }

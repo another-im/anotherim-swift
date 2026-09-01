@@ -11,7 +11,7 @@ struct AnotherIMApp: App {
 
     init() {
         UINavigationBar.appearance().prefersLargeTitles = true
-        UISearchBar.appearance().tintColor = UIColor(Color.Material.Elements.active)
+        UISearchBar.appearance().tintColor = UIColor(SharedStyle.Colors.Elements.active)
     }
 
     var body: some Scene {

@@ -14,7 +14,7 @@ import SwiftUI
             ignoreSafeArea: false
         ) {
             SharedToast(type: type)
-                .padding(UIConstants.Padding.default)
+                .padding(SharedStyle.Padding.default)
         }
 
         let generator = UINotificationFeedbackGenerator()
@@ -57,15 +57,15 @@ struct SharedToast: View {
         var iconColor: Color {
             switch self {
             case .warning:
-                Color.Status.red
+                SharedStyle.Colors.Status.red
 
             case .normal:
-                Color.Material.Text.main
+                SharedStyle.Colors.Text.main
             }
         }
 
         var textColor: Color {
-            Color.Material.Text.main
+            SharedStyle.Colors.Text.main
         }
 
         var feedback: UINotificationFeedbackGenerator.FeedbackType {
@@ -82,14 +82,14 @@ struct SharedToast: View {
     let type: ToastType
 
     var body: some View {
-        HStack(spacing: UIConstants.Spacing.default) {
+        HStack(spacing: SharedStyle.Spacing.default) {
             Image(systemName: type.iconName)
                 .foregroundStyle(type.iconColor)
-                .font(.head2semibold)
+                .font(SharedStyle.Fonts.head2semibold)
 
             Text(type.title)
                 .foregroundStyle(type.textColor)
-                .font(.body2)
+                .font(SharedStyle.Fonts.body2)
 
             Spacer()
         }

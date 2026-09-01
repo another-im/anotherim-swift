@@ -5,26 +5,26 @@ struct ChatScreenSecurityStatusView: View {
     let action: () -> Void
 
     var body: some View {
-        HStack(spacing: UIConstants.Spacing.medium) {
+        HStack(spacing: SharedStyle.Spacing.medium) {
             Spacer()
             if showsProgress {
                 ProgressView()
                     .controlSize(.small)
             } else {
                 Image(systemName: iconName)
-                    .font(.body3)
+                    .font(SharedStyle.Fonts.body3)
             }
 
             Text(text)
-                .font(.body3)
+                .font(SharedStyle.Fonts.body3)
 
             Image(systemName: "chevron.down")
-                .font(.sub1)
+                .font(SharedStyle.Fonts.sub1)
             Spacer()
         }
-        .foregroundStyle(Color.Material.Shape.black)
-        .padding(.horizontal, UIConstants.Padding.default)
-        .padding(.vertical, UIConstants.Padding.medium)
+        .foregroundStyle(SharedStyle.Colors.Shape.black)
+        .padding(.horizontal, SharedStyle.Padding.default)
+        .padding(.vertical, SharedStyle.Padding.medium)
         .background(color.opacity(0.3))
         .onTapGesture {
             action()
@@ -62,55 +62,55 @@ struct ChatScreenSecurityStatusView: View {
 
     private var text: String {
         guard let snapshot else {
-            return L10n.Omemo.Sync.stateLoading
+            return String(localized: .omemoSyncStateLoading)
         }
 
         switch snapshot.status {
         case .readyOMEMO1:
-            return L10n.Omemo.Ready.omemo1
+            return String(localized: .omemoReadyOmemo1)
 
         case .readyOMEMO2:
-            return L10n.Omemo.Ready.omemo2
+            return String(localized: .omemoReadyOmemo2)
 
         case .disabled:
             return snapshot.effectivePolicy == .plaintext
-                ? L10n.Omemo.Policy.disabledThis
-                : L10n.Omemo.Policy.disabled
+                ? String(localized: .omemoPolicyDisabledThis)
+                : String(localized: .omemoPolicyDisabled)
 
         case .discoveringDevices:
-            return L10n.Omemo.Sync.discovering
+            return String(localized: .omemoSyncDiscovering)
 
         case .fetchingBundles:
-            return L10n.Omemo.Sync.Keys.fetching
+            return String(localized: .omemoSyncKeysFetching)
 
         case .noDevices:
-            return L10n.Omemo.Sync.noDevices
+            return String(localized: .omemoSyncNoDevices)
 
         case .untrustedIdentity:
-            return L10n.Omemo.Sync.Keys.review
+            return String(localized: .omemoSyncKeysReview)
 
         case .blocked:
-            return L10n.Omemo.Sync.plaintextRequested
+            return String(localized: .omemoSyncPlaintextRequested)
 
         case .failed:
-            return L10n.Omemo.Sync.setupFailed
+            return String(localized: .omemoSyncSetupFailed)
         }
     }
 
     private var color: Color {
-        guard let snapshot else { return Color.Status.yellow }
+        guard let snapshot else { return SharedStyle.Colors.Status.yellow }
         switch snapshot.status {
         case .readyOMEMO1, .readyOMEMO2:
-            return Color.Status.green
+            return SharedStyle.Colors.Status.green
 
         case .discoveringDevices, .fetchingBundles:
-            return Color.Status.yellow
+            return SharedStyle.Colors.Status.yellow
 
         case .untrustedIdentity, .blocked:
-            return Color.Status.orange
+            return SharedStyle.Colors.Status.orange
 
         case .disabled, .noDevices, .failed:
-            return Color.Status.red
+            return SharedStyle.Colors.Status.red
         }
     }
 }

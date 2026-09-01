@@ -19,9 +19,9 @@ struct ServerCapabilitiesScreen: View {
             identitiesSection
             capabilitiesSection
         }
-        .background(Color.Material.Background.light)
+        .background(SharedStyle.Colors.Background.light)
         .sharedTopBar(
-            title: L10n.Settings.Account.Capabilities.header,
+            title: String(localized: .settingsAccountCapabilitiesHeader),
             leading: {
                 SharedTopBarButton(
                     image: Image(systemName: "chevron.left"),
@@ -77,8 +77,8 @@ private extension ServerCapabilitiesScreen {
                 LabeledContent(
                     String(localized: "Settings.Account.capabilities.transport"),
                     value: endpoint.tlsMode == .directTLS
-                        ? L10n.Certificate.Mode.directTls
-                        : L10n.Certificate.Mode.startTls
+                        ? String(localized: .certificateModeDirectTls)
+                        : String(localized: .certificateModeStartTls)
                 )
             }
         }
@@ -91,14 +91,14 @@ private extension ServerCapabilitiesScreen {
                 ForEach(capabilities.identities) { identity in
                     VStack(alignment: .leading, spacing: 3) {
                         Text(identity.name ?? "\(identity.category) / \(identity.type)")
-                            .font(.body2)
+                            .font(SharedStyle.Fonts.body2)
                         Text("\(identity.category) / \(identity.type)")
                             .font(.caption.monospaced())
-                            .foregroundStyle(Color.Material.Text.sub)
+                            .foregroundStyle(SharedStyle.Colors.Text.sub)
                         if let language = identity.language, !language.isEmpty {
                             Text(language)
                                 .font(.caption2)
-                                .foregroundStyle(Color.Material.Text.sub)
+                                .foregroundStyle(SharedStyle.Colors.Text.sub)
                         }
                     }
                 }
@@ -107,42 +107,42 @@ private extension ServerCapabilitiesScreen {
     }
 
     var capabilitiesSection: some View {
-        Section(L10n.Settings.Account.Capabilities.header) {
+        Section(String(localized: .settingsAccountCapabilitiesHeader)) {
             if let snapshot = viewModel.capabilities {
                 if snapshot.pending && !snapshot.ready {
-                    ProgressView(L10n.Settings.Account.Capabilities.loading)
+                    ProgressView(String(localized: .settingsAccountCapabilitiesLoading))
                 } else if let error = snapshot.error, !snapshot.ready {
                     Text(error.localizedDescription)
-                        .foregroundStyle(Color.Material.Text.sub)
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
                 } else if snapshot.features.isEmpty {
-                    Text(L10n.Settings.Account.Capabilities.empty)
-                        .foregroundStyle(Color.Material.Text.sub)
+                    Text(String(localized: .settingsAccountCapabilitiesEmpty))
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
                 } else {
                     ForEach(snapshot.features, id: \.self) { feature in
                         capabilityRow(feature)
                     }
                 }
             } else {
-                Text(L10n.Settings.Account.Capabilities.unavailable)
-                    .foregroundStyle(Color.Material.Text.sub)
+                Text(String(localized: .settingsAccountCapabilitiesUnavailable))
+                    .foregroundStyle(SharedStyle.Colors.Text.sub)
             }
         }
     }
 
     func capabilityRow(_ feature: String) -> some View {
         let descriptor = ServerCapabilityCatalog.descriptor(for: feature)
-        return HStack(alignment: .top, spacing: UIConstants.Spacing.default) {
+        return HStack(alignment: .top, spacing: SharedStyle.Spacing.default) {
             Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(Color.Status.green)
+                .foregroundStyle(SharedStyle.Colors.Status.green)
 
             VStack(alignment: .leading, spacing: 3) {
                 if let descriptor {
                     Text("\(descriptor.xep) · \(descriptor.title)")
-                        .font(.body2)
+                        .font(SharedStyle.Fonts.body2)
                 }
                 Text(feature)
                     .font(.caption.monospaced())
-                    .foregroundStyle(Color.Material.Text.sub)
+                    .foregroundStyle(SharedStyle.Colors.Text.sub)
                     .textSelection(.enabled)
             }
         }
@@ -194,8 +194,10 @@ private extension ServerCapabilitiesViewModel {
 
                 switch event.kind {
                 case .softwareVersionResult(let result):
-                    if result.jid.isEmpty
+                    if
+                        result.jid.isEmpty
                         || result.jid.caseInsensitiveCompare(self.account.domain) == .orderedSame
+                    // swiftlint:disable:next opening_brace
                     {
                         self.software = result
                         if result.error != nil {

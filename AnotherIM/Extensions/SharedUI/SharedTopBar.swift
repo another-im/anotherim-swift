@@ -94,8 +94,8 @@ private struct SharedTopBarView<Leading: View, Trailing: View, Expandable: View>
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: UIConstants.Spacing.small) {
-                HStack(spacing: UIConstants.Spacing.small) {
+            HStack(spacing: SharedStyle.Spacing.small) {
+                HStack(spacing: SharedStyle.Spacing.small) {
                     leading()
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -103,16 +103,16 @@ private struct SharedTopBarView<Leading: View, Trailing: View, Expandable: View>
                 titleView
                     .frame(maxWidth: .infinity)
 
-                HStack(spacing: UIConstants.Spacing.small) {
+                HStack(spacing: SharedStyle.Spacing.small) {
                     trailing()
                 }
                 .frame(maxWidth: .infinity, alignment: .trailing)
 
                 //
             }
-            .frame(height: UIConstants.TopBar.height)
-            .padding(.horizontal, UIConstants.Padding.default)
-            .padding(.bottom, UIConstants.Spacing.small)
+            .frame(height: SharedStyle.TopBar.height)
+            .padding(.horizontal, SharedStyle.Padding.default)
+            .padding(.bottom, SharedStyle.Spacing.small)
 
             expandable($scrollGeometry)
         }
@@ -122,7 +122,7 @@ private struct SharedTopBarView<Leading: View, Trailing: View, Expandable: View>
         .overlay(alignment: .bottom) {
             if showSeparator {
                 Rectangle()
-                    .fill(Color.Material.Shape.separator)
+                    .fill(SharedStyle.Colors.Shape.separator)
                     .frame(height: 1)
             }
         }
@@ -132,8 +132,8 @@ private struct SharedTopBarView<Leading: View, Trailing: View, Expandable: View>
         VStack(spacing: 0) {
             if let title {
                 Text(title)
-                    .font(.title1)
-                    .foregroundStyle(Color.Material.Text.main)
+                    .font(SharedStyle.Fonts.title1)
+                    .foregroundStyle(SharedStyle.Colors.Text.main)
                     .lineLimit(1)
                     .contentShape(Rectangle())
                     .onTapGesture {
@@ -143,8 +143,8 @@ private struct SharedTopBarView<Leading: View, Trailing: View, Expandable: View>
 
             if let subtitle {
                 Text(subtitle)
-                    .font(.sub1)
-                    .foregroundStyle(Color.Material.Text.sub)
+                    .font(SharedStyle.Fonts.sub1)
+                    .foregroundStyle(SharedStyle.Colors.Text.sub)
                     .lineLimit(1)
                     .contentShape(Rectangle())
                     .onTapGesture {
@@ -172,16 +172,16 @@ struct SharedTopBarButton: View {
             action()
         } label: {
             image
-                .font(.icon)
+                .font(SharedStyle.Fonts.icon)
                 .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(Color.Material.Elements.active)
+                .foregroundStyle(SharedStyle.Colors.Elements.active)
                 .frame(
-                    width: UIConstants.TopBar.actionsHeight,
-                    height: UIConstants.TopBar.actionsHeight
+                    width: SharedStyle.TopBar.actionsHeight,
+                    height: SharedStyle.TopBar.actionsHeight
                 )
                 .background {
                     Circle()
-                        .fill(Color.Material.Background.light)
+                        .fill(SharedStyle.Colors.Background.light)
                         .shadow(
                             color: .black.opacity(0.08),
                             radius: 10,

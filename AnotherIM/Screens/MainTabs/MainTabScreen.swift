@@ -35,7 +35,7 @@ struct MainTabScreen: View {
                         viewModel: SettingsViewModel(appEnv: appEnv),
                         presentation: .tab
                     )
-                        .mainTabVisible(selectedTab == .settings)
+                    .mainTabVisible(selectedTab == .settings)
                 }
             }
         )
@@ -72,13 +72,13 @@ enum MainTab: SharedTabBarItem {
     var title: String {
         switch self {
         case .chats:
-            return L10n.Tabs.Name.conversations
+            return String(localized: .tabsNameConversations)
 
         case .contacts:
-            return L10n.Tabs.Name.contacts
+            return String(localized: .tabsNameContacts)
 
         case .settings:
-            return L10n.Tabs.Name.settings
+            return String(localized: .tabsNameSettings)
         }
     }
 

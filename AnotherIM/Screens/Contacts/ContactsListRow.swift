@@ -47,18 +47,18 @@ struct ContactsListRow: View {
                 Section {
                     subscriptionContextMenu
                 } header: {
-                    Text(L10n.Contacts.Subscription.actionsTitle)
+                    Text(.contactsSubscriptionActionsTitle)
                 }
 
                 Divider()
 
-                Button(L10n.Contacts.Action.sendMessage, systemImage: "message", action: startChat)
+                Button(String(localized: .contactsActionSendMessage), systemImage: "message", action: startChat)
 
                 Divider()
 
-                Button(L10n.Contacts.Action.editContact, action: showContactInfo)
+                Button(String(localized: .contactsActionEditContact), action: showContactInfo)
 
-                Button(L10n.Contacts.Action.selectContact) {
+                Button(String(localized: .contactsActionSelectContact)) {
                     print("\nSelect contactnot implemented\n")
                 }
 
@@ -74,11 +74,10 @@ struct ContactsListRow: View {
                 Divider()
 
                 if item != nil {
-                    Button(L10n.Contacts.Action.deleteContact, systemImage: "trash", role: .destructive) {
+                    Button(String(localized: .contactsActionDeleteContact), systemImage: "trash", role: .destructive) {
                         showDeleteAlert()
                     }
                 }
-
             }
             // preview: {
             //     ConversationPreviewScreen()
@@ -101,7 +100,7 @@ private extension ContactsListRow {
                 .frame(width: 10, height: 10)
                 .overlay {
                     Circle()
-                        .stroke(Color.Material.Background.light, lineWidth: 2)
+                        .stroke(SharedStyle.Colors.Background.light, lineWidth: 2)
                 }
         }
     }
@@ -111,10 +110,10 @@ private extension ContactsListRow {
             HStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(subscriptionText)
-                    Text(L10n.Contacts.Subscription.longPressHint)
+                    Text(String(localized: .contactsSubscriptionLongPressHint))
                 }
-                .font(.sub1)
-                .foregroundColor(.Material.Text.placeholder)
+                .font(SharedStyle.Fonts.sub1)
+                .foregroundColor(SharedStyle.Colors.Text.placeholder)
                 Spacer()
             }
         } else {
@@ -132,16 +131,16 @@ private extension ContactsListRow {
     func showDeleteAlert() {
         router.showAlert(
             .alert,
-            title: L10n.Contacts.Action.deleteContact,
-            subtitle: L10n.Contacts.Delete.message
+            title: String(localized: .contactsActionDeleteContact),
+            subtitle: String(localized: .contactsDeleteMessage)
         ) {
             Button(role: .cancel) {} label: {
-                Text(L10n.Global.cancel)
+                Text(String(localized: .globalCancel))
             }
             Button(role: .destructive) {
                 onDelete()
             } label: {
-                Text(L10n.Global.ok)
+                Text(String(localized: .globalOk))
             }
         }
     }
@@ -185,13 +184,13 @@ extension ContactsListRow {
 
     var subscriptionText: String? {
         if hasIncomingRequest, hasOutgoingRequest {
-            return L10n.Contacts.Subscription.mutualPending
+            return String(localized: .contactsSubscriptionMutualPending)
         }
         if hasOutgoingRequest {
-            return L10n.Contacts.Subscription.waiting
+            return String(localized: .contactsSubscriptionWaiting)
         }
         if hasIncomingRequest {
-            return L10n.Contacts.Subscription.incoming
+            return String(localized: .contactsSubscriptionIncoming)
         }
         return nil
     }
@@ -199,12 +198,12 @@ extension ContactsListRow {
     @ViewBuilder private var subscriptionContextMenu: some View {
         if hasIncomingRequest {
             Button(
-                L10n.Contacts.Subscription.approve,
+                String(localized: .contactsSubscriptionApprove),
                 systemImage: "checkmark",
                 action: onApprove
             )
             Button(
-                L10n.Contacts.Subscription.reject,
+                String(localized: .contactsSubscriptionReject),
                 systemImage: "xmark",
                 role: .destructive,
                 action: onReject
@@ -213,21 +212,21 @@ extension ContactsListRow {
 
         if hasOutgoingRequest {
             Button(
-                L10n.Contacts.Subscription.cancelRequest,
+                String(localized: .contactsSubscriptionCancelRequest),
                 systemImage: "xmark.circle",
                 role: .destructive,
                 action: onUnsubscribe
             )
         } else if receivesPresence {
             Button(
-                L10n.Contacts.Subscription.stopReceiving,
+                String(localized: .contactsSubscriptionStopReceiving),
                 systemImage: "eye.slash",
                 role: .destructive,
                 action: onUnsubscribe
             )
         } else {
             Button(
-                L10n.Contacts.Subscription.request,
+                String(localized: .contactsSubscriptionRequest),
                 systemImage: "person.badge.plus",
                 action: onRequest
             )
@@ -235,14 +234,14 @@ extension ContactsListRow {
 
         if sharesPresence {
             Button(
-                L10n.Contacts.Subscription.stopSharing,
+                String(localized: .contactsSubscriptionStopSharing),
                 systemImage: "person.badge.minus",
                 role: .destructive,
                 action: onReject
             )
         } else if item?.approved == true, !hasIncomingRequest {
             Button(
-                L10n.Contacts.Subscription.revokeApproval,
+                String(localized: .contactsSubscriptionRevokeApproval),
                 systemImage: "hand.raised.slash",
                 role: .destructive,
                 action: onReject
@@ -252,24 +251,24 @@ extension ContactsListRow {
 
     var presenceColor: Color {
         guard let presence, presence.isAvailable else {
-            return Color.Material.Shape.lightBorder
+            return SharedStyle.Colors.Shape.lightBorder
         }
 
         switch presence.show {
         case .available:
-            return Color.Status.greenLight
+            return SharedStyle.Colors.Status.greenLight
 
         case .chat:
-            return Color.Status.green
+            return SharedStyle.Colors.Status.green
 
         case .away:
-            return Color.Status.yellow
+            return SharedStyle.Colors.Status.yellow
 
         case .extendedAway:
-            return Color.Status.orange
+            return SharedStyle.Colors.Status.orange
 
         case .doNotDisturb:
-            return Color.Status.red
+            return SharedStyle.Colors.Status.red
         }
     }
 }
@@ -292,7 +291,7 @@ extension ContactsListRow {
 //
 //     var body: some View {
 //         VStack(spacing: 0) {
-//             HStack(spacing: UIConstants.Spacing.default) {
+//             HStack(spacing: SharedStyle.Spacing.default) {
 //                 SharedAvatarView(
 //                     iconType: iconType,
 //                     iconSize: .medium
@@ -300,19 +299,19 @@ extension ContactsListRow {
 //
 //                 VStack(alignment: .leading, spacing: 2) {
 //                     Text(name)
-//                         .foregroundStyle(Color.Material.Text.main)
+//                         .foregroundStyle(SharedStyle.Colors.Text.main)
 //                         .font(.body2)
 //                         .lineLimit(1)
 //
 //                     // if item != nil {
 //                     //     Text(presenceText)
-//                     //         .foregroundStyle(Color.Material.Text.sub)
+//                     //         .foregroundStyle(SharedStyle.Colors.Text.sub)
 //                     //         .font(.body3)
 //                     //         .lineLimit(1)
 //                     // }
 //                     //
 //                     // Text(subscriptionText)
-//                     //     .foregroundStyle(Color.Material.Text.sub)
+//                     //     .foregroundStyle(SharedStyle.Colors.Text.sub)
 //                     //     .font(.body3)
 //                     //     .lineLimit(1)
 //                 }
@@ -324,9 +323,9 @@ extension ContactsListRow {
 //
 //             // subscriptionControls
 //         }
-//         .padding(.horizontal, UIConstants.Padding.default)
-//         .padding(.vertical, UIConstants.Padding.small)
-//         .background(Color.Material.Background.light)
+//         .padding(.horizontal, SharedStyle.Padding.default)
+//         .padding(.vertical, SharedStyle.Padding.small)
+//         .background(SharedStyle.Colors.Background.light)
 //         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
 //             if item != nil {
 //                 Button {
@@ -347,56 +346,56 @@ extension ContactsListRow {
 //     private var subscriptionControls: some View {
 //         if hasIncomingRequest {
 //             HStack {
-//                 Text(L10n.Contacts.Subscription.incomingPrompt)
+//                 Text(String(localized:).Contacts.Subscription.incomingPrompt)
 //                     .font(.body3)
-//                     .foregroundStyle(Color.Material.Text.sub)
+//                     .foregroundStyle(SharedStyle.Colors.Text.sub)
 //
 //                 Spacer()
 //
-//                 Button(L10n.Contacts.Subscription.reject, role: .destructive, action: onReject)
-//                 Button(L10n.Contacts.Subscription.approve, action: onApprove)
+//                 Button(String(localized:).Contacts.Subscription.reject, role: .destructive, action: onReject)
+//                 Button(String(localized:).Contacts.Subscription.approve, action: onApprove)
 //             }
-//             .padding(.top, UIConstants.Padding.small)
+//             .padding(.top, SharedStyle.Padding.small)
 //         }
 //
 //         if hasOutgoingRequest {
 //             HStack {
-//                 Text(L10n.Contacts.Subscription.waiting)
+//                 Text(String(localized:).Contacts.Subscription.waiting)
 //                     .font(.body3)
-//                     .foregroundStyle(Color.Material.Text.sub)
+//                     .foregroundStyle(SharedStyle.Colors.Text.sub)
 //
 //                 Spacer()
 //
-//                 Button(L10n.Contacts.Subscription.cancelRequest, action: onUnsubscribe)
+//                 Button(String(localized:).Contacts.Subscription.cancelRequest, action: onUnsubscribe)
 //                     .buttonStyle(.bordered)
 //             }
-//             .padding(.top, UIConstants.Padding.small)
+//             .padding(.top, SharedStyle.Padding.small)
 //         } else if !receivesPresence {
 //             HStack {
-//                 Text(L10n.Contacts.Subscription.requestPrompt)
+//                 Text(String(localized:).Contacts.Subscription.requestPrompt)
 //                     .font(.body3)
-//                     .foregroundStyle(Color.Material.Text.sub)
+//                     .foregroundStyle(SharedStyle.Colors.Text.sub)
 //
 //                 Spacer()
 //
-//                 Button(L10n.Contacts.Subscription.request, action: onRequest)
+//                 Button(String(localized:).Contacts.Subscription.request, action: onRequest)
 //                     .buttonStyle(.borderedProminent)
 //             }
-//             .padding(.top, UIConstants.Padding.small)
+//             .padding(.top, SharedStyle.Padding.small)
 //         }
 //
 //         if item?.approved == true, !sharesPresence, !hasIncomingRequest {
 //             HStack {
-//                 Text(L10n.Contacts.Subscription.preapproved)
+//                 Text(String(localized:).Contacts.Subscription.preapproved)
 //                     .font(.body3)
-//                     .foregroundStyle(Color.Material.Text.sub)
+//                     .foregroundStyle(SharedStyle.Colors.Text.sub)
 //
 //                 Spacer()
 //
-//                 Button(L10n.Contacts.Subscription.revokeApproval, action: onReject)
+//                 Button(String(localized:).Contacts.Subscription.revokeApproval, action: onReject)
 //                     .buttonStyle(.bordered)
 //             }
-//             .padding(.top, UIConstants.Padding.small)
+//             .padding(.top, SharedStyle.Padding.small)
 //         }
 //     }
 //

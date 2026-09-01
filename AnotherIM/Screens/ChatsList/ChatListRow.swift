@@ -11,7 +11,7 @@ struct ChatListRow: View {
     let onBlock: (() -> Void)?
 
     var body: some View {
-        HStack(spacing: UIConstants.Spacing.default) {
+        HStack(spacing: SharedStyle.Spacing.default) {
             SharedAvatarView(
                 iconType: iconType,
                 iconSize: .medium
@@ -20,8 +20,8 @@ struct ChatListRow: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Text(displayName)
-                        .foregroundStyle(Color.Material.Text.main)
-                        .font(.title2semibold)
+                        .foregroundStyle(SharedStyle.Colors.Text.main)
+                        .font(SharedStyle.Fonts.title2semibold)
                         .lineLimit(1)
 
                     Spacer()
@@ -30,8 +30,8 @@ struct ChatListRow: View {
 
                     if let date = chatSummary.date {
                         Text(date.chatListDateString())
-                            .font(.body4)
-                            .foregroundStyle(Color.Material.Text.sub)
+                            .font(SharedStyle.Fonts.body4)
+                            .foregroundStyle(SharedStyle.Colors.Text.sub)
                     }
                 }
 
@@ -39,8 +39,8 @@ struct ChatListRow: View {
                     encryptionStatusView
 
                     Text(previewText)
-                        .foregroundStyle(Color.Material.Text.sub)
-                        .font(.body2)
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
+                        .font(SharedStyle.Fonts.body2)
                         .lineLimit(1)
 
                     Spacer()
@@ -51,16 +51,16 @@ struct ChatListRow: View {
                 }
             }
         }
-        .padding(.horizontal, UIConstants.Padding.default)
-        .padding(.vertical, UIConstants.Spacing.default)
-        .background(Color.Material.Background.light)
+        .padding(.horizontal, SharedStyle.Padding.default)
+        .padding(.vertical, SharedStyle.Spacing.default)
+        .background(SharedStyle.Colors.Background.light)
         .contentShape(Rectangle())
         .onTapGesture(perform: openChat)
         .task {
             await avatars.request(chatSummary.peerJID, account: owner)
         }
         .contextMenu {
-            Button(L10n.ChatsList.Actions.sendMessage, systemImage: "message", action: openChat)
+            Button(String(localized: .chatsListActionsSendMessage), systemImage: "message", action: openChat)
             if let onBlock {
                 Button(
                     String(localized: "ChatsList.actions.block"),
@@ -73,7 +73,7 @@ struct ChatListRow: View {
         .overlay(alignment: .bottom) {
             Rectangle()
                 .frame(height: 1)
-                .foregroundStyle(Color.Material.Background.dark)
+                .foregroundStyle(SharedStyle.Colors.Background.dark)
         }
     }
 
@@ -88,7 +88,7 @@ struct ChatListRow: View {
 
     private var encryptionStatusView: some View {
         Image(systemName: encryptionStatus.icon)
-            .font(.body4)
+            .font(SharedStyle.Fonts.body4)
             .foregroundStyle(encryptionStatus.color)
             .accessibilityLabel(encryptionStatus.label)
     }
@@ -117,21 +117,21 @@ struct ChatListRow: View {
         }
 
         guard !chatSummary.lastLocalID.isEmpty else {
-            return L10n.ChatsList.LastMsg.noMessages
+            return String(localized: .chatsListLastMsgNoMessages)
         }
 
         switch chatSummary.encryption {
         case .notForThisDevice:
-            return L10n.ChatsList.LastMsg.notForThisDevice
+            return String(localized: .chatsListLastMsgNotForThisDevice)
 
         case .failed:
-            return L10n.ChatsList.LastMsg.decryptionFailed
+            return String(localized: .chatsListLastMsgDecryptionFailed)
 
         case .omemo1, .omemo2:
-            return L10n.ChatsList.LastMsg.encrypted
+            return String(localized: .chatsListLastMsgEncrypted)
 
         case .none, .decrypted:
-            return L10n.ChatsList.LastMsg.message
+            return String(localized: .chatsListLastMsgMessage)
         }
     }
 
@@ -140,28 +140,28 @@ struct ChatListRow: View {
         case .none:
             return MessageStatus(
                 icon: "lock.open",
-                label: L10n.ChatsList.Status.Encryption.plaintext,
-                color: Color.Material.Elements.inactive
+                label: String(localized: .chatsListStatusEncryptionPlaintext),
+                color: SharedStyle.Colors.Elements.inactive
             )
 
         case .omemo1, .omemo2, .decrypted:
             return MessageStatus(
                 icon: "lock.fill",
-                label: L10n.ChatsList.Status.Encryption.encrypted,
-                color: Color.Material.Elements.active
+                label: String(localized: .chatsListStatusEncryptionEncrypted),
+                color: SharedStyle.Colors.Elements.active
             )
 
         case .notForThisDevice:
             return MessageStatus(
                 icon: "lock.slash",
-                label: L10n.ChatsList.Status.Encryption.notForThisDevice,
+                label: String(localized: .chatsListStatusEncryptionNotForThisDevice),
                 color: Color.orange
             )
 
         case .failed:
             return MessageStatus(
                 icon: "exclamationmark.shield.fill",
-                label: L10n.ChatsList.Status.Encryption.failed,
+                label: String(localized: .chatsListStatusEncryptionFailed),
                 color: Color.red
             )
         }

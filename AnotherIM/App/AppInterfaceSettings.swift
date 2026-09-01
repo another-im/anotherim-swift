@@ -6,7 +6,9 @@ enum AppAppearance: String, CaseIterable, Identifiable {
     case light
     case dark
 
-    var id: String { rawValue }
+    var id: String {
+        rawValue
+    }
 
     var colorScheme: ColorScheme? {
         switch self {
@@ -24,13 +26,13 @@ enum AppAppearance: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .system:
-            L10n.Preferences.Interface.Appearance.Options.system
+            String(localized: .preferencesInterfaceAppearanceOptionsSystem)
 
         case .light:
-            L10n.Preferences.Interface.Appearance.Options.light
+            String(localized: .preferencesInterfaceAppearanceOptionsLight)
 
         case .dark:
-            L10n.Preferences.Interface.Appearance.Options.dark
+            String(localized: .preferencesInterfaceAppearanceOptionsDark)
         }
     }
 }

@@ -10,9 +10,9 @@ struct AttachmentsSettingsScreen: View {
             mediaSection
             limitsSection
         }
-        .background(Color.Material.Background.light)
+        .background(SharedStyle.Colors.Background.light)
         .sharedTopBar(
-            title: L10n.Settings.Preferences.attachments,
+            title: String(localized: .settingsPreferencesAttachments),
             subtitle: nil,
             leading: {
                 SharedTopBarButton(
@@ -28,32 +28,32 @@ struct AttachmentsSettingsScreen: View {
 
 private extension AttachmentsSettingsScreen {
     var mediaSection: some View {
-        Section(L10n.Preferences.Attachments.Media.header) {
+        Section(.preferencesAttachmentsMediaHeader) {
             settingsToggleRow(
                 icon: "square.and.arrow.down.on.square",
-                title: L10n.Preferences.Attachments.Media.autodownload,
+                title: String(localized: .preferencesAttachmentsMediaAutodownload),
                 isOn: automaticDownloadBinding
             )
 
             settingsToggleRow(
                 icon: "folder",
-                title: L10n.Preferences.Attachments.Media.accessFromFiles,
+                title: String(localized: .preferencesAttachmentsMediaAccessFromFiles),
                 isOn: accessFromFilesBinding
             )
         }
     }
 
     var limitsSection: some View {
-        Section(L10n.Preferences.Attachments.Limits.header) {
+        Section(.preferencesAttachmentsLimitsHeader) {
             limitRow(
                 icon: "wifi",
-                title: L10n.Preferences.Attachments.Limits.wifi,
+                title: String(localized: .preferencesAttachmentsLimitsWifi),
                 value: wifiLimitBinding
             )
 
             limitRow(
                 icon: "antenna.radiowaves.left.and.right",
-                title: L10n.Preferences.Attachments.Limits.cellular,
+                title: String(localized: .preferencesAttachmentsLimitsCellular),
                 value: cellularLimitBinding
             )
         }
@@ -111,21 +111,21 @@ private extension AttachmentsSettingsScreen {
             trailingItem: {
                 Toggle("", isOn: isOn)
                     .labelsHidden()
-                    .tint(Color.Material.Elements.active)
+                    .tint(SharedStyle.Colors.Elements.active)
             }
         )
     }
 
     func limitRow(icon: String, title: String, value: Binding<Double>) -> some View {
-        VStack(alignment: .leading, spacing: UIConstants.Spacing.small) {
+        VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
             SharedListAttributedRow(
                 leadingItem: {
                     SharedSettingsItemSystemIcon(iconName: icon)
                 },
                 title: title,
                 trailingItem: {
-                    Text(L10n.Preferences.Attachments.Limits.mb(Int(value.wrappedValue)))
-                        .foregroundStyle(Color.Material.Text.sub)
+                    Text(.preferencesAttachmentsLimitsMb("\(Int(value.wrappedValue))"))
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }
             )
 
@@ -136,7 +136,7 @@ private extension AttachmentsSettingsScreen {
                 ),
                 step: 1
             )
-            .tint(Color.Material.Elements.active)
+            .tint(SharedStyle.Colors.Elements.active)
         }
     }
 }

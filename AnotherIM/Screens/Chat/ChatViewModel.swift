@@ -22,7 +22,7 @@ final class ChatViewModel: ObservableObject {
     @Published private(set) var busyAttachmentIDs = Set<String>()
     @Published private(set) var attachmentStates: [String: AttachmentPresentationState] = [:]
     @Published private(set) var messageContentVersions: [String: UInt64] = [:]
-    @Published private(set) var subtitle = L10n.Chat.Status.inactive
+    @Published private(set) var subtitle = String(localized: .chatStatusInactive)
     @Published private(set) var peerDisplayName: String?
     @Published private(set) var isBlocked = false
     @Published private(set) var lastError: String?
@@ -80,7 +80,7 @@ final class ChatViewModel: ObservableObject {
 
     var title: String {
         if chat.peerJID == owner {
-            return L10n.ChatsList.selfNotes
+            return String(localized: .chatsListSelfNotes)
         }
         return peerDisplayName ?? chat.title
     }
@@ -232,18 +232,18 @@ final class ChatViewModel: ObservableObject {
                 lastError = String(localized: "Chat.Error.blocked")
             } else {
                 lastError = attachments.isEmpty
-                    ? L10n.Omemo.Sync.setupFailed
-                    : L10n.Chat.Attachments.Error.encryptionRequired
+                    ? String(localized: .omemoSyncSetupFailed)
+                    : String(localized: .chatAttachmentsErrorEncryptionRequired)
             }
             return false
         }
         if !attachments.isEmpty {
             guard attachmentLimit >= attachments.count, let localID = pendingDraftLocalID else {
-                lastError = L10n.Chat.Attachments.Error.limit(attachmentLimit)
+                lastError = String(localized: .chatAttachmentsErrorLimit(Int32(attachmentLimit)))
                 return false
             }
             guard allowsAttachmentCaption || body.isEmpty else {
-                lastError = L10n.Chat.Attachments.Error.legacyCaptionUnsupported
+                lastError = String(localized: .chatAttachmentsErrorLegacyCaptionUnsupported)
                 return false
             }
             guard attachmentService != nil else {
@@ -605,7 +605,7 @@ private extension ChatViewModel {
             cancelOMEMOSynchronization()
             await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: false)
             lastError = error.code == Int32(AXC_STATUS_OK.rawValue)
-                ? L10n.Omemo.Sync.error
+                ? String(localized: .omemoSyncError)
                 : error.localizedDescription
 
         case .messageHistoryCleared:
@@ -925,7 +925,7 @@ private extension ChatViewModel {
         if isBlocked {
             subtitle = String(localized: "Chat.status.blocked")
         } else if subtitle == String(localized: "Chat.status.blocked") {
-            subtitle = L10n.Chat.Status.inactive
+            subtitle = String(localized: .chatStatusInactive)
         }
         updateCanSend()
     }
@@ -952,13 +952,13 @@ private extension ChatViewModel {
 
         switch state {
         case .active:
-            subtitle = L10n.Chat.Status.active
+            subtitle = String(localized: .chatStatusActive)
 
         case .composing:
-            subtitle = L10n.Chat.Status.composing
+            subtitle = String(localized: .chatStatusComposing)
 
         case .paused, .inactive, .gone:
-            subtitle = L10n.Chat.Status.inactive
+            subtitle = String(localized: .chatStatusInactive)
         }
     }
 

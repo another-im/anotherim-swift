@@ -18,11 +18,11 @@ struct SharedInputView<Content: View>: View {
     }
 
     var body: some View {
-        VStack(spacing: UIConstants.Input.padding) {
+        VStack(spacing: SharedStyle.Input.padding) {
             HStack(spacing: 0) {
                 Text(header)
-                    .font(.body2semibold)
-                    .foregroundStyle(Color.Material.Text.main)
+                    .font(SharedStyle.Fonts.body2semibold)
+                    .foregroundStyle(SharedStyle.Colors.Text.main)
                     .frame(alignment: .leading)
 
                 Spacer()
@@ -34,7 +34,7 @@ struct SharedInputView<Content: View>: View {
                         Image(systemName: "info.circle")
                             .resizable()
                             .scaledToFit()
-                            .font(.head2semibold)
+                            .font(SharedStyle.Fonts.head2semibold)
                             .foregroundStyle(Color.gray)
                             .frame(height: 20)
                             .popover(
@@ -43,10 +43,10 @@ struct SharedInputView<Content: View>: View {
                                 arrowEdge: .bottom
                             ) {
                                 Text(info)
-                                    .font(.body3)
-                                    .foregroundStyle(Color.Material.Text.main)
+                                    .font(SharedStyle.Fonts.body3)
+                                    .foregroundStyle(SharedStyle.Colors.Text.main)
                                     .multilineTextAlignment(.center)
-                                    .padding(UIConstants.Input.padding)
+                                    .padding(SharedStyle.Input.padding)
                                     .presentationCompactAdaptation(.none)
                             }
                     }

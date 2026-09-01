@@ -3,16 +3,16 @@ import SwiftUI
 extension String {
     var colorize: Color {
         let colorsArray = [
-            Color.Sunsetberry.terracotta,
-            Color.Sunsetberry.apricot,
-            Color.Sunsetberry.honeygold,
-            Color.Sunsetberry.sage,
-            Color.Sunsetberry.teal,
-            Color.Sunsetberry.steelblue,
-            Color.Sunsetberry.lavender,
-            Color.Sunsetberry.orchid,
-            Color.Sunsetberry.berrypink,
-            Color.Sunsetberry.rosered
+            SharedStyle.Colors.Sunsetberry.terracotta,
+            SharedStyle.Colors.Sunsetberry.apricot,
+            SharedStyle.Colors.Sunsetberry.honeygold,
+            SharedStyle.Colors.Sunsetberry.sage,
+            SharedStyle.Colors.Sunsetberry.teal,
+            SharedStyle.Colors.Sunsetberry.steelblue,
+            SharedStyle.Colors.Sunsetberry.lavender,
+            SharedStyle.Colors.Sunsetberry.orchid,
+            SharedStyle.Colors.Sunsetberry.berrypink,
+            SharedStyle.Colors.Sunsetberry.rosered
         ]
 
         let index = colorIndex(for: self)

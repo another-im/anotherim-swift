@@ -7,10 +7,10 @@ enum AccountManagementError: Error, Equatable, LocalizedError {
     var errorDescription: String? {
         switch self {
         case .alreadyExists:
-            return L10n.Settings.Accounts.Error.alreadyExists
+            return String(localized: .settingsAccountsErrorAlreadyExists)
 
         case .unavailable:
-            return L10n.Settings.Accounts.Error.unavailable
+            return String(localized: .settingsAccountsErrorUnavailable)
         }
     }
 }

@@ -24,9 +24,9 @@ enum OMEMOProtocol: Equatable, Hashable {
 
     var title: String {
         switch self {
-        case .none: return L10n.Omemo.Security.Proto.none
-        case .omemo1: return L10n.Omemo.Security.Proto.omemo1
-        case .omemo2: return L10n.Omemo.Security.Proto.omemo2
+        case .none: return String(localized: .omemoSecurityProtoNone)
+        case .omemo1: return String(localized: .omemoSecurityProtoOmemo1)
+        case .omemo2: return String(localized: .omemoSecurityProtoOmemo2)
         }
     }
 }
@@ -46,9 +46,9 @@ enum OMEMOPolicy: Equatable, Hashable {
 
     var title: String {
         switch self {
-        case .encrypted: return L10n.Omemo.Policy.encrypted
-        case .blocked: return L10n.Omemo.Policy.blocked
-        case .plaintext: return L10n.Omemo.Policy.plainText
+        case .encrypted: return String(localized: .omemoPolicyEncrypted)
+        case .blocked: return String(localized: .omemoPolicyBlocked)
+        case .plaintext: return String(localized: .omemoPolicyPlainText)
         }
     }
 }
@@ -66,14 +66,14 @@ enum OMEMODialogStatus: Equatable {
 
     var title: String {
         switch self {
-        case .disabled: return L10n.Omemo.Security.Status.disabled
-        case .discoveringDevices: return L10n.Omemo.Security.Status.discoveringDevices
-        case .fetchingBundles: return L10n.Omemo.Security.Status.fetchingBundles
-        case .readyOMEMO1, .readyOMEMO2: return L10n.Omemo.Security.Status.ready
-        case .noDevices: return L10n.Omemo.Security.Status.noDevices
-        case .untrustedIdentity: return L10n.Omemo.Security.Status.trustRequired
-        case .blocked: return L10n.Omemo.Security.Status.blocked
-        case .failed: return L10n.Omemo.Security.Status.failed
+        case .disabled: return String(localized: .omemoSecurityStatusDisabled)
+        case .discoveringDevices: return String(localized: .omemoSecurityStatusDiscoveringDevices)
+        case .fetchingBundles: return String(localized: .omemoSecurityStatusFetchingBundles)
+        case .readyOMEMO1, .readyOMEMO2: return String(localized: .omemoSecurityStatusReady)
+        case .noDevices: return String(localized: .omemoSecurityStatusNoDevices)
+        case .untrustedIdentity: return String(localized: .omemoSecurityStatusTrustRequired)
+        case .blocked: return String(localized: .omemoSecurityStatusBlocked)
+        case .failed: return String(localized: .omemoSecurityStatusFailed)
         }
     }
 }
@@ -124,11 +124,11 @@ enum OMEMOTrust: CaseIterable, Equatable, Hashable, Identifiable {
 
     var title: String {
         switch self {
-        case .unknown: return L10n.Omemo.Security.Trust.unknown
-        case .trusted: return L10n.Omemo.Security.Trust.trusted
-        case .distrusted: return L10n.Omemo.Security.Trust.distrusted
-        case .blindTrusted: return L10n.Omemo.Security.Trust.blindTrusted
-        case .selfTofu: return L10n.Omemo.Security.Trust.selfTofu
+        case .unknown: return String(localized: .omemoSecurityTrustUnknown)
+        case .trusted: return String(localized: .omemoSecurityTrustTrusted)
+        case .distrusted: return String(localized: .omemoSecurityTrustDistrusted)
+        case .blindTrusted: return String(localized: .omemoSecurityTrustBlindTrusted)
+        case .selfTofu: return String(localized: .omemoSecurityTrustSelfTofu)
         }
     }
 }

@@ -9,17 +9,17 @@ struct SharedNicknameEditor: View {
     let action: () -> Void
 
     var body: some View {
-        HStack(spacing: UIConstants.Spacing.default) {
+        HStack(spacing: SharedStyle.Spacing.default) {
             TextField(
                 "",
                 text: $text,
                 prompt: Text(title)
-                    .foregroundStyle(Color.Material.Text.placeholder)
+                    .foregroundStyle(SharedStyle.Colors.Text.placeholder)
             )
             .textFieldStyle(.plain)
-            .font(.body2)
-            .foregroundStyle(Color.Material.Text.main)
-            .tint(Color.Material.Elements.active)
+            .font(SharedStyle.Fonts.body2)
+            .foregroundStyle(SharedStyle.Colors.Text.main)
+            .tint(SharedStyle.Colors.Elements.active)
             .textInputAutocapitalization(.words)
             .submitLabel(.done)
             .disabled(!isEnabled || isWorking)
@@ -34,8 +34,8 @@ struct SharedNicknameEditor: View {
             } else if canSave {
                 Button(action: saveIfPossible) {
                     Image(systemName: "checkmark")
-                        .font(.body2semibold)
-                        .foregroundStyle(Color.Material.Elements.active)
+                        .font(SharedStyle.Fonts.body2semibold)
+                        .foregroundStyle(SharedStyle.Colors.Elements.active)
                         .frame(
                             width: SharedListRowIconSize.extraSmall.size,
                             height: SharedListRowIconSize.extraSmall.size
@@ -43,7 +43,7 @@ struct SharedNicknameEditor: View {
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(L10n.Global.save)
+                .accessibilityLabel(String(localized: .globalSave))
             }
         }
         .opacity(isEnabled ? 1 : 0.6)

@@ -28,16 +28,16 @@ struct RegistrationScreen: View {
     var body: some View {
         VStack {
             ScrollView {
-                VStack(spacing: UIConstants.Padding.default) {
+                VStack(spacing: SharedStyle.Padding.default) {
                     VStack(alignment: .center, spacing: 32) {
                         titleBlock
                         fieldsBlock
                         submitButton
                         Spacer()
                     }
-                    .padding(.top, UIConstants.TopBar.height)
+                    .padding(.top, SharedStyle.TopBar.height)
                 }
-                .padding(.horizontal, UIConstants.Padding.default)
+                .padding(.horizontal, SharedStyle.Padding.default)
                 .scrollTargetLayout()
             }
             .scrollPosition(id: $scrollTarget)
@@ -68,7 +68,7 @@ struct RegistrationScreen: View {
             }
         )
         .background(
-            Color.Material.Background.light
+            SharedStyle.Colors.Background.light
                 .ignoresSafeArea()
         )
         .contentShape(Rectangle())
@@ -89,22 +89,22 @@ struct RegistrationScreen: View {
 // MARK: - Content
 private extension RegistrationScreen {
     var titleBlock: some View {
-        VStack(spacing: UIConstants.Spacing.default) {
-            Text(L10n.Registration.title)
-                .font(.head1semibold)
-                .foregroundStyle(Color.Material.Text.main)
+        VStack(spacing: SharedStyle.Spacing.default) {
+            Text(.registrationTitle)
+                .font(SharedStyle.Fonts.head1semibold)
+                .foregroundStyle(SharedStyle.Colors.Text.main)
                 .fixedSize(horizontal: true, vertical: false)
 
-            Text(L10n.Registration.subtitle)
-                .font(.body2)
-                .foregroundStyle(Color.Material.Text.sub)
+            Text(.registrationSubtitle)
+                .font(SharedStyle.Fonts.body2)
+                .foregroundStyle(SharedStyle.Colors.Text.sub)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
 
-            HStack(spacing: UIConstants.Spacing.medium) {
-                Text(L10n.Registration.alreadyHaveAccount)
-                    .font(.body2)
-                    .foregroundStyle(Color.Material.Text.main)
+            HStack(spacing: SharedStyle.Spacing.medium) {
+                Text(.registrationAlreadyHaveAccount)
+                    .font(SharedStyle.Fonts.body2)
+                    .foregroundStyle(SharedStyle.Colors.Text.main)
 
                 Button {
                     router.showScreen(.push) { _ in
@@ -114,10 +114,10 @@ private extension RegistrationScreen {
                         )
                     }
                 } label: {
-                    Text(L10n.Registration.signIn)
-                        .font(.body2)
+                    Text(.registrationSignIn)
+                        .font(SharedStyle.Fonts.body2)
                         .underline()
-                        .foregroundStyle(Color.Material.Text.sub)
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .contentShape(Rectangle())
                 }
             }
@@ -125,7 +125,7 @@ private extension RegistrationScreen {
     }
 
     var fieldsBlock: some View {
-        LazyVStack(spacing: UIConstants.Input.externalPadding) {
+        LazyVStack(spacing: SharedStyle.Input.externalPadding) {
             serverField
             manualServerField
             usernameField
@@ -136,9 +136,9 @@ private extension RegistrationScreen {
     }
 
     var serverField: some View {
-        SharedInputView(header: L10n.Registration.Server.label) {
+        SharedInputView(header: String(localized: .registrationServerLabel)) {
             UniversalInputCollection.DropDownMenu(
-                prompt: L10n.Registration.Server.label,
+                prompt: String(localized: .registrationServerLabel),
                 elements: viewModel.availableServers,
                 selected: $viewModel.selectedServer,
                 focus: $focus,
@@ -151,11 +151,11 @@ private extension RegistrationScreen {
     var manualServerField: some View {
         if viewModel.isManualServer {
             SharedInputView(
-                header: L10n.Registration.ManualServer.label,
-                info: L10n.Registration.ManualServer.requirements
+                header: String(localized: .registrationManualServerLabel),
+                info: String(localized: .registrationManualServerRequirements)
             ) {
                 UniversalInputCollection.TextField(
-                    prompt: L10n.Registration.ManualServer.hint,
+                    prompt: String(localized: .registrationManualServerHint),
                     text: $viewModel.customServer,
                     focus: $focus,
                     fieldType: .customServer,
@@ -177,11 +177,11 @@ private extension RegistrationScreen {
 
     var usernameField: some View {
         SharedInputView(
-            header: L10n.Registration.Username.label,
-            info: L10n.Registration.Username.requirements
+            header: String(localized: .registrationUsernameLabel),
+            info: String(localized: .registrationUsernameRequirements)
         ) {
             UniversalInputCollection.TextField(
-                prompt: L10n.Registration.Username.hint,
+                prompt: String(localized: .registrationUsernameHint),
                 text: $viewModel.username,
                 focus: $focus,
                 fieldType: .username,
@@ -202,11 +202,11 @@ private extension RegistrationScreen {
 
     var passwordField: some View {
         SharedInputView(
-            header: L10n.Registration.Password.label,
-            info: L10n.Registration.Password.requirements
+            header: String(localized: .registrationPasswordLabel),
+            info: String(localized: .registrationPasswordRequirements)
         ) {
             UniversalInputCollection.SecureField(
-                prompt: L10n.Registration.Password.hint,
+                prompt: String(localized: .registrationPasswordHint),
                 text: $viewModel.password,
                 focus: $focus,
                 fieldType: .password,
@@ -226,9 +226,9 @@ private extension RegistrationScreen {
     }
 
     var confirmPasswordField: some View {
-        SharedInputView(header: L10n.Registration.ConfirmPassword.label) {
+        SharedInputView(header: String(localized: .registrationConfirmPasswordLabel)) {
             UniversalInputCollection.SecureField(
-                prompt: L10n.Registration.ConfirmPassword.hint,
+                prompt: String(localized: .registrationConfirmPasswordHint),
                 text: $viewModel.confirmPassword,
                 focus: $focus,
                 fieldType: .confirmPassword,
@@ -249,14 +249,14 @@ private extension RegistrationScreen {
     @ViewBuilder
     var captchaField: some View {
         if let captchaState = viewModel.captchaState {
-            SharedInputView(header: L10n.Registration.Captcha.label) {
+            SharedInputView(header: String(localized: .registrationCaptchaLabel)) {
                 CaptchaView(
                     state: captchaState,
                     reload: viewModel.reloadCaptcha
                 )
 
                 UniversalInputCollection.TextField(
-                    prompt: L10n.Registration.Captcha.hint,
+                    prompt: String(localized: .registrationCaptchaHint),
                     text: $viewModel.captcha,
                     focus: $focus,
                     fieldType: .captcha,
@@ -278,7 +278,7 @@ private extension RegistrationScreen {
             focus = nil
             viewModel.submit()
         } label: {
-            Text(L10n.Registration.btn)
+            Text(.registrationBtn)
         }
         .buttonStyle(PrimaryButtonStyle())
         .disabled(!viewModel.isInputValid || viewModel.isLoading)
@@ -315,10 +315,10 @@ private extension RegistrationScreen {
         case .error(let errorMessage):
             router.showAlert(
                 .alert,
-                title: L10n.Global.error,
+                title: String(localized: .globalError),
                 subtitle: errorMessage
             ) {
-                Button(L10n.Global.ok, role: .cancel) {
+                Button(.globalOk, role: .cancel) {
                     Task {
                         await viewModel.reset()
                     }
@@ -340,24 +340,24 @@ private struct CaptchaView: View {
     let reload: () -> Void
 
     var body: some View {
-        HStack(spacing: UIConstants.Spacing.default) {
+        HStack(spacing: SharedStyle.Spacing.default) {
             image
             Spacer()
-            VStack(alignment: .trailing, spacing: UIConstants.Spacing.default) {
+            VStack(alignment: .trailing, spacing: SharedStyle.Spacing.default) {
                 // if let fallbackURL = state.fallbackURL {
-                //     Link(L10n.Registration.Challenge.fallback, destination: fallbackURL)
+                //     Link(String(localized:).Registration.Challenge.fallback, destination: fallbackURL)
                 //         .font(.body2)
                 // }
 
                 Button(action: reload) {
-                    HStack(spacing: UIConstants.Spacing.default) {
+                    HStack(spacing: SharedStyle.Spacing.default) {
                         Image(systemName: "arrow.circlepath")
                             .frame(width: 44, height: 44)
 
-                        Text(L10n.Registration.Captcha.refresh)
-                            .font(.body2)
+                        Text(.registrationCaptchaRefresh)
+                            .font(SharedStyle.Fonts.body2)
                     }
-                    .foregroundStyle(Color.Material.Elements.active)
+                    .foregroundStyle(SharedStyle.Colors.Elements.active)
                 }
             }
         }
@@ -386,7 +386,7 @@ private struct CaptchaView: View {
 
     private var placeholder: some View {
         Rectangle()
-            .foregroundStyle(Color.Material.Elements.inactive)
+            .foregroundStyle(SharedStyle.Colors.Elements.inactive)
             .frame(width: 120, height: 60)
             .skeleton { true }
     }

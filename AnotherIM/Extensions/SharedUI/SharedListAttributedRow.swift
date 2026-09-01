@@ -25,7 +25,7 @@ struct SharedListAttributedRow<LeadingItem: View, TrailingItem: View>: View {
         Button {
             action?()
         } label: {
-            HStack(spacing: UIConstants.Spacing.default) {
+            HStack(spacing: SharedStyle.Spacing.default) {
                 leadingItem
 
                 Text(title)
@@ -49,7 +49,7 @@ struct SharedSettingsItemSystemIcon: View {
 
     var body: some View {
         Image(systemName: iconName)
-            .font(.head2semibold)
+            .font(SharedStyle.Fonts.head2semibold)
             .foregroundStyle(role.iconColor)
             .symbolRenderingMode(.hierarchical)
             .frame(width: 24, height: 24, alignment: .center)
@@ -79,7 +79,7 @@ struct SharedSettingsAccessoryItem: View {
             case .appWithWarning:
                 HStack(spacing: 4) {
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(Color.Status.red)
+                        .foregroundStyle(SharedStyle.Colors.Status.red)
 
                     Image(systemName: "chevron.right")
                 }
@@ -91,8 +91,8 @@ struct SharedSettingsAccessoryItem: View {
                 EmptyView()
             }
         }
-        .font(.body2)
-        .foregroundStyle(Color.Material.Shape.separator)
+        .font(SharedStyle.Fonts.body2)
+        .foregroundStyle(SharedStyle.Colors.Shape.separator)
     }
 }
 
@@ -122,20 +122,20 @@ enum SharedListAtributedRowRole {
     var textColor: Color {
         switch self {
         case .normal:
-            Color.Material.Text.main
+            SharedStyle.Colors.Text.main
 
         case .destructive:
-            Color.Status.red
+            SharedStyle.Colors.Status.red
         }
     }
 
     var iconColor: Color {
         switch self {
         case .normal:
-            Color.Material.Shape.black
+            SharedStyle.Colors.Shape.black
 
         case .destructive:
-            Color.Status.red
+            SharedStyle.Colors.Status.red
         }
     }
 }

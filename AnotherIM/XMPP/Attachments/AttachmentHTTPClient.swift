@@ -63,9 +63,9 @@ enum AttachmentHTTPError: Error, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .invalidResponse: L10n.Chat.Attachments.Error.invalidServerResponse
-        case .invalidSize: L10n.Chat.Attachments.Error.invalidSize
-        case .tooLarge: L10n.Chat.Attachments.Error.tooLarge
+        case .invalidResponse: String(localized: .chatAttachmentsErrorInvalidServerResponse)
+        case .invalidSize: String(localized: .chatAttachmentsErrorInvalidSize)
+        case .tooLarge: String(localized: .chatAttachmentsErrorTooLarge)
         }
     }
 }
@@ -122,7 +122,7 @@ private final class AttachmentURLSessionDelegate: NSObject, @unchecked Sendable 
 
 extension AttachmentURLSessionDelegate: URLSessionDataDelegate, URLSessionTaskDelegate {
     func urlSession(
-        _ session: URLSession,
+        _: URLSession,
         dataTask: URLSessionDataTask,
         didReceive response: URLResponse,
         completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void
@@ -135,8 +135,9 @@ extension AttachmentURLSessionDelegate: URLSessionDataDelegate, URLSessionTaskDe
         let maximum = lock.withLock {
             downloads[dataTask.taskIdentifier]?.maximumByteCount
         }
-        if let maximum,
-           response.expectedContentLength > maximum
+        if
+            let maximum,
+            response.expectedContentLength > maximum
         {
             completionHandler(.cancel)
             finishDownload(dataTask, result: .failure(AttachmentHTTPError.tooLarge))
@@ -146,7 +147,7 @@ extension AttachmentURLSessionDelegate: URLSessionDataDelegate, URLSessionTaskDe
     }
 
     func urlSession(
-        _ session: URLSession,
+        _: URLSession,
         dataTask: URLSessionDataTask,
         didReceive data: Data
     ) {
@@ -167,9 +168,9 @@ extension AttachmentURLSessionDelegate: URLSessionDataDelegate, URLSessionTaskDe
     }
 
     func urlSession(
-        _ session: URLSession,
+        _: URLSession,
         task: URLSessionTask,
-        willPerformHTTPRedirection response: HTTPURLResponse,
+        willPerformHTTPRedirection _: HTTPURLResponse,
         newRequest request: URLRequest,
         completionHandler: @escaping @Sendable (URLRequest?) -> Void
     ) {
@@ -203,7 +204,7 @@ extension AttachmentURLSessionDelegate: URLSessionDataDelegate, URLSessionTaskDe
     }
 
     func urlSession(
-        _ session: URLSession,
+        _: URLSession,
         task: URLSessionTask,
         didCompleteWithError error: (any Error)?
     ) {

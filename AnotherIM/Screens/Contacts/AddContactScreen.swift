@@ -25,17 +25,17 @@ struct AddContactScreen: View {
         VStack(spacing: 0) {
             VStack(spacing: 32) {
                 // Explanation text
-                Text(L10n.Contacts.Add.explanation)
-                    .font(.body3)
-                    .foregroundStyle(Color.Material.Text.sub)
+                Text(String(localized: .contactsAddExplanation))
+                    .font(SharedStyle.Fonts.body3)
+                    .foregroundStyle(SharedStyle.Colors.Text.sub)
                     .multilineTextAlignment(.center)
-                    .padding(.top, UIConstants.Padding.default)
+                    .padding(.top, SharedStyle.Padding.default)
 
-                VStack(spacing: UIConstants.Input.externalPadding) {
+                VStack(spacing: SharedStyle.Input.externalPadding) {
                     // Account selector
-                    SharedInputView(header: L10n.Contacts.Add.useAccountLabel) {
+                    SharedInputView(header: String(localized: .contactsAddUseAccountLabel)) {
                         UniversalInputCollection.DropDownMenu(
-                            prompt: L10n.Contacts.Add.useAccountPrompt,
+                            prompt: String(localized: .contactsAddUseAccountPrompt),
                             elements: viewModel.activeAccounts,
                             selected: $viewModel.ownerCredentials,
                             focus: $focus,
@@ -44,9 +44,9 @@ struct AddContactScreen: View {
                     }
 
                     // Contact text input
-                    SharedInputView(header: L10n.Contacts.Add.newContactLabel) {
+                    SharedInputView(header: String(localized: .contactsAddNewContactLabel)) {
                         UniversalInputCollection.TextField(
-                            prompt: L10n.Contacts.Add.newContactPrompt,
+                            prompt: String(localized: .contactsAddNewContactPrompt),
                             text: $viewModel.contactJID,
                             focus: $focus,
                             fieldType: .contact,
@@ -65,7 +65,7 @@ struct AddContactScreen: View {
                     focus = nil
                     viewModel.save()
                 } label: {
-                    Text(L10n.Global.save)
+                    Text(String(localized: .globalSave))
                 }
                 .buttonStyle(PrimaryButtonStyle())
                 .disabled(!viewModel.inputValid)
@@ -75,17 +75,17 @@ struct AddContactScreen: View {
                 Spacer()
             }
             .skeleton { viewModel.addPhase == .inProgress }
-            .padding(.horizontal, UIConstants.Padding.default)
+            .padding(.horizontal, SharedStyle.Padding.default)
         }
         .task {
             await viewModel.start()
         }
         .background(
-            Color.Material.Background.light
+            SharedStyle.Colors.Background.light
                 .ignoresSafeArea()
         )
         .sharedTopBar(
-            title: L10n.Contacts.Add.title,
+            title: String(localized: .contactsAddTitle),
             subtitle: nil,
             background: .color(.clear),
             leading: {
@@ -102,10 +102,10 @@ struct AddContactScreen: View {
             case .failed(let err):
                 router.showAlert(
                     .alert,
-                    title: L10n.Global.error,
+                    title: String(localized: .globalError),
                     subtitle: err
                 ) {
-                    Button(L10n.Global.ok, role: .cancel) {
+                    Button(String(localized: .globalOk), role: .cancel) {
                         viewModel.resetPhase()
                     }
                 }

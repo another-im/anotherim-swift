@@ -26,7 +26,7 @@ struct SkeletonModifier: ViewModifier {
                         let maxX = size.width + skeletonWidth + blurDiameter
 
                         Rectangle()
-                            .fill(Color.Material.Shape.black)
+                            .fill(SharedStyle.Colors.Shape.black)
                             .frame(width: skeletonWidth, height: size.height * 2)
                             .frame(height: size.height)
                             .blur(radius: blurRadius)
@@ -36,7 +36,7 @@ struct SkeletonModifier: ViewModifier {
                     .blendMode(.softLight)
                     .overlay {
                         Rectangle() // this need for preventing tap gesture
-                            .fill(Color.Material.Shape.black.opacity(0.001))
+                            .fill(SharedStyle.Colors.Shape.black.opacity(0.001))
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                     .task {

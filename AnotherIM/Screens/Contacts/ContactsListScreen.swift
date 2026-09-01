@@ -11,7 +11,7 @@ struct ContactsListScreen: View {
 
     var body: some View {
         SharedRevealScrollView(
-            revealHeight: UIConstants.SearchBar.height,
+            revealHeight: SharedStyle.SearchBar.height,
             canKeepRevealPresented: {
                 !viewModel.searchString.isEmpty
             },
@@ -34,7 +34,7 @@ struct ContactsListScreen: View {
             }
         )
         .sharedTopBar(
-            title: L10n.Contacts.title,
+            title: String(localized: .contactsTitle),
             subtitle: nil,
             trailing: {
                 SharedTopBarButton(
@@ -50,15 +50,15 @@ struct ContactsListScreen: View {
                 )
             }
         )
-        .background(Color.Material.Background.light)
+        .background(SharedStyle.Colors.Background.light)
         .onChange(of: viewModel.changingPhase) { _, new in
             if case .changingError = new {
                 router.showAlert(
                     .alert,
-                    title: L10n.Global.error,
-                    subtitle: L10n.Contacts.Add.Error.performing
+                    title: String(localized: .globalError),
+                    subtitle: String(localized: .contactsAddErrorPerforming)
                 ) {
-                    Button(L10n.Global.ok, role: .cancel) {
+                    Button(.globalOk, role: .cancel) {
                         viewModel.resetPhase()
                     }
                 }
@@ -82,7 +82,7 @@ struct ContactsListScreen: View {
                 }
             }
         }
-        .background(Color.Material.Background.light)
+        .background(SharedStyle.Colors.Background.light)
         .skeleton { viewModel.changingPhase != .idle }
     }
 
@@ -140,18 +140,18 @@ struct ContactsListScreen: View {
 
     private var emptyContactsView: some View {
         ContentUnavailableView {
-            Label(L10n.Contacts.Empty.title, systemImage: "person.crop.circle.badge.questionmark")
+            Label(.contactsEmptyTitle, systemImage: "person.crop.circle.badge.questionmark")
         } description: {
-            Text(L10n.Contacts.Empty.subtitle)
+            Text(.contactsEmptySubtitle)
         }
         .containerRelativeFrame([.horizontal, .vertical])
     }
 
     private var emptySearchResultsView: some View {
         ContentUnavailableView {
-            Label(L10n.Contacts.Search.emptyTitle, systemImage: "magnifyingglass")
+            Label(.contactsSearchEmptyTitle, systemImage: "magnifyingglass")
         } description: {
-            Text(L10n.Contacts.Search.emptySubtitle)
+            Text(.contactsSearchEmptySubtitle)
         }
         .containerRelativeFrame([.horizontal, .vertical])
     }

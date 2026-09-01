@@ -13,26 +13,26 @@ struct SharedOMEMOFingerprintView: View {
 
     var body: some View {
         if fingerprint.count == 64, fingerprint.allSatisfy(\.isHexDigit) {
-            VStack(spacing: UIConstants.Spacing.small) {
+            VStack(spacing: SharedStyle.Spacing.small) {
                 fingerprintRow(0 ..< 4)
                 fingerprintRow(4 ..< 8)
             }
             .textSelection(.enabled)
         } else {
             Text("Damaged fingerprint")
-                .font(.body3)
-                .foregroundStyle(Color.Material.Text.sub)
+                .font(SharedStyle.Fonts.body3)
+                .foregroundStyle(SharedStyle.Colors.Text.sub)
         }
     }
 
     private func fingerprintRow(_ range: Range<Int>) -> some View {
-        HStack(spacing: UIConstants.Spacing.halfBig) {
+        HStack(spacing: SharedStyle.Spacing.halfBig) {
             ForEach(range, id: \.self) { index in
                 Text(groups[index])
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
                     .frame(maxWidth: .infinity)
-                    .font(.body3semibold)
+                    .font(SharedStyle.Fonts.body3semibold)
                     .foregroundStyle(groups[index].colorize)
             }
         }

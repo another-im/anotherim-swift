@@ -28,21 +28,21 @@ struct ChatScreenInputBox: View {
     @State private var selectedPhotos: [PhotosPickerItem] = []
 
     var body: some View {
-        VStack(alignment: .leading, spacing: UIConstants.Spacing.small) {
+        VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
             attachmentStrip
             inputRow
         }
         .contentShape(Rectangle())
         .confirmationDialog(
-            L10n.Chat.Attachments.Source.title,
+            String(localized: .chatAttachmentsSourceTitle),
             isPresented: $showsAttachmentSources,
             titleVisibility: .visible
         ) {
-            Button(L10n.Chat.Attachments.Source.photoVideo, systemImage: "photo.on.rectangle") {
+            Button(String(localized: .chatAttachmentsSourcePhotoVideo), systemImage: "photo.on.rectangle") {
                 showsPhotoPicker = true
             }
             if allowsFileAttachments {
-                Button(L10n.Chat.Attachments.Source.file, systemImage: "doc") {
+                Button(String(localized: .chatAttachmentsSourceFile), systemImage: "doc") {
                     showsFilePicker = true
                 }
             }
@@ -84,7 +84,7 @@ private extension ChatScreenInputBox {
     var attachmentStrip: some View {
         if !attachments.isEmpty || isPreparingAttachments {
             ScrollView(.horizontal) {
-                LazyHStack(spacing: UIConstants.Spacing.small) {
+                LazyHStack(spacing: SharedStyle.Spacing.small) {
                     ForEach(attachments) { attachment in
                         AttachmentDraftPreview(
                             attachment: attachment,
@@ -107,12 +107,12 @@ private extension ChatScreenInputBox {
     }
 
     var inputRow: some View {
-        HStack(alignment: .bottom, spacing: UIConstants.Spacing.medium) {
+        HStack(alignment: .bottom, spacing: SharedStyle.Spacing.medium) {
             TextInputActionButton(
                 iconName: "plus",
                 foregroundStyle: canOpenAttachmentPicker
-                    ? Color.Material.Elements.active
-                    : Color.Material.Elements.inactive,
+                    ? SharedStyle.Colors.Elements.active
+                    : SharedStyle.Colors.Elements.inactive,
                 action: {
                     showsAttachmentSources = true
                 }
@@ -122,29 +122,29 @@ private extension ChatScreenInputBox {
             TextField(
                 "",
                 text: $text,
-                prompt: Text(L10n.Chat.textfieldPrompt)
-                    .foregroundStyle(Color.Material.Shape.separator),
+                prompt: Text(String(localized: .chatTextfieldPrompt))
+                    .foregroundStyle(SharedStyle.Colors.Shape.separator),
                 axis: .vertical
             )
-                .textFieldStyle(.plain)
-                .font(.body1)
-                .foregroundStyle(Color.Material.Text.main)
-                .tint(Color.Material.Shape.black)
-                .focused($isFocused)
-                .lineLimit(1 ... 10)
-                .padding(.horizontal, UIConstants.Padding.medium)
-                .padding(.vertical, UIConstants.Padding.small)
-                .materialBackground()
-                .disabled(!isEnabled || isSending || attachmentBlocksText)
-                .onChange(of: text) { _, value in
-                    onChanged(value)
-                }
+            .textFieldStyle(.plain)
+            .font(SharedStyle.Fonts.body1)
+            .foregroundStyle(SharedStyle.Colors.Text.main)
+            .tint(SharedStyle.Colors.Shape.black)
+            .focused($isFocused)
+            .lineLimit(1 ... 10)
+            .padding(.horizontal, SharedStyle.Padding.medium)
+            .padding(.vertical, SharedStyle.Padding.small)
+            .materialBackground()
+            .disabled(!isEnabled || isSending || attachmentBlocksText)
+            .onChange(of: text) { _, value in
+                onChanged(value)
+            }
 
             TextInputActionButton(
                 iconName: hasContent ? "paperplane.fill" : "paperplane",
                 foregroundStyle: canSend
-                    ? Color.Material.Elements.active
-                    : Color.Material.Elements.inactive,
+                    ? SharedStyle.Colors.Elements.active
+                    : SharedStyle.Colors.Elements.inactive,
                 action: sendMessage
             )
             .disabled(!canSend)
@@ -225,37 +225,40 @@ private struct AttachmentDraftPreview: View {
             if attachment.isImage || attachment.isVideo {
                 AttachmentDraftMediaPreview(attachment: attachment)
             } else {
-                HStack(spacing: UIConstants.Spacing.small) {
+                HStack(spacing: SharedStyle.Spacing.small) {
                     Image(systemName: "doc.fill")
-                        .font(.icon)
-                        .foregroundStyle(Color.Material.Elements.active)
+                        .font(SharedStyle.Fonts.icon)
+                        .foregroundStyle(SharedStyle.Colors.Elements.active)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(attachment.name)
-                            .font(.body3)
-                            .foregroundStyle(Color.Material.Text.main)
+                            .font(SharedStyle.Fonts.body3)
+                            .foregroundStyle(SharedStyle.Colors.Text.main)
                             .lineLimit(1)
                             .truncationMode(.middle)
                         Text(attachment.plainByteCount.formatted(.byteCount(style: .file)))
-                            .font(.sub1)
-                            .foregroundStyle(Color.Material.Text.sub)
+                            .font(SharedStyle.Fonts.sub1)
+                            .foregroundStyle(SharedStyle.Colors.Text.sub)
                     }
                 }
-                .padding(.horizontal, UIConstants.Padding.small)
+                .padding(.horizontal, SharedStyle.Padding.small)
                 .frame(width: 168, height: 56, alignment: .leading)
             }
         }
         .materialBackground()
-        .clipShape(RoundedRectangle(cornerRadius: UIConstants.CornerRadius.default))
+        .clipShape(RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default))
         .overlay(alignment: .topTrailing) {
             Button(action: onRemove) {
                 Image(systemName: "xmark.circle.fill")
                     .symbolRenderingMode(.palette)
-                    .foregroundStyle(Color.Material.Text.main, Color.Material.Background.light)
-                    .background(Circle().fill(Color.Material.Background.light))
+                    .foregroundStyle(SharedStyle.Colors.Text.main, SharedStyle.Colors.Background.light)
+                    .background(
+                        Circle()
+                            .fill(SharedStyle.Colors.Background.light)
+                    )
             }
             .disabled(!isEnabled)
             .padding(2)
-            .accessibilityLabel(L10n.Chat.Attachments.remove)
+            .accessibilityLabel(.chatAttachmentsRemove)
         }
     }
 }
@@ -271,11 +274,11 @@ private struct AttachmentDraftMediaPreview: View {
                     .scaledToFill()
             } else {
                 Image(systemName: attachment.isVideo ? "video.fill" : "photo.fill")
-                    .foregroundStyle(Color.Material.Elements.active)
+                    .foregroundStyle(SharedStyle.Colors.Elements.active)
             }
             if attachment.isVideo {
                 Image(systemName: "play.fill")
-                    .foregroundStyle(Color.Material.Text.main)
+                    .foregroundStyle(SharedStyle.Colors.Text.main)
                     .shadow(radius: 2)
             }
         }
@@ -292,12 +295,12 @@ private struct TextInputActionButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: iconName)
-                .font(.icon)
+                .font(SharedStyle.Fonts.icon)
                 .foregroundStyle(foregroundStyle)
                 .symbolRenderingMode(.monochrome)
                 .contentShape(Rectangle())
         }
-        .padding(UIConstants.Padding.small)
+        .padding(SharedStyle.Padding.small)
         .materialBackground()
     }
 }

@@ -2,8 +2,6 @@ import AnotherXMPPC
 import SwiftfulRouting
 import SwiftUI
 
-private typealias Strings = L10n.Omemo.Security
-
 struct OMEMOSecuritySheet: View {
     @Environment(\.router) private var router
     @StateObject private var viewModel: OMEMOSecurityViewModel
@@ -27,7 +25,7 @@ struct OMEMOSecuritySheet: View {
             actionsSection
         }
         .sharedTopBar(
-            title: Strings.title,
+            title: String(localized: .omemoSecurityTitle),
             leading: {
                 SharedTopBarButton(
                     image: Image(systemName: "xmark"),
@@ -44,36 +42,36 @@ struct OMEMOSecuritySheet: View {
             viewModel.stop()
         }
         .alert(
-            L10n.Global.error,
+            String(localized: .globalError),
             isPresented: Binding(
                 get: { viewModel.errorMessage != nil },
                 set: { if !$0 { viewModel.errorMessage = nil } }
             )
         ) {
-            Button(L10n.Global.ok, role: .cancel) {}
+            Button(.globalOk, role: .cancel) {}
         } message: {
             Text(viewModel.errorMessage ?? "")
         }
     }
 
     private var statusSection: some View {
-        Section(Strings.Status.section) {
-            LabeledContent(Strings.Status.peer, value: viewModel.peerJID.rawValue)
+        Section(String(localized: .omemoSecurityStatusSection)) {
+            LabeledContent(String(localized: .omemoSecurityStatusPeer), value: viewModel.peerJID.rawValue)
             LabeledContent(
-                Strings.Status.state,
-                value: viewModel.dialog?.status.title ?? Strings.Status.loading
+                String(localized: .omemoSecurityStatusState),
+                value: viewModel.dialog?.status.title ?? String(localized: .omemoSecurityStatusLoading)
             )
 
             if let snapshot = viewModel.dialog {
-                LabeledContent(Strings.Status.protocol, value: snapshot.effectiveProtocol.title)
-                LabeledContent(Strings.Status.trustedDevices, value: String(snapshot.trustedCount))
-                LabeledContent(Strings.Status.unknownDevices, value: String(snapshot.unknownCount))
+                LabeledContent(String(localized: .omemoSecurityStatusProtocol), value: snapshot.effectiveProtocol.title)
+                LabeledContent(String(localized: .omemoSecurityStatusTrustedDevices), value: String(snapshot.trustedCount))
+                LabeledContent(String(localized: .omemoSecurityStatusUnknownDevices), value: String(snapshot.unknownCount))
                 LabeledContent(
-                    Strings.Status.distrustedDevices,
+                    String(localized: .omemoSecurityStatusDistrustedDevices),
                     value: String(snapshot.distrustedCount)
                 )
                 LabeledContent(
-                    Strings.Status.missingBundles,
+                    String(localized: .omemoSecurityStatusMissingBundles),
                     value: String(snapshot.missingBundleCount)
                 )
             }
@@ -83,21 +81,21 @@ struct OMEMOSecuritySheet: View {
     private var policySection: some View {
         Section {
             if let policy = viewModel.dialog?.effectivePolicy {
-                LabeledContent(Strings.Policy.title, value: policy.title)
+                LabeledContent(String(localized: .omemoSecurityPolicyTitle), value: policy.title)
 
                 if let reason = viewModel.dialog?.policyReason, !reason.isEmpty {
-                    LabeledContent(Strings.Policy.reason, value: reason)
+                    LabeledContent(String(localized: .omemoSecurityPolicyReason), value: reason)
                 }
 
                 if policy == .blocked {
-                    Button(Strings.Policy.confirmPlaintext) {
+                    Button(String(localized: .omemoSecurityPolicyConfirmPlaintext)) {
                         Task {
                             await viewModel.confirmPlaintext()
                         }
                     }
                     .disabled(viewModel.isWorking)
                 } else if policy == .plaintext {
-                    Button(Strings.Policy.resumeEncrypted) {
+                    Button(String(localized: .omemoSecurityPolicyResumeEncrypted)) {
                         Task {
                             await viewModel.resumeEncrypted()
                         }
@@ -105,20 +103,23 @@ struct OMEMOSecuritySheet: View {
                     .disabled(viewModel.isWorking)
                 }
             } else {
-                LabeledContent(Strings.Policy.title, value: Strings.Status.loading)
+                LabeledContent(
+                    String(localized: .omemoSecurityPolicyTitle),
+                    value: String(localized: .omemoSecurityStatusLoading)
+                )
             }
         } header: {
-            Text(Strings.Policy.section)
+            Text(.omemoSecurityPolicySection)
         } footer: {
-            Text(Strings.Policy.footer)
+            Text(.omemoSecurityPolicyFooter)
         }
     }
 
     private var identitiesSection: some View {
-        Section(Strings.Identities.section) {
+        Section(String(localized: .omemoSecurityIdentitiesSection)) {
             if viewModel.identities.isEmpty {
-                Text(Strings.Identities.empty)
-                    .foregroundStyle(Color.Material.Text.sub)
+                Text(.omemoSecurityIdentitiesEmpty)
+                    .foregroundStyle(SharedStyle.Colors.Text.sub)
             } else {
                 ForEach(viewModel.identities.groupedByDevice()) { group in
                     deviceGroupRow(group)
@@ -145,22 +146,22 @@ struct OMEMOSecuritySheet: View {
                 deviceGroupRow(group)
             }
         } header: {
-            Text(Strings.Identities.ownSection)
+            Text(.omemoSecurityIdentitiesOwnSection)
         } footer: {
-            Text(Strings.Identities.ownFooter)
+            Text(.omemoSecurityIdentitiesOwnFooter)
         }
     }
 
     private var actionsSection: some View {
         Section {
-            Button(Strings.Actions.synchronize) {
+            Button(String(localized: .omemoSecurityActionsSynchronize)) {
                 Task {
                     await viewModel.synchronize()
                 }
             }
             .disabled(viewModel.isWorking || viewModel.isSynchronizing)
 
-            Button(Strings.Actions.reset, role: .destructive) {
+            Button(String(localized: .omemoSecurityActionsReset), role: .destructive) {
                 Task {
                     await viewModel.resetSessions()
                 }
@@ -273,10 +274,13 @@ private extension OMEMOSecurityViewModel {
                 switch event.kind {
                 case .omemoSyncStarted(let sync) where sync.jid == self.peerJID:
                     self.isSynchronizing = true
+
                 case .omemoSyncFinished(let sync) where sync.jid == self.peerJID:
                     self.isSynchronizing = false
+
                 case .omemoSyncFailed(let sync, _) where sync == nil || sync?.jid == self.peerJID:
                     self.isSynchronizing = false
+
                 default:
                     break
                 }
@@ -335,16 +339,22 @@ private extension XMPPEvent {
         switch kind {
         case .omemoDialogChanged(let snapshot):
             return snapshot.jid == peerJID || snapshot.jid == owner
+
         case .omemoDialogsInvalidated:
             return true
+
         case .omemoIdentitiesChanged(let jid, _):
             return jid == peerJID || jid == owner
+
         case .omemoIdentityChanged(let change):
             return change.identity.jid == peerJID || change.identity.jid == owner
+
         case .omemoSyncStarted(let sync), .omemoSyncFinished(let sync):
             return sync.jid == peerJID
+
         case .omemoSyncFailed(let sync, _):
             return sync?.jid == peerJID
+
         default:
             return false
         }

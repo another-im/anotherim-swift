@@ -9,8 +9,8 @@ struct SharedMessageDeliveryIndicator: View {
     init(
         delivery: MessageDeliveryState,
         displayed: Bool,
-        paleColor: Color = Color.Material.Text.sub,
-        brightColor: Color = Color.Material.Elements.active
+        paleColor: Color = SharedStyle.Colors.Text.sub,
+        brightColor: Color = SharedStyle.Colors.Elements.active
     ) {
         self.delivery = delivery
         self.displayed = displayed
@@ -30,7 +30,7 @@ struct SharedMessageDeliveryIndicator: View {
 
                 case .failed:
                     Image(systemName: "exclamationmark.circle.fill")
-                        .foregroundStyle(Color.Status.red)
+                        .foregroundStyle(SharedStyle.Colors.Status.red)
 
                 case .received:
                     EmptyView()
@@ -43,7 +43,7 @@ struct SharedMessageDeliveryIndicator: View {
                 }
             }
         }
-        .font(.sub1)
+        .font(SharedStyle.Fonts.sub1)
         .accessibilityLabel(accessibilityLabel)
     }
 
@@ -63,13 +63,17 @@ struct SharedMessageDeliveryIndicator: View {
 
         switch delivery {
         case .pending:
-            return L10n.ChatsList.Status.Delivery.pending
+            return String(localized: .chatsListStatusDeliveryPending)
+
         case .sent, .archived:
-            return L10n.ChatsList.Status.Delivery.sent
+            return String(localized: .chatsListStatusDeliverySent)
+
         case .delivered:
-            return L10n.ChatsList.Status.Delivery.delivered
+            return String(localized: .chatsListStatusDeliveryDelivered)
+
         case .failed:
-            return L10n.ChatsList.Status.Delivery.failed
+            return String(localized: .chatsListStatusDeliveryFailed)
+
         case .received:
             return ""
         }

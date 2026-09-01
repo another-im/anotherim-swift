@@ -107,8 +107,7 @@ private extension XMPPEventPump {
                 operationResult = actionResult(
                     operationID: result.pointee.operation_id,
                     actionType: UInt32(result.pointee.operation.rawValue),
-                    status: result.pointee.status,
-                    messageIdentifier: commandMessageIdentifier(result.pointee)
+                    status: result.pointee.status
                 )
             }
 
@@ -142,9 +141,6 @@ private extension XMPPEventPump {
                 kind = .certificateChallenge(copyCertificate(certificate.pointee))
             }
 
-        case AXC_EVENT_STANZA:
-            break
-
         case AXC_EVENT_ROSTER_CHANGED, AXC_EVENT_ROSTER_READY:
             hints.append(.roster)
 
@@ -160,12 +156,14 @@ private extension XMPPEventPump {
                 hints.append(.chats)
             }
 
-        case AXC_EVENT_MESSAGE_SEMANTIC:
+        case AXC_EVENT_CHAT_STATE:
             if
-                let semantic = axc_client_event_message_semantic(event),
-                let copied = messageSemantic(semantic.pointee)
+                let chatState = axc_client_event_message_chat_state(event),
+                let dialogValue = string(chatState.pointee.dialog_jid),
+                let dialogJID = try? BareJID(dialogValue),
+                let state = MessageChatState(chatState.pointee.state)
             {
-                kind = .messageSemantic(copied)
+                kind = .messageChatState(dialogJID: dialogJID, state: state)
             }
 
         case AXC_EVENT_CALL:
@@ -177,9 +175,6 @@ private extension XMPPEventPump {
             if let result = axc_client_event_call_result(event) {
                 operationResult = callActionResult(result.pointee)
             }
-
-        case AXC_EVENT_MESSAGE_PAGE_LOADED, AXC_EVENT_MESSAGE_DETAIL_LOADED:
-            break
 
         case AXC_EVENT_ACCOUNT_RESULT:
             if let result = axc_client_event_account_result(event) {
@@ -266,7 +261,7 @@ private extension XMPPEventPump {
             if let result = axc_client_event_upload_result(event) {
                 operationResult = actionResult(
                     operationID: result.pointee.operation_id,
-                    actionType: UInt32(result.pointee.operation.rawValue),
+                    actionType: 0,
                     status: result.pointee.status
                 )
                 if let slot = httpUploadSlot(result.pointee) {
@@ -377,18 +372,6 @@ private extension XMPPEventPump {
             messageIdentifier: messageIdentifier,
             sessionID: sessionID
         )
-    }
-
-    static func commandMessageIdentifier(_ result: axc_client_command_result_t) -> String? {
-        var copy = result.message_identifier
-        let capacity = MemoryLayout.size(ofValue: copy)
-
-        return withUnsafePointer(to: &copy) { pointer in
-            pointer.withMemoryRebound(to: CChar.self, capacity: capacity) {
-                let value = String(cString: $0)
-                return value.isEmpty ? nil : value
-            }
-        }
     }
 
     static func accountHints(_ result: axc_account_result_t) -> [XMPPSnapshotHint] {

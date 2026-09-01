@@ -52,6 +52,10 @@ actor XMPPRuntime {
 
     func setDeliveryReceiptsEnabled(_ enabled: Bool) {
         deliveryReceiptsEnabled = enabled
+        for clientID in accountClients.values {
+            guard let client = clients[clientID]?.pointer else { continue }
+            _ = axc_client_message_set_delivery_receipts_enabled(client, enabled)
+        }
     }
 
     func start() throws {
@@ -284,6 +288,17 @@ extension XMPPRuntime {
             registrationUsername: registrationUsername,
             preferredEndpoint: preferredEndpoint
         )
+        if mode == AXC_CLIENT_MODE_REGULAR {
+            let status = axc_client_message_set_delivery_receipts_enabled(
+                client,
+                deliveryReceiptsEnabled
+            )
+            if status != AXC_STATUS_OK {
+                var clientPointer: OpaquePointer? = client
+                _ = axc_client_destroy(&clientPointer)
+                throw XMPPError.from(code: status)
+            }
+        }
         let clientID = allocateClientID()
         clients[clientID] = ClientContext(
             pointer: client,
@@ -564,7 +579,6 @@ extension XMPPRuntime {
             resolveOperation(result, clientID: event.clientID)
         }
         updateState(from: event)
-        acknowledgeReceiptIfNeeded(for: event)
         updateSubscriptionRequests(from: event)
         if case .httpUploadSlot(let slot) = event.kind {
             httpUploadSlots[slot.operationID] = slot
@@ -636,15 +650,6 @@ extension XMPPRuntime {
         )
         localSequence += 1
         publish(event)
-    }
-
-    func acknowledgeReceiptIfNeeded(for event: XMPPEvent) {
-        guard let account = event.account else { return }
-        guard case .messageSemantic(let semantic) = event.kind else { return }
-        guard deliveryReceiptsEnabled else { return }
-        guard semantic.kind == .receiptRequested else { return }
-        guard semantic.direction == .inbound, semantic.source == .direct else { return }
-        _ = try? sendReceipt(for: semantic, account: account)
     }
 
     func updateSubscriptionRequests(from event: XMPPEvent) {

@@ -174,30 +174,6 @@ struct MessageChange: Equatable {
     let revision: UInt64
 }
 
-enum MessageSemanticKind: Equatable {
-    case active
-    case composing
-    case paused
-    case inactive
-    case gone
-    case receiptRequested
-    case receiptReceived
-    case markable
-    case displayed
-}
-
-struct MessageSemantic: Equatable {
-    let kind: MessageSemanticKind
-    let source: MessageSource
-    let direction: MessageDirection
-    let dialogJID: BareJID
-    let fromJID: String
-    let toJID: String
-    let stanzaID: String?
-    let targetID: String?
-    let serverTimestamp: Int64
-}
-
 enum MessageSyncReason: Equatable {
     case initial
     case catchUp
@@ -216,9 +192,11 @@ struct MessageSync: Equatable {
 }
 
 enum MessageChatState: Equatable {
+    case active
     case composing
     case paused
     case inactive
+    case gone
 }
 
 struct MessageSendHandle: Equatable, Sendable {
@@ -295,35 +273,25 @@ extension MessageChangeType {
     }
 }
 
-extension MessageSemanticKind {
-    init(_ value: axc_message_semantic_t) {
-        switch value.kind {
-        case AXC_MESSAGE_SEMANTIC_RECEIPT_REQUESTED:
-            self = .receiptRequested
-        case AXC_MESSAGE_SEMANTIC_MARKABLE:
-            self = .markable
-        case AXC_MESSAGE_SEMANTIC_DISPLAYED:
-            self = .displayed
-        case AXC_MESSAGE_SEMANTIC_CHAT_STATE:
-            switch value.chat_state {
-            case AXC_MESSAGE_CHAT_STATE_PUBLIC_COMPOSING: self = .composing
-            case AXC_MESSAGE_CHAT_STATE_PUBLIC_PAUSED: self = .paused
-            case AXC_MESSAGE_CHAT_STATE_PUBLIC_INACTIVE: self = .inactive
-            case AXC_MESSAGE_CHAT_STATE_PUBLIC_GONE: self = .gone
-            default: self = .active
-            }
-        default:
-            self = .active
+extension MessageChatState {
+    init?(_ value: axc_message_public_chat_state_t) {
+        switch value {
+        case AXC_MESSAGE_CHAT_STATE_PUBLIC_ACTIVE: self = .active
+        case AXC_MESSAGE_CHAT_STATE_PUBLIC_COMPOSING: self = .composing
+        case AXC_MESSAGE_CHAT_STATE_PUBLIC_PAUSED: self = .paused
+        case AXC_MESSAGE_CHAT_STATE_PUBLIC_INACTIVE: self = .inactive
+        case AXC_MESSAGE_CHAT_STATE_PUBLIC_GONE: self = .gone
+        default: return nil
         }
     }
-}
 
-extension MessageChatState {
     var cValue: axc_message_public_chat_state_t {
         switch self {
+        case .active: return AXC_MESSAGE_CHAT_STATE_PUBLIC_ACTIVE
         case .composing: return AXC_MESSAGE_CHAT_STATE_PUBLIC_COMPOSING
         case .paused: return AXC_MESSAGE_CHAT_STATE_PUBLIC_PAUSED
         case .inactive: return AXC_MESSAGE_CHAT_STATE_PUBLIC_INACTIVE
+        case .gone: return AXC_MESSAGE_CHAT_STATE_PUBLIC_GONE
         }
     }
 }
@@ -357,23 +325,3 @@ func messageSnapshot(_ item: axc_message_snapshot_t) -> MessageSnapshot? {
     )
 }
 
-func messageSemantic(_ value: axc_message_semantic_t) -> MessageSemantic? {
-    guard
-        let dialogValue = string(value.dialog_jid),
-        let dialogJID = try? BareJID(dialogValue)
-    else {
-        return nil
-    }
-
-    return MessageSemantic(
-        kind: MessageSemanticKind(value),
-        source: MessageSource(value.source),
-        direction: MessageDirection(value.direction),
-        dialogJID: dialogJID,
-        fromJID: string(value.from_jid) ?? "",
-        toJID: dialogJID.rawValue,
-        stanzaID: string(value.stanza_id),
-        targetID: string(value.target_id),
-        serverTimestamp: 0
-    )
-}

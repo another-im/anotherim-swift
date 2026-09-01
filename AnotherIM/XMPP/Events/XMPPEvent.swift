@@ -70,7 +70,7 @@ enum XMPPEventKind: Equatable {
     case messageChanged(MessageChange)
     case messagePageLoaded(MessagePage)
     case messageDetailLoaded(MessageDetail)
-    case messageSemantic(MessageSemantic)
+    case messageChatState(dialogJID: BareJID, state: MessageChatState)
     case messageSyncStarted(MessageSync)
     case messageSyncFinished(MessageSync)
     case messageSyncFailed(sync: MessageSync?, error: XMPPError)

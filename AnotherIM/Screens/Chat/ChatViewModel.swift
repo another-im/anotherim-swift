@@ -627,9 +627,9 @@ private extension ChatViewModel {
             guard detail.message.dialogJID == chat.peerJID else { return }
             merge([detail.message])
 
-        case .messageSemantic(let semantic):
-            guard semantic.dialogJID == chat.peerJID else { return }
-            handle(semantic)
+        case .messageChatState(let dialogJID, let state):
+            guard dialogJID == chat.peerJID else { return }
+            handle(state)
 
         case .messageSyncFinished(let sync):
             if sync.dialogJID == nil {
@@ -947,12 +947,10 @@ private extension ChatViewModel {
         isOMEMOSynchronizing = false
     }
 
-    func handle(_ semantic: MessageSemantic) {
+    func handle(_ state: MessageChatState) {
         guard !isBlocked else { return }
-        guard semantic.direction == .inbound else { return }
-        guard semantic.source == .direct else { return }
 
-        switch semantic.kind {
+        switch state {
         case .active:
             subtitle = L10n.Chat.Status.active
 
@@ -961,9 +959,6 @@ private extension ChatViewModel {
 
         case .paused, .inactive, .gone:
             subtitle = L10n.Chat.Status.inactive
-
-        default:
-            break
         }
     }
 

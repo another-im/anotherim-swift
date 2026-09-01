@@ -178,7 +178,6 @@ func attachmentSnapshots(_ item: axc_message_snapshot_t) -> [AttachmentSnapshot]
 
 func httpUploadSlot(_ value: axc_upload_result_t) -> HTTPUploadSlot? {
     guard
-        value.operation == AXC_UPLOAD_REQUEST_SLOT,
         value.status == AXC_STATUS_OK,
         let putValue = string(value.put_url),
         let getValue = string(value.get_url),

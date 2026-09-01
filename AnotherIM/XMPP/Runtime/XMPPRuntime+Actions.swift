@@ -570,29 +570,9 @@ extension XMPPRuntime {
 
     @discardableResult
     func markReadThrough(_ localID: String, account: BareJID) throws -> XMPPOperationID {
-        let clientID = try requiredClientID(for: account)
-        let client = try requiredClientPointer(for: clientID)
         let local = try TemporaryCString(localID)
-        var pointer: OpaquePointer?
-        try checkXMPP(axc_client_message_detail(client, local.constPointer, &pointer))
-        guard let detail = pointer else {
-            throw XMPPError.from(code: AXC_STATUS_INTERNAL)
-        }
-        defer {
-            var pointer: OpaquePointer? = detail
-            axc_message_detail_free(&pointer)
-        }
-        guard let item = axc_message_detail_item(detail), let dialog = string(item.pointee.dialog_jid) else {
-            throw XMPPError.from(code: AXC_STATUS_CORRUPT)
-        }
-        let dialogCString = try TemporaryCString(dialog)
-        return try perform(clientID) { client, operationID in
-            axc_client_message_mark_read(
-                client,
-                operationID,
-                dialogCString.constPointer,
-                local.constPointer
-            )
+        return try perform(try requiredClientID(for: account)) { client, operationID in
+            axc_client_message_mark_read(client, operationID, local.constPointer)
         }
     }
 
@@ -601,41 +581,6 @@ extension XMPPRuntime {
         let local = try TemporaryCString(localID)
         return try perform(try requiredOnlineAccountClientID(account)) { client, operationID in
             axc_client_message_retry_message(client, operationID, local.constPointer)
-        }
-    }
-
-    @discardableResult
-    func sendReceipt(for semantic: MessageSemantic, account: BareJID) throws -> XMPPOperationID {
-        guard let targetID = semantic.targetID ?? semantic.stanzaID else {
-            throw XMPPError.from(code: AXC_STATUS_INVALID_ARGUMENT)
-        }
-        let recipientCString = try TemporaryCString(semantic.fromJID)
-        let target = try TemporaryCString(targetID)
-        return try perform(try requiredOnlineAccountClientID(account)) { client, operationID in
-            axc_client_message_send_receipt(
-                client,
-                operationID,
-                recipientCString.constPointer,
-                target.constPointer,
-                AXC_MESSAGE_KIND_CHAT
-            )
-        }
-    }
-
-    @discardableResult
-    func sendDisplayed(for semantic: MessageSemantic, account: BareJID) throws -> XMPPOperationID {
-        guard let targetID = semantic.targetID ?? semantic.stanzaID else {
-            throw XMPPError.from(code: AXC_STATUS_INVALID_ARGUMENT)
-        }
-        let dialog = try TemporaryCString(semantic.dialogJID.rawValue)
-        let target = try TemporaryCString(targetID)
-        return try perform(try requiredOnlineAccountClientID(account)) { client, operationID in
-            axc_client_message_send_displayed(
-                client,
-                operationID,
-                dialog.constPointer,
-                target.constPointer
-            )
         }
     }
 

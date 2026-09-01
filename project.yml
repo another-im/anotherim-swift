@@ -126,6 +126,8 @@ targets:
         SWIFT_VERSION: "6"
         ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS: true
         ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: false
+        STRING_CATALOG_GENERATE_SYMBOLS: true
+        SWIFT_EMIT_LOC_STRINGS: true
     dependencies:
       - sdk: Security.framework
       - sdk: CryptoKit.framework

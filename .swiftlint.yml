@@ -125,8 +125,6 @@ unused_declaration:
 
 # paths to ignore during linting. Takes precedence over `included`.
 excluded:
-  - .swiftgen
-  - "**/Generated"
   - xmls
   - Legacy
   - Legacy2

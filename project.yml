@@ -1,7 +1,6 @@
 ---
 name: AnotherIM
 
-# preGenCommand: swiftgen
 # postGenCommand: xcodebuild -resolvePackageDependencies -project AnotherIM.xcodeproj -scheme AnotherIM
 #
 #  postGenCommand: |
@@ -22,7 +21,6 @@ options:
   preGenCommand: |
     rm -rf $(xcodebuild -project AnotherIM.xcodeproj -scheme AnotherIM -showBuildSettings | grep BUILD_ROOT | cut -d "=" -f 2 - | rev | cut -d/ -f3- | rev)
     rm -rf ./AnotherIM.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
-    swiftgen
 
 packages:
   AnotherXMPPC:
@@ -126,6 +124,8 @@ targets:
         CODE_SIGN_ENTITLEMENTS: AnotherIM/AnotherIM.entitlements
         DEAD_CODE_STRIPPING: true
         SWIFT_VERSION: "6"
+        ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS: true
+        ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: false
     dependencies:
       - sdk: Security.framework
       - sdk: CryptoKit.framework
@@ -162,18 +162,6 @@ targets:
             echo "warning: swiftlint command not found"
           fi
         name: SwiftLint
-        basedOnDependencyAnalysis: false
-
-      - script: |
-          export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
-
-          if command -v swiftgen >/dev/null 2>&1; then
-            swiftgen config run --config "$SRCROOT/swiftgen.yml"
-          else
-            echo "error: swiftgen command not found"
-            exit 1
-          fi
-        name: SwiftGen
         basedOnDependencyAnalysis: false
 
     # insert git branch name and commit hash

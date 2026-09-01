@@ -468,14 +468,14 @@ extension XMPPRuntime {
     func messageExists(_ localID: String, account: BareJID) async throws -> Bool {
         let client = try requiredClientPointer(for: try requiredClientID(for: account))
         let local = try TemporaryCString(localID)
-        var pointer: OpaquePointer?
+        var pointer: UnsafeMutablePointer<axc_message_detail_t>?
         let result = axc_client_message_detail(client, local.constPointer, &pointer)
         if result == AXC_STATUS_NOT_FOUND {
             return false
         }
         try checkXMPP(result)
         if let detail = pointer {
-            var pointer: OpaquePointer? = detail
+            var pointer: UnsafeMutablePointer<axc_message_detail_t>? = detail
             axc_message_detail_free(&pointer)
         }
         return true
@@ -548,16 +548,16 @@ extension XMPPRuntime {
         let clientID = try requiredClientID(for: account)
         let client = try requiredClientPointer(for: clientID)
         let local = try TemporaryCString(localID)
-        var pointer: OpaquePointer?
+        var pointer: UnsafeMutablePointer<axc_message_detail_t>?
         try checkXMPP(axc_client_message_detail(client, local.constPointer, &pointer))
         guard let detail = pointer else {
             throw XMPPError.from(code: AXC_STATUS_INTERNAL)
         }
         defer {
-            var pointer: OpaquePointer? = detail
+            var pointer: UnsafeMutablePointer<axc_message_detail_t>? = detail
             axc_message_detail_free(&pointer)
         }
-        guard let item = axc_message_detail_item(detail), let message = messageSnapshot(item.pointee) else {
+        guard let item = detail.pointee.item, let message = messageSnapshot(item.pointee) else {
             throw XMPPError.from(code: AXC_STATUS_CORRUPT)
         }
         let operationID = allocateOperationID()
@@ -626,7 +626,7 @@ private extension XMPPRuntime {
             cCursor.archive_sequence = cursor.archiveSequence
             cCursor.local_id = localID?.constPointer
         }
-        var pointer: OpaquePointer?
+        var pointer: UnsafeMutablePointer<axc_message_page_t>?
         let result: axc_status_t
         if cursor == nil {
             result = axc_client_message_page(
@@ -652,7 +652,7 @@ private extension XMPPRuntime {
             throw XMPPError.from(code: AXC_STATUS_INTERNAL)
         }
         defer {
-            var pointer: OpaquePointer? = page
+            var pointer: UnsafeMutablePointer<axc_message_page_t>? = page
             axc_message_page_free(&pointer)
         }
         return try copyMessagePage(page, operationID: allocateOperationID())
@@ -669,24 +669,31 @@ private extension XMPPRuntime {
         }
     }
 
-    func copyMessagePage(_ page: OpaquePointer, operationID: XMPPOperationID) throws -> MessagePage {
+    func copyMessagePage(
+        _ page: UnsafeMutablePointer<axc_message_page_t>,
+        operationID: XMPPOperationID
+    ) throws -> MessagePage {
+        let value = page.pointee
         guard
-            let dialogValue = string(axc_message_page_dialog_jid(page)),
+            let dialogValue = string(value.dialog_jid),
             let dialogJID = try? BareJID(dialogValue)
         else {
             throw XMPPError.from(code: AXC_STATUS_CORRUPT)
         }
         var messages: [MessageSnapshot] = []
-        for index in 0 ..< axc_message_page_count(page) {
-            if let item = axc_message_page_item_at(page, index), let message = messageSnapshot(item.pointee) {
-                messages.append(message)
+        if let items = value.items {
+            messages.reserveCapacity(value.count)
+            for index in 0 ..< value.count {
+                if let message = messageSnapshot(items[index]) {
+                    messages.append(message)
+                }
             }
         }
-        let beforeLocalID = string(axc_message_page_before_local_id(page))
+        let beforeLocalID = string(value.before.local_id)
         let before = beforeLocalID.map {
             MessageCursor(
-                timestamp: axc_message_page_before_timestamp(page),
-                archiveSequence: axc_message_page_before_archive_sequence(page),
+                timestamp: value.before.timestamp,
+                archiveSequence: value.before.archive_sequence,
                 localID: $0
             )
         }
@@ -694,7 +701,7 @@ private extension XMPPRuntime {
             operationID: operationID,
             dialogJID: dialogJID,
             items: messages,
-            hasMore: axc_message_page_has_more(page),
+            hasMore: value.has_more,
             before: before
         )
     }

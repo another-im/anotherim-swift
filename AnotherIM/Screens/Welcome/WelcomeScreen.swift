@@ -9,7 +9,7 @@ struct WelcomeScreen: View {
 
     var body: some View {
         ZStack {
-            Color.Material.Background.light
+            SharedStyle.Colors.Background.light
                 .ignoresSafeArea()
 
             if availability == .allDisabled {
@@ -25,8 +25,8 @@ struct WelcomeScreen: View {
                             }
                         } label: {
                             Image(systemName: "gear")
-                                .font(.icon)
-                                .foregroundStyle(Color.Material.Elements.active)
+                                .font(SharedStyle.Fonts.icon)
+                                .foregroundStyle(SharedStyle.Colors.Elements.active)
                                 .padding(10)
                                 .contentShape(Rectangle())
                         }
@@ -38,20 +38,20 @@ struct WelcomeScreen: View {
             }
 
             VStack(spacing: 32) {
-                Image.logo
+                Image(.logo)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
                     .frame(width: 120, height: 120)
 
                 VStack(spacing: 10) {
-                    Text(L10n.Global.name)
-                        .font(.head1semibold)
-                        .foregroundStyle(Color.Material.Text.main)
+                    Text(.globalName)
+                        .font(SharedStyle.Fonts.head1semibold)
+                        .foregroundStyle(SharedStyle.Colors.Text.main)
                         .fixedSize(horizontal: true, vertical: false)
 
-                    Text(L10n.Start.subtitle)
-                        .font(.body2)
-                        .foregroundStyle(Color.Material.Text.sub)
+                    Text(.startSubtitle)
+                        .font(SharedStyle.Fonts.body2)
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .fixedSize(horizontal: false, vertical: true)
                         .multilineTextAlignment(.center)
                 }
@@ -64,7 +64,7 @@ struct WelcomeScreen: View {
                             )
                         }
                     } label: {
-                        Text(L10n.Start.Btn.login)
+                        Text(.startBtnLogin)
                     }
                     .buttonStyle(SecondaryButtonStyle())
 
@@ -75,12 +75,12 @@ struct WelcomeScreen: View {
                             )
                         }
                     } label: {
-                        Text(L10n.Start.Btn.register)
+                        Text(.startBtnRegister)
                     }
                     .buttonStyle(PrimaryButtonStyle())
                 }
             }
-            .padding(.horizontal, UIConstants.Padding.default)
+            .padding(.horizontal, SharedStyle.Padding.default)
         }
         .navigationBarHidden(true)
     }

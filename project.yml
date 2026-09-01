@@ -110,9 +110,6 @@ targets:
         excludes:
           - local
           - .nvim
-          - xmls
-          - Legacy
-          - Legacy2
       - path: AnotherIMShared
     settings:
       groups:

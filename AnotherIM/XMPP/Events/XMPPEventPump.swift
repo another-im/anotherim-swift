@@ -579,6 +579,16 @@ private extension XMPPEventPump {
         }
     }
 
+    static func callServiceType(
+        _ value: axc_call_external_service_type_t
+    ) -> XMPPCallExternalServiceType {
+        switch value {
+        case AXC_CALL_EXTERNAL_SERVICE_STUN: .stun
+        case AXC_CALL_EXTERNAL_SERVICE_TURN: .turn
+        default: .unknown
+        }
+    }
+
     static func callTransport(
         _ value: axc_call_external_service_transport_t
     ) -> XMPPCallExternalServiceTransport {
@@ -608,7 +618,7 @@ extension XMPPEventPump {
             for index in 0 ..< value.service_count {
                 let service = pointer[index]
                 services.append(XMPPCallExternalService(
-                    type: service.type == AXC_CALL_EXTERNAL_SERVICE_TURN ? .turn : .stun,
+                    type: callServiceType(service.type),
                     transport: callTransport(service.transport),
                     host: string(service.host) ?? "",
                     port: service.port,

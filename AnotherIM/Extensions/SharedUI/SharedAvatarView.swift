@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 enum SharedListRowIconType {
     case charCircle(BareJID)
@@ -27,19 +28,6 @@ enum SharedListRowIconSize {
             return 100.0
         }
     }
-
-    var font: Font {
-        switch self {
-        case .extraSmall:
-            SharedStyle.Fonts.body3
-
-        case .small, .medium:
-            SharedStyle.Fonts.body1
-
-        case .large:
-            SharedStyle.Fonts.head1semibold
-        }
-    }
 }
 
 struct SharedAvatarView: View {
@@ -49,14 +37,7 @@ struct SharedAvatarView: View {
     var body: some View {
         switch iconType {
         case .charCircle(let jid):
-            ZStack {
-                Circle()
-                    .frame(width: iconSize.size, height: iconSize.size)
-                    .foregroundStyle(jid.rawValue.avatarGradient)
-                Text(jid.rawValue.firstLetter)
-                    .foregroundStyle(.white)
-                    .font(iconSize.font)
-            }
+            charCircle(jid)
 
         case .image(let image, let color):
             image
@@ -71,6 +52,42 @@ struct SharedAvatarView: View {
                 .fill(Color.clear)
                 .frame(width: 0.1, height: iconSize.size)
         }
+    }
+}
+
+private extension SharedAvatarView {
+    func charCircle(_ jid: BareJID) -> some View {
+        let diameter = iconSize.size
+        let bareJID = jid.rawValue
+        let style = SharedStyle.Avatar.style(for: bareJID)
+        let letter = SharedStyle.Avatar.letter(for: bareJID)
+        let fontSize = avatarFontSize(for: letter, diameter: diameter)
+        let font = UIFont.systemFont(ofSize: fontSize, weight: .medium)
+        let verticalOffset = (font.capHeight - font.ascender - font.descender) / 2
+
+        return ZStack {
+            Circle()
+                .fill(style.fill)
+
+            Text(letter)
+                .font(.system(size: fontSize, weight: .medium))
+                .foregroundStyle(style.ink)
+                .offset(y: verticalOffset)
+        }
+        .frame(width: diameter, height: diameter)
+    }
+
+    func avatarFontSize(for letter: String, diameter: CGFloat) -> CGFloat {
+        let maximumSize = diameter * 0.5
+        let targetWidth = diameter * 0.42
+        let font = UIFont.systemFont(ofSize: maximumSize, weight: .medium)
+        let measuredWidth = (letter as NSString).size(withAttributes: [.font: font]).width
+
+        guard measuredWidth > targetWidth, measuredWidth > 0 else {
+            return maximumSize
+        }
+
+        return maximumSize * targetWidth / measuredWidth
     }
 }
 

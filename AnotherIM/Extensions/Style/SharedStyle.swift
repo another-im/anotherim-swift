@@ -3,6 +3,29 @@ import UIKit
 
 enum SharedStyle {
     enum Colors {
+        enum Avatar {
+            static let amberFill = Color(.Avatar.amberFill)
+            static let amberInk = Color(.Avatar.amberInk)
+            static let crimsonFill = Color(.Avatar.crimsonFill)
+            static let crimsonInk = Color(.Avatar.crimsonInk)
+            static let fernFill = Color(.Avatar.fernFill)
+            static let fernInk = Color(.Avatar.fernInk)
+            static let indigoFill = Color(.Avatar.indigoFill)
+            static let indigoInk = Color(.Avatar.indigoInk)
+            static let mossFill = Color(.Avatar.mossFill)
+            static let mossInk = Color(.Avatar.mossInk)
+            static let oliveFill = Color(.Avatar.oliveFill)
+            static let oliveInk = Color(.Avatar.oliveInk)
+            static let plumFill = Color(.Avatar.plumFill)
+            static let plumInk = Color(.Avatar.plumInk)
+            static let steelFill = Color(.Avatar.steelFill)
+            static let steelInk = Color(.Avatar.steelInk)
+            static let tealFill = Color(.Avatar.tealFill)
+            static let tealInk = Color(.Avatar.tealInk)
+            static let terracottaFill = Color(.Avatar.terracottaFill)
+            static let terracottaInk = Color(.Avatar.terracottaInk)
+        }
+
         enum Background {
             static let dark = Color(.Material.Background.dark)
             static let light = Color(.Material.Background.light)
@@ -68,6 +91,46 @@ enum SharedStyle {
             static let steelblue = Color(.Sunsetberry.steelblue)
             static let teal = Color(.Sunsetberry.teal)
             static let terracotta = Color(.Sunsetberry.terracotta)
+        }
+    }
+
+    enum Avatar {
+        struct Style {
+            let fill: Color
+            let ink: Color
+        }
+
+        private static let styles = [
+            Style(fill: Colors.Avatar.terracottaFill, ink: Colors.Avatar.terracottaInk),
+            Style(fill: Colors.Avatar.amberFill, ink: Colors.Avatar.amberInk),
+            Style(fill: Colors.Avatar.oliveFill, ink: Colors.Avatar.oliveInk),
+            Style(fill: Colors.Avatar.mossFill, ink: Colors.Avatar.mossInk),
+            Style(fill: Colors.Avatar.fernFill, ink: Colors.Avatar.fernInk),
+            Style(fill: Colors.Avatar.tealFill, ink: Colors.Avatar.tealInk),
+            Style(fill: Colors.Avatar.steelFill, ink: Colors.Avatar.steelInk),
+            Style(fill: Colors.Avatar.indigoFill, ink: Colors.Avatar.indigoInk),
+            Style(fill: Colors.Avatar.plumFill, ink: Colors.Avatar.plumInk),
+            Style(fill: Colors.Avatar.crimsonFill, ink: Colors.Avatar.crimsonInk)
+        ]
+
+        static func style(for bareJID: String) -> Style {
+            styles[index(for: bareJID)]
+        }
+
+        static func letter(for bareJID: String) -> String {
+            let uppercased = String(bareJID.prefix(1)).uppercased()
+            return String(uppercased.prefix(1))
+        }
+
+        private static func index(for bareJID: String) -> Int {
+            var hash: UInt64 = 14_695_981_039_346_656_037
+
+            for byte in bareJID.utf8 {
+                hash ^= UInt64(byte)
+                hash &*= 1_099_511_628_211
+            }
+
+            return Int(hash % UInt64(styles.count))
         }
     }
 

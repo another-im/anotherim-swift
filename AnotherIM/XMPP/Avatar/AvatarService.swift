@@ -92,6 +92,10 @@ final class AvatarService: ObservableObject {
         return .image(Image(uiImage: image), .clear)
     }
 
+    func image(for jid: BareJID, account: BareJID) -> UIImage? {
+        entries[Key(account: account, jid: jid)]
+    }
+
     func hasAvatar(for jid: BareJID, account: BareJID) -> Bool {
         entries[Key(account: account, jid: jid)] != nil
     }

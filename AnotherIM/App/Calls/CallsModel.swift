@@ -699,11 +699,12 @@ private extension CallsModel {
         guard let call = activeCall, call.id == callID, call.needsOutgoingSignalingStart else { return }
 
         do {
-            guard let operation = try await runtime.startCall(
-                to: call.peer,
-                media: call.media.xmpp,
-                account: call.owner
-            ) else { return }
+            guard
+                let operation = try await runtime.startCall(
+                    to: call.peer,
+                    media: call.media.xmpp,
+                    account: call.owner
+                ) else { return }
             guard var current = activeCall, current.id == callID, current.needsOutgoingSignalingStart else {
                 cancelledStartAccounts[operation] = call.owner
                 track(operation, as: .start(callID), account: call.owner)
@@ -1036,6 +1037,10 @@ private extension CallsModel {
                 activeCall = updated
                 if updated.cancelBeforeSession {
                     await sendEnd(callID: updated.id, reason: .cancel)
+                    return
+                }
+                if updated.isVideo {
+                    await ensureWebRTCStarted(callID: updated.id)
                 }
                 return
             }

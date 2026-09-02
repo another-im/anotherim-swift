@@ -3,7 +3,7 @@ import CoreMedia
 import Foundation
 @preconcurrency import WebRTC
 
-struct WebRTCCallbackContext: Equatable, Sendable {
+struct WebRTCCallbackContext: Equatable {
     let session: CallSessionIdentity
     let generation: UUID
 
@@ -375,7 +375,8 @@ private extension WebRTCWrapper {
     }
 
     func makeICEServers(_ services: [XMPPCallExternalService]) -> [RTCIceServer] {
-        services.compactMap { service in
+        var result: [RTCIceServer] = []
+        result += services.compactMap { service in
             guard service.isUsable, !service.host.isEmpty else { return nil }
             let scheme: String
             switch service.type {
@@ -416,6 +417,16 @@ private extension WebRTCWrapper {
             }
             return RTCIceServer(urlStrings: [url])
         }
+        result += [
+            RTCIceServer(urlStrings: ["stun:stun.l.google.com:19302"]),
+            RTCIceServer(urlStrings: ["stun:stun1.l.google.com:19302"]),
+            RTCIceServer(urlStrings: ["stun:stun2.l.google.com:19302"]),
+            RTCIceServer(urlStrings: ["stun:stun3.l.google.com:19302"]),
+            RTCIceServer(urlStrings: ["stun:stun4.l.google.com:19302"]),
+            RTCIceServer(urlStrings: ["stun:stun.cloudflare.com:3478"]),
+            RTCIceServer(urlStrings: ["stun:stun.cloudflare.com:53"])
+        ]
+        return result
     }
 
     func addAudio(to connection: RTCPeerConnection) {

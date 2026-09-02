@@ -2,12 +2,15 @@ import SwiftUI
 import UIKit
 
 struct CallScreen: View {
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openURL) private var openURL
+    @EnvironmentObject private var avatars: AvatarService
     @ObservedObject var calls: CallsModel
     let call: Call
 
     @State private var controlsVisible = true
     @State private var localFullscreen = false
+    @State private var photoBackground: SharedStyle.Avatar.PhotoBackground?
 
     var body: some View {
         ZStack {
@@ -30,9 +33,17 @@ struct CallScreen: View {
             .padding(.horizontal, 24)
             .padding(.vertical, 18)
         }
-        .background(callStyle.callBackground)
+        .background(callBackground)
         .ignoresSafeArea()
         .contentShape(Rectangle())
+        .task(id: call.id) {
+            await avatars.request(call.peer, account: call.owner)
+        }
+        .task(id: avatarImageID) {
+            photoBackground = avatarImage.flatMap {
+                SharedStyle.Avatar.photoBackground(for: $0)
+            }
+        }
         .onTapGesture {
             guard liveVideoSurface, !call.isEndingOrFinished else { return }
             withAnimation(.easeInOut(duration: 0.2)) {
@@ -45,6 +56,19 @@ struct CallScreen: View {
 private extension CallScreen {
     var callStyle: SharedStyle.Avatar.Style {
         SharedStyle.Avatar.style(for: call.peer.rawValue)
+    }
+
+    var avatarImage: UIImage? {
+        avatars.image(for: call.peer, account: call.owner)
+    }
+
+    var avatarImageID: ObjectIdentifier? {
+        guard let image = avatarImage else { return nil }
+        return ObjectIdentifier(image)
+    }
+
+    var callBackground: Color {
+        photoBackground?.color(for: colorScheme) ?? callStyle.callBackground
     }
 
     var remoteVideoReady: Bool {
@@ -75,7 +99,7 @@ private extension CallScreen {
     }
 
     var audioSurface: some View {
-        callStyle.callBackground
+        callBackground
             .ignoresSafeArea()
             .overlay {
                 identity(size: 156)
@@ -84,7 +108,7 @@ private extension CallScreen {
 
     func identity(size: CGFloat) -> some View {
         VStack(spacing: 24) {
-            SharedLetterAvatarView(jid: call.peer, size: size)
+            avatar(size: size)
 
             VStack(spacing: 6) {
                 peerTitle
@@ -97,6 +121,19 @@ private extension CallScreen {
         }
         .padding(.horizontal, 36)
         .foregroundStyle(SharedStyle.Colors.Text.main)
+    }
+
+    @ViewBuilder
+    func avatar(size: CGFloat) -> some View {
+        if let image = avatarImage {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFill()
+                .frame(width: size, height: size)
+                .clipShape(Circle())
+        } else {
+            SharedLetterAvatarView(jid: call.peer, size: size)
+        }
     }
 
     @ViewBuilder
@@ -196,7 +233,7 @@ private extension CallScreen {
     }
 
     var videoPlaceholder: some View {
-        callStyle.callBackground
+        callBackground
             .overlay {
                 identity(size: 128)
             }

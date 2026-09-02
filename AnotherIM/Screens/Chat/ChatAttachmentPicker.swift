@@ -24,7 +24,8 @@ struct ChatAttachmentPicker: View {
     @State private var showsCamera = false
     @State private var dismissAfterCamera = false
     @State private var cameraAuthorized = false
-    @State private var cameraSession = ChatCameraSession()
+    @State private var cameraSession: ChatCameraSession?
+    @State private var photoLibraryObserver = ChatPhotoLibraryObserver()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -51,12 +52,20 @@ struct ChatAttachmentPicker: View {
             )
             .ignoresSafeArea()
         }
+        .onAppear {
+            photoLibraryObserver.start {
+                loadAssets()
+            }
+        }
         .task {
             await prepareSources()
         }
         .onDisappear {
+            photoLibraryObserver.stop()
             Task {
-                await cameraSession.stop()
+                if let cameraSession {
+                    await cameraSession.stop()
+                }
             }
         }
     }
@@ -122,7 +131,10 @@ private extension ChatAttachmentPicker {
         } else {
             ScrollView {
                 LazyVGrid(
-                    columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 3),
+                    columns: Array(
+                        repeating: GridItem(.flexible(minimum: 0), spacing: 2),
+                        count: 3
+                    ),
                     spacing: 2
                 ) {
                     if cameraAuthorized {
@@ -140,12 +152,16 @@ private extension ChatAttachmentPicker {
     var cameraTile: some View {
         Button(action: openCamera) {
             ZStack {
-                ChatCameraPreview(session: cameraSession.session)
+                Color.black
+                if let cameraSession {
+                    ChatCameraPreview(session: cameraSession.session)
+                }
                 Image(systemName: "camera.fill")
                     .font(.title2)
                     .foregroundStyle(.white)
                     .shadow(radius: 2)
             }
+            .frame(maxWidth: .infinity)
             .aspectRatio(1, contentMode: .fit)
             .clipped()
         }
@@ -156,29 +172,37 @@ private extension ChatAttachmentPicker {
         Button {
             toggle(asset)
         } label: {
-            ZStack(alignment: .topTrailing) {
-                ChatPhotoThumbnail(asset: asset)
-                    .aspectRatio(1, contentMode: .fill)
-                    .clipped()
+            GeometryReader { geometry in
+                ZStack(alignment: .topTrailing) {
+                    ChatPhotoThumbnail(asset: asset)
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                        .clipped()
 
-                if asset.mediaType == .video {
-                    Image(systemName: "video.fill")
-                        .font(SharedStyle.Fonts.sub1)
-                        .foregroundStyle(.white)
-                        .padding(6)
-                        .shadow(radius: 2)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                }
+                    if asset.mediaType == .video {
+                        Image(systemName: "video.fill")
+                            .font(SharedStyle.Fonts.sub1)
+                            .foregroundStyle(.white)
+                            .padding(6)
+                            .shadow(radius: 2)
+                            .frame(
+                                maxWidth: .infinity,
+                                maxHeight: .infinity,
+                                alignment: .bottomTrailing
+                            )
+                    }
 
-                if let index = selectionIndex(for: asset) {
-                    Text(String(index + 1))
-                        .font(SharedStyle.Fonts.sub1)
-                        .foregroundStyle(.white)
-                        .frame(width: 24, height: 24)
-                        .background(Circle().fill(SharedStyle.Colors.Elements.active))
-                        .padding(6)
+                    if selectionIndex(for: asset) != nil {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 24, height: 24)
+                            .background(Circle().fill(.black.opacity(0.65)))
+                            .overlay(Circle().stroke(.white, lineWidth: 1))
+                            .padding(6)
+                    }
                 }
             }
+            .aspectRatio(1, contentMode: .fit)
         }
         .buttonStyle(.plain)
     }
@@ -230,6 +254,10 @@ private extension ChatAttachmentPicker {
             cameraAuthorized = false
         }
         if cameraAuthorized {
+            let cameraSession = await Task.detached(priority: .userInitiated) {
+                ChatCameraSession()
+            }.value
+            self.cameraSession = cameraSession
             cameraSession.start()
         }
     }
@@ -263,7 +291,9 @@ private extension ChatAttachmentPicker {
 
     func openCamera() {
         Task { @MainActor in
-            await cameraSession.stop()
+            if let cameraSession {
+                await cameraSession.stop()
+            }
             showsCamera = true
         }
     }
@@ -285,7 +315,7 @@ private extension ChatAttachmentPicker {
             dismissAfterCamera = false
             dismiss()
         } else if cameraAuthorized {
-            cameraSession.start()
+            cameraSession?.start()
         }
     }
 
@@ -351,6 +381,31 @@ private struct ChatPhotoThumbnail: View {
         guard requestID != PHInvalidImageRequestID else { return }
         PHImageManager.default().cancelImageRequest(requestID)
         requestID = PHInvalidImageRequestID
+    }
+}
+
+private final class ChatPhotoLibraryObserver: NSObject, PHPhotoLibraryChangeObserver, @unchecked Sendable {
+    private var registered = false
+    private var onChange: (() -> Void)?
+
+    func start(onChange: @escaping () -> Void) {
+        self.onChange = onChange
+        guard !registered else { return }
+        registered = true
+        PHPhotoLibrary.shared().register(self)
+    }
+
+    func stop() {
+        guard registered else { return }
+        registered = false
+        PHPhotoLibrary.shared().unregisterChangeObserver(self)
+        onChange = nil
+    }
+
+    func photoLibraryDidChange(_ changeInstance: PHChange) {
+        DispatchQueue.main.async { [weak self] in
+            self?.onChange?()
+        }
     }
 }
 

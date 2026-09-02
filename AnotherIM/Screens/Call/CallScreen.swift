@@ -47,8 +47,13 @@ private extension CallScreen {
         SharedStyle.Avatar.style(for: call.peer.rawValue)
     }
 
+    var remoteVideoReady: Bool {
+        call.isRemoteVideoAvailable && call.mediaState == .connected
+    }
+
     var liveVideoSurface: Bool {
-        call.isVideo && call.isRemoteVideoAvailable
+        guard call.isVideo else { return false }
+        return localFullscreen ? call.isLocalVideoAvailable && call.isVideoEnabled : remoteVideoReady
     }
 
     var slotSurface: Bool {
@@ -139,7 +144,7 @@ private extension CallScreen {
     var fullscreenVideo: some View {
         if localFullscreen {
             localVideo
-        } else if call.isRemoteVideoAvailable {
+        } else if remoteVideoReady {
             WebRTCRenderView(
                 registry: calls.rendererRegistry,
                 kind: .remote,
@@ -152,7 +157,7 @@ private extension CallScreen {
 
     var pictureInPicture: some View {
         Group {
-            if localFullscreen, call.isRemoteVideoAvailable {
+            if localFullscreen, remoteVideoReady {
                 WebRTCRenderView(
                     registry: calls.rendererRegistry,
                     kind: .remote,
@@ -198,7 +203,7 @@ private extension CallScreen {
     }
 
     var hasPictureInPicture: Bool {
-        localFullscreen ? call.isRemoteVideoAvailable : call.isLocalVideoAvailable
+        localFullscreen ? remoteVideoReady : call.isLocalVideoAvailable
     }
 
     @ViewBuilder
@@ -300,7 +305,7 @@ private extension CallScreen {
                 .font(.headline)
                 .multilineTextAlignment(.center)
 
-            HStack(spacing: 16) {
+            HStack(spacing: 28) {
                 if reason == .permissionDenied {
                     Button(.callActionSettings) {
                         guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
@@ -308,17 +313,59 @@ private extension CallScreen {
                     }
                     .buttonStyle(.borderedProminent)
                 } else if call.direction == .outgoing, reason.permitsRetry {
-                    Button(.callActionRetry, action: calls.retry)
-                        .buttonStyle(.borderedProminent)
+                    terminalActionButton(
+                        icon: "arrow.clockwise",
+                        title: String(localized: .callActionRetry),
+                        prominent: true,
+                        action: calls.retry
+                    )
                 }
 
-                Button(.callActionClose, action: calls.closeFinished)
-                    .buttonStyle(.bordered)
+                terminalActionButton(
+                    icon: "xmark",
+                    title: String(localized: .callActionClose),
+                    prominent: false,
+                    action: calls.closeFinished
+                )
             }
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 52)
         .foregroundStyle(slotSurface ? SharedStyle.Colors.Text.main : SharedStyle.Colors.Shape.white)
+    }
+
+    func terminalActionButton(
+        icon: String,
+        title: String,
+        prominent: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 26, weight: .medium))
+                .frame(width: 74, height: 74)
+                .background(terminalActionBackground(prominent: prominent))
+                .foregroundStyle(terminalActionForeground(prominent: prominent))
+                .clipShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+    }
+
+    func terminalActionBackground(prominent: Bool) -> Color {
+        if prominent {
+            return slotSurface ? callStyle.ink : SharedStyle.Colors.Shape.white
+        }
+        return slotSurface
+            ? SharedStyle.Colors.Call.secondaryControl
+            : SharedStyle.Colors.Shape.white.opacity(0.16)
+    }
+
+    func terminalActionForeground(prominent: Bool) -> Color {
+        if prominent {
+            return slotSurface ? callStyle.fill : SharedStyle.Colors.Shape.black
+        }
+        return slotSurface ? SharedStyle.Colors.Text.main : SharedStyle.Colors.Shape.white
     }
 
     func control(icon: String, title: String, selected: Bool, action: @escaping () -> Void) -> some View {

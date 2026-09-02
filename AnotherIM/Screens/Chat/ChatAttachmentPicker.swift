@@ -536,16 +536,18 @@ private struct ChatPhotoThumbnail: View {
     @State private var requestID = PHInvalidImageRequestID
 
     var body: some View {
-        ZStack {
-            Color.black.opacity(0.05)
-            if let image {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
+        Color.black.opacity(0.05)
+            .overlay {
+                if let image {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                }
             }
-        }
-        .onAppear(perform: requestImage)
-        .onDisappear(perform: cancelRequest)
+            .aspectRatio(1, contentMode: .fit)
+            .clipped()
+            .onAppear(perform: requestImage)
+            .onDisappear(perform: cancelRequest)
     }
 
     private func requestImage() {

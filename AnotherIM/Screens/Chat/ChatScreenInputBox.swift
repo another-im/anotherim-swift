@@ -1,7 +1,5 @@
-import PhotosUI
 import SwiftUI
 import UIKit
-import UniformTypeIdentifiers
 
 struct ChatScreenInputBox: View {
     @FocusState.Binding var isFocused: Bool
@@ -10,22 +8,19 @@ struct ChatScreenInputBox: View {
     let allowsFileAttachments: Bool
     let autofocusAllowed: Bool
     let attachmentLimit: Int
-    let allowsAttachmentCaption: Bool
     let attachments: [MessageAttachmentDraft]
     let isPreparingAttachments: Bool
     let onChanged: @MainActor (String) -> Void
-    let onAddPhotos: @MainActor ([PhotosPickerItem]) async -> Void
-    let onAddFiles: @MainActor ([URL]) async -> Void
+    let onAddAttachments: @MainActor ([ChatAttachmentSelection]) async -> Void
     let onRemoveAttachment: @MainActor (MessageAttachmentDraft) -> Void
+    let onAttachmentLimitReached: @MainActor () -> Void
     let onPickerError: @MainActor (any Error) -> Void
     let onSend: @MainActor (String) async -> Bool
 
     @State private var text = ""
     @State private var isSending = false
-    @State private var showsAttachmentSources = false
-    @State private var showsPhotoPicker = false
-    @State private var showsFilePicker = false
-    @State private var selectedPhotos: [PhotosPickerItem] = []
+    @State private var showsAttachmentPicker = false
+    @State private var selectedAttachments: [ChatAttachmentSelection] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
@@ -33,40 +28,16 @@ struct ChatScreenInputBox: View {
             inputRow
         }
         .contentShape(Rectangle())
-        .confirmationDialog(
-            String(localized: .chatAttachmentsSourceTitle),
-            isPresented: $showsAttachmentSources,
-            titleVisibility: .visible
-        ) {
-            Button(String(localized: .chatAttachmentsSourcePhotoVideo), systemImage: "photo.on.rectangle") {
-                showsPhotoPicker = true
-            }
-            if allowsFileAttachments {
-                Button(String(localized: .chatAttachmentsSourceFile), systemImage: "doc") {
-                    showsFilePicker = true
-                }
-            }
-        }
-        .photosPicker(
-            isPresented: $showsPhotoPicker,
-            selection: $selectedPhotos,
-            maxSelectionCount: max(1, remainingAttachmentCount),
-            matching: .any(of: [.images, .videos]),
-            preferredItemEncoding: .current
-        )
-        .fileImporter(
-            isPresented: $showsFilePicker,
-            allowedContentTypes: [.data],
-            allowsMultipleSelection: remainingAttachmentCount > 1,
-            onCompletion: handleFileSelection
-        )
-        .onChange(of: selectedPhotos) { _, items in
-            guard !items.isEmpty else { return }
-            let selected = Array(items.prefix(remainingAttachmentCount))
-            Task { @MainActor in
-                await onAddPhotos(selected)
-                selectedPhotos = []
-            }
+        .sheet(isPresented: $showsAttachmentPicker, onDismiss: commitAttachmentSelection) {
+            ChatAttachmentPicker(
+                selection: $selectedAttachments,
+                maximumSelectionCount: remainingAttachmentCount,
+                allowsFiles: allowsFileAttachments,
+                onLimitReached: onAttachmentLimitReached,
+                onError: onPickerError
+            )
+            .presentationDetents([.fraction(2.0 / 3.0), .large])
+            .presentationDragIndicator(.visible)
         }
         .onAppear(perform: autofocusIfNeeded)
         .onChange(of: isEnabled) { _, isEnabled in
@@ -113,9 +84,7 @@ private extension ChatScreenInputBox {
                 foregroundStyle: canOpenAttachmentPicker
                     ? SharedStyle.Colors.Elements.active
                     : SharedStyle.Colors.Elements.inactive,
-                action: {
-                    showsAttachmentSources = true
-                }
+                action: openAttachmentPicker
             )
             .disabled(!canOpenAttachmentPicker)
 
@@ -135,7 +104,8 @@ private extension ChatScreenInputBox {
             .padding(.horizontal, SharedStyle.Padding.medium)
             .padding(.vertical, SharedStyle.Padding.small)
             .materialBackground()
-            .disabled(!isEnabled || isSending || attachmentBlocksText)
+            .disabled(!isEnabled || isSending)
+            .opacity(isEnabled ? 1 : 0.45)
             .onChange(of: text) { _, value in
                 onChanged(value)
             }
@@ -149,7 +119,6 @@ private extension ChatScreenInputBox {
             )
             .disabled(!canSend)
         }
-        .opacity(isEnabled ? 1 : 0.45)
     }
 
     func autofocusIfNeeded() {
@@ -169,22 +138,30 @@ private extension ChatScreenInputBox {
 
     var canSend: Bool {
         guard isEnabled, !isSending, !isPreparingAttachments, hasContent else { return false }
-        guard !attachments.isEmpty else { return true }
-        return attachmentLimit > 0
-            && attachments.count <= attachmentLimit
-            && (allowsAttachmentCaption || trimmedText.isEmpty)
+        return attachments.count <= attachmentLimit
     }
 
     var canOpenAttachmentPicker: Bool {
-        canAttach && (allowsAttachmentCaption || trimmedText.isEmpty)
-    }
-
-    var attachmentBlocksText: Bool {
-        !allowsAttachmentCaption && !attachments.isEmpty
+        canAttach && remainingAttachmentCount > 0
     }
 
     var remainingAttachmentCount: Int {
         max(0, attachmentLimit - attachments.count)
+    }
+
+    func openAttachmentPicker() {
+        guard canOpenAttachmentPicker else { return }
+        selectedAttachments = []
+        showsAttachmentPicker = true
+    }
+
+    func commitAttachmentSelection() {
+        let selected = selectedAttachments
+        selectedAttachments = []
+        guard !selected.isEmpty else { return }
+        Task { @MainActor in
+            await onAddAttachments(selected)
+        }
     }
 
     func sendMessage() {
@@ -197,20 +174,6 @@ private extension ChatScreenInputBox {
                 text = ""
             }
             isSending = false
-        }
-    }
-
-    func handleFileSelection(_ result: Result<[URL], any Error>) {
-        switch result {
-        case .success(let urls):
-            let selected = Array(urls.prefix(remainingAttachmentCount))
-            guard !selected.isEmpty else { return }
-            Task { @MainActor in
-                await onAddFiles(selected)
-            }
-
-        case .failure(let error):
-            onPickerError(error)
         }
     }
 }

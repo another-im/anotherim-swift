@@ -1,8 +1,6 @@
 import AnotherXMPPC
 import Foundation
-import PhotosUI
 import SwiftUI
-import UniformTypeIdentifiers
 
 @MainActor
 // swiftlint:disable:next type_body_length
@@ -90,25 +88,14 @@ final class ChatViewModel: ObservableObject {
     }
 
     var attachmentLimit: Int {
-        switch omemoDialog?.status {
-        case .readyOMEMO1:
-            return 1
-
-        case .readyOMEMO2:
-            return Int(AXC_ATTACHMENT_PUBLIC_MAX)
-
-        default:
-            return 0
-        }
-    }
-
-    var allowsAttachmentCaption: Bool {
-        omemoDialog?.status == .readyOMEMO2
+        8
     }
 
     var canAttach: Bool {
         attachmentService != nil
-            && canSend
+            && accountOnline
+            && supportsOMEMO
+            && !isBlocked
             && !isPreparingAttachments
             && !isSendingMessage
             && pendingAttachments.count < attachmentLimit
@@ -190,11 +177,19 @@ final class ChatViewModel: ObservableObject {
         isPreparingAttachments = false
         if !isSendingMessage, !abandonedAttachments.isEmpty, let attachmentService {
             Task {
-                await attachmentService.discardSend(
-                    localID: abandonedLocalID,
-                    attachments: abandonedAttachments,
-                    account: owner
-                )
+                if let abandonedLocalID, let firstAttachment = abandonedAttachments.first {
+                    await attachmentService.discardSend(
+                        localID: abandonedLocalID,
+                        attachments: [firstAttachment],
+                        account: owner
+                    )
+                    await attachmentService.discard(
+                        Array(abandonedAttachments.dropFirst()),
+                        account: owner
+                    )
+                } else {
+                    await attachmentService.discard(abandonedAttachments, account: owner)
+                }
             }
         }
 
@@ -224,33 +219,25 @@ final class ChatViewModel: ObservableObject {
 
     func sendMessage(_ text: String) async -> Bool {
         let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let attachments = pendingAttachments
-        guard !body.isEmpty || !attachments.isEmpty else { return false }
+        guard !body.isEmpty || !pendingAttachments.isEmpty else { return false }
         guard !isPreparingAttachments, !isSendingMessage else { return false }
         guard canSend else {
             if isBlocked {
                 lastError = String(localized: "Chat.Error.blocked")
             } else {
-                lastError = attachments.isEmpty
+                lastError = pendingAttachments.isEmpty
                     ? String(localized: .omemoSyncSetupFailed)
                     : String(localized: .chatAttachmentsErrorEncryptionRequired)
             }
             return false
         }
-        if !attachments.isEmpty {
-            guard attachmentLimit >= attachments.count, let localID = pendingDraftLocalID else {
-                lastError = String(localized: .chatAttachmentsErrorLimit(Int32(attachmentLimit)))
-                return false
-            }
-            guard allowsAttachmentCaption || body.isEmpty else {
-                lastError = String(localized: .chatAttachmentsErrorLegacyCaptionUnsupported)
-                return false
-            }
-            guard attachmentService != nil else {
-                lastError = XMPPError.from(code: AXC_STATUS_NOT_INITIALIZED).localizedDescription
-                return false
-            }
-            pendingDraftLocalID = localID
+        guard pendingAttachments.count <= attachmentLimit else {
+            reportAttachmentLimitReached()
+            return false
+        }
+        guard pendingAttachments.isEmpty || attachmentService != nil else {
+            lastError = XMPPError.from(code: AXC_STATUS_NOT_INITIALIZED).localizedDescription
+            return false
         }
         guard let runtime = try? appEnv.xmppRuntime() else { return false }
 
@@ -258,62 +245,66 @@ final class ChatViewModel: ObservableObject {
         lastError = nil
         defer { isSendingMessage = false }
 
+        var textSent = false
         do {
-            if !attachments.isEmpty, let localID = pendingDraftLocalID, let attachmentService {
-                pendingAttachments = try await attachmentService.send(
-                    body: body.isEmpty ? nil : body,
-                    attachments: attachments,
-                    localID: localID,
-                    to: chat.peerJID,
-                    account: owner
-                )
-            } else {
+            if !body.isEmpty {
                 _ = try await runtime.sendText(body, to: chat.peerJID, account: owner)
+                textSent = true
+                typingTask?.cancel()
+                typingTask = nil
+                if appEnv.privacySettings.typingStatus {
+                    _ = try? await runtime.sendChatState(.inactive, to: chat.peerJID, account: owner)
+                }
             }
-            pendingAttachments = []
-            pendingDraftLocalID = nil
-            typingTask?.cancel()
-            typingTask = nil
-            if appEnv.privacySettings.typingStatus {
-                _ = try? await runtime.sendChatState(.inactive, to: chat.peerJID, account: owner)
+
+            if let attachmentService {
+                while let attachment = pendingAttachments.first {
+                    let localID = ensurePendingDraftLocalID()
+                    _ = try await attachmentService.send(
+                        body: nil,
+                        attachments: [attachment],
+                        localID: localID,
+                        to: chat.peerJID,
+                        account: owner
+                    )
+                    pendingAttachments.removeAll { $0.id == attachment.id }
+                    if pendingDraftLocalID == localID {
+                        pendingDraftLocalID = nil
+                    }
+                }
             }
             return true
         } catch {
             setError(error, operation: "message.send")
-            return false
+            return textSent
         }
     }
 
-    func addPhotoAttachments(_ items: [PhotosPickerItem]) async {
+    func addSelectedAttachments(_ items: [ChatAttachmentSelection]) async {
         guard let attachmentService else {
             lastError = XMPPError.from(code: AXC_STATUS_NOT_INITIALIZED).localizedDescription
             return
+        }
+        defer {
+            for item in items {
+                guard case .file(let url, temporary: true) = item else { continue }
+                try? FileManager.default.removeItem(at: url)
+            }
         }
         await addAttachments(items) { item in
-            guard let imported = try await item.loadTransferable(type: PhotoAttachmentImport.self) else {
-                throw CocoaError(.fileReadUnknown)
-            }
-            let type = item.supportedContentTypes.first {
-                $0.conforms(to: .image) || $0.conforms(to: .movie)
-            }
-            let mediaType = type?.preferredMIMEType
-            let fileExtension = type?.preferredFilenameExtension ?? "bin"
-            return try await attachmentService.stageData(
-                imported.data,
-                name: "attachment." + fileExtension,
-                mediaType: mediaType,
-                account: owner
-            )
-        }
-    }
+            switch item {
+            case .photo(let localIdentifier):
+                let imported = try await PhotoAttachmentImport.load(localIdentifier)
+                defer { imported.remove() }
+                return try await attachmentService.stageFile(
+                    imported.url,
+                    contentType: nil,
+                    account: owner
+                )
 
-    func addFileAttachments(_ urls: [URL]) async {
-        guard let attachmentService else {
-            lastError = XMPPError.from(code: AXC_STATUS_NOT_INITIALIZED).localizedDescription
-            return
-        }
-        await addAttachments(urls) { url in
-            try await attachmentService.stageFile(url, contentType: nil, account: owner)
+            case .file(let url, _):
+                return try await attachmentService.stageFile(url, contentType: nil, account: owner)
+            }
         }
     }
 
@@ -324,8 +315,7 @@ final class ChatViewModel: ObservableObject {
         Task {
             defer { isPreparingAttachments = false }
             do {
-                let completed = try await restorePendingSendForEditing()
-                guard !completed else { return }
+                try await restorePendingSendForEditing()
                 guard let index = pendingAttachments.firstIndex(where: { $0.id == attachment.id }) else {
                     return
                 }
@@ -344,6 +334,10 @@ final class ChatViewModel: ObservableObject {
         let cocoaError = error as? CocoaError
         guard cocoaError?.code != .userCancelled else { return }
         setError(error, operation: "attachment.picker")
+    }
+
+    func reportAttachmentLimitReached() {
+        lastError = String(localized: .chatAttachmentsErrorLimit(Int32(attachmentLimit)))
     }
 
     func attachmentContent(_ attachment: AttachmentSnapshot) async -> AttachmentContent? {
@@ -618,7 +612,9 @@ private extension ChatViewModel {
         case .messageChanged(let change):
             guard change.dialogJID == chat.peerJID else { return }
             if change.localID == pendingDraftLocalID {
-                pendingAttachments = []
+                if !pendingAttachments.isEmpty {
+                    pendingAttachments.removeFirst()
+                }
                 pendingDraftLocalID = nil
             }
             _ = try? await runtime.loadMessageDetail(change.localID, account: owner)
@@ -975,14 +971,16 @@ private extension ChatViewModel {
     ) async {
         guard canAttach, !items.isEmpty else { return }
         do {
-            _ = try await restorePendingSendForEditing()
+            try await restorePendingSendForEditing()
         } catch {
             setError(error, operation: "attachment.restore")
             return
         }
         let availableCount = attachmentLimit - pendingAttachments.count
         guard availableCount > 0 else { return }
-        _ = ensurePendingDraftLocalID()
+        if items.count > availableCount {
+            reportAttachmentLimitReached()
+        }
         let generation = attachmentStageGeneration
         isPreparingAttachments = true
 
@@ -1055,27 +1053,29 @@ private extension ChatViewModel {
         }
     }
 
-    func restorePendingSendForEditing() async throws -> Bool {
+    func restorePendingSendForEditing() async throws {
         guard
             let localID = pendingDraftLocalID,
             !pendingAttachments.isEmpty,
             let attachmentService
         else {
-            return false
+            return
         }
 
         switch try await attachmentService.cancelSend(localID: localID, account: owner) {
         case .absent:
-            return false
+            pendingDraftLocalID = nil
 
         case .completed:
-            pendingAttachments = []
+            if !pendingAttachments.isEmpty {
+                pendingAttachments.removeFirst()
+            }
             pendingDraftLocalID = nil
-            return true
 
         case .restored(let restored):
-            pendingAttachments = restored
-            return false
+            let replacedCount = min(restored.count, pendingAttachments.count)
+            pendingAttachments = restored + pendingAttachments.dropFirst(replacedCount)
+            pendingDraftLocalID = nil
         }
     }
 

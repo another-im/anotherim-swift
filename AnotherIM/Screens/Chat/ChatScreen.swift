@@ -160,13 +160,12 @@ private extension ChatScreen {
             allowsFileAttachments: env.attachmentSettings.accessFromFiles,
             autofocusAllowed: env.interfaceSettings.chatAutofocus,
             attachmentLimit: viewModel.attachmentLimit,
-            allowsAttachmentCaption: viewModel.allowsAttachmentCaption,
             attachments: viewModel.pendingAttachments,
             isPreparingAttachments: viewModel.isPreparingAttachments,
             onChanged: viewModel.inputChanged,
-            onAddPhotos: viewModel.addPhotoAttachments,
-            onAddFiles: viewModel.addFileAttachments,
+            onAddAttachments: viewModel.addSelectedAttachments,
             onRemoveAttachment: viewModel.removePendingAttachment,
+            onAttachmentLimitReached: viewModel.reportAttachmentLimitReached,
             onPickerError: viewModel.reportAttachmentPickerError,
             onSend: viewModel.sendMessage
         )

@@ -65,6 +65,9 @@
         }
       }
     },
+    "Attachment source" : {
+
+    },
     "Call.action.answer" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1850,6 +1853,9 @@
     "Damaged fingerprint" : {
 
     },
+    "Files" : {
+
+    },
     "Global.cancel" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2091,6 +2097,12 @@
           }
         }
       }
+    },
+    "Media" : {
+
+    },
+    "No Media Access" : {
+
     },
     "Omemo.policy.blocked" : {
       "extractionState" : "manual",

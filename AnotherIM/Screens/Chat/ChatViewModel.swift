@@ -51,7 +51,7 @@ final class ChatViewModel: ObservableObject {
     private var peerNickName: String?
     private var peerNickRefreshRequested = false
     private var loggedEncryptionInvariantIDs = Set<String>()
-    private var pendingDraftLocalID: String?
+    private var attachmentSendTask: Task<Void, Never>?
     private var attachmentStageGeneration: UInt64 = 0
     private var isActive = false
 
@@ -171,25 +171,11 @@ final class ChatViewModel: ObservableObject {
         cancelOMEMOSynchronization()
 
         let abandonedAttachments = pendingAttachments
-        let abandonedLocalID = pendingDraftLocalID
         pendingAttachments = []
-        pendingDraftLocalID = nil
         isPreparingAttachments = false
         if !isSendingMessage, !abandonedAttachments.isEmpty, let attachmentService {
             Task {
-                if let abandonedLocalID, let firstAttachment = abandonedAttachments.first {
-                    await attachmentService.discardSend(
-                        localID: abandonedLocalID,
-                        attachments: [firstAttachment],
-                        account: owner
-                    )
-                    await attachmentService.discard(
-                        Array(abandonedAttachments.dropFirst()),
-                        account: owner
-                    )
-                } else {
-                    await attachmentService.discard(abandonedAttachments, account: owner)
-                }
+                await attachmentService.discard(abandonedAttachments, account: owner)
             }
         }
 
@@ -219,23 +205,24 @@ final class ChatViewModel: ObservableObject {
 
     func sendMessage(_ text: String) async -> Bool {
         let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !body.isEmpty || !pendingAttachments.isEmpty else { return false }
+        let attachments = pendingAttachments
+        guard !body.isEmpty || !attachments.isEmpty else { return false }
         guard !isPreparingAttachments, !isSendingMessage else { return false }
         guard canSend else {
             if isBlocked {
                 lastError = String(localized: "Chat.Error.blocked")
             } else {
-                lastError = pendingAttachments.isEmpty
+                lastError = attachments.isEmpty
                     ? String(localized: .omemoSyncSetupFailed)
                     : String(localized: .chatAttachmentsErrorEncryptionRequired)
             }
             return false
         }
-        guard pendingAttachments.count <= attachmentLimit else {
+        guard attachments.count <= attachmentLimit else {
             reportAttachmentLimitReached()
             return false
         }
-        guard pendingAttachments.isEmpty || attachmentService != nil else {
+        guard attachments.isEmpty || attachmentService != nil else {
             lastError = XMPPError.from(code: AXC_STATUS_NOT_INITIALIZED).localizedDescription
             return false
         }
@@ -246,6 +233,7 @@ final class ChatViewModel: ObservableObject {
         defer { isSendingMessage = false }
 
         var textSent = false
+        var queuedAttachments: [(localID: String, attachment: MessageAttachmentDraft)] = []
         do {
             if !body.isEmpty {
                 _ = try await runtime.sendText(body, to: chat.peerJID, account: owner)
@@ -258,25 +246,32 @@ final class ChatViewModel: ObservableObject {
             }
 
             if let attachmentService {
-                while let attachment = pendingAttachments.first {
-                    let localID = ensurePendingDraftLocalID()
-                    _ = try await attachmentService.send(
+                for attachment in attachments {
+                    let localID = UUID().uuidString.lowercased()
+                    try await attachmentService.persistSend(
                         body: nil,
                         attachments: [attachment],
                         localID: localID,
                         to: chat.peerJID,
                         account: owner
                     )
-                    pendingAttachments.removeAll { $0.id == attachment.id }
-                    if pendingDraftLocalID == localID {
-                        pendingDraftLocalID = nil
-                    }
+                    queuedAttachments.append((localID: localID, attachment: attachment))
                 }
             }
+
+            removeQueuedAttachments(queuedAttachments)
+            scheduleAttachmentSends(queuedAttachments)
             return true
         } catch {
+            removeQueuedAttachments(queuedAttachments)
+            scheduleAttachmentSends(queuedAttachments)
+            if !isActive, let attachmentService {
+                let queuedIDs = Set(queuedAttachments.map { $0.attachment.id })
+                let abandoned = attachments.filter { !queuedIDs.contains($0.id) }
+                await attachmentService.discard(abandoned, account: owner)
+            }
             setError(error, operation: "message.send")
-            return textSent
+            return textSent || !queuedAttachments.isEmpty
         }
     }
 
@@ -310,23 +305,12 @@ final class ChatViewModel: ObservableObject {
 
     func removePendingAttachment(_ attachment: MessageAttachmentDraft) {
         guard !isPreparingAttachments, !isSendingMessage else { return }
-        guard pendingAttachments.contains(attachment) else { return }
-        isPreparingAttachments = true
+        guard let index = pendingAttachments.firstIndex(where: { $0.id == attachment.id }) else {
+            return
+        }
+        let removed = pendingAttachments.remove(at: index)
         Task {
-            defer { isPreparingAttachments = false }
-            do {
-                try await restorePendingSendForEditing()
-                guard let index = pendingAttachments.firstIndex(where: { $0.id == attachment.id }) else {
-                    return
-                }
-                let removed = pendingAttachments.remove(at: index)
-                if pendingAttachments.isEmpty {
-                    pendingDraftLocalID = nil
-                }
-                await attachmentService?.discard(removed, account: owner)
-            } catch {
-                setError(error, operation: "attachment.remove")
-            }
+            await attachmentService?.discard(removed, account: owner)
         }
     }
 
@@ -611,12 +595,6 @@ private extension ChatViewModel {
 
         case .messageChanged(let change):
             guard change.dialogJID == chat.peerJID else { return }
-            if change.localID == pendingDraftLocalID {
-                if !pendingAttachments.isEmpty {
-                    pendingAttachments.removeFirst()
-                }
-                pendingDraftLocalID = nil
-            }
             _ = try? await runtime.loadMessageDetail(change.localID, account: owner)
 
         case .messageDetailLoaded(let detail):
@@ -970,12 +948,6 @@ private extension ChatViewModel {
         using stager: @MainActor (Item) async throws -> MessageAttachmentDraft
     ) async {
         guard canAttach, !items.isEmpty else { return }
-        do {
-            try await restorePendingSendForEditing()
-        } catch {
-            setError(error, operation: "attachment.restore")
-            return
-        }
         let availableCount = attachmentLimit - pendingAttachments.count
         guard availableCount > 0 else { return }
         if items.count > availableCount {
@@ -1053,47 +1025,47 @@ private extension ChatViewModel {
         }
     }
 
-    func restorePendingSendForEditing() async throws {
-        guard
-            let localID = pendingDraftLocalID,
-            !pendingAttachments.isEmpty,
-            let attachmentService
-        else {
-            return
-        }
-
-        switch try await attachmentService.cancelSend(localID: localID, account: owner) {
-        case .absent:
-            pendingDraftLocalID = nil
-
-        case .completed:
-            if !pendingAttachments.isEmpty {
-                pendingAttachments.removeFirst()
-            }
-            pendingDraftLocalID = nil
-
-        case .restored(let restored):
-            let replacedCount = min(restored.count, pendingAttachments.count)
-            pendingAttachments = restored + pendingAttachments.dropFirst(replacedCount)
-            pendingDraftLocalID = nil
-        }
+    func removeQueuedAttachments(
+        _ queuedAttachments: [(localID: String, attachment: MessageAttachmentDraft)]
+    ) {
+        let queuedIDs = Set(queuedAttachments.map { $0.attachment.id })
+        pendingAttachments.removeAll { queuedIDs.contains($0.id) }
     }
 
-    func ensurePendingDraftLocalID() -> String {
-        if let pendingDraftLocalID {
-            return pendingDraftLocalID
+    func scheduleAttachmentSends(
+        _ queuedAttachments: [(localID: String, attachment: MessageAttachmentDraft)]
+    ) {
+        guard !queuedAttachments.isEmpty, let attachmentService else { return }
+        let previousTask = attachmentSendTask
+        let owner = owner
+        let peerJID = chat.peerJID
+
+        attachmentSendTask = Task { @MainActor [weak self] in
+            if let previousTask {
+                await previousTask.value
+            }
+            for queued in queuedAttachments {
+                do {
+                    _ = try await attachmentService.send(
+                        body: nil,
+                        attachments: [queued.attachment],
+                        localID: queued.localID,
+                        to: peerJID,
+                        account: owner
+                    )
+                } catch is CancellationError {
+                    return
+                } catch {
+                    self?.setError(error, operation: "attachment.send")
+                    return
+                }
+            }
         }
-        let localID = UUID().uuidString.lowercased()
-        pendingDraftLocalID = localID
-        return localID
     }
 
     func finishAttachmentStaging(generation: UInt64, error: any Error) {
         guard generation == attachmentStageGeneration else { return }
         isPreparingAttachments = false
-        if pendingAttachments.isEmpty {
-            pendingDraftLocalID = nil
-        }
         setError(error, operation: "attachment.stage")
     }
 

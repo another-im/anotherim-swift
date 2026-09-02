@@ -28,6 +28,7 @@ enum AttachmentAutomaticDownloadNetwork: Equatable {
     case cellular
 }
 
+// swiftlint:disable:next type_body_length
 actor AttachmentService {
     private static let openLimit: Int64 = 128 * 1024 * 1024
     private static let aesGCMTagByteCount: Int64 = 16
@@ -191,6 +192,40 @@ actor AttachmentService {
             inspection: inspection,
             account: account
         )
+    }
+
+    func persistSend(
+        body: String?,
+        attachments: [MessageAttachmentDraft],
+        localID: String,
+        to dialogJID: BareJID,
+        account: BareJID
+    ) async throws {
+        guard !attachments.isEmpty, attachments.count <= Int(AXC_ATTACHMENT_PUBLIC_MAX) else {
+            throw XMPPError.from(code: AXC_STATUS_INVALID_ARGUMENT)
+        }
+        try requireActiveAccount(account)
+        if let stored = try await store.transaction(localID: localID, account: account) {
+            guard
+                stored.matches(
+                    account: account,
+                    dialogJID: dialogJID,
+                    attachments: attachments
+                )
+            else {
+                throw XMPPError.from(code: AXC_STATUS_INVALID_ARGUMENT)
+            }
+            return
+        }
+
+        let transaction = AttachmentSendTransaction(
+            localID: localID,
+            account: account,
+            dialogJID: dialogJID,
+            body: body,
+            attachments: attachments
+        )
+        try await store.saveTransaction(transaction, account: account)
     }
 
     func send(

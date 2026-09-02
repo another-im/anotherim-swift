@@ -11,25 +11,32 @@ enum ChatAttachmentSelection: Equatable {
 
 struct ChatAttachmentPicker: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
 
     @Binding var selection: [ChatAttachmentSelection]
-    let maximumSelectionCount: Int
+    let selectionLimit: Int
+    let existingSelectionCount: Int
     let allowsFiles: Bool
-    let onLimitReached: @MainActor () -> Void
     let onError: @MainActor (any Error) -> Void
 
     @State private var source = Source.media
     @State private var assets: [PHAsset] = []
     @State private var showsFilePicker = false
     @State private var showsCamera = false
-    @State private var dismissAfterCamera = false
-    @State private var cameraAuthorized = false
+    @State private var inlineError: String?
+    @State private var photoAuthorizationStatus = PHAuthorizationStatus.notDetermined
+    @State private var cameraAuthorizationStatus = AVAuthorizationStatus.notDetermined
+    @State private var cameraAvailable = false
+    @State private var cameraTransitioning = false
     @State private var cameraSession: ChatCameraSession?
     @State private var photoLibraryObserver = ChatPhotoLibraryObserver()
 
     var body: some View {
         VStack(spacing: 0) {
             header
+            if let inlineError {
+                limitError(inlineError)
+            }
             Divider()
             mediaGrid
         }
@@ -54,11 +61,18 @@ struct ChatAttachmentPicker: View {
         }
         .onAppear {
             photoLibraryObserver.start {
-                loadAssets()
+                refreshPhotoLibrary()
             }
         }
         .task {
             await prepareSources()
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            guard newPhase == .active else { return }
+            refreshPhotoLibrary()
+            Task { @MainActor in
+                await refreshCameraAuthorization()
+            }
         }
         .onDisappear {
             photoLibraryObserver.stop()
@@ -104,9 +118,10 @@ private extension ChatAttachmentPicker {
                     guard newSource == .files else { return }
                     source = .media
                     guard remainingSelectionCount > 0 else {
-                        onLimitReached()
+                        showLimitError()
                         return
                     }
+                    inlineError = nil
                     showsFilePicker = true
                 }
             } else {
@@ -125,7 +140,7 @@ private extension ChatAttachmentPicker {
 
     @ViewBuilder
     var mediaGrid: some View {
-        if assets.isEmpty, !cameraAuthorized {
+        if assets.isEmpty, !cameraAvailable, photoAuthorizationStatus != .limited {
             ContentUnavailableView("No Media Access", systemImage: "photo")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
@@ -137,13 +152,21 @@ private extension ChatAttachmentPicker {
                     ),
                     spacing: 2
                 ) {
-                    if cameraAuthorized {
-                        cameraTile
+                    if cameraAvailable {
+                        if cameraAuthorizationStatus == .authorized {
+                            cameraTile
+                        } else {
+                            cameraPermissionTile
+                        }
                     }
                     ForEach(assets, id: \.localIdentifier) { asset in
                         mediaTile(asset)
                     }
+                    if photoAuthorizationStatus == .limited {
+                        limitedLibraryTile
+                    }
                 }
+                .allowsHitTesting(!cameraTransitioning)
             }
             .scrollIndicators(.hidden)
         }
@@ -151,64 +174,152 @@ private extension ChatAttachmentPicker {
 
     var cameraTile: some View {
         Button(action: openCamera) {
-            ZStack {
+            ZStack(alignment: .topTrailing) {
                 Color.black
                 if let cameraSession {
                     ChatCameraPreview(session: cameraSession.session)
+                        .allowsHitTesting(false)
                 }
                 Image(systemName: "camera.fill")
                     .font(.title2)
                     .foregroundStyle(.white)
                     .shadow(radius: 2)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .allowsHitTesting(false)
+
+                cameraSelectionBadge
+                    .allowsHitTesting(false)
             }
             .frame(maxWidth: .infinity)
             .aspectRatio(1, contentMode: .fit)
+            .contentShape(Rectangle())
             .clipped()
         }
         .buttonStyle(.plain)
+        .contentShape(Rectangle())
+    }
+
+    var cameraPermissionTile: some View {
+        Button(action: requestCameraPermission) {
+            ZStack {
+                SharedStyle.Colors.Background.dark
+
+                Image(systemName: "camera.fill")
+                    .font(.title2)
+                    .foregroundStyle(SharedStyle.Colors.Text.white)
+                    .allowsHitTesting(false)
+            }
+            .frame(maxWidth: .infinity)
+            .aspectRatio(1, contentMode: .fit)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contentShape(Rectangle())
+    }
+
+    var limitedLibraryTile: some View {
+        Button(action: presentLimitedLibraryPicker) {
+            ZStack {
+                SharedStyle.Colors.Shape.separator.opacity(0.2)
+
+                Image(systemName: "plus")
+                    .font(.title2)
+                    .foregroundStyle(SharedStyle.Colors.Elements.active)
+                    .allowsHitTesting(false)
+            }
+            .frame(maxWidth: .infinity)
+            .aspectRatio(1, contentMode: .fit)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
+    var cameraSelectionBadge: some View {
+        let count = cameraSelectionCount
+        if count > 0 {
+            HStack(spacing: 3) {
+                Image(systemName: "checkmark")
+                if count > 1 {
+                    Text(String(count))
+                }
+            }
+            .font(.system(size: 12, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(minWidth: 24, minHeight: 24)
+            .padding(.horizontal, count > 1 ? 5 : 0)
+            .background(Capsule().fill(.black.opacity(0.65)))
+            .overlay(Capsule().stroke(.white, lineWidth: 1))
+            .padding(6)
+        }
     }
 
     func mediaTile(_ asset: PHAsset) -> some View {
         Button {
             toggle(asset)
         } label: {
-            GeometryReader { geometry in
-                ZStack(alignment: .topTrailing) {
-                    ChatPhotoThumbnail(asset: asset)
-                        .frame(width: geometry.size.width, height: geometry.size.height)
-                        .clipped()
+            ZStack(alignment: .topTrailing) {
+                ChatPhotoThumbnail(asset: asset)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipped()
+                    .allowsHitTesting(false)
 
-                    if asset.mediaType == .video {
-                        Image(systemName: "video.fill")
-                            .font(SharedStyle.Fonts.sub1)
-                            .foregroundStyle(.white)
-                            .padding(6)
-                            .shadow(radius: 2)
-                            .frame(
-                                maxWidth: .infinity,
-                                maxHeight: .infinity,
-                                alignment: .bottomTrailing
-                            )
-                    }
+                if asset.mediaType == .video {
+                    Image(systemName: "video.fill")
+                        .font(SharedStyle.Fonts.sub1)
+                        .foregroundStyle(.white)
+                        .padding(6)
+                        .shadow(radius: 2)
+                        .frame(
+                            maxWidth: .infinity,
+                            maxHeight: .infinity,
+                            alignment: .bottomTrailing
+                        )
+                        .allowsHitTesting(false)
+                }
 
-                    if selectionIndex(for: asset) != nil {
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 24, height: 24)
-                            .background(Circle().fill(.black.opacity(0.65)))
-                            .overlay(Circle().stroke(.white, lineWidth: 1))
-                            .padding(6)
-                    }
+                if selectionIndex(for: asset) != nil {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 24, height: 24)
+                        .background(Circle().fill(.black.opacity(0.65)))
+                        .overlay(Circle().stroke(.white, lineWidth: 1))
+                        .padding(6)
+                        .allowsHitTesting(false)
                 }
             }
+            .frame(maxWidth: .infinity)
             .aspectRatio(1, contentMode: .fit)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .contentShape(Rectangle())
+    }
+
+    func limitError(_ text: String) -> some View {
+        HStack(spacing: SharedStyle.Spacing.small) {
+            Image(systemName: "exclamationmark.circle.fill")
+            Text(text)
+                .font(SharedStyle.Fonts.body3)
+            Spacer()
+        }
+        .foregroundStyle(SharedStyle.Colors.Status.red)
+        .padding(.horizontal, SharedStyle.Padding.default)
+        .padding(.vertical, SharedStyle.Padding.small)
+        .background(SharedStyle.Colors.Status.red.opacity(0.08))
     }
 
     var remainingSelectionCount: Int {
-        max(0, maximumSelectionCount - selection.count)
+        max(0, selectionLimit - existingSelectionCount - selection.count)
+    }
+
+    var cameraSelectionCount: Int {
+        selection.reduce(into: 0) { count, item in
+            guard case .file(_, temporary: true) = item else { return }
+            count += 1
+        }
     }
 
     func selectionIndex(for asset: PHAsset) -> Int? {
@@ -221,45 +332,33 @@ private extension ChatAttachmentPicker {
     func toggle(_ asset: PHAsset) {
         if let index = selectionIndex(for: asset) {
             selection.remove(at: index)
+            inlineError = nil
             return
         }
         guard remainingSelectionCount > 0 else {
-            onLimitReached()
+            showLimitError()
             return
         }
         selection.append(.photo(asset.localIdentifier))
+        inlineError = nil
     }
 
     func prepareSources() async {
         let photoStatus = await requestPhotoAuthorization()
+        photoAuthorizationStatus = photoStatus
         if photoStatus == .authorized || photoStatus == .limited {
             loadAssets()
         }
 
-        guard
-            UIImagePickerController.isSourceTypeAvailable(.camera),
-            AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) != nil
-        else {
-            return
-        }
-        let cameraStatus = AVCaptureDevice.authorizationStatus(for: .video)
-        switch cameraStatus {
-        case .authorized:
-            cameraAuthorized = true
+        cameraAvailable = UIImagePickerController.isSourceTypeAvailable(.camera)
+        guard cameraAvailable else { return }
 
-        case .notDetermined:
-            cameraAuthorized = await AVCaptureDevice.requestAccess(for: .video)
-
-        default:
-            cameraAuthorized = false
+        cameraAuthorizationStatus = AVCaptureDevice.authorizationStatus(for: .video)
+        if cameraAuthorizationStatus == .notDetermined {
+            _ = await AVCaptureDevice.requestAccess(for: .video)
+            cameraAuthorizationStatus = AVCaptureDevice.authorizationStatus(for: .video)
         }
-        if cameraAuthorized {
-            let cameraSession = await Task.detached(priority: .userInitiated) {
-                ChatCameraSession()
-            }.value
-            self.cameraSession = cameraSession
-            cameraSession.start()
-        }
+        await startCameraPreviewIfNeeded()
     }
 
     func requestPhotoAuthorization() async -> PHAuthorizationStatus {
@@ -270,6 +369,43 @@ private extension ChatAttachmentPicker {
                 continuation.resume(returning: status)
             }
         }
+    }
+
+    func refreshPhotoLibrary() {
+        let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        photoAuthorizationStatus = status
+        if status == .authorized || status == .limited {
+            loadAssets()
+        } else {
+            assets = []
+        }
+    }
+
+    func presentLimitedLibraryPicker() {
+        guard photoAuthorizationStatus == .limited else { return }
+        guard let presenter = foregroundPresenter() else { return }
+
+        Task { @MainActor in
+            _ = await PHPhotoLibrary.shared().presentLimitedLibraryPicker(from: presenter)
+            refreshPhotoLibrary()
+        }
+    }
+
+    func foregroundPresenter() -> UIViewController? {
+        let scene = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive }
+        guard
+            let root = scene?.windows.first(where: \.isKeyWindow)?.rootViewController
+        else {
+            return nil
+        }
+
+        var presenter = root
+        while let presented = presenter.presentedViewController {
+            presenter = presented
+        }
+        return presenter
     }
 
     func loadAssets() {
@@ -289,7 +425,54 @@ private extension ChatAttachmentPicker {
         assets = loaded
     }
 
+    func refreshCameraAuthorization() async {
+        guard cameraAvailable else { return }
+        cameraAuthorizationStatus = AVCaptureDevice.authorizationStatus(for: .video)
+        await startCameraPreviewIfNeeded()
+    }
+
+    func requestCameraPermission() {
+        switch cameraAuthorizationStatus {
+        case .notDetermined:
+            Task { @MainActor in
+                _ = await AVCaptureDevice.requestAccess(for: .video)
+                await refreshCameraAuthorization()
+            }
+
+        case .denied, .restricted:
+            guard let settingsURL = URL(string: UIApplication.openSettingsURLString) else { return }
+            UIApplication.shared.open(settingsURL)
+
+        case .authorized:
+            openCamera()
+
+        @unknown default:
+            break
+        }
+    }
+
+    func startCameraPreviewIfNeeded() async {
+        guard cameraAvailable, cameraAuthorizationStatus == .authorized else { return }
+        if let cameraSession {
+            cameraSession.start()
+            return
+        }
+
+        let session = await Task.detached(priority: .userInitiated) {
+            ChatCameraSession()
+        }.value
+        cameraSession = session
+        session.start()
+    }
+
     func openCamera() {
+        guard cameraAuthorizationStatus == .authorized, !cameraTransitioning else { return }
+        guard remainingSelectionCount > 0 else {
+            showLimitError()
+            return
+        }
+        cameraTransitioning = true
+        inlineError = nil
         Task { @MainActor in
             if let cameraSession {
                 await cameraSession.stop()
@@ -301,20 +484,18 @@ private extension ChatAttachmentPicker {
     func cameraCaptured(_ url: URL) {
         guard remainingSelectionCount > 0 else {
             try? FileManager.default.removeItem(at: url)
-            onLimitReached()
+            showLimitError()
             showsCamera = false
             return
         }
         selection.append(.file(url, temporary: true))
-        dismissAfterCamera = true
+        inlineError = nil
         showsCamera = false
     }
 
     func cameraDismissed() {
-        if dismissAfterCamera {
-            dismissAfterCamera = false
-            dismiss()
-        } else if cameraAuthorized {
+        cameraTransitioning = false
+        if cameraAuthorizationStatus == .authorized {
             cameraSession?.start()
         }
     }
@@ -324,18 +505,27 @@ private extension ChatAttachmentPicker {
         case .success(let urls):
             let availableCount = remainingSelectionCount
             let selected = Array(urls.prefix(availableCount))
-            if urls.count > availableCount {
-                onLimitReached()
+            let overflowed = urls.count > availableCount
+            if overflowed {
+                showLimitError()
+            } else {
+                inlineError = nil
             }
             guard !selected.isEmpty else { return }
             selection.append(contentsOf: selected.map {
                 .file($0, temporary: false)
             })
-            dismiss()
+            if !overflowed {
+                dismiss()
+            }
 
         case .failure(let error):
             onError(error)
         }
+    }
+
+    func showLimitError() {
+        inlineError = String(localized: .chatAttachmentsErrorLimit(Int32(selectionLimit)))
     }
 }
 
@@ -402,7 +592,7 @@ private final class ChatPhotoLibraryObserver: NSObject, PHPhotoLibraryChangeObse
         onChange = nil
     }
 
-    func photoLibraryDidChange(_ changeInstance: PHChange) {
+    func photoLibraryDidChange(_: PHChange) {
         DispatchQueue.main.async { [weak self] in
             self?.onChange?()
         }
@@ -460,14 +650,14 @@ private final class ChatCameraSession: @unchecked Sendable {
 private struct ChatCameraPreview: UIViewRepresentable {
     let session: AVCaptureSession
 
-    func makeUIView(context: Context) -> ChatCameraPreviewView {
+    func makeUIView(context _: Context) -> ChatCameraPreviewView {
         let view = ChatCameraPreviewView()
         view.previewLayer.session = session
         view.previewLayer.videoGravity = .resizeAspectFill
         return view
     }
 
-    func updateUIView(_ uiView: ChatCameraPreviewView, context: Context) {
+    func updateUIView(_ uiView: ChatCameraPreviewView, context _: Context) {
         uiView.previewLayer.session = session
     }
 }
@@ -482,7 +672,7 @@ private final class ChatCameraPreviewView: UIView {
     }
 
     @available(*, unavailable)
-    required init?(coder: NSCoder) {
+    required init?(coder _: NSCoder) {
         nil
     }
 
@@ -517,7 +707,7 @@ private struct ChatSystemCamera: UIViewControllerRepresentable {
         return picker
     }
 
-    func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
+    func updateUIViewController(_: UIImagePickerController, context _: Context) {}
 
     final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
         private let parent: ChatSystemCamera
@@ -526,12 +716,12 @@ private struct ChatSystemCamera: UIViewControllerRepresentable {
             self.parent = parent
         }
 
-        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+        func imagePickerControllerDidCancel(_: UIImagePickerController) {
             parent.onCancel()
         }
 
         func imagePickerController(
-            _ picker: UIImagePickerController,
+            _: UIImagePickerController,
             didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
         ) {
             do {

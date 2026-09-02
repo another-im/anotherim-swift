@@ -73,9 +73,10 @@ targets:
         UILaunchStoryboardName: launchscreen.storyboard
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
-        NSPhotoLibraryUsageDescription: Allow app to send photo from gallery in attachments
-        NSCameraUsageDescription: Allow app to use camera for video calls and attachments
-        NSMicrophoneUsageDescription: Allow app to use microphone for audio and video calls
+        NSPhotoLibraryUsageDescription: Allow another.im to access photos and videos you choose to send as attachments
+        PHPhotoLibraryPreventAutomaticLimitedAccessAlert: true
+        NSCameraUsageDescription: Allow another.im to use the camera for attachment photos, videos, and video calls
+        NSMicrophoneUsageDescription: Allow another.im to use the microphone for audio and video calls
         NSLocationWhenInUseUsageDescription: Allow app to take your geo to send it in attachment
         NSLocationAlwaysAndWhenInUseUsageDescription: Allow app to take your geo to send it in attachment
         UISupportsDocumentBrowser: true

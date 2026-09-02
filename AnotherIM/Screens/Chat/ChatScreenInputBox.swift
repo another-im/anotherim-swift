@@ -13,7 +13,6 @@ struct ChatScreenInputBox: View {
     let onChanged: @MainActor (String) -> Void
     let onAddAttachments: @MainActor ([ChatAttachmentSelection]) async -> Void
     let onRemoveAttachment: @MainActor (MessageAttachmentDraft) -> Void
-    let onAttachmentLimitReached: @MainActor () -> Void
     let onPickerError: @MainActor (any Error) -> Void
     let onSend: @MainActor (String) async -> Bool
 
@@ -31,9 +30,9 @@ struct ChatScreenInputBox: View {
         .sheet(isPresented: $showsAttachmentPicker, onDismiss: commitAttachmentSelection) {
             ChatAttachmentPicker(
                 selection: $selectedAttachments,
-                maximumSelectionCount: remainingAttachmentCount,
+                selectionLimit: attachmentLimit,
+                existingSelectionCount: attachments.count,
                 allowsFiles: allowsFileAttachments,
-                onLimitReached: onAttachmentLimitReached,
                 onError: onPickerError
             )
             .presentationDetents([.fraction(2.0 / 3.0), .large])

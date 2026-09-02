@@ -165,7 +165,6 @@ private extension ChatScreen {
             onChanged: viewModel.inputChanged,
             onAddAttachments: viewModel.addSelectedAttachments,
             onRemoveAttachment: viewModel.removePendingAttachment,
-            onAttachmentLimitReached: viewModel.reportAttachmentLimitReached,
             onPickerError: viewModel.reportAttachmentPickerError,
             onSend: viewModel.sendMessage
         )

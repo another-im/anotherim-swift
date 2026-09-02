@@ -65,6 +65,17 @@
         }
       }
     },
+    "Call.action.answer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Answer call"
+          }
+        }
+      }
+    },
     "Call.action.close" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -72,6 +83,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Close"
+          }
+        }
+      }
+    },
+    "Call.action.decline" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Decline call"
           }
         }
       }

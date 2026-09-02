@@ -31,6 +31,23 @@ enum SharedStyle {
             static let light = Color(.Material.Background.light)
         }
 
+        enum Call {
+            enum Background {
+                static let amber = Color(.Call.Background.amber)
+                static let crimson = Color(.Call.Background.crimson)
+                static let fern = Color(.Call.Background.fern)
+                static let indigo = Color(.Call.Background.indigo)
+                static let moss = Color(.Call.Background.moss)
+                static let olive = Color(.Call.Background.olive)
+                static let plum = Color(.Call.Background.plum)
+                static let steel = Color(.Call.Background.steel)
+                static let teal = Color(.Call.Background.teal)
+                static let terracotta = Color(.Call.Background.terracotta)
+            }
+
+            static let secondaryControl = Color(.Call.secondaryControl)
+        }
+
         enum Chat {
             static let attachmentAttr = Color(.Material.Chat.attachmentAttr)
             static let inbound = Color(.Material.Chat.inbound)
@@ -98,19 +115,20 @@ enum SharedStyle {
         struct Style {
             let fill: Color
             let ink: Color
+            let callBackground: Color
         }
 
         private static let styles = [
-            Style(fill: Colors.Avatar.terracottaFill, ink: Colors.Avatar.terracottaInk),
-            Style(fill: Colors.Avatar.amberFill, ink: Colors.Avatar.amberInk),
-            Style(fill: Colors.Avatar.oliveFill, ink: Colors.Avatar.oliveInk),
-            Style(fill: Colors.Avatar.mossFill, ink: Colors.Avatar.mossInk),
-            Style(fill: Colors.Avatar.fernFill, ink: Colors.Avatar.fernInk),
-            Style(fill: Colors.Avatar.tealFill, ink: Colors.Avatar.tealInk),
-            Style(fill: Colors.Avatar.steelFill, ink: Colors.Avatar.steelInk),
-            Style(fill: Colors.Avatar.indigoFill, ink: Colors.Avatar.indigoInk),
-            Style(fill: Colors.Avatar.plumFill, ink: Colors.Avatar.plumInk),
-            Style(fill: Colors.Avatar.crimsonFill, ink: Colors.Avatar.crimsonInk)
+            Style(fill: Colors.Avatar.terracottaFill, ink: Colors.Avatar.terracottaInk, callBackground: Colors.Call.Background.terracotta),
+            Style(fill: Colors.Avatar.amberFill, ink: Colors.Avatar.amberInk, callBackground: Colors.Call.Background.amber),
+            Style(fill: Colors.Avatar.oliveFill, ink: Colors.Avatar.oliveInk, callBackground: Colors.Call.Background.olive),
+            Style(fill: Colors.Avatar.mossFill, ink: Colors.Avatar.mossInk, callBackground: Colors.Call.Background.moss),
+            Style(fill: Colors.Avatar.fernFill, ink: Colors.Avatar.fernInk, callBackground: Colors.Call.Background.fern),
+            Style(fill: Colors.Avatar.tealFill, ink: Colors.Avatar.tealInk, callBackground: Colors.Call.Background.teal),
+            Style(fill: Colors.Avatar.steelFill, ink: Colors.Avatar.steelInk, callBackground: Colors.Call.Background.steel),
+            Style(fill: Colors.Avatar.indigoFill, ink: Colors.Avatar.indigoInk, callBackground: Colors.Call.Background.indigo),
+            Style(fill: Colors.Avatar.plumFill, ink: Colors.Avatar.plumInk, callBackground: Colors.Call.Background.plum),
+            Style(fill: Colors.Avatar.crimsonFill, ink: Colors.Avatar.crimsonInk, callBackground: Colors.Call.Background.crimson)
         ]
 
         static func style(for bareJID: String) -> Style {

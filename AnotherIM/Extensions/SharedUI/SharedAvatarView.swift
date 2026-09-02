@@ -37,7 +37,7 @@ struct SharedAvatarView: View {
     var body: some View {
         switch iconType {
         case .charCircle(let jid):
-            charCircle(jid)
+            SharedLetterAvatarView(jid: jid, size: iconSize.size)
 
         case .image(let image, let color):
             image
@@ -55,17 +55,19 @@ struct SharedAvatarView: View {
     }
 }
 
-private extension SharedAvatarView {
-    func charCircle(_ jid: BareJID) -> some View {
-        let diameter = iconSize.size
+struct SharedLetterAvatarView: View {
+    let jid: BareJID
+    let size: CGFloat
+
+    var body: some View {
         let bareJID = jid.rawValue
         let style = SharedStyle.Avatar.style(for: bareJID)
         let letter = SharedStyle.Avatar.letter(for: bareJID)
-        let fontSize = avatarFontSize(for: letter, diameter: diameter)
+        let fontSize = avatarFontSize(for: letter)
         let font = UIFont.systemFont(ofSize: fontSize, weight: .medium)
         let verticalOffset = (font.capHeight - font.ascender - font.descender) / 2
 
-        return ZStack {
+        ZStack {
             Circle()
                 .fill(style.fill)
 
@@ -74,12 +76,12 @@ private extension SharedAvatarView {
                 .foregroundStyle(style.ink)
                 .offset(y: verticalOffset)
         }
-        .frame(width: diameter, height: diameter)
+        .frame(width: size, height: size)
     }
 
-    func avatarFontSize(for letter: String, diameter: CGFloat) -> CGFloat {
-        let maximumSize = diameter * 0.5
-        let targetWidth = diameter * 0.42
+    private func avatarFontSize(for letter: String) -> CGFloat {
+        let maximumSize = size * 0.5
+        let targetWidth = size * 0.42
         let font = UIFont.systemFont(ofSize: maximumSize, weight: .medium)
         let measuredWidth = (letter as NSString).size(withAttributes: [.font: font]).width
 

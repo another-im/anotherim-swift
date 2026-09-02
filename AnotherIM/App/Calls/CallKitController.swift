@@ -69,6 +69,10 @@ final class CallKitController: NSObject, CXProviderDelegate, @unchecked Sendable
         request(CXTransaction(action: action), kind: .start, callID: call.id)
     }
 
+    func requestAnswer(_ call: Call) {
+        request(CXTransaction(action: CXAnswerCallAction(call: call.id)), kind: .answer, callID: call.id)
+    }
+
     func requestEnd(_ call: Call) {
         request(CXTransaction(action: CXEndCallAction(call: call.id)), kind: .end, callID: call.id)
     }

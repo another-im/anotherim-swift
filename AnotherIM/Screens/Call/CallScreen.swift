@@ -18,7 +18,9 @@ struct CallScreen: View {
             }
 
             VStack(spacing: 0) {
-                header
+                if liveVideoSurface {
+                    videoHeader
+                }
                 Spacer()
                 if controlsVisible || !call.isVideo || call.isEndingOrFinished {
                     controls
@@ -28,12 +30,11 @@ struct CallScreen: View {
             .padding(.horizontal, 24)
             .padding(.vertical, 18)
         }
-        .background(SharedStyle.Colors.Background.dark)
-        .foregroundStyle(.white)
+        .background(callStyle.callBackground)
         .ignoresSafeArea()
         .contentShape(Rectangle())
         .onTapGesture {
-            guard call.isVideo, !call.isEndingOrFinished else { return }
+            guard liveVideoSurface, !call.isEndingOrFinished else { return }
             withAnimation(.easeInOut(duration: 0.2)) {
                 controlsVisible.toggle()
             }
@@ -42,40 +43,55 @@ struct CallScreen: View {
 }
 
 private extension CallScreen {
-    var header: some View {
+    var callStyle: SharedStyle.Avatar.Style {
+        SharedStyle.Avatar.style(for: call.peer.rawValue)
+    }
+
+    var liveVideoSurface: Bool {
+        call.isVideo && call.isRemoteVideoAvailable
+    }
+
+    var slotSurface: Bool {
+        !liveVideoSurface
+    }
+
+    var videoHeader: some View {
         VStack(spacing: 6) {
             Text(call.name)
                 .font(.title2.weight(.semibold))
                 .lineLimit(1)
 
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                Text(status(at: context.date))
-                    .font(.subheadline.monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.72))
-            }
+            statusLabel
+                .foregroundStyle(SharedStyle.Colors.Shape.white.opacity(0.72))
         }
         .padding(.top, 46)
         .frame(maxWidth: .infinity)
+        .foregroundStyle(SharedStyle.Colors.Shape.white)
     }
 
     var audioSurface: some View {
-        ZStack {
-            LinearGradient(
-                colors: [Color.black, Color.indigo.opacity(0.7), Color.black],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+        callStyle.callBackground
             .ignoresSafeArea()
+            .overlay {
+                identity(size: 156)
+            }
+    }
 
-            VStack(spacing: 24) {
-                avatar(size: 156)
-                    .shadow(color: .black.opacity(0.4), radius: 24, y: 12)
+    func identity(size: CGFloat) -> some View {
+        VStack(spacing: 24) {
+            SharedLetterAvatarView(jid: call.peer, size: size)
+
+            VStack(spacing: 6) {
                 peerTitle
                     .font(.largeTitle.weight(.semibold))
                     .multilineTextAlignment(.center)
+
+                statusLabel
+                    .foregroundStyle(SharedStyle.Colors.Text.main.opacity(0.62))
             }
-            .padding(.horizontal, 36)
         }
+        .padding(.horizontal, 36)
+        .foregroundStyle(SharedStyle.Colors.Text.main)
     }
 
     @ViewBuilder
@@ -91,6 +107,13 @@ private extension CallScreen {
             Text(call.name)
                 .lineLimit(1)
                 .truncationMode(.tail)
+        }
+    }
+
+    var statusLabel: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            Text(status(at: context.date))
+                .font(.subheadline.monospacedDigit())
         }
     }
 
@@ -140,13 +163,13 @@ private extension CallScreen {
             }
         }
         .frame(width: 112, height: 164)
-        .background(Color.black.opacity(0.65))
+        .background(SharedStyle.Colors.Shape.black.opacity(0.65))
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(.white.opacity(0.18), lineWidth: 1)
+                .stroke(SharedStyle.Colors.Shape.white.opacity(0.18), lineWidth: 1)
         }
-        .shadow(color: .black.opacity(0.4), radius: 18, y: 8)
+        .shadow(color: SharedStyle.Colors.Shape.black.opacity(0.4), radius: 18, y: 8)
     }
 
     @ViewBuilder
@@ -158,24 +181,20 @@ private extension CallScreen {
                 mirrored: true
             )
         } else {
-            Color.black.opacity(0.8)
+            SharedStyle.Colors.Shape.black.opacity(0.8)
                 .overlay {
                     Image(systemName: "video.slash.fill")
                         .font(.title)
-                        .foregroundStyle(.white.opacity(0.65))
+                        .foregroundStyle(SharedStyle.Colors.Shape.white.opacity(0.65))
                 }
         }
     }
 
     var videoPlaceholder: some View {
-        LinearGradient(
-            colors: [Color.black, Color.indigo.opacity(0.5), Color.black],
-            startPoint: .top,
-            endPoint: .bottom
-        )
-        .overlay {
-            avatar(size: 128)
-        }
+        callStyle.callBackground
+            .overlay {
+                identity(size: 128)
+            }
     }
 
     var hasPictureInPicture: Bool {
@@ -186,48 +205,92 @@ private extension CallScreen {
     var controls: some View {
         if case .finished(let reason) = call.phase {
             terminalControls(reason)
+        } else if call.isIncomingRinging {
+            incomingControls
         } else {
-            VStack(spacing: 22) {
-                HStack(spacing: 24) {
-                    control(
-                        icon: call.isSpeakerEnabled ? "speaker.wave.3.fill" : "speaker.wave.2.fill",
-                        title: String(localized: .callActionSpeaker),
-                        selected: call.isSpeakerEnabled,
-                        action: calls.toggleSpeaker
-                    )
-                    control(
-                        icon: call.isMuted ? "mic.slash.fill" : "mic.fill",
-                        title: String(localized: .callActionMute),
-                        selected: call.isMuted,
-                        action: calls.toggleMute
-                    )
-                    if call.isVideo {
-                        control(
-                            icon: call.isVideoEnabled ? "video.fill" : "video.slash.fill",
-                            title: String(localized: .callActionVideo),
-                            selected: call.isVideoEnabled,
-                            action: calls.toggleVideo
-                        )
-                        control(
-                            icon: "camera.rotate.fill",
-                            title: String(localized: .callActionFlip),
-                            selected: false,
-                            action: calls.switchCamera
-                        )
-                    }
-                }
+            activeControls
+        }
+    }
 
+    var incomingControls: some View {
+        VStack(spacing: 22) {
+            secondaryControls(includeFlip: false)
+
+            HStack(spacing: 28) {
                 Button(action: calls.requestEnd) {
-                    Image(systemName: "phone.down.fill")
-                        .font(.system(size: 28, weight: .semibold))
+                    Image(systemName: "xmark")
+                        .font(.system(size: 24, weight: .medium))
                         .frame(width: 74, height: 74)
-                        .background(Color.red)
+                        .background(SharedStyle.Colors.Status.red.opacity(0.14))
+                        .foregroundStyle(SharedStyle.Colors.Status.red)
                         .clipShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(.callActionEnd)
+                .accessibilityLabel(.callActionDecline)
+
+                Button(action: calls.requestAnswer) {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 24, weight: .medium))
+                        .frame(width: 74, height: 74)
+                        .background(callStyle.ink)
+                        .foregroundStyle(callStyle.fill)
+                        .clipShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(.callActionAnswer)
             }
-            .padding(.bottom, 34)
+        }
+        .padding(.bottom, 34)
+    }
+
+    var activeControls: some View {
+        VStack(spacing: 22) {
+            secondaryControls(includeFlip: true)
+
+            Button(action: calls.requestEnd) {
+                Image(systemName: "phone.down.fill")
+                    .font(.system(size: 28, weight: .semibold))
+                    .frame(width: 74, height: 74)
+                    .background(endButtonBackground)
+                    .foregroundStyle(endButtonForeground)
+                    .clipShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(.callActionEnd)
+        }
+        .padding(.bottom, 34)
+    }
+
+    func secondaryControls(includeFlip: Bool) -> some View {
+        HStack(spacing: 24) {
+            control(
+                icon: call.isSpeakerEnabled ? "speaker.wave.3.fill" : "speaker.wave.2.fill",
+                title: String(localized: .callActionSpeaker),
+                selected: call.isSpeakerEnabled,
+                action: calls.toggleSpeaker
+            )
+            control(
+                icon: call.isMuted ? "mic.slash.fill" : "mic.fill",
+                title: String(localized: .callActionMute),
+                selected: call.isMuted,
+                action: calls.toggleMute
+            )
+            if call.isVideo {
+                control(
+                    icon: call.isVideoEnabled ? "video.fill" : "video.slash.fill",
+                    title: String(localized: .callActionVideo),
+                    selected: call.isVideoEnabled,
+                    action: calls.toggleVideo
+                )
+                if includeFlip {
+                    control(
+                        icon: "camera.rotate.fill",
+                        title: String(localized: .callActionFlip),
+                        selected: false,
+                        action: calls.switchCamera
+                    )
+                }
+            }
         }
     }
 
@@ -255,38 +318,42 @@ private extension CallScreen {
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 52)
+        .foregroundStyle(slotSurface ? SharedStyle.Colors.Text.main : SharedStyle.Colors.Shape.white)
     }
 
     func control(icon: String, title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(spacing: 7) {
-                Image(systemName: icon)
-                    .font(.system(size: 22, weight: .semibold))
-                    .frame(width: 58, height: 58)
-                    .background(selected ? Color.white : Color.white.opacity(0.16))
-                    .foregroundStyle(selected ? Color.black : Color.white)
-                    .clipShape(Circle())
-                Text(title)
-                    .font(.caption)
-            }
+            Image(systemName: icon)
+                .font(.system(size: 22, weight: .semibold))
+                .frame(width: 58, height: 58)
+                .background(controlBackground(selected: selected))
+                .foregroundStyle(controlForeground(selected: selected))
+                .clipShape(Circle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(title)
     }
 
-    func avatar(size: CGFloat) -> some View {
-        Circle()
-            .fill(.white.opacity(0.14))
-            .frame(width: size, height: size)
-            .overlay {
-                Text(initials)
-                    .font(.system(size: size * 0.3, weight: .semibold))
-            }
+    func controlBackground(selected: Bool) -> Color {
+        guard !slotSurface else {
+            return SharedStyle.Colors.Call.secondaryControl
+        }
+        return selected ? SharedStyle.Colors.Shape.white : SharedStyle.Colors.Shape.white.opacity(0.16)
     }
 
-    var initials: String {
-        let words = call.name.split(separator: " ").prefix(2)
-        let value = words.compactMap(\.first).map(String.init).joined()
-        return value.isEmpty ? String(call.peer.rawValue.prefix(2)).uppercased() : value.uppercased()
+    func controlForeground(selected: Bool) -> Color {
+        guard !slotSurface else {
+            return SharedStyle.Colors.Text.main.opacity(selected ? 0.9 : 0.55)
+        }
+        return selected ? SharedStyle.Colors.Shape.black : SharedStyle.Colors.Shape.white
+    }
+
+    var endButtonBackground: Color {
+        slotSurface ? SharedStyle.Colors.Status.red.opacity(0.14) : SharedStyle.Colors.Status.red
+    }
+
+    var endButtonForeground: Color {
+        slotSurface ? SharedStyle.Colors.Status.red : SharedStyle.Colors.Shape.white
     }
 
     func status(at date: Date) -> String {

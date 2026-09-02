@@ -165,6 +165,11 @@ final class CallsModel: ObservableObject {
         }
     }
 
+    func requestAnswer() {
+        guard let call = activeCall, call.isIncomingRinging, call.isKnownToCallKit else { return }
+        callKit.requestAnswer(call)
+    }
+
     func requestEnd() {
         guard var call = activeCall, !call.isCallKitEndRequested else { return }
         call.isCallKitEndRequested = true
@@ -192,21 +197,32 @@ final class CallsModel: ObservableObject {
     }
 
     func toggleMute() {
-        guard let call = activeCall, call.session != nil else { return }
+        guard var call = activeCall else { return }
+        guard call.session != nil else {
+            call.isMuted.toggle()
+            activeCall = call
+            return
+        }
         callKit.requestMute(call, muted: !call.isMuted)
     }
 
     func toggleSpeaker() {
-        guard let call = activeCall, call.session != nil else { return }
+        guard var call = activeCall else { return }
+        guard call.session != nil else {
+            call.isSpeakerEnabled.toggle()
+            activeCall = call
+            return
+        }
         Task {
             await rtc.setSpeaker(!call.isSpeakerEnabled)
         }
     }
 
     func toggleVideo() {
-        guard var call = activeCall, call.isVideo, call.session != nil else { return }
+        guard var call = activeCall, call.isVideo else { return }
         call.isVideoEnabled.toggle()
         activeCall = call
+        guard call.session != nil else { return }
         Task {
             await rtc.setVideo(call.isVideoEnabled)
         }

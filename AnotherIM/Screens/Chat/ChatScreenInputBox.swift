@@ -10,20 +10,29 @@ struct ChatScreenInputBox: View {
     let attachmentLimit: Int
     let attachments: [MessageAttachmentDraft]
     let isPreparingAttachments: Bool
+    let editingMessage: MessageSnapshot?
     let onChanged: @MainActor (String) -> Void
+    let onCancelEditing: @MainActor () -> Void
     let onAddAttachments: @MainActor ([ChatAttachmentSelection]) async -> Void
     let onRemoveAttachment: @MainActor (MessageAttachmentDraft) -> Void
     let onPickerError: @MainActor (any Error) -> Void
+    let onEdit: @MainActor (MessageSnapshot, String) async -> Bool
     let onSend: @MainActor (String) async -> Bool
 
     @State private var text = ""
+    @State private var preservedText: String?
     @State private var isSending = false
     @State private var showsAttachmentPicker = false
     @State private var selectedAttachments: [ChatAttachmentSelection] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
-            attachmentStrip
+            if editingMessage != nil {
+                editingHeader
+            }
+            if editingMessage == nil {
+                attachmentStrip
+            }
             inputRow
         }
         .contentShape(Rectangle())
@@ -39,6 +48,9 @@ struct ChatScreenInputBox: View {
             .presentationDragIndicator(.visible)
         }
         .onAppear(perform: autofocusIfNeeded)
+        .onChange(of: editingMessage?.localID) { previousID, currentID in
+            updateEditingState(previousID: previousID, currentID: currentID)
+        }
         .onChange(of: isEnabled) { _, isEnabled in
             if isEnabled {
                 autofocusIfNeeded()
@@ -50,6 +62,15 @@ struct ChatScreenInputBox: View {
 }
 
 private extension ChatScreenInputBox {
+    var editingHeader: some View {
+        HStack(spacing: SharedStyle.Spacing.small) {
+            Image(systemName: "pencil")
+            Text(String(localized: .chatMessageEditing))
+        }
+        .font(SharedStyle.Fonts.sub1)
+        .foregroundStyle(SharedStyle.Colors.Text.sub)
+    }
+
     @ViewBuilder
     var attachmentStrip: some View {
         if !attachments.isEmpty || isPreparingAttachments {
@@ -78,14 +99,23 @@ private extension ChatScreenInputBox {
 
     var inputRow: some View {
         HStack(alignment: .bottom, spacing: SharedStyle.Spacing.medium) {
-            TextInputActionButton(
-                iconName: "plus",
-                foregroundStyle: canOpenAttachmentPicker
-                    ? SharedStyle.Colors.Elements.active
-                    : SharedStyle.Colors.Elements.inactive,
-                action: openAttachmentPicker
-            )
-            .disabled(!canOpenAttachmentPicker)
+            if editingMessage != nil {
+                TextInputActionButton(
+                    iconName: "xmark",
+                    foregroundStyle: SharedStyle.Colors.Elements.active,
+                    action: onCancelEditing
+                )
+                .accessibilityLabel(.globalCancel)
+            } else {
+                TextInputActionButton(
+                    iconName: "plus",
+                    foregroundStyle: canOpenAttachmentPicker
+                        ? SharedStyle.Colors.Elements.active
+                        : SharedStyle.Colors.Elements.inactive,
+                    action: openAttachmentPicker
+                )
+                .disabled(!canOpenAttachmentPicker)
+            }
 
             TextField(
                 "",
@@ -110,7 +140,9 @@ private extension ChatScreenInputBox {
             }
 
             TextInputActionButton(
-                iconName: hasContent ? "paperplane.fill" : "paperplane",
+                iconName: editingMessage != nil
+                    ? "checkmark"
+                    : (hasContent ? "paperplane.fill" : "paperplane"),
                 foregroundStyle: canSend
                     ? SharedStyle.Colors.Elements.active
                     : SharedStyle.Colors.Elements.inactive,
@@ -132,7 +164,10 @@ private extension ChatScreenInputBox {
     }
 
     var hasContent: Bool {
-        !trimmedText.isEmpty || !attachments.isEmpty
+        if editingMessage != nil {
+            return !trimmedText.isEmpty
+        }
+        return !trimmedText.isEmpty || !attachments.isEmpty
     }
 
     var canSend: Bool {
@@ -141,7 +176,7 @@ private extension ChatScreenInputBox {
     }
 
     var canOpenAttachmentPicker: Bool {
-        canAttach && remainingAttachmentCount > 0
+        editingMessage == nil && canAttach && remainingAttachmentCount > 0
     }
 
     var remainingAttachmentCount: Int {
@@ -168,11 +203,38 @@ private extension ChatScreenInputBox {
         let message = trimmedText
         isSending = true
         Task { @MainActor in
-            let sent = await onSend(message)
-            if sent {
-                text = ""
+            if let editingMessage {
+                let edited = await onEdit(editingMessage, message)
+                if edited {
+                    onCancelEditing()
+                }
+            } else {
+                let sent = await onSend(message)
+                if sent {
+                    text = ""
+                }
             }
             isSending = false
+        }
+    }
+
+    func updateEditingState(previousID: String?, currentID: String?) {
+        switch (previousID, currentID) {
+        case (nil, .some):
+            preservedText = text
+            text = editingMessage?.body ?? ""
+            isFocused = true
+
+        case (.some, .some):
+            text = editingMessage?.body ?? ""
+            isFocused = true
+
+        case (.some, nil):
+            text = preservedText ?? ""
+            preservedText = nil
+
+        case (nil, nil):
+            break
         }
     }
 }

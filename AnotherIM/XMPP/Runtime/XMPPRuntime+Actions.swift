@@ -602,6 +602,18 @@ extension XMPPRuntime {
     }
 
     @discardableResult
+    func editMessage(_ localID: String, body: String, account: BareJID) async throws -> XMPPOperationID {
+        let clientID = try requiredOnlineAccountClientID(account)
+        let local = try TemporaryCString(localID)
+        let bodyCString = try TemporaryCString(body)
+        let operationID = try perform(clientID) { client, operationID in
+            axc_client_message_edit(client, operationID, local.constPointer, bodyCString.constPointer)
+        }
+        _ = try await waitForCompletion(operationID, clientID: clientID)
+        return operationID
+    }
+
+    @discardableResult
     func retractMessage(_ localID: String, account: BareJID) async throws -> XMPPOperationID {
         let clientID = try requiredOnlineAccountClientID(account)
         let local = try TemporaryCString(localID)

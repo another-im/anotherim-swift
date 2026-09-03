@@ -356,6 +356,25 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
+    func edit(_ message: MessageSnapshot, body: String) async -> Bool {
+        let editedBody = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard canEdit(message), !editedBody.isEmpty else { return false }
+        guard editedBody != (message.body ?? "") else { return true }
+        guard let runtime = try? appEnv.xmppRuntime() else { return false }
+
+        do {
+            _ = try await runtime.editMessage(
+                message.localID,
+                body: editedBody,
+                account: owner
+            )
+            return true
+        } catch {
+            setError(error, operation: "message.edit")
+            return false
+        }
+    }
+
     func retract(_ message: MessageSnapshot) {
         guard canRetract(message) else { return }
         guard let runtime = try? appEnv.xmppRuntime() else { return }
@@ -419,6 +438,20 @@ final class ChatViewModel: ObservableObject {
 
     func canRetry(_ message: MessageSnapshot) -> Bool {
         !message.retracted && message.permitsRetry
+    }
+
+    func canEdit(_ message: MessageSnapshot) -> Bool {
+        guard canSend else { return false }
+        guard
+            message.direction == .outbound,
+            message.kind == .chat,
+            !message.retracted,
+            message.attachments.isEmpty,
+            let body = message.body
+        else {
+            return false
+        }
+        return !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     func canRetract(_ message: MessageSnapshot) -> Bool {

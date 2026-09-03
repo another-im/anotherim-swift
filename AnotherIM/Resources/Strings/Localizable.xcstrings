@@ -805,6 +805,17 @@
         }
       }
     },
+    "Chat.message.actions.edit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit"
+          }
+        }
+      }
+    },
     "Chat.message.actions.retry" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -823,6 +834,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Message deleted"
+          }
+        }
+      }
+    },
+    "Chat.message.edited" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "edited"
+          }
+        }
+      }
+    },
+    "Chat.message.editing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Editing message"
           }
         }
       }

@@ -68,6 +68,8 @@ struct MessageSnapshot: Equatable, Identifiable {
     let fromJID: String
     let toJID: String
     let body: String?
+    let edited: Bool
+    let editTimestamp: Int64
     let retracted: Bool
     let attachments: [AttachmentSnapshot]
     let clientTimestamp: Int64
@@ -321,6 +323,8 @@ func messageSnapshot(_ item: axc_message_snapshot_t) -> MessageSnapshot? {
         fromJID: string(item.from_jid) ?? "",
         toJID: string(item.to_jid) ?? "",
         body: string(item.body),
+        edited: item.edited,
+        editTimestamp: item.edit_timestamp,
         retracted: item.retracted,
         attachments: attachments,
         clientTimestamp: item.client_timestamp,

@@ -8,11 +8,13 @@ struct ChatScreenViewMessage: View {
     let owner: BareJID
     let container: ChatMessageContainerItem
     let canRetry: Bool
+    let canEdit: Bool
     let canRetract: Bool
     let allowsPlaintextFallback: Bool
     let attachmentStates: [String: AttachmentPresentationState]
     let busyAttachmentIDs: Set<String>
     let onRetry: () -> Void
+    let onEdit: () -> Void
     let onRetract: () -> Void
     let onPlaintextFallback: () -> Void
     let onOpenAttachment: (AttachmentSnapshot) -> Void
@@ -154,6 +156,13 @@ private extension ChatScreenViewMessage {
             .foregroundStyle(metaColor)
             .opacity(0.7)
 
+            if container.message.edited && !container.message.retracted {
+                Text(String(localized: .chatMessageEdited))
+                    .font(SharedStyle.Fonts.sub1)
+                    .foregroundStyle(metaColor)
+                    .opacity(0.7)
+            }
+
             if lockVisible && container.message.attachments.isEmpty {
                 Image(systemName: encryptionIconName)
                     .font(SharedStyle.Fonts.sub1)
@@ -201,6 +210,14 @@ private extension ChatScreenViewMessage {
                 "Send unencrypted",
                 systemImage: "lock.open",
                 action: onPlaintextFallback
+            )
+        }
+
+        if canEdit {
+            Button(
+                String(localized: .chatMessageActionsEdit),
+                systemImage: "pencil",
+                action: onEdit
             )
         }
 

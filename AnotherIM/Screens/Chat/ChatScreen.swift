@@ -16,6 +16,7 @@ struct ChatScreen: View {
     @State private var showsJumpButton = false
     @State private var previewPayload: ChatAttachmentPayload?
     @State private var sharePayload: ChatAttachmentPayload?
+    @State private var editingMessage: MessageSnapshot?
 
     init(viewModel: ChatViewModel) {
         _viewModel = StateObject(wrappedValue: viewModel)
@@ -124,12 +125,16 @@ private extension ChatScreen {
                 owner: viewModel.owner,
                 container: container,
                 canRetry: viewModel.canRetry(container.message),
+                canEdit: viewModel.canEdit(container.message),
                 canRetract: viewModel.canRetract(container.message),
                 allowsPlaintextFallback: viewModel.allowsPlaintextFallback(container.message),
                 attachmentStates: viewModel.attachmentStates,
                 busyAttachmentIDs: viewModel.busyAttachmentIDs,
                 onRetry: {
                     viewModel.retry(container.message)
+                },
+                onEdit: {
+                    editingMessage = container.message
                 },
                 onRetract: {
                     viewModel.retract(container.message)
@@ -166,10 +171,18 @@ private extension ChatScreen {
             attachmentLimit: viewModel.attachmentLimit,
             attachments: viewModel.pendingAttachments,
             isPreparingAttachments: viewModel.isPreparingAttachments,
-            onChanged: viewModel.inputChanged,
+            editingMessage: editingMessage,
+            onChanged: { text in
+                guard editingMessage == nil else { return }
+                viewModel.inputChanged(text)
+            },
+            onCancelEditing: {
+                editingMessage = nil
+            },
             onAddAttachments: viewModel.addSelectedAttachments,
             onRemoveAttachment: viewModel.removePendingAttachment,
             onPickerError: viewModel.reportAttachmentPickerError,
+            onEdit: viewModel.edit,
             onSend: viewModel.sendMessage
         )
         .padding(.horizontal, SharedStyle.Padding.default)

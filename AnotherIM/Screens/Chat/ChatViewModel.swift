@@ -2,6 +2,11 @@ import AnotherXMPPC
 import Foundation
 import SwiftUI
 
+struct ChatReplyJumpRequest: Equatable {
+    let localID: String
+    let token: UInt64
+}
+
 @MainActor
 // swiftlint:disable:next type_body_length
 final class ChatViewModel: ObservableObject {
@@ -24,6 +29,7 @@ final class ChatViewModel: ObservableObject {
     @Published private(set) var peerDisplayName: String?
     @Published private(set) var isBlocked = false
     @Published private(set) var lastError: String?
+    @Published private(set) var replyJumpRequest: ChatReplyJumpRequest?
 
     let owner: BareJID
     let chat: ChatSummarySnapshot
@@ -53,6 +59,11 @@ final class ChatViewModel: ObservableObject {
     private var loggedEncryptionInvariantIDs = Set<String>()
     private var attachmentSendTask: Task<Void, Never>?
     private var attachmentStageGeneration: UInt64 = 0
+    private var replyTargetCache: [String: MessageSnapshot] = [:]
+    private var loadingReplyTargetIDs = Set<String>()
+    private var pendingReplyJumpID: String?
+    private var pendingReplyJumpCursor: MessageCursor?
+    private var nextReplyJumpToken: UInt64 = 0
     private var isActive = false
 
     init(
@@ -169,6 +180,9 @@ final class ChatViewModel: ObservableObject {
         attachmentRefreshTask?.cancel()
         attachmentRefreshTask = nil
         cancelOMEMOSynchronization()
+        pendingReplyJumpID = nil
+        pendingReplyJumpCursor = nil
+        replyJumpRequest = nil
 
         let abandonedAttachments = pendingAttachments
         pendingAttachments = []
@@ -375,6 +389,42 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
+    func reply(_ message: MessageSnapshot, body: String) async -> Bool {
+        let replyBody = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard canReply(message), !replyBody.isEmpty else { return false }
+        guard let runtime = try? appEnv.xmppRuntime() else { return false }
+
+        do {
+            _ = try await runtime.replyMessage(
+                to: message.localID,
+                body: replyBody,
+                account: owner
+            )
+            typingTask?.cancel()
+            typingTask = nil
+            if appEnv.privacySettings.typingStatus {
+                _ = try? await runtime.sendChatState(.inactive, to: chat.peerJID, account: owner)
+            }
+            return true
+        } catch {
+            setError(error, operation: "message.reply")
+            return false
+        }
+    }
+
+    func jumpToReplyTarget(_ message: MessageSnapshot) {
+        guard let targetLocalID = message.replyLocalID else { return }
+        pendingReplyJumpID = targetLocalID
+        pendingReplyJumpCursor = nil
+        continuePendingReplyJump()
+    }
+
+    func replyTarget(for message: MessageSnapshot) -> MessageSnapshot? {
+        guard let targetLocalID = message.replyLocalID else { return nil }
+        return messages.first(where: { $0.localID == targetLocalID })
+            ?? replyTargetCache[targetLocalID]
+    }
+
     func retract(_ message: MessageSnapshot) {
         guard canRetract(message) else { return }
         guard let runtime = try? appEnv.xmppRuntime() else { return }
@@ -438,6 +488,17 @@ final class ChatViewModel: ObservableObject {
 
     func canRetry(_ message: MessageSnapshot) -> Bool {
         !message.retracted && message.permitsRetry
+    }
+
+    func canReply(_ message: MessageSnapshot) -> Bool {
+        guard canSend else { return false }
+        switch message.kind {
+        case .chat, .normal:
+            return true
+
+        case .groupchat, .headline, .error, .unknown:
+            return false
+        }
     }
 
     func canEdit(_ message: MessageSnapshot) -> Bool {
@@ -687,6 +748,8 @@ private extension ChatViewModel {
             updateHistoryAvailability()
             isInitialLoading = false
             isLoadingOlder = false
+            pendingReplyJumpID = nil
+            pendingReplyJumpCursor = nil
             drainLatestRefreshIfNeeded(runtime: runtime)
             setError(error, operation: "messages.sync")
 
@@ -712,6 +775,7 @@ private extension ChatViewModel {
             }
             isInitialLoading = false
             drainLatestRefreshIfNeeded(runtime: runtime)
+            schedulePendingReplyJumpContinuation()
             return
         }
 
@@ -724,6 +788,7 @@ private extension ChatViewModel {
             updateHistoryAvailability()
             isLoadingOlder = false
             drainLatestRefreshIfNeeded(runtime: runtime)
+            schedulePendingReplyJumpContinuation()
             return
         }
 
@@ -737,10 +802,12 @@ private extension ChatViewModel {
             }
             isLatestRefreshLoading = false
             drainLatestRefreshIfNeeded(runtime: runtime)
+            schedulePendingReplyJumpContinuation()
             return
         }
 
         merge(page.items)
+        schedulePendingReplyJumpContinuation()
     }
 
     func resetClearedHistory() {
@@ -761,6 +828,11 @@ private extension ChatViewModel {
         busyAttachmentIDs = []
         messageContentVersions = [:]
         loggedEncryptionInvariantIDs = []
+        replyTargetCache = [:]
+        loadingReplyTargetIDs = []
+        pendingReplyJumpID = nil
+        pendingReplyJumpCursor = nil
+        replyJumpRequest = nil
         updateHistoryAvailability()
     }
 
@@ -793,6 +865,8 @@ private extension ChatViewModel {
                 )
             } catch {
                 isLoadingOlder = false
+                pendingReplyJumpID = nil
+                pendingReplyJumpCursor = nil
                 drainLatestRefreshIfNeeded(runtime: runtime)
                 setError(error, operation: "messages.loadOlder")
             }
@@ -993,6 +1067,95 @@ private extension ChatViewModel {
         messages = mergeMessageSnapshots(messages, with: incoming)
         items = ChatScreenLayout.buildItems(messages)
         refreshAttachmentStates()
+        for message in incoming {
+            invalidateReplies(to: message.localID)
+        }
+        refreshReplyTargets(for: incoming)
+    }
+
+    func refreshReplyTargets(for candidates: [MessageSnapshot]) {
+        let loadedIDs = Set(messages.map(\.localID))
+        let targetIDs = Set(candidates.compactMap { message -> String? in
+            guard message.hasReply else { return nil }
+            return message.replyLocalID
+        })
+        guard !targetIDs.isEmpty, let runtime = try? appEnv.xmppRuntime() else { return }
+
+        for targetLocalID in targetIDs {
+            guard !loadedIDs.contains(targetLocalID) else { continue }
+            guard replyTargetCache[targetLocalID] == nil else { continue }
+            guard loadingReplyTargetIDs.insert(targetLocalID).inserted else { continue }
+
+            Task { [weak self] in
+                guard let self else { return }
+                defer { loadingReplyTargetIDs.remove(targetLocalID) }
+                guard
+                    let target = try? await runtime.messageDetailSnapshot(
+                        targetLocalID,
+                        account: owner
+                    ),
+                    isActive
+                else {
+                    return
+                }
+                replyTargetCache[targetLocalID] = target
+                invalidateReplies(to: targetLocalID)
+            }
+        }
+    }
+
+    func continuePendingReplyJump() {
+        guard let targetLocalID = pendingReplyJumpID else { return }
+        if messages.contains(where: { $0.localID == targetLocalID }) {
+            nextReplyJumpToken &+= 1
+            replyJumpRequest = ChatReplyJumpRequest(
+                localID: targetLocalID,
+                token: nextReplyJumpToken
+            )
+            pendingReplyJumpID = nil
+            pendingReplyJumpCursor = nil
+            return
+        }
+        guard !isLoadingOlder, !isInitialLoading, !isLatestRefreshLoading, !isArchiveLoading else {
+            return
+        }
+        if let previousCursor = pendingReplyJumpCursor {
+            pendingReplyJumpCursor = nil
+            guard cursor != previousCursor else {
+                pendingReplyJumpID = nil
+                return
+            }
+        }
+        guard hasMore else {
+            pendingReplyJumpID = nil
+            return
+        }
+        guard let cursor else {
+            pendingReplyJumpID = nil
+            return
+        }
+        pendingReplyJumpCursor = cursor
+        loadOlder()
+    }
+
+    func schedulePendingReplyJumpContinuation() {
+        guard pendingReplyJumpID != nil else { return }
+        Task { @MainActor [weak self] in
+            await Task.yield()
+            self?.continuePendingReplyJump()
+        }
+    }
+
+    func invalidateReplies(to targetLocalID: String) {
+        let replyIDs = messages.compactMap { message -> String? in
+            message.replyLocalID == targetLocalID ? message.localID : nil
+        }
+        guard !replyIDs.isEmpty else { return }
+        var updatedVersions = messageContentVersions
+        for replyLocalID in replyIDs {
+            updatedVersions[replyLocalID, default: 0] &+= 1
+        }
+        messageContentVersions = updatedVersions
     }
 
     func addAttachments<Item>(
@@ -1074,6 +1237,7 @@ private extension ChatViewModel {
             var updatedVersions = messageContentVersions
             updatedVersions[message.localID, default: 0] &+= 1
             messageContentVersions = updatedVersions
+            invalidateReplies(to: message.localID)
         }
     }
 

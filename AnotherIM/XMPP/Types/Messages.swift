@@ -71,6 +71,11 @@ struct MessageSnapshot: Equatable, Identifiable {
     let edited: Bool
     let editTimestamp: Int64
     let retracted: Bool
+    let hasReply: Bool
+    let replyLocalID: String?
+    let replyFromJID: String?
+    let replyBody: String?
+    let replyRetracted: Bool
     let attachments: [AttachmentSnapshot]
     let clientTimestamp: Int64
     let serverTimestamp: Int64
@@ -326,6 +331,11 @@ func messageSnapshot(_ item: axc_message_snapshot_t) -> MessageSnapshot? {
         edited: item.edited,
         editTimestamp: item.edit_timestamp,
         retracted: item.retracted,
+        hasReply: item.has_reply,
+        replyLocalID: string(item.reply_local_id),
+        replyFromJID: string(item.reply_from_jid),
+        replyBody: string(item.reply_body),
+        replyRetracted: item.reply_retracted,
         attachments: attachments,
         clientTimestamp: item.client_timestamp,
         serverTimestamp: item.has_server_timestamp ? item.server_timestamp : 0,

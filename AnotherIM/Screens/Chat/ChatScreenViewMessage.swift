@@ -8,12 +8,17 @@ struct ChatScreenViewMessage: View {
     let owner: BareJID
     let container: ChatMessageContainerItem
     let canRetry: Bool
+    let canReply: Bool
     let canEdit: Bool
     let canRetract: Bool
     let allowsPlaintextFallback: Bool
+    let replyTarget: MessageSnapshot?
+    let replyPeerName: String
     let attachmentStates: [String: AttachmentPresentationState]
     let busyAttachmentIDs: Set<String>
     let onRetry: () -> Void
+    let onReply: () -> Void
+    let onOpenReply: () -> Void
     let onEdit: () -> Void
     let onRetract: () -> Void
     let onPlaintextFallback: () -> Void
@@ -54,8 +59,13 @@ private extension ChatScreenViewMessage {
     var bubbleView: some View {
         VStack(alignment: .leading, spacing: 0) {
             senderNameView
-            messageContent
-                .padding(contentPadding)
+            VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
+                if container.message.hasReply && !container.message.retracted {
+                    replyPreview
+                }
+                messageContent
+            }
+            .padding(contentPadding)
             metaRow
         }
         .background(bubbleBackground)
@@ -197,6 +207,14 @@ private extension ChatScreenViewMessage {
 
     @ViewBuilder
     var menuView: some View {
+        if canReply {
+            Button(
+                String(localized: .chatMessageActionsReply),
+                systemImage: "arrowshape.turn.up.left",
+                action: onReply
+            )
+        }
+
         if canRetry {
             Button(
                 String(localized: .chatMessageActionsRetry),
@@ -241,6 +259,29 @@ private extension ChatScreenViewMessage {
 // MARK: - Derived values
 
 private extension ChatScreenViewMessage {
+    var replyPreview: some View {
+        ChatReplyPreview(
+            author: replyAuthor,
+            quotedBody: replyTarget?.body ?? container.message.replyBody,
+            retracted: replyTarget?.retracted ?? container.message.replyRetracted,
+            attachments: replyTarget?.attachments ?? [],
+            attachmentStates: attachmentStates,
+            accentColor: metaColor,
+            action: container.message.replyLocalID == nil ? nil : onOpenReply
+        )
+    }
+
+    var replyAuthor: String {
+        if let replyTarget {
+            return replyTarget.direction == .outbound
+                ? String(localized: .chatMessageYou)
+                : replyPeerName
+        }
+        guard let fromJID = container.message.replyFromJID else { return replyPeerName }
+        let bareJID = String(fromJID.split(separator: "/", maxSplits: 1).first ?? Substring(fromJID))
+        return bareJID == owner.rawValue ? String(localized: .chatMessageYou) : replyPeerName
+    }
+
     var isOwn: Bool {
         container.message.direction == .outbound
     }

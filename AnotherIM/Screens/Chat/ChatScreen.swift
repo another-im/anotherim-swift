@@ -17,6 +17,7 @@ struct ChatScreen: View {
     @State private var previewPayload: ChatAttachmentPayload?
     @State private var sharePayload: ChatAttachmentPayload?
     @State private var editingMessage: MessageSnapshot?
+    @State private var replyingToMessage: MessageSnapshot?
 
     init(viewModel: ChatViewModel) {
         _viewModel = StateObject(wrappedValue: viewModel)
@@ -94,6 +95,15 @@ struct ChatScreen: View {
             guard !isVisible else { return }
             securityStatusHeight = 0
         }
+        .onChange(of: viewModel.replyJumpRequest) { _, request in
+            guard let request else { return }
+            scrollCommand = .scrollToItem(
+                id: request.localID,
+                position: .center,
+                animated: true
+            )
+            scrollCommandToken &+= 1
+        }
         .onChange(of: viewModel.lastError) { _, error in
             guard let error else { return }
             router.showStatusToast(.warning(title: error))
@@ -125,15 +135,27 @@ private extension ChatScreen {
                 owner: viewModel.owner,
                 container: container,
                 canRetry: viewModel.canRetry(container.message),
+                canReply: viewModel.canReply(container.message),
                 canEdit: viewModel.canEdit(container.message),
                 canRetract: viewModel.canRetract(container.message),
                 allowsPlaintextFallback: viewModel.allowsPlaintextFallback(container.message),
+                replyTarget: viewModel.replyTarget(for: container.message),
+                replyPeerName: viewModel.title,
                 attachmentStates: viewModel.attachmentStates,
                 busyAttachmentIDs: viewModel.busyAttachmentIDs,
                 onRetry: {
                     viewModel.retry(container.message)
                 },
+                onReply: {
+                    editingMessage = nil
+                    replyingToMessage = container.message
+                    isInputFocused = true
+                },
+                onOpenReply: {
+                    viewModel.jumpToReplyTarget(container.message)
+                },
                 onEdit: {
+                    replyingToMessage = nil
                     editingMessage = container.message
                 },
                 onRetract: {
@@ -172,6 +194,9 @@ private extension ChatScreen {
             attachments: viewModel.pendingAttachments,
             isPreparingAttachments: viewModel.isPreparingAttachments,
             editingMessage: editingMessage,
+            replyingToMessage: replyingToMessage,
+            replyPeerName: viewModel.title,
+            replyAttachmentStates: viewModel.attachmentStates,
             onChanged: { text in
                 guard editingMessage == nil else { return }
                 viewModel.inputChanged(text)
@@ -179,10 +204,14 @@ private extension ChatScreen {
             onCancelEditing: {
                 editingMessage = nil
             },
+            onCancelReplying: {
+                replyingToMessage = nil
+            },
             onAddAttachments: viewModel.addSelectedAttachments,
             onRemoveAttachment: viewModel.removePendingAttachment,
             onPickerError: viewModel.reportAttachmentPickerError,
             onEdit: viewModel.edit,
+            onReply: viewModel.reply,
             onSend: viewModel.sendMessage
         )
         .padding(.horizontal, SharedStyle.Padding.default)

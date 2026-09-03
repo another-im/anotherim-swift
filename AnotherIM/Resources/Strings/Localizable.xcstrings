@@ -816,6 +816,17 @@
         }
       }
     },
+    "Chat.message.actions.reply" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reply"
+          }
+        }
+      }
+    },
     "Chat.message.actions.retry" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -856,6 +867,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Editing message"
+          }
+        }
+      }
+    },
+    "Chat.message.reply.attachment" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attachment"
+          }
+        }
+      }
+    },
+    "Chat.message.reply.unavailable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Original message unavailable"
+          }
+        }
+      }
+    },
+    "Chat.message.you" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You"
           }
         }
       }

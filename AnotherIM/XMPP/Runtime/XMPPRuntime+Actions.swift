@@ -543,6 +543,25 @@ extension XMPPRuntime {
         return operationID
     }
 
+    func messageDetailSnapshot(_ localID: String, account: BareJID) throws -> MessageSnapshot {
+        let clientID = try requiredClientID(for: account)
+        let client = try requiredClientPointer(for: clientID)
+        let local = try TemporaryCString(localID)
+        var pointer: UnsafeMutablePointer<axc_message_detail_t>?
+        try checkXMPP(axc_client_message_detail(client, local.constPointer, &pointer))
+        guard let detail = pointer else {
+            throw XMPPError.from(code: AXC_STATUS_INTERNAL)
+        }
+        defer {
+            var pointer: UnsafeMutablePointer<axc_message_detail_t>? = detail
+            axc_message_detail_free(&pointer)
+        }
+        guard let item = detail.pointee.item, let message = messageSnapshot(item.pointee) else {
+            throw XMPPError.from(code: AXC_STATUS_CORRUPT)
+        }
+        return message
+    }
+
     @discardableResult
     func loadMessageDetail(_ localID: String, account: BareJID) throws -> XMPPOperationID {
         let clientID = try requiredClientID(for: account)
@@ -608,6 +627,24 @@ extension XMPPRuntime {
         let bodyCString = try TemporaryCString(body)
         let operationID = try perform(clientID) { client, operationID in
             axc_client_message_edit(client, operationID, local.constPointer, bodyCString.constPointer)
+        }
+        _ = try await waitForCompletion(operationID, clientID: clientID)
+        return operationID
+    }
+
+    @discardableResult
+    func replyMessage(to localID: String, body: String, account: BareJID) async throws -> XMPPOperationID {
+        let clientID = try requiredOnlineAccountClientID(account)
+        let local = try TemporaryCString(localID)
+        let bodyCString = try TemporaryCString(body)
+        let operationID = try perform(clientID) { client, operationID in
+            axc_client_message_reply(
+                client,
+                operationID,
+                local.constPointer,
+                bodyCString.constPointer,
+                false
+            )
         }
         _ = try await waitForCompletion(operationID, clientID: clientID)
         return operationID

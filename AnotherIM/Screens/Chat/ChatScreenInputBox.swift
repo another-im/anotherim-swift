@@ -11,17 +11,23 @@ struct ChatScreenInputBox: View {
     let attachments: [MessageAttachmentDraft]
     let isPreparingAttachments: Bool
     let editingMessage: MessageSnapshot?
+    let replyingToMessage: MessageSnapshot?
+    let replyPeerName: String
+    let replyAttachmentStates: [String: AttachmentPresentationState]
     let onChanged: @MainActor (String) -> Void
     let onCancelEditing: @MainActor () -> Void
+    let onCancelReplying: @MainActor () -> Void
     let onAddAttachments: @MainActor ([ChatAttachmentSelection]) async -> Void
     let onRemoveAttachment: @MainActor (MessageAttachmentDraft) -> Void
     let onPickerError: @MainActor (any Error) -> Void
     let onEdit: @MainActor (MessageSnapshot, String) async -> Bool
+    let onReply: @MainActor (MessageSnapshot, String) async -> Bool
     let onSend: @MainActor (String) async -> Bool
 
     @State private var text = ""
     @State private var preservedText: String?
     @State private var isSending = false
+    @State private var composerGeneration: UInt64 = 0
     @State private var showsAttachmentPicker = false
     @State private var selectedAttachments: [ChatAttachmentSelection] = []
 
@@ -29,8 +35,20 @@ struct ChatScreenInputBox: View {
         VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
             if editingMessage != nil {
                 editingHeader
+            } else if let replyingToMessage {
+                ChatReplyPreview(
+                    author: replyingToMessage.direction == .outbound
+                        ? String(localized: .chatMessageYou)
+                        : replyPeerName,
+                    quotedBody: replyingToMessage.body,
+                    retracted: replyingToMessage.retracted,
+                    attachments: replyingToMessage.attachments,
+                    attachmentStates: replyAttachmentStates,
+                    accentColor: SharedStyle.Colors.Elements.active,
+                    action: nil
+                )
             }
-            if editingMessage == nil {
+            if editingMessage == nil, replyingToMessage == nil {
                 attachmentStrip
             }
             inputRow
@@ -49,7 +67,14 @@ struct ChatScreenInputBox: View {
         }
         .onAppear(perform: autofocusIfNeeded)
         .onChange(of: editingMessage?.localID) { previousID, currentID in
+            composerGeneration &+= 1
             updateEditingState(previousID: previousID, currentID: currentID)
+        }
+        .onChange(of: replyingToMessage?.localID) { _, currentID in
+            composerGeneration &+= 1
+            if currentID != nil {
+                isFocused = true
+            }
         }
         .onChange(of: isEnabled) { _, isEnabled in
             if isEnabled {
@@ -105,6 +130,15 @@ private extension ChatScreenInputBox {
                     foregroundStyle: SharedStyle.Colors.Elements.active,
                     action: onCancelEditing
                 )
+                .disabled(isSending)
+                .accessibilityLabel(.globalCancel)
+            } else if replyingToMessage != nil {
+                TextInputActionButton(
+                    iconName: "xmark",
+                    foregroundStyle: SharedStyle.Colors.Elements.active,
+                    action: onCancelReplying
+                )
+                .disabled(isSending)
                 .accessibilityLabel(.globalCancel)
             } else {
                 TextInputActionButton(
@@ -164,7 +198,7 @@ private extension ChatScreenInputBox {
     }
 
     var hasContent: Bool {
-        if editingMessage != nil {
+        if editingMessage != nil || replyingToMessage != nil {
             return !trimmedText.isEmpty
         }
         return !trimmedText.isEmpty || !attachments.isEmpty
@@ -176,7 +210,10 @@ private extension ChatScreenInputBox {
     }
 
     var canOpenAttachmentPicker: Bool {
-        editingMessage == nil && canAttach && remainingAttachmentCount > 0
+        editingMessage == nil
+            && replyingToMessage == nil
+            && canAttach
+            && remainingAttachmentCount > 0
     }
 
     var remainingAttachmentCount: Int {
@@ -203,14 +240,21 @@ private extension ChatScreenInputBox {
         let message = trimmedText
         isSending = true
         Task { @MainActor in
+            let generation = composerGeneration
             if let editingMessage {
                 let edited = await onEdit(editingMessage, message)
-                if edited {
+                if edited, generation == composerGeneration {
                     onCancelEditing()
+                }
+            } else if let replyingToMessage {
+                let replied = await onReply(replyingToMessage, message)
+                if replied, generation == composerGeneration {
+                    text = ""
+                    onCancelReplying()
                 }
             } else {
                 let sent = await onSend(message)
-                if sent {
+                if sent, generation == composerGeneration {
                     text = ""
                 }
             }

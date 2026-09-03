@@ -18,6 +18,7 @@ struct ChatScreen: View {
     @State private var sharePayload: ChatAttachmentPayload?
     @State private var editingMessage: MessageSnapshot?
     @State private var replyingToMessage: MessageSnapshot?
+    @State private var reactionPickerMessage: MessageSnapshot?
 
     init(viewModel: ChatViewModel) {
         _viewModel = StateObject(wrappedValue: viewModel)
@@ -115,6 +116,18 @@ struct ChatScreen: View {
         .sheet(item: $sharePayload) { payload in
             ChatAttachmentActivityView(item: payload.itemProvider)
         }
+        .sheet(item: $reactionPickerMessage) { message in
+            ChatReactionPicker(
+                selectedReactions: Set(message.reactions
+                    .filter { reaction in reaction.reactedByMe }
+                    .map(\.reaction)),
+                onSelect: { reaction in
+                    viewModel.toggleReaction(reaction, on: message)
+                }
+            )
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
+        }
         .task {
             await env.avatars.request(viewModel.chat.peerJID, account: viewModel.owner)
             await viewModel.start()
@@ -136,6 +149,7 @@ private extension ChatScreen {
                 container: container,
                 canRetry: viewModel.canRetry(container.message),
                 canReply: viewModel.canReply(container.message),
+                canReact: viewModel.canReact(container.message),
                 canEdit: viewModel.canEdit(container.message),
                 canRetract: viewModel.canRetract(container.message),
                 allowsPlaintextFallback: viewModel.allowsPlaintextFallback(container.message),
@@ -153,6 +167,15 @@ private extension ChatScreen {
                 },
                 onOpenReply: {
                     viewModel.jumpToReplyTarget(container.message)
+                },
+                onReaction: { reaction in
+                    viewModel.toggleReaction(reaction, on: container.message)
+                },
+                onMoreReactions: {
+                    Task { @MainActor in
+                        await Task.yield()
+                        reactionPickerMessage = container.message
+                    }
                 },
                 onEdit: {
                     replyingToMessage = nil

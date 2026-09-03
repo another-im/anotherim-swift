@@ -9,6 +9,7 @@ struct ChatScreenViewMessage: View {
     let container: ChatMessageContainerItem
     let canRetry: Bool
     let canReply: Bool
+    let canReact: Bool
     let canEdit: Bool
     let canRetract: Bool
     let allowsPlaintextFallback: Bool
@@ -19,6 +20,8 @@ struct ChatScreenViewMessage: View {
     let onRetry: () -> Void
     let onReply: () -> Void
     let onOpenReply: () -> Void
+    let onReaction: (String) -> Void
+    let onMoreReactions: () -> Void
     let onEdit: () -> Void
     let onRetract: () -> Void
     let onPlaintextFallback: () -> Void
@@ -31,7 +34,7 @@ struct ChatScreenViewMessage: View {
                 Spacer(minLength: 0)
             }
             leadingAccessory
-            bubbleView
+            messageStack
             if !isOwn {
                 Spacer(minLength: 0)
             }
@@ -53,6 +56,15 @@ private extension ChatScreenViewMessage {
                 }
             }
             .frame(width: SharedListRowIconSize.extraSmall.size)
+        }
+    }
+
+    var messageStack: some View {
+        VStack(alignment: isOwn ? .trailing : .leading, spacing: 2) {
+            bubbleView
+            if !container.message.retracted && !container.message.reactions.isEmpty {
+                reactionStrip
+            }
         }
     }
 
@@ -207,6 +219,31 @@ private extension ChatScreenViewMessage {
 
     @ViewBuilder
     var menuView: some View {
+        if canReact {
+            ControlGroup {
+                ForEach(ChatReactionCatalog.quick.prefix(4), id: \.self) { reaction in
+                    Button(reaction) {
+                        onReaction(reaction)
+                    }
+                }
+            }
+
+            ControlGroup {
+                ForEach(ChatReactionCatalog.quick.dropFirst(4), id: \.self) { reaction in
+                    Button(reaction) {
+                        onReaction(reaction)
+                    }
+                }
+
+                Button(action: onMoreReactions) {
+                    Image(systemName: "ellipsis")
+                }
+                .accessibilityLabel(Text(String(localized: "Chat.reactions.more")))
+            }
+
+            Divider()
+        }
+
         if canReply {
             Button(
                 String(localized: .chatMessageActionsReply),
@@ -259,6 +296,56 @@ private extension ChatScreenViewMessage {
 // MARK: - Derived values
 
 private extension ChatScreenViewMessage {
+    var reactionStrip: some View {
+        VStack(alignment: isOwn ? .trailing : .leading, spacing: 3) {
+            ForEach(reactionRows.indices, id: \.self) { rowIndex in
+                HStack(spacing: SharedStyle.Spacing.small) {
+                    ForEach(reactionRows[rowIndex], id: \.reaction) { reaction in
+                        reactionButton(reaction)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 6)
+    }
+
+    var reactionRows: [[MessageReactionSnapshot]] {
+        let reactions = container.message.reactions
+        return stride(from: 0, to: reactions.count, by: 4).map { startIndex in
+            Array(reactions[startIndex ..< min(startIndex + 4, reactions.count)])
+        }
+    }
+
+    func reactionButton(_ reaction: MessageReactionSnapshot) -> some View {
+        Button {
+            onReaction(reaction.reaction)
+        } label: {
+            HStack(spacing: 3) {
+                Text(reaction.reaction)
+                Text(reaction.count.formatted())
+                    .font(SharedStyle.Fonts.sub1)
+            }
+            .foregroundStyle(SharedStyle.Colors.Text.main)
+            .padding(.horizontal, SharedStyle.Padding.small)
+            .frame(minHeight: 28)
+            .background(
+                reaction.reactedByMe
+                    ? metaColor.opacity(0.22)
+                    : SharedStyle.Colors.Elements.inactive.opacity(0.14),
+                in: Capsule()
+            )
+            .overlay {
+                Capsule()
+                    .stroke(
+                        metaColor.opacity(reaction.reactedByMe ? 0.65 : 0.18),
+                        lineWidth: 1
+                    )
+            }
+        }
+        .buttonStyle(.plain)
+        .disabled(!canReact)
+    }
+
     var replyPreview: some View {
         ChatReplyPreview(
             author: replyAuthor,

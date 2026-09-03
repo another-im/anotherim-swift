@@ -64,6 +64,7 @@ final class ChatViewModel: ObservableObject {
     private var pendingReplyJumpID: String?
     private var pendingReplyJumpCursor: MessageCursor?
     private var nextReplyJumpToken: UInt64 = 0
+    private var reactingMessageIDs = Set<String>()
     private var isActive = false
 
     init(
@@ -412,6 +413,41 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
+    func toggleReaction(_ reaction: String, on message: MessageSnapshot) {
+        guard canReact(message), !reaction.isEmpty else { return }
+        guard let runtime = try? appEnv.xmppRuntime() else { return }
+        guard reactingMessageIDs.insert(message.localID).inserted else { return }
+
+        Task {
+            defer {
+                _ = reactingMessageIDs.remove(message.localID)
+            }
+            do {
+                let currentMessage = try await runtime.messageDetailSnapshot(
+                    message.localID,
+                    account: owner
+                )
+                guard canReact(currentMessage) else { return }
+
+                var reactions = Set(currentMessage.reactions
+                    .filter { reaction in reaction.reactedByMe }
+                    .map(\.reaction))
+                if !reactions.insert(reaction).inserted {
+                    reactions.remove(reaction)
+                }
+
+                _ = try await runtime.setReactions(
+                    reactions.sorted(),
+                    for: message.localID,
+                    account: owner
+                )
+                _ = try await runtime.loadMessageDetail(message.localID, account: owner)
+            } catch {
+                setError(error, operation: "message.reaction")
+            }
+        }
+    }
+
     func jumpToReplyTarget(_ message: MessageSnapshot) {
         guard let targetLocalID = message.replyLocalID else { return }
         pendingReplyJumpID = targetLocalID
@@ -492,6 +528,17 @@ final class ChatViewModel: ObservableObject {
 
     func canReply(_ message: MessageSnapshot) -> Bool {
         guard canSend else { return false }
+        switch message.kind {
+        case .chat, .normal:
+            return true
+
+        case .groupchat, .headline, .error, .unknown:
+            return false
+        }
+    }
+
+    func canReact(_ message: MessageSnapshot) -> Bool {
+        guard canSend, !message.retracted else { return false }
         switch message.kind {
         case .chat, .normal:
             return true

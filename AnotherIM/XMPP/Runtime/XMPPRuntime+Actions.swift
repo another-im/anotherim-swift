@@ -651,6 +651,32 @@ extension XMPPRuntime {
     }
 
     @discardableResult
+    func setReactions(
+        _ reactions: [String],
+        for localID: String,
+        account: BareJID
+    ) async throws -> XMPPOperationID {
+        let clientID = try requiredOnlineAccountClientID(account)
+        let local = try TemporaryCString(localID)
+        let reactionValues = try reactions.map(TemporaryCString.init)
+        let pointers: [UnsafePointer<CChar>?] = reactionValues.map(\.constPointer)
+        let operationID = try perform(clientID) { client, operationID in
+            pointers.withUnsafeBufferPointer { buffer in
+                axc_client_message_set_reactions(
+                    client,
+                    operationID,
+                    local.constPointer,
+                    buffer.baseAddress,
+                    buffer.count
+                )
+            }
+        }
+        withExtendedLifetime(reactionValues) {}
+        _ = try await waitForCompletion(operationID, clientID: clientID)
+        return operationID
+    }
+
+    @discardableResult
     func retractMessage(_ localID: String, account: BareJID) async throws -> XMPPOperationID {
         let clientID = try requiredOnlineAccountClientID(account)
         let local = try TemporaryCString(localID)

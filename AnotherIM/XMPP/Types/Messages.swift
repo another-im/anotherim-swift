@@ -56,6 +56,12 @@ struct MessageTimelineKey: Comparable, Equatable {
     }
 }
 
+struct MessageReactionSnapshot: Equatable {
+    let reaction: String
+    let count: Int
+    let reactedByMe: Bool
+}
+
 struct MessageSnapshot: Equatable, Identifiable {
     let localID: String
     let dialogJID: BareJID
@@ -76,6 +82,7 @@ struct MessageSnapshot: Equatable, Identifiable {
     let replyFromJID: String?
     let replyBody: String?
     let replyRetracted: Bool
+    let reactions: [MessageReactionSnapshot]
     let attachments: [AttachmentSnapshot]
     let clientTimestamp: Int64
     let serverTimestamp: Int64
@@ -306,11 +313,29 @@ extension MessageChatState {
     }
 }
 
+func reactionSnapshots(_ item: axc_message_snapshot_t) -> [MessageReactionSnapshot]? {
+    guard item.reaction_count > 0 else { return [] }
+    guard let reactions = item.reactions else { return nil }
+
+    var snapshots: [MessageReactionSnapshot] = []
+    snapshots.reserveCapacity(item.reaction_count)
+    for index in 0 ..< item.reaction_count {
+        guard let reaction = string(reactions[index].reaction) else { return nil }
+        snapshots.append(MessageReactionSnapshot(
+            reaction: reaction,
+            count: reactions[index].count,
+            reactedByMe: reactions[index].reacted_by_me
+        ))
+    }
+    return snapshots
+}
+
 func messageSnapshot(_ item: axc_message_snapshot_t) -> MessageSnapshot? {
     guard
         let localID = string(item.local_id),
         let dialogValue = string(item.dialog_jid),
         let dialogJID = try? BareJID(dialogValue),
+        let reactions = reactionSnapshots(item),
         let attachments = attachmentSnapshots(item)
     else {
         return nil
@@ -336,6 +361,7 @@ func messageSnapshot(_ item: axc_message_snapshot_t) -> MessageSnapshot? {
         replyFromJID: string(item.reply_from_jid),
         replyBody: string(item.reply_body),
         replyRetracted: item.reply_retracted,
+        reactions: reactions,
         attachments: attachments,
         clientTimestamp: item.client_timestamp,
         serverTimestamp: item.has_server_timestamp ? item.server_timestamp : 0,

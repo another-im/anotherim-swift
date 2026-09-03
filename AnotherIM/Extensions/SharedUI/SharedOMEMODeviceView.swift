@@ -50,7 +50,7 @@ struct SharedOMEMODeviceView: View {
                                 }
                             }
                             .font(SharedStyle.Fonts.body2)
-                            .foregroundStyle(SharedStyle.Colors.Sunsetberry.steelblue)
+                            .foregroundStyle(SharedStyle.Colors.Avatar.indigoInk)
                         }
                         .disabled(group.currentDevice || isWorking)
                         .foregroundStyle(

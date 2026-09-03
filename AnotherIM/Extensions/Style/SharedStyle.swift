@@ -4,26 +4,39 @@ import UIKit
 enum SharedStyle {
     enum Colors {
         enum Avatar {
-            static let amberFill = Color(.Avatar.amberFill)
-            static let amberInk = Color(.Avatar.amberInk)
-            static let crimsonFill = Color(.Avatar.crimsonFill)
-            static let crimsonInk = Color(.Avatar.crimsonInk)
-            static let fernFill = Color(.Avatar.fernFill)
-            static let fernInk = Color(.Avatar.fernInk)
-            static let indigoFill = Color(.Avatar.indigoFill)
-            static let indigoInk = Color(.Avatar.indigoInk)
-            static let mossFill = Color(.Avatar.mossFill)
-            static let mossInk = Color(.Avatar.mossInk)
-            static let oliveFill = Color(.Avatar.oliveFill)
-            static let oliveInk = Color(.Avatar.oliveInk)
-            static let plumFill = Color(.Avatar.plumFill)
-            static let plumInk = Color(.Avatar.plumInk)
-            static let steelFill = Color(.Avatar.steelFill)
-            static let steelInk = Color(.Avatar.steelInk)
-            static let tealFill = Color(.Avatar.tealFill)
-            static let tealInk = Color(.Avatar.tealInk)
-            static let terracottaFill = Color(.Avatar.terracottaFill)
-            static let terracottaInk = Color(.Avatar.terracottaInk)
+            static let amberFill = Color(.Palette.amberFill)
+            static let amberInk = Color(.Palette.amberInk)
+            static let crimsonFill = Color(.Palette.crimsonFill)
+            static let crimsonInk = Color(.Palette.crimsonInk)
+            static let fernFill = Color(.Palette.fernFill)
+            static let fernInk = Color(.Palette.fernInk)
+            static let indigoFill = Color(.Palette.indigoFill)
+            static let indigoInk = Color(.Palette.indigoInk)
+            static let mossFill = Color(.Palette.mossFill)
+            static let mossInk = Color(.Palette.mossInk)
+            static let oliveFill = Color(.Palette.oliveFill)
+            static let oliveInk = Color(.Palette.oliveInk)
+            static let plumFill = Color(.Palette.plumFill)
+            static let plumInk = Color(.Palette.plumInk)
+            static let steelFill = Color(.Palette.steelFill)
+            static let steelInk = Color(.Palette.steelInk)
+            static let tealFill = Color(.Palette.tealFill)
+            static let tealInk = Color(.Palette.tealInk)
+            static let terracottaFill = Color(.Palette.terracottaFill)
+            static let terracottaInk = Color(.Palette.terracottaInk)
+        }
+
+        enum Fingerprint {
+            static let colors = [
+                Color(.Palette.steelInk),
+                Color(.Palette.crimsonInk),
+                Color(.Palette.fernInk),
+                Color(.Palette.plumInk),
+                Color(.Palette.terracottaInk),
+                Color(.Palette.steelInk),
+                Color(.Palette.oliveInk),
+                Color(.Palette.crimsonInk)
+            ]
         }
 
         enum Background {
@@ -33,19 +46,17 @@ enum SharedStyle {
 
         enum Call {
             enum Background {
-                static let amber = Color(.Call.Background.amber)
-                static let crimson = Color(.Call.Background.crimson)
-                static let fern = Color(.Call.Background.fern)
-                static let indigo = Color(.Call.Background.indigo)
-                static let moss = Color(.Call.Background.moss)
-                static let olive = Color(.Call.Background.olive)
-                static let plum = Color(.Call.Background.plum)
-                static let steel = Color(.Call.Background.steel)
-                static let teal = Color(.Call.Background.teal)
-                static let terracotta = Color(.Call.Background.terracotta)
+                static let amber = Color(.Palette.amberBg)
+                static let crimson = Color(.Palette.crimsonBg)
+                static let fern = Color(.Palette.fernBg)
+                static let indigo = Color(.Palette.indigoBg)
+                static let moss = Color(.Palette.mossBg)
+                static let olive = Color(.Palette.oliveBg)
+                static let plum = Color(.Palette.plumBg)
+                static let steel = Color(.Palette.steelBg)
+                static let teal = Color(.Palette.tealBg)
+                static let terracotta = Color(.Palette.terracottaBg)
             }
-
-            static let secondaryControl = Color(.Call.secondaryControl)
         }
 
         enum Chat {
@@ -95,19 +106,6 @@ enum SharedStyle {
             static let orange = Color(.Status.orange)
             static let red = Color(.Status.red)
             static let yellow = Color(.Status.yellow)
-        }
-
-        enum Sunsetberry {
-            static let apricot = Color(.Sunsetberry.apricot)
-            static let berrypink = Color(.Sunsetberry.berrypink)
-            static let honeygold = Color(.Sunsetberry.honeygold)
-            static let lavender = Color(.Sunsetberry.lavender)
-            static let orchid = Color(.Sunsetberry.orchid)
-            static let rosered = Color(.Sunsetberry.rosered)
-            static let sage = Color(.Sunsetberry.sage)
-            static let steelblue = Color(.Sunsetberry.steelblue)
-            static let teal = Color(.Sunsetberry.teal)
-            static let terracotta = Color(.Sunsetberry.terracotta)
         }
     }
 

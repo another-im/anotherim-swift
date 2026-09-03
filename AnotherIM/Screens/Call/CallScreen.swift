@@ -393,9 +393,7 @@ private extension CallScreen {
         if prominent {
             return slotSurface ? callStyle.ink : SharedStyle.Colors.Shape.white
         }
-        return slotSurface
-            ? SharedStyle.Colors.Call.secondaryControl
-            : SharedStyle.Colors.Shape.white.opacity(0.16)
+        return SharedStyle.Colors.Shape.white.opacity(0.16)
     }
 
     func terminalActionForeground(prominent: Bool) -> Color {
@@ -420,7 +418,7 @@ private extension CallScreen {
 
     func controlBackground(selected: Bool) -> Color {
         guard !slotSurface else {
-            return SharedStyle.Colors.Call.secondaryControl
+            return SharedStyle.Colors.Shape.white.opacity(0.16)
         }
         return selected ? SharedStyle.Colors.Shape.white : SharedStyle.Colors.Shape.white.opacity(0.16)
     }

@@ -33,7 +33,7 @@ struct SharedOMEMOFingerprintView: View {
                     .fixedSize(horizontal: true, vertical: false)
                     .frame(maxWidth: .infinity)
                     .font(SharedStyle.Fonts.body3semibold)
-                // .foregroundStyle(groups[index].colorize)
+                    .foregroundStyle(SharedStyle.Colors.Fingerprint.colors[index])
             }
         }
     }

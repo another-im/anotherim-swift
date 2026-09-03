@@ -124,11 +124,15 @@ private extension ChatScreen {
                 owner: viewModel.owner,
                 container: container,
                 canRetry: viewModel.canRetry(container.message),
+                canRetract: viewModel.canRetract(container.message),
                 allowsPlaintextFallback: viewModel.allowsPlaintextFallback(container.message),
                 attachmentStates: viewModel.attachmentStates,
                 busyAttachmentIDs: viewModel.busyAttachmentIDs,
                 onRetry: {
                     viewModel.retry(container.message)
+                },
+                onRetract: {
+                    viewModel.retract(container.message)
                 },
                 onPlaintextFallback: {
                     viewModel.fallbackToPlaintext(container.message)

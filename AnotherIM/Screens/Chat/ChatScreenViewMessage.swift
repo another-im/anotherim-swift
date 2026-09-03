@@ -8,10 +8,12 @@ struct ChatScreenViewMessage: View {
     let owner: BareJID
     let container: ChatMessageContainerItem
     let canRetry: Bool
+    let canRetract: Bool
     let allowsPlaintextFallback: Bool
     let attachmentStates: [String: AttachmentPresentationState]
     let busyAttachmentIDs: Set<String>
     let onRetry: () -> Void
+    let onRetract: () -> Void
     let onPlaintextFallback: () -> Void
     let onOpenAttachment: (AttachmentSnapshot) -> Void
     let onShareAttachment: (AttachmentSnapshot) -> Void
@@ -82,8 +84,16 @@ private extension ChatScreenViewMessage {
 
     @ViewBuilder
     var messageContent: some View {
-        switch container.message.encryption {
-        case .notForThisDevice where container.message.body == nil && container.message.attachments.isEmpty:
+        switch (container.message.retracted, container.message.encryption) {
+        case (true, _):
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "trash")
+                Text(String(localized: .chatMessageDeleted))
+            }
+            .font(SharedStyle.Fonts.body2)
+            .foregroundStyle(SharedStyle.Colors.Chat.systemText)
+
+        case (false, .notForThisDevice) where container.message.body == nil && container.message.attachments.isEmpty:
             HStack(alignment: .top, spacing: 6) {
                 Image(systemName: "iphone.slash")
                     .frame(width: 16, alignment: .top)
@@ -95,7 +105,7 @@ private extension ChatScreenViewMessage {
             .font(SharedStyle.Fonts.body2)
             .foregroundStyle(SharedStyle.Colors.Chat.systemText)
 
-        case .failed where container.message.body == nil && container.message.attachments.isEmpty:
+        case (false, .failed) where container.message.body == nil && container.message.attachments.isEmpty:
             HStack(alignment: .top, spacing: 6) {
                 Image(systemName: "lock.slash")
                     .frame(width: 16, alignment: .top)
@@ -194,7 +204,16 @@ private extension ChatScreenViewMessage {
             )
         }
 
-        if let body = container.message.body, !body.isEmpty {
+        if canRetract {
+            Button(
+                String(localized: "Delete"),
+                systemImage: "trash",
+                role: .destructive,
+                action: onRetract
+            )
+        }
+
+        if !container.message.retracted, let body = container.message.body, !body.isEmpty {
             Button(String(localized: .chatMessageActionsCopy), systemImage: "document.on.document") {
                 UIPasteboard.general.string = body
             }
@@ -248,6 +267,7 @@ private extension ChatScreenViewMessage {
     }
 
     var lockVisible: Bool {
+        guard !container.message.retracted else { return false }
         switch container.message.encryption {
         case .omemo1, .omemo2, .decrypted:
             return true

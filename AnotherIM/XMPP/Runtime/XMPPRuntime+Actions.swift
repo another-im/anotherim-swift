@@ -601,6 +601,17 @@ extension XMPPRuntime {
         }
     }
 
+    @discardableResult
+    func retractMessage(_ localID: String, account: BareJID) async throws -> XMPPOperationID {
+        let clientID = try requiredOnlineAccountClientID(account)
+        let local = try TemporaryCString(localID)
+        let operationID = try perform(clientID) { client, operationID in
+            axc_client_message_retract(client, operationID, local.constPointer)
+        }
+        _ = try await waitForCompletion(operationID, clientID: clientID)
+        return operationID
+    }
+
     func requiredOnlineAccountClientID(_ account: BareJID) throws -> XMPPClientID {
         let clientID = try requiredClientID(for: account)
         guard clients[clientID]?.state.permitsOnlineActions == true else {

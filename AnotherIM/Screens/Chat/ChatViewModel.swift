@@ -356,6 +356,19 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
+    func retract(_ message: MessageSnapshot) {
+        guard canRetract(message) else { return }
+        guard let runtime = try? appEnv.xmppRuntime() else { return }
+
+        Task {
+            do {
+                _ = try await runtime.retractMessage(message.localID, account: owner)
+            } catch {
+                setError(error, operation: "message.retract")
+            }
+        }
+    }
+
     func fallbackToPlaintext(_ message: MessageSnapshot) {
         guard allowsPlaintextFallback(message), accountOnline, !isBlocked else { return }
         guard let runtime = try? appEnv.xmppRuntime() else { return }
@@ -405,11 +418,17 @@ final class ChatViewModel: ObservableObject {
     }
 
     func canRetry(_ message: MessageSnapshot) -> Bool {
-        message.permitsRetry
+        !message.retracted && message.permitsRetry
+    }
+
+    func canRetract(_ message: MessageSnapshot) -> Bool {
+        guard accountOnline, !isBlocked else { return false }
+        return message.direction == .outbound && !message.retracted
     }
 
     func allowsPlaintextFallback(_ message: MessageSnapshot) -> Bool {
-        message.permitsOMEMOPlaintextFallback(
+        guard !message.retracted else { return false }
+        return message.permitsOMEMOPlaintextFallback(
             effectivePolicy: omemoDialog?.effectivePolicy
         )
     }

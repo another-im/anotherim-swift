@@ -109,6 +109,10 @@ struct ChatListRow: View {
     }
 
     private var previewText: String {
+        if chatSummary.retracted {
+            return String(localized: .chatMessageDeleted)
+        }
+
         if let preview = chatSummary.preview, !preview.isEmpty {
             guard chatSummary.previewTruncated, !preview.hasSuffix("…") else {
                 return preview

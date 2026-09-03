@@ -68,6 +68,7 @@ struct MessageSnapshot: Equatable, Identifiable {
     let fromJID: String
     let toJID: String
     let body: String?
+    let retracted: Bool
     let attachments: [AttachmentSnapshot]
     let clientTimestamp: Int64
     let serverTimestamp: Int64
@@ -118,6 +119,7 @@ struct ChatSummarySnapshot: Equatable, Identifiable {
     let lastLocalID: String
     let preview: String?
     let previewTruncated: Bool
+    let retracted: Bool
     let timestamp: Int64
     let archiveSequence: Int64
     let direction: MessageDirection
@@ -145,6 +147,7 @@ struct ChatSummarySnapshot: Equatable, Identifiable {
             lastLocalID: "",
             preview: nil,
             previewTruncated: false,
+            retracted: false,
             timestamp: 0,
             archiveSequence: 0,
             direction: .inbound,
@@ -318,6 +321,7 @@ func messageSnapshot(_ item: axc_message_snapshot_t) -> MessageSnapshot? {
         fromJID: string(item.from_jid) ?? "",
         toJID: string(item.to_jid) ?? "",
         body: string(item.body),
+        retracted: item.retracted,
         attachments: attachments,
         clientTimestamp: item.client_timestamp,
         serverTimestamp: item.has_server_timestamp ? item.server_timestamp : 0,

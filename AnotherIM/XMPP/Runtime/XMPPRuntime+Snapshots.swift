@@ -317,6 +317,7 @@ extension XMPPRuntime {
                     lastLocalID: string(item.last_local_id) ?? "",
                     preview: string(item.preview),
                     previewTruncated: item.preview_truncated,
+                    retracted: item.retracted,
                     timestamp: item.timestamp,
                     archiveSequence: item.archive_sequence,
                     direction: MessageDirection(item.direction),

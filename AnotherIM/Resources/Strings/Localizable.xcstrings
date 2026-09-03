@@ -816,6 +816,17 @@
         }
       }
     },
+    "Chat.message.deleted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Message deleted"
+          }
+        }
+      }
+    },
     "Chat.status.active" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -107,6 +107,7 @@ enum SharedStyle {
             static let orange = Color(.Status.orange)
             static let red = Color(.Status.red)
             static let yellow = Color(.Status.yellow)
+            static let blue = Color(.Palette.indigoInk)
         }
     }
 

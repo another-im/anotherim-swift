@@ -4,7 +4,8 @@ import UIKit
 // MARK: - Row
 struct ChatScreenViewMessage: View {
     @ObservedObject var avatars: AvatarService
-    @GestureState private var replySwipeState = ChatReplySwipeState()
+    @State private var replySwipeOffset: CGFloat = 0
+    @State private var replySwipeArmed = false
     @State private var replySwipeBubbleWidth: CGFloat = 0
 
     let owner: BareJID
@@ -78,22 +79,34 @@ private extension ChatScreenViewMessage {
                 replySwipeIndicator
             }
             bubbleSurface
-                .offset(x: replySwipeState.offset)
+                .offset(x: replySwipeOffset)
                 .onGeometryChange(for: CGFloat.self) { geometry in
                     geometry.size.width
                 } action: { width in
                     replySwipeBubbleWidth = width
                 }
-                .simultaneousGesture(replySwipeGesture)
+                .gesture(
+                    ChatReplyPanGesture(
+                        isEnabled: canReply,
+                        bubbleWidth: replySwipeBubbleWidth,
+                        onChanged: { distance in
+                            replySwipeOffset = -min(distance, 60)
+                            replySwipeArmed = distance >= 44
+                        },
+                        onEnded: { shouldReply in
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                                replySwipeOffset = 0
+                                replySwipeArmed = false
+                            }
+                            if shouldReply, canReply {
+                                onReply()
+                            }
+                        }
+                    )
+                )
         }
         .frame(maxWidth: maxWidth, alignment: isOwn ? .trailing : .leading)
-        .animation(
-            replySwipeState.isActive
-                ? nil
-                : .spring(response: 0.28, dampingFraction: 0.82),
-            value: replySwipeState.offset
-        )
-        .sensoryFeedback(.selection, trigger: replySwipeState.isArmed) { previousValue, currentValue in
+        .sensoryFeedback(.selection, trigger: replySwipeArmed) { previousValue, currentValue in
             !previousValue && currentValue
         }
     }
@@ -122,7 +135,7 @@ private extension ChatScreenViewMessage {
         Image(systemName: "arrowshape.turn.up.left.fill")
             .font(SharedStyle.Fonts.body3)
             .foregroundStyle(
-                replySwipeState.isArmed
+                replySwipeArmed
                     ? SharedStyle.Colors.Elements.active
                     : SharedStyle.Colors.Text.sub
             )
@@ -137,42 +150,8 @@ private extension ChatScreenViewMessage {
             .accessibilityHidden(true)
     }
 
-    var replySwipeGesture: some Gesture {
-        DragGesture(minimumDistance: 10, coordinateSpace: .local)
-            .updating($replySwipeState) { value, state, _ in
-                state = resolvedReplySwipeState(for: value)
-            }
-            .onEnded { value in
-                guard resolvedReplySwipeState(for: value).isArmed else { return }
-                onReply()
-            }
-    }
-
     var replySwipeProgress: CGFloat {
-        min(1, abs(replySwipeState.offset) / 44)
-    }
-
-    func resolvedReplySwipeState(for value: DragGesture.Value) -> ChatReplySwipeState {
-        guard canReply, replySwipeBubbleWidth > 0 else { return .init() }
-
-        let activationX = max(0, replySwipeBubbleWidth - 28)
-        guard value.startLocation.x >= activationX else { return .init() }
-
-        let horizontalDistance = value.translation.width
-        let verticalDistance = value.translation.height
-        guard
-            horizontalDistance < 0,
-            abs(horizontalDistance) > abs(verticalDistance)
-        else {
-            return .init()
-        }
-
-        let distance = -horizontalDistance
-        return .init(
-            offset: -min(distance, 60),
-            isActive: true,
-            isArmed: distance >= 44
-        )
+        min(1, abs(replySwipeOffset) / 44)
     }
 }
 
@@ -583,10 +562,87 @@ private extension ChatScreenViewMessage {
     }
 }
 
-private struct ChatReplySwipeState {
-    var offset: CGFloat = 0
-    var isActive = false
-    var isArmed = false
+private struct ChatReplyPanGesture: UIGestureRecognizerRepresentable {
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        let converter: UIGestureRecognizerRepresentableCoordinateSpaceConverter
+        var isEnabled: Bool
+        var bubbleWidth: CGFloat
+
+        init(
+            converter: UIGestureRecognizerRepresentableCoordinateSpaceConverter,
+            isEnabled: Bool,
+            bubbleWidth: CGFloat
+        ) {
+            self.converter = converter
+            self.isEnabled = isEnabled
+            self.bubbleWidth = bubbleWidth
+        }
+
+        func gestureRecognizerShouldBegin(_: UIGestureRecognizer) -> Bool {
+            guard
+                isEnabled,
+                bubbleWidth > 0,
+                let velocity = converter.localVelocity,
+                let translation = converter.localTranslation
+            else {
+                return false
+            }
+            return velocity.x < 0 && abs(velocity.x) > abs(velocity.y)
+        }
+
+        func gestureRecognizer(_: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            otherGestureRecognizer.view is UIScrollView
+        }
+    }
+
+    let isEnabled: Bool
+    let bubbleWidth: CGFloat
+    let onChanged: (CGFloat) -> Void
+    let onEnded: (Bool) -> Void
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator {
+        Coordinator(
+            converter: converter,
+            isEnabled: isEnabled,
+            bubbleWidth: bubbleWidth
+        )
+    }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let gestureRecognizer = UIPanGestureRecognizer()
+        gestureRecognizer.maximumNumberOfTouches = 1
+        gestureRecognizer.delegate = context.coordinator
+        return gestureRecognizer
+    }
+
+    func updateUIGestureRecognizer(
+        _: UIPanGestureRecognizer,
+        context: Context
+    ) {
+        context.coordinator.isEnabled = isEnabled
+        context.coordinator.bubbleWidth = bubbleWidth
+    }
+
+    func handleUIGestureRecognizerAction(
+        _ gestureRecognizer: UIPanGestureRecognizer,
+        context: Context
+    ) {
+        let distance = max(0, -(context.converter.localTranslation?.x ?? 0))
+
+        switch gestureRecognizer.state {
+        case .began, .changed:
+            onChanged(distance)
+
+        case .ended:
+            onEnded(distance >= 44)
+
+        case .cancelled, .failed:
+            onEnded(false)
+
+        default:
+            break
+        }
+    }
 }
 
 private struct ChatMessageBubble: Shape {

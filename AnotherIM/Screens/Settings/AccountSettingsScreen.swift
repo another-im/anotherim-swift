@@ -22,11 +22,8 @@ struct AccountSettingsScreen: View {
         Form {
             if let account = viewModel.account {
                 avatarSection(account)
-                nicknameSection
                 presenceSection
-                securitySection(account)
-                blockingSection(account)
-                capabilitiesSection(account)
+                stuffSection(account)
                 accountActionsSection(account)
             } else {
                 ContentUnavailableView(
@@ -163,48 +160,35 @@ private extension AccountSettingsScreen {
         }
     }
 
-    var nicknameSection: some View {
-        Section(String(localized: .settingsProfileNickname)) {
-            SharedNicknameEditor(
-                title: String(localized: .settingsProfileNickname),
-                text: $viewModel.nickname,
-                isEnabled: viewModel.canEditProfile,
-                canSave: viewModel.canSaveNickname,
-                isWorking: viewModel.isWorking,
+    var presenceSection: some View {
+        Section(String(localized: "Current status")) {
+            SharedListAttributedRow(
+                leadingItem: {
+                    Image(systemName: "info")
+                        .font(SharedStyle.Fonts.head2semibold)
+                        .foregroundStyle(SharedStyle.Colors.Elements.active)
+                        .symbolRenderingMode(.hierarchical)
+                        .frame(width: 24, height: 24, alignment: .center)
+                },
+                title: String(localized: "Status"),
+                role: .normal,
+                trailingItem: {
+                    EmptyView()
+                },
                 action: {
-                    Task {
-                        await viewModel.saveNickname()
-                    }
+                    // showsLocalRemovalAlert = true
                 }
             )
-        }
-    }
+            .disabled(!viewModel.canSaveStatusMessage || viewModel.isWorking)
 
-    var presenceSection: some View {
-        // Section(String(localized:).Settings.Account.Presence.header) {
-        Section {
-            VStack {
-                TextField(
-                    String(localized: .settingsAccountPresenceStatus),
-                    text: $viewModel.statusMessage,
-                    axis: .vertical
-                )
-                .lineLimit(1 ... 4)
-
-                Button(String(localized: .settingsAccountPresenceSave)) {
-                    Task {
-                        await viewModel.saveStatusMessage()
-                    }
-                }
-                .disabled(!viewModel.canSaveStatusMessage || viewModel.isWorking)
-            }
-        } footer: {
             Text(.settingsAccountPresenceFooter)
+                .foregroundColor(SharedStyle.Colors.Text.sub)
+                .font(SharedStyle.Fonts.sub1)
         }
     }
 
-    func securitySection(_ account: AccountRecord) -> some View {
-        Section(String(localized: .settingsAccountSecurityHeader)) {
+    func stuffSection(_ account: AccountRecord) -> some View {
+        Section(String(localized: "Security & Connection")) {
             SharedListAttributedRow(
                 iconName: "lock.shield",
                 title: String(localized: .settingsGeneralSecurity),
@@ -215,11 +199,7 @@ private extension AccountSettingsScreen {
                     }
                 }
             )
-        }
-    }
 
-    func blockingSection(_ account: AccountRecord) -> some View {
-        Section(String(localized: .settingsAccountBlockingHeader)) {
             SharedListAttributedRow(
                 iconName: "person.crop.circle.badge.xmark",
                 title: String(localized: .settingsAccountBlockingHeader),
@@ -230,11 +210,7 @@ private extension AccountSettingsScreen {
                     }
                 }
             )
-        }
-    }
 
-    func capabilitiesSection(_ account: AccountRecord) -> some View {
-        Section(String(localized: .settingsAccountCapabilitiesHeader)) {
             SharedListAttributedRow(
                 iconName: "server.rack",
                 title: String(localized: .settingsAccountCapabilitiesHeader),
@@ -249,30 +225,74 @@ private extension AccountSettingsScreen {
     }
 
     func accountActionsSection(_ account: AccountRecord) -> some View {
-        Section {
-            Button(String(localized: .settingsAccountPasswordChange)) {
-                showsPasswordSheet = true
-            }
+        Section(String(localized: "Actions")) {
+            SharedListAttributedRow(
+                leadingItem: {
+                    Image(systemName: "key")
+                        .foregroundStyle(SharedStyle.Colors.Status.blue)
+                        .font(SharedStyle.Fonts.head2semibold)
+                },
+                title: String(localized: .settingsAccountPasswordChange),
+                role: .normal,
+                trailingItem: {
+                    EmptyView()
+                },
+                action: {
+                    showsPasswordSheet = true
+                }
+            )
             .disabled(!viewModel.canUseServerControls || viewModel.isWorking)
 
-            Button(String(localized: .settingsAccountHistoryClear), role: .destructive) {
-                showsClearHistoryAlert = true
-            }
+            SharedListAttributedRow(
+                leadingItem: {
+                    Image(systemName: "trash")
+                        .foregroundStyle(SharedStyle.Colors.Status.red)
+                        .font(SharedStyle.Fonts.head2semibold)
+                },
+                title: String(localized: .settingsAccountHistoryClear),
+                role: .destructive,
+                trailingItem: {
+                    EmptyView()
+                },
+                action: {
+                    showsClearHistoryAlert = true
+                }
+            )
             .disabled(!account.enabled || viewModel.isWorking)
 
-            Button(String(localized: .settingsAccountRemoveLocalAction), role: .destructive) {
-                showsLocalRemovalAlert = true
-            }
+            SharedListAttributedRow(
+                leadingItem: {
+                    Image(systemName: "person.badge.minus")
+                        .foregroundStyle(SharedStyle.Colors.Status.red)
+                        .font(SharedStyle.Fonts.head2semibold)
+                },
+                title: String(localized: .settingsAccountRemoveLocalAction),
+                role: .destructive,
+                trailingItem: {
+                    EmptyView()
+                },
+                action: {
+                    showsLocalRemovalAlert = true
+                }
+            )
             .disabled(viewModel.isWorking || avatars.isUpdating(account.bareJID))
 
-            Button(String(localized: .settingsAccountDeleteServerAction), role: .destructive) {
-                showsServerDeletionAlert = true
-            }
+            SharedListAttributedRow(
+                leadingItem: {
+                    Image(systemName: "person.fill.xmark")
+                        .foregroundStyle(SharedStyle.Colors.Status.red)
+                        .font(SharedStyle.Fonts.head2semibold)
+                },
+                title: String(localized: .settingsAccountDeleteServerAction),
+                role: .destructive,
+                trailingItem: {
+                    EmptyView()
+                },
+                action: {
+                    showsServerDeletionAlert = true
+                }
+            )
             .disabled(!viewModel.canUseServerControls || viewModel.isWorking)
-        } header: {
-            Text(String(localized: .settingsAccountActionsHeader))
-        } footer: {
-            Text(account.bareJID.rawValue)
         }
     }
 

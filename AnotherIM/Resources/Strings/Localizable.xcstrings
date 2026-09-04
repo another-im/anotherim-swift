@@ -68,7 +68,13 @@
         }
       }
     },
+    "Actions" : {
+
+    },
     "Attachment source" : {
+
+    },
+    "Bare JID" : {
 
     },
     "Call.action.answer" : {
@@ -2029,6 +2035,9 @@
         }
       }
     },
+    "Current status" : {
+
+    },
     "Damaged fingerprint" : {
 
     },
@@ -3617,6 +3626,9 @@
         }
       }
     },
+    "Security & Connection" : {
+
+    },
     "Security.devices.accountDisabled" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4786,6 +4798,9 @@
         }
       }
     },
+    "Status" : {
+
+    },
     "Tabs.Name.contacts" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4818,6 +4833,9 @@
           }
         }
       }
+    },
+    "Unknown" : {
+
     }
   },
   "version" : "1.0"

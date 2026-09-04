@@ -6,7 +6,7 @@ private func decodeCString(_ buffer: [CChar]) -> String? {
     return String(bytes: bytes, encoding: .utf8)
 }
 
-struct BareJID: Comparable, Hashable, Identifiable, Sendable {
+struct BareJID: Comparable, Hashable, Identifiable {
     let rawValue: String
 
     init(_ rawValue: String) throws {
@@ -55,11 +55,11 @@ struct BareJID: Comparable, Hashable, Identifiable, Sendable {
     }
 }
 
-struct XMPPClientID: Hashable, Sendable {
+struct XMPPClientID: Hashable {
     let rawValue: UInt64
 }
 
-struct XMPPOperationID: Hashable, Sendable {
+struct XMPPOperationID: Hashable {
     let rawValue: UInt64
 }
 

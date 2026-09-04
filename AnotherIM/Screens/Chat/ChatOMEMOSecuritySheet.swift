@@ -154,18 +154,42 @@ struct OMEMOSecuritySheet: View {
 
     private var actionsSection: some View {
         Section {
-            Button(String(localized: .omemoSecurityActionsSynchronize)) {
-                Task {
-                    await viewModel.synchronize()
+            SharedListAttributedRow(
+                leadingItem: {
+                    Image(systemName: "arrow.clockwise")
+                        .foregroundStyle(SharedStyle.Colors.Status.blue)
+                        .font(SharedStyle.Fonts.head2semibold)
+                },
+                title: String(localized: .omemoSecurityActionsSynchronize),
+                role: .normal,
+                trailingItem: {
+                    EmptyView()
+                },
+                action: {
+                    Task {
+                        await viewModel.synchronize()
+                    }
                 }
-            }
+            )
             .disabled(viewModel.isWorking || viewModel.isSynchronizing)
 
-            Button(String(localized: .omemoSecurityActionsReset), role: .destructive) {
-                Task {
-                    await viewModel.resetSessions()
+            SharedListAttributedRow(
+                leadingItem: {
+                    Image(systemName: "arrow.down.left.arrow.up.right")
+                        .foregroundStyle(SharedStyle.Colors.Status.red)
+                        .font(SharedStyle.Fonts.head2semibold)
+                },
+                title: String(localized: .omemoSecurityActionsReset),
+                role: .destructive,
+                trailingItem: {
+                    EmptyView()
+                },
+                action: {
+                    Task {
+                        await viewModel.resetSessions()
+                    }
                 }
-            }
+            )
             .disabled(viewModel.isWorking)
         }
     }
@@ -314,9 +338,7 @@ private extension OMEMOSecurityViewModel {
         }
     }
 
-    func perform(
-        _ operation: (XMPPRuntime, XMPPClientID) async throws -> Void
-    ) async {
+    func perform(_ operation: (XMPPRuntime, XMPPClientID) async throws -> Void) async {
         guard !isWorking else { return }
         isWorking = true
         defer { isWorking = false }

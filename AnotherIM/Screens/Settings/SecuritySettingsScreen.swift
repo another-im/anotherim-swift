@@ -32,12 +32,25 @@ struct SecuritySettingsScreen: View {
                     }
                 }
 
-                Button(.securityDevicesSynchronize) {
-                    Task {
-                        await viewModel.synchronize()
+                SharedListAttributedRow(
+                    leadingItem: {
+                        Image(systemName: "arrow.clockwise")
+                            .foregroundStyle(SharedStyle.Colors.Status.blue)
+                            .font(SharedStyle.Fonts.head2semibold)
+                    },
+                    title: String(localized: .securityDevicesSynchronize),
+                    role: .normal,
+                    trailingItem: {
+                        EmptyView()
+                    },
+                    action: {
+                        Task {
+                            await viewModel.synchronize()
+                        }
                     }
-                }
+                )
                 .disabled(!viewModel.canSynchronize || viewModel.isWorking)
+
             } header: {
                 Text(viewModel.account.bareJID.rawValue)
             } footer: {

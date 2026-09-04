@@ -4,6 +4,8 @@ import UIKit
 // MARK: - Row
 struct ChatScreenViewMessage: View {
     @ObservedObject var avatars: AvatarService
+    @GestureState private var replySwipeState = ChatReplySwipeState()
+    @State private var replySwipeBubbleWidth: CGFloat = 0
 
     let owner: BareJID
     let container: ChatMessageContainerItem
@@ -71,6 +73,32 @@ private extension ChatScreenViewMessage {
     }
 
     var bubbleView: some View {
+        ZStack(alignment: .trailing) {
+            if canReply {
+                replySwipeIndicator
+            }
+            bubbleSurface
+                .offset(x: replySwipeState.offset)
+                .onGeometryChange(for: CGFloat.self) { geometry in
+                    geometry.size.width
+                } action: { width in
+                    replySwipeBubbleWidth = width
+                }
+                .simultaneousGesture(replySwipeGesture)
+        }
+        .frame(maxWidth: maxWidth, alignment: isOwn ? .trailing : .leading)
+        .animation(
+            replySwipeState.isActive
+                ? nil
+                : .spring(response: 0.28, dampingFraction: 0.82),
+            value: replySwipeState.offset
+        )
+        .sensoryFeedback(.selection, trigger: replySwipeState.isArmed) { previousValue, currentValue in
+            !previousValue && currentValue
+        }
+    }
+
+    var bubbleSurface: some View {
         VStack(alignment: .leading, spacing: 0) {
             senderNameView
             VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
@@ -85,10 +113,66 @@ private extension ChatScreenViewMessage {
         .background(bubbleBackground)
         .clipShape(ChatMessageBubble(isOwn: isOwn))
         .contentShape(ChatMessageBubble(isOwn: isOwn))
-        .frame(maxWidth: maxWidth, alignment: isOwn ? .trailing : .leading)
         .contextMenu {
             menuView
         }
+    }
+
+    var replySwipeIndicator: some View {
+        Image(systemName: "arrowshape.turn.up.left.fill")
+            .font(SharedStyle.Fonts.body3)
+            .foregroundStyle(
+                replySwipeState.isArmed
+                    ? SharedStyle.Colors.Elements.active
+                    : SharedStyle.Colors.Text.sub
+            )
+            .frame(width: 32, height: 32)
+            .background(
+                SharedStyle.Colors.Elements.inactive.opacity(0.08),
+                in: Circle()
+            )
+            .opacity(replySwipeProgress)
+            .scaleEffect(0.75 + replySwipeProgress * 0.25)
+            .padding(.trailing, 6)
+            .accessibilityHidden(true)
+    }
+
+    var replySwipeGesture: some Gesture {
+        DragGesture(minimumDistance: 10, coordinateSpace: .local)
+            .updating($replySwipeState) { value, state, _ in
+                state = resolvedReplySwipeState(for: value)
+            }
+            .onEnded { value in
+                guard resolvedReplySwipeState(for: value).isArmed else { return }
+                onReply()
+            }
+    }
+
+    var replySwipeProgress: CGFloat {
+        min(1, abs(replySwipeState.offset) / 44)
+    }
+
+    func resolvedReplySwipeState(for value: DragGesture.Value) -> ChatReplySwipeState {
+        guard canReply, replySwipeBubbleWidth > 0 else { return .init() }
+
+        let activationX = max(0, replySwipeBubbleWidth - 28)
+        guard value.startLocation.x >= activationX else { return .init() }
+
+        let horizontalDistance = value.translation.width
+        let verticalDistance = value.translation.height
+        guard
+            horizontalDistance < 0,
+            abs(horizontalDistance) > abs(verticalDistance)
+        else {
+            return .init()
+        }
+
+        let distance = -horizontalDistance
+        return .init(
+            offset: -min(distance, 60),
+            isActive: true,
+            isArmed: distance >= 44
+        )
     }
 }
 
@@ -497,6 +581,12 @@ private extension ChatScreenViewMessage {
             return "…"
         }
     }
+}
+
+private struct ChatReplySwipeState {
+    var offset: CGFloat = 0
+    var isActive = false
+    var isArmed = false
 }
 
 private struct ChatMessageBubble: Shape {

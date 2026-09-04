@@ -157,6 +157,7 @@ private extension ChatScreen {
                 replyPeerName: viewModel.title,
                 attachmentStates: viewModel.attachmentStates,
                 busyAttachmentIDs: viewModel.busyAttachmentIDs,
+                pendingRemovedReactions: viewModel.pendingReactionRemovals[container.message.localID] ?? [],
                 onRetry: {
                     viewModel.retry(container.message)
                 },

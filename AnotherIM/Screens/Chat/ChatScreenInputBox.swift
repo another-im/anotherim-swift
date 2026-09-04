@@ -156,7 +156,7 @@ private extension ChatScreenInputBox {
 
             TextField(
                 "",
-                text: $text,
+                text: textBinding,
                 prompt: Text(String(localized: .chatTextfieldPrompt))
                     .foregroundStyle(SharedStyle.Colors.Shape.separator),
                 axis: .vertical
@@ -170,7 +170,7 @@ private extension ChatScreenInputBox {
             .padding(.horizontal, SharedStyle.Padding.medium)
             .padding(.vertical, SharedStyle.Padding.small)
             .materialBackground()
-            .disabled(!isEnabled || isSending)
+            .disabled(!isEnabled)
             .opacity(isEnabled ? 1 : 0.45)
             .onChange(of: text) { _, value in
                 onChanged(value)
@@ -199,6 +199,16 @@ private extension ChatScreenInputBox {
         }
     }
 
+    var textBinding: Binding<String> {
+        Binding(
+            get: { text },
+            set: { value in
+                guard !isSending else { return }
+                text = value
+            }
+        )
+    }
+
     var trimmedText: String {
         text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -218,6 +228,7 @@ private extension ChatScreenInputBox {
     var canOpenAttachmentPicker: Bool {
         editingMessage == nil
             && replyingToMessage == nil
+            && !isSending
             && canAttach
             && remainingAttachmentCount > 0
     }

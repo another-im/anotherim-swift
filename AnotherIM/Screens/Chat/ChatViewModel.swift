@@ -42,6 +42,7 @@ final class ChatViewModel: ObservableObject {
     @Published private(set) var isBlocked = false
     @Published private(set) var lastError: String?
     @Published private(set) var replyJumpRequest: ChatReplyJumpRequest?
+    @Published private(set) var pendingReactionRemovals: [String: Set<String>] = [:]
 
     let owner: BareJID
     let chat: ChatSummarySnapshot
@@ -438,6 +439,9 @@ final class ChatViewModel: ObservableObject {
         guard canReact(message), !mutation.reaction.isEmpty else { return }
         guard let runtime = try? appEnv.xmppRuntime() else { return }
 
+        if case .remove(let reaction) = mutation {
+            setReactionRemovalPending(true, reaction: reaction, messageID: message.localID)
+        }
         pendingReactionMutations[message.localID, default: []].append(mutation)
         guard reactingMessageIDs.insert(message.localID).inserted else { return }
 
@@ -465,6 +469,7 @@ final class ChatViewModel: ObservableObject {
                     )
                     guard canReact(currentMessage) else {
                         pendingReactionMutations[message.localID] = nil
+                        clearPendingReactionRemovals(for: message.localID)
                         return
                     }
 
@@ -479,7 +484,16 @@ final class ChatViewModel: ObservableObject {
                     case .remove(let reaction):
                         changed = reactions.remove(reaction) != nil
                     }
-                    guard changed else { continue }
+                    guard changed else {
+                        if case .remove(let reaction) = mutation {
+                            setReactionRemovalPending(
+                                false,
+                                reaction: reaction,
+                                messageID: message.localID
+                            )
+                        }
+                        continue
+                    }
 
                     _ = try await runtime.setReactions(
                         reactions.sorted(),
@@ -490,9 +504,60 @@ final class ChatViewModel: ObservableObject {
                 }
             } catch {
                 pendingReactionMutations[message.localID] = nil
+                clearPendingReactionRemovals(for: message.localID)
                 setError(error, operation: "message.reaction")
             }
         }
+    }
+
+    private func setReactionRemovalPending(
+        _ isPending: Bool,
+        reaction: String,
+        messageID: String
+    ) {
+        var reactions = pendingReactionRemovals[messageID] ?? []
+        let changed: Bool
+        if isPending {
+            changed = reactions.insert(reaction).inserted
+        } else {
+            changed = reactions.remove(reaction) != nil
+        }
+        guard changed else { return }
+
+        var pending = pendingReactionRemovals
+        pending[messageID] = reactions.isEmpty ? nil : reactions
+        pendingReactionRemovals = pending
+        invalidateMessageContent(messageID)
+    }
+
+    private func clearPendingReactionRemovals(for messageID: String) {
+        guard pendingReactionRemovals[messageID] != nil else { return }
+        var pending = pendingReactionRemovals
+        pending[messageID] = nil
+        pendingReactionRemovals = pending
+        invalidateMessageContent(messageID)
+    }
+
+    private func reconcilePendingReactionRemovals(in incoming: [MessageSnapshot]) {
+        for message in incoming {
+            guard let pending = pendingReactionRemovals[message.localID] else { continue }
+            let ownReactions = Set(message.reactions
+                .filter { reaction in reaction.reactedByMe }
+                .map(\.reaction))
+            let remaining = pending.intersection(ownReactions)
+            guard remaining != pending else { continue }
+
+            var updated = pendingReactionRemovals
+            updated[message.localID] = remaining.isEmpty ? nil : remaining
+            pendingReactionRemovals = updated
+            invalidateMessageContent(message.localID)
+        }
+    }
+
+    private func invalidateMessageContent(_ localID: String) {
+        var updatedVersions = messageContentVersions
+        updatedVersions[localID, default: 0] &+= 1
+        messageContentVersions = updatedVersions
     }
 
     func jumpToReplyTarget(_ message: MessageSnapshot) {
@@ -927,6 +992,7 @@ private extension ChatViewModel {
         pendingReplyJumpID = nil
         pendingReplyJumpCursor = nil
         replyJumpRequest = nil
+        pendingReactionRemovals = [:]
         updateHistoryAvailability()
     }
 
@@ -1160,6 +1226,7 @@ private extension ChatViewModel {
         logEncryptionInvariants(in: incoming)
         messages = mergeMessageSnapshots(messages, with: incoming)
         items = ChatScreenLayout.buildItems(messages)
+        reconcilePendingReactionRemovals(in: incoming)
         refreshAttachmentStates()
         for message in incoming {
             invalidateReplies(to: message.localID)

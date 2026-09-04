@@ -17,6 +17,7 @@ struct ChatScreenViewMessage: View {
     let replyPeerName: String
     let attachmentStates: [String: AttachmentPresentationState]
     let busyAttachmentIDs: Set<String>
+    let pendingRemovedReactions: Set<String>
     let onRetry: () -> Void
     let onReply: () -> Void
     let onOpenReply: () -> Void
@@ -63,7 +64,7 @@ private extension ChatScreenViewMessage {
     var messageStack: some View {
         VStack(alignment: isOwn ? .trailing : .leading, spacing: 2) {
             bubbleView
-            if !container.message.retracted && !container.message.reactions.isEmpty {
+            if !container.message.retracted && hasVisibleReactions {
                 reactionStrip
             }
         }
@@ -334,55 +335,66 @@ private extension ChatScreenViewMessage {
 // MARK: - Derived values
 
 private extension ChatScreenViewMessage {
-    @ViewBuilder
     var reactionStrip: some View {
-        if canReact, !ownReactions.isEmpty {
-            Menu {
-                ForEach(ownReactions, id: \.reaction) { reaction in
-                    Button(role: .destructive) {
+        HStack(spacing: 4) {
+            ForEach(container.message.reactions, id: \.reaction) { reaction in
+                if pendingRemovedReactions.contains(reaction.reaction) {
+                    if reaction.count > 1 {
+                        reactionPill(
+                            reaction.reaction,
+                            count: (reaction.count - 1).formatted(),
+                            reactedByMe: false
+                        )
+                    }
+                } else if reaction.reactedByMe, canReact {
+                    Button {
                         onRemoveReaction(reaction.reaction)
                     } label: {
-                        Label(reaction.reaction, systemImage: "minus.circle")
-                    }
-                    .menuActionDismissBehavior(.disabled)
-                }
-            } label: {
-                reactionCapsule
-            }
-            .menuIndicator(.hidden)
-            .buttonStyle(.plain)
-            .padding(.horizontal, 6)
-        } else {
-            reactionCapsule
-                .padding(.horizontal, 6)
-        }
-    }
-
-    var reactionCapsule: some View {
-        HStack(spacing: 6) {
-            ForEach(container.message.reactions, id: \.reaction) { reaction in
-                HStack(spacing: 2) {
-                    Text(reaction.reaction)
-                        .font(.system(size: 14))
-                    Text(reaction.count.formatted())
-                        .font(SharedStyle.Fonts.sub1)
-                        .foregroundStyle(
-                            reaction.reactedByMe
-                                ? metaColor
-                                : SharedStyle.Colors.Text.sub
+                        reactionPill(
+                            reaction.reaction,
+                            count: reaction.count.formatted(),
+                            reactedByMe: true
                         )
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    reactionPill(
+                        reaction.reaction,
+                        count: reaction.count.formatted(),
+                        reactedByMe: reaction.reactedByMe
+                    )
                 }
             }
         }
         .padding(.horizontal, 6)
+    }
+
+    func reactionPill(
+        _ reaction: String,
+        count: String,
+        reactedByMe: Bool
+    ) -> some View {
+        HStack(spacing: 2) {
+            Text(reaction)
+                .font(.system(size: 14))
+            Text(count)
+                .font(SharedStyle.Fonts.sub1)
+                .foregroundStyle(reactedByMe ? metaColor : SharedStyle.Colors.Text.sub)
+        }
+        .padding(.horizontal, 5)
         .padding(.vertical, 2)
-        .background(SharedStyle.Colors.Elements.inactive.opacity(0.08), in: Capsule())
+        .background(
+            reactedByMe
+                ? metaColor.opacity(0.10)
+                : SharedStyle.Colors.Elements.inactive.opacity(0.05),
+            in: Capsule()
+        )
         .contentShape(Capsule())
     }
 
-    var ownReactions: [MessageReactionSnapshot] {
-        container.message.reactions.filter { reaction in
-            reaction.reactedByMe
+    var hasVisibleReactions: Bool {
+        container.message.reactions.contains { reaction in
+            !pendingRemovedReactions.contains(reaction.reaction) || reaction.count > 1
         }
     }
 

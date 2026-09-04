@@ -127,7 +127,8 @@ private extension ChatScreenInputBox {
             if editingMessage != nil {
                 TextInputActionButton(
                     iconName: "xmark",
-                    foregroundStyle: SharedStyle.Colors.Elements.active,
+                    foregroundStyle: SharedStyle.Colors.Avatar.crimsonInk,
+                    backgroundStyle: SharedStyle.Colors.Avatar.crimsonFill.opacity(0.22),
                     action: onCancelEditing
                 )
                 .disabled(isSending)
@@ -136,6 +137,7 @@ private extension ChatScreenInputBox {
                 TextInputActionButton(
                     iconName: "xmark",
                     foregroundStyle: SharedStyle.Colors.Elements.active,
+                    backgroundStyle: nil,
                     action: onCancelReplying
                 )
                 .disabled(isSending)
@@ -146,6 +148,7 @@ private extension ChatScreenInputBox {
                     foregroundStyle: canOpenAttachmentPicker
                         ? SharedStyle.Colors.Elements.active
                         : SharedStyle.Colors.Elements.inactive,
+                    backgroundStyle: nil,
                     action: openAttachmentPicker
                 )
                 .disabled(!canOpenAttachmentPicker)
@@ -177,9 +180,12 @@ private extension ChatScreenInputBox {
                 iconName: editingMessage != nil
                     ? "checkmark"
                     : (hasContent ? "paperplane.fill" : "paperplane"),
-                foregroundStyle: canSend
-                    ? SharedStyle.Colors.Elements.active
-                    : SharedStyle.Colors.Elements.inactive,
+                foregroundStyle: editingMessage != nil
+                    ? (canSend ? SharedStyle.Colors.Avatar.fernInk : SharedStyle.Colors.Elements.inactive)
+                    : (canSend ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Elements.inactive),
+                backgroundStyle: editingMessage == nil
+                    ? nil
+                    : SharedStyle.Colors.Avatar.fernFill.opacity(canSend ? 0.22 : 0.10),
                 action: sendMessage
             )
             .disabled(!canSend)
@@ -358,6 +364,7 @@ private struct AttachmentDraftMediaPreview: View {
 private struct TextInputActionButton: View {
     let iconName: String
     let foregroundStyle: Color
+    let backgroundStyle: Color?
     let action: () -> Void
 
     var body: some View {
@@ -369,6 +376,10 @@ private struct TextInputActionButton: View {
                 .contentShape(Rectangle())
         }
         .padding(SharedStyle.Padding.small)
+        .background(
+            backgroundStyle ?? .clear,
+            in: RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.medium)
+        )
         .materialBackground()
     }
 }

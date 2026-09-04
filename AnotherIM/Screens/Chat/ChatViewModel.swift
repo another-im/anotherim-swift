@@ -7,6 +7,18 @@ struct ChatReplyJumpRequest: Equatable {
     let token: UInt64
 }
 
+private enum ChatReactionMutation {
+    case add(String)
+    case remove(String)
+
+    var reaction: String {
+        switch self {
+        case .add(let reaction), .remove(let reaction):
+            return reaction
+        }
+    }
+}
+
 @MainActor
 // swiftlint:disable:next type_body_length
 final class ChatViewModel: ObservableObject {
@@ -65,6 +77,7 @@ final class ChatViewModel: ObservableObject {
     private var pendingReplyJumpCursor: MessageCursor?
     private var nextReplyJumpToken: UInt64 = 0
     private var reactingMessageIDs = Set<String>()
+    private var pendingReactionMutations: [String: [ChatReactionMutation]] = [:]
     private var isActive = false
 
     init(
@@ -413,36 +426,70 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
-    func toggleReaction(_ reaction: String, on message: MessageSnapshot) {
-        guard canReact(message), !reaction.isEmpty else { return }
+    func addReaction(_ reaction: String, on message: MessageSnapshot) {
+        enqueueReaction(.add(reaction), on: message)
+    }
+
+    func removeReaction(_ reaction: String, on message: MessageSnapshot) {
+        enqueueReaction(.remove(reaction), on: message)
+    }
+
+    private func enqueueReaction(_ mutation: ChatReactionMutation, on message: MessageSnapshot) {
+        guard canReact(message), !mutation.reaction.isEmpty else { return }
         guard let runtime = try? appEnv.xmppRuntime() else { return }
+
+        pendingReactionMutations[message.localID, default: []].append(mutation)
         guard reactingMessageIDs.insert(message.localID).inserted else { return }
 
         Task {
             defer {
+                pendingReactionMutations[message.localID] = nil
                 _ = reactingMessageIDs.remove(message.localID)
             }
+
             do {
-                let currentMessage = try await runtime.messageDetailSnapshot(
-                    message.localID,
-                    account: owner
-                )
-                guard canReact(currentMessage) else { return }
+                while true {
+                    guard
+                        var mutations = pendingReactionMutations[message.localID],
+                        !mutations.isEmpty
+                    else {
+                        break
+                    }
 
-                var reactions = Set(currentMessage.reactions
-                    .filter { reaction in reaction.reactedByMe }
-                    .map(\.reaction))
-                if !reactions.insert(reaction).inserted {
-                    reactions.remove(reaction)
+                    let mutation = mutations.removeFirst()
+                    pendingReactionMutations[message.localID] = mutations
+
+                    let currentMessage = try await runtime.messageDetailSnapshot(
+                        message.localID,
+                        account: owner
+                    )
+                    guard canReact(currentMessage) else {
+                        pendingReactionMutations[message.localID] = nil
+                        return
+                    }
+
+                    var reactions = Set(currentMessage.reactions
+                        .filter { reaction in reaction.reactedByMe }
+                        .map(\.reaction))
+                    let changed: Bool
+                    switch mutation {
+                    case .add(let reaction):
+                        changed = reactions.insert(reaction).inserted
+
+                    case .remove(let reaction):
+                        changed = reactions.remove(reaction) != nil
+                    }
+                    guard changed else { continue }
+
+                    _ = try await runtime.setReactions(
+                        reactions.sorted(),
+                        for: message.localID,
+                        account: owner
+                    )
+                    _ = try await runtime.loadMessageDetail(message.localID, account: owner)
                 }
-
-                _ = try await runtime.setReactions(
-                    reactions.sorted(),
-                    for: message.localID,
-                    account: owner
-                )
-                _ = try await runtime.loadMessageDetail(message.localID, account: owner)
             } catch {
+                pendingReactionMutations[message.localID] = nil
                 setError(error, operation: "message.reaction")
             }
         }

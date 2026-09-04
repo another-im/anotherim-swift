@@ -43,6 +43,9 @@
     "%u" : {
 
     },
+    "+%lld" : {
+
+    },
     "Accounts.Disabled.message" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2027,6 +2030,9 @@
       }
     },
     "Damaged fingerprint" : {
+
+    },
+    "Delete" : {
 
     },
     "Files" : {

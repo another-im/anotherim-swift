@@ -67,6 +67,7 @@ enum SharedStyle {
             static let outboundEndGradient = Color(.Material.Chat.outboundEndGradient)
             static let outboundStartGradient = Color(.Material.Chat.outboundStartGradient)
             static let systemText = Color(.Material.Chat.systemText)
+            static let quoteBg = Color(.Material.Chat.quoteBg)
         }
 
         enum ChatBackground {

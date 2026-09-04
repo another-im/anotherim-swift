@@ -56,14 +56,8 @@ private extension ChatReplyPreview {
         .padding(SharedStyle.Padding.small)
         .background(
             RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default)
-                .fill(accentColor.opacity(0.10))
+                .fill(SharedStyle.Colors.Chat.quoteBg)
         )
-        .overlay(alignment: .leading) {
-            RoundedRectangle(cornerRadius: 2)
-                .fill(accentColor.opacity(0.75))
-                .frame(width: 3)
-                .padding(.vertical, 4)
-        }
         .contentShape(Rectangle())
     }
 

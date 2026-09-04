@@ -6,7 +6,6 @@ struct ChatScreenAttachmentView: View {
     let states: [String: AttachmentPresentationState]
     let busyAttachmentIDs: Set<String>
     let onOpen: (AttachmentSnapshot) -> Void
-    let onShare: (AttachmentSnapshot) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
@@ -19,16 +18,6 @@ struct ChatScreenAttachmentView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(busyAttachmentIDs.contains(attachment.attachmentID))
-                .contextMenu {
-                    if state.phase == .available {
-                        Button(String(localized: .chatAttachmentsOpen), systemImage: "eye") {
-                            onOpen(attachment)
-                        }
-                        Button(String(localized: .chatAttachmentsShare), systemImage: "square.and.arrow.up") {
-                            onShare(attachment)
-                        }
-                    }
-                }
             }
         }
         .frame(maxWidth: .infinity)

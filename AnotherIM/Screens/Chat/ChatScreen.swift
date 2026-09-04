@@ -122,7 +122,7 @@ struct ChatScreen: View {
                     .filter { reaction in reaction.reactedByMe }
                     .map(\.reaction)),
                 onSelect: { reaction in
-                    viewModel.toggleReaction(reaction, on: message)
+                    viewModel.addReaction(reaction, on: message)
                 }
             )
             .presentationDetents([.large])
@@ -168,8 +168,11 @@ private extension ChatScreen {
                 onOpenReply: {
                     viewModel.jumpToReplyTarget(container.message)
                 },
-                onReaction: { reaction in
-                    viewModel.toggleReaction(reaction, on: container.message)
+                onAddReaction: { reaction in
+                    viewModel.addReaction(reaction, on: container.message)
+                },
+                onRemoveReaction: { reaction in
+                    viewModel.removeReaction(reaction, on: container.message)
                 },
                 onMoreReactions: {
                     Task { @MainActor in

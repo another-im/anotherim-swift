@@ -43,9 +43,6 @@ struct ChatReactionPicker: View {
 private extension ChatReactionPicker {
     var header: some View {
         HStack {
-            Text(String(localized: "Chat.reactions.title"))
-                .font(SharedStyle.Fonts.title1)
-            Spacer()
             Button {
                 dismiss()
             } label: {
@@ -54,10 +51,11 @@ private extension ChatReactionPicker {
                     .symbolRenderingMode(.hierarchical)
             }
             .accessibilityLabel(.globalCancel)
+            Spacer()
         }
         .foregroundStyle(SharedStyle.Colors.Text.main)
         .padding(.horizontal, SharedStyle.Padding.default)
-        .padding(.vertical, SharedStyle.Padding.small)
+        .padding(.vertical, SharedStyle.Padding.default)
     }
 
     func reactionButton(_ reaction: String) -> some View {
@@ -79,7 +77,7 @@ private extension ChatReactionPicker {
     }
 }
 
-struct ChatReactionGroup: Sendable {
+struct ChatReactionGroup {
     let titleKey: String
     let emojis: [String]
 }

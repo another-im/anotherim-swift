@@ -20,7 +20,8 @@ struct ChatScreenViewMessage: View {
     let onRetry: () -> Void
     let onReply: () -> Void
     let onOpenReply: () -> Void
-    let onReaction: (String) -> Void
+    let onAddReaction: (String) -> Void
+    let onRemoveReaction: (String) -> Void
     let onMoreReactions: () -> Void
     let onEdit: () -> Void
     let onRetract: () -> Void
@@ -110,11 +111,12 @@ private extension ChatScreenViewMessage {
     var messageContent: some View {
         switch (container.message.retracted, container.message.encryption) {
         case (true, _):
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Image(systemName: "trash")
+                    .font(SharedStyle.Fonts.body4)
                 Text(String(localized: .chatMessageDeleted))
+                    .font(SharedStyle.Fonts.body3)
             }
-            .font(SharedStyle.Fonts.body2)
             .foregroundStyle(SharedStyle.Colors.Chat.systemText)
 
         case (false, .notForThisDevice) where container.message.body == nil && container.message.attachments.isEmpty:
@@ -147,8 +149,7 @@ private extension ChatScreenViewMessage {
                     attachments: container.message.attachments,
                     states: attachmentStates,
                     busyAttachmentIDs: busyAttachmentIDs,
-                    onOpen: onOpenAttachment,
-                    onShare: onShareAttachment
+                    onOpen: onOpenAttachment
                 )
             } else if let body = container.message.body, !body.isEmpty {
                 Text(body)
@@ -221,18 +222,14 @@ private extension ChatScreenViewMessage {
     var menuView: some View {
         if canReact {
             ControlGroup {
-                ForEach(ChatReactionCatalog.quick.prefix(4), id: \.self) { reaction in
-                    Button(reaction) {
-                        onReaction(reaction)
-                    }
+                Button(ChatReactionCatalog.quick[0]) {
+                    onAddReaction(ChatReactionCatalog.quick[0])
                 }
-            }
-
-            ControlGroup {
-                ForEach(ChatReactionCatalog.quick.dropFirst(4), id: \.self) { reaction in
-                    Button(reaction) {
-                        onReaction(reaction)
-                    }
+                Button(ChatReactionCatalog.quick[1]) {
+                    onAddReaction(ChatReactionCatalog.quick[1])
+                }
+                Button(ChatReactionCatalog.quick[2]) {
+                    onAddReaction(ChatReactionCatalog.quick[2])
                 }
 
                 Button(action: onMoreReactions) {
@@ -240,6 +237,7 @@ private extension ChatScreenViewMessage {
                 }
                 .accessibilityLabel(Text(String(localized: "Chat.reactions.more")))
             }
+            .controlGroupStyle(.compactMenu)
 
             Divider()
         }
@@ -276,7 +274,16 @@ private extension ChatScreenViewMessage {
             )
         }
 
+        if !container.message.retracted, let body = container.message.body, !body.isEmpty {
+            Button(String(localized: .chatMessageActionsCopy), systemImage: "document.on.document") {
+                UIPasteboard.general.string = body
+            }
+        }
+
+        attachmentMenuActions
+
         if canRetract {
+            Divider()
             Button(
                 String(localized: "Delete"),
                 systemImage: "trash",
@@ -284,66 +291,106 @@ private extension ChatScreenViewMessage {
                 action: onRetract
             )
         }
+    }
 
-        if !container.message.retracted, let body = container.message.body, !body.isEmpty {
-            Button(String(localized: .chatMessageActionsCopy), systemImage: "document.on.document") {
-                UIPasteboard.general.string = body
+    @ViewBuilder
+    var attachmentMenuActions: some View {
+        if availableAttachments.count == 1, let attachment = availableAttachments.first {
+            Button(String(localized: .chatAttachmentsOpen), systemImage: "eye") {
+                onOpenAttachment(attachment)
+            }
+            Button(String(localized: .chatAttachmentsShare), systemImage: "square.and.arrow.up") {
+                onShareAttachment(attachment)
+            }
+        } else if availableAttachments.count > 1 {
+            Menu {
+                ForEach(availableAttachments) { attachment in
+                    Button(attachmentMenuTitle(attachment)) {
+                        onOpenAttachment(attachment)
+                    }
+                }
+            } label: {
+                Label(String(localized: .chatAttachmentsOpen), systemImage: "eye")
+            }
+
+            Menu {
+                ForEach(availableAttachments) { attachment in
+                    Button(attachmentMenuTitle(attachment)) {
+                        onShareAttachment(attachment)
+                    }
+                }
+            } label: {
+                Label(String(localized: .chatAttachmentsShare), systemImage: "square.and.arrow.up")
             }
         }
+    }
+
+    func attachmentMenuTitle(_ attachment: AttachmentSnapshot) -> String {
+        let name = attachment.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return name.isEmpty ? String(localized: .chatMessageReplyAttachment) : name
     }
 }
 
 // MARK: - Derived values
 
 private extension ChatScreenViewMessage {
+    @ViewBuilder
     var reactionStrip: some View {
-        VStack(alignment: isOwn ? .trailing : .leading, spacing: 3) {
-            ForEach(reactionRows.indices, id: \.self) { rowIndex in
-                HStack(spacing: SharedStyle.Spacing.small) {
-                    ForEach(reactionRows[rowIndex], id: \.reaction) { reaction in
-                        reactionButton(reaction)
+        if canReact, !ownReactions.isEmpty {
+            Menu {
+                ForEach(ownReactions, id: \.reaction) { reaction in
+                    Button(role: .destructive) {
+                        onRemoveReaction(reaction.reaction)
+                    } label: {
+                        Label(reaction.reaction, systemImage: "minus.circle")
                     }
+                    .menuActionDismissBehavior(.disabled)
+                }
+            } label: {
+                reactionCapsule
+            }
+            .menuIndicator(.hidden)
+            .buttonStyle(.plain)
+            .padding(.horizontal, 6)
+        } else {
+            reactionCapsule
+                .padding(.horizontal, 6)
+        }
+    }
+
+    var reactionCapsule: some View {
+        HStack(spacing: 6) {
+            ForEach(container.message.reactions, id: \.reaction) { reaction in
+                HStack(spacing: 2) {
+                    Text(reaction.reaction)
+                        .font(.system(size: 14))
+                    Text(reaction.count.formatted())
+                        .font(SharedStyle.Fonts.sub1)
+                        .foregroundStyle(
+                            reaction.reactedByMe
+                                ? metaColor
+                                : SharedStyle.Colors.Text.sub
+                        )
                 }
             }
         }
         .padding(.horizontal, 6)
+        .padding(.vertical, 2)
+        .background(SharedStyle.Colors.Elements.inactive.opacity(0.08), in: Capsule())
+        .contentShape(Capsule())
     }
 
-    var reactionRows: [[MessageReactionSnapshot]] {
-        let reactions = container.message.reactions
-        return stride(from: 0, to: reactions.count, by: 4).map { startIndex in
-            Array(reactions[startIndex ..< min(startIndex + 4, reactions.count)])
+    var ownReactions: [MessageReactionSnapshot] {
+        container.message.reactions.filter { reaction in
+            reaction.reactedByMe
         }
     }
 
-    func reactionButton(_ reaction: MessageReactionSnapshot) -> some View {
-        Button {
-            onReaction(reaction.reaction)
-        } label: {
-            HStack(spacing: 3) {
-                Text(reaction.reaction)
-                Text(reaction.count.formatted())
-                    .font(SharedStyle.Fonts.sub1)
-            }
-            .foregroundStyle(SharedStyle.Colors.Text.main)
-            .padding(.horizontal, SharedStyle.Padding.small)
-            .frame(minHeight: 28)
-            .background(
-                reaction.reactedByMe
-                    ? metaColor.opacity(0.22)
-                    : SharedStyle.Colors.Elements.inactive.opacity(0.14),
-                in: Capsule()
-            )
-            .overlay {
-                Capsule()
-                    .stroke(
-                        metaColor.opacity(reaction.reactedByMe ? 0.65 : 0.18),
-                        lineWidth: 1
-                    )
-            }
+    var availableAttachments: [AttachmentSnapshot] {
+        container.message.attachments.filter { attachment in
+            let state = attachmentStates[attachment.attachmentID] ?? .remote(attachment)
+            return state.phase == .available
         }
-        .buttonStyle(.plain)
-        .disabled(!canReact)
     }
 
     var replyPreview: some View {

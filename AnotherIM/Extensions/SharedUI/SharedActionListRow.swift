@@ -8,6 +8,7 @@ enum SharedActionListRowControlType {
 struct SharedActionListRow<IconOverlay: View, BottomBlock: View>: View {
     let iconType: SharedListRowIconType
     let text: String
+    let avatarLetterSource: String?
     let isTextPlaceholder: Bool
     let controlType: SharedActionListRowControlType
     let action: (() -> Void)?
@@ -17,6 +18,7 @@ struct SharedActionListRow<IconOverlay: View, BottomBlock: View>: View {
     init(
         iconType: SharedListRowIconType,
         text: String,
+        avatarLetterSource: String? = nil,
         isTextPlaceholder: Bool,
         controlType: SharedActionListRowControlType,
         action: (() -> Void)? = nil,
@@ -25,6 +27,7 @@ struct SharedActionListRow<IconOverlay: View, BottomBlock: View>: View {
     ) {
         self.iconType = iconType
         self.text = text
+        self.avatarLetterSource = avatarLetterSource
         self.isTextPlaceholder = isTextPlaceholder
         self.controlType = controlType
         self.action = action
@@ -64,7 +67,8 @@ struct SharedActionListRow<IconOverlay: View, BottomBlock: View>: View {
         HStack(spacing: SharedStyle.Spacing.default) {
             SharedAvatarView(
                 iconType: iconType,
-                iconSize: .medium
+                iconSize: .medium,
+                letterSource: avatarLetterSource
             )
             .overlay(alignment: .bottomTrailing) {
                 iconOverlay

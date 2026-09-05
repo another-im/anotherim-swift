@@ -73,7 +73,8 @@ struct ChatScreen: View {
                         for: viewModel.chat.peerJID,
                         account: viewModel.owner
                     ),
-                    iconSize: .medium
+                    iconSize: .medium,
+                    letterSource: viewModel.chat.peerJID == viewModel.owner ? nil : viewModel.title
                 )
                 .onTapGesture {
                     showConversationInfo()

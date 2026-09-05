@@ -132,7 +132,11 @@ private extension CallScreen {
                 .frame(width: size, height: size)
                 .clipShape(Circle())
         } else {
-            SharedLetterAvatarView(jid: call.peer, size: size)
+            SharedLetterAvatarView(
+                jid: call.peer,
+                size: size,
+                letterSource: call.name
+            )
         }
     }
 

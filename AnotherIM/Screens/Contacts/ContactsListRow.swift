@@ -21,6 +21,7 @@ struct ContactsListRow: View {
         SharedActionListRow(
             iconType: iconType,
             text: displayName,
+            avatarLetterSource: displayName,
             isTextPlaceholder: item == nil,
             controlType: .none,
             iconOverlay: iconMark,

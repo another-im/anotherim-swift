@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 import UIKit
 
@@ -33,11 +34,26 @@ enum SharedListRowIconSize {
 struct SharedAvatarView: View {
     let iconType: SharedListRowIconType
     let iconSize: SharedListRowIconSize
+    let letterSource: String?
+
+    init(
+        iconType: SharedListRowIconType,
+        iconSize: SharedListRowIconSize,
+        letterSource: String? = nil
+    ) {
+        self.iconType = iconType
+        self.iconSize = iconSize
+        self.letterSource = letterSource
+    }
 
     var body: some View {
         switch iconType {
         case .charCircle(let jid):
-            SharedLetterAvatarView(jid: jid, size: iconSize.size)
+            SharedLetterAvatarView(
+                jid: jid,
+                size: iconSize.size,
+                letterSource: letterSource
+            )
 
         case .image(let image, let color):
             image
@@ -58,11 +74,24 @@ struct SharedAvatarView: View {
 struct SharedLetterAvatarView: View {
     let jid: BareJID
     let size: CGFloat
+    let letterSource: String?
+
+    init(
+        jid: BareJID,
+        size: CGFloat,
+        letterSource: String? = nil
+    ) {
+        self.jid = jid
+        self.size = size
+        self.letterSource = letterSource
+    }
 
     var body: some View {
         let bareJID = jid.rawValue
         let style = SharedStyle.Avatar.style(for: bareJID)
-        let letter = SharedStyle.Avatar.letter(for: bareJID)
+        let normalizedName = letterSource?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let letterValue = normalizedName.flatMap { $0.isEmpty ? nil : $0 } ?? bareJID
+        let letter = SharedStyle.Avatar.letter(for: letterValue)
         let fontSize = avatarFontSize(for: letter)
         let font = UIFont.systemFont(ofSize: fontSize, weight: .medium)
         let verticalOffset = (font.capHeight - font.ascender - font.descender) / 2

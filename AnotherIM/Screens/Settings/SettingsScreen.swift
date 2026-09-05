@@ -131,6 +131,7 @@ private extension SettingsScreen {
                 SharedActionListRow(
                     iconType: .charCircle(account.record.bareJID),
                     text: account.record.bareJID.rawValue,
+                    avatarLetterSource: account.nickname,
                     isTextPlaceholder: false,
                     controlType: .switcher(isOn: enabledBinding(for: account)),
                     action: {

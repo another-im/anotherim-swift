@@ -304,6 +304,7 @@ private extension AccountSettingsScreen {
                 isEnabled: viewModel.canEditProfile,
                 isUpdating: avatars.isUpdating(account),
                 selection: $selectedPhoto,
+                letterSource: viewModel.savedNickname,
                 clearAction: {
                     Task {
                         await clearAvatar(account)

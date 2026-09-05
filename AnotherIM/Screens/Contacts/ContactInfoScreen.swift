@@ -78,7 +78,8 @@ private extension ContactInfoScreen {
             VStack(spacing: SharedStyle.Spacing.default) {
                 SharedAvatarView(
                     iconType: avatars.iconType(for: viewModel.peerJID, account: viewModel.owner),
-                    iconSize: .large
+                    iconSize: .large,
+                    letterSource: viewModel.displayName
                 )
 
                 Text(viewModel.displayName)

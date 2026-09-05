@@ -14,7 +14,8 @@ struct ChatListRow: View {
         HStack(spacing: SharedStyle.Spacing.default) {
             SharedAvatarView(
                 iconType: iconType,
-                iconSize: .medium
+                iconSize: .medium,
+                letterSource: chatSummary.peerJID == owner ? nil : displayName
             )
 
             VStack(alignment: .leading, spacing: 6) {

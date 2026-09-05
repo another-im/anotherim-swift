@@ -4,6 +4,7 @@ import SwiftUI
 struct SettingsAccountState: Equatable, Identifiable {
     let record: AccountRecord
     let connection: XMPPConnectionState
+    let nickname: String?
 
     var id: BareJID {
         record.bareJID
@@ -102,8 +103,24 @@ private extension SettingsViewModel {
 
             for record in records {
                 let connection = await runtime.state(for: record.bareJID)
+                let existingNickname = accounts.first {
+                    $0.id == record.bareJID
+                }?.nickname
+                let nickname: String?
+                do {
+                    nickname = try await runtime.nickSnapshot(
+                        for: record.bareJID,
+                        account: record.bareJID
+                    )?.value
+                } catch {
+                    nickname = existingNickname
+                }
                 guard generation == reloadGeneration else { return }
-                values.append(SettingsAccountState(record: record, connection: connection))
+                values.append(SettingsAccountState(
+                    record: record,
+                    connection: connection,
+                    nickname: nickname
+                ))
             }
 
             guard generation == reloadGeneration else { return }
@@ -116,12 +133,24 @@ private extension SettingsViewModel {
     }
 
     func handle(_ event: XMPPEvent, runtime: XMPPRuntime) async {
-        guard let account = event.account, event.kind.affectsConnectionState else { return }
+        guard let account = event.account else { return }
         guard let index = accounts.firstIndex(where: { $0.id == account }) else { return }
+
+        if case .nickChanged(let snapshot) = event.kind, snapshot.jid == account {
+            accounts[index] = SettingsAccountState(
+                record: accounts[index].record,
+                connection: accounts[index].connection,
+                nickname: snapshot.value
+            )
+            return
+        }
+
+        guard event.kind.affectsConnectionState else { return }
         let connection = await runtime.state(for: account)
         accounts[index] = SettingsAccountState(
             record: accounts[index].record,
-            connection: connection
+            connection: connection,
+            nickname: accounts[index].nickname
         )
     }
 }

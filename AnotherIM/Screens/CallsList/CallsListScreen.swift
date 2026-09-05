@@ -65,7 +65,7 @@ private extension CallsListScreen {
                     )
                     .listRowInsets(.zero)
                     .listRowBackground(SharedStyle.Colors.Background.light)
-                    .listRowSeparatorTint(SharedStyle.Colors.Shape.separator)
+                    .listRowSeparator(.hidden)
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                         Button(role: .destructive) {
                             Task {

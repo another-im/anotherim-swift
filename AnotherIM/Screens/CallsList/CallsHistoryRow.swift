@@ -13,61 +13,69 @@ struct CallHistoryRow: View {
     @State private var isVisible = false
 
     var body: some View {
-        Button(action: openContact) {
-            HStack(spacing: SharedStyle.Spacing.default) {
-                SharedAvatarView(
-                    iconType: avatars.iconType(for: item.call.peerJID, account: item.owner),
-                    iconSize: .medium,
-                    letterSource: item.displayName
-                )
+        VStack(spacing: 0) {
+            Button(action: openContact) {
+                HStack(spacing: SharedStyle.Spacing.default) {
+                    SharedAvatarView(
+                        iconType: avatars.iconType(for: item.call.peerJID, account: item.owner),
+                        iconSize: .medium,
+                        letterSource: item.displayName
+                    )
 
-                VStack(alignment: .leading, spacing: SharedStyle.Spacing.medium) {
-                    HStack(spacing: SharedStyle.Spacing.small) {
-                        Text(item.displayName)
-                            .foregroundStyle(SharedStyle.Colors.Text.main)
-                            .font(SharedStyle.Fonts.title2semibold)
-                            .lineLimit(1)
+                    VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
+                        HStack(spacing: SharedStyle.Spacing.small) {
+                            Text(item.displayName)
+                                .foregroundStyle(SharedStyle.Colors.Text.main)
+                                .font(SharedStyle.Fonts.body2)
+                                .lineLimit(1)
 
-                        Spacer()
+                            Spacer()
 
-                        Text(callDate.formatted(date: .omitted, time: .shortened))
-                            .font(SharedStyle.Fonts.body4)
-                            .foregroundStyle(SharedStyle.Colors.Text.sub)
-                    }
+                            Text(callDate.formatted(date: .omitted, time: .shortened))
+                                .font(SharedStyle.Fonts.body4)
+                                .foregroundStyle(SharedStyle.Colors.Text.sub)
+                        }
 
-                    HStack(spacing: SharedStyle.Spacing.medium) {
-                        Image(systemName: directionIcon)
-                            .accessibilityLabel(directionLabel)
+                        HStack(spacing: SharedStyle.Spacing.medium) {
+                            Image(systemName: directionIcon)
+                                .accessibilityLabel(directionLabel)
 
-                        Image(systemName: mediaIcon)
-                            .accessibilityLabel(mediaLabel)
+                            Image(systemName: mediaIcon)
+                                .accessibilityLabel(mediaLabel)
 
-                        Text(mediaLabel)
+                            Text(mediaLabel)
 
-                        Text("·")
-                            .accessibilityHidden(true)
-
-                        Text(outcomeLabel)
-                            .foregroundStyle(outcomeColor)
-
-                        if let durationText {
                             Text("·")
                                 .accessibilityHidden(true)
 
-                            Text(durationText)
-                        }
+                            Text(outcomeLabel)
+                                .foregroundStyle(outcomeColor)
 
-                        Spacer()
+                            if let durationText {
+                                Text("·")
+                                    .accessibilityHidden(true)
+
+                                Text(durationText)
+                            }
+
+                            Spacer()
+                        }
+                        .font(SharedStyle.Fonts.sub1)
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
                     }
-                    .font(SharedStyle.Fonts.body3)
-                    .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }
+                .padding(.horizontal, SharedStyle.Padding.default)
+                .padding(.vertical, SharedStyle.Padding.small)
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, SharedStyle.Padding.default)
-            .padding(.vertical, SharedStyle.Spacing.default)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+
+            Rectangle()
+                .frame(maxWidth: .infinity)
+                .frame(height: 1)
+                .foregroundStyle(SharedStyle.Colors.Background.dark)
         }
-        .buttonStyle(.plain)
+        .background(SharedStyle.Colors.Background.light)
         .onScrollVisibilityChange { visible in
             isVisible = visible
             guard visible, isActive else { return }

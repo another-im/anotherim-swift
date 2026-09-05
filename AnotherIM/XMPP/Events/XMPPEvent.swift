@@ -76,6 +76,7 @@ enum XMPPEventKind: Equatable {
     case messageSyncFailed(sync: MessageSync?, error: XMPPError)
     case httpUploadSlot(HTTPUploadSlot)
     case call(XMPPCallEvent)
+    case callHistoryChanged
     case omemoSelfReady
     case omemoIdentityChanged(OMEMOIdentityChange)
     case omemoIdentitiesChanged(jid: BareJID, identities: [OMEMOIdentitySnapshot])

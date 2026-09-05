@@ -171,6 +171,9 @@ private extension XMPPEventPump {
                 kind = .call(copyCall(call.pointee))
             }
 
+        case AXC_EVENT_CALL_HISTORY_CHANGED:
+            kind = .callHistoryChanged
+
         case AXC_EVENT_CALL_RESULT:
             if let result = axc_client_event_call_result(event) {
                 operationResult = callActionResult(result.pointee)

@@ -8,6 +8,92 @@ struct XMPPCallMedia: OptionSet, Equatable, Sendable {
     static let video = XMPPCallMedia(rawValue: 1 << 1)
 }
 
+enum XMPPCallHistoryDirection: Equatable {
+    case outgoing
+    case incoming
+    case unknown
+
+    init(_ value: axc_call_history_direction_t) {
+        switch value {
+        case AXC_CALL_HISTORY_DIRECTION_OUTGOING:
+            self = .outgoing
+
+        case AXC_CALL_HISTORY_DIRECTION_INCOMING:
+            self = .incoming
+
+        default:
+            self = .unknown
+        }
+    }
+}
+
+enum XMPPCallHistoryOutcome: Equatable {
+    case completed
+    case missed
+    case declined
+    case busy
+    case noAnswer
+    case cancelled
+    case failed
+    case answeredElsewhere
+    case unknown
+
+    init(_ value: axc_call_history_outcome_t) {
+        switch value {
+        case AXC_CALL_HISTORY_OUTCOME_COMPLETED:
+            self = .completed
+
+        case AXC_CALL_HISTORY_OUTCOME_MISSED:
+            self = .missed
+
+        case AXC_CALL_HISTORY_OUTCOME_DECLINED:
+            self = .declined
+
+        case AXC_CALL_HISTORY_OUTCOME_BUSY:
+            self = .busy
+
+        case AXC_CALL_HISTORY_OUTCOME_NO_ANSWER:
+            self = .noAnswer
+
+        case AXC_CALL_HISTORY_OUTCOME_CANCELLED:
+            self = .cancelled
+
+        case AXC_CALL_HISTORY_OUTCOME_FAILED:
+            self = .failed
+
+        case AXC_CALL_HISTORY_OUTCOME_ANSWERED_ELSEWHERE:
+            self = .answeredElsewhere
+
+        default:
+            self = .unknown
+        }
+    }
+}
+
+struct XMPPCallHistoryItem: Equatable {
+    let sessionID: String
+    let peerJID: BareJID
+    let direction: XMPPCallHistoryDirection
+    let media: XMPPCallMedia
+    let startedAt: Int64
+    let connectedAt: Int64?
+    let endedAt: Int64
+    let outcome: XMPPCallHistoryOutcome
+    let seen: Bool
+}
+
+struct XMPPCallHistoryCursor: Equatable {
+    let startedAt: Int64
+    let sessionID: String
+}
+
+struct XMPPCallHistoryPage: Equatable {
+    let items: [XMPPCallHistoryItem]
+    let hasMore: Bool
+    let before: XMPPCallHistoryCursor?
+    let unseenMissedCount: UInt64
+}
+
 struct XMPPCallFeatures: OptionSet, Equatable, Sendable {
     let rawValue: UInt32
 

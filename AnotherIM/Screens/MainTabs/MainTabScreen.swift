@@ -4,24 +4,41 @@ struct MainTabScreen: View {
     @ObservedObject private var appEnv: AppEnvironment
     @StateObject private var contactsViewModel: ContactsListViewModel
     @StateObject private var chatsListViewModel: ChatsListViewModel
+    @StateObject private var callsListViewModel: CallsListViewModel
     @State private var selectedTab: MainTab = .chats
 
     init(appEnv: AppEnvironment) {
         _appEnv = ObservedObject(wrappedValue: appEnv)
         _contactsViewModel = StateObject(wrappedValue: ContactsListViewModel(appEnv: appEnv))
         _chatsListViewModel = StateObject(wrappedValue: ChatsListViewModel(appEnv: appEnv))
+        _callsListViewModel = StateObject(wrappedValue: CallsListViewModel(appEnv: appEnv))
     }
 
     var body: some View {
         SharedTabBar(
             selectedTab: $selectedTab,
             badgeCount: { tab in
-                tab == .chats ? chatsListViewModel.totalUnreadCount : 0
+                switch tab {
+                case .chats:
+                    return chatsListViewModel.totalUnreadCount
+
+                case .calls:
+                    return callsListViewModel.totalUnseenMissedCount
+
+                case .contacts, .settings:
+                    return 0
+                }
             },
             tabViews: {
                 ZStack {
                     ContactsListScreen(viewModel: contactsViewModel)
                         .mainTabVisible(selectedTab == .contacts)
+
+                    CallsListScreen(
+                        viewModel: callsListViewModel,
+                        isActive: selectedTab == .calls
+                    )
+                    .mainTabVisible(selectedTab == .calls)
 
                     ChatsListScreen(
                         viewModel: chatsListViewModel,
@@ -39,6 +56,9 @@ struct MainTabScreen: View {
                 }
             }
         )
+        .task {
+            await callsListViewModel.activate()
+        }
         .task(id: selectedTab) {
             switch selectedTab {
             case .chats:
@@ -47,7 +67,7 @@ struct MainTabScreen: View {
             case .contacts:
                 await contactsViewModel.activate()
 
-            case .settings:
+            case .calls, .settings:
                 break
             }
         }
@@ -58,21 +78,28 @@ struct MainTabScreen: View {
             Task {
                 await contactsViewModel.accountsDidChange()
             }
+            Task {
+                await callsListViewModel.accountsDidChange()
+            }
         }
     }
 }
 
 enum MainTab: SharedTabBarItem {
     case chats
+    case calls
     case contacts
     case settings
 
-    static let allCases: [MainTab] = [.contacts, .chats, .settings]
+    static let allCases: [MainTab] = [.contacts, .calls, .chats, .settings]
 
     var title: String {
         switch self {
         case .chats:
             return String(localized: .tabsNameConversations)
+
+        case .calls:
+            return String(localized: .tabsNameCalls)
 
         case .contacts:
             return String(localized: .tabsNameContacts)
@@ -86,6 +113,9 @@ enum MainTab: SharedTabBarItem {
         switch self {
         case .chats:
             return "bubble.left.fill"
+
+        case .calls:
+            return "phone.fill"
 
         case .contacts:
             return "person.2.fill"

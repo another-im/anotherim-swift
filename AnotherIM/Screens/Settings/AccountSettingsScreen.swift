@@ -270,7 +270,7 @@ private extension AccountSettingsScreen {
                         Task {
                             viewModel.errorMessage = nil
                             await viewModel.saveStatusMessage()
-                            if viewModel.errorMessage == nil {
+                            if !viewModel.canSaveStatusMessage {
                                 isEditingStatus = false
                             }
                         }

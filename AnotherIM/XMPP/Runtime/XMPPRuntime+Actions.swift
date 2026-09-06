@@ -125,6 +125,23 @@ extension XMPPRuntime {
     }
 
     @discardableResult
+    func setInitialPresence(
+        show: PresenceShow = .available,
+        status: String? = nil,
+        priority: Int = 0,
+        account: BareJID
+    ) throws -> XMPPOperationID {
+        let statusCString = try status.map(TemporaryCString.init)
+        var update = axc_presence_update_t()
+        update.show = show.cValue
+        update.status = statusCString?.constPointer
+        update.priority = Int32(priority)
+        return try perform(try requiredClientID(for: account)) { client, operationID in
+            axc_client_presence_set_initial(client, operationID, &update)
+        }
+    }
+
+    @discardableResult
     func setPresenceAvailable(
         show: PresenceShow = .available,
         status: String? = nil,

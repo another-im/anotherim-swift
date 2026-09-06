@@ -81,17 +81,20 @@ final class AccountSettingsViewModel: ObservableObject {
         defer { isWorking = false }
 
         do {
-            if account.enabled, connection.permitsOnlineActions {
-                let runtime = try appEnv.xmppRuntime()
-                guard let clientID = await runtime.clientID(for: bareJID) else {
-                    throw AccountManagementError.unavailable(bareJID)
-                }
-                let operationID = try await runtime.setPresenceAvailable(status: value, account: bareJID)
-                _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
-            }
             try await appEnv.updateAccountStatusMessage(value, for: bareJID)
             savedStatusMessage = value ?? ""
             statusMessage = savedStatusMessage
+
+            guard account.enabled else { return }
+            let runtime = try appEnv.xmppRuntime()
+            guard let clientID = await runtime.clientID(for: bareJID) else { return }
+
+            let initialOperationID = try await runtime.setInitialPresence(status: value, account: bareJID)
+            _ = try await runtime.waitForCompletion(initialOperationID, clientID: clientID)
+
+            guard connection.permitsOnlineActions else { return }
+            let operationID = try await runtime.setPresenceAvailable(status: value, account: bareJID)
+            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
         } catch {
             errorMessage = error.localizedDescription
         }

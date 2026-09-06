@@ -121,6 +121,7 @@ private extension SharedProfileHeader {
             }
             .font(SharedStyle.Fonts.body3)
         }
+        .buttonStyle(.plain)
     }
 
     var canSave: Bool {

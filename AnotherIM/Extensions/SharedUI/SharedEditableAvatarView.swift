@@ -3,6 +3,7 @@ import SwiftUI
 
 struct SharedEditableAvatarView: View {
     let iconType: SharedListRowIconType
+    let iconSize: SharedListRowIconSize
     let letterSource: String?
     let hasAvatar: Bool
     let isEnabled: Bool
@@ -18,10 +19,12 @@ struct SharedEditableAvatarView: View {
         isEnabled: Bool,
         isUpdating: Bool,
         selection: Binding<PhotosPickerItem?>,
+        iconSize: SharedListRowIconSize = .large,
         letterSource: String? = nil,
         clearAction: @escaping () -> Void
     ) {
         self.iconType = iconType
+        self.iconSize = iconSize
         self.hasAvatar = hasAvatar
         self.isEnabled = isEnabled
         self.isUpdating = isUpdating
@@ -76,7 +79,7 @@ private extension SharedEditableAvatarView {
     var avatarLabel: some View {
         SharedAvatarView(
             iconType: iconType,
-            iconSize: .large,
+            iconSize: iconSize,
             letterSource: letterSource
         )
         .overlay(alignment: .bottomTrailing) {

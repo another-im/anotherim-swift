@@ -83,17 +83,29 @@ private extension ContactAttachmentsScreen {
             if viewModel.mediaItems.isEmpty {
                 emptyState
             } else {
-                LazyVGrid(columns: mediaColumns, spacing: 1) {
-                    ForEach(viewModel.mediaItems) { item in
-                        Button {
-                            open(item.attachment)
-                        } label: {
-                            mediaPreview(item)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(viewModel.busyAttachmentIDs.contains(item.attachment.attachmentID))
-                        .contextMenu {
-                            attachmentMenu(item.attachment)
+                LazyVStack(alignment: .leading, spacing: SharedStyle.Spacing.default) {
+                    ForEach(monthSections(viewModel.mediaItems)) { section in
+                        VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
+                            Text(monthTitle(section.month))
+                                .font(SharedStyle.Fonts.body3semibold)
+                                .foregroundStyle(SharedStyle.Colors.Text.sub)
+                                .textCase(.uppercase)
+                                .padding(.horizontal, SharedStyle.Padding.default)
+
+                            LazyVGrid(columns: mediaColumns, spacing: 1) {
+                                ForEach(section.items) { item in
+                                    Button {
+                                        open(item.attachment)
+                                    } label: {
+                                        mediaPreview(item)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .disabled(viewModel.busyAttachmentIDs.contains(item.attachment.attachmentID))
+                                    .contextMenu {
+                                        attachmentMenu(item.attachment)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -109,8 +121,15 @@ private extension ContactAttachmentsScreen {
                 emptyState
                     .listRowBackground(Color.clear)
             } else {
-                ForEach(viewModel.fileItems) { item in
-                    fileRow(item)
+                ForEach(monthSections(viewModel.fileItems)) { section in
+                    Section {
+                        ForEach(section.items) { item in
+                            fileRow(item)
+                        }
+                    } header: {
+                        Text(monthTitle(section.month))
+                            .textCase(.uppercase)
+                    }
                 }
             }
 
@@ -271,6 +290,34 @@ private extension ContactAttachmentsScreen {
         if mediaType == "application/pdf" { return "doc.richtext.fill" }
         return "doc.fill"
     }
+
+    func monthSections(_ items: [ContactAttachmentItem]) -> [ContactAttachmentMonthSection] {
+        let calendar = Calendar.autoupdatingCurrent
+        let grouped = Dictionary(grouping: items) { item in
+            let components = calendar.dateComponents([.year, .month], from: item.timestamp)
+            return calendar.date(from: components) ?? item.timestamp
+        }
+        return grouped.map { month, items in
+            ContactAttachmentMonthSection(
+                month: month,
+                items: items.sorted { $0.timestamp > $1.timestamp }
+            )
+        }
+        .sorted { $0.month > $1.month }
+    }
+
+    func monthTitle(_ month: Date) -> String {
+        let calendar = Calendar.autoupdatingCurrent
+        if calendar.isDate(month, equalTo: Date.now, toGranularity: .month) {
+            return String(localized: "This Month")
+        }
+        if let previousMonth = calendar.date(byAdding: .month, value: -1, to: Date.now),
+           calendar.isDate(month, equalTo: previousMonth, toGranularity: .month)
+        {
+            return String(localized: "Last Month")
+        }
+        return month.formatted(.dateTime.month(.wide).year())
+    }
 }
 
 private enum ContactAttachmentSection: String, CaseIterable, Identifiable {
@@ -289,6 +336,15 @@ private enum ContactAttachmentSection: String, CaseIterable, Identifiable {
         case .files:
             String(localized: .contactAttachmentsFiles)
         }
+    }
+}
+
+private struct ContactAttachmentMonthSection: Identifiable {
+    let month: Date
+    let items: [ContactAttachmentItem]
+
+    var id: Date {
+        month
     }
 }
 

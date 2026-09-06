@@ -75,57 +75,42 @@ struct ContactInfoScreen: View {
 private extension ContactInfoScreen {
     var profileSection: some View {
         Section {
-            VStack(spacing: SharedStyle.Spacing.default) {
-                SharedAvatarView(
-                    iconType: avatars.iconType(for: viewModel.peerJID, account: viewModel.owner),
-                    iconSize: .large,
-                    letterSource: viewModel.displayName
-                )
-
-                Text(viewModel.displayName)
-                    .font(SharedStyle.Fonts.head2semibold)
-                    .foregroundStyle(SharedStyle.Colors.Text.main)
-
-                Button {
+            SharedProfileHeader(
+                name: viewModel.displayName,
+                editValue: viewModel.rosterName,
+                jid: viewModel.peerJID.rawValue,
+                isEditable: viewModel.canEditRoster,
+                isWorking: viewModel.isWorking,
+                onSave: { name in
+                    viewModel.rosterName = name
+                    Task {
+                        await viewModel.saveRosterName()
+                    }
+                },
+                onCopy: {
                     UIPasteboard.general.string = viewModel.peerJID.rawValue
                     router.showStatusToast(.normal(
                         iconName: "document.on.document",
                         title: String(localized: .contactInfoCopyJidConfirmation)
                     ))
-                } label: {
-                    HStack(spacing: SharedStyle.Spacing.small) {
-                        Text(viewModel.peerJID.rawValue)
-                            .foregroundStyle(SharedStyle.Colors.Text.sub)
-                        Image(systemName: "document.on.document")
-                            .foregroundStyle(SharedStyle.Colors.Elements.active)
-                    }
-                    .font(SharedStyle.Fonts.body3)
                 }
-
+            ) {
+                SharedAvatarView(
+                    iconType: avatars.iconType(for: viewModel.peerJID, account: viewModel.owner),
+                    iconSize: .profile,
+                    letterSource: viewModel.displayName
+                )
+            } actions: {
                 if let calls = env.calls {
                     callActions(calls)
                 }
             }
-            .frame(maxWidth: .infinity)
         }
         .listRowBackground(Color.clear)
     }
 
     var statusSection: some View {
         Section {
-            SharedListAttributedRow(
-                leadingItem: {
-                    Image(systemName: "person")
-                        .font(SharedStyle.Fonts.head2semibold)
-                },
-                title: String(localized: "Bare JID"),
-                role: .normal,
-                trailingItem: {
-                    Text(viewModel.rosterItem?.jid.rawValue ?? String(localized: "Unknown"))
-                        .foregroundColor(SharedStyle.Colors.Text.sub)
-                }
-            )
-
             SharedListAttributedRow(
                 leadingItem: {
                     Image(systemName: "network")

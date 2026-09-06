@@ -13,6 +13,7 @@ enum SharedListRowIconSize {
     case small
     case medium
     case large
+    case profile
 
     var size: CGFloat {
         switch self {
@@ -27,6 +28,9 @@ enum SharedListRowIconSize {
 
         case .large:
             return 100.0
+
+        case .profile:
+            return 112.0
         }
     }
 }

@@ -8,6 +8,7 @@ struct AccountSettingsScreen: View {
     @EnvironmentObject private var avatars: AvatarService
     @StateObject private var viewModel: AccountSettingsViewModel
     @State private var selectedPhoto: PhotosPickerItem?
+    @State private var isEditingStatus = false
     @State private var showsPasswordSheet = false
     @State private var pendingPasswordChange: String?
     @State private var showsClearHistoryAlert = false
@@ -21,7 +22,7 @@ struct AccountSettingsScreen: View {
     var body: some View {
         Form {
             if let account = viewModel.account {
-                avatarSection(account)
+                profileSection(account)
                 presenceSection
                 stuffSection(account)
                 accountActionsSection(account)
@@ -147,43 +148,131 @@ struct AccountSettingsScreen: View {
 }
 
 private extension AccountSettingsScreen {
-    func avatarSection(_ account: AccountRecord) -> some View {
-        Section(String(localized: .settingsProfileEdit)) {
-            profileAvatar(account.bareJID)
-                .padding(.vertical, SharedStyle.Padding.small)
-
-            if !viewModel.canEditProfile {
-                Text(String(localized: .settingsProfileOffline))
-                    .font(SharedStyle.Fonts.body3)
-                    .foregroundStyle(SharedStyle.Colors.Text.sub)
+    func profileSection(_ account: AccountRecord) -> some View {
+        Section {
+            SharedProfileHeader(
+                name: accountDisplayName(account),
+                editValue: viewModel.nickname,
+                jid: account.bareJID.rawValue,
+                isEditable: viewModel.canEditProfile,
+                isWorking: viewModel.isWorking,
+                onSave: { name in
+                    viewModel.nickname = name
+                    Task {
+                        await viewModel.saveNickname()
+                    }
+                },
+                onCopy: {
+                    UIPasteboard.general.string = account.bareJID.rawValue
+                    router.showStatusToast(.normal(
+                        iconName: "document.on.document",
+                        title: String(localized: .settingsProfileCopyJidConfirmation)
+                    ))
+                }
+            ) {
+                SharedEditableAvatarView(
+                    iconType: avatars.iconType(for: account.bareJID, account: account.bareJID),
+                    hasAvatar: avatars.hasAvatar(for: account.bareJID, account: account.bareJID),
+                    isEnabled: viewModel.canEditProfile,
+                    isUpdating: avatars.isUpdating(account.bareJID),
+                    selection: $selectedPhoto,
+                    iconSize: .profile,
+                    letterSource: viewModel.savedNickname,
+                    clearAction: {
+                        Task {
+                            await clearAvatar(account.bareJID)
+                        }
+                    }
+                )
+            } actions: {
+                if !viewModel.canEditProfile {
+                    Text(String(localized: .settingsProfileOffline))
+                        .font(SharedStyle.Fonts.body3)
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
+                }
             }
         }
+        .listRowBackground(Color.clear)
     }
 
     var presenceSection: some View {
-        Section(String(localized: "Current status")) {
-            SharedListAttributedRow(
-                leadingItem: {
-                    Image(systemName: "info")
-                        .font(SharedStyle.Fonts.head2semibold)
-                        .foregroundStyle(SharedStyle.Colors.Elements.active)
-                        .symbolRenderingMode(.hierarchical)
-                        .frame(width: 24, height: 24, alignment: .center)
-                },
-                title: String(localized: "Status"),
-                role: .normal,
-                trailingItem: {
-                    EmptyView()
-                },
-                action: {
-                    // showsLocalRemovalAlert = true
-                }
-            )
-            .disabled(!viewModel.canSaveStatusMessage || viewModel.isWorking)
+        Section(String(localized: "Status")) {
+            if isEditingStatus {
+                statusEditor
+            } else {
+                statusValue
+            }
 
             Text(.settingsAccountPresenceFooter)
                 .foregroundColor(SharedStyle.Colors.Text.sub)
                 .font(SharedStyle.Fonts.sub1)
+        }
+    }
+
+    @ViewBuilder
+    var statusValue: some View {
+        if viewModel.savedStatusMessage.isEmpty {
+            Button(action: beginStatusEditing) {
+                HStack {
+                    Spacer()
+                    Image(systemName: "pencil")
+                        .foregroundStyle(SharedStyle.Colors.Elements.active)
+                }
+                .frame(minHeight: SharedListRowIconSize.extraSmall.size)
+            }
+            .buttonStyle(.plain)
+        } else {
+            Button(action: beginStatusEditing) {
+                (
+                    Text(viewModel.savedStatusMessage)
+                        + Text(" ")
+                        + Text(Image(systemName: "pencil"))
+                )
+                .font(SharedStyle.Fonts.body2)
+                .foregroundStyle(SharedStyle.Colors.Text.main)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    var statusEditor: some View {
+        VStack(alignment: .leading, spacing: SharedStyle.Spacing.default) {
+            TextField(
+                String(localized: "Status"),
+                text: $viewModel.statusMessage,
+                axis: .vertical
+            )
+            .textFieldStyle(.plain)
+            .font(SharedStyle.Fonts.body2)
+            .foregroundStyle(SharedStyle.Colors.Text.main)
+            .tint(SharedStyle.Colors.Elements.active)
+            .fixedSize(horizontal: false, vertical: true)
+            .disabled(viewModel.isWorking)
+
+            HStack {
+                Spacer()
+
+                Button(.globalCancel) {
+                    viewModel.statusMessage = viewModel.savedStatusMessage
+                    isEditingStatus = false
+                }
+                .disabled(viewModel.isWorking)
+
+                if viewModel.canSaveStatusMessage {
+                    Button(.globalSave) {
+                        Task {
+                            viewModel.errorMessage = nil
+                            await viewModel.saveStatusMessage()
+                            if viewModel.errorMessage == nil {
+                                isEditingStatus = false
+                            }
+                        }
+                    }
+                    .disabled(viewModel.isWorking)
+                }
+            }
+            .font(SharedStyle.Fonts.body3)
         }
     }
 
@@ -296,39 +385,16 @@ private extension AccountSettingsScreen {
         }
     }
 
-    func profileAvatar(_ account: BareJID) -> some View {
-        VStack(spacing: SharedStyle.Spacing.default) {
-            SharedEditableAvatarView(
-                iconType: avatars.iconType(for: account, account: account),
-                hasAvatar: avatars.hasAvatar(for: account, account: account),
-                isEnabled: viewModel.canEditProfile,
-                isUpdating: avatars.isUpdating(account),
-                selection: $selectedPhoto,
-                letterSource: viewModel.savedNickname,
-                clearAction: {
-                    Task {
-                        await clearAvatar(account)
-                    }
-                }
-            )
+    func beginStatusEditing() {
+        viewModel.statusMessage = viewModel.savedStatusMessage
+        isEditingStatus = true
+    }
 
-            Button {
-                UIPasteboard.general.string = account.rawValue
-                router.showStatusToast(.normal(
-                    iconName: "document.on.document",
-                    title: String(localized: .settingsProfileCopyJidConfirmation)
-                ))
-            } label: {
-                HStack(spacing: SharedStyle.Spacing.small) {
-                    Text(account.rawValue)
-                        .foregroundStyle(SharedStyle.Colors.Text.sub)
-                    Image(systemName: "document.on.document")
-                        .foregroundStyle(SharedStyle.Colors.Elements.active)
-                }
-                .font(SharedStyle.Fonts.body3)
-            }
-        }
-        .frame(maxWidth: .infinity)
+    func accountDisplayName(_ account: AccountRecord) -> String {
+        let nickname = viewModel.savedNickname.trimmingCharacters(in: .whitespacesAndNewlines)
+        return nickname.isEmpty
+            ? account.bareJID.localpart ?? account.bareJID.rawValue
+            : nickname
     }
 
     func importAvatar(_ item: PhotosPickerItem) async {

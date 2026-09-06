@@ -4,6 +4,9 @@
     "" : {
 
     },
+    " " : {
+
+    },
     "·" : {
 
     },
@@ -72,9 +75,6 @@
 
     },
     "Attachment source" : {
-
-    },
-    "Bare JID" : {
 
     },
     "Call.action.answer" : {
@@ -2266,13 +2266,13 @@
         }
       }
     },
-    "Current status" : {
-
-    },
     "Damaged fingerprint" : {
 
     },
     "Delete" : {
+
+    },
+    "Edit name" : {
 
     },
     "Files" : {
@@ -2365,6 +2365,9 @@
           }
         }
       }
+    },
+    "Last Month" : {
+
     },
     "Login.btn" : {
       "extractionState" : "manual",
@@ -5076,7 +5079,7 @@
         }
       }
     },
-    "Unknown" : {
+    "This Month" : {
 
     }
   },

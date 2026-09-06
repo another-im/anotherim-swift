@@ -280,6 +280,7 @@ private extension AccountSettingsScreen {
                 }
             }
             .font(SharedStyle.Fonts.body3)
+            .buttonStyle(.plain)
         }
     }
 

@@ -77,6 +77,9 @@
     "Attachment source" : {
 
     },
+    "Bare JID" : {
+
+    },
     "Call.action.answer" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2265,6 +2268,9 @@
           }
         }
       }
+    },
+    "Current status" : {
+
     },
     "Damaged fingerprint" : {
 
@@ -5080,6 +5086,9 @@
       }
     },
     "This Month" : {
+
+    },
+    "Unknown" : {
 
     }
   },

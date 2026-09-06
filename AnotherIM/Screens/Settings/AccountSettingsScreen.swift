@@ -196,7 +196,7 @@ private extension AccountSettingsScreen {
     }
 
     var presenceSection: some View {
-        Section(String(localized: "Status")) {
+        Section(String(localized: "Current status")) {
             if isEditingStatus {
                 statusEditor
             } else {
@@ -211,10 +211,15 @@ private extension AccountSettingsScreen {
 
     @ViewBuilder
     var statusValue: some View {
-        if viewModel.savedStatusMessage.isEmpty {
+        if viewModel.statusMessage.isEmpty {
             Button(action: beginStatusEditing) {
-                HStack {
+                HStack(spacing: SharedStyle.Spacing.small) {
+                    Text(String(localized: "Status"))
+                        .font(SharedStyle.Fonts.body2)
+                        .foregroundStyle(SharedStyle.Colors.Text.placeholder)
+
                     Spacer()
+
                     Image(systemName: "pencil")
                         .foregroundStyle(SharedStyle.Colors.Elements.active)
                 }
@@ -224,13 +229,14 @@ private extension AccountSettingsScreen {
         } else {
             Button(action: beginStatusEditing) {
                 (
-                    Text(viewModel.savedStatusMessage)
+                    Text(viewModel.statusMessage)
                         + Text(" ")
                         + Text(Image(systemName: "pencil"))
                 )
                 .font(SharedStyle.Fonts.body2)
                 .foregroundStyle(SharedStyle.Colors.Text.main)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
             }
             .buttonStyle(.plain)
         }
@@ -386,7 +392,6 @@ private extension AccountSettingsScreen {
     }
 
     func beginStatusEditing() {
-        viewModel.statusMessage = viewModel.savedStatusMessage
         isEditingStatus = true
     }
 

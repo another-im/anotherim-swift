@@ -113,6 +113,19 @@ private extension ContactInfoScreen {
         Section {
             SharedListAttributedRow(
                 leadingItem: {
+                    Image(systemName: "person")
+                        .font(SharedStyle.Fonts.head2semibold)
+                },
+                title: String(localized: "Bare JID"),
+                role: .normal,
+                trailingItem: {
+                    Text(viewModel.rosterItem?.jid.rawValue ?? String(localized: "Unknown"))
+                        .foregroundColor(SharedStyle.Colors.Text.sub)
+                }
+            )
+
+            SharedListAttributedRow(
+                leadingItem: {
                     Image(systemName: "network")
                         .font(SharedStyle.Fonts.head2semibold)
                 },

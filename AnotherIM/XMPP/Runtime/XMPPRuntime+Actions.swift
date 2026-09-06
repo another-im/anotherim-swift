@@ -131,13 +131,17 @@ extension XMPPRuntime {
         priority: Int = 0,
         account: BareJID
     ) throws -> XMPPOperationID {
-        let statusCString = try status.map(TemporaryCString.init)
         var update = axc_presence_update_t()
         update.show = show.cValue
-        update.status = statusCString?.constPointer
         update.priority = Int32(priority)
         return try perform(try requiredClientID(for: account)) { client, operationID in
-            axc_client_presence_set_initial(client, operationID, &update)
+            guard let status else {
+                return axc_client_presence_set_initial(client, operationID, &update)
+            }
+            return status.withCString { statusPointer in
+                update.status = statusPointer
+                return axc_client_presence_set_initial(client, operationID, &update)
+            }
         }
     }
 
@@ -148,13 +152,17 @@ extension XMPPRuntime {
         priority: Int = 0,
         account: BareJID
     ) throws -> XMPPOperationID {
-        let statusCString = try status.map(TemporaryCString.init)
         var update = axc_presence_update_t()
         update.show = show.cValue
-        update.status = statusCString?.constPointer
         update.priority = Int32(priority)
         return try perform(try requiredClientID(for: account)) { client, operationID in
-            axc_client_presence_available(client, operationID, &update)
+            guard let status else {
+                return axc_client_presence_available(client, operationID, &update)
+            }
+            return status.withCString { statusPointer in
+                update.status = statusPointer
+                return axc_client_presence_available(client, operationID, &update)
+            }
         }
     }
 

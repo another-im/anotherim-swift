@@ -9,6 +9,7 @@ struct AccountSettingsScreen: View {
     @StateObject private var viewModel: AccountSettingsViewModel
     @State private var selectedPhoto: PhotosPickerItem?
     @State private var isEditingStatus = false
+    @State private var statusDraft = ""
     @State private var showsPasswordSheet = false
     @State private var pendingPasswordChange: String?
     @State private var showsClearHistoryAlert = false
@@ -211,7 +212,7 @@ private extension AccountSettingsScreen {
 
     @ViewBuilder
     var statusValue: some View {
-        if viewModel.statusMessage.isEmpty {
+        if viewModel.savedStatusMessage.isEmpty {
             Button(action: beginStatusEditing) {
                 HStack(spacing: SharedStyle.Spacing.small) {
                     Text(String(localized: "Status"))
@@ -229,7 +230,7 @@ private extension AccountSettingsScreen {
         } else {
             Button(action: beginStatusEditing) {
                 (
-                    Text(viewModel.statusMessage)
+                    Text(viewModel.savedStatusMessage)
                         + Text(" ")
                         + Text(Image(systemName: "pencil"))
                 )
@@ -246,7 +247,7 @@ private extension AccountSettingsScreen {
         VStack(alignment: .leading, spacing: SharedStyle.Spacing.default) {
             TextField(
                 String(localized: "Status"),
-                text: $viewModel.statusMessage,
+                text: $statusDraft,
                 axis: .vertical
             )
             .textFieldStyle(.plain)
@@ -260,17 +261,17 @@ private extension AccountSettingsScreen {
                 Spacer()
 
                 Button(.globalCancel) {
-                    viewModel.statusMessage = viewModel.savedStatusMessage
+                    statusDraft = viewModel.savedStatusMessage
                     isEditingStatus = false
                 }
                 .disabled(viewModel.isWorking)
 
-                if viewModel.canSaveStatusMessage {
+                if viewModel.canSaveStatusMessage(statusDraft) {
                     Button(.globalSave) {
+                        let statusMessage = statusDraft
                         Task {
                             viewModel.errorMessage = nil
-                            await viewModel.saveStatusMessage()
-                            if !viewModel.canSaveStatusMessage {
+                            if await viewModel.saveStatusMessage(statusMessage) {
                                 isEditingStatus = false
                             }
                         }
@@ -392,6 +393,7 @@ private extension AccountSettingsScreen {
     }
 
     func beginStatusEditing() {
+        statusDraft = viewModel.savedStatusMessage
         isEditingStatus = true
     }
 

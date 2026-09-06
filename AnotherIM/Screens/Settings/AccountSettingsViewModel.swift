@@ -8,7 +8,6 @@ final class AccountSettingsViewModel: ObservableObject {
     @Published private(set) var connection: XMPPConnectionState = .stopped
     @Published var nickname = ""
     @Published private(set) var savedNickname = ""
-    @Published var statusMessage = ""
     @Published private(set) var savedStatusMessage = ""
     @Published private(set) var registrationChallenge: RegistrationChallenge?
     @Published private(set) var registrationInitialValues: [String: [String]] = [:]
@@ -41,7 +40,7 @@ final class AccountSettingsViewModel: ObservableObject {
         canEditProfile && normalized(nickname) != normalized(savedNickname)
     }
 
-    var canSaveStatusMessage: Bool {
+    func canSaveStatusMessage(_ statusMessage: String) -> Bool {
         account != nil && normalized(statusMessage) != normalized(savedStatusMessage)
     }
 
@@ -74,8 +73,8 @@ final class AccountSettingsViewModel: ObservableObject {
         }
     }
 
-    func saveStatusMessage() async {
-        guard !isWorking, let account else { return }
+    func saveStatusMessage(_ statusMessage: String) async -> Bool {
+        guard !isWorking, let account else { return false }
         let value = normalized(statusMessage)
         isWorking = true
         defer { isWorking = false }
@@ -83,21 +82,27 @@ final class AccountSettingsViewModel: ObservableObject {
         do {
             try await appEnv.updateAccountStatusMessage(value, for: bareJID)
             savedStatusMessage = value ?? ""
-            statusMessage = savedStatusMessage
+        } catch {
+            errorMessage = error.localizedDescription
+            return false
+        }
 
-            guard account.enabled else { return }
+        guard account.enabled else { return true }
+
+        do {
             let runtime = try appEnv.xmppRuntime()
-            guard let clientID = await runtime.clientID(for: bareJID) else { return }
+            guard let clientID = await runtime.clientID(for: bareJID) else { return true }
 
             let initialOperationID = try await runtime.setInitialPresence(status: value, account: bareJID)
             _ = try await runtime.waitForCompletion(initialOperationID, clientID: clientID)
 
-            guard connection.permitsOnlineActions else { return }
+            guard connection.permitsOnlineActions else { return true }
             let operationID = try await runtime.setPresenceAvailable(status: value, account: bareJID)
             _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
         } catch {
             errorMessage = error.localizedDescription
         }
+        return true
     }
 
     func clearMessageHistory() async -> Bool {
@@ -231,11 +236,7 @@ private extension AccountSettingsViewModel {
     }
 
     func applyStatusMessage(_ value: String?) {
-        let shouldReplace = normalized(statusMessage) == normalized(savedStatusMessage)
         savedStatusMessage = value ?? ""
-        if shouldReplace {
-            statusMessage = savedStatusMessage
-        }
     }
 
     @discardableResult

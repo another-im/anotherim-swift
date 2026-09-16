@@ -189,21 +189,11 @@ struct MessageChange: Equatable {
     let localID: String
 }
 
-enum MessageSyncReason: Equatable {
-    case initial
-    case catchUp
-    case pagination
-}
-
 struct MessageSync: Equatable {
-    let syncID: UInt64
-    let reason: MessageSyncReason
     let dialogJID: BareJID?
     let importedCount: Int
     let complete: Bool
     let hasMoreBefore: Bool
-    let firstArchiveID: String?
-    let lastArchiveID: String?
 }
 
 enum MessageChatState: Equatable {

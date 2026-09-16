@@ -324,17 +324,19 @@ private extension XMPPEventPump {
 
         case AXC_EVENT_MESSAGE_ARCHIVE_RESULT:
             if let result = axc_client_event_message_archive_result(event) {
+                if result.pointee.operation_id != 0 {
+                    operationResult = actionResult(
+                        operationID: result.pointee.operation_id,
+                        actionType: UInt32(result.pointee.operation.rawValue),
+                        status: result.pointee.status
+                    )
+                }
                 let dialog = string(result.pointee.dialog_jid).flatMap { try? BareJID($0) }
-                let reason: MessageSyncReason = dialog == nil ? .initial : .pagination
                 let sync = MessageSync(
-                    syncID: 0,
-                    reason: reason,
                     dialogJID: dialog,
                     importedCount: result.pointee.imported_count,
                     complete: result.pointee.complete,
-                    hasMoreBefore: result.pointee.has_more_before,
-                    firstArchiveID: nil,
-                    lastArchiveID: nil
+                    hasMoreBefore: result.pointee.has_more_before
                 )
                 kind = result.pointee.status == AXC_STATUS_OK
                     ? .messageSyncFinished(sync)

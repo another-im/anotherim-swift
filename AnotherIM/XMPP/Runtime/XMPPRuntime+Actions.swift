@@ -286,7 +286,10 @@ extension XMPPRuntime {
     @discardableResult
     func fetchVCard(_ jid: BareJID, account: BareJID) throws -> XMPPOperationID {
         let jidCString = try TemporaryCString(jid.rawValue)
-        return try perform(try requiredClientID(for: account)) { client, operationID in
+        return try perform(
+            try requiredClientID(for: account),
+            completionHint: .vCard(jid)
+        ) { client, operationID in
             axc_client_vcard_get(client, operationID, jidCString.constPointer)
         }
     }
@@ -295,7 +298,10 @@ extension XMPPRuntime {
     func setVCard(_ update: VCardUpdate, account: BareJID) throws -> XMPPOperationID {
         let fullName = try update.fullName.map(TemporaryCString.init)
         let nickname = try update.nickname.map(TemporaryCString.init)
-        return try perform(try requiredClientID(for: account)) { client, operationID in
+        return try perform(
+            try requiredClientID(for: account),
+            completionHint: .vCard(account)
+        ) { client, operationID in
             axc_client_vcard_set(
                 client,
                 operationID,
@@ -338,19 +344,6 @@ extension XMPPRuntime {
     }
 
     @discardableResult
-    func setCarbonsEnabled(_: Bool, account: BareJID) throws -> XMPPOperationID {
-        try completeLocalOperation(try requiredClientID(for: account))
-    }
-
-    @discardableResult
-    func setOMEMOEnabled(_ enabled: Bool, account: BareJID) throws -> XMPPOperationID {
-        guard enabled else {
-            throw XMPPError.from(code: AXC_STATUS_UNSUPPORTED)
-        }
-        return try completeLocalOperation(try requiredClientID(for: account))
-    }
-
-    @discardableResult
     func confirmOMEMOPlaintext(for jid: BareJID, account: BareJID) throws -> XMPPOperationID {
         let jidCString = try TemporaryCString(jid.rawValue)
         return try perform(try requiredClientID(for: account)) { client, operationID in
@@ -378,8 +371,7 @@ extension XMPPRuntime {
             kind: .omemoSyncStarted(OMEMOSync(
                 operationID: operationID,
                 jid: jid,
-                status: .discoveringDevices,
-                revision: 0
+                status: .discoveringDevices
             ))
         )
         return operationID
@@ -714,7 +706,7 @@ extension XMPPRuntime {
 
     func requiredOnlineAccountClientID(_ account: BareJID) throws -> XMPPClientID {
         let clientID = try requiredClientID(for: account)
-        guard clients[clientID]?.state.permitsOnlineActions == true else {
+        guard try clientState(clientID).permitsOnlineActions else {
             throw XMPPError.from(code: AXC_STATUS_BUSY)
         }
         return clientID

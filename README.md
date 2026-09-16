@@ -4,15 +4,17 @@ This is the source code for the another.im XMPP iOS app.
 
 Generate project: 
 
-   ```bash
-   ./gen.sh
-   ```
-   
-> ❗ If the script does not run, add execution rights:
->
-> ```bash
-> chmod +x gen.sh
-> ```
+xcodegen and swiftlint should be installed with:
+
+```sh
+brew install xcodegen swiftlint
+```
+
+and then:
+
+```sh
+xcodegen .
+```
 
 # License
 

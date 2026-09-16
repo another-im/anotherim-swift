@@ -6,7 +6,7 @@ extension XMPPRuntime {
     func startCall(to peer: BareJID, media: XMPPCallMedia, account: BareJID) throws -> XMPPOperationID? {
         guard
             let clientID = accountClients[account],
-            clients[clientID]?.state.permitsOnlineActions == true
+            try clientState(clientID).permitsOnlineActions
         else { return nil }
         let peerCString = try TemporaryCString(peer.rawValue)
         return try perform(clientID) { client, operationID in

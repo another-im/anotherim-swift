@@ -328,7 +328,7 @@ extension XMPPRuntime {
                 ))
             }
         }
-        return ChatSnapshot(revision: 0, items: items)
+        return ChatSnapshot(items: items)
     }
 
     func rosterSnapshot(clientID: XMPPClientID) throws -> RosterSnapshot {
@@ -368,7 +368,6 @@ extension XMPPRuntime {
             }
         }
         return RosterSnapshot(
-            revision: 0,
             version: string(snapshot.pointee.version),
             items: items.sorted()
         )
@@ -407,11 +406,7 @@ extension XMPPRuntime {
                             resource: string(resource.resource) ?? "",
                             show: presenceShow(resource.show),
                             status: string(resource.status),
-                            priority: Int(resource.priority),
-                            capabilitiesNode: nil,
-                            capabilitiesVersion: nil,
-                            capabilitiesHash: nil,
-                            updatedAt: Date()
+                            priority: Int(resource.priority)
                         ))
                     }
                 }
@@ -423,12 +418,11 @@ extension XMPPRuntime {
                     priority: Int(contact.priority),
                     resources: resources,
                     pendingInboundSubscription: contact.pending_inbound_subscription,
-                    pendingOutboundSubscription: contact.pending_outbound_subscription,
-                    updatedAt: Date()
+                    pendingOutboundSubscription: contact.pending_outbound_subscription
                 ))
             }
         }
-        return PresenceRosterSnapshot(revision: 0, contacts: contacts)
+        return PresenceRosterSnapshot(contacts: contacts)
     }
 
     func nickSnapshot(jid: BareJID, clientID: XMPPClientID) throws -> NickSnapshot? {
@@ -477,7 +471,6 @@ extension XMPPRuntime {
             jid: jid,
             hash: string(snapshot.pointee.identifier),
             mimeType: string(snapshot.pointee.mime),
-            source: .unknown,
             byteCount: length,
             width: UInt32(snapshot.pointee.width),
             height: UInt32(snapshot.pointee.height),
@@ -647,7 +640,6 @@ extension XMPPRuntime {
 
         return OMEMODialogSnapshot(
             jid: jid,
-            revision: 0,
             status: status,
             trustedCount: trustedCount,
             unknownCount: unknownCount,

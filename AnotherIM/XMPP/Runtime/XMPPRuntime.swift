@@ -15,6 +15,7 @@ actor XMPPRuntime {
     private var subscriptionRequests: [BareJID: Set<BareJID>] = [:]
     private var subscribers: [UUID: AsyncStream<XMPPEvent>.Continuation] = [:]
     private var operationClients: [XMPPOperationID: XMPPClientID] = [:]
+    private var operationSnapshotHints: [XMPPOperationID: XMPPSnapshotHint] = [:]
     private var pendingOperations: [XMPPOperationID: PendingOperation] = [:]
     private var completedOperations: [XMPPOperationID: CompletedOperation] = [:]
     private var completedOperationOrder: [XMPPOperationID] = []
@@ -103,10 +104,15 @@ actor XMPPRuntime {
     }
 
     func state(for bareJID: BareJID) -> XMPPConnectionState {
-        guard let clientID = accountClients[bareJID], let context = clients[clientID] else {
-            return .stopped
-        }
-        return context.state
+        guard let clientID = accountClients[bareJID] else { return .stopped }
+        return (try? clientState(clientID)) ?? .stopped
+    }
+
+    func clientState(_ clientID: XMPPClientID) throws -> XMPPConnectionState {
+        let client = try requiredClientPointer(for: clientID)
+        var snapshot = axc_client_lifecycle_snapshot_t()
+        try checkXMPP(axc_client_lifecycle_snapshot(client, &snapshot))
+        return XMPPConnectionState(snapshot)
     }
 
     func pendingSubscriptionRequests(for bareJID: BareJID) -> [BareJID] {
@@ -252,14 +258,14 @@ extension XMPPRuntime {
     }
 
     private func disconnectBeforeDestroy(_ clientID: XMPPClientID) async throws {
-        guard clients[clientID]?.state != .stopped else { return }
+        guard try clientState(clientID) != .stopped else { return }
 
         let operationID = try disconnect(clientID)
         _ = try await waitForCompletion(operationID, clientID: clientID)
 
         let clock = ContinuousClock()
         let deadline = clock.now.advanced(by: .seconds(5))
-        while clients[clientID]?.state != .stopped {
+        while try clientState(clientID) != .stopped {
             guard clock.now < deadline else {
                 throw XMPPError.from(code: AXC_STATUS_TIMEOUT)
             }
@@ -302,9 +308,7 @@ extension XMPPRuntime {
         let clientID = allocateClientID()
         clients[clientID] = ClientContext(
             pointer: client,
-            purpose: purpose,
-            state: .stopped,
-            initialSyncFinished: false
+            purpose: purpose
         )
         let continuation = eventContinuation
         let pump = XMPPEventPump(clientID: clientID, client: client) { copiedEvent in
@@ -451,7 +455,7 @@ extension XMPPRuntime {
     func resumeAccounts() {
         for (account, clientID) in accountClients {
             desiredSuspendedClients.remove(clientID)
-            guard clients[clientID]?.state == .suspended else { continue }
+            guard (try? clientState(clientID)) == .suspended else { continue }
             dispatchResume(clientID, account: account)
         }
     }
@@ -479,7 +483,7 @@ extension XMPPRuntime {
 
     private func dispatchSuspend(_ clientID: XMPPClientID, account: BareJID) {
         guard suspendingClients[clientID] == nil else { return }
-        guard let state = clients[clientID]?.state, state != .stopped else { return }
+        guard let state = try? clientState(clientID), state != .stopped else { return }
         guard state != .suspended || resumingClients[clientID] != nil else { return }
         do {
             suspendingClients[clientID] = try perform(clientID, operation: axc_client_suspend)
@@ -530,6 +534,7 @@ extension XMPPRuntime {
     @discardableResult
     func perform(
         _ clientID: XMPPClientID,
+        completionHint: XMPPSnapshotHint? = nil,
         operation: (OpaquePointer, UInt64) -> axc_status_t
     ) throws -> XMPPOperationID {
         let client = try requiredClientPointer(for: clientID)
@@ -540,26 +545,12 @@ extension XMPPRuntime {
             operationClients.removeValue(forKey: operationID)
             throw XMPPError.from(code: result, operationID: operationID.rawValue)
         }
+        if let completionHint {
+            operationSnapshotHints[operationID] = completionHint
+        }
         return operationID
     }
 
-    @discardableResult
-    func completeLocalOperation(_ clientID: XMPPClientID) throws -> XMPPOperationID {
-        guard clients[clientID] != nil else {
-            throw XMPPError.from(code: AXC_STATUS_NOT_FOUND)
-        }
-        let operationID = allocateOperationID()
-        let result = XMPPActionResult(
-            operationID: operationID,
-            actionType: 0,
-            status: .completed,
-            error: nil
-        )
-        operationClients[operationID] = clientID
-        resolveOperation(result, clientID: clientID)
-        publishLocal(clientID: clientID, kind: .actionResult(result))
-        return operationID
-    }
 }
 
 // MARK: - Events
@@ -574,11 +565,16 @@ extension XMPPRuntime {
             kind: rawEvent.kind
         )
 
+        var snapshotHints = copiedEvent.snapshotHints
         if let result = copiedEvent.operationResult {
+            let completionHint = operationSnapshotHints.removeValue(forKey: result.operationID)
             updateLifecycleOperation(result, clientID: event.clientID)
             resolveOperation(result, clientID: event.clientID)
+            if result.status == .completed, let completionHint {
+                snapshotHints.append(completionHint)
+            }
         }
-        updateState(from: event)
+        handleLifecycleState(from: event)
         updateSubscriptionRequests(from: event)
         if case .httpUploadSlot(let slot) = event.kind {
             httpUploadSlots[slot.operationID] = slot
@@ -587,7 +583,7 @@ extension XMPPRuntime {
         if !event.kind.isIgnored {
             publish(event)
         }
-        for hint in copiedEvent.snapshotHints {
+        for hint in snapshotHints {
             do {
                 for snapshotEvent in try snapshotEvents(
                     for: hint,
@@ -663,55 +659,25 @@ extension XMPPRuntime {
         case .subscriptionRequest(let jid):
             subscriptionRequests[account, default: []].insert(jid)
 
-        case .subscriptionApproved(let jid), .subscriptionRemoved(let jid):
-            subscriptionRequests[account]?.remove(jid)
-
         default:
             break
         }
     }
 
-    func updateState(from event: XMPPEvent) {
-        guard var context = clients[event.clientID] else { return }
+    func handleLifecycleState(from event: XMPPEvent) {
+        guard case .lifecycleChanged(let state) = event.kind else { return }
         var resumeAfterSuspend = false
         var suspendAfterResume = false
-        switch event.kind {
-        case .sessionReady:
-            context.state = context.initialSyncFinished ? .ready : .sessionReady
-
-        case .initialSyncComplete:
-            context.initialSyncFinished = true
-            context.state = .ready
-
-        case .lifecycleChanged(let state):
-            context.state = state
-            context.initialSyncFinished = state == .ready
-            if state == .suspended {
-                resumeAfterSuspend = !desiredSuspendedClients.contains(event.clientID)
-            } else {
-                resumingClients.removeValue(forKey: event.clientID)
-                suspendAfterResume = desiredSuspendedClients.contains(event.clientID)
-                    && suspendingClients[event.clientID] == nil
-            }
-
-        case .disconnected(let error):
-            let interruptedSuspend = error?.code == Int32(AXC_STATUS_INTERRUPTED.rawValue)
-                && suspendingClients.removeValue(forKey: event.clientID) != nil
-            if !interruptedSuspend {
-                resumingClients.removeValue(forKey: event.clientID)
-                context.state = error.map(XMPPConnectionState.failed) ?? .stopped
-            }
-
-        case .saslFailed(let error), .registrationFailed(let error):
+        if state == .suspended {
+            suspendingClients.removeValue(forKey: event.clientID)
+            resumeAfterSuspend = !desiredSuspendedClients.contains(event.clientID)
+        } else {
             resumingClients.removeValue(forKey: event.clientID)
-            context.state = .failed(error)
-
-        default:
-            break
+            suspendAfterResume = desiredSuspendedClients.contains(event.clientID)
+                && suspendingClients[event.clientID] == nil
         }
-        clients[event.clientID] = context
 
-        guard let account = context.purpose.account else { return }
+        guard let account = clients[event.clientID]?.purpose.account else { return }
         if resumeAfterSuspend {
             dispatchResume(event.clientID, account: account)
         } else if suspendAfterResume {
@@ -754,6 +720,7 @@ extension XMPPRuntime {
         let operationIDs = operationClients.compactMap { $0.value == clientID ? $0.key : nil }
         for operationID in operationIDs {
             operationClients.removeValue(forKey: operationID)
+            operationSnapshotHints.removeValue(forKey: operationID)
             httpUploadSlots.removeValue(forKey: operationID)
             if let pending = pendingOperations.removeValue(forKey: operationID) {
                 pending.continuation.resume(throwing: error)
@@ -768,6 +735,7 @@ extension XMPPRuntime {
         let pending = pendingOperations
         pendingOperations.removeAll()
         operationClients.removeAll()
+        operationSnapshotHints.removeAll()
         httpUploadSlots.removeAll()
         for operation in pending.values {
             operation.continuation.resume(throwing: error)

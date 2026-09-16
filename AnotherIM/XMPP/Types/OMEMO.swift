@@ -207,7 +207,6 @@ struct OMEMOIdentityChange: Equatable {
 
 struct OMEMODialogSnapshot: Equatable {
     let jid: BareJID
-    let revision: UInt64
     let status: OMEMODialogStatus
     let trustedCount: Int
     let unknownCount: Int
@@ -246,7 +245,6 @@ struct OMEMOSync: Equatable {
     let operationID: XMPPOperationID
     let jid: BareJID
     let status: OMEMODialogStatus
-    let revision: UInt64
 }
 
 extension OMEMOProtocol {

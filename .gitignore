@@ -124,3 +124,4 @@ xcuserdata
 *.entitlements
 *.zip
 *.log
+*.patch

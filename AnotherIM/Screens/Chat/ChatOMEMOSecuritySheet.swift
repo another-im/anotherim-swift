@@ -362,14 +362,8 @@ private extension XMPPEvent {
         case .omemoDialogChanged(let snapshot):
             return snapshot.jid == peerJID || snapshot.jid == owner
 
-        case .omemoDialogsInvalidated:
-            return true
-
         case .omemoIdentitiesChanged(let jid, _):
             return jid == peerJID || jid == owner
-
-        case .omemoIdentityChanged(let change):
-            return change.identity.jid == peerJID || change.identity.jid == owner
 
         case .omemoSyncStarted(let sync), .omemoSyncFinished(let sync):
             return sync.jid == peerJID

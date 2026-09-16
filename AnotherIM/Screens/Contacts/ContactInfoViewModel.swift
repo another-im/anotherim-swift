@@ -237,9 +237,6 @@ private extension ContactInfoViewModel {
         case .omemoDialogChanged(let snapshot) where snapshot.jid == peerJID:
             omemoDialog = snapshot
 
-        case .omemoDialogsInvalidated:
-            omemoDialog = try? await runtime.omemoDialogSnapshot(for: peerJID, account: owner)
-
         case .blockingChanged:
             isBlocked = (try? await runtime.blockingSnapshot(for: owner))?.jids.contains(
                 peerJID.rawValue

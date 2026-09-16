@@ -762,12 +762,6 @@ private extension ChatViewModel {
             await refreshPeerDisplayName(runtime: runtime)
             await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: !resumed)
 
-        case .mamInitialReady:
-            accountOnline = true
-            updateHistoryAvailability()
-            fetchInitialArchiveIfNeeded(runtime: runtime)
-            await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: true)
-
         case .initialSyncComplete:
             accountOnline = true
             updateHistoryAvailability()
@@ -816,10 +810,6 @@ private extension ChatViewModel {
                     ?? chat.title
             }
 
-        case .omemoSelfReady, .omemoDialogsInvalidated:
-            guard supportsOMEMO else { return }
-            await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: accountOnline)
-
         case .omemoDialogChanged(let snapshot):
             guard supportsOMEMO else { return }
             if snapshot.jid == chat.peerJID {
@@ -830,12 +820,6 @@ private extension ChatViewModel {
 
         case .omemoIdentitiesChanged(let jid, _):
             guard supportsOMEMO, jid == chat.peerJID || jid == owner else { return }
-            await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: false)
-
-        case .omemoIdentityChanged(let change):
-            guard supportsOMEMO else { return }
-            let jid = change.identity.jid
-            guard jid == chat.peerJID || jid == owner else { return }
             await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: false)
 
         case .omemoSyncStarted(let sync):

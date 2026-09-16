@@ -338,19 +338,6 @@ extension XMPPRuntime {
     }
 
     @discardableResult
-    func setCarbonsEnabled(_: Bool, account: BareJID) throws -> XMPPOperationID {
-        try completeLocalOperation(try requiredClientID(for: account))
-    }
-
-    @discardableResult
-    func setOMEMOEnabled(_ enabled: Bool, account: BareJID) throws -> XMPPOperationID {
-        guard enabled else {
-            throw XMPPError.from(code: AXC_STATUS_UNSUPPORTED)
-        }
-        return try completeLocalOperation(try requiredClientID(for: account))
-    }
-
-    @discardableResult
     func confirmOMEMOPlaintext(for jid: BareJID, account: BareJID) throws -> XMPPOperationID {
         let jidCString = try TemporaryCString(jid.rawValue)
         return try perform(try requiredClientID(for: account)) { client, operationID in

@@ -158,18 +158,11 @@ private extension SettingsViewModel {
 extension XMPPEventKind {
     var affectsConnectionState: Bool {
         switch self {
-        case .started,
-             .stopped,
-             .error,
+        case .error,
              .disconnected,
-             .tlsConnected,
-             .saslSucceeded,
              .saslFailed,
-             .bound,
              .sessionReady,
-             .mamInitialReady,
              .initialSyncComplete,
-             .messageSyncStarted,
              .messageSyncFinished,
              .messageSyncFailed,
              .lifecycleChanged:

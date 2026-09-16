@@ -279,10 +279,6 @@ private extension ContactsListViewModel {
             subscriptionRequests[owner, default: []].insert(jid)
             await refreshDisplayNames(for: owner, runtime: runtime, generation: accountScopeGeneration)
 
-        case .subscriptionApproved(let jid), .subscriptionRemoved(let jid):
-            subscriptionRequests[owner]?.remove(jid)
-            await refreshDisplayNames(for: owner, runtime: runtime, generation: accountScopeGeneration)
-
         case .nickChanged, .vCardChanged:
             await refreshDisplayNames(for: owner, runtime: runtime, generation: accountScopeGeneration)
 

@@ -205,6 +205,9 @@ private extension ServerCapabilitiesViewModel {
                         }
                     }
 
+                case .serverCapabilitiesChanged:
+                    self.capabilities = try? await runtime.serverCapabilitiesSnapshot(for: self.account)
+
                 case .sessionReady, .initialSyncComplete, .lifecycleChanged:
                     await self.reload(runtime: runtime)
 

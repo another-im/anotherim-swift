@@ -543,23 +543,6 @@ extension XMPPRuntime {
         return operationID
     }
 
-    @discardableResult
-    func completeLocalOperation(_ clientID: XMPPClientID) throws -> XMPPOperationID {
-        guard clients[clientID] != nil else {
-            throw XMPPError.from(code: AXC_STATUS_NOT_FOUND)
-        }
-        let operationID = allocateOperationID()
-        let result = XMPPActionResult(
-            operationID: operationID,
-            actionType: 0,
-            status: .completed,
-            error: nil
-        )
-        operationClients[operationID] = clientID
-        resolveOperation(result, clientID: clientID)
-        publishLocal(clientID: clientID, kind: .actionResult(result))
-        return operationID
-    }
 }
 
 // MARK: - Events
@@ -662,9 +645,6 @@ extension XMPPRuntime {
 
         case .subscriptionRequest(let jid):
             subscriptionRequests[account, default: []].insert(jid)
-
-        case .subscriptionApproved(let jid), .subscriptionRemoved(let jid):
-            subscriptionRequests[account]?.remove(jid)
 
         default:
             break

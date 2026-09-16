@@ -226,6 +226,9 @@ private extension XMPPEventPump {
         case AXC_EVENT_BLOCKING_CHANGED:
             kind = .blockingChanged
 
+        case AXC_EVENT_SERVER_CAPABILITIES_CHANGED:
+            kind = .serverCapabilitiesChanged
+
         case AXC_EVENT_SOFTWARE_VERSION_RESULT:
             if let result = axc_client_event_software_version_result(event) {
                 kind = .softwareVersionResult(SoftwareVersionResult(

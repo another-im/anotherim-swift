@@ -41,29 +41,22 @@ struct XMPPAvatarHTTPRequest: Equatable, Sendable {
 }
 
 enum XMPPEventKind: Equatable {
-    case started
-    case stopped
     case error(XMPPError)
     case disconnected(XMPPError?)
     case certificateChallenge(CertificateChallenge)
-    case tlsConnected
-    case saslSucceeded
     case saslFailed(XMPPError)
-    case bound
     case sessionReady(resumed: Bool)
-    case mamInitialReady
     case initialSyncComplete
     case rosterChanged(RosterSnapshot)
     case presenceChanged(PresenceRosterSnapshot)
     case subscriptionRequest(BareJID)
-    case subscriptionApproved(BareJID)
-    case subscriptionRemoved(BareJID)
     case nickChanged(NickSnapshot)
     case avatarChanged(jid: BareJID, avatar: AvatarSnapshot?)
     case avatarHTTPRequest(XMPPAvatarHTTPRequest)
     case vCardChanged(jid: BareJID, vCard: VCardSnapshot?)
     case bookmarksChanged([BookmarkSnapshot])
     case blockingChanged
+    case serverCapabilitiesChanged
     case softwareVersionResult(SoftwareVersionResult)
     case messageHistoryCleared
     case chatsChanged(ChatSnapshot)
@@ -71,17 +64,13 @@ enum XMPPEventKind: Equatable {
     case messagePageLoaded(MessagePage)
     case messageDetailLoaded(MessageDetail)
     case messageChatState(dialogJID: BareJID, state: MessageChatState)
-    case messageSyncStarted(MessageSync)
     case messageSyncFinished(MessageSync)
     case messageSyncFailed(sync: MessageSync?, error: XMPPError)
     case httpUploadSlot(HTTPUploadSlot)
     case call(XMPPCallEvent)
     case callHistoryChanged
-    case omemoSelfReady
-    case omemoIdentityChanged(OMEMOIdentityChange)
     case omemoIdentitiesChanged(jid: BareJID, identities: [OMEMOIdentitySnapshot])
     case omemoDialogChanged(OMEMODialogSnapshot)
-    case omemoDialogsInvalidated
     case omemoSyncStarted(OMEMOSync)
     case omemoSyncFinished(OMEMOSync)
     case omemoSyncFailed(sync: OMEMOSync?, error: XMPPError)

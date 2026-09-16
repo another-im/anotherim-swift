@@ -314,7 +314,7 @@ private extension XMPPEventPump {
 
         case AXC_EVENT_LIFECYCLE_CHANGED:
             if let lifecycle = axc_client_event_lifecycle_changed(event) {
-                kind = .lifecycleChanged(connectionState(lifecycle.pointee))
+                kind = .lifecycleChanged(XMPPConnectionState(lifecycle.pointee))
                 if lifecycle.pointee.omemo_self_ready {
                     hints.append(.chats)
                 }
@@ -482,46 +482,6 @@ private extension XMPPEventPump {
             values.append(label)
         }
         return values
-    }
-
-    static func connectionState(_ value: axc_client_lifecycle_snapshot_t) -> XMPPConnectionState {
-        switch value.state {
-        case AXC_CLIENT_STOPPED:
-            return .stopped
-
-        case AXC_CLIENT_CONNECTING:
-            return .connecting
-
-        case AXC_CLIENT_AUTHENTICATING:
-            return .authenticating
-
-        case AXC_CLIENT_SYNCHRONIZING:
-            return .synchronizing
-
-        case AXC_CLIENT_READY:
-            return .ready
-
-        case AXC_CLIENT_DISCONNECTING:
-            return .disconnecting
-
-        case AXC_CLIENT_SUSPENDED:
-            return .suspended
-
-        case AXC_CLIENT_RESUMING:
-            return .connecting
-
-        case AXC_CLIENT_RECONNECT_WAIT:
-            return .reconnecting(
-                attempt: value.reconnect_attempt,
-                retryInMilliseconds: UInt32(clamping: value.reconnect_delay_ms)
-            )
-
-        case AXC_CLIENT_FAILED:
-            return .failed(XMPPError.from(code: AXC_STATUS_INTERNAL))
-
-        default:
-            return .failed(XMPPError.from(code: AXC_STATUS_INTERNAL))
-        }
     }
 
     static func callEventKind(_ value: axc_call_event_kind_t) -> XMPPCallEventKind {

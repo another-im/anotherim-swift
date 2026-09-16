@@ -78,7 +78,6 @@ enum XMPPConnectionState: Equatable {
     case stopped
     case connecting
     case authenticating
-    case sessionReady
     case synchronizing
     case ready
     case disconnecting
@@ -88,11 +87,53 @@ enum XMPPConnectionState: Equatable {
 
     var permitsOnlineActions: Bool {
         switch self {
-        case .sessionReady, .synchronizing, .ready:
+        case .synchronizing, .ready:
             return true
 
         default:
             return false
+        }
+    }
+}
+
+extension XMPPConnectionState {
+    init(_ value: axc_client_lifecycle_snapshot_t) {
+        switch value.state {
+        case AXC_CLIENT_STOPPED:
+            self = .stopped
+
+        case AXC_CLIENT_CONNECTING:
+            self = .connecting
+
+        case AXC_CLIENT_AUTHENTICATING:
+            self = .authenticating
+
+        case AXC_CLIENT_SYNCHRONIZING:
+            self = .synchronizing
+
+        case AXC_CLIENT_READY:
+            self = .ready
+
+        case AXC_CLIENT_DISCONNECTING:
+            self = .disconnecting
+
+        case AXC_CLIENT_SUSPENDED:
+            self = .suspended
+
+        case AXC_CLIENT_RESUMING:
+            self = .connecting
+
+        case AXC_CLIENT_RECONNECT_WAIT:
+            self = .reconnecting(
+                attempt: value.reconnect_attempt,
+                retryInMilliseconds: UInt32(clamping: value.reconnect_delay_ms)
+            )
+
+        case AXC_CLIENT_FAILED:
+            self = .failed(XMPPError.from(code: AXC_STATUS_INTERNAL))
+
+        default:
+            self = .failed(XMPPError.from(code: AXC_STATUS_INTERNAL))
         }
     }
 }

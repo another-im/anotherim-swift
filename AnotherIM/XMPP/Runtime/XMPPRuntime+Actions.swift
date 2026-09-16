@@ -701,7 +701,7 @@ extension XMPPRuntime {
 
     func requiredOnlineAccountClientID(_ account: BareJID) throws -> XMPPClientID {
         let clientID = try requiredClientID(for: account)
-        guard clients[clientID]?.state.permitsOnlineActions == true else {
+        guard try clientState(clientID).permitsOnlineActions else {
             throw XMPPError.from(code: AXC_STATUS_BUSY)
         }
         return clientID

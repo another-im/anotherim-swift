@@ -6,8 +6,6 @@ extension XMPPRuntime {
     struct ClientContext {
         let pointer: OpaquePointer
         let purpose: XMPPClientPurpose
-        var state: XMPPConnectionState
-        var initialSyncFinished: Bool
     }
 
     struct PendingOperation {

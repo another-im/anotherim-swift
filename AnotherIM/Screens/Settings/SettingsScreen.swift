@@ -435,7 +435,7 @@ private extension XMPPConnectionState {
         case .authenticating:
             return String(localized: .settingsAccountsStatusAuthenticating)
 
-        case .sessionReady, .synchronizing:
+        case .synchronizing:
             return String(localized: .settingsAccountsStatusSynchronizing)
 
         case .ready:

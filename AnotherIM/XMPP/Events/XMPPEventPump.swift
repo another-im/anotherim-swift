@@ -289,8 +289,7 @@ private extension XMPPEventPump {
                         let sync = OMEMOSync(
                             operationID: XMPPOperationID(rawValue: result.pointee.operation_id),
                             jid: jid,
-                            status: .discoveringDevices,
-                            revision: 0
+                            status: .discoveringDevices
                         )
                         kind = result.pointee.status == AXC_STATUS_OK
                             ? .omemoSyncFinished(sync)
@@ -426,8 +425,7 @@ private extension XMPPEventPump {
         return MessageChange(
             type: MessageChangeType(value.kind),
             dialogJID: dialogJID,
-            localID: localID,
-            revision: 0
+            localID: localID
         )
     }
 

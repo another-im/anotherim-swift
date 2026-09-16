@@ -365,8 +365,7 @@ extension XMPPRuntime {
             kind: .omemoSyncStarted(OMEMOSync(
                 operationID: operationID,
                 jid: jid,
-                status: .discoveringDevices,
-                revision: 0
+                status: .discoveringDevices
             ))
         )
         return operationID

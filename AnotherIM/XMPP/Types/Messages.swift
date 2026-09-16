@@ -174,7 +174,6 @@ struct ChatSummarySnapshot: Equatable, Identifiable {
 }
 
 struct ChatSnapshot: Equatable {
-    let revision: UInt64
     let items: [ChatSummarySnapshot]
 }
 
@@ -188,7 +187,6 @@ struct MessageChange: Equatable {
     let type: MessageChangeType
     let dialogJID: BareJID
     let localID: String
-    let revision: UInt64
 }
 
 enum MessageSyncReason: Equatable {

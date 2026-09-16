@@ -824,7 +824,6 @@ private extension ChatViewModel {
 
         case .omemoSyncStarted(let sync):
             guard supportsOMEMO, sync.jid == chat.peerJID else { return }
-            guard sync.revision >= (omemoDialog?.revision ?? 0) else { return }
             guard omemoDialog?.needsSynchronization != false else { return }
             isOMEMOSynchronizing = true
             updateCanSend()

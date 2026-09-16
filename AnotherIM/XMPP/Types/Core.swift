@@ -170,7 +170,6 @@ struct RosterContactSnapshot: Comparable, Equatable, Identifiable {
 }
 
 struct RosterSnapshot: Equatable {
-    let revision: UInt64
     let version: String?
     let items: [RosterContactSnapshot]
 }
@@ -189,10 +188,6 @@ struct PresenceResourceSnapshot: Equatable, Identifiable {
     let show: PresenceShow
     let status: String?
     let priority: Int
-    let capabilitiesNode: String?
-    let capabilitiesVersion: String?
-    let capabilitiesHash: String?
-    let updatedAt: Date
 
     var id: String {
         fullJID
@@ -208,7 +203,6 @@ struct PresenceContactSnapshot: Equatable, Identifiable {
     let resources: [PresenceResourceSnapshot]
     let pendingInboundSubscription: Bool
     let pendingOutboundSubscription: Bool
-    let updatedAt: Date
 
     var id: BareJID {
         jid
@@ -220,7 +214,6 @@ struct PresenceContactSnapshot: Equatable, Identifiable {
 }
 
 struct PresenceRosterSnapshot: Equatable {
-    let revision: UInt64
     let contacts: [PresenceContactSnapshot]
 }
 
@@ -230,16 +223,9 @@ struct NickSnapshot: Equatable {
 }
 
 struct AvatarSnapshot: Equatable {
-    enum Source: Equatable {
-        case pep
-        case vCard
-        case unknown
-    }
-
     let jid: BareJID
     let hash: String?
     let mimeType: String?
-    let source: Source
     let byteCount: Int
     let width: UInt32
     let height: UInt32

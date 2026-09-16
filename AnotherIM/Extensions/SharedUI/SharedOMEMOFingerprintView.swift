@@ -1,0 +1,40 @@
+import SwiftUI
+
+struct SharedOMEMOFingerprintView: View {
+    let fingerprint: String
+
+    private var groups: [String] {
+        stride(from: 0, to: fingerprint.count, by: 8).map { offset in
+            let start = fingerprint.index(fingerprint.startIndex, offsetBy: offset)
+            let end = fingerprint.index(start, offsetBy: 8)
+            return String(fingerprint[start ..< end]).uppercased()
+        }
+    }
+
+    var body: some View {
+        if fingerprint.count == 64, fingerprint.allSatisfy(\.isHexDigit) {
+            VStack(spacing: SharedStyle.Spacing.small) {
+                fingerprintRow(0 ..< 4)
+                fingerprintRow(4 ..< 8)
+            }
+            .textSelection(.enabled)
+        } else {
+            Text("Damaged fingerprint")
+                .font(SharedStyle.Fonts.body3)
+                .foregroundStyle(SharedStyle.Colors.Text.sub)
+        }
+    }
+
+    private func fingerprintRow(_ range: Range<Int>) -> some View {
+        HStack(spacing: SharedStyle.Spacing.halfBig) {
+            ForEach(range, id: \.self) { index in
+                Text(groups[index])
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .frame(maxWidth: .infinity)
+                    .font(SharedStyle.Fonts.body3semibold)
+                    .foregroundStyle(SharedStyle.Colors.Fingerprint.colors[index])
+            }
+        }
+    }
+}

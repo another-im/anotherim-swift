@@ -1,0 +1,825 @@
+import another_logger_swift
+import AnotherXMPPC
+import os
+import SwiftUI
+
+// MARK: - Vault state
+struct CertificateDecisionRequest: Equatable, Identifiable {
+    let clientID: XMPPClientID
+    let account: BareJID
+    let challenge: CertificateChallenge
+
+    var id: String {
+        "\(clientID.rawValue):\(challenge.id)"
+    }
+}
+
+enum AccountsVaultState {
+    case ready(AccountsVault)
+    case failed(Error)
+
+    var applicationSupportURL: URL {
+        get throws {
+            switch self {
+            case .ready(let vault):
+                return vault.applicationSupportURL
+
+            case .failed(let error):
+                throw error
+            }
+        }
+    }
+}
+
+// MARK: - Environment init
+@MainActor
+final class AppEnvironment: ObservableObject {
+    @Published private(set) var rootState: RootState
+    @Published private(set) var accountsRevision: UInt64 = 0
+    @Published private(set) var clientScopeRevision: UInt64 = 0
+    @Published private(set) var certificateDecisionRequest: CertificateDecisionRequest? = nil
+    @Published private(set) var privacySettings: AppPrivacySettings
+    @Published private(set) var interfaceSettings: AppInterfaceSettings
+    @Published private(set) var attachmentSettings: AppAttachmentSettings
+    @Published private(set) var avatars: AvatarService
+
+    private(set) var vault: AccountsVaultState
+    private(set) var store: AccountsStore?
+    private let logger: LogSink
+    private var bootstrapTask: Task<Void, Never>?
+    private var certificateEventTask: Task<Void, Never>?
+    private var certificateDecisionQueue: [CertificateDecisionRequest] = []
+
+    private let runtime: XMPPRuntime?
+    private(set) var calls: CallsModel?
+    private let runtimeCreationError: Error?
+    private let attachmentCreationError: Error?
+    private let attachments: AttachmentService?
+    private var networkChangeMonitor: NetworkChangeMonitor?
+    private var isForeground = false
+
+    private init(vault: AccountsVaultState, rootState: RootState, runtime: XMPPRuntime?, runtimeCreationError: Error?, logger: LogSink) {
+        self.vault = vault
+        self.rootState = rootState
+        self.logger = logger
+        self.runtime = runtime
+        avatars = AvatarService(runtime: runtime, logger: logger)
+        privacySettings = AppPrivacySettings.load()
+        interfaceSettings = AppInterfaceSettings.load()
+        let attachmentSettings = AppAttachmentSettings.load()
+        self.attachmentSettings = attachmentSettings
+        calls = runtime.map { CallsModel(runtime: $0, logger: logger) }
+        self.runtimeCreationError = runtimeCreationError
+        do {
+            let applicationSupportURL = try vault.applicationSupportURL
+            guard let runtime else {
+                throw runtimeCreationError ?? XMPPError.from(code: AXC_STATUS_NOT_INITIALIZED)
+            }
+            let attachmentStore = try AttachmentStore(applicationSupportURL: applicationSupportURL)
+            attachmentCreationError = nil
+            attachments = AttachmentService(
+                runtime: runtime,
+                logger: logger,
+                store: attachmentStore,
+                automaticDownloadPolicy: attachmentSettings.automaticDownloadPolicy
+            )
+        } catch {
+            attachmentCreationError = error
+            attachments = nil
+        }
+
+        if runtime != nil {
+            let attachments = attachments
+            networkChangeMonitor = NetworkChangeMonitor(
+                onState: { state in
+                    let network: AttachmentAutomaticDownloadNetwork
+                    if state.interfaces & NetworkPathState.cellular != 0 {
+                        network = .cellular
+                    } else if state.interfaces & (NetworkPathState.wifi | NetworkPathState.wiredEthernet) != 0 {
+                        network = .wifi
+                    } else {
+                        network = .cellular
+                    }
+                    Task {
+                        await attachments?.setAutomaticDownloadNetwork(network)
+                    }
+                },
+                onChange: { [weak self] change in
+                    Task { @MainActor [weak self] in
+                        await self?.handleNetworkPathChange(change)
+                    }
+                }
+            )
+        }
+    }
+
+    static func makeDefault() -> AppEnvironment {
+        if ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PLAYGROUNDS"] == "1" {
+            let error = XMPPError.from(code: AXC_STATUS_NOT_INITIALIZED)
+
+            return AppEnvironment(
+                vault: .failed(error),
+                rootState: .failed("Preview"),
+                runtime: nil,
+                runtimeCreationError: error,
+                logger: makeLogger()
+            )
+        }
+        do {
+            let logger = AppEnvironment.makeLogger()
+            return try AppEnvironment(
+                vault: .ready(AccountsVault.makeDefault()),
+                rootState: .loading,
+                runtime: XMPPRuntime(logger: logger),
+                runtimeCreationError: nil,
+                logger: logger
+            )
+        } catch {
+            let logger = AppEnvironment.makeLogger()
+            return AppEnvironment(
+                vault: .failed(error),
+                rootState: .failed(error.localizedDescription),
+                runtime: nil,
+                runtimeCreationError: error,
+                logger: logger
+            )
+        }
+    }
+
+    func xmppRuntime() throws -> XMPPRuntime {
+        guard let runtime else {
+            throw runtimeCreationError ?? XMPPError.from(code: AXC_STATUS_NOT_INITIALIZED)
+        }
+        return runtime
+    }
+
+    func attachmentService() throws -> AttachmentService {
+        guard let attachments else {
+            throw attachmentCreationError
+                ?? runtimeCreationError
+                ?? XMPPError.from(code: AXC_STATUS_NOT_INITIALIZED)
+        }
+        return attachments
+    }
+}
+
+// MARK: - Privacy settings
+extension AppEnvironment {
+    func setDeliveryReceiptsEnabled(_ enabled: Bool) async {
+        privacySettings.deliveryReceipts = enabled
+        privacySettings.save()
+        await runtime?.setDeliveryReceiptsEnabled(enabled)
+    }
+
+    func setTypingStatusEnabled(_ enabled: Bool) {
+        privacySettings.typingStatus = enabled
+        privacySettings.save()
+    }
+
+    func setCallsFromUnknownEnabled(_ enabled: Bool) {
+        privacySettings.callsFromUnknown = enabled
+        privacySettings.save()
+        calls?.setCallsFromUnknownEnabled(enabled)
+    }
+}
+
+// MARK: - Interface settings
+extension AppEnvironment {
+    func setChatAutofocusEnabled(_ enabled: Bool) {
+        interfaceSettings.chatAutofocus = enabled
+        interfaceSettings.save()
+    }
+}
+
+// MARK: - Attachment settings
+extension AppEnvironment {
+    func setAttachmentAutomaticDownloadEnabled(_ enabled: Bool) async {
+        attachmentSettings.automaticDownload = enabled
+        attachmentSettings.save()
+        await applyAttachmentDownloadPolicy()
+    }
+
+    func setAttachmentAccessFromFilesEnabled(_ enabled: Bool) {
+        attachmentSettings.accessFromFiles = enabled
+        attachmentSettings.save()
+    }
+
+    func setAttachmentWifiDownloadLimit(_ megabytes: Int) async {
+        attachmentSettings.wifiLimitMegabytes = clampedAttachmentLimit(megabytes)
+        attachmentSettings.save()
+        await applyAttachmentDownloadPolicy()
+    }
+
+    func setAttachmentCellularDownloadLimit(_ megabytes: Int) async {
+        attachmentSettings.cellularLimitMegabytes = clampedAttachmentLimit(megabytes)
+        attachmentSettings.save()
+        await applyAttachmentDownloadPolicy()
+    }
+
+    private func clampedAttachmentLimit(_ megabytes: Int) -> Int {
+        min(
+            max(megabytes, AppAttachmentSettings.minimumLimitMegabytes),
+            AppAttachmentSettings.maximumLimitMegabytes
+        )
+    }
+
+    private func applyAttachmentDownloadPolicy() async {
+        await attachments?.setAutomaticDownloadPolicy(
+            attachmentSettings.automaticDownloadPolicy
+        )
+    }
+}
+
+// MARK: - Bootstrap
+extension AppEnvironment {
+    func bootstrap() async {
+        if let bootstrapTask {
+            await bootstrapTask.value
+            return
+        }
+        guard rootState == .loading else { return }
+
+        let task = Task { @MainActor in
+            do {
+                guard let runtime else {
+                    throw runtimeCreationError ?? XMPPError.from(code: AXC_STATUS_INTERNAL)
+                }
+                await attachments?.start()
+                await runtime.setDeliveryReceiptsEnabled(privacySettings.deliveryReceipts)
+                calls?.setCallsFromUnknownEnabled(privacySettings.callsFromUnknown)
+                calls?.start()
+                try await runtime.start()
+                avatars.start()
+                startCertificateEventConsumer(runtime: runtime)
+                await refreshAppState()
+            } catch {
+                await calls?.stop()
+                rootState = .failed(error.localizedDescription)
+            }
+        }
+        bootstrapTask = task
+        await task.value
+        bootstrapTask = nil
+    }
+
+    func retryBootstrap() async {
+        rootState = .loading
+        await bootstrap()
+    }
+}
+
+// MARK: - Certificate trust
+extension AppEnvironment {
+    func resolveCurrentCertificateDecision(approved: Bool) async {
+        guard let request = certificateDecisionRequest, let runtime else { return }
+
+        do {
+            let operationID = if approved {
+                try await runtime.approveCertificate(request.challenge, for: request.clientID)
+            } else {
+                try await runtime.rejectCertificate(request.challenge, for: request.clientID)
+            }
+            _ = try await runtime.waitForCompletion(operationID, clientID: request.clientID)
+        } catch {
+            logger.log(
+                "[certificate]",
+                .error,
+                "certificate decision failed",
+                [
+                    "jid": request.account.rawValue,
+                    "client": "\(request.clientID.rawValue)",
+                    "challenge": "\(request.challenge.id)",
+                    "error": error.localizedDescription
+                ],
+                nil
+            )
+        }
+
+        finishCertificateDecision(request)
+    }
+
+    private func startCertificateEventConsumer(runtime: XMPPRuntime) {
+        guard certificateEventTask == nil else { return }
+        certificateEventTask = Task { @MainActor [weak self] in
+            let events = await runtime.events()
+            for await event in events {
+                guard let self else { return }
+                handleCertificateEvent(event)
+            }
+        }
+    }
+
+    private func handleCertificateEvent(_ event: XMPPEvent) {
+        guard let account = event.account else { return }
+
+        switch event.kind {
+        case .certificateChallenge(let challenge):
+            enqueueCertificateDecision(
+                CertificateDecisionRequest(
+                    clientID: event.clientID,
+                    account: account,
+                    challenge: challenge
+                )
+            )
+
+        case .sessionReady, .disconnected:
+            removeCertificateDecisions(for: event.clientID)
+
+        default:
+            break
+        }
+    }
+
+    private func enqueueCertificateDecision(_ request: CertificateDecisionRequest) {
+        if certificateDecisionRequest?.clientID == request.clientID {
+            certificateDecisionRequest = request
+            return
+        }
+        if certificateDecisionRequest?.id == request.id { return }
+        if certificateDecisionQueue.contains(where: { $0.id == request.id }) { return }
+
+        certificateDecisionQueue.removeAll { $0.clientID == request.clientID }
+        if certificateDecisionRequest == nil {
+            certificateDecisionRequest = request
+        } else {
+            certificateDecisionQueue.append(request)
+        }
+    }
+
+    private func finishCertificateDecision(_ request: CertificateDecisionRequest) {
+        guard certificateDecisionRequest?.id == request.id else { return }
+        certificateDecisionRequest = certificateDecisionQueue.isEmpty
+            ? nil
+            : certificateDecisionQueue.removeFirst()
+    }
+
+    private func removeCertificateDecisions(for clientID: XMPPClientID) {
+        certificateDecisionQueue.removeAll { $0.clientID == clientID }
+        guard certificateDecisionRequest?.clientID == clientID else { return }
+        certificateDecisionRequest = certificateDecisionQueue.isEmpty
+            ? nil
+            : certificateDecisionQueue.removeFirst()
+    }
+}
+
+// MARK: - App state
+extension AppEnvironment {
+    func refreshAppState() async {
+        do {
+            rootState = try await resolveRootState()
+        } catch {
+            rootState = .failed(error.localizedDescription)
+        }
+    }
+
+    private func resolveRootState() async throws -> RootState {
+        switch vault {
+        case .failed(let error):
+            return .failed(error.localizedDescription)
+
+        case .ready(let vault):
+            if vault.state() == .needsSetup {
+                return .setupPin
+            }
+            guard let store else {
+                return .locked
+            }
+
+            let accounts = try await store.accounts()
+            let availability = AccountsAvailability(accounts: accounts)
+            return availability == .someEnabled ? .main : .welcome(availability)
+        }
+    }
+}
+
+// MARK: - PIN
+extension AppEnvironment {
+    @discardableResult
+    func setupPin(_ pin: String) async -> String? {
+        guard case .ready(let vault) = vault else {
+            await refreshAppState()
+            return nil
+        }
+
+        do {
+            store = try await Task.detached(priority: .userInitiated) {
+                try vault.setup(pin: pin)
+            }.value
+            await refreshAppState()
+            return nil
+        } catch {
+            await refreshAppState()
+            return error.localizedDescription
+        }
+    }
+
+    @discardableResult
+    func unlock(pin: String) async -> String? {
+        guard case .ready(let vault) = vault else {
+            await refreshAppState()
+            return nil
+        }
+
+        do {
+            let store = try await Task.detached(priority: .userInitiated) {
+                try vault.unlock(pin: pin)
+            }.value
+            self.store = store
+
+            let runtime = try xmppRuntime()
+            let accounts = try await store.enabledAccounts()
+            for account in accounts {
+                do {
+                    _ = try await bootstrapAccount(
+                        account,
+                        runtime: runtime,
+                        applicationSupportURL: vault.applicationSupportURL,
+                        waitForBootstrap: false
+                    )
+                } catch {
+                    logger.log(
+                        "[bootstrap]",
+                        .error,
+                        "account bootstrap failed",
+                        [
+                            "jid": "\(account.bareJID.rawValue)",
+                            "error": "\(error.localizedDescription)"
+                        ],
+                        nil
+                    )
+                }
+            }
+
+            clientScopeRevision &+= 1
+            await refreshAppState()
+            return nil
+        } catch {
+            if let runtime {
+                await runtime.removeAllClients()
+            }
+            store = nil
+            rootState = .locked
+            clientScopeRevision &+= 1
+            return error.localizedDescription
+        }
+    }
+
+    func lock() async {
+        await attachments?.lock()
+        await calls?.terminateActiveCall()
+        if let runtime {
+            await runtime.removeAllClients()
+        }
+        avatars.removeAll()
+        certificateDecisionQueue.removeAll()
+        certificateDecisionRequest = nil
+        store = nil
+        await refreshAppState()
+        clientScopeRevision &+= 1
+    }
+}
+
+// MARK: - Account cutover
+extension AppEnvironment {
+    func saveAndStartAccount(
+        _ provisionalAccount: AccountRecord,
+        provisionalClientID: XMPPClientID,
+        onPromoted: @MainActor () async -> Void
+    ) async throws {
+        guard let store else {
+            throw AccountsStoreError.missingAccount(provisionalAccount.bareJID.rawValue)
+        }
+        try await ensureAccountCanBeAdded(provisionalAccount.bareJID)
+
+        let applicationSupportURL = try vault.applicationSupportURL
+        let runtime = try xmppRuntime()
+        let clientID = try await runtime.promoteClient(
+            provisionalClientID,
+            to: provisionalAccount,
+            applicationSupportURL: applicationSupportURL
+        )
+        await onPromoted()
+
+        var didInsertAccount = false
+        do {
+            logger.log(
+                "[account.cutover]",
+                .debug,
+                "save started",
+                ["jid": provisionalAccount.bareJID.rawValue],
+                nil
+            )
+            _ = try await store.saveAccount(provisionalAccount)
+            didInsertAccount = true
+            logger.log(
+                "[account.cutover]",
+                .debug,
+                "save completed",
+                ["jid": provisionalAccount.bareJID.rawValue],
+                nil
+            )
+            await attachments?.resumeAccount(provisionalAccount.bareJID)
+            _ = try await runtime.connect(clientID)
+            logger.log(
+                "[account.cutover]",
+                .debug,
+                "regular connect queued",
+                [
+                    "jid": provisionalAccount.bareJID.rawValue,
+                    "client": "\(clientID.rawValue)"
+                ],
+                nil
+            )
+        } catch {
+            logger.log(
+                "[account.cutover]",
+                .error,
+                "rollback",
+                [
+                    "jid": provisionalAccount.bareJID.rawValue,
+                    "client": "\(clientID.rawValue)",
+                    "error": error.localizedDescription
+                ],
+                nil
+            )
+            await attachments?.suspendAccount(provisionalAccount.bareJID)
+            try? await runtime.removeClient(clientID)
+            if didInsertAccount {
+                try? await store.removeAccount(provisionalAccount.bareJID)
+            }
+            try? provisionalAccount.removeStorage(applicationSupportURL: applicationSupportURL)
+            throw error
+        }
+        await publishAccountsChange()
+        logger.log(
+            "[account.cutover]",
+            .debug,
+            "published",
+            ["jid": provisionalAccount.bareJID.rawValue],
+            nil
+        )
+    }
+
+    func discardProvisionalAccount(_ account: AccountRecord, clientID: XMPPClientID?) async {
+        if let clientID, let runtime {
+            try? await runtime.removeClient(clientID)
+        }
+        try? account.removeStorage(applicationSupportURL: vault.applicationSupportURL)
+    }
+
+    private func bootstrapAccount(
+        _ account: AccountRecord,
+        runtime: XMPPRuntime,
+        applicationSupportURL: URL,
+        waitForBootstrap: Bool
+    ) async throws -> XMPPClientID {
+        await attachments?.resumeAccount(account.bareJID)
+        do {
+            let clientID = try await runtime.addAccount(
+                account,
+                applicationSupportURL: applicationSupportURL
+            )
+            let operationID = try await runtime.connect(clientID)
+            if waitForBootstrap {
+                _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
+            }
+            return clientID
+        } catch {
+            await attachments?.suspendAccount(account.bareJID)
+            try? await runtime.removeAccount(account.bareJID)
+            throw error
+        }
+    }
+}
+
+// MARK: - Account management
+extension AppEnvironment {
+    func accounts() async throws -> [AccountRecord] {
+        guard let store else { return [] }
+        return try await store.accounts()
+    }
+
+    func ensureAccountCanBeAdded(_ bareJID: BareJID) async throws {
+        guard let store else {
+            throw AccountsStoreError.missingAccount(bareJID.rawValue)
+        }
+        guard try await store.containsAccount(bareJID) == false else {
+            throw AccountManagementError.alreadyExists(bareJID)
+        }
+    }
+
+    func updateAccountStatusMessage(_ statusMessage: String?, for bareJID: BareJID) async throws {
+        guard let store else {
+            throw AccountsStoreError.missingAccount(bareJID.rawValue)
+        }
+        _ = try await store.setStatusMessage(statusMessage, for: bareJID)
+        await publishAccountsChange()
+    }
+
+    func updateAccountPassword(_ password: String, for bareJID: BareJID) async throws {
+        guard let store else {
+            throw AccountsStoreError.missingAccount(bareJID.rawValue)
+        }
+        _ = try await store.setPassword(password, for: bareJID)
+        await publishAccountsChange()
+    }
+
+    func setAccountEnabled(_ enabled: Bool, for bareJID: BareJID) async throws {
+        guard let store else {
+            throw AccountsStoreError.missingAccount(bareJID.rawValue)
+        }
+        let runtime = try xmppRuntime()
+        let applicationSupportURL = try vault.applicationSupportURL
+
+        if enabled {
+            let account = try await store.setAccountEnabled(true, for: bareJID)
+            do {
+                await attachments?.resumeAccount(bareJID)
+                let clientID = try await runtime.addAccount(
+                    account,
+                    applicationSupportURL: applicationSupportURL
+                )
+                _ = try await runtime.connect(clientID)
+            } catch {
+                await attachments?.suspendAccount(bareJID)
+                try? await runtime.removeAccount(bareJID)
+                _ = try? await store.setAccountEnabled(false, for: bareJID)
+                throw error
+            }
+        } else {
+            if calls?.activeAccount == bareJID {
+                await calls?.terminateActiveCall()
+            }
+            _ = try await store.setAccountEnabled(false, for: bareJID)
+            await attachments?.suspendAccount(bareJID)
+            try await runtime.removeAccount(bareJID)
+        }
+
+        await publishAccountsChange()
+    }
+
+    func removeAccountLocally(_ account: AccountRecord) async throws {
+        guard let store else {
+            throw AccountsStoreError.missingAccount(account.bareJID.rawValue)
+        }
+        let runtime = try xmppRuntime()
+        let applicationSupportURL = try vault.applicationSupportURL
+
+        if calls?.activeAccount == account.bareJID {
+            await calls?.terminateActiveCall()
+        }
+        await attachments?.suspendAccount(account.bareJID)
+        try await runtime.removeAccount(account.bareJID)
+        try await store.removeAccount(account.bareJID)
+        await attachments?.removeAccount(account.bareJID)
+        avatars.removeAccount(account.bareJID)
+        await publishAccountsChange()
+
+        do {
+            try account.removeStorage(applicationSupportURL: applicationSupportURL)
+        } catch {
+            logger.log(
+                "[accounts]",
+                .error,
+                "storage cleanup failed",
+                [
+                    "jid": account.bareJID.rawValue,
+                    "error": error.localizedDescription
+                ],
+                nil
+            )
+        }
+    }
+
+    private func publishAccountsChange() async {
+        accountsRevision &+= 1
+        await refreshAppState()
+    }
+}
+
+// MARK: - Lifecycle
+extension AppEnvironment {
+    func handleScenePhase(_ phase: ScenePhase) async {
+        switch phase {
+        case .active:
+            isForeground = true
+            calls?.setForeground(true)
+            await bootstrap()
+            if let runtime {
+                await runtime.setApplicationActive(true)
+                await runtime.resumeAccounts()
+            }
+
+        case .background:
+            isForeground = false
+            calls?.setForeground(false)
+            if let runtime {
+                await runtime.setApplicationActive(false)
+                await runtime.suspendAccounts(excluding: calls?.activeAccount)
+            }
+
+        case .inactive:
+            break
+
+        @unknown default:
+            break
+        }
+    }
+
+    private func handleNetworkPathChange(_ change: NetworkPathChange) async {
+        guard isForeground || calls?.hasLiveCall == true, let runtime else { return }
+        logger.log(
+            "[network]",
+            .trace,
+            "path changed",
+            [
+                "from": change.previous.description,
+                "to": change.current.description
+            ],
+            nil
+        )
+        do {
+            _ = try await runtime.networkChanged()
+        } catch {
+            logger.log(
+                "[network]",
+                .error,
+                "network change dispatch failed",
+                ["error": error.localizedDescription],
+                nil
+            )
+        }
+    }
+}
+
+// MARK: - Logs
+extension AppEnvironment {
+    func logChatEncryptionInvariant(owner: BareJID, message: MessageSnapshot) {
+        logger.log(
+            "[chat]",
+            .error,
+            "not-for-this-device message contains a plaintext body",
+            [
+                "owner": owner.rawValue,
+                "dialog": message.dialogJID.rawValue,
+                "local_id": message.localID,
+                "direction": String(describing: message.direction),
+                "source": String(describing: message.source)
+            ],
+            nil
+        )
+    }
+
+    func logChatError(
+        operation: String,
+        owner: BareJID,
+        dialog: BareJID,
+        error: any Error
+    ) {
+        var metadata = [
+            "dialog": dialog.rawValue,
+            "operation": operation,
+            "owner": owner.rawValue
+        ]
+        if let error = error as? XMPPError {
+            metadata["action"] = String(error.actionType)
+            metadata["category"] = String(error.category)
+            metadata["code"] = String(error.code)
+            metadata["operation_id"] = String(error.operationID)
+            metadata["stage"] = String(error.stage)
+        }
+        metadata["error"] = error.localizedDescription
+        logger.log("[chat]", .error, "operation failed", metadata, nil)
+    }
+
+    private static func makeLogger() -> LogSink {
+        #if DEBUG
+            let config = LoggerConfig(
+                levelMap: ["*": .trace],
+                allow: [],
+                deny: [],
+                trim: [],
+                untrim: ["*"],
+                enabledBackends: [.os, .file]
+            )
+        #else
+            let config = LoggerConfig(
+                levelMap: ["*": .info],
+                allow: [],
+                deny: [],
+                trim: ["*"],
+                untrim: [],
+                enabledBackends: [.file]
+            )
+        #endif
+        return another_logger_swift.makeLogger(prefix: "app", config: config)
+    }
+
+    func exportLogURL() async throws -> URL? {
+        try await logger.exportLogURL()
+    }
+
+    func clearLogs() async throws {
+        try await logger.clearLogs()
+    }
+}

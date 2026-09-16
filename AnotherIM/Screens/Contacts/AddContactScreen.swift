@@ -1,0 +1,133 @@
+import SwiftUI
+
+struct AddContactScreen: View {
+    @Environment(\.router) private var router
+    @EnvironmentObject private var env: AppEnvironment
+    @StateObject private var viewModel: AddContactViewModel
+    private let onOpenSelfChat: @MainActor (BareJID) -> Void
+
+    enum Field {
+        case account
+        case contact
+    }
+
+    @FocusState private var focus: Field?
+
+    init(
+        viewModel: AddContactViewModel,
+        onOpenSelfChat: @escaping @MainActor (BareJID) -> Void
+    ) {
+        _viewModel = StateObject(wrappedValue: viewModel)
+        self.onOpenSelfChat = onOpenSelfChat
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            VStack(spacing: 32) {
+                // Explanation text
+                Text(String(localized: .contactsAddExplanation))
+                    .font(SharedStyle.Fonts.body3)
+                    .foregroundStyle(SharedStyle.Colors.Text.sub)
+                    .multilineTextAlignment(.center)
+                    .padding(.top, SharedStyle.Padding.default)
+
+                VStack(spacing: SharedStyle.Input.externalPadding) {
+                    // Account selector
+                    SharedInputView(header: String(localized: .contactsAddUseAccountLabel)) {
+                        UniversalInputCollection.DropDownMenu(
+                            prompt: String(localized: .contactsAddUseAccountPrompt),
+                            elements: viewModel.activeAccounts,
+                            selected: $viewModel.ownerCredentials,
+                            focus: $focus,
+                            fieldType: .account
+                        )
+                    }
+
+                    // Contact text input
+                    SharedInputView(header: String(localized: .contactsAddNewContactLabel)) {
+                        UniversalInputCollection.TextField(
+                            prompt: String(localized: .contactsAddNewContactPrompt),
+                            text: $viewModel.contactJID,
+                            focus: $focus,
+                            fieldType: .contact,
+                            contentType: .emailAddress,
+                            keyboardType: .emailAddress,
+                            submitLabel: .done,
+                            action: {
+                                focus = .account
+                            }
+                        )
+                    }
+                }
+
+                // Save button
+                Button {
+                    focus = nil
+                    viewModel.save()
+                } label: {
+                    Text(String(localized: .globalSave))
+                }
+                .buttonStyle(PrimaryButtonStyle())
+                .disabled(!viewModel.inputValid)
+                .padding(.top)
+
+                //
+                Spacer()
+            }
+            .skeleton { viewModel.addPhase == .inProgress }
+            .padding(.horizontal, SharedStyle.Padding.default)
+        }
+        .task {
+            await viewModel.start()
+        }
+        .background(
+            SharedStyle.Colors.Background.light
+                .ignoresSafeArea()
+        )
+        .sharedTopBar(
+            title: String(localized: .contactsAddTitle),
+            subtitle: nil,
+            background: .color(.clear),
+            leading: {
+                SharedTopBarButton(
+                    image: Image(systemName: "xmark"),
+                    action: {
+                        router.dismissScreen()
+                    }
+                )
+            }
+        )
+        .onChange(of: viewModel.addPhase) { _, new in
+            switch new {
+            case .failed(let err):
+                router.showAlert(
+                    .alert,
+                    title: String(localized: .globalError),
+                    subtitle: err
+                ) {
+                    Button(String(localized: .globalOk), role: .cancel) {
+                        viewModel.resetPhase()
+                    }
+                }
+
+            case .done:
+                viewModel.resetPhase()
+                router.dismissScreen()
+
+            case .openSelfChat(let owner):
+                viewModel.resetPhase()
+                router.dismissScreen()
+                Task { @MainActor in
+                    await Task.yield()
+                    onOpenSelfChat(owner)
+                }
+
+            default:
+                break
+            }
+        }
+        .onDisappear {
+            viewModel.stop()
+        }
+    }
+}

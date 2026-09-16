@@ -35,21 +35,6 @@ extension String {
     }
 }
 
-// extension String {
-//     var attachmentType: AttachmentType {
-//         let ext = (self as NSString).pathExtension.lowercased()
-//         if ext.contains("jpeg") || ext.contains("jpg") || ext.contains("png") || ext.contains("gif") {
-//             return .image
-//         } else if ext.contains("mov") || ext.contains("mp4") || ext.contains("avi") {
-//             return .video
-//         } else if ext.contains("mp3") || ext.contains("wav") || ext.contains("m4a") {
-//             return .audio
-//         } else {
-//             return .file
-//         }
-//     }
-// }
-
 extension Array where Element == String {
     func toData() -> Data? {
         try? JSONSerialization.data(withJSONObject: self, options: [])

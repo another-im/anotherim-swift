@@ -1,0 +1,77 @@
+import SwiftUI
+
+struct SharedSearchBar: View {
+    @Binding var text: String
+
+    let placeholder: String
+    let cancelTitle: String
+    let onCancel: @MainActor () -> Void
+
+    @FocusState private var isFocused: Bool
+
+    init(
+        text: Binding<String>,
+        placeholder: String = String(localized: .globalSearch),
+        cancelTitle: String = String(localized: .globalCancel),
+        onCancel: @escaping @MainActor () -> Void = {}
+    ) {
+        _text = text
+        self.placeholder = placeholder
+        self.cancelTitle = cancelTitle
+        self.onCancel = onCancel
+    }
+
+    var body: some View {
+        HStack(spacing: SharedStyle.Spacing.halfBig) {
+            fieldView
+                .frame(height: SharedStyle.SearchBar.fieldHeight)
+                .background(Material.ultraThinMaterial)
+                .clipShape(RoundedRectangle(
+                    cornerRadius: SharedStyle.SearchBar.fieldHeight / 2.0,
+                    style: .continuous
+                ))
+
+            if isFocused {
+                Button(cancelTitle) {
+                    text = ""
+                    isFocused = false
+                    onCancel()
+                }
+                .font(SharedStyle.Fonts.body1)
+                .foregroundStyle(SharedStyle.Colors.Elements.active)
+                .buttonStyle(.plain)
+                .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
+        }
+        .padding(.horizontal, SharedStyle.Padding.default)
+        .padding(.vertical, SharedStyle.Padding.medium)
+        .animation(.snappy(duration: 0.18), value: isFocused)
+    }
+
+    private var fieldView: some View {
+        HStack(spacing: SharedStyle.Spacing.halfBig) {
+            Image(systemName: "magnifyingglass")
+                .font(SharedStyle.Fonts.body1)
+                .foregroundStyle(SharedStyle.Colors.Text.sub)
+
+            TextField(placeholder, text: $text)
+                .font(SharedStyle.Fonts.body1)
+                .foregroundStyle(SharedStyle.Colors.Text.sub)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .focused($isFocused)
+
+            if !text.isEmpty {
+                Button {
+                    text = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(SharedStyle.Fonts.body1)
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, SharedStyle.Padding.small)
+    }
+}

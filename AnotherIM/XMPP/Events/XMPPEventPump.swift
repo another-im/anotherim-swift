@@ -394,12 +394,6 @@ private extension XMPPEventPump {
              AXC_ACCOUNT_PRESENCE_UNSUBSCRIBE:
             return [.presence]
 
-        case AXC_ACCOUNT_VCARD_GET, AXC_ACCOUNT_VCARD_SET:
-            if let value = string(result.subject), let jid = try? BareJID(value) {
-                return [.vCard(jid)]
-            }
-            return []
-
         case AXC_ACCOUNT_BOOKMARKS_REFRESH, AXC_ACCOUNT_BOOKMARK_SET, AXC_ACCOUNT_BOOKMARK_REMOVE:
             return [.bookmarks]
 

@@ -15,6 +15,7 @@ actor XMPPRuntime {
     private var subscriptionRequests: [BareJID: Set<BareJID>] = [:]
     private var subscribers: [UUID: AsyncStream<XMPPEvent>.Continuation] = [:]
     private var operationClients: [XMPPOperationID: XMPPClientID] = [:]
+    private var operationSnapshotHints: [XMPPOperationID: XMPPSnapshotHint] = [:]
     private var pendingOperations: [XMPPOperationID: PendingOperation] = [:]
     private var completedOperations: [XMPPOperationID: CompletedOperation] = [:]
     private var completedOperationOrder: [XMPPOperationID] = []
@@ -533,6 +534,7 @@ extension XMPPRuntime {
     @discardableResult
     func perform(
         _ clientID: XMPPClientID,
+        completionHint: XMPPSnapshotHint? = nil,
         operation: (OpaquePointer, UInt64) -> axc_status_t
     ) throws -> XMPPOperationID {
         let client = try requiredClientPointer(for: clientID)
@@ -542,6 +544,9 @@ extension XMPPRuntime {
         if result != AXC_STATUS_OK {
             operationClients.removeValue(forKey: operationID)
             throw XMPPError.from(code: result, operationID: operationID.rawValue)
+        }
+        if let completionHint {
+            operationSnapshotHints[operationID] = completionHint
         }
         return operationID
     }
@@ -560,9 +565,14 @@ extension XMPPRuntime {
             kind: rawEvent.kind
         )
 
+        var snapshotHints = copiedEvent.snapshotHints
         if let result = copiedEvent.operationResult {
+            let completionHint = operationSnapshotHints.removeValue(forKey: result.operationID)
             updateLifecycleOperation(result, clientID: event.clientID)
             resolveOperation(result, clientID: event.clientID)
+            if result.status == .completed, let completionHint {
+                snapshotHints.append(completionHint)
+            }
         }
         handleLifecycleState(from: event)
         updateSubscriptionRequests(from: event)
@@ -573,7 +583,7 @@ extension XMPPRuntime {
         if !event.kind.isIgnored {
             publish(event)
         }
-        for hint in copiedEvent.snapshotHints {
+        for hint in snapshotHints {
             do {
                 for snapshotEvent in try snapshotEvents(
                     for: hint,
@@ -710,6 +720,7 @@ extension XMPPRuntime {
         let operationIDs = operationClients.compactMap { $0.value == clientID ? $0.key : nil }
         for operationID in operationIDs {
             operationClients.removeValue(forKey: operationID)
+            operationSnapshotHints.removeValue(forKey: operationID)
             httpUploadSlots.removeValue(forKey: operationID)
             if let pending = pendingOperations.removeValue(forKey: operationID) {
                 pending.continuation.resume(throwing: error)
@@ -724,6 +735,7 @@ extension XMPPRuntime {
         let pending = pendingOperations
         pendingOperations.removeAll()
         operationClients.removeAll()
+        operationSnapshotHints.removeAll()
         httpUploadSlots.removeAll()
         for operation in pending.values {
             operation.continuation.resume(throwing: error)

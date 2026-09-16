@@ -286,7 +286,10 @@ extension XMPPRuntime {
     @discardableResult
     func fetchVCard(_ jid: BareJID, account: BareJID) throws -> XMPPOperationID {
         let jidCString = try TemporaryCString(jid.rawValue)
-        return try perform(try requiredClientID(for: account)) { client, operationID in
+        return try perform(
+            try requiredClientID(for: account),
+            completionHint: .vCard(jid)
+        ) { client, operationID in
             axc_client_vcard_get(client, operationID, jidCString.constPointer)
         }
     }
@@ -295,7 +298,10 @@ extension XMPPRuntime {
     func setVCard(_ update: VCardUpdate, account: BareJID) throws -> XMPPOperationID {
         let fullName = try update.fullName.map(TemporaryCString.init)
         let nickname = try update.nickname.map(TemporaryCString.init)
-        return try perform(try requiredClientID(for: account)) { client, operationID in
+        return try perform(
+            try requiredClientID(for: account),
+            completionHint: .vCard(account)
+        ) { client, operationID in
             axc_client_vcard_set(
                 client,
                 operationID,

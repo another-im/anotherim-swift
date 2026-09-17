@@ -241,5 +241,6 @@ targets:
         APPLICATION_EXTENSION_API_ONLY: true
     dependencies:
       - sdk: Security.framework
+      - sdk: CryptoKit.framework
 
 parallelizeBuild: true

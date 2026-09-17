@@ -61,6 +61,7 @@ final class CallsModel: ObservableObject {
     private var pendingRemoteICE: [UUID: [WebRTCWrapper.ICE]] = [:]
     private var pendingCallKitEndReasons: [UUID: CXCallEndedReason] = [:]
     private var pendingVoIPPushes: [String: PendingVoIPPush] = [:]
+    private var pendingVoIPTimeoutTasks: [String: Task<Void, Never>] = [:]
     private var acceptsIncomingCalls = true
     private var allowsCallsFromUnknown = true
 
@@ -78,6 +79,9 @@ final class CallsModel: ObservableObject {
         callKitTask?.cancel()
         rtcTask?.cancel()
         cleanupTask?.cancel()
+        for task in pendingVoIPTimeoutTasks.values {
+            task.cancel()
+        }
         for operation in operationTasks.values {
             operation.task.cancel()
         }
@@ -135,6 +139,10 @@ final class CallsModel: ObservableObject {
         pendingLocalICE.removeAll()
         pendingRemoteICE.removeAll()
         pendingCallKitEndReasons.removeAll()
+        for task in pendingVoIPTimeoutTasks.values {
+            task.cancel()
+        }
+        pendingVoIPTimeoutTasks.removeAll()
         for pendingPush in pendingVoIPPushes.values where !pendingPush.isEnded {
             callKit.reportEnded(callID: pendingPush.callID, reason: .failed)
         }
@@ -179,6 +187,10 @@ final class CallsModel: ObservableObject {
                 callID: pendingPush.callID,
                 name: peer.rawValue,
                 video: pendingPush.media == .video
+            )
+            schedulePendingVoIPTimeout(
+                proposalID: summary.proposeID,
+                callID: pendingPush.callID
             )
             return true
         } catch {
@@ -538,6 +550,9 @@ private extension CallsModel {
             let peer = bareJID(peerRaw) else { return }
 
         let pendingPush = origin == .jmi ? pendingVoIPPushes.removeValue(forKey: sessionID) : nil
+        if pendingPush != nil {
+            pendingVoIPTimeoutTasks.removeValue(forKey: sessionID)?.cancel()
+        }
         if let pendingPush, pendingPush.peer != peer {
             if !pendingPush.isEnded {
                 callKit.reportEnded(callID: pendingPush.callID, reason: .failed)
@@ -776,9 +791,50 @@ private extension CallsModel {
             pendingLocalICE.removeAll()
             pendingRemoteICE.removeAll()
             pendingCallKitEndReasons.removeAll()
+            for task in pendingVoIPTimeoutTasks.values {
+                task.cancel()
+            }
+            pendingVoIPTimeoutTasks.removeAll()
             pendingVoIPPushes.removeAll()
             activeCall = nil
         }
+    }
+
+    func schedulePendingVoIPTimeout(proposalID: String, callID: UUID) {
+        pendingVoIPTimeoutTasks[proposalID]?.cancel()
+        pendingVoIPTimeoutTasks[proposalID] = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(30))
+            guard !Task.isCancelled else { return }
+            self?.expirePendingVoIPPush(proposalID: proposalID, callID: callID)
+        }
+    }
+
+    func expirePendingVoIPPush(proposalID: String, callID: UUID) {
+        pendingVoIPTimeoutTasks.removeValue(forKey: proposalID)
+        guard
+            var pendingPush = pendingVoIPPushes[proposalID],
+            pendingPush.callID == callID
+        else { return }
+
+        if !pendingPush.isEnded {
+            let reason: CXCallEndedReason = pendingPush.action == .answer ? .failed : .unanswered
+            callKit.reportEnded(callID: callID, reason: reason)
+            log("incoming push timed out waiting for JMI", sessionID: proposalID, callID: callID)
+            pendingPush.action = .end
+            pendingVoIPPushes[proposalID] = pendingPush
+        }
+
+        pendingVoIPTimeoutTasks[proposalID] = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(90))
+            guard !Task.isCancelled else { return }
+            self?.removePendingVoIPPushTombstone(proposalID: proposalID, callID: callID)
+        }
+    }
+
+    func removePendingVoIPPushTombstone(proposalID: String, callID: UUID) {
+        pendingVoIPTimeoutTasks.removeValue(forKey: proposalID)
+        guard pendingVoIPPushes[proposalID]?.callID == callID else { return }
+        pendingVoIPPushes.removeValue(forKey: proposalID)
     }
 
     func handlePendingVoIPAction(

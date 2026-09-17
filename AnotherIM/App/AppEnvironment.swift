@@ -2,6 +2,8 @@ import another_logger_swift
 import AnotherXMPPC
 import os
 import SwiftUI
+import UIKit
+import UserNotifications
 
 // MARK: - Vault state
 struct CertificateDecisionRequest: Equatable, Identifiable {
@@ -47,8 +49,10 @@ final class AppEnvironment: ObservableObject {
     private(set) var store: AccountsStore?
     private let logger: LogSink
     private var bootstrapTask: Task<Void, Never>?
-    private var certificateEventTask: Task<Void, Never>?
+    private var runtimeEventTask: Task<Void, Never>?
     private var certificateDecisionQueue: [CertificateDecisionRequest] = []
+    private var regularPushTokenHex: String?
+    private var pushResetAccounts: Set<BareJID> = []
 
     private let runtime: XMPPRuntime?
     private(set) var calls: CallsModel?
@@ -250,7 +254,7 @@ extension AppEnvironment {
                 calls?.start()
                 try await runtime.start()
                 avatars.start()
-                startCertificateEventConsumer(runtime: runtime)
+                startRuntimeEventConsumer(runtime: runtime)
                 await refreshAppState()
             } catch {
                 await calls?.stop()
@@ -265,6 +269,95 @@ extension AppEnvironment {
     func retryBootstrap() async {
         rootState = .loading
         await bootstrap()
+    }
+}
+
+// MARK: - Push notifications
+extension AppEnvironment {
+    func bootstrapPushNotifications() async {
+        _ = try? await UNUserNotificationCenter.current().requestAuthorization(
+            options: [.alert, .sound, .badge]
+        )
+        UIApplication.shared.registerForRemoteNotifications()
+    }
+
+    func registerPushToken(_ token: Data) async {
+        let tokenHex = token.lowerHexString
+        guard tokenHex != regularPushTokenHex else { return }
+        regularPushTokenHex = tokenHex
+        pushResetAccounts.removeAll()
+        await syncPushRegistrations()
+    }
+
+    private func syncPushRegistrations() async {
+        guard let store, let runtime else { return }
+        guard let accounts = try? await store.enabledAccounts() else { return }
+
+        for account in accounts {
+            let state = await runtime.state(for: account.bareJID)
+            guard state.permitsOnlineActions else { continue }
+            await syncPushRegistration(for: account.bareJID)
+        }
+    }
+
+    private func syncPushRegistration(for account: BareJID) async {
+        guard let regularPushTokenHex, let runtime else { return }
+
+        do {
+            if !pushResetAccounts.contains(account) {
+                do {
+                    try await runtime.disablePush(
+                        serviceJID: AppPushConfiguration.serviceJID,
+                        account: account
+                    )
+                    pushResetAccounts.insert(account)
+                } catch {
+                    logger.log(
+                        "[push]",
+                        .warning,
+                        "stale push cleanup failed",
+                        ["jid": account.rawValue, "error": error.localizedDescription],
+                        nil
+                    )
+                }
+            }
+            try await runtime.enablePush(
+                serviceJID: AppPushConfiguration.serviceJID,
+                node: regularPushTokenHex,
+                options: [
+                    "fpushEncryptionPublicKey": try AppPushEncryption.publicKeyBase64(),
+                    "pushModule": AppPushConfiguration.module
+                ],
+                account: account
+            )
+        } catch {
+            logger.log(
+                "[push]",
+                .error,
+                "push registration failed",
+                ["jid": account.rawValue, "error": error.localizedDescription],
+                nil
+            )
+        }
+    }
+
+    private func disablePushRegistration(for account: BareJID) async {
+        guard let runtime else { return }
+        do {
+            try await runtime.disablePush(
+                serviceJID: AppPushConfiguration.serviceJID,
+                account: account
+            )
+        } catch {
+            logger.log(
+                "[push]",
+                .error,
+                "push disable failed",
+                ["jid": account.rawValue, "error": error.localizedDescription],
+                nil
+            )
+        }
+        pushResetAccounts.remove(account)
     }
 }
 
@@ -298,13 +391,16 @@ extension AppEnvironment {
         finishCertificateDecision(request)
     }
 
-    private func startCertificateEventConsumer(runtime: XMPPRuntime) {
-        guard certificateEventTask == nil else { return }
-        certificateEventTask = Task { @MainActor [weak self] in
+    private func startRuntimeEventConsumer(runtime: XMPPRuntime) {
+        guard runtimeEventTask == nil else { return }
+        runtimeEventTask = Task { @MainActor [weak self] in
             let events = await runtime.events()
             for await event in events {
                 guard let self else { return }
                 handleCertificateEvent(event)
+                if case .sessionReady = event.kind, let account = event.account {
+                    await syncPushRegistration(for: account)
+                }
             }
         }
     }
@@ -650,6 +746,7 @@ extension AppEnvironment {
             if calls?.activeAccount == bareJID {
                 await calls?.terminateActiveCall()
             }
+            await disablePushRegistration(for: bareJID)
             _ = try await store.setAccountEnabled(false, for: bareJID)
             await attachments?.suspendAccount(bareJID)
             try await runtime.removeAccount(bareJID)
@@ -668,6 +765,7 @@ extension AppEnvironment {
         if calls?.activeAccount == account.bareJID {
             await calls?.terminateActiveCall()
         }
+        await disablePushRegistration(for: account.bareJID)
         await attachments?.suspendAccount(account.bareJID)
         try await runtime.removeAccount(account.bareJID)
         try await store.removeAccount(account.bareJID)

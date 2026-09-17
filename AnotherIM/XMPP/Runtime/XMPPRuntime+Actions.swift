@@ -87,6 +87,52 @@ extension XMPPRuntime {
         }
     }
 
+    func enablePush(
+        serviceJID: String,
+        node: String,
+        options: [String: String],
+        account: BareJID
+    ) async throws {
+        let clientID = try requiredOnlineAccountClientID(account)
+        let serviceJIDCString = try TemporaryCString(serviceJID)
+        let nodeCString = try TemporaryCString(node)
+        let optionStrings = try options.sorted { $0.key < $1.key }.map {
+            (try TemporaryCString($0.key), try TemporaryCString($0.value))
+        }
+        let optionValues = optionStrings.map { pair in
+            var option = axc_push_option_t()
+            option.variable = pair.0.constPointer
+            option.value = pair.1.constPointer
+            return option
+        }
+        let operationID = try perform(clientID) { client, operationID in
+            optionValues.withUnsafeBufferPointer { buffer in
+                var registration = axc_push_registration_t()
+                registration.service_jid = serviceJIDCString.constPointer
+                registration.node = nodeCString.constPointer
+                registration.options = buffer.baseAddress
+                registration.option_count = buffer.count
+                return axc_client_push_enable(client, operationID, &registration)
+            }
+        }
+        _ = try await waitForCompletion(operationID, clientID: clientID)
+    }
+
+    func disablePush(serviceJID: String, node: String? = nil, account: BareJID) async throws {
+        let clientID = try requiredOnlineAccountClientID(account)
+        let serviceJIDCString = try TemporaryCString(serviceJID)
+        let nodeCString = try node.map(TemporaryCString.init)
+        let operationID = try perform(clientID) { client, operationID in
+            axc_client_push_disable(
+                client,
+                operationID,
+                serviceJIDCString.constPointer,
+                nodeCString?.constPointer
+            )
+        }
+        _ = try await waitForCompletion(operationID, clientID: clientID)
+    }
+
     @discardableResult
     func fetchRoster(for account: BareJID) throws -> XMPPOperationID {
         try perform(try requiredClientID(for: account), operation: axc_client_roster_refresh)

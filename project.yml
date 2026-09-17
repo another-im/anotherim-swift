@@ -86,7 +86,7 @@ targets:
         # UIUserInterfaceStyle: Light
         UIBackgroundModes:
           - audio
-          # Required by CallKit transactions; PushKit integration remains disabled.
+          # Required for PushKit VoIP delivery.
           - voip
         CFBundleDisplayName: $(PROJECT_NAME)
         CFBundleShortVersionString: $(MARKETING_VERSION)
@@ -134,7 +134,7 @@ targets:
       - package: AnotherXMPPC
         product: AnotherXMPPC
         link: true
-      # - sdk: PushKit.framework
+      - sdk: PushKit.framework
       - target: AnotherIMNotificationService
         embed: true
       - package: SwiftfulRouting

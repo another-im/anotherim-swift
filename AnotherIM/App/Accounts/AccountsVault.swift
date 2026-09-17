@@ -83,10 +83,7 @@ extension AccountsVault {
             wrappedKey: wrappedKey
         )
         try writeHeader(header)
-        #if false
-            // TODO: Restore only with the dedicated NSE profile and a reviewed background key policy.
-            try? saveBackgroundVaultKey(vaultKey)
-        #endif
+        try? saveBackgroundVaultKey(vaultKey)
         return try openStore(vaultKey: vaultKey)
     }
 }
@@ -117,10 +114,7 @@ extension AccountsVault {
             throw AccountsVaultError.invalidPin
         }
 
-        #if false
-            // TODO: Restore only with the dedicated NSE profile and a reviewed background key policy.
-            try? saveBackgroundVaultKey(vaultKey)
-        #endif
+        try? saveBackgroundVaultKey(vaultKey)
         return try openStore(vaultKey: vaultKey)
     }
 

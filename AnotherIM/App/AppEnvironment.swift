@@ -305,6 +305,77 @@ extension AppEnvironment {
         await syncPushRegistrations()
     }
 
+    func handleIncomingVoIPPush(_ encryptedEnvelope: String?) async {
+        guard let calls else { return }
+
+        if
+            let encryptedEnvelope,
+            let summary = try? AppPushEncryption.decryptSummary(encryptedEnvelope),
+            let voIPSummary = AppVoIPPushSummary(summary: summary)
+        {
+            let reported = await calls.reportIncomingVoIPPush(voIPSummary)
+            if !reported {
+                await calls.reportFailedIncomingVoIPPush(
+                    name: voIPSummary.sender,
+                    video: voIPSummary.media == .video
+                )
+            }
+        } else {
+            await calls.reportFailedIncomingVoIPPush()
+        }
+
+        await wakeForIncomingVoIPPush()
+    }
+
+    private func wakeForIncomingVoIPPush() async {
+        await bootstrap()
+        guard let runtime else { return }
+
+        do {
+            let applicationSupportURL = try vault.applicationSupportURL
+            let accountStore: AccountsStore
+            if let store {
+                accountStore = store
+            } else {
+                guard case .ready(let vault) = vault else { return }
+                accountStore = try await Task.detached(priority: .userInitiated) {
+                    try vault.unlockForBackground()
+                }.value
+            }
+
+            let accounts = try await accountStore.enabledAccounts()
+            for account in accounts {
+                guard await runtime.state(for: account.bareJID) == .stopped else { continue }
+                do {
+                    _ = try await bootstrapAccount(
+                        account,
+                        runtime: runtime,
+                        applicationSupportURL: applicationSupportURL,
+                        waitForBootstrap: false
+                    )
+                } catch {
+                    logger.log(
+                        "[push]",
+                        .error,
+                        "VoIP account bootstrap failed",
+                        ["jid": account.bareJID.rawValue, "error": error.localizedDescription],
+                        nil
+                    )
+                }
+            }
+        } catch {
+            logger.log(
+                "[push]",
+                .error,
+                "VoIP background unlock failed",
+                ["error": error.localizedDescription],
+                nil
+            )
+        }
+
+        await runtime.resumeAccounts()
+    }
+
     private func syncPushRegistrations() async {
         guard let store, let runtime else { return }
         guard let accounts = try? await store.enabledAccounts() else { return }
@@ -841,7 +912,10 @@ extension AppEnvironment {
             calls?.setForeground(false)
             if let runtime {
                 await runtime.setApplicationActive(false)
-                await runtime.suspendAccounts(excluding: calls?.activeAccount)
+                let activeAccount = calls?.activeAccount
+                if calls?.hasLiveCall != true || activeAccount != nil {
+                    await runtime.suspendAccounts(excluding: activeAccount)
+                }
             }
 
         case .inactive:

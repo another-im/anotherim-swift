@@ -188,6 +188,23 @@ final class CallsModel: ObservableObject {
         }
     }
 
+    func reportFailedIncomingVoIPPush(
+        name: String = "another.im",
+        video: Bool = false
+    ) async {
+        let callID = UUID()
+        do {
+            try await callKit.reportIncoming(
+                callID: callID,
+                name: name,
+                video: video
+            )
+            callKit.reportEnded(callID: callID, reason: .failed)
+        } catch {
+            log("failed VoIP push CallKit report failed", callID: callID, error: error)
+        }
+    }
+
     func startOutgoing(owner: BareJID, peer: BareJID, name: String, media: Call.Media) {
         guard owner != peer, !hasLiveCall else { return }
         cleanupTask?.cancel()

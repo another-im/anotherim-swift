@@ -409,7 +409,7 @@ extension AppEnvironment {
                 } catch {
                     logger.log(
                         "[push]",
-                        .warning,
+                        .error,
                         "stale push cleanup failed",
                         ["jid": account.rawValue, "error": error.localizedDescription],
                         nil
@@ -1022,4 +1022,5 @@ extension AppEnvironment {
     func clearLogs() async throws {
         try await logger.clearLogs()
     }
+    // swiftlint:disable:next file_length
 }

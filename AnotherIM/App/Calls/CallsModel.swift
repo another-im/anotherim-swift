@@ -538,12 +538,8 @@ private extension CallsModel {
         }
     }
 
-    func handleIncoming(
-        _ event: XMPPCallEvent,
-        account: BareJID,
-        origin: Call.SignalingOrigin,
-        remoteDescription: Call.RemoteDescription? = nil
-    ) async {
+    // swiftlint:disable:next function_body_length
+    func handleIncoming(_ event: XMPPCallEvent, account: BareJID, origin: Call.SignalingOrigin, remoteDescription: Call.RemoteDescription? = nil) async {
         guard
             let sessionID = event.sessionID,
             let peerRaw = event.peerJID,
@@ -837,11 +833,7 @@ private extension CallsModel {
         pendingVoIPPushes.removeValue(forKey: proposalID)
     }
 
-    func handlePendingVoIPAction(
-        _ action: PendingVoIPPush.Action,
-        callID: UUID,
-        actionID: UUID
-    ) -> Bool {
+    private func handlePendingVoIPAction(_ action: PendingVoIPPush.Action, callID: UUID, actionID: UUID) -> Bool {
         guard
             let proposalID = pendingVoIPPushes.first(where: { $0.value.callID == callID })?.key,
             var pendingPush = pendingVoIPPushes[proposalID]

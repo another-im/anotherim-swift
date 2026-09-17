@@ -52,6 +52,7 @@ final class AppEnvironment: ObservableObject {
     private var runtimeEventTask: Task<Void, Never>?
     private var certificateDecisionQueue: [CertificateDecisionRequest] = []
     private var regularPushTokenHex: String?
+    private var voIPPushTokenHex: String?
     private var pushResetAccounts: Set<BareJID> = []
 
     private let runtime: XMPPRuntime?
@@ -289,6 +290,21 @@ extension AppEnvironment {
         await syncPushRegistrations()
     }
 
+    func registerVoIPPushToken(_ token: Data) async {
+        let tokenHex = token.lowerHexString
+        guard tokenHex != voIPPushTokenHex else { return }
+        voIPPushTokenHex = tokenHex
+        pushResetAccounts.removeAll()
+        await syncPushRegistrations()
+    }
+
+    func invalidateVoIPPushToken() async {
+        guard voIPPushTokenHex != nil else { return }
+        voIPPushTokenHex = nil
+        pushResetAccounts.removeAll()
+        await syncPushRegistrations()
+    }
+
     private func syncPushRegistrations() async {
         guard let store, let runtime else { return }
         guard let accounts = try? await store.enabledAccounts() else { return }
@@ -301,7 +317,15 @@ extension AppEnvironment {
     }
 
     private func syncPushRegistration(for account: BareJID) async {
-        guard let regularPushTokenHex, let runtime else { return }
+        guard let runtime else { return }
+
+        var registrations: [(token: String, module: String)] = []
+        if let regularPushTokenHex {
+            registrations.append((regularPushTokenHex, AppPushConfiguration.regularModule))
+        }
+        if let voIPPushTokenHex {
+            registrations.append((voIPPushTokenHex, AppPushConfiguration.voIPModule))
+        }
 
         do {
             if !pushResetAccounts.contains(account) {
@@ -321,15 +345,19 @@ extension AppEnvironment {
                     )
                 }
             }
-            try await runtime.enablePush(
-                serviceJID: AppPushConfiguration.serviceJID,
-                node: regularPushTokenHex,
-                options: [
-                    "fpushEncryptionPublicKey": try AppPushEncryption.publicKeyBase64(),
-                    "pushModule": AppPushConfiguration.module
-                ],
-                account: account
-            )
+            guard !registrations.isEmpty else { return }
+            let publicKey = try AppPushEncryption.publicKeyBase64()
+            for registration in registrations {
+                try await runtime.enablePush(
+                    serviceJID: AppPushConfiguration.serviceJID,
+                    node: registration.token,
+                    options: [
+                        "fpushEncryptionPublicKey": publicKey,
+                        "pushModule": registration.module
+                    ],
+                    account: account
+                )
+            }
         } catch {
             logger.log(
                 "[push]",

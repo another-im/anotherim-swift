@@ -82,12 +82,24 @@ final class CallKitController: NSObject, CXProviderDelegate, @unchecked Sendable
     }
 
     func reportIncoming(_ call: Call) async throws {
+        try await reportIncoming(callID: call.id, name: call.name, video: call.isVideo)
+    }
+
+    func reportIncoming(callID: UUID, name: String, video: Bool) async throws {
+        let update = CXCallUpdate()
+        update.remoteHandle = CXHandle(type: .generic, value: name)
+        update.localizedCallerName = name
+        update.hasVideo = video
+
+        try await provider.reportNewIncomingCall(with: callID, update: update)
+    }
+
+    func updateIncoming(_ call: Call) {
         let update = CXCallUpdate()
         update.remoteHandle = handle(for: call)
         update.localizedCallerName = call.name
         update.hasVideo = call.isVideo
-
-        try await provider.reportNewIncomingCall(with: call.id, update: update)
+        provider.reportCall(with: call.id, updated: update)
     }
 
     func reportConnected(_ call: Call) {
@@ -97,6 +109,10 @@ final class CallKitController: NSObject, CXProviderDelegate, @unchecked Sendable
 
     func reportEnded(_ call: Call, reason: CXCallEndedReason) {
         provider.reportCall(with: call.id, endedAt: call.finishedAt ?? Date(), reason: reason)
+    }
+
+    func reportEnded(callID: UUID, reason: CXCallEndedReason) {
+        provider.reportCall(with: callID, endedAt: Date(), reason: reason)
     }
 
     func complete(_ actionID: UUID, success: Bool) {

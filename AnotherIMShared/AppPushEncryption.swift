@@ -102,6 +102,32 @@ struct AppPushSummary {
     }
 }
 
+struct AppVoIPPushSummary: Equatable {
+    enum Media: String {
+        case audio
+        case video
+    }
+
+    let sender: String
+    let proposeID: String
+    let media: Media
+
+    init?(summary: AppPushSummary) {
+        guard
+            let sender = summary.fields["sender"],
+            !sender.isEmpty,
+            let proposeID = summary.fields["propose-id"],
+            !proposeID.isEmpty,
+            let mediaValue = summary.fields["media"],
+            let media = Media(rawValue: mediaValue)
+        else { return nil }
+
+        self.sender = sender
+        self.proposeID = proposeID
+        self.media = media
+    }
+}
+
 enum AppPushEncryptionError: Error {
     case invalidEnvelope
     case unsupportedEnvelopeVersion

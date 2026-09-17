@@ -28,9 +28,19 @@ final class CallsModel: ObservableObject {
     }
 
     private struct PendingVoIPPush {
+        enum Action: Equatable {
+            case answer
+            case end
+        }
+
         let callID: UUID
         let peer: BareJID
         let media: Call.Media
+        var action: Action?
+
+        var isEnded: Bool {
+            action == .end
+        }
     }
 
     @Published private(set) var activeCall: Call?
@@ -79,7 +89,7 @@ final class CallsModel: ObservableObject {
     }
 
     var hasLiveCall: Bool {
-        if !pendingVoIPPushes.isEmpty { return true }
+        if pendingVoIPPushes.values.contains(where: { !$0.isEnded }) { return true }
         guard let call = activeCall else { return false }
         if case .finished = call.phase {
             return false
@@ -125,7 +135,7 @@ final class CallsModel: ObservableObject {
         pendingLocalICE.removeAll()
         pendingRemoteICE.removeAll()
         pendingCallKitEndReasons.removeAll()
-        for pendingPush in pendingVoIPPushes.values {
+        for pendingPush in pendingVoIPPushes.values where !pendingPush.isEnded {
             callKit.reportEnded(callID: pendingPush.callID, reason: .failed)
         }
         pendingVoIPPushes.removeAll()
@@ -152,7 +162,10 @@ final class CallsModel: ObservableObject {
         if pendingVoIPPushes[summary.proposeID] != nil {
             return true
         }
-        guard activeCall == nil, pendingVoIPPushes.isEmpty else { return false }
+        guard
+            activeCall == nil,
+            !pendingVoIPPushes.values.contains(where: { !$0.isEnded })
+        else { return false }
         guard let peer = bareJID(summary.sender) else { return false }
 
         let pendingPush = PendingVoIPPush(
@@ -509,7 +522,9 @@ private extension CallsModel {
 
         let pendingPush = origin == .jmi ? pendingVoIPPushes.removeValue(forKey: sessionID) : nil
         if let pendingPush, pendingPush.peer != peer {
-            callKit.reportEnded(callID: pendingPush.callID, reason: .failed)
+            if !pendingPush.isEnded {
+                callKit.reportEnded(callID: pendingPush.callID, reason: .failed)
+            }
             log(
                 "incoming push peer mismatch",
                 sessionID: sessionID,
@@ -517,6 +532,14 @@ private extension CallsModel {
                 message: "\(pendingPush.peer.rawValue) != \(peer.rawValue)"
             )
             _ = try? await runtime.respondToCall(AXC_CALL_RESPONSE_REJECT, sessionID: sessionID, account: account)
+            return
+        }
+        if let pendingPush, pendingPush.isEnded {
+            _ = try? await runtime.respondToCall(
+                AXC_CALL_RESPONSE_REJECT,
+                sessionID: sessionID,
+                account: account
+            )
             return
         }
         let wasReportedByPush = pendingPush != nil
@@ -634,6 +657,10 @@ private extension CallsModel {
             activeCall = call
         }
         guard origin == .jmi else { return }
+        if pendingPush?.action == .answer {
+            await answerCallKitAction(call.id, actionID: nil)
+            return
+        }
         do {
             let operation = try await runtime.respondToCall(AXC_CALL_RESPONSE_RINGING, sessionID: sessionID, account: account)
             track(operation, as: .respond(call.id), account: account)
@@ -681,10 +708,14 @@ private extension CallsModel {
                 await startCallKitAction(callID, actionID: actionID)
 
             case .answer:
-                await answerCallKitAction(callID, actionID: actionID)
+                if !handlePendingVoIPAction(.answer, callID: callID, actionID: actionID) {
+                    await answerCallKitAction(callID, actionID: actionID)
+                }
 
             case .end:
-                await endCallKitAction(callID, actionID: actionID)
+                if !handlePendingVoIPAction(.end, callID: callID, actionID: actionID) {
+                    await endCallKitAction(callID, actionID: actionID)
+                }
 
             case .mute:
                 break
@@ -731,6 +762,22 @@ private extension CallsModel {
             pendingVoIPPushes.removeAll()
             activeCall = nil
         }
+    }
+
+    func handlePendingVoIPAction(
+        _ action: PendingVoIPPush.Action,
+        callID: UUID,
+        actionID: UUID
+    ) -> Bool {
+        guard
+            let proposalID = pendingVoIPPushes.first(where: { $0.value.callID == callID })?.key,
+            var pendingPush = pendingVoIPPushes[proposalID]
+        else { return false }
+
+        pendingPush.action = action
+        pendingVoIPPushes[proposalID] = pendingPush
+        callKit.complete(actionID, success: true)
+        return true
     }
 
     func failCallKit(callID: UUID) async {
@@ -800,21 +847,25 @@ private extension CallsModel {
         }
     }
 
-    func answerCallKitAction(_ callID: UUID, actionID: UUID) async {
+    func answerCallKitAction(_ callID: UUID, actionID: UUID?) async {
         guard
             var call = activeCall,
             call.id == callID,
             call.direction == .incoming,
             let sessionID = call.sessionID
         else {
-            callKit.complete(actionID, success: false)
+            if let actionID {
+                callKit.complete(actionID, success: false)
+            }
             return
         }
 
         call.isAnswered = true
         call.phase = .connecting
         activeCall = call
-        callKit.complete(actionID, success: true)
+        if let actionID {
+            callKit.complete(actionID, success: true)
+        }
 
         let permission = await CallPermissions.check(video: call.isVideo)
         guard

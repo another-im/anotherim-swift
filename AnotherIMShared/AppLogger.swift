@@ -67,7 +67,7 @@ struct AppLogger: Sendable {
 
     func exportLogURL() async throws -> URL? {
         #if DEBUG
-            return try DebugLogStore.shared.export()
+            return try await DebugLogStore.shared.export()
         #else
             return nil
         #endif
@@ -75,7 +75,13 @@ struct AppLogger: Sendable {
 
     func clearLogs() async throws {
         #if DEBUG
-            try DebugLogStore.shared.clear()
+            try await DebugLogStore.shared.clear()
+        #endif
+    }
+
+    func flush() {
+        #if DEBUG
+            DebugLogStore.shared.flush()
         #endif
     }
 
@@ -90,16 +96,23 @@ struct AppLogger: Sendable {
             metadata: [String: String],
             context: (String, Any)?
         ) -> String {
+            let message = oneLine(message)
             var fields = metadata
                 .sorted { $0.key < $1.key }
-                .map { "\($0.key)=\($0.value)" }
+                .map { "\(oneLine($0.key))=\(oneLine($0.value))" }
 
             if let context {
-                fields.append("\(context.0)=\(String(describing: context.1))")
+                fields.append("\(oneLine(context.0))=\(oneLine(String(describing: context.1)))")
             }
 
             guard !fields.isEmpty else { return message }
             return "\(message) \(fields.joined(separator: " "))"
+        }
+
+        private static func oneLine(_ value: String) -> String {
+            value
+                .replacingOccurrences(of: "\r", with: "\\r")
+                .replacingOccurrences(of: "\n", with: "\\n")
         }
     #endif
 }
@@ -119,49 +132,65 @@ struct AppLogger: Sendable {
         }
 
         func append(_ line: String) {
-            queue.sync {
+            queue.async {
                 _ = try? self.appendNow(line)
             }
         }
 
-        func export() throws -> URL? {
-            try queue.sync {
-                let directoryURL = try logsDirectoryURL()
-                let exportURL = directoryURL.appendingPathComponent("anotherim-diagnostics.log")
-                let sourceURLs = try fileManager.contentsOfDirectory(
-                    at: directoryURL,
-                    includingPropertiesForKeys: nil
-                ).filter {
-                    $0.pathExtension == "log" && $0 != exportURL
-                }
+        func flush() {
+            queue.sync {}
+        }
 
-                var lines: [String] = []
-                for sourceURL in sourceURLs {
-                    guard let contents = try? String(contentsOf: sourceURL, encoding: .utf8) else { continue }
-                    lines.append(contentsOf: contents.split(separator: "\n").map(String.init))
+        func export() async throws -> URL? {
+            try await withCheckedThrowingContinuation { continuation in
+                queue.async {
+                    continuation.resume(with: Result { try self.exportNow() })
                 }
-
-                guard !lines.isEmpty else { return nil }
-                lines.sort()
-                try "\(lines.joined(separator: "\n"))\n".write(
-                    to: exportURL,
-                    atomically: true,
-                    encoding: .utf8
-                )
-                try protectItem(at: exportURL)
-                return exportURL
             }
         }
 
-        func clear() throws {
-            try queue.sync {
-                let directoryURL = try logsDirectoryURL()
-                for itemURL in try fileManager.contentsOfDirectory(
-                    at: directoryURL,
-                    includingPropertiesForKeys: nil
-                ) where itemURL.pathExtension == "log" {
-                    try fileManager.removeItem(at: itemURL)
+        func clear() async throws {
+            try await withCheckedThrowingContinuation { continuation in
+                queue.async {
+                    continuation.resume(with: Result { try self.clearNow() })
                 }
+            }
+        }
+
+        private func exportNow() throws -> URL? {
+            let directoryURL = try logsDirectoryURL()
+            let exportURL = directoryURL.appendingPathComponent("anotherim-diagnostics.log")
+            let sourceURLs = try fileManager.contentsOfDirectory(
+                at: directoryURL,
+                includingPropertiesForKeys: nil
+            ).filter {
+                $0.pathExtension == "log" && $0 != exportURL
+            }
+
+            var lines: [String] = []
+            for sourceURL in sourceURLs {
+                guard let contents = try? String(contentsOf: sourceURL, encoding: .utf8) else { continue }
+                lines.append(contentsOf: contents.split(separator: "\n").map(String.init))
+            }
+
+            guard !lines.isEmpty else { return nil }
+            lines.sort()
+            try "\(lines.joined(separator: "\n"))\n".write(
+                to: exportURL,
+                atomically: true,
+                encoding: .utf8
+            )
+            try protectItem(at: exportURL)
+            return exportURL
+        }
+
+        private func clearNow() throws {
+            let directoryURL = try logsDirectoryURL()
+            for itemURL in try fileManager.contentsOfDirectory(
+                at: directoryURL,
+                includingPropertiesForKeys: nil
+            ) where itemURL.pathExtension == "log" {
+                try fileManager.removeItem(at: itemURL)
             }
         }
 

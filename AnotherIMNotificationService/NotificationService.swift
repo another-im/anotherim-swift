@@ -7,6 +7,8 @@ final class NotificationService: UNNotificationServiceExtension {
         _ request: UNNotificationRequest,
         withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void
     ) {
+        defer { logger.flush() }
+
         logger.log(
             "[nse]",
             .trace,
@@ -67,5 +69,6 @@ final class NotificationService: UNNotificationServiceExtension {
 
     override func serviceExtensionTimeWillExpire() {
         logger.log("[nse]", .warn, "service extension time will expire")
+        logger.flush()
     }
 }

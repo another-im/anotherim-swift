@@ -45,7 +45,7 @@ final class AppEnvironment: ObservableObject {
 
     private(set) var vault: AccountsVaultState
     private(set) var store: AccountsStore?
-    private let logger: LogSink
+    private let logger: AppLogger
     private var bootstrapTask: Task<Void, Never>?
     private var runtimeEventTask: Task<Void, Never>?
     private var certificateDecisionQueue: [CertificateDecisionRequest] = []
@@ -61,7 +61,7 @@ final class AppEnvironment: ObservableObject {
     private var networkChangeMonitor: NetworkChangeMonitor?
     private var isForeground = false
 
-    private init(vault: AccountsVaultState, rootState: RootState, runtime: XMPPRuntime?, runtimeCreationError: Error?, logger: LogSink) {
+    private init(vault: AccountsVaultState, rootState: RootState, runtime: XMPPRuntime?, runtimeCreationError: Error?, logger: AppLogger) {
         self.vault = vault
         self.rootState = rootState
         self.logger = logger

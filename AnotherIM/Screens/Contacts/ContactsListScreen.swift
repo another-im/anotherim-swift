@@ -73,12 +73,20 @@ struct ContactsListScreen: View {
                     SharedSectionTitle(text: owner.rawValue)
                 }
 
-                ForEach(viewModel.requestOnlyJIDs(for: owner), id: \.self) { jid in
-                    contactRow(owner: owner, jid: jid, item: nil)
+                ForEach(
+                    viewModel.requestOnlyJIDs(for: owner).map { jid in
+                        ContactListRowItem(owner: owner, jid: jid, item: nil)
+                    }
+                ) { row in
+                    contactRow(owner: owner, jid: row.jid, item: row.item)
                 }
 
-                ForEach(viewModel.contacts[owner] ?? []) { item in
-                    contactRow(owner: owner, jid: item.jid, item: item)
+                ForEach(
+                    (viewModel.contacts[owner] ?? []).map { item in
+                        ContactListRowItem(owner: owner, jid: item.jid, item: item)
+                    }
+                ) { row in
+                    contactRow(owner: owner, jid: row.jid, item: row.item)
                 }
             }
         }
@@ -154,5 +162,20 @@ struct ContactsListScreen: View {
             Text(.contactsSearchEmptySubtitle)
         }
         .containerRelativeFrame([.horizontal, .vertical])
+    }
+}
+
+private struct ContactListRowItem: Identifiable {
+    struct ID: Hashable {
+        let owner: BareJID
+        let jid: BareJID
+    }
+
+    let owner: BareJID
+    let jid: BareJID
+    let item: RosterContactSnapshot?
+
+    var id: ID {
+        ID(owner: owner, jid: jid)
     }
 }

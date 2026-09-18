@@ -72,7 +72,14 @@ extension AppDelegate: @preconcurrency PKPushRegistryDelegate {
         didReceiveIncomingPushWith payload: PKPushPayload,
         for type: PKPushType
     ) async {
-        guard type == .voIP, let env else { return }
+        guard type == .voIP else { return }
+        #if DEBUG
+            AppPushDiagnosticsStore.recordVoIPPushReceived()
+        #endif
+        guard let env else {
+            logger.log("[push]", .error, "VoIP push ignored: environment unavailable")
+            return
+        }
         logger.log(
             "[push]",
             .trace,

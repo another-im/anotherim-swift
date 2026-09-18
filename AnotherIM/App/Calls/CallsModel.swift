@@ -545,6 +545,13 @@ private extension CallsModel {
             let peer = bareJID(peerRaw) else { return }
 
         let pendingPush = origin == .jmi ? pendingVoIPPushes.removeValue(forKey: sessionID) : nil
+        #if DEBUG
+            if origin == .jmi {
+                AppPushDiagnosticsStore.recordVoIPJMI(
+                    "received propose=\(sessionID) matched=\(pendingPush != nil)"
+                )
+            }
+        #endif
         if pendingPush != nil {
             pendingVoIPTimeoutTasks.removeValue(forKey: sessionID)?.cancel()
         }

@@ -367,8 +367,8 @@ private extension WebRTCWrapper {
     func makeConfiguration(_ services: [XMPPCallExternalService]) -> RTCConfiguration {
         let configuration = RTCConfiguration()
         configuration.sdpSemantics = .unifiedPlan
-        configuration.bundlePolicy = .maxBundle
-        configuration.rtcpMuxPolicy = .require
+        configuration.bundlePolicy = .balanced
+        configuration.rtcpMuxPolicy = .negotiate
         configuration.continualGatheringPolicy = .gatherContinually
         configuration.iceServers = makeICEServers(services)
         return configuration

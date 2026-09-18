@@ -271,6 +271,29 @@ extension AppEnvironment {
     }
 }
 
+#if DEBUG
+    struct AppPushDiagnosticsSnapshot {
+        let apsEnvironment: String
+        let authorization: String
+        let alerts: String
+        let sounds: String
+        let regularToken: String
+        let voIPToken: String
+        let serviceJID: String
+        let regularModule: String
+        let voIPModule: String
+        let publicKeyFingerprint: String
+        let regularRegistration: String
+        let voIPRegistration: String
+        let regularPush: String
+        let regularDecrypt: String
+        let voIPPush: String
+        let voIPDecrypt: String
+        let voIPCallKit: String
+        let voIPJMI: String
+    }
+#endif
+
 // MARK: - Push notifications
 extension AppEnvironment {
     func bootstrapPushNotifications() async {
@@ -303,6 +326,9 @@ extension AppEnvironment {
             return
         }
         logger.log("[push]", .trace, "APNs token changed", ["token": tokenHex])
+        #if DEBUG
+            AppPushDiagnosticsStore.clearRegistration(.regular)
+        #endif
         regularPushTokenHex = tokenHex
         pushResetAccounts.removeAll()
         await syncPushRegistrations()
@@ -315,6 +341,9 @@ extension AppEnvironment {
             return
         }
         logger.log("[push]", .trace, "VoIP token changed", ["token": tokenHex])
+        #if DEBUG
+            AppPushDiagnosticsStore.clearRegistration(.voIP)
+        #endif
         voIPPushTokenHex = tokenHex
         pushResetAccounts.removeAll()
         await syncPushRegistrations()
@@ -326,6 +355,9 @@ extension AppEnvironment {
             return
         }
         logger.log("[push]", .warn, "VoIP token invalidated", ["token": voIPPushTokenHex])
+        #if DEBUG
+            AppPushDiagnosticsStore.clearRegistration(.voIP)
+        #endif
         self.voIPPushTokenHex = nil
         pushResetAccounts.removeAll()
         await syncPushRegistrations()
@@ -344,6 +376,9 @@ extension AppEnvironment {
         }
 
         guard let encryptedEnvelope else {
+            #if DEBUG
+                AppPushDiagnosticsStore.recordVoIPDecrypt("missing envelope")
+            #endif
             logger.log("[push]", .error, "VoIP push missing encrypted envelope")
             await calls.reportFailedIncomingVoIPPush()
             await wakeForIncomingVoIPPush()
@@ -354,12 +389,25 @@ extension AppEnvironment {
             let summary = try AppPushEncryption.decryptSummary(encryptedEnvelope)
             logger.log("[push]", .trace, "VoIP push summary decrypted", summary.fields)
             guard let voIPSummary = AppVoIPPushSummary(summary: summary) else {
+                #if DEBUG
+                    AppPushDiagnosticsStore.recordVoIPDecrypt("summary incomplete")
+                #endif
                 logger.log("[push]", .error, "VoIP push summary is incomplete", summary.fields)
                 await calls.reportFailedIncomingVoIPPush()
                 await wakeForIncomingVoIPPush()
                 return
             }
+            #if DEBUG
+                AppPushDiagnosticsStore.recordVoIPDecrypt(
+                    "success propose=\(voIPSummary.proposeID)"
+                )
+            #endif
             let reported = await calls.reportIncomingVoIPPush(voIPSummary)
+            #if DEBUG
+                AppPushDiagnosticsStore.recordVoIPCallKit(
+                    "\(reported ? "reported" : "rejected") propose=\(voIPSummary.proposeID)"
+                )
+            #endif
             logger.log(
                 "[push]",
                 .trace,
@@ -378,6 +426,9 @@ extension AppEnvironment {
                 )
             }
         } catch {
+            #if DEBUG
+                AppPushDiagnosticsStore.recordVoIPDecrypt("failed error=\(error)")
+            #endif
             logger.log(
                 "[push]",
                 .error,
@@ -539,6 +590,10 @@ extension AppEnvironment {
                         ["jid": account.rawValue]
                     )
                     pushResetAccounts.insert(account)
+                    #if DEBUG
+                        AppPushDiagnosticsStore.clearRegistration(.regular)
+                        AppPushDiagnosticsStore.clearRegistration(.voIP)
+                    #endif
                 } catch {
                     logger.log(
                         "[push]",
@@ -555,6 +610,10 @@ extension AppEnvironment {
             }
             let publicKey = try AppPushEncryption.publicKeyBase64()
             for registration in registrations {
+                #if DEBUG
+                    let diagnosticsChannel: AppPushDiagnosticsChannel =
+                        registration.module == AppPushConfiguration.voIPModule ? .voIP : .regular
+                #endif
                 logger.log(
                     "[push]",
                     .trace,
@@ -566,15 +625,34 @@ extension AppEnvironment {
                         "token": registration.token
                     ]
                 )
-                try await runtime.enablePush(
-                    serviceJID: AppPushConfiguration.serviceJID,
-                    node: registration.token,
-                    options: [
-                        "fpushEncryptionPublicKey": publicKey,
-                        "pushModule": registration.module
-                    ],
-                    account: account
-                )
+                do {
+                    try await runtime.enablePush(
+                        serviceJID: AppPushConfiguration.serviceJID,
+                        node: registration.token,
+                        options: [
+                            "fpushEncryptionPublicKey": publicKey,
+                            "pushModule": registration.module
+                        ],
+                        account: account
+                    )
+                    #if DEBUG
+                        AppPushDiagnosticsStore.recordRegistration(
+                            diagnosticsChannel,
+                            account: account.rawValue,
+                            success: true
+                        )
+                    #endif
+                } catch {
+                    #if DEBUG
+                        AppPushDiagnosticsStore.recordRegistration(
+                            diagnosticsChannel,
+                            account: account.rawValue,
+                            success: false,
+                            error: error.localizedDescription
+                        )
+                    #endif
+                    throw error
+                }
                 logger.log(
                     "[push]",
                     .trace,
@@ -610,6 +688,10 @@ extension AppEnvironment {
                 "push registration disabled",
                 ["jid": account.rawValue]
             )
+            #if DEBUG
+                AppPushDiagnosticsStore.clearRegistration(.regular)
+                AppPushDiagnosticsStore.clearRegistration(.voIP)
+            #endif
         } catch {
             logger.log(
                 "[push]",
@@ -621,6 +703,69 @@ extension AppEnvironment {
         }
         pushResetAccounts.remove(account)
     }
+
+    #if DEBUG
+        func pushDiagnosticsSnapshot() async -> AppPushDiagnosticsSnapshot {
+            let settings = await UNUserNotificationCenter.current().notificationSettings()
+            let stored = AppPushDiagnosticsStore.snapshot()
+            return AppPushDiagnosticsSnapshot(
+                apsEnvironment: "development",
+                authorization: Self.authorizationLabel(settings.authorizationStatus),
+                alerts: Self.notificationSettingLabel(settings.alertSetting),
+                sounds: Self.notificationSettingLabel(settings.soundSetting),
+                regularToken: Self.shortPushToken(regularPushTokenHex),
+                voIPToken: Self.shortPushToken(voIPPushTokenHex),
+                serviceJID: AppPushConfiguration.serviceJID,
+                regularModule: AppPushConfiguration.regularModule,
+                voIPModule: AppPushConfiguration.voIPModule,
+                publicKeyFingerprint: (try? AppPushEncryption.publicKeyFingerprint()) ?? "unavailable",
+                regularRegistration: stored.regularRegistration,
+                voIPRegistration: stored.voIPRegistration,
+                regularPush: stored.regularPush,
+                regularDecrypt: stored.regularDecrypt,
+                voIPPush: stored.voIPPush,
+                voIPDecrypt: stored.voIPDecrypt,
+                voIPCallKit: stored.voIPCallKit,
+                voIPJMI: stored.voIPJMI
+            )
+        }
+
+        private static func shortPushToken(_ value: String?) -> String {
+            guard let value else { return "unavailable" }
+            guard value.count > 24 else { return value }
+            return "\(value.prefix(12))…\(value.suffix(8))"
+        }
+
+        private static func authorizationLabel(_ status: UNAuthorizationStatus) -> String {
+            switch status {
+            case .notDetermined:
+                "not determined"
+            case .denied:
+                "denied"
+            case .authorized:
+                "authorized"
+            case .provisional:
+                "provisional"
+            case .ephemeral:
+                "ephemeral"
+            @unknown default:
+                "unknown"
+            }
+        }
+
+        private static func notificationSettingLabel(_ setting: UNNotificationSetting) -> String {
+            switch setting {
+            case .notSupported:
+                "not supported"
+            case .disabled:
+                "disabled"
+            case .enabled:
+                "enabled"
+            @unknown default:
+                "unknown"
+            }
+        }
+    #endif
 }
 
 // MARK: - Certificate trust

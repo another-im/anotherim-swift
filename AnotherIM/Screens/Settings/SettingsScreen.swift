@@ -31,7 +31,9 @@ struct SettingsScreen: View {
         Form {
             accountsSection
             globalSettingsSections
-            diagnosticsSection
+            #if DEBUG
+                diagnosticsSection
+            #endif
         }
         .background(SharedStyle.Colors.Background.light)
         .sharedTopBar(

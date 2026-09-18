@@ -1,11 +1,10 @@
-import another_logger_swift
 import AnotherXMPPC
 import Foundation
 
 actor XMPPRuntime {
     private(set) var clients: [XMPPClientID: ClientContext] = [:]
     private(set) var accountClients: [BareJID: XMPPClientID] = [:]
-    let logger: LogSink
+    let logger: AppLogger
 
     private let logContext: XMPPLogContext
     let runtime: OpaquePointer
@@ -31,7 +30,7 @@ actor XMPPRuntime {
     private var started = false
     private var shutdown = false
 
-    init(logger: LogSink) throws {
+    init(logger: AppLogger) throws {
         let logContext = XMPPLogContext(logger: logger)
         self.logContext = logContext
         self.logger = logger

@@ -1,4 +1,3 @@
-import another_logger_swift
 import AnotherXMPPC
 import CallKit
 import Combine
@@ -47,7 +46,7 @@ final class CallsModel: ObservableObject {
     let rendererRegistry: VideoRendererRegistry
 
     private let runtime: XMPPRuntime
-    let logger: LogSink
+    let logger: AppLogger
     private let callKit: CallKitController
     private let rtc: WebRTCWrapper
     private var runtimeTask: Task<Void, Never>?
@@ -65,7 +64,7 @@ final class CallsModel: ObservableObject {
     private var acceptsIncomingCalls = true
     private var allowsCallsFromUnknown = true
 
-    init(runtime: XMPPRuntime, logger: LogSink) {
+    init(runtime: XMPPRuntime, logger: AppLogger) {
         self.runtime = runtime
         self.logger = logger
         let registry = VideoRendererRegistry()

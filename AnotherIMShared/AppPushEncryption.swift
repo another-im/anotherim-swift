@@ -57,11 +57,7 @@ enum AppPushEncryption {
         guard let accessGroup = AppSharedConfiguration.keychainAccessGroup else {
             throw AppPushEncryptionError.missingAccessGroup
         }
-        if let data = try AppSharedKeychain.loadData(
-            service: keychainService,
-            account: keychainAccount,
-            accessGroup: accessGroup
-        ) {
+        if let data = try AppSharedKeychain.loadData(service: keychainService, account: keychainAccount, accessGroup: accessGroup) {
             return try Curve25519.KeyAgreement.PrivateKey(rawRepresentation: data)
         }
         guard createIfMissing else {
@@ -143,13 +139,7 @@ private final class AppPushSummaryParser: NSObject, XMLParserDelegate {
     private var currentValue = ""
     private var readingValue = false
 
-    func parser(
-        _: XMLParser,
-        didStartElement elementName: String,
-        namespaceURI _: String?,
-        qualifiedName _: String?,
-        attributes attributeDict: [String: String] = [:]
-    ) {
+    func parser(_: XMLParser, didStartElement elementName: String, namespaceURI _: String?, qualifiedName _: String?, attributes attributeDict: [String: String] = [:]) {
         if elementName == "field" {
             currentField = attributeDict["var"]
         } else if elementName == "value", currentField != nil {
@@ -170,12 +160,7 @@ private final class AppPushSummaryParser: NSObject, XMLParserDelegate {
         }
     }
 
-    func parser(
-        _: XMLParser,
-        didEndElement elementName: String,
-        namespaceURI _: String?,
-        qualifiedName _: String?
-    ) {
+    func parser(_: XMLParser, didEndElement elementName: String, namespaceURI _: String?, qualifiedName _: String?) {
         if elementName == "value", let currentField {
             fields[currentField] = currentValue
             readingValue = false

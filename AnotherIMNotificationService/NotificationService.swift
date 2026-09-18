@@ -3,10 +3,7 @@ import UserNotifications
 final class NotificationService: UNNotificationServiceExtension {
     private let logger = AppLogger()
 
-    override func didReceive(
-        _ request: UNNotificationRequest,
-        withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void
-    ) {
+    override func didReceive(_ request: UNNotificationRequest, withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void) {
         defer { logger.flush() }
 
         logger.log(

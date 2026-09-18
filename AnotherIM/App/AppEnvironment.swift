@@ -37,7 +37,7 @@ final class AppEnvironment: ObservableObject {
     @Published private(set) var rootState: RootState
     @Published private(set) var accountsRevision: UInt64 = 0
     @Published private(set) var clientScopeRevision: UInt64 = 0
-    @Published private(set) var certificateDecisionRequest: CertificateDecisionRequest? = nil
+    @Published private(set) var certificateDecisionRequest: CertificateDecisionRequest?
     @Published private(set) var privacySettings: AppPrivacySettings
     @Published private(set) var interfaceSettings: AppInterfaceSettings
     @Published private(set) var attachmentSettings: AppAttachmentSettings
@@ -326,7 +326,7 @@ extension AppEnvironment {
             return
         }
         logger.log("[push]", .warn, "VoIP token invalidated", ["token": voIPPushTokenHex])
-        voIPPushTokenHex = nil
+        self.voIPPushTokenHex = nil
         pushResetAccounts.removeAll()
         await syncPushRegistrations()
     }
@@ -1133,12 +1133,7 @@ extension AppEnvironment {
         )
     }
 
-    func logChatError(
-        operation: String,
-        owner: BareJID,
-        dialog: BareJID,
-        error: any Error
-    ) {
+    func logChatError(operation: String, owner: BareJID, dialog: BareJID, error: any Error) {
         var metadata = [
             "dialog": dialog.rawValue,
             "operation": operation,

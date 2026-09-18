@@ -34,7 +34,7 @@ final class CallsModel: ObservableObject {
 
         let callID: UUID
         let peer: BareJID
-        let media: Call.Media
+        let isVideo: Bool
         var action: Action?
 
         var isEnded: Bool {
@@ -162,38 +162,38 @@ final class CallsModel: ObservableObject {
         allowsCallsFromUnknown = enabled
     }
 
-    func reportIncomingVoIPPush(_ summary: AppVoIPPushSummary) async -> Bool {
-        if activeCall?.sessionID == summary.proposeID {
+    func reportIncomingVoIPPush(_ callPush: AppCallPush) async -> Bool {
+        if activeCall?.sessionID == callPush.sessionID {
             return true
         }
-        if pendingVoIPPushes[summary.proposeID] != nil {
+        if pendingVoIPPushes[callPush.sessionID] != nil {
             return true
         }
         guard
             activeCall == nil,
             !pendingVoIPPushes.values.contains(where: { !$0.isEnded })
         else { return false }
-        guard let peer = bareJID(summary.sender) else { return false }
+        guard let peer = bareJID(callPush.sender) else { return false }
 
         let pendingPush = PendingVoIPPush(
             callID: UUID(),
             peer: peer,
-            media: summary.media == .video ? .video : .audio
+            isVideo: callPush.media.contains(.video)
         )
-        pendingVoIPPushes[summary.proposeID] = pendingPush
+        pendingVoIPPushes[callPush.sessionID] = pendingPush
         do {
             try await callKit.reportIncoming(
                 callID: pendingPush.callID,
                 name: peer.rawValue,
-                video: pendingPush.media == .video
+                video: pendingPush.isVideo
             )
             schedulePendingVoIPTimeout(
-                proposalID: summary.proposeID,
+                proposalID: callPush.sessionID,
                 callID: pendingPush.callID
             )
             return true
         } catch {
-            pendingVoIPPushes.removeValue(forKey: summary.proposeID)
+            pendingVoIPPushes.removeValue(forKey: callPush.sessionID)
             log("incoming push CallKit report failed", callID: pendingPush.callID, error: error)
             return false
         }

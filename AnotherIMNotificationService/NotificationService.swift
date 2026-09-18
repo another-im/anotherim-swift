@@ -30,9 +30,18 @@ final class NotificationService: UNNotificationServiceExtension {
 
         let summary: AppPushSummary
         do {
-            summary = try AppPushEncryption.decryptSummary(envelope)
+            let payload = try AppPushEncryption.decryptPayload(envelope)
+            guard case .summary(let value) = payload else {
+                #if DEBUG
+                    AppPushDiagnosticsStore.recordRegularDecrypt("wrong payload kind=call")
+                #endif
+                logger.log("[nse]", .error, "call payload received on regular push channel")
+                contentHandler(request.content)
+                return
+            }
+            summary = value
             #if DEBUG
-                AppPushDiagnosticsStore.recordRegularDecrypt("success")
+                AppPushDiagnosticsStore.recordRegularDecrypt("success kind=summary")
             #endif
             logger.log("[nse]", .trace, "push summary decrypted", summary.fields)
         } catch {
@@ -42,7 +51,7 @@ final class NotificationService: UNNotificationServiceExtension {
             logger.log(
                 "[nse]",
                 .error,
-                "push summary decryption failed",
+                "push payload decryption or parsing failed",
                 [
                     "envelope": envelope,
                     "error": String(describing: error)

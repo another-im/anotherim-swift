@@ -30,7 +30,7 @@ enum AppPushEncryption {
             .joined()
     }
 
-    static func decryptSummary(_ encodedEnvelope: String) throws -> AppPushSummary {
+    static func decryptPayload(_ encodedEnvelope: String) throws -> AppPushPayload {
         guard let envelope = Data(base64Encoded: encodedEnvelope), envelope.count >= 61 else {
             throw AppPushEncryptionError.invalidEnvelope
         }
@@ -62,7 +62,7 @@ enum AppPushEncryption {
             using: symmetricKey,
             authenticating: authenticatedData
         )
-        return try AppPushSummary(xml: plaintext)
+        return try AppPushPayload(xml: plaintext)
     }
 
     private static func privateKey(createIfMissing: Bool) throws -> Curve25519.KeyAgreement.PrivateKey {
@@ -88,6 +88,22 @@ enum AppPushEncryption {
     }
 }
 
+enum AppPushPayload {
+    case summary(AppPushSummary)
+    case call(AppCallPush)
+
+    init(xml: Data) throws {
+        let delegate = AppPushPayloadParser()
+        let parser = XMLParser(data: xml)
+        parser.shouldProcessNamespaces = true
+        parser.delegate = delegate
+        guard parser.parse() else {
+            throw AppPushEncryptionError.invalidPayload
+        }
+        self = try delegate.payload()
+    }
+}
+
 struct AppPushSummary {
     let fields: [String: String]
 
@@ -98,42 +114,17 @@ struct AppPushSummary {
     var body: String? {
         fields["last-message-body"]
     }
-
-    init(xml: Data) throws {
-        let delegate = AppPushSummaryParser()
-        let parser = XMLParser(data: xml)
-        parser.delegate = delegate
-        guard parser.parse() else {
-            throw AppPushEncryptionError.invalidSummary
-        }
-        fields = delegate.fields
-    }
 }
 
-struct AppVoIPPushSummary: Equatable {
-    enum Media: String {
+struct AppCallPush: Equatable {
+    enum Media: String, Hashable {
         case audio
         case video
     }
 
     let sender: String
-    let proposeID: String
-    let media: Media
-
-    init?(summary: AppPushSummary) {
-        guard
-            let sender = summary.fields["sender"],
-            !sender.isEmpty,
-            let proposeID = summary.fields["propose-id"],
-            !proposeID.isEmpty,
-            let mediaValue = summary.fields["media"],
-            let media = Media(rawValue: mediaValue)
-        else { return nil }
-
-        self.sender = sender
-        self.proposeID = proposeID
-        self.media = media
-    }
+    let sessionID: String
+    let media: Set<Media>
 }
 
 enum AppPushEncryptionError: Error {
@@ -141,23 +132,92 @@ enum AppPushEncryptionError: Error {
     case unsupportedEnvelopeVersion
     case missingAccessGroup
     case missingPrivateKey
-    case invalidSummary
+    case invalidPayload
 }
 
-private final class AppPushSummaryParser: NSObject, XMLParserDelegate {
-    var fields: [String: String] = [:]
+private final class AppPushPayloadParser: NSObject, XMLParserDelegate {
+    private enum Kind {
+        case summary
+        case call
+    }
 
+    private static let callNamespace = "urn:xmpp:call-push:0"
+    private static let dataFormNamespace = "jabber:x:data"
+    private static let summaryFormType = "urn:xmpp:push:summary"
+
+    private var kind: Kind?
+    private var depth = 0
+    private var fields: [String: String] = [:]
     private var currentField: String?
     private var currentValue = ""
     private var readingValue = false
+    private var callID: String?
+    private var callSender: String?
+    private var callMedia: Set<AppCallPush.Media> = []
 
-    func parser(_: XMLParser, didStartElement elementName: String, namespaceURI _: String?, qualifiedName _: String?, attributes attributeDict: [String: String] = [:]) {
-        if elementName == "field" {
-            currentField = attributeDict["var"]
-        } else if elementName == "value", currentField != nil {
-            currentValue = ""
-            readingValue = true
+    func payload() throws -> AppPushPayload {
+        switch kind {
+        case .summary:
+            guard fields["FORM_TYPE"] == Self.summaryFormType else {
+                throw AppPushEncryptionError.invalidPayload
+            }
+            return .summary(AppPushSummary(fields: fields))
+
+        case .call:
+            guard
+                let callID,
+                !callID.isEmpty,
+                let callSender,
+                !callSender.isEmpty
+            else {
+                throw AppPushEncryptionError.invalidPayload
+            }
+            return .call(
+                AppCallPush(
+                    sender: callSender,
+                    sessionID: callID,
+                    media: callMedia
+                )
+            )
+
+        case nil:
+            throw AppPushEncryptionError.invalidPayload
         }
+    }
+
+    func parser(
+        _: XMLParser,
+        didStartElement elementName: String,
+        namespaceURI: String?,
+        qualifiedName _: String?,
+        attributes attributeDict: [String: String] = [:]
+    ) {
+        if depth == 0 {
+            if elementName == "x", namespaceURI == Self.dataFormNamespace {
+                kind = .summary
+            } else if elementName == "call", namespaceURI == Self.callNamespace {
+                kind = .call
+                callID = attributeDict["id"]
+                callSender = attributeDict["from"]
+            }
+        } else if kind == .summary {
+            if depth == 1, elementName == "field", namespaceURI == Self.dataFormNamespace {
+                currentField = attributeDict["var"]
+            } else if depth == 2, elementName == "value", namespaceURI == Self.dataFormNamespace, currentField != nil {
+                currentValue = ""
+                readingValue = true
+            }
+        } else if
+            kind == .call,
+            depth == 1,
+            elementName == "media",
+            namespaceURI == Self.callNamespace,
+            let value = attributeDict["type"],
+            let media = AppCallPush.Media(rawValue: value)
+        {
+            callMedia.insert(media)
+        }
+        depth += 1
     }
 
     func parser(_: XMLParser, foundCharacters string: String) {
@@ -172,11 +232,28 @@ private final class AppPushSummaryParser: NSObject, XMLParserDelegate {
         }
     }
 
-    func parser(_: XMLParser, didEndElement elementName: String, namespaceURI _: String?, qualifiedName _: String?) {
-        if elementName == "value", let currentField {
+    func parser(
+        _: XMLParser,
+        didEndElement elementName: String,
+        namespaceURI: String?,
+        qualifiedName _: String?
+    ) {
+        depth -= 1
+        if
+            kind == .summary,
+            depth == 2,
+            elementName == "value",
+            namespaceURI == Self.dataFormNamespace,
+            let currentField
+        {
             fields[currentField] = currentValue
             readingValue = false
-        } else if elementName == "field" {
+        } else if
+            kind == .summary,
+            depth == 1,
+            elementName == "field",
+            namespaceURI == Self.dataFormNamespace
+        {
             currentField = nil
         }
     }

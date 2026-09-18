@@ -279,8 +279,9 @@ extension AppEnvironment {
         let regularToken: String
         let voIPToken: String
         let serviceJID: String
-        let regularModule: String
-        let voIPModule: String
+        let pushModule: String
+        let regularCallPush: String
+        let voIPCallPush: String
         let publicKeyFingerprint: String
         let regularRegistration: String
         let voIPRegistration: String
@@ -393,26 +394,41 @@ extension AppEnvironment {
         }
 
         do {
-            let summary = try AppPushEncryption.decryptSummary(encryptedEnvelope)
-            logger.log("[push]", .trace, "VoIP push summary decrypted", summary.fields)
-            guard let voIPSummary = AppVoIPPushSummary(summary: summary) else {
+            let payload = try AppPushEncryption.decryptPayload(encryptedEnvelope)
+            guard case .call(let callPush) = payload else {
                 #if DEBUG
-                    AppPushDiagnosticsStore.recordVoIPDecrypt("summary incomplete")
+                    AppPushDiagnosticsStore.recordVoIPDecrypt("wrong payload kind=summary")
                 #endif
-                logger.log("[push]", .error, "VoIP push summary is incomplete", summary.fields)
+                logger.log("[push]", .error, "summary payload received on VoIP push channel")
                 await calls.reportFailedIncomingVoIPPush()
                 await wakeForIncomingVoIPPush()
                 return
             }
+
+            let media = callPush.media
+                .map(\.rawValue)
+                .sorted()
+                .joined(separator: ",")
             #if DEBUG
                 AppPushDiagnosticsStore.recordVoIPDecrypt(
-                    "success propose=\(voIPSummary.proposeID)"
+                    "success kind=call id=\(callPush.sessionID) media=\(media)"
                 )
             #endif
-            let reported = await calls.reportIncomingVoIPPush(voIPSummary)
+            logger.log(
+                "[push]",
+                .trace,
+                "VoIP call payload decrypted",
+                [
+                    "from": callPush.sender,
+                    "id": callPush.sessionID,
+                    "media": media
+                ]
+            )
+
+            let reported = await calls.reportIncomingVoIPPush(callPush)
             #if DEBUG
                 AppPushDiagnosticsStore.recordVoIPCallKit(
-                    "\(reported ? "reported" : "rejected") propose=\(voIPSummary.proposeID)"
+                    "\(reported ? "reported" : "rejected") id=\(callPush.sessionID)"
                 )
             #endif
             logger.log(
@@ -420,16 +436,16 @@ extension AppEnvironment {
                 .trace,
                 "VoIP push reported to CallKit",
                 [
-                    "media": voIPSummary.media.rawValue,
-                    "propose_id": voIPSummary.proposeID,
+                    "id": callPush.sessionID,
+                    "media": media,
                     "reported": String(reported),
-                    "sender": voIPSummary.sender
+                    "sender": callPush.sender
                 ]
             )
             if !reported {
                 await calls.reportFailedIncomingVoIPPush(
-                    name: voIPSummary.sender,
-                    video: voIPSummary.media == .video
+                    name: callPush.sender,
+                    video: callPush.media.contains(.video)
                 )
             }
         } catch {
@@ -439,7 +455,7 @@ extension AppEnvironment {
             logger.log(
                 "[push]",
                 .error,
-                "VoIP push decryption failed",
+                "VoIP push payload decryption or parsing failed",
                 [
                     "envelope": encryptedEnvelope,
                     "error": String(describing: error)
@@ -619,12 +635,12 @@ extension AppEnvironment {
     private func syncPushRegistration(for account: BareJID) async {
         guard let runtime else { return }
 
-        var registrations: [(token: String, module: String)] = []
+        var registrations: [(token: String, isVoIP: Bool)] = []
         if let regularPushTokenHex {
-            registrations.append((regularPushTokenHex, AppPushConfiguration.regularModule))
+            registrations.append((regularPushTokenHex, false))
         }
         if let voIPPushTokenHex {
-            registrations.append((voIPPushTokenHex, AppPushConfiguration.voIPModule))
+            registrations.append((voIPPushTokenHex, true))
         }
 
         logger.log(
@@ -634,80 +650,104 @@ extension AppEnvironment {
             [
                 "jid": account.rawValue,
                 "registrations": registrations
-                    .map { "\($0.module):\($0.token)" }
+                    .map { "\($0.isVoIP ? "voip" : "regular"):\($0.token)" }
                     .joined(separator: ",")
             ]
         )
 
+        guard !registrations.isEmpty else {
+            logger.log("[push]", .trace, "no push registrations to enable", ["jid": account.rawValue])
+            return
+        }
+
+        let publicKey: String
         do {
-            guard !registrations.isEmpty else {
-                logger.log("[push]", .trace, "no push registrations to enable", ["jid": account.rawValue])
-                return
+            publicKey = try AppPushEncryption.publicKeyBase64()
+        } catch {
+            logger.log(
+                "[push]",
+                .error,
+                "push registration key failed",
+                ["jid": account.rawValue, "error": error.localizedDescription],
+                nil
+            )
+            return
+        }
+
+        for registration in registrations {
+            var options = [
+                "fpushEncryptionPublicKey": publicKey,
+                "pushModule": AppPushConfiguration.pushModule
+            ]
+            if registration.isVoIP {
+                options["call-push"] = "exclusive"
             }
-            let publicKey = try AppPushEncryption.publicKeyBase64()
-            for registration in registrations {
-                #if DEBUG
-                    let diagnosticsChannel: AppPushDiagnosticsChannel =
-                        registration.module == AppPushConfiguration.voIPModule ? .voIP : .regular
-                #endif
-                logger.log(
-                    "[push]",
-                    .trace,
-                    "enabling push registration",
-                    [
-                        "jid": account.rawValue,
-                        "module": registration.module,
-                        "public_key": publicKey,
-                        "token": registration.token
-                    ]
+
+            #if DEBUG
+                let diagnosticsChannel: AppPushDiagnosticsChannel =
+                    registration.isVoIP ? .voIP : .regular
+            #endif
+            logger.log(
+                "[push]",
+                .trace,
+                "enabling push registration",
+                [
+                    "call_push": registration.isVoIP ? "exclusive" : "<none>",
+                    "jid": account.rawValue,
+                    "module": AppPushConfiguration.pushModule,
+                    "public_key": publicKey,
+                    "token": registration.token
+                ]
+            )
+
+            do {
+                try await runtime.enablePush(
+                    serviceJID: AppPushConfiguration.serviceJID,
+                    node: registration.token,
+                    options: options,
+                    account: account
                 )
-                do {
-                    try await runtime.enablePush(
-                        serviceJID: AppPushConfiguration.serviceJID,
-                        node: registration.token,
-                        options: [
-                            "fpushEncryptionPublicKey": publicKey,
-                            "pushModule": registration.module
-                        ],
-                        account: account
+                #if DEBUG
+                    AppPushDiagnosticsStore.recordRegistration(
+                        diagnosticsChannel,
+                        account: account.rawValue,
+                        success: true
                     )
-                    #if DEBUG
-                        AppPushDiagnosticsStore.recordRegistration(
-                            diagnosticsChannel,
-                            account: account.rawValue,
-                            success: true
-                        )
-                    #endif
-                } catch {
-                    #if DEBUG
-                        AppPushDiagnosticsStore.recordRegistration(
-                            diagnosticsChannel,
-                            account: account.rawValue,
-                            success: false,
-                            error: error.localizedDescription
-                        )
-                    #endif
-                    throw error
-                }
+                #endif
                 logger.log(
                     "[push]",
                     .trace,
                     "push registration enabled",
                     [
+                        "call_push": registration.isVoIP ? "exclusive" : "<none>",
                         "jid": account.rawValue,
-                        "module": registration.module,
+                        "module": AppPushConfiguration.pushModule,
                         "token": registration.token
                     ]
                 )
+            } catch {
+                #if DEBUG
+                    AppPushDiagnosticsStore.recordRegistration(
+                        diagnosticsChannel,
+                        account: account.rawValue,
+                        success: false,
+                        error: error.localizedDescription
+                    )
+                #endif
+                logger.log(
+                    "[push]",
+                    .error,
+                    "push target registration failed",
+                    [
+                        "call_push": registration.isVoIP ? "exclusive" : "<none>",
+                        "error": error.localizedDescription,
+                        "jid": account.rawValue,
+                        "module": AppPushConfiguration.pushModule,
+                        "token": registration.token
+                    ],
+                    nil
+                )
             }
-        } catch {
-            logger.log(
-                "[push]",
-                .error,
-                "push registration failed",
-                ["jid": account.rawValue, "error": error.localizedDescription],
-                nil
-            )
         }
     }
 
@@ -751,8 +791,9 @@ extension AppEnvironment {
                 regularToken: Self.shortPushToken(regularPushTokenHex),
                 voIPToken: Self.shortPushToken(voIPPushTokenHex),
                 serviceJID: AppPushConfiguration.serviceJID,
-                regularModule: AppPushConfiguration.regularModule,
-                voIPModule: AppPushConfiguration.voIPModule,
+                pushModule: AppPushConfiguration.pushModule,
+                regularCallPush: "<none> (normal-only)",
+                voIPCallPush: "exclusive (call-only)",
                 publicKeyFingerprint: (try? AppPushEncryption.publicKeyFingerprint()) ?? "unavailable",
                 regularRegistration: stored.regularRegistration,
                 voIPRegistration: stored.voIPRegistration,

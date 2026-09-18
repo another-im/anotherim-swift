@@ -51,7 +51,6 @@ final class AppEnvironment: ObservableObject {
     private var certificateDecisionQueue: [CertificateDecisionRequest] = []
     private var regularPushTokenHex: String?
     private var voIPPushTokenHex: String?
-    private var pushResetAccounts: Set<BareJID> = []
 
     private let runtime: XMPPRuntime?
     private(set) var calls: CallsModel?
@@ -325,12 +324,16 @@ extension AppEnvironment {
             logger.log("[push]", .trace, "APNs token unchanged", ["token": tokenHex])
             return
         }
+
+        let previousTokenHex = regularPushTokenHex
         logger.log("[push]", .trace, "APNs token changed", ["token": tokenHex])
         #if DEBUG
             AppPushDiagnosticsStore.clearRegistration(.regular)
         #endif
         regularPushTokenHex = tokenHex
-        pushResetAccounts.removeAll()
+        if let previousTokenHex {
+            await disablePushNode(previousTokenHex)
+        }
         await syncPushRegistrations()
     }
 
@@ -340,12 +343,16 @@ extension AppEnvironment {
             logger.log("[push]", .trace, "VoIP token unchanged", ["token": tokenHex])
             return
         }
+
+        let previousTokenHex = voIPPushTokenHex
         logger.log("[push]", .trace, "VoIP token changed", ["token": tokenHex])
         #if DEBUG
             AppPushDiagnosticsStore.clearRegistration(.voIP)
         #endif
         voIPPushTokenHex = tokenHex
-        pushResetAccounts.removeAll()
+        if let previousTokenHex {
+            await disablePushNode(previousTokenHex)
+        }
         await syncPushRegistrations()
     }
 
@@ -359,7 +366,7 @@ extension AppEnvironment {
             AppPushDiagnosticsStore.clearRegistration(.voIP)
         #endif
         self.voIPPushTokenHex = nil
-        pushResetAccounts.removeAll()
+        await disablePushNode(voIPPushTokenHex)
         await syncPushRegistrations()
     }
 
@@ -519,6 +526,62 @@ extension AppEnvironment {
         logger.log("[push]", .trace, "VoIP background wake completed")
     }
 
+    private func disablePushNode(_ node: String) async {
+        guard let store, let runtime else {
+            logger.log(
+                "[push]",
+                .trace,
+                "push node cleanup skipped: store or runtime unavailable",
+                ["node": node]
+            )
+            return
+        }
+
+        let accounts: [AccountRecord]
+        do {
+            accounts = try await store.enabledAccounts()
+        } catch {
+            logger.log(
+                "[push]",
+                .error,
+                "push node cleanup failed to load accounts",
+                ["error": String(describing: error), "node": node]
+            )
+            return
+        }
+
+        for account in accounts {
+            let state = await runtime.state(for: account.bareJID)
+            guard state.permitsOnlineActions else { continue }
+
+            do {
+                try await runtime.disablePush(
+                    serviceJID: AppPushConfiguration.serviceJID,
+                    node: node,
+                    account: account.bareJID
+                )
+                logger.log(
+                    "[push]",
+                    .trace,
+                    "stale push node disabled",
+                    ["jid": account.bareJID.rawValue, "node": node]
+                )
+            } catch {
+                logger.log(
+                    "[push]",
+                    .error,
+                    "stale push node cleanup failed",
+                    [
+                        "error": error.localizedDescription,
+                        "jid": account.bareJID.rawValue,
+                        "node": node
+                    ],
+                    nil
+                )
+            }
+        }
+    }
+
     private func syncPushRegistrations() async {
         guard let store, let runtime else {
             logger.log("[push]", .trace, "push sync skipped: store or runtime unavailable")
@@ -577,33 +640,6 @@ extension AppEnvironment {
         )
 
         do {
-            if !pushResetAccounts.contains(account) {
-                do {
-                    try await runtime.disablePush(
-                        serviceJID: AppPushConfiguration.serviceJID,
-                        account: account
-                    )
-                    logger.log(
-                        "[push]",
-                        .trace,
-                        "stale push registrations disabled",
-                        ["jid": account.rawValue]
-                    )
-                    pushResetAccounts.insert(account)
-                    #if DEBUG
-                        AppPushDiagnosticsStore.clearRegistration(.regular)
-                        AppPushDiagnosticsStore.clearRegistration(.voIP)
-                    #endif
-                } catch {
-                    logger.log(
-                        "[push]",
-                        .error,
-                        "stale push cleanup failed",
-                        ["jid": account.rawValue, "error": error.localizedDescription],
-                        nil
-                    )
-                }
-            }
             guard !registrations.isEmpty else {
                 logger.log("[push]", .trace, "no push registrations to enable", ["jid": account.rawValue])
                 return
@@ -701,7 +737,6 @@ extension AppEnvironment {
                 nil
             )
         }
-        pushResetAccounts.remove(account)
     }
 
     #if DEBUG

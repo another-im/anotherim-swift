@@ -66,14 +66,18 @@ struct ChatsListScreen: View {
                 if viewModel.chats.count > 1 {
                     SharedSectionTitle(text: owner.rawValue)
                 }
-                ForEach(viewModel.chats[owner] ?? []) { chat in
+                ForEach(
+                    (viewModel.chats[owner] ?? []).map { chat in
+                        ChatListRowItem(owner: owner, chat: chat)
+                    }
+                ) { row in
                     ChatListRow(
                         avatars: env.avatars,
                         owner: owner,
-                        chatSummary: chat,
-                        displayName: viewModel.displayName(for: chat.peerJID, owner: owner),
-                        onBlock: chat.peerJID == owner ? nil : {
-                            blockChat(owner: owner, chat: chat)
+                        chatSummary: row.chat,
+                        displayName: viewModel.displayName(for: row.chat.peerJID, owner: owner),
+                        onBlock: row.chat.peerJID == owner ? nil : {
+                            blockChat(owner: owner, chat: row.chat)
                         }
                     )
                 }
@@ -123,5 +127,19 @@ struct ChatsListScreen: View {
             .buttonStyle(.borderedProminent)
         }
         .containerRelativeFrame([.horizontal, .vertical])
+    }
+}
+
+private struct ChatListRowItem: Identifiable {
+    struct ID: Hashable {
+        let owner: BareJID
+        let peerJID: BareJID
+    }
+
+    let owner: BareJID
+    let chat: ChatSummarySnapshot
+
+    var id: ID {
+        ID(owner: owner, peerJID: chat.peerJID)
     }
 }

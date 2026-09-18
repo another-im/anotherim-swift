@@ -59,9 +59,7 @@ struct ContactsListRow: View {
 
                 Button(String(localized: .contactsActionEditContact), action: showContactInfo)
 
-                Button(String(localized: .contactsActionSelectContact)) {
-                    print("\nSelect contactnot implemented\n")
-                }
+                Button(String(localized: .contactsActionSelectContact)) {}
 
                 Divider()
 

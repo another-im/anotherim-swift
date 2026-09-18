@@ -1,4 +1,3 @@
-import another_logger_swift
 import AnotherXMPPC
 import CallKit
 import Combine
@@ -27,11 +26,27 @@ final class CallsModel: ObservableObject {
         let task: Task<Void, Never>
     }
 
+    private struct PendingVoIPPush {
+        enum Action: Equatable {
+            case answer
+            case end
+        }
+
+        let callID: UUID
+        let peer: BareJID
+        let media: Call.Media
+        var action: Action?
+
+        var isEnded: Bool {
+            action == .end
+        }
+    }
+
     @Published private(set) var activeCall: Call?
     let rendererRegistry: VideoRendererRegistry
 
     private let runtime: XMPPRuntime
-    let logger: LogSink
+    let logger: AppLogger
     private let callKit: CallKitController
     private let rtc: WebRTCWrapper
     private var runtimeTask: Task<Void, Never>?
@@ -44,10 +59,12 @@ final class CallsModel: ObservableObject {
     private var pendingLocalICE: [UUID: [WebRTCWrapper.ICE]] = [:]
     private var pendingRemoteICE: [UUID: [WebRTCWrapper.ICE]] = [:]
     private var pendingCallKitEndReasons: [UUID: CXCallEndedReason] = [:]
+    private var pendingVoIPPushes: [String: PendingVoIPPush] = [:]
+    private var pendingVoIPTimeoutTasks: [String: Task<Void, Never>] = [:]
     private var acceptsIncomingCalls = true
     private var allowsCallsFromUnknown = true
 
-    init(runtime: XMPPRuntime, logger: LogSink) {
+    init(runtime: XMPPRuntime, logger: AppLogger) {
         self.runtime = runtime
         self.logger = logger
         let registry = VideoRendererRegistry()
@@ -61,6 +78,9 @@ final class CallsModel: ObservableObject {
         callKitTask?.cancel()
         rtcTask?.cancel()
         cleanupTask?.cancel()
+        for task in pendingVoIPTimeoutTasks.values {
+            task.cancel()
+        }
         for operation in operationTasks.values {
             operation.task.cancel()
         }
@@ -72,6 +92,7 @@ final class CallsModel: ObservableObject {
     }
 
     var hasLiveCall: Bool {
+        if pendingVoIPPushes.values.contains(where: { !$0.isEnded }) { return true }
         guard let call = activeCall else { return false }
         if case .finished = call.phase {
             return false
@@ -117,6 +138,14 @@ final class CallsModel: ObservableObject {
         pendingLocalICE.removeAll()
         pendingRemoteICE.removeAll()
         pendingCallKitEndReasons.removeAll()
+        for task in pendingVoIPTimeoutTasks.values {
+            task.cancel()
+        }
+        pendingVoIPTimeoutTasks.removeAll()
+        for pendingPush in pendingVoIPPushes.values where !pendingPush.isEnded {
+            callKit.reportEnded(callID: pendingPush.callID, reason: .failed)
+        }
+        pendingVoIPPushes.removeAll()
         if let session = activeCall?.session {
             await rtc.stop(session: session)
         } else {
@@ -131,6 +160,60 @@ final class CallsModel: ObservableObject {
 
     func setCallsFromUnknownEnabled(_ enabled: Bool) {
         allowsCallsFromUnknown = enabled
+    }
+
+    func reportIncomingVoIPPush(_ summary: AppVoIPPushSummary) async -> Bool {
+        if activeCall?.sessionID == summary.proposeID {
+            return true
+        }
+        if pendingVoIPPushes[summary.proposeID] != nil {
+            return true
+        }
+        guard
+            activeCall == nil,
+            !pendingVoIPPushes.values.contains(where: { !$0.isEnded })
+        else { return false }
+        guard let peer = bareJID(summary.sender) else { return false }
+
+        let pendingPush = PendingVoIPPush(
+            callID: UUID(),
+            peer: peer,
+            media: summary.media == .video ? .video : .audio
+        )
+        pendingVoIPPushes[summary.proposeID] = pendingPush
+        do {
+            try await callKit.reportIncoming(
+                callID: pendingPush.callID,
+                name: peer.rawValue,
+                video: pendingPush.media == .video
+            )
+            schedulePendingVoIPTimeout(
+                proposalID: summary.proposeID,
+                callID: pendingPush.callID
+            )
+            return true
+        } catch {
+            pendingVoIPPushes.removeValue(forKey: summary.proposeID)
+            log("incoming push CallKit report failed", callID: pendingPush.callID, error: error)
+            return false
+        }
+    }
+
+    func reportFailedIncomingVoIPPush(
+        name: String = "another.im",
+        video: Bool = false
+    ) async {
+        let callID = UUID()
+        do {
+            try await callKit.reportIncoming(
+                callID: callID,
+                name: name,
+                video: video
+            )
+            callKit.reportEnded(callID: callID, reason: .failed)
+        } catch {
+            log("failed VoIP push CallKit report failed", callID: callID, error: error)
+        }
     }
 
     func startOutgoing(owner: BareJID, peer: BareJID, name: String, media: Call.Media) {
@@ -454,16 +537,46 @@ private extension CallsModel {
         }
     }
 
-    func handleIncoming(
-        _ event: XMPPCallEvent,
-        account: BareJID,
-        origin: Call.SignalingOrigin,
-        remoteDescription: Call.RemoteDescription? = nil
-    ) async {
+    // swiftlint:disable:next function_body_length
+    func handleIncoming(_ event: XMPPCallEvent, account: BareJID, origin: Call.SignalingOrigin, remoteDescription: Call.RemoteDescription? = nil) async {
         guard
             let sessionID = event.sessionID,
             let peerRaw = event.peerJID,
             let peer = bareJID(peerRaw) else { return }
+
+        let pendingPush = origin == .jmi ? pendingVoIPPushes.removeValue(forKey: sessionID) : nil
+        #if DEBUG
+            if origin == .jmi {
+                AppPushDiagnosticsStore.recordVoIPJMI(
+                    "received propose=\(sessionID) matched=\(pendingPush != nil)"
+                )
+            }
+        #endif
+        if pendingPush != nil {
+            pendingVoIPTimeoutTasks.removeValue(forKey: sessionID)?.cancel()
+        }
+        if let pendingPush, pendingPush.peer != peer {
+            if !pendingPush.isEnded {
+                callKit.reportEnded(callID: pendingPush.callID, reason: .failed)
+            }
+            log(
+                "incoming push peer mismatch",
+                sessionID: sessionID,
+                callID: pendingPush.callID,
+                message: "\(pendingPush.peer.rawValue) != \(peer.rawValue)"
+            )
+            _ = try? await runtime.respondToCall(AXC_CALL_RESPONSE_REJECT, sessionID: sessionID, account: account)
+            return
+        }
+        if let pendingPush, pendingPush.isEnded {
+            _ = try? await runtime.respondToCall(
+                AXC_CALL_RESPONSE_REJECT,
+                sessionID: sessionID,
+                account: account
+            )
+            return
+        }
+        let wasReportedByPush = pendingPush != nil
 
         if !allowsCallsFromUnknown {
             let isKnown = await isKnownContact(peer, account: account)
@@ -486,31 +599,40 @@ private extension CallsModel {
                         error: error
                     )
                 }
+                if let pendingPush {
+                    callKit.reportEnded(callID: pendingPush.callID, reason: .unanswered)
+                }
                 return
             }
         }
 
-        if !acceptsIncomingCalls || hasLiveCall {
+        if (!acceptsIncomingCalls && !wasReportedByPush) || hasLiveCall {
             do {
                 _ = try await runtime.endCall(sessionID: sessionID, reason: .busy, account: account)
             } catch {
                 log("busy rejection failed", owner: account, sessionID: sessionID, error: error)
+            }
+            if let pendingPush {
+                callKit.reportEnded(callID: pendingPush.callID, reason: .unanswered)
             }
             return
         }
 
         cleanupTask?.cancel()
         let name = await contactName(peer, account: account)
-        if !acceptsIncomingCalls || hasLiveCall {
+        if (!acceptsIncomingCalls && !wasReportedByPush) || hasLiveCall {
             do {
                 _ = try await runtime.endCall(sessionID: sessionID, reason: .busy, account: account)
             } catch {
                 log("busy rejection failed", owner: account, sessionID: sessionID, error: error)
             }
+            if let pendingPush {
+                callKit.reportEnded(callID: pendingPush.callID, reason: .unanswered)
+            }
             return
         }
         var call = Call(
-            id: UUID(),
+            id: pendingPush?.callID ?? UUID(),
             sessionID: sessionID,
             owner: account,
             peer: peer,
@@ -526,43 +648,53 @@ private extension CallsModel {
         )
         activeCall = call
 
-        do {
-            try await callKit.reportIncoming(call)
-        } catch {
-            if pendingCallKitEndReasons.removeValue(forKey: call.id) != nil {
+        if wasReportedByPush {
+            call.isKnownToCallKit = true
+            activeCall = call
+            callKit.updateIncoming(call)
+        } else {
+            do {
+                try await callKit.reportIncoming(call)
+            } catch {
+                if pendingCallKitEndReasons.removeValue(forKey: call.id) != nil {
+                    return
+                }
+                log("incoming CallKit report failed", owner: account, sessionID: sessionID, error: error)
+                if origin == .jmi {
+                    _ = try? await runtime.respondToCall(
+                        AXC_CALL_RESPONSE_REJECT,
+                        sessionID: sessionID,
+                        account: account
+                    )
+                } else {
+                    _ = try? await runtime.endCall(
+                        sessionID: sessionID,
+                        reason: .failedApplication,
+                        account: account
+                    )
+                }
+                await finish(callID: call.id, reason: .callKitFailed, reportCallKit: false)
                 return
             }
-            log("incoming CallKit report failed", owner: account, sessionID: sessionID, error: error)
-            if origin == .jmi {
-                _ = try? await runtime.respondToCall(
-                    AXC_CALL_RESPONSE_REJECT,
-                    sessionID: sessionID,
-                    account: account
-                )
-            } else {
-                _ = try? await runtime.endCall(
-                    sessionID: sessionID,
-                    reason: .failedApplication,
-                    account: account
-                )
-            }
-            await finish(callID: call.id, reason: .callKitFailed, reportCallKit: false)
-            return
-        }
 
-        if let reason = pendingCallKitEndReasons.removeValue(forKey: call.id) {
-            call.finishedAt = Date()
-            callKit.reportEnded(call, reason: reason)
-            return
+            if let reason = pendingCallKitEndReasons.removeValue(forKey: call.id) {
+                call.finishedAt = Date()
+                callKit.reportEnded(call, reason: reason)
+                return
+            }
+            guard activeCall?.id == call.id else {
+                call.finishedAt = Date()
+                callKit.reportEnded(call, reason: .remoteEnded)
+                return
+            }
+            call.isKnownToCallKit = true
+            activeCall = call
         }
-        guard activeCall?.id == call.id else {
-            call.finishedAt = Date()
-            callKit.reportEnded(call, reason: .remoteEnded)
-            return
-        }
-        call.isKnownToCallKit = true
-        activeCall = call
         guard origin == .jmi else { return }
+        if pendingPush?.action == .answer {
+            await answerCallKitAction(call.id, actionID: nil)
+            return
+        }
         do {
             let operation = try await runtime.respondToCall(AXC_CALL_RESPONSE_RINGING, sessionID: sessionID, account: account)
             track(operation, as: .respond(call.id), account: account)
@@ -610,10 +742,14 @@ private extension CallsModel {
                 await startCallKitAction(callID, actionID: actionID)
 
             case .answer:
-                await answerCallKitAction(callID, actionID: actionID)
+                if !handlePendingVoIPAction(.answer, callID: callID, actionID: actionID) {
+                    await answerCallKitAction(callID, actionID: actionID)
+                }
 
             case .end:
-                await endCallKitAction(callID, actionID: actionID)
+                if !handlePendingVoIPAction(.end, callID: callID, actionID: actionID) {
+                    await endCallKitAction(callID, actionID: actionID)
+                }
 
             case .mute:
                 break
@@ -657,8 +793,62 @@ private extension CallsModel {
             pendingLocalICE.removeAll()
             pendingRemoteICE.removeAll()
             pendingCallKitEndReasons.removeAll()
+            for task in pendingVoIPTimeoutTasks.values {
+                task.cancel()
+            }
+            pendingVoIPTimeoutTasks.removeAll()
+            pendingVoIPPushes.removeAll()
             activeCall = nil
         }
+    }
+
+    func schedulePendingVoIPTimeout(proposalID: String, callID: UUID) {
+        pendingVoIPTimeoutTasks[proposalID]?.cancel()
+        pendingVoIPTimeoutTasks[proposalID] = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(30))
+            guard !Task.isCancelled else { return }
+            self?.expirePendingVoIPPush(proposalID: proposalID, callID: callID)
+        }
+    }
+
+    func expirePendingVoIPPush(proposalID: String, callID: UUID) {
+        pendingVoIPTimeoutTasks.removeValue(forKey: proposalID)
+        guard
+            var pendingPush = pendingVoIPPushes[proposalID],
+            pendingPush.callID == callID
+        else { return }
+
+        if !pendingPush.isEnded {
+            let reason: CXCallEndedReason = pendingPush.action == .answer ? .failed : .unanswered
+            callKit.reportEnded(callID: callID, reason: reason)
+            log("incoming push timed out waiting for JMI", sessionID: proposalID, callID: callID)
+            pendingPush.action = .end
+            pendingVoIPPushes[proposalID] = pendingPush
+        }
+
+        pendingVoIPTimeoutTasks[proposalID] = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(90))
+            guard !Task.isCancelled else { return }
+            self?.removePendingVoIPPushTombstone(proposalID: proposalID, callID: callID)
+        }
+    }
+
+    func removePendingVoIPPushTombstone(proposalID: String, callID: UUID) {
+        pendingVoIPTimeoutTasks.removeValue(forKey: proposalID)
+        guard pendingVoIPPushes[proposalID]?.callID == callID else { return }
+        pendingVoIPPushes.removeValue(forKey: proposalID)
+    }
+
+    private func handlePendingVoIPAction(_ action: PendingVoIPPush.Action, callID: UUID, actionID: UUID) -> Bool {
+        guard
+            let proposalID = pendingVoIPPushes.first(where: { $0.value.callID == callID })?.key,
+            var pendingPush = pendingVoIPPushes[proposalID]
+        else { return false }
+
+        pendingPush.action = action
+        pendingVoIPPushes[proposalID] = pendingPush
+        callKit.complete(actionID, success: true)
+        return true
     }
 
     func failCallKit(callID: UUID) async {
@@ -728,21 +918,25 @@ private extension CallsModel {
         }
     }
 
-    func answerCallKitAction(_ callID: UUID, actionID: UUID) async {
+    func answerCallKitAction(_ callID: UUID, actionID: UUID?) async {
         guard
             var call = activeCall,
             call.id == callID,
             call.direction == .incoming,
             let sessionID = call.sessionID
         else {
-            callKit.complete(actionID, success: false)
+            if let actionID {
+                callKit.complete(actionID, success: false)
+            }
             return
         }
 
         call.isAnswered = true
         call.phase = .connecting
         activeCall = call
-        callKit.complete(actionID, success: true)
+        if let actionID {
+            callKit.complete(actionID, success: true)
+        }
 
         let permission = await CallPermissions.check(video: call.isVideo)
         guard

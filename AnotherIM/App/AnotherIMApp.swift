@@ -26,7 +26,9 @@ struct AnotherIMApp: App {
                     }
                 }
                 .task {
+                    appDelegate.bind(env: env)
                     await env.bootstrap()
+                    await env.bootstrapPushNotifications()
                     await env.handleScenePhase(scenePhase)
                 }
         }

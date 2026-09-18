@@ -21,6 +21,9 @@ struct SettingsScreen: View {
     @State private var sharePayload: SettingsSharePayload?
     @State private var isExportingLogs = false
     @State private var isDeletingLogs = false
+    #if DEBUG
+        @State private var pushDiagnostics: AppPushDiagnosticsSnapshot?
+    #endif
 
     init(viewModel: SettingsViewModel, presentation: SettingsPresentation) {
         _viewModel = StateObject(wrappedValue: viewModel)
@@ -31,7 +34,11 @@ struct SettingsScreen: View {
         Form {
             accountsSection
             globalSettingsSections
-            diagnosticsSection
+            #if DEBUG
+                diagnosticsSection
+                pushDiagnosticsSection
+                diagnosticsLockSection
+            #endif
         }
         .background(SharedStyle.Colors.Background.light)
         .sharedTopBar(
@@ -51,6 +58,11 @@ struct SettingsScreen: View {
         .task(id: env.accountsRevision) {
             await viewModel.activate()
         }
+        #if DEBUG
+            .task {
+                await refreshPushDiagnostics()
+            }
+        #endif
         .confirmationDialog(
             String(localized: .settingsAccountsNew),
             isPresented: $showsAddAccountDialog,
@@ -294,19 +306,77 @@ private extension SettingsScreen {
                 }
             )
             .disabled(isDeletingLogs)
-            SharedListAttributedRow(
-                iconName: "lock.fill",
-                title: String(localized: .settingsLock),
-                role: .destructive,
-                actionIconType: .none,
-                action: {
-                    Task {
-                        await env.lock()
-                    }
-                }
-            )
         }
     }
+
+    #if DEBUG
+        var pushDiagnosticsSection: some View {
+            Section("Push diagnostics") {
+                if let pushDiagnostics {
+                    pushDiagnosticRow("APNs environment (project)", pushDiagnostics.apsEnvironment)
+                    pushDiagnosticRow("Notification authorization", pushDiagnostics.authorization)
+                    pushDiagnosticRow("Alerts / sounds", "\(pushDiagnostics.alerts) / \(pushDiagnostics.sounds)")
+                    pushDiagnosticRow("APNs token", pushDiagnostics.regularToken)
+                    pushDiagnosticRow("PushKit token", pushDiagnostics.voIPToken)
+                    pushDiagnosticRow("Service", pushDiagnostics.serviceJID)
+                    pushDiagnosticRow("Regular module", pushDiagnostics.regularModule)
+                    pushDiagnosticRow("VoIP module", pushDiagnostics.voIPModule)
+                    pushDiagnosticRow("Encryption key SHA-256", pushDiagnostics.publicKeyFingerprint)
+                    pushDiagnosticRow("Last regular enable", pushDiagnostics.regularRegistration)
+                    pushDiagnosticRow("Last VoIP enable", pushDiagnostics.voIPRegistration)
+                    pushDiagnosticRow("Last NSE push", pushDiagnostics.regularPush)
+                    pushDiagnosticRow("Last NSE decrypt", pushDiagnostics.regularDecrypt)
+                    pushDiagnosticRow("Last VoIP push", pushDiagnostics.voIPPush)
+                    pushDiagnosticRow("Last VoIP decrypt", pushDiagnostics.voIPDecrypt)
+                    pushDiagnosticRow("Last CallKit report", pushDiagnostics.voIPCallKit)
+                    pushDiagnosticRow("Last JMI", pushDiagnostics.voIPJMI)
+                } else {
+                    ProgressView()
+                }
+
+                Button {
+                    Task {
+                        await refreshPushDiagnostics()
+                    }
+                } label: {
+                    Label("Refresh", systemImage: "arrow.clockwise")
+                }
+            }
+        }
+
+        var diagnosticsLockSection: some View {
+            Section {
+                SharedListAttributedRow(
+                    iconName: "lock.fill",
+                    title: String(localized: .settingsLock),
+                    role: .destructive,
+                    actionIconType: .none,
+                    action: {
+                        Task {
+                            await env.lock()
+                        }
+                    }
+                )
+            }
+        }
+
+        func pushDiagnosticRow(_ title: String, _ value: String) -> some View {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(SharedStyle.Fonts.body3)
+                    .foregroundStyle(SharedStyle.Colors.Text.sub)
+                Text(value)
+                    .font(.caption.monospaced())
+                    .textSelection(.enabled)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+
+        @MainActor
+        func refreshPushDiagnostics() async {
+            pushDiagnostics = await env.pushDiagnosticsSnapshot()
+        }
+    #endif
 
     func enabledBinding(for account: SettingsAccountState) -> Binding<Bool> {
         Binding(

@@ -1,7 +1,7 @@
-import another_logger_swift
 import AnotherXMPPC
-import os
 import SwiftUI
+import UIKit
+import UserNotifications
 
 // MARK: - Vault state
 struct CertificateDecisionRequest: Equatable, Identifiable {
@@ -37,7 +37,7 @@ final class AppEnvironment: ObservableObject {
     @Published private(set) var rootState: RootState
     @Published private(set) var accountsRevision: UInt64 = 0
     @Published private(set) var clientScopeRevision: UInt64 = 0
-    @Published private(set) var certificateDecisionRequest: CertificateDecisionRequest? = nil
+    @Published private(set) var certificateDecisionRequest: CertificateDecisionRequest?
     @Published private(set) var privacySettings: AppPrivacySettings
     @Published private(set) var interfaceSettings: AppInterfaceSettings
     @Published private(set) var attachmentSettings: AppAttachmentSettings
@@ -45,10 +45,12 @@ final class AppEnvironment: ObservableObject {
 
     private(set) var vault: AccountsVaultState
     private(set) var store: AccountsStore?
-    private let logger: LogSink
+    private let logger: AppLogger
     private var bootstrapTask: Task<Void, Never>?
-    private var certificateEventTask: Task<Void, Never>?
+    private var runtimeEventTask: Task<Void, Never>?
     private var certificateDecisionQueue: [CertificateDecisionRequest] = []
+    private var regularPushTokenHex: String?
+    private var voIPPushTokenHex: String?
 
     private let runtime: XMPPRuntime?
     private(set) var calls: CallsModel?
@@ -58,7 +60,7 @@ final class AppEnvironment: ObservableObject {
     private var networkChangeMonitor: NetworkChangeMonitor?
     private var isForeground = false
 
-    private init(vault: AccountsVaultState, rootState: RootState, runtime: XMPPRuntime?, runtimeCreationError: Error?, logger: LogSink) {
+    private init(vault: AccountsVaultState, rootState: RootState, runtime: XMPPRuntime?, runtimeCreationError: Error?, logger: AppLogger) {
         self.vault = vault
         self.rootState = rootState
         self.logger = logger
@@ -250,7 +252,7 @@ extension AppEnvironment {
                 calls?.start()
                 try await runtime.start()
                 avatars.start()
-                startCertificateEventConsumer(runtime: runtime)
+                startRuntimeEventConsumer(runtime: runtime)
                 await refreshAppState()
             } catch {
                 await calls?.stop()
@@ -266,6 +268,539 @@ extension AppEnvironment {
         rootState = .loading
         await bootstrap()
     }
+}
+
+#if DEBUG
+    struct AppPushDiagnosticsSnapshot {
+        let apsEnvironment: String
+        let authorization: String
+        let alerts: String
+        let sounds: String
+        let regularToken: String
+        let voIPToken: String
+        let serviceJID: String
+        let regularModule: String
+        let voIPModule: String
+        let publicKeyFingerprint: String
+        let regularRegistration: String
+        let voIPRegistration: String
+        let regularPush: String
+        let regularDecrypt: String
+        let voIPPush: String
+        let voIPDecrypt: String
+        let voIPCallKit: String
+        let voIPJMI: String
+    }
+#endif
+
+// MARK: - Push notifications
+extension AppEnvironment {
+    func bootstrapPushNotifications() async {
+        do {
+            let granted = try await UNUserNotificationCenter.current().requestAuthorization(
+                options: [.alert, .sound, .badge]
+            )
+            logger.log(
+                "[push]",
+                .trace,
+                "notification authorization completed",
+                ["granted": String(granted)]
+            )
+        } catch {
+            logger.log(
+                "[push]",
+                .error,
+                "notification authorization failed",
+                ["error": String(describing: error)]
+            )
+        }
+        UIApplication.shared.registerForRemoteNotifications()
+        logger.log("[push]", .trace, "APNs registration requested")
+    }
+
+    func registerPushToken(_ token: Data) async {
+        let tokenHex = token.lowerHexString
+        if tokenHex == regularPushTokenHex {
+            logger.log("[push]", .trace, "APNs token unchanged", ["token": tokenHex])
+            return
+        }
+
+        let previousTokenHex = regularPushTokenHex
+        logger.log("[push]", .trace, "APNs token changed", ["token": tokenHex])
+        #if DEBUG
+            AppPushDiagnosticsStore.clearRegistration(.regular)
+        #endif
+        regularPushTokenHex = tokenHex
+        if let previousTokenHex {
+            await disablePushNode(previousTokenHex)
+        }
+        await syncPushRegistrations()
+    }
+
+    func registerVoIPPushToken(_ token: Data) async {
+        let tokenHex = token.lowerHexString
+        if tokenHex == voIPPushTokenHex {
+            logger.log("[push]", .trace, "VoIP token unchanged", ["token": tokenHex])
+            return
+        }
+
+        let previousTokenHex = voIPPushTokenHex
+        logger.log("[push]", .trace, "VoIP token changed", ["token": tokenHex])
+        #if DEBUG
+            AppPushDiagnosticsStore.clearRegistration(.voIP)
+        #endif
+        voIPPushTokenHex = tokenHex
+        if let previousTokenHex {
+            await disablePushNode(previousTokenHex)
+        }
+        await syncPushRegistrations()
+    }
+
+    func invalidateVoIPPushToken() async {
+        guard let voIPPushTokenHex else {
+            logger.log("[push]", .trace, "VoIP token invalidation ignored: no token")
+            return
+        }
+        logger.log("[push]", .warn, "VoIP token invalidated", ["token": voIPPushTokenHex])
+        #if DEBUG
+            AppPushDiagnosticsStore.clearRegistration(.voIP)
+        #endif
+        self.voIPPushTokenHex = nil
+        await disablePushNode(voIPPushTokenHex)
+        await syncPushRegistrations()
+    }
+
+    func handleIncomingVoIPPush(_ encryptedEnvelope: String?) async {
+        logger.log(
+            "[push]",
+            .trace,
+            "VoIP encrypted envelope received",
+            ["envelope": encryptedEnvelope ?? "<nil>"]
+        )
+        guard let calls else {
+            logger.log("[push]", .error, "VoIP push ignored: calls unavailable")
+            return
+        }
+
+        guard let encryptedEnvelope else {
+            #if DEBUG
+                AppPushDiagnosticsStore.recordVoIPDecrypt("missing envelope")
+            #endif
+            logger.log("[push]", .error, "VoIP push missing encrypted envelope")
+            await calls.reportFailedIncomingVoIPPush()
+            await wakeForIncomingVoIPPush()
+            return
+        }
+
+        do {
+            let summary = try AppPushEncryption.decryptSummary(encryptedEnvelope)
+            logger.log("[push]", .trace, "VoIP push summary decrypted", summary.fields)
+            guard let voIPSummary = AppVoIPPushSummary(summary: summary) else {
+                #if DEBUG
+                    AppPushDiagnosticsStore.recordVoIPDecrypt("summary incomplete")
+                #endif
+                logger.log("[push]", .error, "VoIP push summary is incomplete", summary.fields)
+                await calls.reportFailedIncomingVoIPPush()
+                await wakeForIncomingVoIPPush()
+                return
+            }
+            #if DEBUG
+                AppPushDiagnosticsStore.recordVoIPDecrypt(
+                    "success propose=\(voIPSummary.proposeID)"
+                )
+            #endif
+            let reported = await calls.reportIncomingVoIPPush(voIPSummary)
+            #if DEBUG
+                AppPushDiagnosticsStore.recordVoIPCallKit(
+                    "\(reported ? "reported" : "rejected") propose=\(voIPSummary.proposeID)"
+                )
+            #endif
+            logger.log(
+                "[push]",
+                .trace,
+                "VoIP push reported to CallKit",
+                [
+                    "media": voIPSummary.media.rawValue,
+                    "propose_id": voIPSummary.proposeID,
+                    "reported": String(reported),
+                    "sender": voIPSummary.sender
+                ]
+            )
+            if !reported {
+                await calls.reportFailedIncomingVoIPPush(
+                    name: voIPSummary.sender,
+                    video: voIPSummary.media == .video
+                )
+            }
+        } catch {
+            #if DEBUG
+                AppPushDiagnosticsStore.recordVoIPDecrypt("failed error=\(error)")
+            #endif
+            logger.log(
+                "[push]",
+                .error,
+                "VoIP push decryption failed",
+                [
+                    "envelope": encryptedEnvelope,
+                    "error": String(describing: error)
+                ]
+            )
+            await calls.reportFailedIncomingVoIPPush()
+        }
+
+        await wakeForIncomingVoIPPush()
+    }
+
+    private func wakeForIncomingVoIPPush() async {
+        logger.log("[push]", .trace, "VoIP background wake started")
+        await bootstrap()
+        guard let runtime else {
+            logger.log("[push]", .error, "VoIP background wake failed: runtime unavailable")
+            return
+        }
+
+        do {
+            let applicationSupportURL = try vault.applicationSupportURL
+            let accountStore: AccountsStore
+            if let store {
+                accountStore = store
+            } else {
+                guard case .ready(let vault) = vault else { return }
+                accountStore = try await Task.detached(priority: .userInitiated) {
+                    try vault.unlockForBackground()
+                }.value
+            }
+
+            let accounts = try await accountStore.enabledAccounts()
+            logger.log(
+                "[push]",
+                .trace,
+                "VoIP background accounts loaded",
+                ["count": String(accounts.count)]
+            )
+            for account in accounts {
+                let state = await runtime.state(for: account.bareJID)
+                guard state == .stopped else {
+                    logger.log(
+                        "[push]",
+                        .trace,
+                        "VoIP account bootstrap skipped",
+                        ["jid": account.bareJID.rawValue, "state": String(describing: state)]
+                    )
+                    continue
+                }
+                do {
+                    _ = try await bootstrapAccount(
+                        account,
+                        runtime: runtime,
+                        applicationSupportURL: applicationSupportURL,
+                        waitForBootstrap: false
+                    )
+                    logger.log(
+                        "[push]",
+                        .trace,
+                        "VoIP account bootstrap queued",
+                        ["jid": account.bareJID.rawValue]
+                    )
+                } catch {
+                    logger.log(
+                        "[push]",
+                        .error,
+                        "VoIP account bootstrap failed",
+                        ["jid": account.bareJID.rawValue, "error": error.localizedDescription],
+                        nil
+                    )
+                }
+            }
+        } catch {
+            logger.log(
+                "[push]",
+                .error,
+                "VoIP background unlock failed",
+                ["error": error.localizedDescription],
+                nil
+            )
+        }
+
+        await runtime.resumeAccounts()
+        logger.log("[push]", .trace, "VoIP background wake completed")
+    }
+
+    private func disablePushNode(_ node: String) async {
+        guard let store, let runtime else {
+            logger.log(
+                "[push]",
+                .trace,
+                "push node cleanup skipped: store or runtime unavailable",
+                ["node": node]
+            )
+            return
+        }
+
+        let accounts: [AccountRecord]
+        do {
+            accounts = try await store.enabledAccounts()
+        } catch {
+            logger.log(
+                "[push]",
+                .error,
+                "push node cleanup failed to load accounts",
+                ["error": String(describing: error), "node": node]
+            )
+            return
+        }
+
+        for account in accounts {
+            let state = await runtime.state(for: account.bareJID)
+            guard state.permitsOnlineActions else { continue }
+
+            do {
+                try await runtime.disablePush(
+                    serviceJID: AppPushConfiguration.serviceJID,
+                    node: node,
+                    account: account.bareJID
+                )
+                logger.log(
+                    "[push]",
+                    .trace,
+                    "stale push node disabled",
+                    ["jid": account.bareJID.rawValue, "node": node]
+                )
+            } catch {
+                logger.log(
+                    "[push]",
+                    .error,
+                    "stale push node cleanup failed",
+                    [
+                        "error": error.localizedDescription,
+                        "jid": account.bareJID.rawValue,
+                        "node": node
+                    ],
+                    nil
+                )
+            }
+        }
+    }
+
+    private func syncPushRegistrations() async {
+        guard let store, let runtime else {
+            logger.log("[push]", .trace, "push sync skipped: store or runtime unavailable")
+            return
+        }
+
+        let accounts: [AccountRecord]
+        do {
+            accounts = try await store.enabledAccounts()
+        } catch {
+            logger.log(
+                "[push]",
+                .error,
+                "push sync failed to load accounts",
+                ["error": String(describing: error)]
+            )
+            return
+        }
+
+        for account in accounts {
+            let state = await runtime.state(for: account.bareJID)
+            guard state.permitsOnlineActions else {
+                logger.log(
+                    "[push]",
+                    .trace,
+                    "push sync skipped for offline account",
+                    ["jid": account.bareJID.rawValue, "state": String(describing: state)]
+                )
+                continue
+            }
+            await syncPushRegistration(for: account.bareJID)
+        }
+    }
+
+    private func syncPushRegistration(for account: BareJID) async {
+        guard let runtime else { return }
+
+        var registrations: [(token: String, module: String)] = []
+        if let regularPushTokenHex {
+            registrations.append((regularPushTokenHex, AppPushConfiguration.regularModule))
+        }
+        if let voIPPushTokenHex {
+            registrations.append((voIPPushTokenHex, AppPushConfiguration.voIPModule))
+        }
+
+        logger.log(
+            "[push]",
+            .trace,
+            "push registration sync started",
+            [
+                "jid": account.rawValue,
+                "registrations": registrations
+                    .map { "\($0.module):\($0.token)" }
+                    .joined(separator: ",")
+            ]
+        )
+
+        do {
+            guard !registrations.isEmpty else {
+                logger.log("[push]", .trace, "no push registrations to enable", ["jid": account.rawValue])
+                return
+            }
+            let publicKey = try AppPushEncryption.publicKeyBase64()
+            for registration in registrations {
+                #if DEBUG
+                    let diagnosticsChannel: AppPushDiagnosticsChannel =
+                        registration.module == AppPushConfiguration.voIPModule ? .voIP : .regular
+                #endif
+                logger.log(
+                    "[push]",
+                    .trace,
+                    "enabling push registration",
+                    [
+                        "jid": account.rawValue,
+                        "module": registration.module,
+                        "public_key": publicKey,
+                        "token": registration.token
+                    ]
+                )
+                do {
+                    try await runtime.enablePush(
+                        serviceJID: AppPushConfiguration.serviceJID,
+                        node: registration.token,
+                        options: [
+                            "fpushEncryptionPublicKey": publicKey,
+                            "pushModule": registration.module
+                        ],
+                        account: account
+                    )
+                    #if DEBUG
+                        AppPushDiagnosticsStore.recordRegistration(
+                            diagnosticsChannel,
+                            account: account.rawValue,
+                            success: true
+                        )
+                    #endif
+                } catch {
+                    #if DEBUG
+                        AppPushDiagnosticsStore.recordRegistration(
+                            diagnosticsChannel,
+                            account: account.rawValue,
+                            success: false,
+                            error: error.localizedDescription
+                        )
+                    #endif
+                    throw error
+                }
+                logger.log(
+                    "[push]",
+                    .trace,
+                    "push registration enabled",
+                    [
+                        "jid": account.rawValue,
+                        "module": registration.module,
+                        "token": registration.token
+                    ]
+                )
+            }
+        } catch {
+            logger.log(
+                "[push]",
+                .error,
+                "push registration failed",
+                ["jid": account.rawValue, "error": error.localizedDescription],
+                nil
+            )
+        }
+    }
+
+    private func disablePushRegistration(for account: BareJID) async {
+        guard let runtime else { return }
+        do {
+            try await runtime.disablePush(
+                serviceJID: AppPushConfiguration.serviceJID,
+                account: account
+            )
+            logger.log(
+                "[push]",
+                .trace,
+                "push registration disabled",
+                ["jid": account.rawValue]
+            )
+            #if DEBUG
+                AppPushDiagnosticsStore.clearRegistration(.regular)
+                AppPushDiagnosticsStore.clearRegistration(.voIP)
+            #endif
+        } catch {
+            logger.log(
+                "[push]",
+                .error,
+                "push disable failed",
+                ["jid": account.rawValue, "error": error.localizedDescription],
+                nil
+            )
+        }
+    }
+
+    #if DEBUG
+        func pushDiagnosticsSnapshot() async -> AppPushDiagnosticsSnapshot {
+            let settings = await UNUserNotificationCenter.current().notificationSettings()
+            let stored = AppPushDiagnosticsStore.snapshot()
+            return AppPushDiagnosticsSnapshot(
+                apsEnvironment: "development",
+                authorization: Self.authorizationLabel(settings.authorizationStatus),
+                alerts: Self.notificationSettingLabel(settings.alertSetting),
+                sounds: Self.notificationSettingLabel(settings.soundSetting),
+                regularToken: Self.shortPushToken(regularPushTokenHex),
+                voIPToken: Self.shortPushToken(voIPPushTokenHex),
+                serviceJID: AppPushConfiguration.serviceJID,
+                regularModule: AppPushConfiguration.regularModule,
+                voIPModule: AppPushConfiguration.voIPModule,
+                publicKeyFingerprint: (try? AppPushEncryption.publicKeyFingerprint()) ?? "unavailable",
+                regularRegistration: stored.regularRegistration,
+                voIPRegistration: stored.voIPRegistration,
+                regularPush: stored.regularPush,
+                regularDecrypt: stored.regularDecrypt,
+                voIPPush: stored.voIPPush,
+                voIPDecrypt: stored.voIPDecrypt,
+                voIPCallKit: stored.voIPCallKit,
+                voIPJMI: stored.voIPJMI
+            )
+        }
+
+        private static func shortPushToken(_ value: String?) -> String {
+            guard let value else { return "unavailable" }
+            guard value.count > 24 else { return value }
+            return "\(value.prefix(12))…\(value.suffix(8))"
+        }
+
+        private static func authorizationLabel(_ status: UNAuthorizationStatus) -> String {
+            switch status {
+            case .notDetermined:
+                "not determined"
+            case .denied:
+                "denied"
+            case .authorized:
+                "authorized"
+            case .provisional:
+                "provisional"
+            case .ephemeral:
+                "ephemeral"
+            @unknown default:
+                "unknown"
+            }
+        }
+
+        private static func notificationSettingLabel(_ setting: UNNotificationSetting) -> String {
+            switch setting {
+            case .notSupported:
+                "not supported"
+            case .disabled:
+                "disabled"
+            case .enabled:
+                "enabled"
+            @unknown default:
+                "unknown"
+            }
+        }
+    #endif
 }
 
 // MARK: - Certificate trust
@@ -298,13 +833,16 @@ extension AppEnvironment {
         finishCertificateDecision(request)
     }
 
-    private func startCertificateEventConsumer(runtime: XMPPRuntime) {
-        guard certificateEventTask == nil else { return }
-        certificateEventTask = Task { @MainActor [weak self] in
+    private func startRuntimeEventConsumer(runtime: XMPPRuntime) {
+        guard runtimeEventTask == nil else { return }
+        runtimeEventTask = Task { @MainActor [weak self] in
             let events = await runtime.events()
             for await event in events {
                 guard let self else { return }
                 handleCertificateEvent(event)
+                if case .sessionReady = event.kind, let account = event.account {
+                    await syncPushRegistration(for: account)
+                }
             }
         }
     }
@@ -650,6 +1188,7 @@ extension AppEnvironment {
             if calls?.activeAccount == bareJID {
                 await calls?.terminateActiveCall()
             }
+            await disablePushRegistration(for: bareJID)
             _ = try await store.setAccountEnabled(false, for: bareJID)
             await attachments?.suspendAccount(bareJID)
             try await runtime.removeAccount(bareJID)
@@ -668,6 +1207,7 @@ extension AppEnvironment {
         if calls?.activeAccount == account.bareJID {
             await calls?.terminateActiveCall()
         }
+        await disablePushRegistration(for: account.bareJID)
         await attachments?.suspendAccount(account.bareJID)
         try await runtime.removeAccount(account.bareJID)
         try await store.removeAccount(account.bareJID)
@@ -715,7 +1255,10 @@ extension AppEnvironment {
             calls?.setForeground(false)
             if let runtime {
                 await runtime.setApplicationActive(false)
-                await runtime.suspendAccounts(excluding: calls?.activeAccount)
+                let activeAccount = calls?.activeAccount
+                if calls?.hasLiveCall != true || activeAccount != nil {
+                    await runtime.suspendAccounts(excluding: activeAccount)
+                }
             }
 
         case .inactive:
@@ -770,12 +1313,7 @@ extension AppEnvironment {
         )
     }
 
-    func logChatError(
-        operation: String,
-        owner: BareJID,
-        dialog: BareJID,
-        error: any Error
-    ) {
+    func logChatError(operation: String, owner: BareJID, dialog: BareJID, error: any Error) {
         var metadata = [
             "dialog": dialog.rawValue,
             "operation": operation,
@@ -792,27 +1330,8 @@ extension AppEnvironment {
         logger.log("[chat]", .error, "operation failed", metadata, nil)
     }
 
-    private static func makeLogger() -> LogSink {
-        #if DEBUG
-            let config = LoggerConfig(
-                levelMap: ["*": .trace],
-                allow: [],
-                deny: [],
-                trim: [],
-                untrim: ["*"],
-                enabledBackends: [.os, .file]
-            )
-        #else
-            let config = LoggerConfig(
-                levelMap: ["*": .info],
-                allow: [],
-                deny: [],
-                trim: ["*"],
-                untrim: [],
-                enabledBackends: [.file]
-            )
-        #endif
-        return another_logger_swift.makeLogger(prefix: "app", config: config)
+    private static func makeLogger() -> AppLogger {
+        AppLogger()
     }
 
     func exportLogURL() async throws -> URL? {
@@ -822,4 +1341,5 @@ extension AppEnvironment {
     func clearLogs() async throws {
         try await logger.clearLogs()
     }
+    // swiftlint:disable:next file_length
 }

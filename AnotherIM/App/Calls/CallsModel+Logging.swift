@@ -1,4 +1,3 @@
-import another_logger_swift
 import Foundation
 
 extension CallsModel {

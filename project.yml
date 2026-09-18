@@ -31,9 +31,6 @@ packages:
   SQLiteDB:
     url: https://github.com/skiptools/swift-sqlcipher.git
     majorVersion: 1.4.0
-  another-logger-swift:
-    url: https://dev.narayana.im/anotherim/another-logger-swift.git
-    branch: master
   Collections:
     url: "https://github.com/apple/swift-collections.git"
     majorVersion: 1.3.0
@@ -86,7 +83,7 @@ targets:
         # UIUserInterfaceStyle: Light
         UIBackgroundModes:
           - audio
-          # Required by CallKit transactions; PushKit integration remains disabled.
+          # Required for PushKit VoIP delivery.
           - voip
         CFBundleDisplayName: $(PROJECT_NAME)
         CFBundleShortVersionString: $(MARKETING_VERSION)
@@ -97,8 +94,7 @@ targets:
     entitlements:
       path: AnotherIM/AnotherIM.entitlements
       properties:
-        # TODO: Restore after pure-C XEP-0357 integration.
-        # aps-environment: development
+        aps-environment: development
         com.apple.security.application-groups:
           - group.im.narayana.anotherim.ios
         keychain-access-groups:
@@ -135,14 +131,12 @@ targets:
       - package: AnotherXMPPC
         product: AnotherXMPPC
         link: true
-      # - sdk: PushKit.framework
-      # - target: AnotherIMNotificationService
-      #   embed: true
+      - sdk: PushKit.framework
+      - target: AnotherIMNotificationService
+        embed: true
       - package: SwiftfulRouting
         link: true
       - package: SQLiteDB
-        link: true
-      - package: another-logger-swift
         link: true
       - package: Collections
         link: true
@@ -199,50 +193,49 @@ targets:
         domains:
           - webcredentials:another.im
 
-
-  # Background incoming calls, PushKit and NSE are intentionally deferred.
-  # AnotherIMNotificationService:
-  #   type: app-extension
-  #   platform: iOS
-  #   deploymentTarget: 18.1
-  #   info:
-  #     path: AnotherIMNotificationService/Info.plist
-  #     properties:
-  #       CFBundleDisplayName: $(PROJECT_NAME)
-  #       CFBundleShortVersionString: $(MARKETING_VERSION)
-  #       CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-  #       ANOTHERIM_APP_GROUP_IDENTIFIER: group.im.narayana.anotherim.ios
-  #       ANOTHERIM_KEYCHAIN_ACCESS_GROUP: $(AppIdentifierPrefix)im.narayana.anotherim.shared
-  #       NSExtension:
-  #         NSExtensionPointIdentifier: com.apple.usernotifications.service
-  #         NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
-  #   entitlements:
-  #     path: AnotherIMNotificationService/AnotherIMNotificationService.entitlements
-  #     properties:
-  #       com.apple.security.application-groups:
-  #         - group.im.narayana.anotherim.ios
-  #       keychain-access-groups:
-  #         - $(AppIdentifierPrefix)im.narayana.anotherim.ios.NotificationService
-  #         - $(AppIdentifierPrefix)im.narayana.anotherim.shared
-  #       # Requires Apple approval. Keep disabled until provisioning includes it.
-  #       # com.apple.developer.usernotifications.filtering: true
-  #   sources:
-  #     - path: AnotherIMNotificationService
-  #       excludes:
-  #         - NotificationExtensionCallKitReporter.swift
-  #         - NotificationExtensionClassifier.swift
-  #         - NotificationExtensionSyncResult.swift
-  #         - NotificationExtensionSyncWorker.swift
-  #     - path: AnotherIMShared
-  #   settings:
-  #     groups:
-  #       - sharedVersioning
-  #     base:
-  #       PRODUCT_BUNDLE_IDENTIFIER: im.narayana.anotherim.ios.NotificationService
-  #       CODE_SIGN_ENTITLEMENTS: AnotherIMNotificationService/AnotherIMNotificationService.entitlements
-  #       SWIFT_VERSION: "6"
-  #       APPLICATION_EXTENSION_API_ONLY: true
-  #   dependencies:
-  #     - sdk: Security.framework
+  AnotherIMNotificationService:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: 18.1
+    info:
+      path: AnotherIMNotificationService/Info.plist
+      properties:
+        CFBundleDisplayName: $(PROJECT_NAME)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ANOTHERIM_APP_GROUP_IDENTIFIER: group.im.narayana.anotherim.ios
+        ANOTHERIM_KEYCHAIN_ACCESS_GROUP: $(AppIdentifierPrefix)im.narayana.anotherim.shared
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+    entitlements:
+      path: AnotherIMNotificationService/AnotherIMNotificationService.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.im.narayana.anotherim.ios
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)im.narayana.anotherim.ios.NotificationService
+          - $(AppIdentifierPrefix)im.narayana.anotherim.shared
+        # Requires Apple approval. Keep disabled until provisioning includes it.
+        # com.apple.developer.usernotifications.filtering: true
+    sources:
+      - path: AnotherIMNotificationService
+        excludes:
+          - NotificationExtensionCallKitReporter.swift
+          - NotificationExtensionClassifier.swift
+          - NotificationExtensionSyncResult.swift
+          - NotificationExtensionSyncWorker.swift
+      - path: AnotherIMShared
+    settings:
+      groups:
+        - sharedVersioning
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: im.narayana.anotherim.ios.NotificationService
+        CODE_SIGN_ENTITLEMENTS: AnotherIMNotificationService/AnotherIMNotificationService.entitlements
+        SWIFT_VERSION: "6"
+        APPLICATION_EXTENSION_API_ONLY: true
+    dependencies:
+      - sdk: Security.framework
+      - sdk: CryptoKit.framework
 
 parallelizeBuild: true

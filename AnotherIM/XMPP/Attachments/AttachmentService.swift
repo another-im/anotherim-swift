@@ -1,4 +1,3 @@
-import another_logger_swift
 import AnotherXMPPC
 import Foundation
 import UniformTypeIdentifiers
@@ -63,7 +62,7 @@ actor AttachmentService {
     }
 
     private let runtime: XMPPRuntime
-    private let logger: LogSink
+    private let logger: AppLogger
     private let store: AttachmentStore
     private let http = AttachmentHTTPClient()
     private var eventTask: Task<Void, Never>?
@@ -86,7 +85,7 @@ actor AttachmentService {
 
     init(
         runtime: XMPPRuntime,
-        logger: LogSink,
+        logger: AppLogger,
         store: AttachmentStore,
         automaticDownloadPolicy: AttachmentAutomaticDownloadPolicy
     ) {

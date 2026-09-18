@@ -1,4 +1,3 @@
-import another_logger_swift
 import AnotherXMPPC
 import Foundation
 
@@ -20,9 +19,9 @@ extension XMPPRuntime {
 }
 
 final class XMPPLogContext: Sendable {
-    let logger: LogSink
+    let logger: AppLogger
 
-    init(logger: LogSink) {
+    init(logger: AppLogger) {
         self.logger = logger
     }
 }

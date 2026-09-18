@@ -1,4 +1,3 @@
-import another_logger_swift
 import AnotherXMPPC
 import Foundation
 import ImageIO
@@ -39,14 +38,14 @@ final class AvatarService: ObservableObject {
     @Published private var updatingAccounts = Set<BareJID>()
 
     private let runtime: XMPPRuntime?
-    private let logger: LogSink
+    private let logger: AppLogger
     private var eventTask: Task<Void, Never>?
     private var observed = Set<Key>()
     private var loaded = Set<Key>()
     private var refreshed = Set<Key>()
     private var httpTasks: [HTTPKey: Task<Void, Never>] = [:]
 
-    init(runtime: XMPPRuntime?, logger: LogSink) {
+    init(runtime: XMPPRuntime?, logger: AppLogger) {
         self.runtime = runtime
         self.logger = logger
     }

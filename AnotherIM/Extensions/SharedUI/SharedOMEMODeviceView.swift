@@ -39,6 +39,8 @@ struct SharedOMEMODeviceView: View {
                                 trustBinding(identity).wrappedValue = .trusted
                             }
 
+                            Divider()
+
                             Button(OMEMOTrust.distrusted.title) {
                                 trustBinding(identity).wrappedValue = .distrusted
                             }

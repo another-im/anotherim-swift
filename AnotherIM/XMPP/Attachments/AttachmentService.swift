@@ -10,6 +10,30 @@ struct AttachmentServiceEvent {
     let state: AttachmentPresentationState
 }
 
+enum AttachmentSendPresentationPhase: Equatable {
+    case queued
+    case uploading
+    case submitting
+    case failed
+}
+
+struct AttachmentSendPresentation: Equatable, Identifiable {
+    let localID: String
+    let dialogJID: BareJID
+    let createdAt: Date
+    let attachments: [MessageAttachmentDraft]
+    let phase: AttachmentSendPresentationPhase
+
+    var id: String {
+        localID
+    }
+}
+
+enum AttachmentSendEvent {
+    case changed(BareJID, AttachmentSendPresentation)
+    case removed(BareJID, String)
+}
+
 enum AttachmentSendCancellation {
     case absent
     case completed
@@ -76,12 +100,14 @@ actor AttachmentService {
     private var automaticDownloadRequests = Set<Key>()
     private var automaticDownloadExclusions = Set<Key>()
     private var activeSends: [SendKey: ActiveSend] = [:]
+    private var failedSends = Set<SendKey>()
     private var automaticDownloadPolicy: AttachmentAutomaticDownloadPolicy
     private var automaticDownloadNetwork: AttachmentAutomaticDownloadNetwork = .cellular
     private var accountGenerations: [BareJID: UInt64] = [:]
     private var initializedAccounts = Set<BareJID>()
     private var suspendedAccounts = Set<BareJID>()
     private var subscribers: [UUID: AsyncStream<AttachmentServiceEvent>.Continuation] = [:]
+    private var sendSubscribers: [UUID: AsyncStream<AttachmentSendEvent>.Continuation] = [:]
 
     init(
         runtime: XMPPRuntime,
@@ -138,6 +164,32 @@ actor AttachmentService {
                     await self?.removeSubscriber(id)
                 }
             }
+        }
+    }
+
+    func sendEvents() -> AsyncStream<AttachmentSendEvent> {
+        let subscriberID = UUID()
+        return AsyncStream { continuation in
+            sendSubscribers[subscriberID] = continuation
+            continuation.onTermination = { [weak self] _ in
+                Task {
+                    await self?.removeSendSubscriber(subscriberID)
+                }
+            }
+        }
+    }
+
+    func pendingSends(
+        account: BareJID,
+        dialogJID: BareJID? = nil
+    ) async throws -> [AttachmentSendPresentation] {
+        let transactions = try await store.transactions(account: account)
+        return transactions.compactMap { transaction in
+            if let dialogJID, transaction.dialogJID != dialogJID.rawValue {
+                return nil
+            }
+            guard let peer = try? BareJID(transaction.dialogJID) else { return nil }
+            return sendPresentation(transaction, dialogJID: peer, account: account)
         }
     }
 
@@ -240,7 +292,8 @@ actor AttachmentService {
             return try await active.task.value
         }
 
-        let id = UUID()
+        failedSends.remove(key)
+        let sendID = UUID()
         let task = Task { [self] in
             try await executeSend(
                 body: body,
@@ -250,13 +303,45 @@ actor AttachmentService {
                 account: account
             )
         }
-        activeSends[key] = ActiveSend(id: id, task: task, phase: .uploading)
+        activeSends[key] = ActiveSend(id: sendID, task: task, phase: .uploading)
         defer {
-            if activeSends[key]?.id == id {
+            if activeSends[key]?.id == sendID {
                 activeSends.removeValue(forKey: key)
             }
         }
-        return try await task.value
+
+        do {
+            let attachments = try await task.value
+            failedSends.remove(key)
+            publishSendRemoved(account: account, localID: localID)
+            return attachments
+        } catch is CancellationError {
+            if activeSends[key]?.id == sendID {
+                activeSends.removeValue(forKey: key)
+            }
+            failedSends.remove(key)
+            await publishStoredSend(localID: localID, account: account)
+            throw CancellationError()
+        } catch {
+            await publishStoredSend(localID: localID, account: account, phase: .failed)
+            throw error
+        }
+    }
+
+    func retrySend(localID: String, account: BareJID) async throws {
+        guard
+            let transaction = try await store.transaction(localID: localID, account: account),
+            let dialogJID = try? BareJID(transaction.dialogJID)
+        else {
+            throw XMPPError.from(code: AXC_STATUS_NOT_FOUND)
+        }
+        _ = try await send(
+            body: transaction.body,
+            attachments: transaction.attachments,
+            localID: localID,
+            to: dialogJID,
+            account: account
+        )
     }
 
     func cancelSend(
@@ -281,17 +366,23 @@ actor AttachmentService {
         }
 
         guard let transaction = try await store.transaction(localID: localID, account: account) else {
+            failedSends.remove(key)
+            publishSendRemoved(account: account, localID: localID)
             return .absent
         }
         if
             transaction.phase == .submitting,
             try await runtime.messageExists(localID, account: account)
         {
+            failedSends.remove(key)
             await store.removeTransaction(localID: localID, account: account)
+            publishSendRemoved(account: account, localID: localID)
             return .completed
         }
 
+        failedSends.remove(key)
         await store.removeTransaction(localID: localID, account: account)
+        publishSendRemoved(account: account, localID: localID)
         return .restored(transaction.attachments)
     }
 
@@ -416,6 +507,7 @@ actor AttachmentService {
             _ = try? await active.task.value
         }
         activeSends = activeSends.filter { $0.key.account != account }
+        failedSends = Set(failedSends.filter { $0.account != account })
     }
 
     func lock() async {
@@ -629,6 +721,7 @@ private extension AttachmentService {
         }
 
         try await store.saveTransaction(transaction, account: account)
+        publishSend(transaction, account: account, phase: .uploading)
         for index in transaction.attachments.indices
             where transaction.attachments[index].remoteURI == nil
         {
@@ -669,6 +762,7 @@ private extension AttachmentService {
             active.phase = .submitting
             activeSends[key] = active
         }
+        publishSend(transaction, account: account, phase: .submitting)
         _ = try await runtime.sendDraft(
             transaction.body,
             attachments: transaction.attachments,
@@ -739,6 +833,80 @@ private extension AttachmentService {
 
     func removeSubscriber(_ id: UUID) {
         subscribers.removeValue(forKey: id)
+    }
+
+    func removeSendSubscriber(_ id: UUID) {
+        sendSubscribers.removeValue(forKey: id)
+    }
+
+    func sendPresentation(
+        _ transaction: AttachmentSendTransaction,
+        dialogJID: BareJID,
+        account: BareJID,
+        phase: AttachmentSendPresentationPhase? = nil
+    ) -> AttachmentSendPresentation {
+        let key = SendKey(account: account, localID: transaction.localID)
+        let resolvedPhase: AttachmentSendPresentationPhase
+
+        if let phase {
+            resolvedPhase = phase
+        } else if failedSends.contains(key) {
+            resolvedPhase = .failed
+        } else if let active = activeSends[key] {
+            resolvedPhase = switch active.phase {
+            case .uploading: .uploading
+            case .submitting: .submitting
+            }
+        } else {
+            resolvedPhase = transaction.phase == .submitting ? .submitting : .queued
+        }
+
+        return AttachmentSendPresentation(
+            localID: transaction.localID,
+            dialogJID: dialogJID,
+            createdAt: transaction.createdAt,
+            attachments: transaction.attachments,
+            phase: resolvedPhase
+        )
+    }
+
+    func publishSend(
+        _ transaction: AttachmentSendTransaction,
+        account: BareJID,
+        phase: AttachmentSendPresentationPhase? = nil
+    ) {
+        guard let dialogJID = try? BareJID(transaction.dialogJID) else { return }
+        let presentation = sendPresentation(
+            transaction,
+            dialogJID: dialogJID,
+            account: account,
+            phase: phase
+        )
+        for continuation in sendSubscribers.values {
+            continuation.yield(.changed(account, presentation))
+        }
+    }
+
+    @discardableResult
+    func publishStoredSend(
+        localID: String,
+        account: BareJID,
+        phase: AttachmentSendPresentationPhase? = nil
+    ) async -> Bool {
+        guard let transaction = try? await store.transaction(localID: localID, account: account) else {
+            return false
+        }
+        if phase == .failed {
+            failedSends.insert(SendKey(account: account, localID: localID))
+        }
+        publishSend(transaction, account: account, phase: phase)
+        return true
+    }
+
+    func publishSendRemoved(account: BareJID, localID: String) {
+        for continuation in sendSubscribers.values {
+            continuation.yield(.removed(account, localID))
+        }
     }
 
     func resolveStoredContent(

@@ -7,7 +7,6 @@ struct AnotherIMApp: App {
 
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @AppStorage("AppAppearance") private var appearance: AppAppearance = .system
-    @StateObject private var env = AppEnvironment.makeDefault()
 
     init() {
         UINavigationBar.appearance().prefersLargeTitles = true
@@ -17,19 +16,18 @@ struct AnotherIMApp: App {
     var body: some Scene {
         WindowGroup {
             RootScreen()
-                .environmentObject(env)
-                .environmentObject(env.avatars)
+                .environmentObject(appDelegate.env)
+                .environmentObject(appDelegate.env.avatars)
                 .preferredColorScheme(appearance.colorScheme)
                 .onChange(of: scenePhase) { _, phase in
                     Task {
-                        await env.handleScenePhase(phase)
+                        await appDelegate.env.handleScenePhase(phase)
                     }
                 }
                 .task {
-                    appDelegate.bind(env: env)
-                    await env.bootstrap()
-                    await env.bootstrapPushNotifications()
-                    await env.handleScenePhase(scenePhase)
+                    await appDelegate.env.bootstrap()
+                    await appDelegate.env.bootstrapPushNotifications()
+                    await appDelegate.env.handleScenePhase(scenePhase)
                 }
         }
     }

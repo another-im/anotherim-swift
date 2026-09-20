@@ -53,6 +53,7 @@ final class AppEnvironment: ObservableObject {
     private var voIPPushTokenHex: String?
 
     private let runtime: XMPPRuntime?
+    private let callKit: CallKitController
     private(set) var calls: CallsModel?
     private let runtimeCreationError: Error?
     private let attachmentCreationError: Error?
@@ -65,12 +66,14 @@ final class AppEnvironment: ObservableObject {
         self.rootState = rootState
         self.logger = logger
         self.runtime = runtime
+        let callKit = CallKitController()
+        self.callKit = callKit
         avatars = AvatarService(runtime: runtime, logger: logger)
         privacySettings = AppPrivacySettings.load()
         interfaceSettings = AppInterfaceSettings.load()
         let attachmentSettings = AppAttachmentSettings.load()
         self.attachmentSettings = attachmentSettings
-        calls = runtime.map { CallsModel(runtime: $0, logger: logger) }
+        calls = runtime.map { CallsModel(runtime: $0, logger: logger, callKit: callKit) }
         self.runtimeCreationError = runtimeCreationError
         do {
             let applicationSupportURL = try vault.applicationSupportURL
@@ -379,7 +382,8 @@ extension AppEnvironment {
             ["envelope": encryptedEnvelope ?? "<nil>"]
         )
         guard let calls else {
-            logger.log("[push]", .error, "VoIP push ignored: calls unavailable")
+            logger.log("[push]", .error, "VoIP push failed: calls unavailable")
+            await reportFailedIncomingVoIPPush()
             return
         }
 
@@ -388,7 +392,7 @@ extension AppEnvironment {
                 AppPushDiagnosticsStore.recordVoIPDecrypt("missing envelope")
             #endif
             logger.log("[push]", .error, "VoIP push missing encrypted envelope")
-            await calls.reportFailedIncomingVoIPPush()
+            await reportFailedIncomingVoIPPush()
             await wakeForIncomingVoIPPush()
             return
         }
@@ -400,7 +404,7 @@ extension AppEnvironment {
                     AppPushDiagnosticsStore.recordVoIPDecrypt("wrong payload kind=summary")
                 #endif
                 logger.log("[push]", .error, "summary payload received on VoIP push channel")
-                await calls.reportFailedIncomingVoIPPush()
+                await reportFailedIncomingVoIPPush()
                 await wakeForIncomingVoIPPush()
                 return
             }
@@ -443,7 +447,7 @@ extension AppEnvironment {
                 ]
             )
             if !reported {
-                await calls.reportFailedIncomingVoIPPush(
+                await reportFailedIncomingVoIPPush(
                     name: callPush.sender,
                     video: callPush.media.contains(.video)
                 )
@@ -461,10 +465,35 @@ extension AppEnvironment {
                     "error": String(describing: error)
                 ]
             )
-            await calls.reportFailedIncomingVoIPPush()
+            await reportFailedIncomingVoIPPush()
         }
 
         await wakeForIncomingVoIPPush()
+    }
+
+    private func reportFailedIncomingVoIPPush(
+        name: String = "another.im",
+        video: Bool = false
+    ) async {
+        let callID = UUID()
+        do {
+            try await callKit.reportIncoming(
+                callID: callID,
+                name: name,
+                video: video
+            )
+            callKit.reportEnded(callID: callID, reason: .failed)
+        } catch {
+            logger.log(
+                "[push]",
+                .error,
+                "failed VoIP push CallKit report failed",
+                [
+                    "call": callID.uuidString,
+                    "error": error.localizedDescription
+                ]
+            )
+        }
     }
 
     private func wakeForIncomingVoIPPush() async {

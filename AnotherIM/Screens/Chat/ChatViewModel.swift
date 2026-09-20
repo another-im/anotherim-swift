@@ -400,6 +400,27 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
+    func retryAttachmentSend(_ send: AttachmentSendPresentation) {
+        guard
+            send.phase == .failed,
+            send.dialogJID == chat.peerJID,
+            canSend,
+            let attachmentService
+        else {
+            return
+        }
+
+        Task {
+            do {
+                try await attachmentService.retrySend(localID: send.localID, account: owner)
+            } catch is CancellationError {
+                return
+            } catch {
+                setError(error, operation: "attachment.retry")
+            }
+        }
+    }
+
     func edit(_ message: MessageSnapshot, body: String) async -> Bool {
         let editedBody = body.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canEdit(message), !editedBody.isEmpty else { return false }
@@ -488,9 +509,11 @@ final class ChatViewModel: ObservableObject {
                         return
                     }
 
-                    var reactions = Set(currentMessage.reactions
-                        .filter { reaction in reaction.reactedByMe }
-                        .map(\.reaction))
+                    var reactions = Set(
+                        currentMessage.reactions
+                            .filter { reaction in reaction.reactedByMe }
+                            .map(\.reaction)
+                    )
                     let changed: Bool
                     switch mutation {
                     case .add(let reaction):
@@ -556,9 +579,11 @@ final class ChatViewModel: ObservableObject {
     private func reconcilePendingReactionRemovals(in incoming: [MessageSnapshot]) {
         for message in incoming {
             guard let pending = pendingReactionRemovals[message.localID] else { continue }
-            let ownReactions = Set(message.reactions
-                .filter { reaction in reaction.reactedByMe }
-                .map(\.reaction))
+            let ownReactions = Set(
+                message.reactions
+                    .filter { reaction in reaction.reactedByMe }
+                    .map(\.reaction)
+            )
             let remaining = pending.intersection(ownReactions)
             guard remaining != pending else { continue }
 
@@ -1385,12 +1410,19 @@ private extension ChatViewModel {
     func refreshPendingAttachmentSends() async {
         guard let attachmentService else { return }
         do {
-            let pendingSends = try await attachmentService.pendingSends(
+            let restored = try await attachmentService.pendingSends(
                 account: owner,
                 dialogJID: chat.peerJID
             )
             let messageIDs = Set(messages.map(\.localID))
-            pendingAttachmentSends = pendingSends.filter { !messageIDs.contains($0.localID) }
+            let restoredIDs = Set(restored.map(\.localID))
+            pendingAttachmentSends.removeAll { send in
+                messageIDs.contains(send.localID)
+                    || restoredIDs.contains(send.localID)
+            }
+            pendingAttachmentSends.append(contentsOf: restored.filter { send in
+                !messageIDs.contains(send.localID)
+            })
             rebuildItems()
         } catch {
             setError(error, operation: "attachment.outbox")
@@ -1475,7 +1507,7 @@ private extension ChatViewModel {
                     return
                 } catch {
                     self?.setError(error, operation: "attachment.send")
-                    return
+                    continue
                 }
             }
         }

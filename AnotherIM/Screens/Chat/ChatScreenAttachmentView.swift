@@ -102,6 +102,8 @@ struct ChatScreenAttachmentView: View {
 
 struct ChatScreenPendingAttachmentView: View {
     let send: AttachmentSendPresentation
+    let canRetry: Bool
+    let onRetry: () -> Void
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 0) {
@@ -165,11 +167,18 @@ struct ChatScreenPendingAttachmentView: View {
             }
 
             if send.phase == .failed {
-                Image(systemName: "exclamationmark.circle.fill")
-                    .font(.title2)
-                    .foregroundStyle(SharedStyle.Colors.Status.red)
-                    .padding(10)
-                    .background(.black.opacity(0.28), in: Circle())
+                Button(action: onRetry) {
+                    Image(systemName: "exclamationmark.circle.fill")
+                        .font(.title2)
+                        .foregroundStyle(SharedStyle.Colors.Status.red)
+                        .padding(10)
+                        .background(.black.opacity(0.28), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!canRetry)
+                .accessibilityLabel(
+                    String(localized: .chatMessageActionsRetry)
+                )
             } else {
                 ProgressView()
                     .controlSize(.regular)

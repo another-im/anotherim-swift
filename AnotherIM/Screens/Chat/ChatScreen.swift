@@ -206,6 +206,9 @@ private extension ChatScreen {
                 }
             )
 
+        case .pendingAttachment(let item):
+            ChatScreenPendingAttachmentView(send: item.send)
+
         case .daySeparator(let separator):
             ChatScreenRowViewDateSeparator(separator: separator)
         }

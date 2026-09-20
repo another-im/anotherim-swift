@@ -4,12 +4,16 @@ import Foundation
 // MARK: - Item
 enum ChatScreenItem: Identifiable, Equatable, @unchecked Sendable {
     case message(ChatMessageContainerItem)
+    case pendingAttachment(ChatPendingAttachmentItem)
     case daySeparator(ChatDaySeparatorItem)
 
     var id: String {
         switch self {
         case .message(let container):
             return container.message.localID
+
+        case .pendingAttachment(let item):
+            return item.send.localID
 
         case .daySeparator(let separator):
             return separator.id
@@ -28,6 +32,9 @@ extension ChatScreenItem: ScrollEngineItemAlignment {
         case .message(let container):
             return container.message.direction == .outbound ? .trailing : .leading
 
+        case .pendingAttachment:
+            return .trailing
+
         case .daySeparator:
             return .fullWidth
         }
@@ -45,6 +52,10 @@ struct ChatMessageContainerItem: Equatable {
 
     let message: MessageSnapshot
     let config: Config
+}
+
+struct ChatPendingAttachmentItem: Equatable {
+    let send: AttachmentSendPresentation
 }
 
 // MARK: - Day separator

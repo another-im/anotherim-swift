@@ -43,8 +43,8 @@ struct ScrollEngineDataUpdatePolicy: Equatable {
         let didGrow = targetIDs.count > sourceIDs.count
         let sameFirstID = targetIDs.first == sourceIDs.first
         let didPrependAtTop = didGrow && !sameFirstID
-        let didAppendAtBottom = didGrow && sameFirstID && targetIDs.last != sourceIDs.last
-        let shouldStickToBottom = didAppendAtBottom && wasAtBottom && !isUserScrolling
+        let didGrowAwayFromTop = didGrow && sameFirstID
+        let shouldStickToBottom = didGrowAwayFromTop && wasAtBottom && !isUserScrolling
 
         return ScrollEngineDataUpdatePolicy(
             didPrependAtTop: didPrependAtTop,

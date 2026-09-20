@@ -39,7 +39,9 @@ struct SharedOMEMODeviceView: View {
                                 trustBinding(identity).wrappedValue = .trusted
                             }
 
-                            Divider()
+                            if #available(iOS 26.0, *) {
+                                Divider()
+                            }
 
                             Button(OMEMOTrust.distrusted.title) {
                                 trustBinding(identity).wrappedValue = .distrusted

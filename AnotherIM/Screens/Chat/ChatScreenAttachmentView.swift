@@ -106,39 +106,46 @@ struct ChatScreenPendingAttachmentView: View {
     let onRetry: () -> Void
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 0) {
-            VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
-                ForEach(send.attachments) { attachment in
-                    preview(attachment)
-                }
-            }
-            .padding(.init(top: 8, leading: 10, bottom: 6, trailing: 10))
+        HStack(alignment: .bottom, spacing: SharedStyle.Spacing.small) {
+            Spacer(minLength: 0)
 
-            Text(send.createdAt, style: .time)
-                .font(SharedStyle.Fonts.sub1)
-                .foregroundStyle(SharedStyle.Colors.Chat.outboundAttr)
-                .opacity(0.7)
-                .padding(.init(top: 0, leading: 10, bottom: 8, trailing: 10))
-        }
-        .background {
-            LinearGradient(
-                colors: [
-                    SharedStyle.Colors.Chat.outboundStartGradient,
-                    SharedStyle.Colors.Chat.outboundEndGradient
-                ],
-                startPoint: .top,
-                endPoint: .bottom
+            VStack(alignment: .trailing, spacing: 0) {
+                VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
+                    ForEach(send.attachments) { attachment in
+                        preview(attachment)
+                    }
+                }
+                .padding(.init(top: 8, leading: 10, bottom: 6, trailing: 10))
+
+                Text(send.createdAt, style: .time)
+                    .font(SharedStyle.Fonts.sub1)
+                    .foregroundStyle(SharedStyle.Colors.Chat.outboundAttr)
+                    .opacity(0.7)
+                    .padding(.init(top: 0, leading: 10, bottom: 8, trailing: 10))
+            }
+            .background {
+                LinearGradient(
+                    colors: [
+                        SharedStyle.Colors.Chat.outboundStartGradient,
+                        SharedStyle.Colors.Chat.outboundEndGradient
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+            .clipShape(
+                UnevenRoundedRectangle(
+                    topLeadingRadius: SharedStyle.CornerRadius.default,
+                    bottomLeadingRadius: SharedStyle.CornerRadius.default,
+                    bottomTrailingRadius: 0,
+                    topTrailingRadius: SharedStyle.CornerRadius.default
+                )
             )
+            .frame(maxWidth: UIScreen.main.bounds.width * 0.70, alignment: .trailing)
         }
-        .clipShape(
-            UnevenRoundedRectangle(
-                topLeadingRadius: SharedStyle.CornerRadius.default,
-                bottomLeadingRadius: SharedStyle.CornerRadius.default,
-                bottomTrailingRadius: 0,
-                topTrailingRadius: SharedStyle.CornerRadius.default
-            )
-        )
-        .frame(maxWidth: UIScreen.main.bounds.width * 0.70, alignment: .trailing)
+        .padding(.horizontal, SharedStyle.Padding.small)
+        .padding(.vertical, 4)
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     private func preview(_ attachment: MessageAttachmentDraft) -> some View {

@@ -77,7 +77,9 @@ struct ChatScreenInputBox: View {
             }
         }
         .onChange(of: isEnabled) { _, isEnabled in
-            if !isEnabled {
+            if isEnabled {
+                autofocusIfNeeded()
+            } else {
                 isFocused = false
             }
         }

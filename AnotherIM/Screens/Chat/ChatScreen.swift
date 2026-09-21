@@ -206,6 +206,15 @@ private extension ChatScreen {
                 }
             )
 
+        case .pendingAttachment(let item):
+            ChatScreenPendingAttachmentView(
+                send: item.send,
+                canRetry: viewModel.canSend,
+                onRetry: {
+                    viewModel.retryAttachmentSend(item.send)
+                }
+            )
+
         case .daySeparator(let separator):
             ChatScreenRowViewDateSeparator(separator: separator)
         }

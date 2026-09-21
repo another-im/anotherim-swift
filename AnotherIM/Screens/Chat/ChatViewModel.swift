@@ -32,6 +32,7 @@ final class ChatViewModel: ObservableObject {
     @Published private(set) var canSend = false
     @Published private(set) var canCall = false
     @Published private(set) var pendingAttachments: [MessageAttachmentDraft] = []
+    @Published private(set) var pendingAttachmentSends: [AttachmentSendPresentation] = []
     @Published private(set) var isPreparingAttachments = false
     @Published private(set) var isSendingMessage = false
     @Published private(set) var busyAttachmentIDs = Set<String>()
@@ -61,6 +62,7 @@ final class ChatViewModel: ObservableObject {
     private var needsLatestRefresh = false
     private var eventsTask: Task<Void, Never>?
     private var attachmentEventsTask: Task<Void, Never>?
+    private var attachmentSendEventsTask: Task<Void, Never>?
     private var attachmentRefreshTask: Task<Void, Never>?
     private var omemoSyncTask: Task<Void, Never>?
     private var omemoSyncGeneration: UInt64 = 0
@@ -97,6 +99,7 @@ final class ChatViewModel: ObservableObject {
     deinit {
         eventsTask?.cancel()
         attachmentEventsTask?.cancel()
+        attachmentSendEventsTask?.cancel()
         attachmentRefreshTask?.cancel()
         omemoSyncTask?.cancel()
         typingTask?.cancel()
@@ -165,6 +168,14 @@ final class ChatViewModel: ObservableObject {
                         self?.handleAttachmentEvent(event)
                     }
                 }
+                let sendEvents = await attachmentService.sendEvents()
+                await refreshPendingAttachmentSends()
+                attachmentSendEventsTask = Task { [weak self] in
+                    for await event in sendEvents {
+                        guard !Task.isCancelled else { return }
+                        self?.handleAttachmentSendEvent(event)
+                    }
+                }
             }
             await refreshPeerDisplayName(runtime: runtime)
             await refreshBlocking(runtime: runtime)
@@ -192,6 +203,8 @@ final class ChatViewModel: ObservableObject {
         eventsTask = nil
         attachmentEventsTask?.cancel()
         attachmentEventsTask = nil
+        attachmentSendEventsTask?.cancel()
+        attachmentSendEventsTask = nil
         attachmentRefreshTask?.cancel()
         attachmentRefreshTask = nil
         cancelOMEMOSynchronization()
@@ -288,10 +301,12 @@ final class ChatViewModel: ObservableObject {
                 }
             }
 
+            await refreshPendingAttachmentSends()
             removeQueuedAttachments(queuedAttachments)
             scheduleAttachmentSends(queuedAttachments)
             return true
         } catch {
+            await refreshPendingAttachmentSends()
             removeQueuedAttachments(queuedAttachments)
             scheduleAttachmentSends(queuedAttachments)
             if !isActive, let attachmentService {
@@ -385,6 +400,27 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
+    func retryAttachmentSend(_ send: AttachmentSendPresentation) {
+        guard
+            send.phase == .failed,
+            send.dialogJID == chat.peerJID,
+            canSend,
+            let attachmentService
+        else {
+            return
+        }
+
+        Task {
+            do {
+                try await attachmentService.retrySend(localID: send.localID, account: owner)
+            } catch is CancellationError {
+                return
+            } catch {
+                setError(error, operation: "attachment.retry")
+            }
+        }
+    }
+
     func edit(_ message: MessageSnapshot, body: String) async -> Bool {
         let editedBody = body.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canEdit(message), !editedBody.isEmpty else { return false }
@@ -473,9 +509,11 @@ final class ChatViewModel: ObservableObject {
                         return
                     }
 
-                    var reactions = Set(currentMessage.reactions
-                        .filter { reaction in reaction.reactedByMe }
-                        .map(\.reaction))
+                    var reactions = Set(
+                        currentMessage.reactions
+                            .filter { reaction in reaction.reactedByMe }
+                            .map(\.reaction)
+                    )
                     let changed: Bool
                     switch mutation {
                     case .add(let reaction):
@@ -541,9 +579,11 @@ final class ChatViewModel: ObservableObject {
     private func reconcilePendingReactionRemovals(in incoming: [MessageSnapshot]) {
         for message in incoming {
             guard let pending = pendingReactionRemovals[message.localID] else { continue }
-            let ownReactions = Set(message.reactions
-                .filter { reaction in reaction.reactedByMe }
-                .map(\.reaction))
+            let ownReactions = Set(
+                message.reactions
+                    .filter { reaction in reaction.reactedByMe }
+                    .map(\.reaction)
+            )
             let remaining = pending.intersection(ownReactions)
             guard remaining != pending else { continue }
 
@@ -954,7 +994,6 @@ private extension ChatViewModel {
 
     func resetClearedHistory() {
         messages = []
-        items = []
         cursor = nil
         localHasMore = false
         archiveHasMoreBefore = false
@@ -976,6 +1015,7 @@ private extension ChatViewModel {
         pendingReplyJumpCursor = nil
         replyJumpRequest = nil
         pendingReactionRemovals = [:]
+        rebuildItems()
         updateHistoryAvailability()
     }
 
@@ -1208,7 +1248,9 @@ private extension ChatViewModel {
     func merge(_ incoming: [MessageSnapshot]) {
         logEncryptionInvariants(in: incoming)
         messages = mergeMessageSnapshots(messages, with: incoming)
-        items = ChatScreenLayout.buildItems(messages)
+        let messageIDs = Set(messages.map(\.localID))
+        pendingAttachmentSends.removeAll { messageIDs.contains($0.localID) }
+        rebuildItems()
         reconcilePendingReactionRemovals(in: incoming)
         refreshAttachmentStates()
         for message in incoming {
@@ -1343,6 +1385,54 @@ private extension ChatViewModel {
         applyAttachmentState(event.state, attachmentID: event.attachmentID)
     }
 
+    func handleAttachmentSendEvent(_ event: AttachmentSendEvent) {
+        switch event {
+        case .changed(let account, let send):
+            guard account == owner, send.dialogJID == chat.peerJID else { return }
+            guard !messages.contains(where: { $0.localID == send.localID }) else { return }
+
+            if let index = pendingAttachmentSends.firstIndex(where: { $0.localID == send.localID }) {
+                pendingAttachmentSends[index] = send
+            } else {
+                pendingAttachmentSends.append(send)
+            }
+            rebuildItems()
+
+        case .removed(let account, let localID):
+            guard account == owner else { return }
+            let previousCount = pendingAttachmentSends.count
+            pendingAttachmentSends.removeAll { $0.localID == localID }
+            guard pendingAttachmentSends.count != previousCount else { return }
+            rebuildItems()
+        }
+    }
+
+    func refreshPendingAttachmentSends() async {
+        guard let attachmentService else { return }
+        do {
+            let restored = try await attachmentService.pendingSends(
+                account: owner,
+                dialogJID: chat.peerJID
+            )
+            let messageIDs = Set(messages.map(\.localID))
+            let restoredIDs = Set(restored.map(\.localID))
+            pendingAttachmentSends.removeAll { send in
+                messageIDs.contains(send.localID)
+                    || restoredIDs.contains(send.localID)
+            }
+            pendingAttachmentSends.append(contentsOf: restored.filter { send in
+                !messageIDs.contains(send.localID)
+            })
+            rebuildItems()
+        } catch {
+            setError(error, operation: "attachment.outbox")
+        }
+    }
+
+    func rebuildItems() {
+        items = ChatScreenLayout.buildItems(messages, pendingSends: pendingAttachmentSends)
+    }
+
     func refreshAttachmentStates() {
         guard let attachmentService else { return }
         let attachments = messages.flatMap(\.attachments)
@@ -1417,7 +1507,7 @@ private extension ChatViewModel {
                     return
                 } catch {
                     self?.setError(error, operation: "attachment.send")
-                    return
+                    continue
                 }
             }
         }

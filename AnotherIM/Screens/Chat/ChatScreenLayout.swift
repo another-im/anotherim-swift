@@ -10,6 +10,33 @@ enum ChatScreenLayout {
 
     private static let calendar = Calendar.autoupdatingCurrent
 
+    static func buildItems(
+        _ messages: [MessageSnapshot],
+        pendingSends: [AttachmentSendPresentation]
+    ) -> [ChatScreenItem] {
+        var items = buildItems(messages)
+        let messageIDs = Set(messages.map(\.localID))
+        let pendingSends = pendingSends
+            .filter { !messageIDs.contains($0.localID) }
+            .sorted {
+                $0.createdAt == $1.createdAt
+                    ? $0.localID < $1.localID
+                    : $0.createdAt < $1.createdAt
+            }
+        var previousTimestamp = messages.last?.timestamp
+
+        for send in pendingSends {
+            let timestamp = previousTimestamp.map { max($0, send.createdAt) } ?? send.createdAt
+            if needsDaySeparator(previous: previousTimestamp, current: timestamp) {
+                items.append(.daySeparator(makeDaySeparator(for: timestamp)))
+            }
+            items.append(.pendingAttachment(ChatPendingAttachmentItem(send: send)))
+            previousTimestamp = timestamp
+        }
+
+        return items
+    }
+
     static func buildItems(_ messages: [MessageSnapshot]) -> [ChatScreenItem] {
         guard !messages.isEmpty else { return [] }
 
@@ -98,12 +125,20 @@ enum ChatScreenLayout {
         return dayKey(for: previous.timestamp) != dayKey(for: current.timestamp)
     }
 
-    private static func makeDaySeparator(for message: MessageSnapshot) -> ChatDaySeparatorItem {
-        let dayKey = dayKey(for: message.timestamp)
-        return ChatDaySeparatorItem(
-            id: "chat-day-\(dayKey)",
-            timestamp: calendar.startOfDay(for: message.timestamp)
+    private static func needsDaySeparator(previous: Date?, current: Date) -> Bool {
+        guard let previous else { return true }
+        return dayKey(for: previous) != dayKey(for: current)
+    }
+
+    private static func makeDaySeparator(for timestamp: Date) -> ChatDaySeparatorItem {
+        ChatDaySeparatorItem(
+            id: "chat-day-\(dayKey(for: timestamp))",
+            timestamp: calendar.startOfDay(for: timestamp)
         )
+    }
+
+    private static func makeDaySeparator(for message: MessageSnapshot) -> ChatDaySeparatorItem {
+        makeDaySeparator(for: message.timestamp)
     }
 
     private static func dayKey(for date: Date) -> String {

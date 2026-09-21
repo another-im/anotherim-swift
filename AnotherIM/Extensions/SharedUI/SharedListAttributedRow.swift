@@ -21,24 +21,32 @@ struct SharedListAttributedRow<LeadingItem: View, TrailingItem: View>: View {
         self.action = action
     }
 
+    @ViewBuilder
     var body: some View {
-        Button {
-            action?()
-        } label: {
-            HStack(spacing: SharedStyle.Spacing.default) {
-                leadingItem
-
-                Text(title)
-                    .foregroundStyle(role.textColor)
-
-                Spacer()
-
-                trailingItem
+        if let action {
+            Button(action: action) {
+                content
             }
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .environment(\.settingsRowRole, role)
+        } else {
+            content
+                .environment(\.settingsRowRole, role)
         }
-        .buttonStyle(.plain)
-        .environment(\.settingsRowRole, role)
+    }
+
+    private var content: some View {
+        HStack(spacing: SharedStyle.Spacing.default) {
+            leadingItem
+
+            Text(title)
+                .foregroundStyle(role.textColor)
+
+            Spacer()
+
+            trailingItem
+        }
+        .contentShape(Rectangle())
     }
 }
 

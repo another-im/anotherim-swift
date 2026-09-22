@@ -1397,33 +1397,13 @@ private extension ChatViewModel {
                 pendingAttachmentSends.append(send)
             }
             rebuildItems()
-            appEnv.logChatAttachmentSend(
-                owner: owner,
-                dialog: chat.peerJID,
-                localID: send.localID,
-                event: "changed",
-                phase: String(describing: send.phase),
-                pendingCount: pendingAttachmentSends.count,
-                applied: true
-            )
 
         case .removed(let account, let localID):
             guard account == owner else { return }
             let previousCount = pendingAttachmentSends.count
             pendingAttachmentSends.removeAll { $0.localID == localID }
-            let applied = pendingAttachmentSends.count != previousCount
-            if applied {
-                rebuildItems()
-            }
-            appEnv.logChatAttachmentSend(
-                owner: owner,
-                dialog: chat.peerJID,
-                localID: localID,
-                event: "removed",
-                phase: "removed",
-                pendingCount: pendingAttachmentSends.count,
-                applied: applied
-            )
+            guard pendingAttachmentSends.count != previousCount else { return }
+            rebuildItems()
         }
     }
 

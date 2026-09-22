@@ -1367,32 +1367,6 @@ extension AppEnvironment {
 
 // MARK: - Logs
 extension AppEnvironment {
-    func logChatAttachmentSend(
-        owner: BareJID,
-        dialog: BareJID,
-        localID: String,
-        event: String,
-        phase: String,
-        pendingCount: Int,
-        applied: Bool
-    ) {
-        logger.log(
-            "[chat]",
-            .debug,
-            "attachment send event",
-            [
-                "applied": String(applied),
-                "dialog": dialog.rawValue,
-                "event": event,
-                "localID": localID,
-                "owner": owner.rawValue,
-                "pending": String(pendingCount),
-                "phase": phase
-            ],
-            nil
-        )
-    }
-
     func logChatEncryptionInvariant(owner: BareJID, message: MessageSnapshot) {
         logger.log(
             "[chat]",

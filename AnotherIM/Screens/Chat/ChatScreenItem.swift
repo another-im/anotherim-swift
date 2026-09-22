@@ -13,7 +13,7 @@ enum ChatScreenItem: Identifiable, Equatable, @unchecked Sendable {
             return container.message.localID
 
         case .pendingAttachment(let item):
-            return item.send.localID
+            return "pending-attachment:\(item.send.localID)"
 
         case .daySeparator(let separator):
             return separator.id

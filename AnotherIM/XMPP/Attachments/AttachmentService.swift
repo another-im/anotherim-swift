@@ -277,6 +277,19 @@ actor AttachmentService {
             attachments: attachments
         )
         try await store.saveTransaction(transaction, account: account)
+        logger.log(
+            "[attachment]",
+            .debug,
+            "send persisted",
+            [
+                "account": account.rawValue,
+                "attachments": attachments.map(\.attachmentID).joined(separator: ","),
+                "dialog": dialogJID.rawValue,
+                "localID": localID,
+                "phase": "queued"
+            ],
+            nil
+        )
     }
 
     func send(
@@ -882,6 +895,20 @@ private extension AttachmentService {
             account: account,
             phase: phase
         )
+        logger.log(
+            "[attachment]",
+            .debug,
+            "send presentation changed",
+            [
+                "account": account.rawValue,
+                "attachments": presentation.attachments.map(\.attachmentID).joined(separator: ","),
+                "dialog": dialogJID.rawValue,
+                "localID": presentation.localID,
+                "phase": String(describing: presentation.phase),
+                "subscribers": String(sendSubscribers.count)
+            ],
+            nil
+        )
         for continuation in sendSubscribers.values {
             continuation.yield(.changed(account, presentation))
         }
@@ -904,6 +931,17 @@ private extension AttachmentService {
     }
 
     func publishSendRemoved(account: BareJID, localID: String) {
+        logger.log(
+            "[attachment]",
+            .debug,
+            "send presentation removed",
+            [
+                "account": account.rawValue,
+                "localID": localID,
+                "subscribers": String(sendSubscribers.count)
+            ],
+            nil
+        )
         for continuation in sendSubscribers.values {
             continuation.yield(.removed(account, localID))
         }

@@ -1,0 +1,311 @@
+# Moving another-im-ios from another-xmpp-libc to another-tacky
+
+Written 2026-09-23 against `fmodf-uifixes2` (develop plus three commits:
+keyboard fix, wip, attachments fix). The repository now lives at
+`dev.narayana.im/another-im/another-im-ios` with all three branches; the
+Codeberg clone is the origin of record no longer.
+
+This is a plan, not a report of work done. Nothing below has been executed on
+an Apple toolchain yet; the workspace this was written in has no Xcode, no
+Swift and no iOS SDK, so every step in §3 has to be run and corrected on the
+Mac that builds the app. PROJECT.md's rule applies in full: assume anything
+unexecuted is broken.
+
+---
+
+## 1. Where the app is
+
+The iOS client is a Swift 6 / SwiftUI app (xcodegen, `project.yml`) with a
+Notification Service Extension. It links **another-xmpp-libc** as a Swift
+package (`AnotherXMPPC`, a binary xcframework found at
+`../../another-xmpp-libc`) and speaks its C API directly.
+
+What that dependency looks like from the app's side:
+
+| | |
+|---|---|
+| Swift files that call `axc_*` | 31 |
+| distinct `axc_*` symbols used | 215 functions and types, plus 231 `AXC_*` constants |
+| the layer that owns them | `AnotherIM/XMPP/` (Runtime 2.7k lines, Events 0.8k, Types 1.4k, Attachments 2.7k, Avatar 0.4k) and `App/Calls/CallsModel.swift` (1.6k) |
+| what leaks above that layer | the ViewModels call `XMPPRuntime` methods and switch on `XMPPEvent`; `AXC_*` enums reach a few screens (`ChatOMEMOSecuritySheet`, `ServerCapabilitiesScreen`, `CallsListViewModel`) |
+
+libc's model, which the app is shaped around:
+
+- one libuv runtime, one **client per account**, each with its own SQLCipher
+  database keyed by a per-account key the app stores;
+- **typed commands** (`axc_client_message_send(...)`), **typed events** pulled
+  from a per-client mailbox by a blocking `wait_event` thread
+  (`XMPPEventPump`), and **immutable snapshots** the app re-reads after an
+  invalidation event;
+- an `operation_id` per asynchronous command, correlated with a later
+  `*_result` event (`XMPPRuntime.pendingOperations`);
+- libc owns OMEMO, MAM, SM, push registration, Jingle/SDP for calls and the
+  attachment cipher; the app owns HTTP (URLSession), files on disk
+  (`AttachmentStore`), the vault/PIN, CallKit and WebRTC.
+
+Beside libc the app also has its own SQLCipher database
+(`accounts.sqlite3` via the `swift-sqlcipher` package) holding the account
+list, passwords and the per-account libc database keys, unlocked by the PIN
+vault (`AccountsVault`, PBKDF2 → Keychain device secret).
+
+Features the app has, by screen: login, in-band registration (XEP-0077 and
+XEP-0389 forms with CAPTCHA media), chat list, 1:1 chat (text, replies,
+reactions, corrections, retractions, read markers, OMEMO with a per-chat
+security sheet), attachments (HTTP upload with client-side encryption,
+thumbnails, autofetch policy), contacts (roster, subscription requests, add
+contact, block list), avatars and nicks, calls (audio/video over
+WebRTC.xcframework with CallKit and PushKit), a call history list, push via
+fpush (APNs and VoIP, X25519-encrypted payloads decrypted in the NSE),
+settings (account, attachments, privacy, interface, security/PIN, server
+capabilities), a certificate-approval sheet. **No MUC.**
+
+## 2. Where it is going
+
+Tacky is the client library behind every other another-im client, and the
+seam is the one PROJECT.md §4.5 describes: a C library of three functions
+(`another-tacky/embed/tacky.h`) running a Tcl 9 interpreter on its own
+thread, exchanging JSON frames:
+
+```
+request  ["module","method",{args}]            (notify, no reply)
+         ["module","method",{args},token]      (request, exactly one reply)
+reply    ["result",token,data] | ["error",token,"message"]
+event    ["event",module,"Name",{args}]
+```
+
+The iOS app becomes the **fifth host** of that protocol, beside anotherim-qt
+(links `libtacky.a`), the Tauri shell (links it through
+`another-im-js/src-tauri/src/lib.rs`), the browser worker (Tacky under
+Emscripten) and the Android apk (`libtacky-android.a` behind JNI). The
+closest existing analogue for the Swift side is the Tauri binding: a boxed
+sink, frames copied out of the callback, no re-entry, panics caught.
+
+The frames themselves are documented once, feature by feature, in
+`another-im-js/docs/porting-from-qt.md`; the request/notify split the Qt
+client relies on is recorded in `another-tacky/tests/taco/qt_surface.tcl`.
+Those two files are the specification this port codes against. Where they
+and the Tcl disagree, the Tcl wins and the doc is fixed.
+
+Three things Tacky already carries **for iOS specifically**, so they are
+not new work:
+
+- `lib/taco/modules/push.tcl`: XEP-0357 with `setTarget`/`removeTarget`
+  that persist intent and re-send every target in one c2s session, written
+  for exactly the APNs-token-then-PushKit-token race; `fpushEncryptionPublicKey`
+  and `pushModule` cross as plain publish-options fields, so the app's own
+  Keychain X25519 key can stay where it is.
+- `lib/media/media_host.tcl`: the `host` media backend, where Tacky keeps
+  Jingle, call state and SDP, and the app drives its own peer connection --
+  the file names WebRTC.xcframework as the intended user. Every media verb
+  leaves as a `media <HostCommand>` event and every answer returns through
+  `media hostEvent`. Tested by `tests/taco/test_media_host.tcl`.
+- `lib/taco/modules/storage.tcl`: a keyring with `passphrase`, `pin` and
+  `device` slots over one DEK; `setPin -pin -deviceKey` (32 host-held
+  bytes, two-factor) and `unlock -key` (a raw 32-byte device slot) are what
+  the PIN screen and a Keychain/Secure Enclave key map onto.
+
+## 3. The plan
+
+Order matters: nothing in Phases 1 to 4 can be verified until Phase 0 has
+produced an archive that boots on a device or simulator.
+
+### Phase 0 -- `libtacky` for iOS (Mac only)
+
+Mirror `android.mk` + `another-tacky/Makefile`'s `android-lib` as `ios.mk`
+at the superproject root plus an `ios-lib` target in another-tacky's
+Makefile, one slice per SDK (`iphoneos` arm64, `iphonesimulator` arm64):
+
+1. **Tcl 9.0.3 cross-built by another-zippy** with a new `TARGET_OS=ios`
+   branch beside `windows`/`android`/`macos` in `zippy.mk`:
+   `unix/configure --host=arm64-apple-darwin --disable-shared --enable-zipfs
+   --disable-framework --with-system-libtommath=no`, `CC="xcrun -sdk
+   iphoneos clang -arch arm64 -miphoneos-version-min=18.1"`. Expect
+   configure's run-time probes to need cache variables under cross; the
+   Windows and Android overlays show the shape. No Tk, no tkdnd, no Img.
+   `DEPS := tcllib tclwuffs` as today. Homebrew's `tclsh9.x` is the
+   `HOST_TCLSH` that bundles the script image.
+2. **Dependencies**, each from the same pinned sources the other targets
+   use, for both SDKs: LibreSSL 4.3.2; a static HTTP-only libcurl over it;
+   libomemo-c + protobuf-c + another-omemo (CMake with an iOS toolchain
+   file); the Rust FFI archive `cargo build --target aarch64-apple-ios` and
+   `aarch64-apple-ios-sim` (`another-xmpp-ffi`, `panic=abort` not required
+   here, `ring` builds for both).
+3. **TLS roots trap.** `another-xmpp-session` gets its anchors from
+   `rustls-native-certs`, which has **no iOS backend** (the Security
+   framework call it uses is macOS-only). Decide before building: either a
+   `webpki-roots` feature in the session crate (bundled Mozilla roots, which
+   is what libc did with its embedded CA set) or `rustls-platform-verifier`
+   (iOS trust store, more code). The plan assumes `webpki-roots`, gated so
+   the desktop builds keep native roots. `-tls-ca` stays for private CAs.
+4. **Our extensions** compiled against the cross Tcl's headers exactly as
+   `android-ext-libs` does: `axst`, `axs`, `aomemo`, `acurl`, `axcrypto`.
+   `acurl` uses `Tcl_CreateFileHandler`, which exists on Darwin, so unlike
+   Windows no port is needed.
+5. **No a/v.** Build `embed/tacky.c` with `-DTACKY_WITHOUT_AV`; the media
+   backend is `host`. That also removes the only C++ from the archive.
+6. **Merge and package.** `llvm-ar`/`libtool -static` per slice, then
+   `xcodebuild -create-xcframework` with `tacky.h` and a `module.modulemap`
+   → `another-tacky/dist/ios/AnotherTacky.xcframework`. Expose it as a
+   Swift package with a `binaryTarget`, the same shape
+   `another-xmpp-libc/Package.swift` has today, so `project.yml` changes one
+   `path:` line.
+7. **Exit test**, on the simulator: a throwaway app calls `tacky_create`
+   with `--transient 0 --config-dir <app group container> --media-backend
+   host`, sends `["account","list",{},"1"]` and receives
+   `["result","1",[]]`. Then `["storage","status",{},"2"]`.
+
+Traps carried over from the other hosts (`libtacky-host-traps`,
+`libtacky-shared-archive-trap` in the workspace notes): `-transient`
+**defaults to 1** and then nothing is persisted; a config dir shared by two
+processes means a shared XMPP resource; remove a stale `libtacky.a` when
+switching targets, the merge rule cannot see the library list change. Two
+Darwin-specific notes: the executable's static symbols do not interpose on
+system libraries (two-level namespace), so the expat/OpenSSL export problem
+the Tauri shell hits on Linux does not arise; and App Store rule 2.5.2
+forbids *downloaded* executable code, not an interpreter running scripts
+shipped in the bundle, which is what the zipfs image is.
+
+### Phase 1 -- the Swift host layer
+
+New directory `AnotherIM/Tacky/`, no UI changes yet:
+
+- `TackyBackend`: an actor over the three C functions. The emit callback
+  copies the bytes and hands the frame to an `AsyncStream` continuation, on
+  the backend thread, never re-entering. Requests get a token, a
+  continuation and a timeout; events fan out to subscribers by module. This
+  is `src-tauri/src/lib.rs` plus the token bookkeeping of
+  `ui/src/protocol/backend.ts`.
+- `Frames.swift`: `Codable` request/reply/event envelopes; args as
+  `[String: JSONValue]`.
+- `TackyAPI.swift`: one typed method per frame the app sends, named after
+  `ui/src/protocol/api.ts`. The account key is `acc`, never `jid`. Timestamps
+  are microseconds.
+- Configuration: `--transient 0`, `--config-dir/--data-dir/--cache-dir`
+  under the app-group container so files get the same
+  `completeUntilFirstUserAuthentication` protection the app sets today,
+  `--media-backend host`.
+- A `FakeTransport` for XCTest, the Swift twin of
+  `another-im-js/test/fake-transport.ts`: frames out, events in.
+
+### Phase 2 -- replace `XMPPRuntime` seam by seam
+
+Keep the ViewModels' entry points and the `XMPPEvent` enum where the
+shapes survive; change what is behind them. Mapping, libc → Tacky:
+
+| Area | libc today | Tacky frames |
+|---|---|---|
+| runtime and client lifecycle | `axc_runtime_*`, `axc_client_create/start/destroy`, lifecycle snapshots | `account add {acc,password}` + `enable` / `disable` / `remove` (notifies); `conn pull {acc,event:"State"}`; events `conn State`, `conn AuthError`, `conn ConnError`, `account Added/Enabled/...` |
+| login probe (`XMPPClientPurpose.login`) | a throwaway client that must reach `ready` | `account add` + `enable`, wait for `conn State connected` or `AuthError`; on failure `account remove` |
+| registration | `registration_select/submit_fields/cancel`, flows and challenge events | `register connect {token,host,port?}`, events `Form`/`MediaReady`, requests `form`/`media`, `submit`, `cancel`, events `Success`/`Error` (porting guide A4) |
+| change password / unregister | `registration_change_password`, `registration_unregister` | `account changePassword` exists in account.tcl; **unregister has no frame** (gap G6) |
+| roster, presence, subscriptions | roster/presence snapshots, `presence_subscribe/approve/deny/unsubscribe` | `chatlist get {acc}` rows carry `subscription`/`ask`; `roster add/item/remove`, `roster approve/deny`; event `roster Subscribe {acc,jid,type,...}`, `chatlist Item/Remove/Changed`; presence *show* per resource is not in the chat row (gap G8) |
+| chats and messages | chat snapshot, `message_page`, `message_send*`, `edit`, `retract`, `reply`, `set_reactions`, `mark_read`, `archive_fetch_older`, `message_changed` events | `chatlist get`; `message history {acc,chat,limit,tag,before?/after?}`, `goto`, `search`, `cancel`; `message send {acc,chat,body,reply_to_ts?}`, `edit`, `retract`, `react`/`reactClear`, `markOwnRead`, `markDisplayed`, `resend {plaintext}`; events `message New/Edited/Status/Reactions/Retracted/OwnRead/Tail/CatchupStarted/CatchupDone` (porting guide C1-C12) |
+| chat states (typing) | `message_send_chat_state`, `message_chat_state` event | **none in Tacky** (gap G9, low value) |
+| OMEMO | `omemo_snapshot`, `set_trust`, `sync_peer`, `reset_peer`, `resume_encrypted`, `confirm_plaintext`, `fallback_to_plaintext` | `omemo trustList/trust/blindTrust/setBlindTrust/own_fingerprint/device_id/isEnabled/setEnabled/prepareChat`; events `TrustList`, `Enabled`, `BlindTrust`, `FingerprintChanged`, `DecryptFailed` (F1, F2). The plaintext-fallback dialogue becomes `resend {plaintext:1}` |
+| avatars, nick, vCard | `avatar_snapshot/publish/clear/refresh`, `avatar_http_request` events, `nick_get/set`, `vcard_get/set` | `avatar visible/data/publish/disable/refresh`, event `avatar Update {acc,jid,hash}`; `nick get/set`; `vcard fetch/setName/clearName` (A2, D2, D6, I1). Tacky fetches avatars itself, the HTTP-request event goes away |
+| blocking | `blocking_snapshot`, `block/unblock/unblock_all` | `blocking list`, `blocking supported`; **`block`/`unblock` frames to be confirmed** in blocking.tcl (gap G7) |
+| bookmarks | `bookmarks_snapshot`, `bookmark_set/remove` | `bookmarks request/item/remove` -- the app has no MUC UI, so this may simply be dropped |
+| server capabilities screen, software version | `server_capabilities_snapshot`, `software_version_request` | **none** (gap G4); caps.tcl only *answers* `jabber:iq:version` |
+| certificate approval sheet | `certificate_untrusted` event, `approve/reject_certificate_challenge` | **none**; rustls decides, `-tls-ca` adds anchors. Drop the sheet (decision D3) |
+| push | `push_enable/disable` with options | `push setTarget {acc,serviceJid,node,options}` / `removeTarget`, one per token (APNs, PushKit); `pushModule` and `fpushEncryptionPublicKey` in `options`; `push supported`. `AppPushEncryption`, PushKit handling and the NSE stay in Swift unchanged |
+| background, network | `client_suspend/resume`, `set_activity` (CSI), `network_changed` | **none of the three** (gap G1). Until they exist: `account disable`/`enable` on background/foreground is wrong (it is persisted user intent) |
+| calls | `call_start/respond/end`, `set_local_description`, `add_ice_candidate`, `report_media_state`, `call` events; Jingle↔SDP inside libc | `calls start {acc,to,video}`, `accept/reject/hangup {acc,sid}`, `setVideo`; events `calls Outgoing/Incoming/Ringing/Active/Ended/Failed/Warning`; **media**: events `media <HostCommand> {op,pc,...}` → `WebRTCWrapper` → `media hostEvent {pc,type,...}` (`localDescription`, `iceCandidate`, `gatheringState`, `connectionState`, `track`, `error`). `CallsModel` shrinks: state, ringing and SDP negotiation are Tacky's |
+| call history list | `call_history_page`, `mark_seen`, `hide` | rows exist (storage `call` column, `calls.tcl` Finish outcomes) but **no per-account history request** (gap G3); Qt shows them inline in the chat |
+| attachments | `attachment_encrypt/decrypt`, `upload_request_slot`, `set_remote_uri`, `discard`; app does HTTP and disk | keep URLSession and `AttachmentStore`; follow the browser: `message uploadSlot {acc,filename,size,mime}` → PUT → `message sendFile {acc,chat,url,...}`; downloads by the app from the URL in the row's attachment; `file Update` events for Tacky-side transfers are unused. **Cipher gap** (G2): Tacky speaks XEP-0454 `aesgcm://` only; the app sends XEP-0447/0448 SFS today |
+| clear history | `message_clear_history` | **to confirm** in messagestore.tcl (gap G7) |
+| storage and vault | libc DB per account + the app's `accounts.sqlite3` + `AccountsVault` | Tacky's store owns accounts and history. `storage status/lockInfo/unlock/lock/setPin/clearPin/setDeviceKey/touch`, `storage encrypt/requestEncrypt`; events `storage Unlocked/Locked`. The PIN screen drives `setPin -pin -deviceKey` with a 32-byte Keychain key, `unlock -pin -deviceKey`; biometrics can unlock through the `device` slot alone. `swift-sqlcipher` and `AccountsStore` go |
+
+Do the seams in this order, each ending with the app building and the
+affected screens working against a real server: **lifecycle and login →
+storage/vault → chat list and messages → OMEMO → contacts and avatars →
+attachments → push → calls → registration and settings**. Every request the
+Swift side sends is recorded in `another-tacky/tests/taco/ios_surface.tcl`
+the way `qt_surface.tcl` is, derived from the Swift sources by a
+`tools/ios-surface.py`, and `test_ios_surface.tcl` dispatches each one
+against a taco with no connection and demands a `result` or an `error`. An
+unanswered request hangs the UI with nothing logged; that suite exists so
+none goes quiet.
+
+### Phase 3 -- remove libc
+
+Delete `AnotherIM/XMPP/Runtime`, `Events/XMPPEventPump.swift`, the
+`AXC_*`-shaped enums in `Types/`, `AttachmentCryptoBridge.swift`; drop the
+`AnotherXMPPC` and `SQLiteDB` packages from `project.yml`; point
+`packages.AnotherTacky.path` at the xcframework package. `grep -rn 'axc_\|AXC_\|AnotherXMPPC' AnotherIM*` is empty.
+
+### Phase 4 -- verification
+
+- Tacky: `test_ios_surface.tcl` green in the linux container, `make
+  check-ios-surface` at the root.
+- App: XCTest over `FakeTransport` for the backend actor and each seam's
+  frame mapping (the Swift twin of the JS controller tests).
+- On device, against the user's sanctioned rig when they ask for it
+  (`make test-tacky-prosody` / `-ejabberd` are the only servers ever
+  started): login, SM resume after backgrounding, OMEMO both directions
+  with the Qt client, a call with the Qt client, a push after force-quit.
+
+## 4. Gaps in Tacky this port needs (work in another-tacky, not here)
+
+| # | Gap | Size | Notes |
+|---|---|---|---|
+| G1 | **Background lifecycle**: `conn suspend {acc}` (drop the socket, keep the SM state so the server hibernates the session and pushes), `conn resume {acc}` (reconnect and XEP-0198 resume now), `conn networkChanged` (nudge the runner off a dead socket), and XEP-0352 CSI `active`/`inactive` after `Ready` when the stream advertised it | L | Needs `another-xmpp-session`'s runner to expose pause/resume and the negotiated stream features (the `Ready` event carries only `jid` and `resumed`); today the destructor path sends the stream footer, which *ends* the session -- the opposite of what a backgrounded phone wants |
+| G2 | **XEP-0447/0448 SFS** send and receive beside `aesgcm://` | M | Without it the app regresses to XEP-0454 with every other client; libc had both |
+| G3 | `calls history {acc, limit, before?}` over the storage `call` column, plus `markSeen` | S | rows and outcomes already exist |
+| G4 | `client features {acc}` (the negotiated and disco'd server features) for the Server Capabilities screen; a `jabber:iq:version` *request* | S | or drop the screen (decision D4) |
+| G5 | XEP-0389 extensible registration | M | only if the target servers use it; register.tcl does XEP-0077 forms with CAPTCHA today |
+| G6 | `account unregister {acc}` (XEP-0077 `<remove/>`) | S | |
+| G7 | Confirm frames for `blocking block/unblock`, `message clearHistory`; add what is missing | S | |
+| G8 | Presence `show`/status per contact resource on the chat row or a `presence get {acc,jid}` | S | the contact screen shows it today |
+| G9 | Chat states (XEP-0085) | S | the Qt client has none; only if the iOS UI keeps typing indicators |
+| G10 | XEP-0490 displayed-sync | S | libc had it; nobody else does; skip unless asked |
+
+G1 is the one that decides whether the port is usable at all on a phone and
+should be built first, in the container, with the fake peer, before any
+Swift is written against it.
+
+## 5. Decisions to take (defaults chosen here, change them by saying so)
+
+- **D1 History is not migrated.** libc's per-account SQLCipher schema is not
+  read; on first launch the new app imports bare JID and password from
+  `accounts.sqlite3` into `account add` (if the vault unlocks) and starts a
+  fresh Tacky store; MAM refills. The app is 0.2.0 and pre-release.
+- **D2 TLS anchors** come from `webpki-roots` on iOS (matches libc's
+  embedded set), native roots elsewhere.
+- **D3 The certificate-approval sheet is dropped.** Tacky has no
+  interactive trust path and adding one crosses Rust, C, Tcl and JSON.
+- **D4 The Server Capabilities screen is dropped** unless G4 is wanted.
+- **D5 Attachments HTTP stays in Swift** (URLSession, background-capable),
+  Tacky's `acurl` path is unused on iOS. The upload slot comes from Tacky.
+- **D6 The NSE never runs Tacky.** It has a 24 MB budget and only decrypts
+  fpush envelopes with the Keychain key, as today; the excluded
+  `NotificationExtensionSync*` files stay excluded.
+- **D7 Push key stays app-side.** The app's X25519 key (`AppPushEncryption`)
+  goes into `push setTarget`'s options; Tacky's own
+  `encryptionPublicKeyBase64` is not used, so the NSE can keep decrypting
+  without the store.
+
+## 6. Layout and build glue
+
+- The clone sits at `another-im/another-im-ios` in the superproject, like
+  `another-im-qt` and `another-im-js`. Adding it to `.gitmodules` is a
+  one-line change in the superproject, left for a commit there.
+- `ios.mk` runs only on macOS; the Linux containers cannot produce Apple
+  objects. It should refuse loudly off Darwin the way `android-lib` refuses
+  without an NDK.
+- Do not vendor another-tacky here (PROJECT.md §10.20): the package path is
+  `../another-tacky/dist/ios`, overridable with `TACKY_ROOT`, the rule the
+  Tauri shell's `build.rs` follows.
+
+## 7. Sizes
+
+Rough, in the porting guide's scale (S: a day, M: several, L: a week or
+more), before anything has been executed:
+
+| Phase | Size |
+|---|---|
+| 0 toolchain and xcframework | L |
+| 1 Swift host layer and fake transport | M |
+| 2 seams: lifecycle+login M, storage/vault M, chat list+messages L, OMEMO M, contacts+avatars M, attachments M, push S, calls L, registration+settings M | |
+| 3 remove libc | S |
+| 4 verification suites | M |
+| G1 in another-tacky and the session crate | L |

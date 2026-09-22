@@ -313,6 +313,7 @@ actor AttachmentService {
         do {
             let attachments = try await task.value
             failedSends.remove(key)
+            publishSendRemoved(account: account, localID: localID)
             return attachments
         } catch is CancellationError {
             if activeSends[key]?.id == sendID {

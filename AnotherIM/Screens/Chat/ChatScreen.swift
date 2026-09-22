@@ -119,9 +119,11 @@ struct ChatScreen: View {
         }
         .sheet(item: $reactionPickerMessage) { message in
             ChatReactionPicker(
-                selectedReactions: Set(message.reactions
-                    .filter { reaction in reaction.reactedByMe }
-                    .map(\.reaction)),
+                selectedReactions: Set(
+                    message.reactions
+                        .filter { reaction in reaction.reactedByMe }
+                        .map(\.reaction)
+                ),
                 onSelect: { reaction in
                     viewModel.addReaction(reaction, on: message)
                 }
@@ -297,6 +299,8 @@ private extension ChatScreen {
     }
 
     func showConversationInfo() {
+        isInputFocused = false
+
         if viewModel.chat.peerJID == viewModel.owner {
             Task { @MainActor in
                 guard

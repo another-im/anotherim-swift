@@ -111,6 +111,16 @@ produced an archive that boots on a device or simulator.
 
 ### Phase 0 -- `libtacky` for iOS (Mac only)
 
+**Written 2026-09-23, unexecuted** (PROJECT.md §10.47): `ios.mk` at the
+superproject root, another-zippy's `ios.mk` overlay, another-tacky's
+`ios-lib`, and `mac/run.sh` behind the Makefile's `mac-*` targets. On the
+Mac: `make -f ios.mk libtacky-ios` then `make -f ios.mk anotherim-ios`; from
+elsewhere: `MAC_HOST=user@mac make mac-libtacky-ios`. The result is
+`another-tacky/dist/ios/AnotherTacky.xcframework` with a `Package.swift`
+beside it (product `AnotherTacky`, module `CTacky` for the header). The
+first run will correct the recipes marked "CHECK ON THE MAC"; the plan
+below is what they implement.
+
 Mirror `android.mk` + `another-tacky/Makefile`'s `android-lib` as `ios.mk`
 at the superproject root plus an `ios-lib` target in another-tacky's
 Makefile, one slice per SDK (`iphoneos` arm64, `iphonesimulator` arm64):
@@ -132,23 +142,26 @@ Makefile, one slice per SDK (`iphoneos` arm64, `iphonesimulator` arm64):
    here, `ring` builds for both).
 3. **TLS roots trap.** `another-xmpp-session` gets its anchors from
    `rustls-native-certs`, which has **no iOS backend** (the Security
-   framework call it uses is macOS-only). Decide before building: either a
-   `webpki-roots` feature in the session crate (bundled Mozilla roots, which
-   is what libc did with its embedded CA set) or `rustls-platform-verifier`
-   (iOS trust store, more code). The plan assumes `webpki-roots`, gated so
-   the desktop builds keep native roots. `-tls-ca` stays for private CAs.
+   framework call it uses is macOS-only). Done: the session crate's
+   `bundled-roots` feature compiles Mozilla's store in (what libc did with
+   its embedded CA set), and `ios.mk` builds the FFI archive with it; the
+   desktop builds keep native roots. `-tls-ca` stays for private CAs. Also
+   done: the runner's wakeup was an `eventfd`, which Apple lacks; it is a
+   pipe on every Unix but Linux and Android now.
 4. **Our extensions** compiled against the cross Tcl's headers exactly as
    `android-ext-libs` does: `axst`, `axs`, `aomemo`, `acurl`, `axcrypto`.
    `acurl` uses `Tcl_CreateFileHandler`, which exists on Darwin, so unlike
    Windows no port is needed.
 5. **No a/v.** Build `embed/tacky.c` with `-DTACKY_WITHOUT_AV`; the media
    backend is `host`. That also removes the only C++ from the archive.
-6. **Merge and package.** `llvm-ar`/`libtool -static` per slice, then
+6. **Merge and package.** `libtool -static` per slice, then
    `xcodebuild -create-xcframework` with `tacky.h` and a `module.modulemap`
-   → `another-tacky/dist/ios/AnotherTacky.xcframework`. Expose it as a
-   Swift package with a `binaryTarget`, the same shape
-   `another-xmpp-libc/Package.swift` has today, so `project.yml` changes one
-   `path:` line.
+   → `another-tacky/dist/ios/AnotherTacky.xcframework`. Exposed as a Swift
+   package (`Package.swift` generated beside it): `CTacky` is the
+   `binaryTarget` with the header, `AnotherTacky` wraps it with the link
+   settings (zlib, CoreFoundation) a binary target cannot name. In
+   `project.yml`: `packages.AnotherTacky: {path: ../another-tacky/dist/ios}`
+   and a `package: AnotherTacky` dependency, once Phase 1 begins.
 7. **Exit test**, on the simulator: a throwaway app calls `tacky_create`
    with `--transient 0 --config-dir <app group container> --media-backend
    host`, sends `["account","list",{},"1"]` and receives

@@ -8,8 +8,15 @@ Codeberg clone is the origin of record no longer.
 This is a plan, not a report of work done. Nothing below has been executed on
 an Apple toolchain yet; the workspace this was written in has no Xcode, no
 Swift and no iOS SDK, so every step in §3 has to be run and corrected on the
-Mac that builds the app. PROJECT.md's rule applies in full: assume anything
+Mac that builds the app. README.md's rule applies in full: assume anything
 unexecuted is broken.
+
+**Where it stands, 2026-09-23** (this checkout is branch `tacky-migration`):
+the Tacky-side gaps of §4 are closed except G5; Phase 0 is written and
+unexecuted; Phases 1 to 4 have not begun -- there is no `AnotherIM/Tacky/`,
+32 Swift files still call `axc_*`, `project.yml` still names `AnotherXMPPC`
+and `SQLiteDB`, and neither `ios_surface.tcl` nor `tools/ios-surface.py`
+exists yet.
 
 ---
 
@@ -62,7 +69,7 @@ capabilities), a certificate-approval sheet. **No MUC.**
 ## 2. Where it is going
 
 Tacky is the client library behind every other another-im client, and the
-seam is the one PROJECT.md §4.5 describes: a C library of three functions
+seam is the one README.md §4.5 describes: a C library of three functions
 (`another-tacky/embed/tacky.h`) running a Tcl 9 interpreter on its own
 thread, exchanging JSON frames:
 
@@ -111,7 +118,7 @@ produced an archive that boots on a device or simulator.
 
 ### Phase 0 -- `libtacky` for iOS (Mac only)
 
-**Written 2026-09-23, unexecuted** (PROJECT.md §10.47): `ios.mk` at the
+**Written 2026-09-23, unexecuted** (README.md §10.47): `ios.mk` at the
 superproject root, another-zippy's `ios.mk` overlay, another-tacky's
 `ios-lib`, and `mac/run.sh` behind the Makefile's `mac-*` targets. On the
 Mac: `make -f ios.mk libtacky-ios` then `make -f ios.mk anotherim-ios`; from
@@ -216,7 +223,7 @@ shapes survive; change what is behind them. Mapping, libc → Tacky:
 | chat states (typing) | `message_send_chat_state`, `message_chat_state` event | `message chatState {acc, chat, state}`; event `message ChatState` (gap G9, done) |
 | OMEMO | `omemo_snapshot`, `set_trust`, `sync_peer`, `reset_peer`, `resume_encrypted`, `confirm_plaintext`, `fallback_to_plaintext` | `omemo trustList/trust/blindTrust/setBlindTrust/own_fingerprint/device_id/isEnabled/setEnabled/prepareChat`; events `TrustList`, `Enabled`, `BlindTrust`, `FingerprintChanged`, `DecryptFailed` (F1, F2). The plaintext-fallback dialogue becomes `resend {plaintext:1}` |
 | avatars, nick, vCard | `avatar_snapshot/publish/clear/refresh`, `avatar_http_request` events, `nick_get/set`, `vcard_get/set` | `avatar visible/data/publish/disable/refresh`, event `avatar Update {acc,jid,hash}`; `nick get/set`; `vcard fetch/setName/clearName` (A2, D2, D6, I1). Tacky fetches avatars itself, the HTTP-request event goes away |
-| blocking | `blocking_snapshot`, `block/unblock/unblock_all` | `blocking list`, `blocking supported`; **`block`/`unblock` frames to be confirmed** in blocking.tcl (gap G7) |
+| blocking | `blocking_snapshot`, `block/unblock/unblock_all` | `blocking list`, `blocking supported`, `blocking block/unblock/unblockAll {acc, jid}` (confirmed in blocking.tcl, gap G7) |
 | bookmarks | `bookmarks_snapshot`, `bookmark_set/remove` | `bookmarks request/item/remove` -- the app has no MUC UI, so this may simply be dropped |
 | server capabilities screen, software version | `server_capabilities_snapshot`, `software_version_request` | `caps serverFeatures {acc}`, `caps serverIdentities {acc}` (gap G4, done); `caps softwareVersion {acc, to}` existed |
 | certificate approval sheet | `certificate_untrusted` event, `approve/reject_certificate_challenge` | **none**; rustls decides, `-tls-ca` adds anchors. Drop the sheet (decision D3) |
@@ -259,7 +266,7 @@ Delete `AnotherIM/XMPP/Runtime`, `Events/XMPPEventPump.swift`, the
 
 ## 4. Gaps in Tacky this port needs (work in another-tacky, not here)
 
-**Status 2026-09-23: every gap but G5 is closed and tested** (PROJECT.md
+**Status 2026-09-23: every gap but G5 is closed and tested** (README.md
 §10.45). The frames as they landed:
 
 | Need | Frame |
@@ -281,20 +288,20 @@ live one, and reply with how many they reached.
 
 | # | Gap | Size | Notes |
 |---|---|---|---|
-| G1 | **Background lifecycle**: `conn suspend {acc}` (drop the socket, keep the SM state so the server hibernates the session and pushes), `conn resume {acc}` (reconnect and XEP-0198 resume now), `conn networkChanged` (nudge the runner off a dead socket), and XEP-0352 CSI `active`/`inactive` after `Ready` when the stream advertised it | L | Needs `another-xmpp-session`'s runner to expose pause/resume and the negotiated stream features (the `Ready` event carries only `jid` and `resumed`); today the destructor path sends the stream footer, which *ends* the session -- the opposite of what a backgrounded phone wants |
-| G2 | **XEP-0447/0448 SFS** send and receive beside `aesgcm://` | M | Without it the app regresses to XEP-0454 with every other client; libc had both |
-| G3 | `calls history {acc, limit, before?}` over the storage `call` column, plus `markSeen` | S | rows and outcomes already exist |
-| G4 | `client features {acc}` (the negotiated and disco'd server features) for the Server Capabilities screen; a `jabber:iq:version` *request* | S | or drop the screen (decision D4) |
+| G1 | **Background lifecycle**: `conn suspend {acc}` (drop the socket, keep the SM state so the server hibernates the session and pushes), `conn resume {acc}` (reconnect and XEP-0198 resume now), `conn networkChanged` (nudge the runner off a dead socket), and XEP-0352 CSI `active`/`inactive` after `Ready` when the stream advertised it | L | **done**: the runner exposes `axs_suspend`, `axs_network_changed`, `axs_set_active`, `ready` carries `features` and `status` reports `csi`/`active`; connection.tcl's `suspend`/`resume`/`networkChanged`/`setActive` sit on them. (Before this the `Ready` event carried only `jid` and `resumed`, and the destructor path's stream footer *ended* the session.) |
+| G2 | **XEP-0447/0448 SFS** send and receive beside `aesgcm://` | M | **done** (message.tcl); without it the app would regress to XEP-0454 with every other client |
+| G3 | `calls history {acc, limit, before?}` over the storage `call` column, plus `markSeen` | S | **done** without `markSeen`: the chat's unread tally covers the badge |
+| G4 | `client features {acc}` (the negotiated and disco'd server features) for the Server Capabilities screen; a `jabber:iq:version` *request* | S | **done** as `caps serverFeatures` / `caps serverIdentities`; `caps softwareVersion` existed. The screen stays (D4 moot) |
 | G5 | XEP-0389 extensible registration | M | **not done, deliberately**: register.tcl does XEP-0077 with the XEP-0158 hashcash the servers here use, and neither Prosody nor ejabberd deploys XEP-0389, so there is nothing to test a reader against. The Swift registration screen keeps only its XEP-0077 path |
-| G6 | `account unregister {acc}` (XEP-0077 `<remove/>`) | S | |
-| G7 | Confirm frames for `blocking block/unblock`, `message clearHistory`; add what is missing | S | |
-| G8 | Presence `show`/status per contact resource on the chat row or a `presence get {acc,jid}` | S | the contact screen shows it today |
-| G9 | Chat states (XEP-0085) | S | the Qt client has none; only if the iOS UI keeps typing indicators |
-| G10 | XEP-0490 displayed-sync | S | libc had it; nobody else does; skip unless asked |
+| G6 | `account unregister {acc}` (XEP-0077 `<remove/>`) | S | **done** (account.tcl, beside `changePassword`) |
+| G7 | Confirm frames for `blocking block/unblock`, `message clearHistory`; add what is missing | S | **done**: `blocking block/unblock/unblockAll` were there, `message clearHistory` added |
+| G8 | Presence `show`/status per contact resource on the chat row or a `presence get {acc,jid}` | S | already covered: `presence get`, `presence resources` (presencemod.tcl) |
+| G9 | Chat states (XEP-0085) | S | **done** (`message chatState`); the Qt client has none |
+| G10 | XEP-0490 displayed-sync | S | **done**: published from `markDisplayed`, no new frame |
 
-G1 is the one that decides whether the port is usable at all on a phone and
-should be built first, in the container, with the fake peer, before any
-Swift is written against it.
+G1 was the one that decided whether the port is usable at all on a phone; it
+was built first, in the container, with the fake peer, before any Swift is
+written against it.
 
 ## 5. Decisions to take (defaults chosen here, change them by saying so)
 
@@ -303,10 +310,12 @@ Swift is written against it.
   `accounts.sqlite3` into `account add` (if the vault unlocks) and starts a
   fresh Tacky store; MAM refills. The app is 0.2.0 and pre-release.
 - **D2 TLS anchors** come from `webpki-roots` on iOS (matches libc's
-  embedded set), native roots elsewhere.
+  embedded set), native roots elsewhere. Done: the session crate's
+  `bundled-roots` feature, which `ios.mk` turns on.
 - **D3 The certificate-approval sheet is dropped.** Tacky has no
   interactive trust path and adding one crosses Rust, C, Tcl and JSON.
 - **D4 The Server Capabilities screen is dropped** unless G4 is wanted.
+  Superseded: G4 landed, the screen stays.
 - **D5 Attachments HTTP stays in Swift** (URLSession, background-capable),
   Tacky's `acurl` path is unused on iOS. The upload slot comes from Tacky.
 - **D6 The NSE never runs Tacky.** It has a 24 MB budget and only decrypts
@@ -320,12 +329,13 @@ Swift is written against it.
 ## 6. Layout and build glue
 
 - The clone sits at `another-im/another-im-ios` in the superproject, like
-  `another-im-qt` and `another-im-js`. Adding it to `.gitmodules` is a
-  one-line change in the superproject, left for a commit there.
+  `another-im-qt` and `another-im-js`, and is in its `.gitmodules`
+  (`ssh://git@dev.narayana.im/another-im/another-im-ios.git`).
 - `ios.mk` runs only on macOS; the Linux containers cannot produce Apple
-  objects. It should refuse loudly off Darwin the way `android-lib` refuses
-  without an NDK.
-- Do not vendor another-tacky here (PROJECT.md §10.20): the package path is
+  objects. The superproject's `mac-*` targets run it on a Mac over ssh
+  (`mac/run.sh`, `MAC_HOST=user@mac`). It should refuse loudly off Darwin
+  the way `android-lib` refuses without an NDK; today it has no such guard.
+- Do not vendor another-tacky here (README.md §10.20): the package path is
   `../another-tacky/dist/ios`, overridable with `TACKY_ROOT`, the rule the
   Tauri shell's `build.rs` follows.
 

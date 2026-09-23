@@ -156,7 +156,7 @@ Makefile, one slice per SDK (`iphoneos` arm64, `iphonesimulator` arm64):
    done: the runner's wakeup was an `eventfd`, which Apple lacks; it is a
    pipe on every Unix but Linux and Android now.
 4. **Our extensions** compiled against the cross Tcl's headers exactly as
-   `android-ext-libs` does: `axst`, `axs`, `aomemo`, `acurl`, `axcrypto`.
+   `android-ext-libs` does: `aps`, `axs`, `aomemo`, `acurl`, `axcrypto`.
    `acurl` uses `Tcl_CreateFileHandler`, which exists on Darwin, so unlike
    Windows no port is needed.
 5. **No a/v.** Build `embed/tacky.c` with `-DTACKY_WITHOUT_AV`; the media

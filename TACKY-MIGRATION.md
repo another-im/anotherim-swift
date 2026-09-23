@@ -118,7 +118,7 @@ produced an archive that boots on a device or simulator.
 
 ### Phase 0 -- `libtacky` for iOS (Mac only)
 
-**Written 2026-09-23, unexecuted** (README.md §10.47): `ios.mk` at the
+**Written 2026-09-23, unexecuted** (ROBOTS.md §10.47): `ios.mk` at the
 superproject root, another-zippy's `ios.mk` overlay, another-tacky's
 `ios-lib`, and `mac/run.sh` behind the Makefile's `mac-*` targets. On the
 Mac: `make -f ios.mk libtacky-ios` then `make -f ios.mk anotherim-ios`; from
@@ -335,7 +335,7 @@ written against it.
   objects. The superproject's `mac-*` targets run it on a Mac over ssh
   (`mac/run.sh`, `MAC_HOST=user@mac`). It should refuse loudly off Darwin
   the way `android-lib` refuses without an NDK; today it has no such guard.
-- Do not vendor another-tacky here (README.md §10.20): the package path is
+- Do not vendor another-tacky here (ROBOTS.md §10.20): the package path is
   `../another-tacky/dist/ios`, overridable with `TACKY_ROOT`, the rule the
   Tauri shell's `build.rs` follows.
 

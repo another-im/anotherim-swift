@@ -171,7 +171,9 @@ Makefile, one slice per SDK (`iphoneos` arm64, `iphonesimulator` arm64):
    and a `package: AnotherTacky` dependency, once Phase 1 begins.
 7. **Exit test**, on the simulator: a throwaway app calls `tacky_create`
    with `--transient 0 --config-dir <app group container> --media-backend
-   host`, sends `["account","list",{},"1"]` and receives
+   host -client-name "another.im (iOS)" -client-form phone` (`tablet` on
+   an iPad: the XMPP resource and the XEP-0030 client identity type the
+   caps advertise, another-tacky/README.md), sends `["account","list",{},"1"]` and receives
    `["result","1",[]]`. Then `["storage","status",{},"2"]`.
 
 Traps carried over from the other hosts (`libtacky-host-traps`,

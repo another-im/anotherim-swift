@@ -335,9 +335,15 @@ written against it.
   objects. The superproject's `mac-*` targets run it on a Mac over ssh
   (`mac/run.sh`, `MAC_HOST=user@mac`). It should refuse loudly off Darwin
   the way `android-lib` refuses without an NDK; today it has no such guard.
-- Do not vendor another-tacky here (ROBOTS.md §10.20): the package path is
-  `../another-tacky/dist/ios`, overridable with `TACKY_ROOT`, the rule the
-  Tauri shell's `build.rs` follows.
+- Do not vendor another-tacky here (ROBOTS.md §10.20), but a clone alone
+  must build (the user's rule of 2026-09-24, ROBOTS.md §10.103): since
+  2026-09-24 another-tacky is the nested submodule `./another-tacky` with
+  `update = none`, which `make deps` fetches, and the package path in
+  `project.yml` is written by `make project` in the order every client
+  uses -- `TACKY_ROOT` (or `TACKY=`), else `../another-tacky`, else the
+  nested one (README.md). Today that path ends in `another-xmpp-ffi`; when
+  Phase 0 produces the archive it ends in `dist/ios` (the Makefile's
+  `PACKAGE_DIR`), resolved the same way.
 
 ## 7. Sizes
 

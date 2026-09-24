@@ -23,10 +23,16 @@ options:
     rm -rf ./AnotherIM.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
 
 packages:
-  # The FFI crate, inside another-tacky beside this checkout (the crates of
-  # its Cargo workspace live there since 2026-09-24).
+  # The FFI crate, inside another-tacky (the crates of its Cargo workspace
+  # live there since 2026-09-24). Where that checkout is: beside this
+  # repository -- the another-im workspace, the path committed here -- or the
+  # nested submodule ./another-tacky of a clone of this repository alone.
+  # xcodegen has no fallback logic, so `make project` resolves it (TACKY= or
+  # TACKY_ROOT, else ../another-tacky, else ./another-tacky; README.md) and
+  # rewrites the marked line below before running xcodegen. With the
+  # workspace layout the line is left as committed.
   AnotherXMPPC:
-    path: ../another-tacky/another-xmpp-ffi
+    path: ../another-tacky/another-xmpp-ffi   # tacky-path: written by `make project`
   SwiftfulRouting:
     url: https://github.com/SwiftfulThinking/SwiftfulRouting
     majorVersion: 5.3.5

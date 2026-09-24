@@ -1,0 +1,8 @@
+[submodule "another-tacky"]
+	path = another-tacky
+	url = ssh://git@dev.narayana.im/another-im/another-tacky.git
+	branch = master
+	# For a clone of this repository alone: `make deps` fetches it. A recursive
+	# clone skips it, since the another-im workspace carries the same checkout
+	# beside this one and `make project` prefers that (README.md).
+	update = none

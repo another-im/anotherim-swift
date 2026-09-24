@@ -23,8 +23,10 @@ options:
     rm -rf ./AnotherIM.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
 
 packages:
+  # The FFI crate, inside another-tacky beside this checkout (the crates of
+  # its Cargo workspace live there since 2026-09-24).
   AnotherXMPPC:
-    path: ../../another-xmpp-libc
+    path: ../another-tacky/another-xmpp-ffi
   SwiftfulRouting:
     url: https://github.com/SwiftfulThinking/SwiftfulRouting
     majorVersion: 5.3.5

@@ -1,4 +1,4 @@
-# Moving another-im-ios from another-xmpp-libc to another-tacky
+# Moving another-im-ios from the FFI crate to another-tacky
 
 Written 2026-09-23 against `fmodf-uifixes2` (develop plus three commits:
 keyboard fix, wip, attachments fix). The repository now lives at
@@ -23,9 +23,9 @@ exists yet.
 ## 1. Where the app is
 
 The iOS client is a Swift 6 / SwiftUI app (xcodegen, `project.yml`) with a
-Notification Service Extension. It links **another-xmpp-libc** as a Swift
-package (`AnotherXMPPC`, a binary xcframework found at
-`../../another-xmpp-libc`) and speaks its C API directly.
+Notification Service Extension. It links **the FFI crate** (`another-tacky/another-xmpp-ffi`) as a Swift
+package (`AnotherXMPPC`, found at `../another-tacky/another-xmpp-ffi`) and
+speaks its C API directly.
 
 What that dependency looks like from the app's side:
 
@@ -36,7 +36,7 @@ What that dependency looks like from the app's side:
 | the layer that owns them | `AnotherIM/XMPP/` (Runtime 2.7k lines, Events 0.8k, Types 1.4k, Attachments 2.7k, Avatar 0.4k) and `App/Calls/CallsModel.swift` (1.6k) |
 | what leaks above that layer | the ViewModels call `XMPPRuntime` methods and switch on `XMPPEvent`; `AXC_*` enums reach a few screens (`ChatOMEMOSecuritySheet`, `ServerCapabilitiesScreen`, `CallsListViewModel`) |
 
-libc's model, which the app is shaped around:
+The FFI crate's model, which the app is shaped around:
 
 - one libuv runtime, one **client per account**, each with its own SQLCipher
   database keyed by a per-account key the app stores;
@@ -46,13 +46,13 @@ libc's model, which the app is shaped around:
   invalidation event;
 - an `operation_id` per asynchronous command, correlated with a later
   `*_result` event (`XMPPRuntime.pendingOperations`);
-- libc owns OMEMO, MAM, SM, push registration, Jingle/SDP for calls and the
+- the FFI crate owns OMEMO, MAM, SM, push registration, Jingle/SDP for calls and the
   attachment cipher; the app owns HTTP (URLSession), files on disk
   (`AttachmentStore`), the vault/PIN, CallKit and WebRTC.
 
-Beside libc the app also has its own SQLCipher database
+Beside the FFI crate the app also has its own SQLCipher database
 (`accounts.sqlite3` via the `swift-sqlcipher` package) holding the account
-list, passwords and the per-account libc database keys, unlocked by the PIN
+list, passwords and the per-account FFI-crate database keys, unlocked by the PIN
 vault (`AccountsVault`, PBKDF2 → Keychain device secret).
 
 Features the app has, by screen: login, in-band registration (XEP-0077 and
@@ -150,7 +150,7 @@ Makefile, one slice per SDK (`iphoneos` arm64, `iphonesimulator` arm64):
 3. **TLS roots trap.** `another-xmpp-session` gets its anchors from
    `rustls-native-certs`, which has **no iOS backend** (the Security
    framework call it uses is macOS-only). Done: the session crate's
-   `bundled-roots` feature compiles Mozilla's store in (what libc did with
+   `bundled-roots` feature compiles Mozilla's store in (what the FFI crate did with
    its embedded CA set), and `ios.mk` builds the FFI archive with it; the
    desktop builds keep native roots. `-tls-ca` stays for private CAs. Also
    done: the runner's wakeup was an `eventfd`, which Apple lacks; it is a
@@ -210,9 +210,9 @@ New directory `AnotherIM/Tacky/`, no UI changes yet:
 ### Phase 2 -- replace `XMPPRuntime` seam by seam
 
 Keep the ViewModels' entry points and the `XMPPEvent` enum where the
-shapes survive; change what is behind them. Mapping, libc → Tacky:
+shapes survive; change what is behind them. Mapping, the FFI crate → Tacky:
 
-| Area | libc today | Tacky frames |
+| Area | the FFI crate today | Tacky frames |
 |---|---|---|
 | runtime and client lifecycle | `axc_runtime_*`, `axc_client_create/start/destroy`, lifecycle snapshots | `account add {acc,password}` + `enable` / `disable` / `remove` (notifies); `conn pull {acc,event:"State"}`; events `conn State`, `conn AuthError`, `conn ConnError`, `account Added/Enabled/...` |
 | login probe (`XMPPClientPurpose.login`) | a throwaway client that must reach `ready` | `account add` + `enable`, wait for `conn State connected` or `AuthError`; on failure `account remove` |
@@ -229,11 +229,11 @@ shapes survive; change what is behind them. Mapping, libc → Tacky:
 | certificate approval sheet | `certificate_untrusted` event, `approve/reject_certificate_challenge` | **none**; rustls decides, `-tls-ca` adds anchors. Drop the sheet (decision D3) |
 | push | `push_enable/disable` with options | `push setTarget {acc,serviceJid,node,options}` / `removeTarget`, one per token (APNs, PushKit); `pushModule` and `fpushEncryptionPublicKey` in `options`; `push supported`. `AppPushEncryption`, PushKit handling and the NSE stay in Swift unchanged |
 | background, network | `client_suspend/resume`, `set_activity` (CSI), `network_changed` | `conn suspend` / `conn resume` / `conn setActive {active}` / `conn networkChanged`, with or without `-acc` (gap G1, done) |
-| calls | `call_start/respond/end`, `set_local_description`, `add_ice_candidate`, `report_media_state`, `call` events; Jingle↔SDP inside libc | `calls start {acc,to,video}`, `accept/reject/hangup {acc,sid}`, `setVideo`; events `calls Outgoing/Incoming/Ringing/Active/Ended/Failed/Warning`; **media**: events `media <HostCommand> {op,pc,...}` → `WebRTCWrapper` → `media hostEvent {pc,type,...}` (`localDescription`, `iceCandidate`, `gatheringState`, `connectionState`, `track`, `error`). `CallsModel` shrinks: state, ringing and SDP negotiation are Tacky's |
+| calls | `call_start/respond/end`, `set_local_description`, `add_ice_candidate`, `report_media_state`, `call` events; Jingle↔SDP inside the FFI crate | `calls start {acc,to,video}`, `accept/reject/hangup {acc,sid}`, `setVideo`; events `calls Outgoing/Incoming/Ringing/Active/Ended/Failed/Warning`; **media**: events `media <HostCommand> {op,pc,...}` → `WebRTCWrapper` → `media hostEvent {pc,type,...}` (`localDescription`, `iceCandidate`, `gatheringState`, `connectionState`, `track`, `error`). `CallsModel` shrinks: state, ringing and SDP negotiation are Tacky's |
 | call history list | `call_history_page`, `mark_seen`, `hide` | `calls history {acc, limit?, before?}` (gap G3, done); no seen flag: the chat's unread tally covers the missed-call badge |
 | attachments | `attachment_encrypt/decrypt`, `upload_request_slot`, `set_remote_uri`, `discard`; app does HTTP and disk | keep URLSession and `AttachmentStore`; follow the browser: `message uploadSlot {acc,filename,size,mime}` → PUT → `message sendFile {acc,chat,url,...}`; downloads by the app from the URL in the row's attachment; `file Update` events for Tacky-side transfers are unused. XEP-0447/0448 are read and sent since gap G2 closed; an encrypted share's row carries the `aesgcm://` url, so the app decrypts as for XEP-0454 |
 | clear history | `message_clear_history` | `message clearHistory {acc, chat?}` (gap G7, done); `blocking block/unblock/unblockAll {acc, jid}` exist |
-| storage and vault | libc DB per account + the app's `accounts.sqlite3` + `AccountsVault` | Tacky's store owns accounts and history. `storage status/lockInfo/unlock/lock/setPin/clearPin/setDeviceKey/touch`, `storage encrypt/requestEncrypt`; events `storage Unlocked/Locked`. The PIN screen drives `setPin -pin -deviceKey` with a 32-byte Keychain key, `unlock -pin -deviceKey`; biometrics can unlock through the `device` slot alone. `swift-sqlcipher` and `AccountsStore` go |
+| storage and vault | the FFI crate's DB per account + the app's `accounts.sqlite3` + `AccountsVault` | Tacky's store owns accounts and history. `storage status/lockInfo/unlock/lock/setPin/clearPin/setDeviceKey/touch`, `storage encrypt/requestEncrypt`; events `storage Unlocked/Locked`. The PIN screen drives `setPin -pin -deviceKey` with a 32-byte Keychain key, `unlock -pin -deviceKey`; biometrics can unlock through the `device` slot alone. `swift-sqlcipher` and `AccountsStore` go |
 
 Do the seams in this order, each ending with the app building and the
 affected screens working against a real server: **lifecycle and login →
@@ -246,7 +246,7 @@ against a taco with no connection and demands a `result` or an `error`. An
 unanswered request hangs the UI with nothing logged; that suite exists so
 none goes quiet.
 
-### Phase 3 -- remove libc
+### Phase 3 -- remove the FFI crate
 
 Delete `AnotherIM/XMPP/Runtime`, `Events/XMPPEventPump.swift`, the
 `AXC_*`-shaped enums in `Types/`, `AttachmentCryptoBridge.swift`; drop the
@@ -305,11 +305,11 @@ written against it.
 
 ## 5. Decisions to take (defaults chosen here, change them by saying so)
 
-- **D1 History is not migrated.** libc's per-account SQLCipher schema is not
+- **D1 History is not migrated.** The FFI crate's per-account SQLCipher schema is not
   read; on first launch the new app imports bare JID and password from
   `accounts.sqlite3` into `account add` (if the vault unlocks) and starts a
   fresh Tacky store; MAM refills. The app is 0.2.0 and pre-release.
-- **D2 TLS anchors** come from `webpki-roots` on iOS (matches libc's
+- **D2 TLS anchors** come from `webpki-roots` on iOS (matches the FFI crate's
   embedded set), native roots elsewhere. Done: the session crate's
   `bundled-roots` feature, which `ios.mk` turns on.
 - **D3 The certificate-approval sheet is dropped.** Tacky has no
@@ -349,6 +349,6 @@ more), before anything has been executed:
 | 0 toolchain and xcframework | L |
 | 1 Swift host layer and fake transport | M |
 | 2 seams: lifecycle+login M, storage/vault M, chat list+messages L, OMEMO M, contacts+avatars M, attachments M, push S, calls L, registration+settings M | |
-| 3 remove libc | S |
+| 3 remove the FFI crate | S |
 | 4 verification suites | M |
 | G1 in another-tacky and the session crate | L |

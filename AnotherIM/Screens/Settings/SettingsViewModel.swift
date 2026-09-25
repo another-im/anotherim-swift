@@ -11,6 +11,8 @@ struct SettingsAccountState: Equatable, Identifiable {
     }
 }
 
+/// The accounts list of the Settings tab: every configured account with its
+/// `conn State` and its published nick (porting guide A8).
 @MainActor
 final class SettingsViewModel: ObservableObject {
     @Published private(set) var accounts: [SettingsAccountState] = []
@@ -92,12 +94,8 @@ private extension SettingsViewModel {
         let generation = reloadGeneration
 
         do {
-            let records = try await appEnv.accounts().sorted {
-                if $0.createdAt == $1.createdAt {
-                    return $0.bareJID < $1.bareJID
-                }
-                return $0.createdAt < $1.createdAt
-            }
+            // `AppEnvironment.reloadAccounts` sorts by JID; the backend keeps no creation order.
+            let records = try await appEnv.reloadAccounts()
             var values: [SettingsAccountState] = []
             values.reserveCapacity(records.count)
 
@@ -106,15 +104,7 @@ private extension SettingsViewModel {
                 let existingNickname = accounts.first {
                     $0.id == record.bareJID
                 }?.nickname
-                let nickname: String?
-                do {
-                    nickname = try await runtime.nickSnapshot(
-                        for: record.bareJID,
-                        account: record.bareJID
-                    )?.value
-                } catch {
-                    nickname = existingNickname
-                }
+                let nickname = await Self.nickname(of: record.bareJID, runtime: runtime) ?? existingNickname
                 guard generation == reloadGeneration else { return }
                 values.append(SettingsAccountState(
                     record: record,
@@ -132,21 +122,32 @@ private extension SettingsViewModel {
         }
     }
 
+    /// `nick get {acc, jid: acc}`: the account's own published nick, or nil when none or unreachable.
+    static func nickname(of account: BareJID, runtime: XMPPRuntime) async -> String? {
+        guard let nick = try? await runtime.api.nickGet(account.rawValue, jid: account.rawValue) else { return nil }
+        let trimmed = nick.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
     func handle(_ event: XMPPEvent, runtime: XMPPRuntime) async {
         guard let account = event.account else { return }
         guard let index = accounts.firstIndex(where: { $0.id == account }) else { return }
 
-        if case .nickChanged(let snapshot) = event.kind, snapshot.jid == account {
-            accounts[index] = SettingsAccountState(
-                record: accounts[index].record,
-                connection: accounts[index].connection,
-                nickname: snapshot.value
+        if case .nickChanged(let jid) = event.kind {
+            guard jid.caseInsensitiveCompare(account.rawValue) == .orderedSame else { return }
+            let nickname = await Self.nickname(of: account, runtime: runtime)
+            guard let current = accounts.firstIndex(where: { $0.id == account }) else { return }
+            accounts[current] = SettingsAccountState(
+                record: accounts[current].record,
+                connection: accounts[current].connection,
+                nickname: nickname
             )
             return
         }
 
         guard event.kind.affectsConnectionState else { return }
         let connection = await runtime.state(for: account)
+        guard accounts.indices.contains(index), accounts[index].id == account else { return }
         accounts[index] = SettingsAccountState(
             record: accounts[index].record,
             connection: connection,
@@ -156,8 +157,13 @@ private extension SettingsViewModel {
 }
 
 extension XMPPEventKind {
+    /// Whether `XMPPRuntime.state(for:)` may answer differently after this event.
     var affectsConnectionState: Bool {
-        if case .lifecycleChanged = self { return true }
-        return false
+        switch self {
+        case .connectionState, .authError, .connError, .disconnected, .accountEnabled, .accountDisabled, .accountRemoved:
+            return true
+        default:
+            return false
+        }
     }
 }

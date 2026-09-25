@@ -1,69 +1,71 @@
-import AnotherXMPPC
 import CallKit
 import Combine
 import Foundation
 
+/// The one call the app carries, over Tacky's `calls` module.
+///
+/// The backend owns Jingle, the call state, the ring timers, the SDP and
+/// the history row; this model reads its events (`Outgoing`, `Incoming`,
+/// `Ringing`, `Active`, `Ended`, `Failed`, `Warning`, `Security`, the video
+/// ones) into `activeCall`, sends the four notifies back (`calls accept`,
+/// `reject`, `hangup`, `setVideo`), forwards every `media HostCommand` to
+/// `WebRTCWrapper` and every one of its answers to `media hostEvent`, and
+/// keeps CallKit and the VoIP pushes in step with all of it.
+///
+/// One call at a time (`CXProviderConfiguration.maximumCallGroups = 1`): a
+/// second `Incoming` is refused as busy.
 @MainActor
 final class CallsModel: ObservableObject {
-    private enum OperationKind {
-        case start(UUID)
-        case respond(UUID)
-        case description(UUID)
-        case candidate(UUID)
-        case end(UUID)
-        case media(UUID)
-
-        var callID: UUID {
-            switch self {
-            case .start(let callID), .respond(let callID), .description(let callID), .candidate(let callID), .end(let callID), .media(let callID):
-                callID
-            }
-        }
-    }
-
-    private struct OperationTask {
-        let kind: OperationKind
-        let task: Task<Void, Never>
-    }
-
+    /// A VoIP push reported to CallKit before the backend saw the call;
+    /// matched to the `calls Incoming` by sid.
     private struct PendingVoIPPush {
         enum Action: Equatable {
             case answer
             case end
         }
 
-        let callID: UUID
+        let callKitID: UUID
         let peer: BareJID
         let isVideo: Bool
         var action: Action?
-        var answerActionID: UUID? = nil
+        var answerActionID: UUID?
+        var timeout: Task<Void, Never>?
 
         var isEnded: Bool {
             action == .end
         }
     }
 
-    @Published private(set) var activeCall: Call?
+    /// A `calls start` on its way, so the `Outgoing` that precedes the
+    /// reply can carry the name and the video flag.
+    private struct PendingOutgoing {
+        let account: BareJID
+        let peer: BareJID
+        let name: String
+        let video: Bool
+    }
+
+    @Published private(set) var activeCall: ActiveCall?
+    /// A transient line for the screen that asked: a refused `calls start`,
+    /// a denied permission. Cleared after a few seconds.
+    @Published private(set) var notice: String?
     let rendererRegistry: VideoRendererRegistry
+    let logger: AppLogger
 
     private let runtime: XMPPRuntime
-    let logger: AppLogger
     private let callKit: CallKitController
     private let rtc: WebRTCWrapper
     private var runtimeTask: Task<Void, Never>?
     private var callKitTask: Task<Void, Never>?
     private var rtcTask: Task<Void, Never>?
     private var cleanupTask: Task<Void, Never>?
-    private var services: [BareJID: [XMPPCallExternalService]] = [:]
-    private var operationTasks: [XMPPOperationID: OperationTask] = [:]
-    private var cancelledStartAccounts: [XMPPOperationID: BareJID] = [:]
-    private var pendingLocalICE: [UUID: [WebRTCWrapper.ICE]] = [:]
-    private var pendingRemoteICE: [UUID: [WebRTCWrapper.ICE]] = [:]
-    private var pendingCallKitEndReasons: [UUID: CXCallEndedReason] = [:]
+    private var noticeTask: Task<Void, Never>?
     private var pendingVoIPPushes: [String: PendingVoIPPush] = [:]
-    private var pendingVoIPTimeoutTasks: [String: Task<Void, Never>] = [:]
+    private var pendingOutgoing: PendingOutgoing?
     private var acceptsIncomingCalls = true
     private var allowsCallsFromUnknown = true
+
+    private static let voIPPushTimeout: Duration = .seconds(60)
 
     init(runtime: XMPPRuntime, logger: AppLogger, callKit: CallKitController) {
         self.runtime = runtime
@@ -79,26 +81,29 @@ final class CallsModel: ObservableObject {
         callKitTask?.cancel()
         rtcTask?.cancel()
         cleanupTask?.cancel()
-        for task in pendingVoIPTimeoutTasks.values {
-            task.cancel()
-        }
-        for operation in operationTasks.values {
-            operation.task.cancel()
+        noticeTask?.cancel()
+        for pending in pendingVoIPPushes.values {
+            pending.timeout?.cancel()
         }
     }
 
+    private var api: TackyAPI {
+        runtime.api
+    }
+
+    // MARK: - What the environment asks
+
+    /// The account of the call in flight; the one whose session must stay
+    /// up in the background.
     var activeAccount: BareJID? {
-        guard let call = activeCall, !call.isEndingOrFinished else { return nil }
-        return call.owner
+        guard let call = activeCall, call.isLive else { return nil }
+        return call.account
     }
 
     var hasLiveCall: Bool {
         if pendingVoIPPushes.values.contains(where: { !$0.isEnded }) { return true }
-        guard let call = activeCall else { return false }
-        if case .finished = call.phase {
-            return false
-        }
-        return true
+        if pendingOutgoing != nil { return true }
+        return activeCall?.isLive ?? false
     }
 
     func start() {
@@ -134,30 +139,18 @@ final class CallsModel: ObservableObject {
         rtcTask = nil
         cleanupTask?.cancel()
         cleanupTask = nil
-        cancelAllOperationTasks()
-        cancelledStartAccounts.removeAll()
-        pendingLocalICE.removeAll()
-        pendingRemoteICE.removeAll()
-        pendingCallKitEndReasons.removeAll()
-        for task in pendingVoIPTimeoutTasks.values {
-            task.cancel()
-        }
-        pendingVoIPTimeoutTasks.removeAll()
-        for pendingPush in pendingVoIPPushes.values {
-            if let answerActionID = pendingPush.answerActionID {
+        for (_, pending) in pendingVoIPPushes {
+            pending.timeout?.cancel()
+            if let answerActionID = pending.answerActionID {
                 callKit.complete(answerActionID, success: false)
             }
-            if !pendingPush.isEnded {
-                callKit.reportEnded(callID: pendingPush.callID, reason: .failed)
+            if !pending.isEnded {
+                callKit.reportEnded(callID: pending.callKitID, reason: .failed)
             }
         }
         pendingVoIPPushes.removeAll()
-        if let session = activeCall?.session {
-            await rtc.stop(session: session)
-        } else {
-            await rtc.stop()
-        }
-        activeCall = nil
+        pendingOutgoing = nil
+        await terminateActiveCall()
     }
 
     func setForeground(_ foreground: Bool) {
@@ -168,1421 +161,751 @@ final class CallsModel: ObservableObject {
         allowsCallsFromUnknown = enabled
     }
 
-    func reportIncomingVoIPPush(_ callPush: AppCallPush) async -> Bool {
-        if activeCall?.sessionID == callPush.sessionID { return false }
-        if pendingVoIPPushes[callPush.sessionID] != nil { return false }
-        guard !hasLiveCall else { return false }
-        guard let peer = bareJID(callPush.sender) else { return false }
-
-        let pendingPush = PendingVoIPPush(
-            callID: UUID(),
-            peer: peer,
-            isVideo: callPush.media.contains(.video)
-        )
-        pendingVoIPPushes[callPush.sessionID] = pendingPush
-        do {
-            try await callKit.reportIncoming(
-                callID: pendingPush.callID,
-                name: peer.rawValue,
-                video: pendingPush.isVideo
-            )
-            schedulePendingVoIPTimeout(
-                proposalID: callPush.sessionID,
-                callID: pendingPush.callID
-            )
-            return true
-        } catch {
-            pendingVoIPPushes.removeValue(forKey: callPush.sessionID)
-            log("incoming push CallKit report failed", callID: pendingPush.callID, error: error)
-            return false
-        }
-    }
-
-    func startOutgoing(owner: BareJID, peer: BareJID, name: String, media: Call.Media) {
-        guard owner != peer, !hasLiveCall else { return }
-        cleanupTask?.cancel()
-        activeCall = Call(
-            id: UUID(),
-            owner: owner,
-            peer: peer,
-            name: name,
-            direction: .outgoing,
-            media: media,
-            phase: .preparing,
-            isSpeakerEnabled: media == .video,
-            isVideoEnabled: media == .video
-        )
-
-        Task { [weak self] in
-            guard let self, let call = activeCall else { return }
-            let permission = await CallPermissions.check(video: call.isVideo)
-            guard
-                var current = activeCall,
-                current.id == call.id,
-                !current.isEndingOrFinished else { return }
-            guard permission.granted else {
-                await finish(callID: call.id, reason: .permissionDenied, reportCallKit: false)
-                return
-            }
-            current.isCallKitStartRequested = true
-            activeCall = current
-            callKit.requestStart(current)
-        }
-    }
-
-    func requestAnswer() {
-        guard let call = activeCall, call.isIncomingRinging, call.isKnownToCallKit else { return }
-        callKit.requestAnswer(call)
-    }
-
-    func requestEnd() {
-        guard var call = activeCall, !call.isCallKitEndRequested else { return }
-        call.isCallKitEndRequested = true
-        call.localFailureReason = nil
-        call.phase = .ending
-        activeCall = call
-        if let session = call.session {
-            Task { [rtc] in
-                await rtc.stop(session: session)
-            }
-        }
-        if call.isKnownToCallKit {
-            callKit.requestEnd(call)
-        } else if call.isCallKitStartRequested || call.startOperationID != nil {
-            call.cancelBeforeSession = true
-            activeCall = call
-            Task { [weak self] in
-                await self?.endWithoutCallKit(callID: call.id)
-            }
-        } else {
-            Task { [weak self] in
-                await self?.finish(callID: call.id, reason: .cancelled, reportCallKit: false)
-            }
-        }
-    }
-
-    func toggleMute() {
-        guard var call = activeCall else { return }
-        guard call.session != nil else {
-            call.isMuted.toggle()
-            activeCall = call
+    /// End whatever is in flight, now: the account is going away or the
+    /// store is locking. The backend is told, CallKit is told, the screen
+    /// is cleared.
+    func terminateActiveCall() async {
+        guard let call = activeCall else {
+            await rtc.closeAll()
             return
         }
-        callKit.requestMute(call, muted: !call.isMuted)
+        if call.isLive {
+            if call.isIncomingRinging {
+                await api.callsReject(call.account.rawValue, sid: call.id, reason: "decline")
+            } else {
+                await api.callsHangup(call.account.rawValue, sid: call.id, reason: "success")
+            }
+            if call.isKnownToCallKit, !call.endedByCallKit {
+                callKit.reportEnded(call, reason: .failed)
+            }
+        }
+        await rtc.closeAll()
+        if !call.isKnownToCallKit {
+            await rtc.setAudioActiveWithoutCallKit(false)
+        }
+        cleanupTask?.cancel()
+        cleanupTask = nil
+        activeCall = nil
+    }
+
+    // MARK: - VoIP push
+
+    /// PushKit woke us for a call: tell CallKit at once, under a UUID the
+    /// `calls Incoming` with this sid will inherit. `false` when there is
+    /// nothing to report (a call already known, or one in progress).
+    func reportIncomingVoIPPush(_ push: AppCallPush) async -> Bool {
+        let sid = push.sessionID
+        if activeCall?.id == sid { return false }
+        if pendingVoIPPushes[sid] != nil { return false }
+        guard !hasLiveCall, let peer = bareJID(push.sender) else { return false }
+
+        var pending = PendingVoIPPush(callKitID: UUID(), peer: peer, isVideo: push.media.contains(.video))
+        pendingVoIPPushes[sid] = pending
+        do {
+            try await callKit.reportIncoming(callID: pending.callKitID, name: peer.rawValue, video: pending.isVideo)
+        } catch {
+            pendingVoIPPushes.removeValue(forKey: sid)
+            log("incoming push CallKit report failed", sid: sid, error: error)
+            return false
+        }
+        pending.timeout = Task { [weak self] in
+            try? await Task.sleep(for: Self.voIPPushTimeout)
+            guard !Task.isCancelled else { return }
+            self?.expirePendingVoIPPush(sid)
+        }
+        pendingVoIPPushes[sid] = pending
+        return true
+    }
+
+    // MARK: - Placing and answering
+
+    /// Ask the microphone (and the camera), then `calls start`; the
+    /// `Outgoing` event makes the call, and a refusal becomes `notice`.
+    func startCall(to peer: BareJID, account: BareJID, video: Bool) async {
+        guard peer != account else { return }
+        guard !hasLiveCall else {
+            showNotice(String(localized: .callFinishBusy))
+            return
+        }
+        let permission = await CallPermissions.check(video: video)
+        guard permission.granted else {
+            showNotice(String(localized: .callFinishPermission))
+            return
+        }
+        guard !hasLiveCall else { return }
+        let name = await contactName(peer, account: account)
+        pendingOutgoing = PendingOutgoing(account: account, peer: peer, name: name, video: video)
+        defer { pendingOutgoing = nil }
+        do {
+            let sid = try await api.callsStart(account.rawValue, to: peer.rawValue, video: video)
+            // `Outgoing` precedes the reply and has placed the call; if the
+            // event was slower than the reply, place it now.
+            placeOutgoing(sid: sid, account: account, peer: peer, name: name, video: video)
+        } catch {
+            log("call start refused", account: account, sid: nil, error: error)
+            showNotice(XMPPError.from(error).message)
+        }
+    }
+
+    /// What `ContactInfoScreen` calls.
+    func startOutgoing(owner: BareJID, peer: BareJID, name _: String, media: CallMedia) {
+        Task { [weak self] in
+            await self?.startCall(to: peer, account: owner, video: media.isVideo)
+        }
+    }
+
+    /// Answer the ringing call; through CallKit when it has the call, so
+    /// the system's own screen agrees.
+    func accept(sid: String) {
+        guard let call = activeCall, call.id == sid, call.isIncomingRinging else { return }
+        if call.isKnownToCallKit {
+            callKit.requestAnswer(call)
+        } else {
+            Task { [weak self] in
+                await self?.acceptCall(actionID: nil)
+            }
+        }
+    }
+
+    /// Decline the ringing call.
+    func reject(sid: String) {
+        guard let call = activeCall, call.id == sid, call.isIncomingRinging else { return }
+        endActiveCall(call)
+    }
+
+    /// Hang up whatever is in flight (a ringing incoming call is declined).
+    func hangUp() {
+        guard let call = activeCall, call.isLive else { return }
+        endActiveCall(call)
+    }
+
+    /// Place the same call again after it ended or failed.
+    func retry() {
+        guard let call = activeCall, call.isEndingOrFinished, call.direction == .outgoing else { return }
+        cleanupTask?.cancel()
+        cleanupTask = nil
+        activeCall = nil
+        Task { [weak self] in
+            await self?.startCall(to: call.peer, account: call.account, video: call.video)
+        }
+    }
+
+    /// Take the ended call off the screen.
+    func closeFinished() {
+        guard let call = activeCall, call.isEndingOrFinished else { return }
+        cleanupTask?.cancel()
+        cleanupTask = nil
+        activeCall = nil
+    }
+
+    func dismissNotice() {
+        noticeTask?.cancel()
+        noticeTask = nil
+        notice = nil
+    }
+
+    // MARK: - In-call controls
+
+    func toggleMute() {
+        guard var call = activeCall, call.isLive else { return }
+        call.isMuted.toggle()
+        activeCall = call
+        let muted = call.isMuted
+        Task { [rtc] in
+            await rtc.setMuted(muted)
+        }
+        if call.isKnownToCallKit {
+            callKit.requestMute(call, muted: muted)
+        }
     }
 
     func toggleSpeaker() {
-        guard var call = activeCall else { return }
-        guard call.session != nil else {
-            call.isSpeakerEnabled.toggle()
-            activeCall = call
-            return
-        }
-        Task {
-            await rtc.setSpeaker(!call.isSpeakerEnabled)
+        guard var call = activeCall, call.isLive else { return }
+        call.isSpeakerEnabled.toggle()
+        activeCall = call
+        let enabled = call.isSpeakerEnabled
+        let sid = call.id
+        Task { [weak self, rtc] in
+            let applied = await rtc.setSpeaker(enabled)
+            guard !applied else { return }
+            self?.update(sid) { $0.isSpeakerEnabled = !enabled }
         }
     }
 
+    /// The camera on or off: `calls setVideo`, which the backend answers
+    /// with a `setVideoEnabled` command for the peer connection.
     func toggleVideo() {
-        guard var call = activeCall, call.isVideo else { return }
+        guard var call = activeCall, call.isLive, call.video else { return }
         call.isVideoEnabled.toggle()
         activeCall = call
-        guard call.session != nil else { return }
-        Task {
-            await rtc.setVideo(call.isVideoEnabled)
+        let on = call.isVideoEnabled
+        Task { [api] in
+            await api.callsSetVideo(call.account.rawValue, sid: call.id, on: on)
         }
     }
 
     func switchCamera() {
-        guard let call = activeCall, call.isVideo, call.isVideoEnabled else { return }
-        Task {
+        guard let call = activeCall, call.isLive, call.video, call.isVideoEnabled else { return }
+        Task { [rtc] in
             await rtc.switchCamera()
         }
     }
-
-    func retry() {
-        guard
-            let call = activeCall,
-            case .finished(let reason) = call.phase,
-            reason.permitsRetry,
-            call.direction == .outgoing else { return }
-        activeCall = nil
-        startOutgoing(owner: call.owner, peer: call.peer, name: call.name, media: call.media)
-    }
-
-    func closeFinished() {
-        guard let call = activeCall, case .finished = call.phase else { return }
-        cleanupTask?.cancel()
-        cleanupTask = nil
-        activeCall = nil
-    }
-
-    func terminateActiveCall() async {
-        guard var call = activeCall else { return }
-        cleanupTask?.cancel()
-        cleanupTask = nil
-        call.phase = .ending
-        call.finishedAt = Date()
-        activeCall = call
-        await rtc.stop(session: call.session)
-        if let sessionID = call.sessionID {
-            _ = try? await runtime.endCall(sessionID: sessionID, reason: call.connectedAt == nil ? .cancel : .success, account: call.owner)
-        }
-        if call.isKnownToCallKit {
-            callKit.reportEnded(call, reason: .failed)
-        }
-        if let operationID = call.startOperationID, call.sessionID == nil {
-            cancelledStartAccounts[operationID] = call.owner
-        }
-        cancelOperationTasks(for: call.id)
-        pendingLocalICE.removeAll()
-        pendingRemoteICE.removeAll()
-        pendingCallKitEndReasons.removeAll()
-        activeCall = nil
-    }
 }
 
-extension CallsModel {
-    nonisolated static func externalServicesSession(
-        _ event: XMPPCallEvent,
-        account: BareJID,
-        activeCall: Call?
-    ) -> CallSessionIdentity? {
-        guard
-            let call = activeCall,
-            !call.isEndingOrFinished,
-            call.owner == account,
-            let session = call.session,
-            event.sessionID == session.sessionID
-        else { return nil }
-        return session
-    }
-}
-
+// MARK: - The backend's events
 private extension CallsModel {
-    func cancelAllOperationTasks() {
-        let tasks = operationTasks.values.map(\.task)
-        operationTasks.removeAll()
-        for task in tasks {
-            task.cancel()
-        }
-    }
-
-    func cancelOperationTasks(for callID: UUID) {
-        let operationIDs = operationTasks.compactMap { operationID, operation -> XMPPOperationID? in
-            guard operation.kind.callID == callID else { return nil }
-            guard cancelledStartAccounts[operationID] == nil else { return nil }
-            return operationID
-        }
-        for operationID in operationIDs {
-            operationTasks.removeValue(forKey: operationID)?.task.cancel()
-        }
-    }
-
     func handle(_ event: XMPPEvent) async {
-        guard let account = event.account else { return }
-
         switch event.kind {
-        case .call(let callEvent):
-            await handle(callEvent, account: account)
+        case .call(let name, let sid, let args):
+            guard let account = event.account else { return }
+            await handleCallEvent(name, sid: sid, args: args, account: account)
 
-        case .disconnected:
-            handleSignalingInterruption(account: account)
+        case .mediaHostCommand(let op, let pc, let args):
+            if op == "createPeer", let call = activeCall, call.isLive, call.state != .connected {
+                // The peer proceeded (outgoing) or the offer landed (incoming): media is being set up.
+                update(call.id) {
+                    $0.state = .connecting
+                    $0.isAnswered = true
+                }
+            }
+            await rtc.handle(MediaHostCommand(op: op, pc: pc, args: args))
 
-        case .sessionReady:
-            guard let call = activeCall, call.owner == account, call.needsOutgoingSignalingStart else { return }
-            await startOutgoingSignalingIfPossible(callID: call.id)
-
-        case .saslFailed:
-            guard let call = activeCall, call.owner == account, !call.isEndingOrFinished else { return }
-            await finish(callID: call.id, reason: .accountUnavailable, reportCallKit: true)
+        case .connectionState(.ready):
+            guard let account = event.account else { return }
+            await recoverCalls(account)
 
         default:
             break
         }
     }
 
-    func handle(_ event: XMPPCallEvent, account: BareJID) async {
-        if event.kind == .externalServices {
-            let usableServices = event.services.filter(\.isUsable)
-            services[account] = usableServices
-            guard let session = Self.externalServicesSession(event, account: account, activeCall: activeCall) else {
-                return
+    // swiftlint:disable:next cyclomatic_complexity
+    func handleCallEvent(_ name: String, sid: String, args: JSONValue, account: BareJID) async {
+        switch name {
+        case "Outgoing":
+            let to = args["to"].stringValue
+            guard let peer = bareJID(to) else { return }
+            if let pending = pendingOutgoing, pending.account == account, pending.peer == peer {
+                placeOutgoing(sid: sid, account: account, peer: peer, name: pending.name, video: pending.video)
+            } else if activeCall == nil {
+                let name = await contactName(peer, account: account)
+                placeOutgoing(sid: sid, account: account, peer: peer, name: name, video: false)
             }
-            if await rtc.updateICEServers(session: session, services: usableServices) == false {
-                log("WebRTC ICE server update failed", owner: account, sessionID: session.sessionID)
+
+        case "Incoming":
+            await handleIncoming(sid: sid, account: account, from: args["from"].stringValue, video: args["video"].boolValue)
+
+        case "Ringing":
+            update(sid) {
+                if $0.state == .calling {
+                    $0.state = .ringing
+                }
             }
-            return
-        }
-        switch event.kind {
-        case .stateChanged:
-            await handleState(event, account: account)
 
-        case .remoteDescription:
-            await handleRemoteDescription(event, account: account)
-
-        case .remoteCandidate:
-            guard
-                let call = matchingCall(event, account: account),
-                !call.isEndingOrFinished,
-                let session = call.session,
-                let candidate = event.candidate
-            else { return }
-            let ice = WebRTCWrapper.ICE(
-                sdp: candidate,
-                mid: event.mid,
-                index: event.mLineIndex
-            )
-            if call.shouldDeferRemoteMedia {
-                pendingRemoteICE[call.id, default: []].append(ice)
-                return
+        case "Active":
+            update(sid) {
+                $0.state = .connected
+                $0.isAnswered = true
+                if $0.connectedAt == nil {
+                    $0.connectedAt = Date()
+                }
             }
-            await ensureWebRTCStarted(callID: call.id)
-            await rtc.addRemoteICE(session: session, ice: ice)
+            if let call = activeCall, call.id == sid, call.isKnownToCallKit {
+                callKit.reportConnected(call)
+            }
 
-        case .externalServices, .unknown:
+        case "Ended":
+            let outcome = CallOutcome(wire: args["outcome"].stringValue)
+            await finish(sid: sid, outcome: outcome, reason: args["reason"].stringValue, failed: false, local: false)
+
+        case "Failed":
+            await finish(sid: sid, outcome: .failed, reason: args["reason"].stringValue, failed: true, local: false)
+
+        case "Warning":
+            update(sid) { $0.warning = args["reason"].stringValue }
+
+        case "Encryption":
+            update(sid) {
+                $0.encryption = args["encryption"].stringValue
+                $0.trust = args["trust"].stringValue
+            }
+
+        case "Security":
+            update(sid) {
+                $0.encryption = args["encryption"].stringValue
+                $0.trust = $0.encryption == "omemo" ? args["trust"].stringValue : ""
+                $0.sas = CallSASEmoji.parse(emoji: args["sas_emoji"], names: args["sas_names"])
+            }
+
+        case "VideoTrack":
+            update(sid) { $0.isRemoteVideoAvailable = true }
+
+        case "VideoPreview":
+            update(sid) { $0.isLocalVideoAvailable = true }
+
+        case "VideoEnded":
+            update(sid) {
+                $0.isRemoteVideoAvailable = false
+                $0.isLocalVideoAvailable = false
+            }
+
+        default:
             break
         }
     }
 
-    func handleState(_ event: XMPPCallEvent, account: BareJID) async {
-        if event.state == .incomingProposed {
-            await handleIncoming(event, account: account, origin: .jmi)
-            return
+    func placeOutgoing(sid: String, account: BareJID, peer: BareJID, name: String, video: Bool) {
+        if let call = activeCall {
+            guard call.id != sid, !call.isLive else { return }
         }
-        if
-            event.state == .outgoingProposed,
-            let sessionID = event.sessionID,
-            Self.shouldCancelRestoredOutgoingProposal(
-                account: account,
-                sessionID: sessionID,
-                activeCall: activeCall
-            )
-        {
-            do {
-                _ = try await runtime.endCall(sessionID: sessionID, reason: .cancel, account: account)
-            } catch {
-                log("restored outgoing call cleanup failed", owner: account, sessionID: sessionID, error: error)
-            }
-            return
-        }
-
-        guard var call = matchingCall(event, account: account) else { return }
-        guard call.acceptsSignalingEvent(event.state) else { return }
-        if Self.isAnsweredElsewhere(event, call: call) {
-            call.signalingState = event.state
-            activeCall = call
-            await finish(callID: call.id, reason: .answeredElsewhere, reportCallKit: true)
-            return
-        }
-
-        call.signalingState = event.state
-        call.mediaState = event.mediaState
-        switch event.state {
-        case .ringing:
-            call.phase = .ringing
-
-        case .proceeded:
-            call.phase = .connecting
-
-        case .negotiating, .signalingEstablished:
-            if call.phase != .connected {
-                call.phase = .connecting
-            }
-
-        case .terminating:
-            call.phase = .ending
-
-        case .ended:
-            activeCall = call
-            let terminalReason = call.localFailureReason ?? finishReason(event.reason)
-            await finish(callID: call.id, reason: terminalReason, reportCallKit: !call.isCallKitEndRequested)
-            return
-
-        case .none, .outgoingProposed, .incomingProposed, .unknown:
-            break
-        }
+        cleanupTask?.cancel()
+        cleanupTask = nil
+        let call = ActiveCall(id: sid, account: account, peer: peer, name: name, direction: .outgoing, video: video, state: .calling)
         activeCall = call
-
-        if event.state == .proceeded {
-            await ensureWebRTCStarted(callID: call.id)
-            guard
-                var current = activeCall,
-                current.id == call.id,
-                current.direction == .outgoing,
-                !current.isInitialOfferRequested,
-                let session = current.session
-            else { return }
-            current.isInitialOfferRequested = true
-            activeCall = current
-            await rtc.makeOffer(session: session)
-        }
+        callKit.requestStart(call)
     }
 
-    // swiftlint:disable:next function_body_length
-    func handleIncoming(_ event: XMPPCallEvent, account: BareJID, origin: Call.SignalingOrigin, remoteDescription: Call.RemoteDescription? = nil) async {
-        guard
-            let sessionID = event.sessionID,
-            let peerRaw = event.peerJID,
-            let peer = bareJID(peerRaw) else { return }
+    /// `calls Incoming {sid, from, video}`: the backend has answered the
+    /// JMI propose with `ringing`; here the call is refused (unknown
+    /// caller, busy, background without a push) or handed to CallKit.
+    func handleIncoming(sid: String, account: BareJID, from: String, video: Bool) async {
+        guard let peer = bareJID(from) else { return }
+        if activeCall?.id == sid { return }
 
-        let pendingPush = origin == .jmi ? pendingVoIPPushes.removeValue(forKey: sessionID) : nil
+        var pending = pendingVoIPPushes.removeValue(forKey: sid)
+        pending?.timeout?.cancel()
+        pending?.timeout = nil
         #if DEBUG
-            if origin == .jmi {
-                AppPushDiagnosticsStore.recordVoIPJMI(
-                    "received propose=\(sessionID) matched=\(pendingPush != nil)"
-                )
-            }
+            AppPushDiagnosticsStore.recordVoIPJMI("received propose=\(sid) matched=\(pending != nil)")
         #endif
-        if pendingPush != nil {
-            pendingVoIPTimeoutTasks.removeValue(forKey: sessionID)?.cancel()
-        }
-        if let pendingPush, pendingPush.peer != peer {
-            rejectPendingVoIPPush(pendingPush, reason: .failed)
-            log(
-                "incoming push peer mismatch",
-                sessionID: sessionID,
-                callID: pendingPush.callID,
-                message: "\(pendingPush.peer.rawValue) != \(peer.rawValue)"
-            )
-            _ = try? await runtime.respondToCall(AXC_CALL_RESPONSE_REJECT, sessionID: sessionID, account: account)
+        if let pending, pending.peer != peer {
+            log("incoming push peer mismatch", account: account, sid: sid, message: "\(pending.peer.rawValue) != \(peer.rawValue)")
+            dropPendingVoIPPush(pending, reason: .failed)
+            await api.callsReject(account.rawValue, sid: sid, reason: "decline")
             return
         }
-        if let pendingPush, pendingPush.isEnded {
-            rejectPendingVoIPPush(pendingPush, reason: .failed)
-            _ = try? await runtime.respondToCall(
-                AXC_CALL_RESPONSE_REJECT,
-                sessionID: sessionID,
-                account: account
-            )
+        if let pending, pending.isEnded {
+            // Declined from the lock screen before the backend was up.
+            await api.callsReject(account.rawValue, sid: sid, reason: "decline")
             return
         }
-        let wasReportedByPush = pendingPush != nil
+        let reportedByPush = pending != nil
 
         if !allowsCallsFromUnknown {
-            let isKnown = await isKnownContact(peer, account: account)
-            if !allowsCallsFromUnknown, !isKnown {
-                do {
-                    if origin == .jmi {
-                        _ = try await runtime.respondToCall(
-                            AXC_CALL_RESPONSE_REJECT,
-                            sessionID: sessionID,
-                            account: account
-                        )
-                    } else {
-                        _ = try await runtime.endCall(sessionID: sessionID, reason: .decline, account: account)
-                    }
-                } catch {
-                    log(
-                        "unknown caller rejection failed",
-                        owner: account,
-                        sessionID: sessionID,
-                        error: error
-                    )
-                }
-                rejectPendingVoIPPush(pendingPush, reason: .unanswered)
+            let known = await isKnownContact(peer, account: account)
+            if !known {
+                await api.callsReject(account.rawValue, sid: sid, reason: "decline")
+                dropPendingVoIPPush(pending, reason: .unanswered)
                 return
             }
         }
-
-        if (!acceptsIncomingCalls && !wasReportedByPush) || hasLiveCall {
-            do {
-                _ = try await runtime.endCall(sessionID: sessionID, reason: .busy, account: account)
-            } catch {
-                log("busy rejection failed", owner: account, sessionID: sessionID, error: error)
-            }
-            rejectPendingVoIPPush(pendingPush, reason: .unanswered)
+        if hasLiveCall || (!acceptsIncomingCalls && !reportedByPush) {
+            await api.callsReject(account.rawValue, sid: sid, reason: "busy")
+            dropPendingVoIPPush(pending, reason: .unanswered)
             return
         }
 
-        cleanupTask?.cancel()
         let name = await contactName(peer, account: account)
-        if (!acceptsIncomingCalls && !wasReportedByPush) || hasLiveCall {
-            do {
-                _ = try await runtime.endCall(sessionID: sessionID, reason: .busy, account: account)
-            } catch {
-                log("busy rejection failed", owner: account, sessionID: sessionID, error: error)
-            }
-            rejectPendingVoIPPush(pendingPush, reason: .unanswered)
+        guard !hasLiveCall else {
+            await api.callsReject(account.rawValue, sid: sid, reason: "busy")
+            dropPendingVoIPPush(pending, reason: .unanswered)
             return
         }
-        var call = Call(
-            id: pendingPush?.callID ?? UUID(),
-            sessionID: sessionID,
-            owner: account,
+        cleanupTask?.cancel()
+        cleanupTask = nil
+        var call = ActiveCall(
+            id: sid,
+            callKitID: pending?.callKitID ?? UUID(),
+            account: account,
             peer: peer,
             name: name,
             direction: .incoming,
-            media: event.media.contains(.video) ? .video : .audio,
-            phase: .ringing,
-            signalingOrigin: origin,
-            pendingRemoteDescription: remoteDescription,
-            signalingState: origin == .jmi ? .incomingProposed : event.state,
-            isSpeakerEnabled: event.media.contains(.video),
-            isVideoEnabled: event.media.contains(.video)
+            video: video || (pending?.isVideo ?? false),
+            state: .incoming
         )
-        activeCall = call
 
-        if wasReportedByPush {
+        if let pending {
             call.isKnownToCallKit = true
             activeCall = call
             callKit.updateIncoming(call)
-        } else {
-            do {
-                try await callKit.reportIncoming(call)
-            } catch {
-                if pendingCallKitEndReasons.removeValue(forKey: call.id) != nil {
-                    return
-                }
-                log("incoming CallKit report failed", owner: account, sessionID: sessionID, error: error)
-                if origin == .jmi {
-                    _ = try? await runtime.respondToCall(
-                        AXC_CALL_RESPONSE_REJECT,
-                        sessionID: sessionID,
-                        account: account
-                    )
-                } else {
-                    _ = try? await runtime.endCall(
-                        sessionID: sessionID,
-                        reason: .failedApplication,
-                        account: account
-                    )
-                }
-                await finish(callID: call.id, reason: .callKitFailed, reportCallKit: false)
-                return
+            if pending.action == .answer {
+                await acceptCall(actionID: pending.answerActionID)
             }
-
-            if let reason = pendingCallKitEndReasons.removeValue(forKey: call.id) {
-                call.finishedAt = Date()
-                callKit.reportEnded(call, reason: reason)
-                return
-            }
-            guard activeCall?.id == call.id else {
-                call.finishedAt = Date()
-                callKit.reportEnded(call, reason: .remoteEnded)
-                return
-            }
-            call.isKnownToCallKit = true
-            activeCall = call
-        }
-        guard origin == .jmi else { return }
-        if pendingPush?.action == .answer {
-            await answerCallKitAction(call.id, actionID: pendingPush?.answerActionID)
             return
         }
+
+        activeCall = call
         do {
-            let operation = try await runtime.respondToCall(AXC_CALL_RESPONSE_RINGING, sessionID: sessionID, account: account)
-            track(operation, as: .respond(call.id), account: account)
+            try await callKit.reportIncoming(call)
         } catch {
-            log("incoming ringing failed", owner: account, sessionID: sessionID, error: error)
-            await finish(
-                callID: call.id,
-                reason: finishReason(error, fallback: .applicationError),
-                reportCallKit: true
-            )
+            log("incoming CallKit report failed", account: account, sid: sid, error: error)
+            if activeCall?.id == sid {
+                activeCall = nil
+            }
+            await api.callsReject(account.rawValue, sid: sid, reason: "busy")
+            return
         }
+        guard let current = activeCall, current.id == sid, current.isLive else {
+            // Ended while CallKit was being told.
+            callKit.reportEnded(callID: call.callKitID, reason: .remoteEnded)
+            return
+        }
+        update(sid) { $0.isKnownToCallKit = true }
     }
 
-    func handleRemoteDescription(_ event: XMPPCallEvent, account: BareJID) async {
-        guard let sdp = event.sdp, event.descriptionType != .unknown else { return }
-        guard let call = matchingCall(event, account: account) else {
-            guard event.descriptionType == .offer else { return }
-            await handleIncoming(
-                event,
+    /// `calls list` on every `ready`: a call the backend still has that
+    /// this model does not (a ringing one can still be taken; a live one's
+    /// media cannot be recovered and it ends when the backend notices), and
+    /// one this model has that the backend lost.
+    func recoverCalls(_ account: BareJID) async {
+        guard let rows = try? await api.callsList(account.rawValue) else { return }
+        if let call = activeCall, call.isLive, call.account == account, !rows.contains(where: { $0.sid == call.id }) {
+            await finish(sid: call.id, outcome: .failed, reason: "stream lost", failed: true, local: false)
+        }
+        for row in rows {
+            guard let peer = bareJID(row.peer) else { continue }
+            if activeCall?.id == row.sid { continue }
+            let incoming = row.direction == "incoming" || row.direction == "in"
+            let video = row.video || row.videoLocal || row.videoRemote
+            if incoming, row.state == "ringing" {
+                await handleIncoming(sid: row.sid, account: account, from: row.peer, video: video)
+                continue
+            }
+            guard !hasLiveCall else { continue }
+            let name = await contactName(peer, account: account)
+            guard !hasLiveCall else { continue }
+            var call = ActiveCall(
+                id: row.sid,
                 account: account,
-                origin: .directJingle,
-                remoteDescription: Call.RemoteDescription(type: .offer, sdp: sdp)
+                peer: peer,
+                name: name,
+                direction: incoming ? .incoming : .outgoing,
+                video: video,
+                state: Self.seededState(row)
             )
-            return
+            call.isAnswered = call.state == .connecting || call.state == .connected
+            call.encryption = row.raw["encryption"].stringValue
+            call.trust = call.encryption == "omemo" ? row.raw["omemo_trust"].stringValue : ""
+            call.sas = CallSASEmoji.parse(emoji: row.raw["sas_emoji"], names: row.raw["sas_names"])
+            if call.state == .connected {
+                call.connectedAt = Date()
+            }
+            activeCall = call
         }
-        guard !call.isEndingOrFinished, let session = call.session else { return }
-        if call.shouldDeferRemoteMedia {
-            var updated = call
-            updated.pendingRemoteDescription = Call.RemoteDescription(type: event.descriptionType, sdp: sdp)
-            activeCall = updated
-            return
-        }
-        guard call.direction == .outgoing || call.isAnswered else { return }
-        await ensureWebRTCStarted(callID: call.id)
-        await rtc.applyRemoteDescription(session: session, type: event.descriptionType, sdp: sdp)
     }
 }
 
+// MARK: - Answering and ending
+private extension CallsModel {
+    /// `calls accept`, after the permissions; `actionID` is the CallKit
+    /// answer action to fulfil, when there is one.
+    func acceptCall(actionID: UUID?) async {
+        guard let call = activeCall, call.isIncomingRinging else {
+            complete(actionID, success: false)
+            return
+        }
+        let permission = await CallPermissions.check(video: call.video)
+        guard var current = activeCall, current.id == call.id, current.isIncomingRinging else {
+            complete(actionID, success: false)
+            return
+        }
+        guard permission.granted else {
+            showNotice(String(localized: .callFinishPermission))
+            complete(actionID, success: false)
+            await api.callsReject(current.account.rawValue, sid: current.id, reason: "decline")
+            await finish(sid: current.id, outcome: .declined, reason: "permission denied", failed: false, local: true)
+            return
+        }
+        current.isAnswered = true
+        current.state = .connecting
+        activeCall = current
+        await api.callsAccept(current.account.rawValue, sid: current.id)
+        complete(actionID, success: true)
+        if !current.isKnownToCallKit {
+            await rtc.setAudioActiveWithoutCallKit(true)
+        }
+    }
+
+    /// Through CallKit when it has the call (its end action does the
+    /// work), directly otherwise.
+    func endActiveCall(_ call: ActiveCall) {
+        if call.isKnownToCallKit {
+            callKit.requestEnd(call)
+        } else {
+            Task { [weak self] in
+                await self?.endCall(actionID: nil, viaCallKit: false)
+            }
+        }
+    }
+
+    /// `calls reject` for a ringing incoming call, `calls hangup` for the
+    /// rest, and the call finished locally at once: a sid the backend has
+    /// already forgotten never answers with `Ended`.
+    func endCall(actionID: UUID?, viaCallKit: Bool) async {
+        guard var call = activeCall, call.isLive else {
+            complete(actionID, success: true)
+            return
+        }
+        if viaCallKit {
+            call.endedByCallKit = true
+            activeCall = call
+        }
+        let outcome: CallOutcome
+        if call.isIncomingRinging {
+            await api.callsReject(call.account.rawValue, sid: call.id, reason: "decline")
+            outcome = .declined
+        } else {
+            await api.callsHangup(call.account.rawValue, sid: call.id, reason: "success")
+            outcome = call.state == .connected ? .ended : (call.direction == .outgoing ? .unanswered : .declined)
+        }
+        await finish(sid: call.id, outcome: outcome, reason: "", failed: false, local: true)
+        complete(actionID, success: true)
+    }
+
+    /// The end of a call, from the backend (`Ended`/`Failed`) or from here
+    /// (`local`): the media goes, CallKit is told unless it told us, and
+    /// the screen is dismissed for an end nobody needs to read about --
+    /// a ringing incoming call that stopped, our own hang-up, a plain
+    /// `ended`. A decline, no answer or failure stays up with Close and
+    /// Call again.
+    func finish(sid: String, outcome: CallOutcome, reason: String, failed: Bool, local: Bool) async {
+        if let pending = pendingVoIPPushes.removeValue(forKey: sid) {
+            pending.timeout?.cancel()
+            dropPendingVoIPPush(pending, reason: .unanswered)
+        }
+        guard var call = activeCall, call.id == sid, call.isLive else { return }
+        let neverShown = call.direction == .incoming && !call.isAnswered
+        call.state = failed ? .failed : .ended
+        call.outcome = outcome
+        call.endReason = reason
+        call.finishedAt = Date()
+        call.isLocalVideoAvailable = false
+        call.isRemoteVideoAvailable = false
+        activeCall = call
+
+        await rtc.closeAll()
+        if !call.isKnownToCallKit {
+            await rtc.setAudioActiveWithoutCallKit(false)
+        }
+        if call.isKnownToCallKit, !call.endedByCallKit {
+            let endedReason: CXCallEndedReason = failed ? .failed : Self.callKitReason(outcome, direction: call.direction)
+            callKit.reportEnded(call, reason: endedReason)
+        }
+
+        if neverShown {
+            activeCall = nil
+            return
+        }
+        guard local || outcome == .ended || outcome == .otherDevice else { return }
+        cleanupTask?.cancel()
+        cleanupTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled, self?.activeCall?.id == sid else { return }
+            self?.activeCall = nil
+        }
+    }
+}
+
+// MARK: - CallKit
 private extension CallsModel {
     func handle(_ event: CallKitController.Event) async {
         switch event {
         case .action(let kind, let callID, let actionID):
             switch kind {
             case .start:
-                await startCallKitAction(callID, actionID: actionID)
+                if let call = activeCall, call.callKitID == callID, call.isLive {
+                    update(call.id) { $0.isKnownToCallKit = true }
+                    complete(actionID, success: true)
+                } else {
+                    complete(actionID, success: false)
+                }
 
             case .answer:
-                if !handlePendingVoIPAction(.answer, callID: callID, actionID: actionID) {
-                    await answerCallKitAction(callID, actionID: actionID)
+                if handlePendingVoIPAction(.answer, callID: callID, actionID: actionID) { return }
+                guard activeCall?.callKitID == callID else {
+                    complete(actionID, success: false)
+                    return
                 }
+                await acceptCall(actionID: actionID)
 
             case .end:
-                if !handlePendingVoIPAction(.end, callID: callID, actionID: actionID) {
-                    await endCallKitAction(callID, actionID: actionID)
+                if handlePendingVoIPAction(.end, callID: callID, actionID: actionID) { return }
+                guard activeCall?.callKitID == callID else {
+                    complete(actionID, success: true)
+                    return
                 }
+                await endCall(actionID: actionID, viaCallKit: true)
+
+            case .mute:
+                complete(actionID, success: true)
+            }
+
+        case .mute(let callID, let actionID, let muted):
+            guard let call = activeCall, call.callKitID == callID else {
+                complete(actionID, success: false)
+                return
+            }
+            await rtc.setMuted(muted)
+            update(call.id) { $0.isMuted = muted }
+            complete(actionID, success: true)
+
+        case .transactionFailed(let kind, let callID, let message):
+            log("CallKit transaction failed", message: "\(kind): \(message)")
+            guard let call = activeCall, call.callKitID == callID, call.isLive else { return }
+            switch kind {
+            case .start:
+                // The call goes on without CallKit: our own audio session, our own screen.
+                update(call.id) { $0.isKnownToCallKit = false }
+                await rtc.setAudioActiveWithoutCallKit(true)
+
+            case .answer:
+                await acceptCall(actionID: nil)
+
+            case .end:
+                await endCall(actionID: nil, viaCallKit: false)
 
             case .mute:
                 break
             }
 
-        case .mute(let callID, let actionID, let muted):
-            await muteCallKitAction(callID, actionID: actionID, muted: muted)
-
-        case .transactionFailed(let kind, let callID, let message):
-            guard activeCall?.id == callID else { return }
-            log("CallKit transaction failed", callID: callID, message: message)
-            guard kind != .mute else { return }
-            await failCallKit(callID: callID)
-
         case .actionTimedOut(let kind, let callID):
-            if
-                kind == .answer,
-                let proposalID = pendingVoIPPushes.first(where: { $0.value.callID == callID })?.key
-            {
-                pendingVoIPTimeoutTasks.removeValue(forKey: proposalID)?.cancel()
-                expirePendingVoIPPush(proposalID: proposalID, callID: callID)
+            if kind == .answer, let sid = pendingVoIPPushes.first(where: { $0.value.callKitID == callID })?.key {
+                expirePendingVoIPPush(sid)
                 return
             }
-            guard activeCall?.id == callID else { return }
-            log("CallKit action timed out", callID: callID, message: String(describing: kind))
-            guard kind != .mute else { return }
-            await failCallKit(callID: callID)
+            log("CallKit action timed out", message: String(describing: kind))
 
         case .audioSession(let enabled):
             await rtc.configureAudioSession(enabled: enabled)
             if enabled, let call = activeCall {
                 await rtc.setMuted(call.isMuted)
-                await rtc.setSpeaker(call.isSpeakerEnabled)
+                _ = await rtc.setSpeaker(call.isSpeakerEnabled)
             }
 
         case .reset:
-            if let call = activeCall {
-                await rtc.stop(session: call.session)
-                if call.direction == .outgoing, call.sessionID == nil, let operationID = call.startOperationID {
-                    cancelledStartAccounts[operationID] = call.owner
+            for pending in pendingVoIPPushes.values {
+                pending.timeout?.cancel()
+                if let answerActionID = pending.answerActionID {
+                    callKit.complete(answerActionID, success: false)
                 }
-                if let sessionID = call.sessionID {
-                    _ = try? await runtime.endCall(sessionID: sessionID, reason: .generalError, account: call.owner)
-                }
-                cancelOperationTasks(for: call.id)
-            } else {
-                cancelAllOperationTasks()
             }
-            pendingLocalICE.removeAll()
-            pendingRemoteICE.removeAll()
-            pendingCallKitEndReasons.removeAll()
-            for task in pendingVoIPTimeoutTasks.values {
-                task.cancel()
-            }
-            pendingVoIPTimeoutTasks.removeAll()
             pendingVoIPPushes.removeAll()
+            if var call = activeCall, call.isLive {
+                call.endedByCallKit = true
+                activeCall = call
+                if call.isIncomingRinging {
+                    await api.callsReject(call.account.rawValue, sid: call.id, reason: "decline")
+                } else {
+                    await api.callsHangup(call.account.rawValue, sid: call.id, reason: "general-error")
+                }
+            }
+            await rtc.closeAll()
+            cleanupTask?.cancel()
+            cleanupTask = nil
             activeCall = nil
         }
     }
 
-    func schedulePendingVoIPTimeout(proposalID: String, callID: UUID) {
-        pendingVoIPTimeoutTasks[proposalID]?.cancel()
-        pendingVoIPTimeoutTasks[proposalID] = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(30))
-            guard !Task.isCancelled else { return }
-            self?.expirePendingVoIPPush(proposalID: proposalID, callID: callID)
-        }
-    }
-
-    func expirePendingVoIPPush(proposalID: String, callID: UUID) {
-        pendingVoIPTimeoutTasks.removeValue(forKey: proposalID)
+    /// An answer or end from the system's screen for a call only the VoIP
+    /// push has reported yet: remembered until the backend's `Incoming`.
+    func handlePendingVoIPAction(_ action: PendingVoIPPush.Action, callID: UUID, actionID: UUID) -> Bool {
         guard
-            var pendingPush = pendingVoIPPushes[proposalID],
-            pendingPush.callID == callID
-        else { return }
-
-        if !pendingPush.isEnded {
-            if let answerActionID = pendingPush.answerActionID {
-                callKit.complete(answerActionID, success: false)
-                pendingPush.answerActionID = nil
-            }
-            let reason: CXCallEndedReason = pendingPush.action == .answer ? .failed : .unanswered
-            callKit.reportEnded(callID: callID, reason: reason)
-            log("incoming push timed out waiting for JMI", sessionID: proposalID, callID: callID)
-            pendingPush.action = .end
-            pendingVoIPPushes[proposalID] = pendingPush
-        }
-
-        pendingVoIPTimeoutTasks[proposalID] = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(90))
-            guard !Task.isCancelled else { return }
-            self?.removePendingVoIPPushTombstone(proposalID: proposalID, callID: callID)
-        }
-    }
-
-    func removePendingVoIPPushTombstone(proposalID: String, callID: UUID) {
-        pendingVoIPTimeoutTasks.removeValue(forKey: proposalID)
-        guard pendingVoIPPushes[proposalID]?.callID == callID else { return }
-        pendingVoIPPushes.removeValue(forKey: proposalID)
-    }
-
-    private func handlePendingVoIPAction(_ action: PendingVoIPPush.Action, callID: UUID, actionID: UUID) -> Bool {
-        guard
-            let proposalID = pendingVoIPPushes.first(where: { $0.value.callID == callID })?.key,
-            var pendingPush = pendingVoIPPushes[proposalID]
+            let sid = pendingVoIPPushes.first(where: { $0.value.callKitID == callID })?.key,
+            var pending = pendingVoIPPushes[sid]
         else { return false }
 
         switch action {
         case .answer:
-            guard !pendingPush.isEnded else {
-                callKit.complete(actionID, success: false)
-                return true
+            if let previous = pending.answerActionID, previous != actionID {
+                callKit.complete(previous, success: false)
             }
-            if let previousActionID = pendingPush.answerActionID, previousActionID != actionID {
-                callKit.complete(previousActionID, success: false)
-            }
-            pendingPush.action = .answer
-            pendingPush.answerActionID = actionID
+            pending.action = .answer
+            pending.answerActionID = actionID
 
         case .end:
-            if let answerActionID = pendingPush.answerActionID {
+            if let answerActionID = pending.answerActionID {
                 callKit.complete(answerActionID, success: false)
+                pending.answerActionID = nil
             }
-            pendingPush.action = .end
-            pendingPush.answerActionID = nil
+            pending.action = .end
             callKit.complete(actionID, success: true)
         }
-        pendingVoIPPushes[proposalID] = pendingPush
+        pendingVoIPPushes[sid] = pending
         return true
     }
 
-    private func rejectPendingVoIPPush(_ pendingPush: PendingVoIPPush?, reason: CXCallEndedReason) {
-        guard let pendingPush else { return }
-        if let answerActionID = pendingPush.answerActionID {
+    /// The push rang out without the backend ever seeing the call.
+    func expirePendingVoIPPush(_ sid: String) {
+        guard let pending = pendingVoIPPushes.removeValue(forKey: sid) else { return }
+        pending.timeout?.cancel()
+        dropPendingVoIPPush(pending, reason: pending.action == .answer ? .failed : .unanswered)
+    }
+
+    func dropPendingVoIPPush(_ pending: PendingVoIPPush?, reason: CXCallEndedReason) {
+        guard let pending else { return }
+        if let answerActionID = pending.answerActionID {
             callKit.complete(answerActionID, success: false)
         }
-        if !pendingPush.isEnded {
-            callKit.reportEnded(callID: pendingPush.callID, reason: reason)
+        if !pending.isEnded {
+            callKit.reportEnded(callID: pending.callKitID, reason: reason)
         }
     }
 
-    func completeCallKitAction(_ actionID: UUID?, success: Bool) {
+    func complete(_ actionID: UUID?, success: Bool) {
         guard let actionID else { return }
         callKit.complete(actionID, success: success)
     }
-
-    func failCallKit(callID: UUID) async {
-        guard let call = activeCall, call.id == callID else { return }
-        if let sessionID = call.sessionID {
-            do {
-                if call.direction == .incoming, call.signalingState == .incomingProposed || call.signalingState == .ringing {
-                    _ = try await runtime.respondToCall(AXC_CALL_RESPONSE_REJECT, sessionID: sessionID, account: call.owner)
-                } else {
-                    _ = try await runtime.endCall(sessionID: sessionID, reason: .generalError, account: call.owner)
-                }
-            } catch {
-                log("CallKit failure cleanup failed", owner: call.owner, callID: callID, error: error)
-            }
-        }
-        await finish(callID: callID, reason: .callKitFailed, reportCallKit: true)
-    }
-
-    func startCallKitAction(_ callID: UUID, actionID: UUID) async {
-        guard var call = activeCall, call.id == callID, call.direction == .outgoing else {
-            callKit.complete(actionID, success: false)
-            return
-        }
-        guard !call.isCallKitEndRequested else {
-            callKit.complete(actionID, success: false)
-            await finish(callID: callID, reason: .cancelled, reportCallKit: false)
-            return
-        }
-
-        call.isKnownToCallKit = true
-        call.phase = .calling
-        activeCall = call
-        callKit.complete(actionID, success: true)
-        await startOutgoingSignalingIfPossible(callID: callID)
-    }
-
-    func startOutgoingSignalingIfPossible(callID: UUID) async {
-        guard let call = activeCall, call.id == callID, call.needsOutgoingSignalingStart else { return }
-
-        do {
-            guard
-                let operation = try await runtime.startCall(
-                    to: call.peer,
-                    media: call.media.xmpp,
-                    account: call.owner
-                ) else { return }
-            guard var current = activeCall, current.id == callID, current.needsOutgoingSignalingStart else {
-                cancelledStartAccounts[operation] = call.owner
-                track(operation, as: .start(callID), account: call.owner)
-                return
-            }
-            current.startOperationID = operation
-            activeCall = current
-            track(operation, as: .start(callID), account: call.owner)
-        } catch {
-            guard let current = activeCall, current.id == callID, !current.isEndingOrFinished else { return }
-            if Self.shouldRetryOutgoingStart(error) {
-                log("outgoing call start deferred", owner: call.owner, callID: callID, error: error)
-                return
-            }
-            log("outgoing call start failed", owner: call.owner, callID: callID, error: error)
-            await finish(
-                callID: callID,
-                reason: Self.outgoingStartFailureReason(error),
-                reportCallKit: true
-            )
-        }
-    }
-
-    func answerCallKitAction(_ callID: UUID, actionID: UUID?) async {
-        guard
-            let call = activeCall,
-            call.id == callID,
-            call.direction == .incoming,
-            let sessionID = call.sessionID
-        else {
-            completeCallKitAction(actionID, success: false)
-            return
-        }
-
-        let permission = await CallPermissions.check(video: call.isVideo)
-        guard
-            var current = activeCall,
-            current.id == callID,
-            !current.isEndingOrFinished
-        else {
-            completeCallKitAction(actionID, success: false)
-            return
-        }
-        guard permission.granted else {
-            completeCallKitAction(actionID, success: false)
-            if current.requiresJMIProceed {
-                _ = try? await runtime.respondToCall(
-                    AXC_CALL_RESPONSE_REJECT,
-                    sessionID: sessionID,
-                    account: current.owner
-                )
-            } else {
-                _ = try? await runtime.endCall(sessionID: sessionID, reason: .decline, account: current.owner)
-            }
-            await finish(callID: callID, reason: .permissionDenied, reportCallKit: true)
-            return
-        }
-
-        current.isAnswered = true
-        current.phase = .connecting
-        activeCall = current
-
-        if !current.requiresJMIProceed {
-            await ensureWebRTCStarted(callID: callID)
-            guard
-                var latest = activeCall,
-                latest.id == callID,
-                !latest.isEndingOrFinished
-            else {
-                completeCallKitAction(actionID, success: false)
-                return
-            }
-            guard let session = latest.session, let description = latest.pendingRemoteDescription else {
-                completeCallKitAction(actionID, success: false)
-                await finish(callID: callID, reason: .applicationError, reportCallKit: true)
-                return
-            }
-            latest.pendingRemoteDescription = nil
-            activeCall = latest
-            let candidates = pendingRemoteICE.removeValue(forKey: callID) ?? []
-            await rtc.applyRemoteDescription(session: session, type: description.type, sdp: description.sdp)
-            for candidate in candidates {
-                await rtc.addRemoteICE(session: session, ice: candidate)
-            }
-            completeCallKitAction(actionID, success: true)
-            return
-        }
-
-        do {
-            let operation = try await runtime.respondToCall(AXC_CALL_RESPONSE_PROCEED, sessionID: sessionID, account: current.owner)
-            guard
-                let latest = activeCall,
-                latest.id == callID,
-                !latest.isEndingOrFinished
-            else {
-                completeCallKitAction(actionID, success: false)
-                return
-            }
-            current = latest
-            track(operation, as: .respond(callID), account: current.owner)
-            activeCall = current
-            completeCallKitAction(actionID, success: true)
-            await ensureWebRTCStarted(callID: callID)
-        } catch {
-            completeCallKitAction(actionID, success: false)
-            log("incoming call answer failed", owner: call.owner, callID: callID, error: error)
-            await finish(
-                callID: callID,
-                reason: finishReason(error, fallback: .applicationError),
-                reportCallKit: true
-            )
-        }
-    }
-
-    func muteCallKitAction(_ callID: UUID, actionID: UUID, muted: Bool) async {
-        guard var call = activeCall, call.id == callID, call.session != nil else {
-            callKit.complete(actionID, success: false)
-            return
-        }
-        call.isMuted = muted
-        activeCall = call
-        await rtc.setMuted(muted)
-        callKit.complete(actionID, success: true)
-    }
-
-    func endCallKitAction(_ callID: UUID, actionID: UUID) async {
-        guard var call = activeCall, call.id == callID else {
-            callKit.complete(actionID, success: false)
-            return
-        }
-        if case .finished = call.phase {
-            callKit.complete(actionID, success: true)
-            return
-        }
-        call.phase = .ending
-        call.isCallKitEndRequested = true
-        call.localFailureReason = nil
-        activeCall = call
-        await rtc.stop(session: call.session)
-
-        guard var current = activeCall, current.id == callID else {
-            callKit.complete(actionID, success: true)
-            return
-        }
-        if case .finished = current.phase {
-            callKit.complete(actionID, success: true)
-            return
-        }
-        call = current
-        callKit.complete(actionID, success: true)
-
-        guard let sessionID = call.sessionID else {
-            if call.startOperationID != nil {
-                call.cancelBeforeSession = true
-                activeCall = call
-            } else {
-                await finish(callID: callID, reason: .cancelled, reportCallKit: false)
-            }
-            return
-        }
-
-        do {
-            let operation: XMPPOperationID
-            if call.direction == .incoming, call.signalingState == .incomingProposed || call.signalingState == .ringing {
-                operation = try await runtime.respondToCall(AXC_CALL_RESPONSE_REJECT, sessionID: sessionID, account: call.owner)
-            } else {
-                operation = try await runtime.endCall(
-                    sessionID: sessionID,
-                    reason: call.connectedAt == nil ? .cancel : .success,
-                    account: call.owner
-                )
-            }
-            track(operation, as: .end(callID), account: call.owner)
-        } catch {
-            log("call end failed", owner: call.owner, callID: callID, error: error)
-            await finish(
-                callID: callID,
-                reason: call.connectedAt == nil ? .cancelled : .ended,
-                reportCallKit: false
-            )
-        }
-    }
-
-    func endWithoutCallKit(callID: UUID) async {
-        guard let call = activeCall, call.id == callID else { return }
-        if
-            call.direction == .incoming,
-            call.signalingState == .incomingProposed || call.signalingState == .ringing,
-            let sessionID = call.sessionID
-        // swiftlint:disable:next opening_brace
-        {
-            _ = try? await runtime.respondToCall(AXC_CALL_RESPONSE_REJECT, sessionID: sessionID, account: call.owner)
-            await finish(callID: callID, reason: .cancelled, reportCallKit: false)
-        } else if call.sessionID != nil {
-            await sendEnd(callID: callID, reason: .cancel)
-        }
-    }
 }
 
+// MARK: - The peer connection's answers
 private extension CallsModel {
     func handle(_ event: WebRTCWrapper.Event) async {
         switch event {
-        case .localDescription(let session, let type, let sdp):
-            guard
-                var call = matchingCall(session),
-                !call.isEndingOrFinished,
-                !call.isLocalDescriptionPending,
-                !call.isLocalDescriptionSubmitted
-            else { return }
-            call.isLocalDescriptionPending = true
-            activeCall = call
-            do {
-                let operation = try await runtime.setCallLocalDescription(
-                    sdp,
-                    type: type,
-                    sessionID: session.sessionID,
-                    account: call.owner
-                )
-                track(operation, as: .description(call.id), account: call.owner)
-            } catch {
-                log("local SDP submission failed", owner: call.owner, callID: call.id, error: error)
-                await finish(
-                    callID: call.id,
-                    reason: finishReason(error, fallback: .applicationError),
-                    reportCallKit: true
-                )
+        case .host(let pc, let type, let fields):
+            await api.mediaHostEvent(pc: pc, type: type, fields: fields)
+
+        case .localVideo(_, let available):
+            if let call = activeCall, call.isLive {
+                update(call.id) { $0.isLocalVideoAvailable = available }
             }
 
-        case .localICE(let session, let ice):
-            guard let call = matchingCall(session), !call.isEndingOrFinished else { return }
-            guard call.isLocalDescriptionSubmitted else {
-                pendingLocalICE[call.id, default: []].append(ice)
-                return
+        case .remoteVideo(_, let available):
+            if let call = activeCall, call.isLive {
+                update(call.id) { $0.isRemoteVideoAvailable = available }
             }
-            await sendLocalICE(ice, session: session)
-
-        case .mediaState(let session, let state):
-            guard var call = matchingCall(session), !call.isEndingOrFinished else { return }
-            call.mediaState = state
-            switch state {
-            case .checking:
-                if call.phase != .connected {
-                    call.phase = .connecting
-                }
-
-            case .connected:
-                call.phase = .connected
-                if call.connectedAt == nil {
-                    call.connectedAt = Date()
-                    callKit.reportConnected(call)
-                }
-
-            case .disconnected:
-                call.phase = .reconnecting
-
-            case .failed:
-                call.phase = .ending
-                call.localFailureReason = .connectivityError
-
-            case .new, .closed, .unknown:
-                break
-            }
-            activeCall = call
-            if state == .failed {
-                await rtc.stop(session: session)
-                guard let current = activeCall, current.id == call.id else { return }
-                if case .finished = current.phase { return }
-            }
-            do {
-                let operation = try await runtime.reportCallMediaState(
-                    state,
-                    sessionID: session.sessionID,
-                    account: call.owner
-                )
-                track(operation, as: .media(call.id), account: call.owner)
-            } catch {
-                log("media state report failed", owner: call.owner, callID: call.id, error: error)
-            }
-
-        case .failed(let session, let message):
-            guard let call = matchingCall(session), !call.isEndingOrFinished else { return }
-            log("WebRTC failure", owner: call.owner, callID: call.id, message: message)
-            await failMedia(call, reason: .connectivityError)
-
-        case .localVideo(let session, let available):
-            update(session) {
-                $0.isLocalVideoAvailable = available
-                $0.isVideoEnabled = available
-            }
-
-        case .remoteVideo(let session, let available):
-            update(session) { $0.isRemoteVideoAvailable = available }
-
-        case .muted(let session, let muted):
-            update(session) { $0.isMuted = muted }
-
-        case .speaker(let session, let enabled):
-            update(session) { $0.isSpeakerEnabled = enabled }
-        }
-    }
-
-    private func track(_ operationID: XMPPOperationID, as operation: OperationKind, account: BareJID) {
-        operationTasks[operationID]?.task.cancel()
-        let task = Task { [weak self, runtime] in
-            do {
-                guard let clientID = await runtime.clientID(for: account) else {
-                    throw XMPPError.from(code: AXC_STATUS_NOT_FOUND)
-                }
-                let result = try await runtime.waitForCompletion(operationID, clientID: clientID)
-                guard !Task.isCancelled else { return }
-                await self?.complete(operationID, operation: operation, result: result, error: nil)
-            } catch is CancellationError {
-                return
-            } catch {
-                guard !Task.isCancelled else { return }
-                await self?.complete(operationID, operation: operation, result: nil, error: error)
-            }
-        }
-        operationTasks[operationID] = OperationTask(kind: operation, task: task)
-    }
-
-    private func complete(
-        _ operationID: XMPPOperationID,
-        operation: OperationKind,
-        result: XMPPActionResult?,
-        error: (any Error)?
-    ) async {
-        operationTasks.removeValue(forKey: operationID)
-        if let owner = cancelledStartAccounts.removeValue(forKey: operationID) {
-            guard error == nil, let sessionID = result?.sessionID else { return }
-            _ = try? await runtime.endCall(sessionID: sessionID, reason: .cancel, account: owner)
-            return
-        }
-        guard let call = activeCall, call.id == operation.callID else { return }
-
-        guard let error else {
-            if case .start = operation {
-                guard call.startOperationID == operationID else { return }
-                guard let result else { return }
-                var updated = call
-                guard Self.bindStartSession(operationID: operationID, result: result, call: &updated) else {
-                    await finish(callID: call.id, reason: .applicationError, reportCallKit: true)
-                    return
-                }
-                activeCall = updated
-                if updated.cancelBeforeSession {
-                    await sendEnd(callID: updated.id, reason: .cancel)
-                    return
-                }
-                if updated.isVideo {
-                    await ensureWebRTCStarted(callID: updated.id)
-                }
-                return
-            }
-            if case .description = operation {
-                var updated = call
-                updated.isLocalDescriptionPending = false
-                updated.isLocalDescriptionSubmitted = true
-                activeCall = updated
-                let candidates = pendingLocalICE.removeValue(forKey: call.id) ?? []
-                guard let session = updated.session else { return }
-                for candidate in candidates {
-                    await sendLocalICE(candidate, session: session)
-                }
-            }
-            return
-        }
-
-        if isTransient(error) {
-            switch operation {
-            case .media, .candidate:
-                log(
-                    "call action interrupted by reconnect",
-                    owner: call.owner,
-                    callID: call.id,
-                    error: error
-                )
-                return
-
-            case .start:
-                var updated = call
-                updated.startOperationID = nil
-                updated.phase = .reconnecting
-                activeCall = updated
-                log(
-                    "outgoing call start interrupted by reconnect",
-                    owner: call.owner,
-                    callID: call.id,
-                    error: error
-                )
-                return
-
-            case .respond, .description:
-                log(
-                    "call signaling interrupted by reconnect",
-                    owner: call.owner,
-                    callID: call.id,
-                    error: error
-                )
-                await finish(callID: call.id, reason: .accountUnavailable, reportCallKit: true)
-                return
-
-            case .end:
-                break
-            }
-        }
-
-        switch operation {
-        case .start:
-            var updated = call
-            updated.startOperationID = nil
-            activeCall = updated
-            if Self.shouldRetryOutgoingStart(error) {
-                updated.phase = .reconnecting
-                activeCall = updated
-                return
-            }
-            await finish(
-                callID: call.id,
-                reason: Self.outgoingStartFailureReason(error),
-                reportCallKit: true
-            )
-
-        case .description, .respond, .media:
-            await finish(
-                callID: call.id,
-                reason: finishReason(error, fallback: .applicationError),
-                reportCallKit: true
-            )
-
-        case .candidate:
-            log("call action failed", owner: call.owner, callID: call.id, error: error)
-
-        case .end:
-            log("call end action failed", owner: call.owner, callID: call.id, error: error)
-            let reason: Call.FinishReason = call.connectedAt == nil ? .cancelled : .ended
-            await finish(callID: call.id, reason: reason, reportCallKit: false)
-        }
-    }
-
-    func handleSignalingInterruption(account: BareJID) {
-        guard var call = activeCall, call.owner == account, !call.isEndingOrFinished else { return }
-        guard call.mediaState != .connected else { return }
-        call.phase = .reconnecting
-        activeCall = call
-    }
-
-    func isTransient(_ error: any Error) -> Bool {
-        (error as? XMPPError)?.code == Int32(AXC_STATUS_INTERRUPTED.rawValue)
-    }
-
-    func finishReason(
-        _ error: any Error,
-        fallback: Call.FinishReason
-    ) -> Call.FinishReason {
-        guard let error = error as? XMPPError else {
-            return fallback
-        }
-        let detail = error.serverText?.lowercased() ?? ""
-        guard
-            error.code == Int32(AXC_STATUS_CONSTRAINT.rawValue),
-            detail.contains("trust") || detail.contains("identity")
-        else {
-            return fallback
-        }
-        return .identityUntrusted
-    }
-
-    func sendLocalICE(_ ice: WebRTCWrapper.ICE, session: CallSessionIdentity) async {
-        guard let call = matchingCall(session), !call.isEndingOrFinished else { return }
-        do {
-            let operation = try await runtime.addCallICECandidate(
-                ice.sdp,
-                mid: ice.mid,
-                mLineIndex: ice.index,
-                sessionID: session.sessionID,
-                account: call.owner
-            )
-            track(operation, as: .candidate(call.id), account: call.owner)
-        } catch {
-            log("local ICE submission failed", owner: call.owner, callID: call.id, error: error)
-        }
-    }
-
-    func ensureWebRTCStarted(callID: UUID) async {
-        guard var call = activeCall, call.id == callID, !call.isWebRTCStarted, let session = call.session else { return }
-        call.isWebRTCStarted = true
-        activeCall = call
-        await rtc.start(session: session, video: call.isVideo, services: services[call.owner] ?? [])
-        if await rtc.updateICEServers(session: session, services: services[call.owner] ?? []) == false {
-            log("WebRTC ICE server update failed", owner: call.owner, sessionID: session.sessionID)
-        }
-        guard let current = matchingCall(session), !current.isEndingOrFinished else {
-            await rtc.stop(session: session)
-            return
-        }
-        await rtc.setMuted(current.isMuted)
-        await rtc.setSpeaker(current.isSpeakerEnabled)
-        if current.isVideo, !current.isVideoEnabled {
-            await rtc.setVideo(false)
-        }
-    }
-
-    func sendEnd(callID: UUID, reason: XMPPCallReason) async {
-        guard var call = activeCall, call.id == callID, let sessionID = call.sessionID else { return }
-        call.phase = .ending
-        activeCall = call
-        await rtc.stop(session: call.session)
-        guard let current = activeCall, current.id == callID else { return }
-        if case .finished = current.phase { return }
-        call = current
-        do {
-            let operation = try await runtime.endCall(sessionID: sessionID, reason: reason, account: call.owner)
-            track(operation, as: .end(callID), account: call.owner)
-        } catch {
-            log("call end failed", owner: call.owner, callID: call.id, error: error)
-            await finish(callID: call.id, reason: finishReason(reason), reportCallKit: true)
-        }
-    }
-
-    func failMedia(_ call: Call, reason: Call.FinishReason) async {
-        guard !call.isEndingOrFinished else { return }
-        guard let session = call.session else {
-            await finish(callID: call.id, reason: reason, reportCallKit: true)
-            return
-        }
-        var updated = call
-        updated.phase = .ending
-        updated.localFailureReason = reason
-        activeCall = updated
-        await rtc.stop(session: session)
-        guard let current = activeCall, current.id == call.id else { return }
-        if case .finished = current.phase { return }
-        do {
-            let operation = try await runtime.reportCallMediaState(.failed, sessionID: session.sessionID, account: call.owner)
-            track(operation, as: .media(call.id), account: call.owner)
-        } catch {
-            await finish(callID: call.id, reason: reason, reportCallKit: true)
         }
     }
 }
 
-extension CallsModel {
-    nonisolated static func shouldRetryOutgoingStart(_ error: any Error) -> Bool {
-        guard let error = error as? XMPPError else { return false }
-        return error.code == Int32(AXC_STATUS_INTERRUPTED.rawValue) ||
-            error.code == Int32(AXC_STATUS_CLOSED.rawValue) ||
-            error.code == Int32(AXC_STATUS_IO.rawValue)
-    }
-
-    nonisolated static func outgoingStartFailureReason(_ error: any Error) -> Call.FinishReason {
-        guard let error = error as? XMPPError else { return .applicationError }
-        switch error.code {
-        case Int32(AXC_STATUS_BUSY.rawValue):
-            return .busy
-
-        case Int32(AXC_STATUS_TIMEOUT.rawValue):
-            return .timeout
-
-        default:
-            return .applicationError
-        }
-    }
-
-    nonisolated static func bindStartSession(
-        operationID: XMPPOperationID,
-        result: XMPPActionResult,
-        call: inout Call
-    ) -> Bool {
-        guard call.startOperationID == operationID, call.sessionID == nil, let sessionID = result.sessionID else {
-            return false
-        }
-        call.startOperationID = nil
-        call.sessionID = sessionID
-        call.signalingState = .outgoingProposed
-        return true
-    }
-
-    nonisolated static func isAnsweredElsewhere(_ event: XMPPCallEvent, call: Call) -> Bool {
-        call.direction == .incoming &&
-            call.signalingOrigin == .jmi &&
-            event.state == .proceeded &&
-            !event.selectedHere
-    }
-
-    nonisolated static func shouldCancelRestoredOutgoingProposal(
-        account: BareJID,
-        sessionID: String,
-        activeCall: Call?
-    ) -> Bool {
-        guard let activeCall else { return true }
-        guard activeCall.owner == account, activeCall.direction == .outgoing else { return true }
-        guard !activeCall.isEndingOrFinished else { return true }
-        guard let localSessionID = activeCall.sessionID else { return false }
-        return localSessionID != sessionID
-    }
-}
-
+// MARK: - Helpers
 private extension CallsModel {
-    func finish(callID: UUID, reason: Call.FinishReason, reportCallKit: Bool) async {
-        guard var call = activeCall, call.id == callID else { return }
-        if case .finished = call.phase { return }
-        let suppressUI = call.direction == .incoming && !call.isAnswered
-        call.phase = .finished(reason)
-        call.finishedAt = Date()
-        activeCall = call
-        await rtc.stop(session: call.session)
-        if call.direction == .outgoing, call.sessionID == nil, let operationID = call.startOperationID {
-            cancelledStartAccounts[operationID] = call.owner
-        }
-        cancelOperationTasks(for: callID)
-        pendingLocalICE.removeValue(forKey: callID)
-        pendingRemoteICE.removeValue(forKey: callID)
-
-        if reportCallKit {
-            let endedReason = Self.callKitReason(reason)
-            if call.isKnownToCallKit {
-                callKit.reportEnded(call, reason: endedReason)
-            } else if call.direction == .incoming {
-                pendingCallKitEndReasons[call.id] = endedReason
-            }
-        }
-
-        if suppressUI {
-            activeCall = nil
-            return
-        }
-        guard !reason.keepsScreenVisible else { return }
-        cleanupTask?.cancel()
-        cleanupTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(1))
-            guard !Task.isCancelled, self?.activeCall?.id == callID else { return }
-            self?.activeCall = nil
-        }
-    }
-
-    func matchingCall(_ event: XMPPCallEvent, account: BareJID) -> Call? {
-        guard
-            let call = activeCall,
-            call.owner == account,
-            let sessionID = event.sessionID,
-            sessionID == call.sessionID
-        else { return nil }
-        return call
-    }
-
-    func matchingCall(_ session: CallSessionIdentity) -> Call? {
-        guard let call = activeCall, call.id == session.callID, call.sessionID == session.sessionID else {
-            return nil
-        }
-        return call
-    }
-
-    func update(_ session: CallSessionIdentity, mutate: (inout Call) -> Void) {
-        guard var call = matchingCall(session) else { return }
+    func update(_ sid: String, _ mutate: (inout ActiveCall) -> Void) {
+        guard var call = activeCall, call.id == sid else { return }
         mutate(&call)
         activeCall = call
     }
 
+    func showNotice(_ text: String) {
+        notice = text
+        noticeTask?.cancel()
+        noticeTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(4))
+            guard !Task.isCancelled else { return }
+            self?.notice = nil
+        }
+    }
+
+    /// The roster name, or the bare JID.
     func contactName(_ peer: BareJID, account: BareJID) async -> String {
-        let snapshot = try? await runtime.rosterSnapshot(for: account)
-        return snapshot?.items.first(where: { $0.jid == peer })?.name ?? peer.rawValue
+        guard let rows = try? await api.rosterGet(account.rawValue) else { return peer.rawValue }
+        let name = rows.first { $0.jid.lowercased() == peer.rawValue }?
+            .name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return name.isEmpty ? peer.rawValue : name
     }
 
     func isKnownContact(_ peer: BareJID, account: BareJID) async -> Bool {
         if peer == account { return true }
-        guard let snapshot = try? await runtime.rosterSnapshot(for: account) else { return false }
-        return snapshot.items.contains { $0.jid == peer }
+        guard let rows = try? await api.rosterGet(account.rawValue) else { return false }
+        return rows.contains { $0.jid.lowercased() == peer.rawValue }
     }
-    // swiftlint:disable:next file_length
 }

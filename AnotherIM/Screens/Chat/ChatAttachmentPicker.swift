@@ -4,25 +4,31 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-enum ChatAttachmentSelection: Equatable {
-    case photo(String)
-    case file(URL, temporary: Bool)
-}
+// swiftlint:disable file_length
 
+/// The composer's attachment sheet: the photo library in a grid with a live
+/// camera tile, a Files picker behind the segmented control, and an optional
+/// caption. Everything it hands back is a `PickedAttachment` pointing at the
+/// app's own temporary copy, so the chat can pass it straight to
+/// `AttachmentService.send` (one message per file, then the caption as a
+/// text message).
 struct ChatAttachmentPicker: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
 
-    @Binding var selection: [ChatAttachmentSelection]
     let selectionLimit: Int
-    let existingSelectionCount: Int
     let allowsFiles: Bool
+    let allowsCaption: Bool
+    let onPick: @MainActor ([PickedAttachment]) -> Void
     let onError: @MainActor (any Error) -> Void
 
     @State private var source = Source.media
+    @State private var selection: [Selection] = []
+    @State private var caption = ""
     @State private var assets: [PHAsset] = []
     @State private var showsFilePicker = false
     @State private var showsCamera = false
+    @State private var isImporting = false
     @State private var inlineError: String?
     @State private var photoAuthorizationStatus = PHAuthorizationStatus.notDetermined
     @State private var cameraAuthorizationStatus = AVAuthorizationStatus.notDetermined
@@ -30,6 +36,42 @@ struct ChatAttachmentPicker: View {
     @State private var cameraTransitioning = false
     @State private var cameraSession: ChatCameraSession?
     @State private var photoLibraryObserver = ChatPhotoLibraryObserver()
+
+    init(
+        selectionLimit: Int = 10,
+        allowsFiles: Bool = true,
+        allowsCaption: Bool = true,
+        onPick: @escaping @MainActor ([PickedAttachment]) -> Void,
+        onError: @escaping @MainActor (any Error) -> Void
+    ) {
+        self.selectionLimit = max(1, selectionLimit)
+        self.allowsFiles = allowsFiles
+        self.allowsCaption = allowsCaption
+        self.onPick = onPick
+        self.onError = onError
+    }
+
+    /// The binding form: what is picked is appended to `selection`, which
+    /// the composer reads when the sheet closes. `existingSelectionCount`
+    /// is what the composer already holds against `selectionLimit`.
+    init(
+        selection: Binding<[PickedAttachment]>,
+        selectionLimit: Int = 10,
+        existingSelectionCount: Int = 0,
+        allowsFiles: Bool = true,
+        allowsCaption: Bool = true,
+        onError: @escaping @MainActor (any Error) -> Void
+    ) {
+        self.init(
+            selectionLimit: max(1, selectionLimit - existingSelectionCount),
+            allowsFiles: allowsFiles,
+            allowsCaption: allowsCaption,
+            onPick: { picked in
+                selection.wrappedValue.append(contentsOf: picked)
+            },
+            onError: onError
+        )
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -39,6 +81,9 @@ struct ChatAttachmentPicker: View {
             }
             Divider()
             mediaGrid
+            if !selection.isEmpty {
+                footer
+            }
         }
         .fileImporter(
             isPresented: $showsFilePicker,
@@ -76,6 +121,11 @@ struct ChatAttachmentPicker: View {
         }
         .onDisappear {
             photoLibraryObserver.stop()
+            for item in selection {
+                if case .captured(let picked) = item, let url = picked.fileURL {
+                    try? FileManager.default.removeItem(at: url)
+                }
+            }
             Task {
                 if let cameraSession {
                     await cameraSession.stop()
@@ -89,6 +139,13 @@ private extension ChatAttachmentPicker {
     enum Source: Hashable {
         case media
         case files
+    }
+
+    /// What the reader has ticked: a library asset by identifier, or a
+    /// capture already on disk.
+    enum Selection: Equatable {
+        case photo(String)
+        case captured(PickedAttachment)
     }
 
     var header: some View {
@@ -138,6 +195,53 @@ private extension ChatAttachmentPicker {
         .padding(.vertical, SharedStyle.Padding.small)
     }
 
+    /// The caption field and the Attach button, once something is ticked.
+    var footer: some View {
+        VStack(spacing: SharedStyle.Spacing.halfBig) {
+            Divider()
+            if allowsCaption {
+                TextField(
+                    String(localized: "Chat.Attachments.caption", defaultValue: "Add a caption…"),
+                    text: $caption,
+                    axis: .vertical
+                )
+                .lineLimit(1 ... 3)
+                .font(SharedStyle.Fonts.body2)
+                .padding(.horizontal, SharedStyle.Padding.medium)
+                .padding(.vertical, SharedStyle.Padding.small)
+                .background(
+                    SharedStyle.Colors.Elements.inactive.opacity(0.12),
+                    in: RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default)
+                )
+                .padding(.horizontal, SharedStyle.Padding.default)
+            }
+
+            Button(action: commit) {
+                HStack(spacing: SharedStyle.Spacing.small) {
+                    if isImporting {
+                        ProgressView()
+                            .controlSize(.small)
+                            .tint(SharedStyle.Colors.Text.primaryButton)
+                    } else {
+                        Image(systemName: "paperclip")
+                    }
+                    Text(String(localized: "Chat.Attachments.attach", defaultValue: "Attach"))
+                    Text("(\(selection.count))")
+                }
+                .font(SharedStyle.Fonts.body2semibold)
+                .foregroundStyle(SharedStyle.Colors.Text.primaryButton)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, SharedStyle.Padding.medium)
+                .background(SharedStyle.Colors.Elements.active, in: RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default))
+            }
+            .buttonStyle(.plain)
+            .disabled(isImporting)
+            .padding(.horizontal, SharedStyle.Padding.default)
+            .padding(.bottom, SharedStyle.Padding.small)
+        }
+        .background(SharedStyle.Colors.Background.light)
+    }
+
     @ViewBuilder
     var mediaGrid: some View {
         if assets.isEmpty, !cameraAvailable, photoAuthorizationStatus != .limited {
@@ -166,7 +270,7 @@ private extension ChatAttachmentPicker {
                         limitedLibraryTile
                     }
                 }
-                .allowsHitTesting(!cameraTransitioning)
+                .allowsHitTesting(!cameraTransitioning && !isImporting)
             }
             .scrollIndicators(.hidden)
         }
@@ -312,12 +416,12 @@ private extension ChatAttachmentPicker {
     }
 
     var remainingSelectionCount: Int {
-        max(0, selectionLimit - existingSelectionCount - selection.count)
+        max(0, selectionLimit - selection.count)
     }
 
     var cameraSelectionCount: Int {
         selection.reduce(into: 0) { count, item in
-            guard case .file(_, temporary: true) = item else { return }
+            guard case .captured = item else { return }
             count += 1
         }
     }
@@ -343,6 +447,64 @@ private extension ChatAttachmentPicker {
         inlineError = nil
     }
 
+    /// Attach: copy the ticked assets out of the library, hand everything
+    /// back with the caption on the first, and close.
+    func commit() {
+        guard !isImporting, !selection.isEmpty else { return }
+        isImporting = true
+        let items = selection
+        let words = caption.trimmingCharacters(in: .whitespacesAndNewlines)
+        Task { @MainActor in
+            defer { isImporting = false }
+            var picked: [PickedAttachment] = []
+            do {
+                for (index, item) in items.enumerated() {
+                    let itemCaption = index == 0 && !words.isEmpty ? words : nil
+                    switch item {
+                    case .captured(let capture):
+                        picked.append(Self.withCaption(capture, itemCaption))
+                    case .photo(let identifier):
+                        let imported = try await PhotoAttachmentImport.load(identifier)
+                        do {
+                            picked.append(try PickedAttachment.file(
+                                imported.url,
+                                name: imported.originalFilename,
+                                declaredMIME: imported.mediaType,
+                                caption: itemCaption,
+                                temporary: true
+                            ))
+                        } catch {
+                            imported.remove()
+                            throw error
+                        }
+                    }
+                }
+            } catch {
+                for item in picked where item.temporary {
+                    if let url = item.fileURL { try? FileManager.default.removeItem(at: url) }
+                }
+                onError(error)
+                return
+            }
+            selection.removeAll()
+            onPick(picked)
+            dismiss()
+        }
+    }
+
+    static func withCaption(_ picked: PickedAttachment, _ caption: String?) -> PickedAttachment {
+        guard let caption else { return picked }
+        return PickedAttachment(
+            source: picked.source,
+            name: picked.name,
+            mime: picked.mime,
+            size: picked.size,
+            caption: caption,
+            voiceDurationMilliseconds: picked.voiceDurationMilliseconds,
+            temporary: picked.temporary
+        )
+    }
+
     func prepareSources() async {
         let photoStatus = await requestPhotoAuthorization()
         photoAuthorizationStatus = photoStatus
@@ -364,11 +526,7 @@ private extension ChatAttachmentPicker {
     func requestPhotoAuthorization() async -> PHAuthorizationStatus {
         let currentStatus = PHPhotoLibrary.authorizationStatus(for: .readWrite)
         guard currentStatus == .notDetermined else { return currentStatus }
-        return await withCheckedContinuation { continuation in
-            PHPhotoLibrary.requestAuthorization(for: .readWrite) { status in
-                continuation.resume(returning: status)
-            }
-        }
+        return await PHPhotoLibrary.requestAuthorization(for: .readWrite)
     }
 
     func refreshPhotoLibrary() {
@@ -488,8 +646,14 @@ private extension ChatAttachmentPicker {
             showsCamera = false
             return
         }
-        selection.append(.file(url, temporary: true))
-        inlineError = nil
+        do {
+            let picked = try PickedAttachment.file(url, temporary: true)
+            selection.append(.captured(picked))
+            inlineError = nil
+        } catch {
+            try? FileManager.default.removeItem(at: url)
+            onError(error)
+        }
         showsCamera = false
     }
 
@@ -500,6 +664,10 @@ private extension ChatAttachmentPicker {
         }
     }
 
+    /// Files: copy each picked document into the app's temporary directory
+    /// (the picker's URLs are security-scoped and short-lived). With nothing
+    /// else ticked they are handed back at once, as before; otherwise they
+    /// join the selection and go with Attach.
     func handleFileSelection(_ result: Result<[URL], any Error>) {
         switch result {
         case .success(let urls):
@@ -512,16 +680,51 @@ private extension ChatAttachmentPicker {
                 inlineError = nil
             }
             guard !selected.isEmpty else { return }
-            selection.append(contentsOf: selected.map {
-                .file($0, temporary: false)
-            })
-            if !overflowed {
-                dismiss()
+            var picked: [PickedAttachment] = []
+            do {
+                for url in selected {
+                    picked.append(try Self.importDocument(url))
+                }
+            } catch {
+                for item in picked {
+                    if let url = item.fileURL { try? FileManager.default.removeItem(at: url) }
+                }
+                onError(error)
+                return
+            }
+            let wasEmpty = selection.isEmpty
+            selection.append(contentsOf: picked.map(Selection.captured))
+            if wasEmpty, !overflowed {
+                commit()
             }
 
         case .failure(let error):
             onError(error)
         }
+    }
+
+    static func importDocument(_ url: URL) throws -> PickedAttachment {
+        let accessing = url.startAccessingSecurityScopedResource()
+        defer {
+            if accessing { url.stopAccessingSecurityScopedResource() }
+        }
+        let fileExtension = url.pathExtension
+        let copyURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString.lowercased(), isDirectory: false)
+            .appendingPathExtension(fileExtension.isEmpty ? "bin" : fileExtension)
+        var coordinatorError: NSError?
+        var copyError: (any Error)?
+        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordinatorError) { readURL in
+            do {
+                try FileManager.default.copyItem(at: readURL, to: copyURL)
+            } catch {
+                copyError = error
+            }
+        }
+        if let coordinatorError { throw coordinatorError }
+        if let copyError { throw copyError }
+        let declared = UTType(filenameExtension: fileExtension)?.preferredMIMEType
+        return try PickedAttachment.file(copyURL, name: url.lastPathComponent, declaredMIME: declared, temporary: true)
     }
 
     func showLimitError() {
@@ -738,7 +941,7 @@ private struct ChatSystemCamera: UIViewControllerRepresentable {
                 } else {
                     guard
                         let image = info[.originalImage] as? UIImage,
-                        let data = image.jpegData(compressionQuality: 1)
+                        let data = image.jpegData(compressionQuality: 0.9)
                     else {
                         throw CocoaError(.fileReadUnknown)
                     }

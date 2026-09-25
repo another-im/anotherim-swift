@@ -83,13 +83,14 @@ struct ChatReactionGroup {
 }
 
 enum ChatReactionCatalog {
+    /// The quick bar on the message menu (C5): the six of the Qt and JS clients.
     static let quick = [
         "👍",
         "❤️",
         "😂",
-        "🔥",
         "😮",
-        "😢"
+        "😢",
+        "🙏"
     ]
 
     static let groups = [

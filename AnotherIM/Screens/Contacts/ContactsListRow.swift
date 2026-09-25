@@ -3,6 +3,7 @@ import SwiftUI
 struct ContactsListRow: View {
     @Environment(\.router) private var router
     @EnvironmentObject private var env: AppEnvironment
+    @ObservedObject private var avatars: AvatarService
 
     let owner: BareJID
     let jid: BareJID
@@ -10,16 +11,52 @@ struct ContactsListRow: View {
     let item: RosterContactSnapshot?
     let presence: PresenceContactSnapshot?
     let hasIncomingRequest: Bool
+    let isBlocked: Bool
+    let blockingSupported: Bool
     let onRequest: () -> Void
-    let onUnsubscribe: () -> Void
     let onApprove: () -> Void
     let onReject: () -> Void
     let onDelete: () -> Void
     let onBlock: () -> Void
+    let onUnblock: () -> Void
+
+    init(
+        avatars: AvatarService,
+        owner: BareJID,
+        jid: BareJID,
+        displayName: String,
+        item: RosterContactSnapshot?,
+        presence: PresenceContactSnapshot?,
+        hasIncomingRequest: Bool,
+        isBlocked: Bool,
+        blockingSupported: Bool,
+        onRequest: @escaping () -> Void,
+        onApprove: @escaping () -> Void,
+        onReject: @escaping () -> Void,
+        onDelete: @escaping () -> Void,
+        onBlock: @escaping () -> Void,
+        onUnblock: @escaping () -> Void
+    ) {
+        _avatars = ObservedObject(wrappedValue: avatars)
+        self.owner = owner
+        self.jid = jid
+        self.displayName = displayName
+        self.item = item
+        self.presence = presence
+        self.hasIncomingRequest = hasIncomingRequest
+        self.isBlocked = isBlocked
+        self.blockingSupported = blockingSupported
+        self.onRequest = onRequest
+        self.onApprove = onApprove
+        self.onReject = onReject
+        self.onDelete = onDelete
+        self.onBlock = onBlock
+        self.onUnblock = onUnblock
+    }
 
     var body: some View {
         SharedActionListRow(
-            iconType: iconType,
+            iconType: avatars.iconType(for: jid, account: owner),
             text: displayName,
             avatarLetterSource: displayName,
             isTextPlaceholder: item == nil,
@@ -27,11 +64,12 @@ struct ContactsListRow: View {
             iconOverlay: iconMark,
             subBlock: subBlock
         )
+        .opacity(isBlocked ? 0.6 : 1)
         .onTapGesture {
             startChat()
         }
         .task {
-            await env.avatars.request(jid, account: owner)
+            await avatars.request(jid, account: owner)
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             if item != nil {
@@ -43,49 +81,54 @@ struct ContactsListRow: View {
                 .tint(Color.red)
             }
         }
-        .contextMenu(
-            menuItems: {
-                Section {
-                    subscriptionContextMenu
-                } header: {
-                    Text(.contactsSubscriptionActionsTitle)
-                }
+        .contextMenu {
+            Section {
+                subscriptionContextMenu
+            } header: {
+                Text(.contactsSubscriptionActionsTitle)
+            }
 
-                Divider()
+            Divider()
 
-                Button(String(localized: .contactsActionSendMessage), systemImage: "message", action: startChat)
+            Button(String(localized: .contactsActionSendMessage), systemImage: "message", action: startChat)
 
-                Divider()
+            Divider()
 
-                Button(String(localized: .contactsActionEditContact), action: showContactInfo)
+            Button(String(localized: .contactsActionEditContact), systemImage: "person.text.rectangle", action: showContactInfo)
 
-                Button(String(localized: .contactsActionSelectContact)) {}
-
-                Divider()
-
-                Button(
-                    String(localized: "Contacts.Action.block"),
-                    systemImage: "hand.raised.fill",
-                    role: .destructive,
-                    action: onBlock
-                )
-
-                Divider()
-
-                if item != nil {
-                    Button(String(localized: .contactsActionDeleteContact), systemImage: "trash", role: .destructive) {
-                        showDeleteAlert()
-                    }
+            Button(String(localized: "Contacts.Action.refreshAvatar", defaultValue: "Refresh avatar"), systemImage: "arrow.clockwise") {
+                Task {
+                    await avatars.refresh(jid, account: owner)
                 }
             }
-            // preview: {
-            //     ConversationPreviewScreen()
-            //         .frame(width: 400, height: 400)
-            //         .task {
-            //             await appStore.send(.conversationsList(.makeAndOpenConversation(with: item.jid)))
-            //         }
-            // }
-        )
+
+            if blockingSupported {
+                Divider()
+
+                if isBlocked {
+                    Button(
+                        String(localized: "Contacts.Action.unblock", defaultValue: "Unblock contact"),
+                        systemImage: "hand.raised.slash",
+                        action: onUnblock
+                    )
+                } else {
+                    Button(
+                        String(localized: "Contacts.Action.block"),
+                        systemImage: "hand.raised.fill",
+                        role: .destructive,
+                        action: showBlockAlert
+                    )
+                }
+            }
+
+            if item != nil {
+                Divider()
+
+                Button(String(localized: .contactsActionDeleteContact), systemImage: "trash", role: .destructive) {
+                    showDeleteAlert()
+                }
+            }
+        }
     }
 }
 
@@ -93,7 +136,7 @@ struct ContactsListRow: View {
 private extension ContactsListRow {
     @ViewBuilder
     func iconMark() -> some View {
-        if receivesPresence {
+        if receivesPresence, !isBlocked {
             Circle()
                 .fill(presenceColor)
                 .frame(width: 10, height: 10)
@@ -104,12 +147,15 @@ private extension ContactsListRow {
         }
     }
 
-    @ViewBuilder func subBlock() -> some View {
-        if let subscriptionText {
+    @ViewBuilder
+    func subBlock() -> some View {
+        if let subLine {
             HStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(subscriptionText)
-                    Text(String(localized: .contactsSubscriptionLongPressHint))
+                    Text(subLine)
+                    if subscriptionText != nil {
+                        Text(String(localized: .contactsSubscriptionLongPressHint))
+                    }
                 }
                 .font(SharedStyle.Fonts.sub1)
                 .foregroundColor(SharedStyle.Colors.Text.placeholder)
@@ -119,14 +165,23 @@ private extension ContactsListRow {
             EmptyView()
         }
     }
+
+    var subLine: String? {
+        if isBlocked {
+            return String(localized: "Contacts.Status.blocked", defaultValue: "Blocked")
+        }
+        if let subscriptionText {
+            return subscriptionText
+        }
+        if let status = presence?.status, receivesPresence, presence?.isAvailable == true {
+            return status
+        }
+        return nil
+    }
 }
 
 // MARK: - helpers
 private extension ContactsListRow {
-    var iconType: SharedListRowIconType {
-        env.avatars.iconType(for: jid, account: owner)
-    }
-
     func showDeleteAlert() {
         router.showAlert(
             .alert,
@@ -140,6 +195,26 @@ private extension ContactsListRow {
                 onDelete()
             } label: {
                 Text(String(localized: .globalOk))
+            }
+        }
+    }
+
+    func showBlockAlert() {
+        router.showAlert(
+            .alert,
+            title: String(localized: "Contacts.Action.block"),
+            subtitle: String(
+                localized: "Contacts.Block.message",
+                defaultValue: "\(displayName) will not be able to message or call you."
+            )
+        ) {
+            Button(role: .cancel) {} label: {
+                Text(String(localized: .globalCancel))
+            }
+            Button(role: .destructive) {
+                onBlock()
+            } label: {
+                Text(String(localized: "Contacts.Action.block"))
             }
         }
     }
@@ -160,7 +235,7 @@ private extension ContactsListRow {
             ChatScreen(viewModel: .init(
                 appEnv: env,
                 owner: owner,
-                chat: .empty(peerJID: jid),
+                peer: jid,
                 displayName: displayName
             ))
         }
@@ -209,21 +284,7 @@ extension ContactsListRow {
             )
         }
 
-        if hasOutgoingRequest {
-            Button(
-                String(localized: .contactsSubscriptionCancelRequest),
-                systemImage: "xmark.circle",
-                role: .destructive,
-                action: onUnsubscribe
-            )
-        } else if receivesPresence {
-            Button(
-                String(localized: .contactsSubscriptionStopReceiving),
-                systemImage: "eye.slash",
-                role: .destructive,
-                action: onUnsubscribe
-            )
-        } else {
+        if !hasOutgoingRequest, !receivesPresence {
             Button(
                 String(localized: .contactsSubscriptionRequest),
                 systemImage: "person.badge.plus",
@@ -271,131 +332,3 @@ extension ContactsListRow {
         }
     }
 }
-
-// struct ContactsListRow: View {
-//     @Environment(\.router) private var router
-//
-//     let owner: BareJID
-//     let jid: BareJID
-//     let item: RosterContactSnapshot?
-//     let avatar: AvatarSnapshot?
-//     let presence: PresenceContactSnapshot?
-//     let hasIncomingRequest: Bool
-//     let appEnv: AppEnvironment
-//     let onRequest: () -> Void
-//     let onUnsubscribe: () -> Void
-//     let onApprove: () -> Void
-//     let onReject: () -> Void
-//     let onDelete: () -> Void
-//
-//     var body: some View {
-//         VStack(spacing: 0) {
-//             HStack(spacing: SharedStyle.Spacing.default) {
-//                 SharedAvatarView(
-//                     iconType: iconType,
-//                     iconSize: .medium
-//                 )
-//
-//                 VStack(alignment: .leading, spacing: 2) {
-//                     Text(name)
-//                         .foregroundStyle(SharedStyle.Colors.Text.main)
-//                         .font(.body2)
-//                         .lineLimit(1)
-//
-//                     // if item != nil {
-//                     //     Text(presenceText)
-//                     //         .foregroundStyle(SharedStyle.Colors.Text.sub)
-//                     //         .font(.body3)
-//                     //         .lineLimit(1)
-//                     // }
-//                     //
-//                     // Text(subscriptionText)
-//                     //     .foregroundStyle(SharedStyle.Colors.Text.sub)
-//                     //     .font(.body3)
-//                     //     .lineLimit(1)
-//                 }
-//
-//                 Spacer()
-//             }
-//             .contentShape(Rectangle())
-//             .onTapGesture(perform: startChat)
-//
-//             // subscriptionControls
-//         }
-//         .padding(.horizontal, SharedStyle.Padding.default)
-//         .padding(.vertical, SharedStyle.Padding.small)
-//         .background(SharedStyle.Colors.Background.light)
-//         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-//             if item != nil {
-//                 Button {
-//                     showDeleteAlert()
-//                 } label: {
-//                     Label("", systemImage: "trash")
-//                 }
-//                 .tint(Color.red)
-//             }
-//         }
-//         .contextMenu {
-//             subscriptionContextMenu
-//
-//         }
-//     }
-//
-//     @ViewBuilder
-//     private var subscriptionControls: some View {
-//         if hasIncomingRequest {
-//             HStack {
-//                 Text(String(localized:).Contacts.Subscription.incomingPrompt)
-//                     .font(.body3)
-//                     .foregroundStyle(SharedStyle.Colors.Text.sub)
-//
-//                 Spacer()
-//
-//                 Button(String(localized:).Contacts.Subscription.reject, role: .destructive, action: onReject)
-//                 Button(String(localized:).Contacts.Subscription.approve, action: onApprove)
-//             }
-//             .padding(.top, SharedStyle.Padding.small)
-//         }
-//
-//         if hasOutgoingRequest {
-//             HStack {
-//                 Text(String(localized:).Contacts.Subscription.waiting)
-//                     .font(.body3)
-//                     .foregroundStyle(SharedStyle.Colors.Text.sub)
-//
-//                 Spacer()
-//
-//                 Button(String(localized:).Contacts.Subscription.cancelRequest, action: onUnsubscribe)
-//                     .buttonStyle(.bordered)
-//             }
-//             .padding(.top, SharedStyle.Padding.small)
-//         } else if !receivesPresence {
-//             HStack {
-//                 Text(String(localized:).Contacts.Subscription.requestPrompt)
-//                     .font(.body3)
-//                     .foregroundStyle(SharedStyle.Colors.Text.sub)
-//
-//                 Spacer()
-//
-//                 Button(String(localized:).Contacts.Subscription.request, action: onRequest)
-//                     .buttonStyle(.borderedProminent)
-//             }
-//             .padding(.top, SharedStyle.Padding.small)
-//         }
-//
-//         if item?.approved == true, !sharesPresence, !hasIncomingRequest {
-//             HStack {
-//                 Text(String(localized:).Contacts.Subscription.preapproved)
-//                     .font(.body3)
-//                     .foregroundStyle(SharedStyle.Colors.Text.sub)
-//
-//                 Spacer()
-//
-//                 Button(String(localized:).Contacts.Subscription.revokeApproval, action: onReject)
-//                     .buttonStyle(.bordered)
-//             }
-//             .padding(.top, SharedStyle.Padding.small)
-//         }
-//     }
-//
-// }

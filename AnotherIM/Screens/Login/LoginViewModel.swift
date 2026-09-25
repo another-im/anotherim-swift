@@ -1,4 +1,3 @@
-import AnotherXMPPC
 import Foundation
 import SwiftUI
 
@@ -6,76 +5,26 @@ import SwiftUI
 enum LoginPhase: Equatable {
     case idle
     case inProgress
-    case certApprovalRequested(CertificateChallenge)
     case completed(BareJID)
     case error(String)
 }
 
-enum LoginError: Error, Equatable {
-    case invalidCredentials
-    case certificateRejected
-    case serverUnavailable
-    case connectionFailed
-    case certificateApprovalFailed
-    case streamClosed
-    case accountAlreadyExists
-    case unknown
-
-    var localizedText: String {
-        switch self {
-        case .invalidCredentials:
-            String(localized: .loginErrorInvalidCredentials)
-
-        case .certificateRejected:
-            String(localized: .certificateErrorCertificateRejected)
-
-        case .serverUnavailable:
-            String(localized: .loginErrorServerUnavailable)
-
-        case .connectionFailed:
-            String(localized: .loginErrorConnectionFailed)
-
-        case .certificateApprovalFailed:
-            String(localized: .certificateErrorCertificateApprovalFailed)
-
-        case .streamClosed:
-            String(localized: .loginErrorStreamClosed)
-
-        case .accountAlreadyExists:
-            String(localized: .settingsAccountsErrorAlreadyExists)
-
-        case .unknown:
-            String(localized: .loginErrorUnknown)
-        }
-    }
-
-    init(error: XMPPError) {
-        if error.code == Int32(AXC_STATUS_AUTHENTICATION_FAILED.rawValue) {
-            self = .invalidCredentials
-        } else if error.code == Int32(AXC_STATUS_CERTIFICATE_UNTRUSTED.rawValue) {
-            self = .certificateRejected
-        } else if error.code == Int32(AXC_STATUS_TIMEOUT.rawValue) {
-            self = .serverUnavailable
-        } else if
-            [AXC_STATUS_IO, AXC_STATUS_TLS, AXC_STATUS_CLOSED]
-                .contains(where: { error.code == Int32($0.rawValue) })
-        {
-            self = .connectionFailed
-        } else {
-            self = .unknown
-        }
-    }
-}
-
 // MARK: - Model
+/// JID + password sign-in over the backend: `account add` + `enable` and a
+/// wait for the first verdict (`AppEnvironment.login`). The words of a
+/// failure are the backend's, except a bad password, which keeps the app's
+/// own wording. There is no certificate step any more (TACKY-MIGRATION.md
+/// §5, D3): the backend's TLS policy decides.
 @MainActor
 final class LoginViewModel: ObservableObject {
     @Published var jidText = ""
     @Published var password = ""
+    /// An optional XEP-0156-less way in: the WebSocket endpoint, under "Advanced".
+    @Published var websocketURL = ""
+    @Published var showsAdvanced = false
     @Published private(set) var loginPhase: LoginPhase = .idle
 
     private let appEnv: AppEnvironment
-    private let worker = LoginWorker()
     private var loginTask: Task<Void, Never>?
     private var attemptNumber = 0
 
@@ -88,17 +37,33 @@ final class LoginViewModel: ObservableObject {
     }
 
     var isInputValid: Bool {
-        Self.makeBareJID(from: jidText) != nil && !password.isEmpty
+        Self.makeBareJID(from: jidText) != nil && !password.isEmpty && websocketURLError == nil
     }
 
     var isLoading: Bool {
-        switch loginPhase {
-        case .inProgress, .certApprovalRequested:
-            true
+        if case .inProgress = loginPhase { return true }
+        return false
+    }
 
-        case .idle, .completed, .error:
-            false
+    var websocketURLError: String? {
+        Self.websocketURLError(for: websocketURL)
+    }
+
+    /// A WebSocket URL, when given, must be `ws://` or `wss://` with a host;
+    /// empty is fine (the backend resolves the server). Shared by the
+    /// sign-up and the account page.
+    static func websocketURLError(for text: String) -> String? {
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty else { return nil }
+        guard
+            let url = URL(string: value),
+            let scheme = url.scheme?.lowercased(),
+            scheme == "ws" || scheme == "wss",
+            url.host != nil
+        else {
+            return String(localized: "Login.Error.invalidWebsocketUrl", defaultValue: "Enter a ws:// or wss:// address")
         }
+        return nil
     }
 
     func startLogin() {
@@ -111,19 +76,10 @@ final class LoginViewModel: ObservableObject {
         }
     }
 
-    func approveCert() async {
-        await worker.finishCertificateChallenge(approved: true)
-    }
-
-    func rejectCert() async {
-        await worker.finishCertificateChallenge(approved: false)
-    }
-
-    func reset() async {
+    func reset() {
         attemptNumber += 1
         loginTask?.cancel()
         loginTask = nil
-        await worker.reset()
         loginPhase = .idle
     }
 
@@ -141,177 +97,40 @@ final class LoginViewModel: ObservableObject {
         }
 
         guard let bareJID = Self.makeBareJID(from: jidText), !password.isEmpty else {
-            loginPhase = .error(LoginError.invalidCredentials.localizedText)
+            loginPhase = .error(String(localized: .loginErrorInvalidCredentials))
             return
         }
 
+        let endpoint = websocketURL.trimmingCharacters(in: .whitespacesAndNewlines)
         loginPhase = .inProgress
         do {
-            try await appEnv.ensureAccountCanBeAdded(bareJID)
-            let runtime = try appEnv.xmppRuntime()
-            let applicationSupportURL = try appEnv.vault.applicationSupportURL
-            let result = try await worker.authenticate(
-                bareJID: bareJID,
-                password: password,
-                runtime: runtime,
-                applicationSupportURL: applicationSupportURL
-            ) { [weak self] phase in
-                guard self?.attemptNumber == currentAttempt else { return }
-                self?.loginPhase = phase
-            }
-
+            try await appEnv.login(bareJID, password: password, websocketURL: endpoint.isEmpty ? nil : endpoint)
             guard attemptNumber == currentAttempt else { return }
-            try await appEnv.saveAndStartAccount(
-                result.account,
-                provisionalClientID: result.clientID,
-                onPromoted: {
-                    await self.worker.forgetProvisionalClient()
-                }
-            )
-            guard attemptNumber == currentAttempt else { return }
-            loginPhase = .completed(result.account.bareJID)
+            loginPhase = .completed(bareJID)
         } catch is CancellationError {
-            if attemptNumber == currentAttempt {
-                await worker.reset()
-            }
-        } catch is AccountManagementError {
-            await handleFailure(.accountAlreadyExists, attempt: currentAttempt)
-        } catch let error as LoginError {
-            await handleFailure(error, attempt: currentAttempt)
-        } catch let error as XMPPError {
-            await handleFailure(LoginError(error: error), attempt: currentAttempt)
+            // `reset()` ran; the phase is already idle.
         } catch {
-            await handleFailure(.unknown, attempt: currentAttempt)
+            guard attemptNumber == currentAttempt else { return }
+            loginPhase = .error(Self.message(for: error))
         }
     }
 
-    private func handleFailure(_ error: LoginError, attempt: Int) async {
-        guard attemptNumber == attempt else { return }
-        await worker.reset()
-        guard attemptNumber == attempt else { return }
-        loginPhase = .error(error.localizedText)
-    }
-}
-
-private actor LoginWorker {
-    struct Result {
-        let account: AccountRecord
-        let clientID: XMPPClientID
-    }
-
-    private var runtime: XMPPRuntime?
-    private var provisionalAccount: AccountRecord?
-    private var provisionalClientID: XMPPClientID?
-    private var applicationSupportURL: URL?
-    private var certificateContinuation: CheckedContinuation<Bool, Never>?
-
-    func authenticate(
-        bareJID: BareJID,
-        password: String,
-        runtime: XMPPRuntime,
-        applicationSupportURL: URL,
-        setPhase: @escaping @MainActor @Sendable (LoginPhase) -> Void
-    ) async throws -> Result {
-        await reset()
-
-        let account = try AccountRecord.provisional(bareJID: bareJID, password: password)
-        let clientID = try await runtime.addLoginClient(
-            account,
-            applicationSupportURL: applicationSupportURL
-        )
-        self.runtime = runtime
-        provisionalAccount = account
-        provisionalClientID = clientID
-        self.applicationSupportURL = applicationSupportURL
-
-        let events = await runtime.events()
-        _ = try await runtime.connect(clientID)
-
-        for await event in events where event.clientID == clientID {
-            try Task.checkCancellation()
-
-            switch event.kind {
-            case .sessionReady:
-                return Result(
-                    account: account,
-                    clientID: clientID
-                )
-
-            case .certificateChallenge(let challenge):
-                let approved = await requestCertificateDecision(
-                    challenge: challenge,
-                    setPhase: setPhase
-                )
-                if approved {
-                    await setPhase(.inProgress)
-                    _ = try await runtime.approveCertificate(challenge, for: clientID)
-                } else {
-                    _ = try? await runtime.rejectCertificate(challenge, for: clientID)
-                    throw LoginError.certificateRejected
-                }
-
-            case .saslFailed(let error), .error(let error):
-                throw error
-
-            case .actionResult(let result):
-                if let error = result.error {
-                    throw error
-                }
-                if result.status == .failed || result.status == .cancelled {
-                    throw LoginError.streamClosed
-                }
-
-            case .disconnected(let error):
-                if let error {
-                    throw error
-                }
-                throw LoginError.streamClosed
-
-            default:
-                break
-            }
+    /// The backend's text, except for a bad password, where the app's own
+    /// wording is kept.
+    static func message(for error: any Error) -> String {
+        if let error = error as? AccountManagementError {
+            return error.localizedDescription
         }
-
-        throw LoginError.streamClosed
-    }
-
-    func finishCertificateChallenge(approved: Bool) {
-        certificateContinuation?.resume(returning: approved)
-        certificateContinuation = nil
-    }
-
-    func forgetProvisionalClient() {
-        provisionalAccount = nil
-        provisionalClientID = nil
-        applicationSupportURL = nil
-        runtime = nil
-        finishCertificateChallenge(approved: false)
-    }
-
-    func reset() async {
-        finishCertificateChallenge(approved: false)
-        if let runtime, let provisionalClientID {
-            try? await runtime.removeClient(provisionalClientID)
-        }
-        if let provisionalAccount, let applicationSupportURL {
-            try? provisionalAccount.removeStorage(applicationSupportURL: applicationSupportURL)
-        }
-        provisionalAccount = nil
-        provisionalClientID = nil
-        applicationSupportURL = nil
-        runtime = nil
-    }
-
-    private func requestCertificateDecision(
-        challenge: CertificateChallenge,
-        setPhase: @escaping @MainActor @Sendable (LoginPhase) -> Void
-    ) async -> Bool {
-        finishCertificateChallenge(approved: false)
-        return await withCheckedContinuation { continuation in
-            certificateContinuation = continuation
-            Task { @MainActor in
-                setPhase(.certApprovalRequested(challenge))
-            }
+        let xmppError = XMPPError.from(error)
+        switch xmppError.kind {
+        case .authenticationFailed:
+            return String(localized: .loginErrorInvalidCredentials)
+        case .alreadyExists:
+            return String(localized: .settingsAccountsErrorAlreadyExists)
+        case .timeout:
+            return String(localized: .loginErrorServerUnavailable)
+        default:
+            return xmppError.message.isEmpty ? String(localized: .loginErrorUnknown) : xmppError.message
         }
     }
 }

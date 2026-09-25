@@ -1,16 +1,20 @@
-import AnotherXMPPC
 import Foundation
 import SwiftUI
+import UIKit
 
+/// The account page (porting guide A1): what `account get` and `nick get`
+/// say, saved field by field -- `account set` for the endpoint, `account
+/// changePassword` (XEP-0077) at the server, `nick set` as a request -- and
+/// the actions of the rail menu (A8): enable, disable, remove, and the
+/// XEP-0077 removal at the server.
 @MainActor
 final class AccountSettingsViewModel: ObservableObject {
     @Published private(set) var account: AccountRecord?
     @Published private(set) var connection: XMPPConnectionState = .stopped
     @Published var nickname = ""
     @Published private(set) var savedNickname = ""
-    @Published private(set) var savedStatusMessage = ""
-    @Published private(set) var registrationChallenge: RegistrationChallenge?
-    @Published private(set) var registrationInitialValues: [String: [String]] = [:]
+    @Published var websocketURL = ""
+    @Published private(set) var savedWebsocketURL = ""
     @Published private(set) var isWorking = false
     @Published var errorMessage: String?
 
@@ -18,20 +22,24 @@ final class AccountSettingsViewModel: ObservableObject {
     private let bareJID: BareJID
     private var eventsTask: Task<Void, Never>?
     private var loadGeneration: UInt64 = 0
-    private var nickRefreshRequested = false
-    private var registrationContinuation: CheckedContinuation<[String: [String]]?, Never>?
 
     init(appEnv: AppEnvironment, account: AccountRecord) {
         self.appEnv = appEnv
         bareJID = account.bareJID
         self.account = account
-        applyStatusMessage(account.statusMessage)
+        websocketURL = account.websocketURL
+        savedWebsocketURL = account.websocketURL
     }
 
     deinit {
         eventsTask?.cancel()
     }
 
+    var owner: BareJID {
+        bareJID
+    }
+
+    /// The nick and the avatar are published over PEP: the session must be up.
     var canEditProfile: Bool {
         account?.enabled == true && connection.permitsOnlineActions
     }
@@ -40,12 +48,17 @@ final class AccountSettingsViewModel: ObservableObject {
         canEditProfile && normalized(nickname) != normalized(savedNickname)
     }
 
-    func canSaveStatusMessage(_ statusMessage: String) -> Bool {
-        account != nil && normalized(statusMessage) != normalized(savedStatusMessage)
-    }
-
+    /// The XEP-0077 requests go to the server over the live session.
     var canUseServerControls: Bool {
         account?.enabled == true && connection.permitsOnlineActions
+    }
+
+    var canSaveWebsocketURL: Bool {
+        websocketURL.trimmingCharacters(in: .whitespacesAndNewlines) != savedWebsocketURL && websocketURLError == nil
+    }
+
+    var websocketURLError: String? {
+        LoginViewModel.websocketURLError(for: websocketURL)
     }
 
     func activate() async {
@@ -58,14 +71,13 @@ final class AccountSettingsViewModel: ObservableObject {
         }
     }
 
+    // MARK: Profile
+
+    /// `nick set {acc, nick}`: a request, so the save counts as done when it replies.
     func saveNickname() async {
         let value = normalized(nickname) ?? ""
-        let succeeded = await perform(requireOnline: true) { runtime, clientID in
-            let operationID = try await runtime.setNick(
-                value.isEmpty ? nil : value,
-                account: self.bareJID
-            )
-            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
+        let succeeded = await perform(requireOnline: true) { runtime in
+            try await runtime.api.nickSet(self.bareJID.rawValue, nick: value)
         }
         if succeeded {
             savedNickname = value
@@ -73,63 +85,76 @@ final class AccountSettingsViewModel: ObservableObject {
         }
     }
 
-    func saveStatusMessage(_ statusMessage: String) async -> Bool {
-        guard !isWorking, let account else { return false }
-        let value = normalized(statusMessage)
-        isWorking = true
-        defer { isWorking = false }
-
+    func publishAvatar(_ image: UIImage) async {
+        errorMessage = nil
         do {
-            try await appEnv.updateAccountStatusMessage(value, for: bareJID)
-            savedStatusMessage = value ?? ""
+            try await appEnv.avatars.publishAvatar(image, account: bareJID)
         } catch {
-            errorMessage = error.localizedDescription
-            return false
-        }
-
-        guard account.enabled else { return true }
-
-        do {
-            let runtime = try appEnv.xmppRuntime()
-            guard let clientID = await runtime.clientID(for: bareJID) else { return true }
-
-            let initialOperationID = try await runtime.setInitialPresence(status: value, account: bareJID)
-            _ = try await runtime.waitForCompletion(initialOperationID, clientID: clientID)
-
-            guard connection.permitsOnlineActions else { return true }
-            let operationID = try await runtime.setPresenceAvailable(status: value, account: bareJID)
-            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-        return true
-    }
-
-    func clearMessageHistory() async -> Bool {
-        await perform(requireOnline: false) { runtime, clientID in
-            let operationID = try await runtime.clearMessageHistory(account: self.bareJID)
-            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
+            errorMessage = XMPPError.from(error).message
         }
     }
 
-    func changePassword(_ password: String) async -> Bool {
+    func clearAvatar() async {
+        errorMessage = nil
+        do {
+            try await appEnv.avatars.clearAvatar(account: bareJID)
+        } catch {
+            errorMessage = XMPPError.from(error).message
+        }
+    }
+
+    // MARK: Connection settings
+
+    /// `account set {acc, websocket_url}`; `""` means TCP. Takes effect at the next connect.
+    func saveWebsocketURL() async {
+        let value = websocketURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard websocketURLError == nil else { return }
+        let succeeded = await perform(requireOnline: false) { runtime in
+            await runtime.api.accountSet(self.bareJID.rawValue, websocketURL: value)
+        }
+        if succeeded {
+            savedWebsocketURL = value
+            websocketURL = value
+            _ = try? await appEnv.reloadAccounts()
+        }
+    }
+
+    /// The password kept here, without telling the server (a password changed elsewhere).
+    func updateStoredPassword(_ password: String) async -> Bool {
         guard !password.isEmpty else { return false }
-        return await performRegistrationAction(newPassword: password) { runtime in
-            try await runtime.changePassword(password, account: self.bareJID)
-        } onSuccess: {
+        return await perform(requireOnline: false) { _ in
             try await self.appEnv.updateAccountPassword(password, for: self.bareJID)
         }
     }
 
-    func deleteAccountFromServer() async -> Bool {
-        guard let account else { return false }
-        return await performRegistrationAction(newPassword: nil) { runtime in
-            try await runtime.unregister(account: self.bareJID)
-        } onSuccess: {
-            try await self.appEnv.removeAccountLocally(account)
+    /// XEP-0077 change at the server, then the stored copy.
+    func changePasswordAtServer(_ password: String) async -> Bool {
+        guard !password.isEmpty else { return false }
+        return await perform(requireOnline: true) { runtime in
+            try await runtime.api.accountChangePassword(self.bareJID.rawValue, password: password)
+            try await self.appEnv.updateAccountPassword(password, for: self.bareJID)
         }
     }
 
+    // MARK: Actions
+
+    func setEnabled(_ enabled: Bool) async {
+        _ = await perform(requireOnline: false) { _ in
+            try await self.appEnv.setAccountEnabled(enabled, for: self.bareJID)
+        }
+        if let runtime = try? appEnv.xmppRuntime() {
+            await reload(runtime: runtime)
+        }
+    }
+
+    /// `message clearHistory {acc}`: every chat of the account, on this device.
+    func clearMessageHistory() async -> Bool {
+        await perform(requireOnline: false) { runtime in
+            try await runtime.api.messageClearHistory(self.bareJID.rawValue)
+        }
+    }
+
+    /// Forget the account and its local cache; the server keeps it.
     func removeAccountLocally() async -> Bool {
         guard !isWorking, let account else { return false }
         isWorking = true
@@ -139,25 +164,24 @@ final class AccountSettingsViewModel: ObservableObject {
             try await appEnv.removeAccountLocally(account)
             return true
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = XMPPError.from(error).message
             return false
         }
     }
 
-    func finishRegistrationChallenge(values: [String: [String]]) {
-        guard let continuation = registrationContinuation else { return }
-        registrationContinuation = nil
-        registrationChallenge = nil
-        registrationInitialValues = [:]
-        continuation.resume(returning: values)
-    }
+    /// XEP-0077 `<remove/>` at the server, then the local copy.
+    func deleteAccountFromServer() async -> Bool {
+        guard !isWorking, let account, canUseServerControls else { return false }
+        isWorking = true
+        defer { isWorking = false }
 
-    func cancelRegistrationChallenge() {
-        guard let continuation = registrationContinuation else { return }
-        registrationContinuation = nil
-        registrationChallenge = nil
-        registrationInitialValues = [:]
-        continuation.resume(returning: nil)
+        do {
+            try await appEnv.unregisterAccount(account)
+            return true
+        } catch {
+            errorMessage = XMPPError.from(error).message
+            return false
+        }
     }
 }
 
@@ -179,9 +203,13 @@ private extension AccountSettingsViewModel {
         let generation = loadGeneration
 
         do {
-            account = try await appEnv.accounts().first { $0.bareJID == bareJID }
+            let records = try await appEnv.reloadAccounts()
+            account = records.first { $0.bareJID == bareJID }
             guard generation == loadGeneration, let account else { return }
-            applyStatusMessage(account.statusMessage)
+            if websocketURL == savedWebsocketURL {
+                websocketURL = account.websocketURL
+            }
+            savedWebsocketURL = account.websocketURL
             connection = await runtime.state(for: bareJID)
             guard generation == loadGeneration else { return }
 
@@ -189,63 +217,60 @@ private extension AccountSettingsViewModel {
                 clearRuntimeState()
                 return
             }
-
-            if let nick = try? await runtime.nickSnapshot(for: bareJID, account: bareJID) {
-                applyNickname(nick.value)
-            }
-            if connection.permitsOnlineActions {
-                await refreshNickIfNeeded(runtime: runtime)
-            }
+            await refreshNick(runtime: runtime)
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = XMPPError.from(error).message
         }
     }
 
     func handle(_ event: XMPPEvent, runtime: XMPPRuntime) async {
-        guard event.account == bareJID else { return }
-
-        if event.kind.affectsConnectionState {
-            connection = await runtime.state(for: bareJID)
-            if connection.permitsOnlineActions {
-                await refreshNickIfNeeded(runtime: runtime)
-            }
-        }
-
         switch event.kind {
-        case .nickChanged(let nick) where nick.jid == bareJID:
-            applyNickname(nick.value)
+        case .accountAdded, .accountRemoved, .accountEnabled, .accountDisabled:
+            guard event.account == bareJID else { return }
+            await reload(runtime: runtime)
+
+        case .connectionState(let state):
+            guard event.account == bareJID else { return }
+            connection = state
+            if case .ready = state {
+                await refreshNick(runtime: runtime)
+            }
+
+        case .authError, .connError, .disconnected:
+            guard event.account == bareJID else { return }
+            connection = await runtime.state(for: bareJID)
+
+        case .nickChanged(let jid):
+            guard event.account == bareJID, jid.caseInsensitiveCompare(bareJID.rawValue) == .orderedSame else { return }
+            await refreshNick(runtime: runtime)
 
         default:
             break
         }
     }
 
-    func refreshNickIfNeeded(runtime: XMPPRuntime) async {
-        guard !nickRefreshRequested else { return }
-        if (try? await runtime.fetchNick(bareJID, account: bareJID)) != nil {
-            nickRefreshRequested = true
-        }
+    /// `nick get {acc, jid: acc}`.
+    func refreshNick(runtime: XMPPRuntime) async {
+        guard let nick = try? await runtime.api.nickGet(bareJID.rawValue, jid: bareJID.rawValue) else { return }
+        applyNickname(nick)
     }
 
-    func applyNickname(_ value: String?) {
+    func applyNickname(_ value: String) {
         let shouldReplace = normalized(nickname) == normalized(savedNickname)
-        savedNickname = value ?? ""
+        savedNickname = value.trimmingCharacters(in: .whitespacesAndNewlines)
         if shouldReplace {
             nickname = savedNickname
         }
     }
 
-    func applyStatusMessage(_ value: String?) {
-        savedStatusMessage = value ?? ""
-    }
-
     @discardableResult
     func perform(
         requireOnline: Bool,
-        operation: (XMPPRuntime, XMPPClientID) async throws -> Void
+        operation: (XMPPRuntime) async throws -> Void
     ) async -> Bool {
-        guard !isWorking, account?.enabled == true else { return false }
-        if requireOnline, !connection.permitsOnlineActions {
+        guard !isWorking, account != nil else { return false }
+        if requireOnline, !canUseServerControls {
+            errorMessage = AccountManagementError.unavailable(bareJID).localizedDescription
             return false
         }
         isWorking = true
@@ -253,120 +278,12 @@ private extension AccountSettingsViewModel {
 
         do {
             let runtime = try appEnv.xmppRuntime()
-            guard let clientID = await runtime.clientID(for: bareJID) else {
-                throw AccountManagementError.unavailable(bareJID)
-            }
-            try await operation(runtime, clientID)
+            try await operation(runtime)
             return true
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = XMPPError.from(error).message
             return false
         }
-    }
-
-    func performRegistrationAction(
-        newPassword: String?,
-        start: (XMPPRuntime) async throws -> XMPPOperationID,
-        onSuccess: () async throws -> Void
-    ) async -> Bool {
-        guard !isWorking, canUseServerControls else { return false }
-        isWorking = true
-        defer { isWorking = false }
-
-        do {
-            let runtime = try appEnv.xmppRuntime()
-            guard let clientID = await runtime.clientID(for: bareJID) else {
-                throw AccountManagementError.unavailable(bareJID)
-            }
-            try await runRegistrationAction(
-                runtime: runtime,
-                clientID: clientID,
-                newPassword: newPassword,
-                start: start
-            )
-            try await onSuccess()
-            return true
-        } catch is CancellationError {
-            return false
-        } catch {
-            errorMessage = error.localizedDescription
-            return false
-        }
-    }
-
-    func runRegistrationAction(
-        runtime: XMPPRuntime,
-        clientID: XMPPClientID,
-        newPassword: String?,
-        start: (XMPPRuntime) async throws -> XMPPOperationID
-    ) async throws {
-        let events = await runtime.events()
-        let operationID = try await start(runtime)
-        _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
-
-        for await event in events {
-            try Task.checkCancellation()
-            guard event.clientID == clientID else { continue }
-
-            switch event.kind {
-            case .registrationChallenge(let challenge):
-                guard challenge.kind == .form else {
-                    try await cancelRegistration(runtime: runtime, clientID: clientID)
-                    throw XMPPError.from(code: AXC_STATUS_UNSUPPORTED)
-                }
-                guard let values = await requestRegistrationValues(
-                    challenge,
-                    newPassword: newPassword
-                ) else {
-                    try await cancelRegistration(runtime: runtime, clientID: clientID)
-                    throw CancellationError()
-                }
-                let submitID = try await runtime.submitRegistration(values: values, for: clientID)
-                _ = try await runtime.waitForCompletion(submitID, clientID: clientID)
-
-            case .registrationSucceeded:
-                return
-
-            case .registrationFailed(let error):
-                throw error
-
-            case .disconnected(let error):
-                if let error {
-                    throw error
-                }
-                throw XMPPError.from(code: AXC_STATUS_CLOSED)
-
-            default:
-                break
-            }
-        }
-
-        throw XMPPError.from(code: AXC_STATUS_CLOSED)
-    }
-
-    func requestRegistrationValues(
-        _ challenge: RegistrationChallenge,
-        newPassword: String?
-    ) async -> [String: [String]]? {
-        registrationContinuation?.resume(returning: nil)
-        registrationContinuation = nil
-        var values: [String: [String]] = [:]
-        for field in challenge.fields where !field.hidden && !field.fixed {
-            values[field.variable] = field.values
-        }
-        if let newPassword, values["password"] != nil {
-            values["password"] = [newPassword]
-        }
-        registrationChallenge = challenge
-        registrationInitialValues = values
-        return await withCheckedContinuation { continuation in
-            registrationContinuation = continuation
-        }
-    }
-
-    func cancelRegistration(runtime: XMPPRuntime, clientID: XMPPClientID) async throws {
-        let operationID = try await runtime.cancelRegistration(for: clientID)
-        _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
     }
 
     func clearRuntimeState() {

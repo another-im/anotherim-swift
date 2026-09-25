@@ -1,3 +1,4 @@
+import LocalAuthentication
 import SwiftUI
 
 enum PinCodeMode: Equatable {
@@ -5,6 +6,9 @@ enum PinCodeMode: Equatable {
     case unlock
 }
 
+/// The six-digit gate over the backend's keyring (TACKY-MIGRATION.md §8.2):
+/// setup encrypts the store under the PIN and binds it to this device; unlock
+/// opens it with the PIN, or with Face ID / Touch ID through the device slot.
 @MainActor
 final class PinCodeViewModel: ObservableObject {
     @Published private(set) var pinCode = ""
@@ -13,9 +17,11 @@ final class PinCodeViewModel: ObservableObject {
     @Published private(set) var isShaking = false
     @Published private(set) var isBusy = false
 
-    private let mode: PinCodeMode
+    let mode: PinCodeMode
+
     private let env: AppEnvironment
     private var firstPin: String?
+    private var biometricsTried = false
 
     init(mode: PinCodeMode, env: AppEnvironment) {
         self.mode = mode
@@ -23,8 +29,26 @@ final class PinCodeViewModel: ObservableObject {
         updateText()
     }
 
+    /// Whether the unlock screen offers Face ID / Touch ID: the device slot
+    /// exists and the device can prompt.
+    var canUnlockWithBiometrics: Bool {
+        mode == .unlock && env.canUnlockWithBiometrics
+    }
+
+    /// The button's glyph: `faceid` or `touchid`, whatever the device has.
+    var biometricsSymbolName: String {
+        let context = LAContext()
+        var error: NSError?
+        _ = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error)
+        switch context.biometryType {
+        case .faceID: return "faceid"
+        case .touchID: return "touchid"
+        default: return "lock.open"
+        }
+    }
+
     func appendDigit(_ digit: String) {
-        guard pinCode.count < 6 else { return }
+        guard !isBusy, pinCode.count < 6 else { return }
         pinCode += digit
         guard pinCode.count == 6 else { return }
         Task {
@@ -33,8 +57,27 @@ final class PinCodeViewModel: ObservableObject {
     }
 
     func deleteDigit() {
-        guard !pinCode.isEmpty else { return }
+        guard !isBusy, !pinCode.isEmpty else { return }
         pinCode.removeLast()
+    }
+
+    /// Face ID / Touch ID, then the device slot. A refusal shows the
+    /// backend's words; a cancelled prompt shows nothing.
+    func unlockWithBiometrics() async {
+        guard canUnlockWithBiometrics, !isBusy else { return }
+        isBusy = true
+        let err = await env.unlockWithBiometrics()
+        isBusy = false
+        if let err, !err.isEmpty {
+            fail(err)
+        }
+    }
+
+    /// One automatic prompt when the unlock screen first appears.
+    func promptBiometricsOnce() async {
+        guard !biometricsTried, canUnlockWithBiometrics else { return }
+        biometricsTried = true
+        await unlockWithBiometrics()
     }
 
     private func submit() async {
@@ -63,8 +106,14 @@ final class PinCodeViewModel: ObservableObject {
         }
 
         isBusy = true
-        await env.setupPin(pinCode)
+        let err = await env.setupPin(pinCode)
         isBusy = false
+        if let err {
+            // The store was not encrypted; start over and say why.
+            firstPin = nil
+            updateText()
+            fail(err)
+        }
     }
 
     private func unlock() async {

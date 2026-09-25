@@ -23,22 +23,20 @@ options:
     rm -rf ./AnotherIM.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
 
 packages:
-  # The FFI crate, inside another-tacky (the crates of its Cargo workspace
-  # live there since 2026-09-24). Where that checkout is: beside this
+  # The backend: another-tacky's iOS archive as a Swift package
+  # (TACKY-MIGRATION.md Phase 0, ios.mk `libtacky-ios`: product AnotherTacky,
+  # C module CTacky with tacky.h). Where that checkout is: beside this
   # repository -- the another-im workspace, the path committed here -- or the
   # nested submodule ./another-tacky of a clone of this repository alone.
   # xcodegen has no fallback logic, so `make project` resolves it (TACKY= or
   # TACKY_ROOT, else ../another-tacky, else ./another-tacky; README.md) and
   # rewrites the marked line below before running xcodegen. With the
   # workspace layout the line is left as committed.
-  AnotherXMPPC:
-    path: ../another-tacky/another-xmpp-ffi   # tacky-path: written by `make project`
+  AnotherTacky:
+    path: ../another-tacky/dist/ios   # tacky-path: written by `make project`
   SwiftfulRouting:
     url: https://github.com/SwiftfulThinking/SwiftfulRouting
     majorVersion: 5.3.5
-  SQLiteDB:
-    url: https://github.com/skiptools/swift-sqlcipher.git
-    majorVersion: 1.4.0
   Collections:
     url: "https://github.com/apple/swift-collections.git"
     majorVersion: 1.3.0
@@ -59,7 +57,7 @@ settingGroups:
   sharedVersioning:
     base:
       PROJECT_NAME: another.im
-      MARKETING_VERSION: "0.2.0"
+      MARKETING_VERSION: "0.3.0"
       CURRENT_PROJECT_VERSION: 74
 
 
@@ -69,7 +67,9 @@ targets:
     type: application
     platform: iOS
     deploymentTarget: 18.1
-    scheme: {}
+    scheme:
+      testTargets:
+        - AnotherIMTests
 
     info:
       path: Info.plist
@@ -80,7 +80,7 @@ targets:
           NSAllowsArbitraryLoads: true
         NSPhotoLibraryUsageDescription: Allow another.im to access photos and videos you choose to send as attachments
         PHPhotoLibraryPreventAutomaticLimitedAccessAlert: true
-        NSCameraUsageDescription: Allow another.im to use the camera for attachment photos, videos, and video calls
+        NSCameraUsageDescription: Allow another.im to use the camera for attachment photos, videos, video calls and scanning a sign-in code
         NSMicrophoneUsageDescription: Allow another.im to use the microphone for audio and video calls
         NSLocationWhenInUseUsageDescription: Allow app to take your geo to send it in attachment
         NSLocationAlwaysAndWhenInUseUsageDescription: Allow app to take your geo to send it in attachment
@@ -98,6 +98,11 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ANOTHERIM_APP_GROUP_IDENTIFIER: group.im.narayana.anotherim.ios
         ANOTHERIM_KEYCHAIN_ACCESS_GROUP: $(AppIdentifierPrefix)im.narayana.anotherim.shared
+        # The broker the "Sign in via SSO" button suggests (ONE-CLIENT.md
+        # 0.3; the sso_broker_url setting wins once set).
+        SSO_BROKER_URL: https://sso.gosplan.ee
+        NSFaceIDUsageDescription: Unlock another.im with Face ID instead of the PIN
+        NSPhotoLibraryAddUsageDescription: Allow another.im to save pictures you receive
 
     entitlements:
       path: AnotherIM/AnotherIM.entitlements
@@ -136,15 +141,16 @@ targets:
       - sdk: PhotosUI.framework
       - sdk: AVFoundation.framework
       - sdk: CallKit.framework
-      - package: AnotherXMPPC
-        product: AnotherXMPPC
+      - package: AnotherTacky
+        product: AnotherTacky
         link: true
+      - sdk: LocalAuthentication.framework
+      - sdk: WebKit.framework
+      - sdk: Network.framework
       - sdk: PushKit.framework
       - target: AnotherIMNotificationService
         embed: true
       - package: SwiftfulRouting
-        link: true
-      - package: SQLiteDB
         link: true
       - package: Collections
         link: true
@@ -245,5 +251,25 @@ targets:
     dependencies:
       - sdk: Security.framework
       - sdk: CryptoKit.framework
+
+  # XCTest over FakeTransport: the backend actor, the typed API's frame
+  # shapes, the runtime's login and state, the two NOTIFY rules
+  # (TACKY-MIGRATION.md 8.5). Runs inside the app (TEST_HOST) so
+  # `@testable import AnotherIM` reaches the internal types.
+  AnotherIMTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: 18.1
+    sources:
+      - path: AnotherIMTests
+    dependencies:
+      - target: AnotherIM
+    settings:
+      groups:
+        - sharedVersioning
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: im.narayana.anotherim.ios.tests
+        SWIFT_VERSION: "6"
+        GENERATE_INFOPLIST_FILE: true
 
 parallelizeBuild: true

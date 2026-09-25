@@ -1,17 +1,21 @@
 import PhotosUI
 import SwiftfulRouting
 import SwiftUI
+import UIKit
 
+/// One account's page (porting guide A1 and A8): the profile (nick and
+/// avatar), the connection settings, this device's OMEMO keys, the link-a-
+/// device code, and the actions -- enable, remove, delete at the server,
+/// clear the local history.
 struct AccountSettingsScreen: View {
     @Environment(\.router) private var router
     @EnvironmentObject private var env: AppEnvironment
     @EnvironmentObject private var avatars: AvatarService
     @StateObject private var viewModel: AccountSettingsViewModel
     @State private var selectedPhoto: PhotosPickerItem?
-    @State private var isEditingStatus = false
-    @State private var statusDraft = ""
-    @State private var showsPasswordSheet = false
-    @State private var pendingPasswordChange: String?
+    @State private var showsServerPasswordSheet = false
+    @State private var showsStoredPasswordSheet = false
+    @State private var showsEndpointSheet = false
     @State private var showsClearHistoryAlert = false
     @State private var showsLocalRemovalAlert = false
     @State private var showsServerDeletionAlert = false
@@ -24,9 +28,10 @@ struct AccountSettingsScreen: View {
         Form {
             if let account = viewModel.account {
                 profileSection(account)
-                presenceSection
-                stuffSection(account)
-                accountActionsSection(account)
+                accountSection(account)
+                encryptionSection(account)
+                serverSection(account)
+                dangerSection(account)
             } else {
                 ContentUnavailableView(
                     String(localized: .settingsAccountsErrorMissing),
@@ -59,16 +64,17 @@ struct AccountSettingsScreen: View {
                 await importAvatar(item)
             }
         }
-        .onDisappear {
-            viewModel.cancelRegistrationChallenge()
-        }
-        .sheet(
-            isPresented: $showsPasswordSheet,
-            onDismiss: {
-                guard let password = pendingPasswordChange else { return }
-                pendingPasswordChange = nil
+        .sheet(isPresented: $showsServerPasswordSheet) {
+            AccountPasswordSheet(
+                title: String(localized: .settingsAccountPasswordChange),
+                footer: String(
+                    localized: "Settings.Account.password.serverFooter",
+                    defaultValue: "Changed at the server (XEP-0077) and kept here."
+                )
+            ) { password in
+                showsServerPasswordSheet = false
                 Task {
-                    if await viewModel.changePassword(password) {
+                    if await viewModel.changePasswordAtServer(password) {
                         router.showStatusToast(.normal(
                             iconName: "checkmark.circle",
                             title: String(localized: .settingsAccountPasswordChanged)
@@ -76,25 +82,36 @@ struct AccountSettingsScreen: View {
                     }
                 }
             }
-        ) {
-            AccountPasswordSheet { password in
-                pendingPasswordChange = password
-                showsPasswordSheet = false
+        }
+        .sheet(isPresented: $showsStoredPasswordSheet) {
+            AccountPasswordSheet(
+                title: String(localized: "Settings.Account.password.stored", defaultValue: "Stored password"),
+                footer: String(
+                    localized: "Settings.Account.password.storedFooter",
+                    defaultValue: "Only the copy kept on this device changes; use it after the password was changed elsewhere."
+                )
+            ) { password in
+                showsStoredPasswordSheet = false
+                Task {
+                    if await viewModel.updateStoredPassword(password) {
+                        router.showStatusToast(.normal(
+                            iconName: "checkmark.circle",
+                            title: String(localized: .settingsAccountPasswordChanged)
+                        ))
+                    }
+                }
             }
         }
-        .sheet(
-            isPresented: Binding(
-                get: { viewModel.registrationChallenge != nil },
-                set: { if !$0 { viewModel.cancelRegistrationChallenge() } }
-            )
-        ) {
-            if let challenge = viewModel.registrationChallenge {
-                AccountRegistrationChallengeSheet(
-                    challenge: challenge,
-                    initialValues: viewModel.registrationInitialValues,
-                    submit: viewModel.finishRegistrationChallenge(values:),
-                    cancel: viewModel.cancelRegistrationChallenge
-                )
+        .sheet(isPresented: $showsEndpointSheet) {
+            AccountEndpointSheet(
+                current: viewModel.savedWebsocketURL,
+                error: LoginViewModel.websocketURLError(for:)
+            ) { value in
+                showsEndpointSheet = false
+                viewModel.websocketURL = value
+                Task {
+                    await viewModel.saveWebsocketURL()
+                }
             }
         }
         .alert(
@@ -132,7 +149,10 @@ struct AccountSettingsScreen: View {
                 }
             }
         } message: {
-            Text(.settingsAccountRemoveLocalMessage)
+            Text(String(
+                localized: "Settings.Account.removeLocal.cacheMessage",
+                defaultValue: "This deletes its local cache: the message history, the files and the encryption keys on this device. The account stays on the server."
+            ))
         }
         .alert(String(localized: .settingsAccountDeleteServerTitle), isPresented: $showsServerDeletionAlert) {
             Button(String(localized: .globalCancel), role: .cancel) {}
@@ -181,7 +201,7 @@ private extension AccountSettingsScreen {
                     letterSource: viewModel.savedNickname,
                     clearAction: {
                         Task {
-                            await clearAvatar(account.bareJID)
+                            await viewModel.clearAvatar()
                         }
                     }
                 )
@@ -196,107 +216,102 @@ private extension AccountSettingsScreen {
         .listRowBackground(Color.clear)
     }
 
-    var presenceSection: some View {
-        Section(String(localized: "Current status")) {
-            if isEditingStatus {
-                statusEditor
-            } else {
-                statusValue
-            }
-
-            Text(.settingsAccountPresenceFooter)
-                .foregroundColor(SharedStyle.Colors.Text.sub)
-                .font(SharedStyle.Fonts.sub1)
-        }
-    }
-
-    @ViewBuilder
-    var statusValue: some View {
-        if viewModel.savedStatusMessage.isEmpty {
-            Button(action: beginStatusEditing) {
-                HStack(spacing: SharedStyle.Spacing.small) {
-                    Text(String(localized: "Status"))
-                        .font(SharedStyle.Fonts.body2)
-                        .foregroundStyle(SharedStyle.Colors.Text.placeholder)
-
-                    Spacer()
-
-                    Image(systemName: "pencil")
-                        .foregroundStyle(SharedStyle.Colors.Elements.active)
+    func accountSection(_ account: AccountRecord) -> some View {
+        Section {
+            SharedListAttributedRow(
+                leadingItem: {
+                    SharedSettingsItemSystemIcon(iconName: "power")
+                },
+                title: String(localized: "Settings.Account.enabled", defaultValue: "Enabled"),
+                trailingItem: {
+                    Toggle("", isOn: enabledBinding(account))
+                        .labelsHidden()
+                        .tint(SharedStyle.Colors.Elements.active)
+                        .disabled(viewModel.isWorking)
                 }
-                .frame(minHeight: SharedListRowIconSize.extraSmall.size)
-            }
-            .buttonStyle(.plain)
-        } else {
-            Button(action: beginStatusEditing) {
-                (
-                    Text(viewModel.savedStatusMessage)
-                        + Text(" ")
-                        + Text(Image(systemName: "pencil"))
-                )
-                .font(SharedStyle.Fonts.body2)
-                .foregroundStyle(SharedStyle.Colors.Text.main)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
-            }
-            .buttonStyle(.plain)
-        }
-    }
-
-    var statusEditor: some View {
-        VStack(alignment: .leading, spacing: SharedStyle.Spacing.default) {
-            TextField(
-                String(localized: "Status"),
-                text: $statusDraft,
-                axis: .vertical
             )
-            .textFieldStyle(.plain)
-            .font(SharedStyle.Fonts.body2)
-            .foregroundStyle(SharedStyle.Colors.Text.main)
-            .tint(SharedStyle.Colors.Elements.active)
-            .fixedSize(horizontal: false, vertical: true)
+
+            SharedListAttributedRow(
+                leadingItem: {
+                    SharedSettingsItemSystemIcon(iconName: "network")
+                },
+                title: String(localized: "Settings.Account.websocketUrl", defaultValue: "WebSocket URL"),
+                trailingItem: {
+                    HStack(spacing: SharedStyle.Spacing.small) {
+                        Text(viewModel.savedWebsocketURL.isEmpty
+                            ? String(localized: "Settings.Account.websocketUrl.tcp", defaultValue: "TCP")
+                            : viewModel.savedWebsocketURL)
+                            .font(SharedStyle.Fonts.body3)
+                            .foregroundStyle(SharedStyle.Colors.Text.sub)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        SharedSettingsAccessoryItem(type: .app)
+                    }
+                },
+                action: {
+                    showsEndpointSheet = true
+                }
+            )
             .disabled(viewModel.isWorking)
 
-            HStack {
-                Spacer()
-
-                Button(.globalCancel) {
-                    statusDraft = viewModel.savedStatusMessage
-                    isEditingStatus = false
-                }
-                .disabled(viewModel.isWorking)
-
-                if viewModel.canSaveStatusMessage(statusDraft) {
-                    Button(.globalSave) {
-                        let statusMessage = statusDraft
-                        Task {
-                            viewModel.errorMessage = nil
-                            if await viewModel.saveStatusMessage(statusMessage) {
-                                isEditingStatus = false
-                            }
-                        }
-                    }
-                    .disabled(viewModel.isWorking)
-                }
-            }
-            .font(SharedStyle.Fonts.body3)
-            .buttonStyle(.plain)
-        }
-    }
-
-    func stuffSection(_ account: AccountRecord) -> some View {
-        Section(String(localized: "Security & Connection")) {
             SharedListAttributedRow(
-                iconName: "lock.shield",
-                title: String(localized: .settingsGeneralSecurity),
+                iconName: "key",
+                title: String(localized: .settingsAccountPasswordChange),
                 actionIconType: .app,
                 action: {
-                    router.showScreen(.push) { _ in
-                        SecuritySettingsScreen(appEnv: env, account: account)
+                    showsServerPasswordSheet = true
+                }
+            )
+            .disabled(!viewModel.canUseServerControls || viewModel.isWorking)
+
+            SharedListAttributedRow(
+                iconName: "key.horizontal",
+                title: String(localized: "Settings.Account.password.stored", defaultValue: "Stored password"),
+                actionIconType: .app,
+                action: {
+                    showsStoredPasswordSheet = true
+                }
+            )
+            .disabled(viewModel.isWorking)
+
+            SharedListAttributedRow(
+                iconName: "qrcode",
+                title: String(localized: "Settings.Account.linkDevice", defaultValue: "Link a device"),
+                actionIconType: .app,
+                action: {
+                    router.showScreen(.sheet) { _ in
+                        DeviceLinkSheet(env: env, account: account.bareJID)
                     }
                 }
             )
+            .disabled(!viewModel.canUseServerControls || viewModel.isWorking)
+        } header: {
+            Text(.settingsAccountActionsHeader)
+        } footer: {
+            Text(String(
+                localized: "Settings.Account.linkDevice.footer",
+                defaultValue: "Link a device shows a code another device scans to sign in to this account without the password."
+            ))
+        }
+    }
 
+    /// This device's OMEMO keys and the account's other devices (F1), the
+    /// shared view the chat's security sheet uses too.
+    func encryptionSection(_ account: AccountRecord) -> some View {
+        Section {
+            if account.enabled {
+                SharedOMEMOOwnDevicesView(env: env, owner: account.bareJID)
+            } else {
+                Text(.securityDevicesAccountDisabled)
+                    .foregroundStyle(SharedStyle.Colors.Text.sub)
+            }
+        } header: {
+            Text(.settingsAccountSecurityHeader)
+        }
+    }
+
+    func serverSection(_ account: AccountRecord) -> some View {
+        Section(String(localized: "Security & Connection")) {
             SharedListAttributedRow(
                 iconName: "person.crop.circle.badge.xmark",
                 title: String(localized: .settingsAccountBlockingHeader),
@@ -321,53 +336,24 @@ private extension AccountSettingsScreen {
         }
     }
 
-    func accountActionsSection(_ account: AccountRecord) -> some View {
+    func dangerSection(_ account: AccountRecord) -> some View {
         Section(String(localized: "Actions")) {
             SharedListAttributedRow(
-                leadingItem: {
-                    Image(systemName: "key")
-                        .foregroundStyle(SharedStyle.Colors.Status.blue)
-                        .font(SharedStyle.Fonts.head2semibold)
-                },
-                title: String(localized: .settingsAccountPasswordChange),
-                role: .normal,
-                trailingItem: {
-                    EmptyView()
-                },
-                action: {
-                    showsPasswordSheet = true
-                }
-            )
-            .disabled(!viewModel.canUseServerControls || viewModel.isWorking)
-
-            SharedListAttributedRow(
-                leadingItem: {
-                    Image(systemName: "trash")
-                        .foregroundStyle(SharedStyle.Colors.Status.red)
-                        .font(SharedStyle.Fonts.head2semibold)
-                },
+                iconName: "trash",
                 title: String(localized: .settingsAccountHistoryClear),
                 role: .destructive,
-                trailingItem: {
-                    EmptyView()
-                },
+                actionIconType: .none,
                 action: {
                     showsClearHistoryAlert = true
                 }
             )
-            .disabled(!account.enabled || viewModel.isWorking)
+            .disabled(viewModel.isWorking)
 
             SharedListAttributedRow(
-                leadingItem: {
-                    Image(systemName: "person.badge.minus")
-                        .foregroundStyle(SharedStyle.Colors.Status.red)
-                        .font(SharedStyle.Fonts.head2semibold)
-                },
+                iconName: "person.badge.minus",
                 title: String(localized: .settingsAccountRemoveLocalAction),
                 role: .destructive,
-                trailingItem: {
-                    EmptyView()
-                },
+                actionIconType: .none,
                 action: {
                     showsLocalRemovalAlert = true
                 }
@@ -375,16 +361,10 @@ private extension AccountSettingsScreen {
             .disabled(viewModel.isWorking || avatars.isUpdating(account.bareJID))
 
             SharedListAttributedRow(
-                leadingItem: {
-                    Image(systemName: "person.fill.xmark")
-                        .foregroundStyle(SharedStyle.Colors.Status.red)
-                        .font(SharedStyle.Fonts.head2semibold)
-                },
+                iconName: "person.fill.xmark",
                 title: String(localized: .settingsAccountDeleteServerAction),
                 role: .destructive,
-                trailingItem: {
-                    EmptyView()
-                },
+                actionIconType: .none,
                 action: {
                     showsServerDeletionAlert = true
                 }
@@ -393,9 +373,15 @@ private extension AccountSettingsScreen {
         }
     }
 
-    func beginStatusEditing() {
-        statusDraft = viewModel.savedStatusMessage
-        isEditingStatus = true
+    func enabledBinding(_ account: AccountRecord) -> Binding<Bool> {
+        Binding(
+            get: { viewModel.account?.enabled ?? account.enabled },
+            set: { enabled in
+                Task {
+                    await viewModel.setEnabled(enabled)
+                }
+            }
+        )
     }
 
     func accountDisplayName(_ account: AccountRecord) -> String {
@@ -411,22 +397,12 @@ private extension AccountSettingsScreen {
 
         do {
             guard
-                let account = viewModel.account?.bareJID,
-                let data = try await item.loadTransferable(type: Data.self)
+                let data = try await item.loadTransferable(type: Data.self),
+                let image = UIImage(data: data)
             else {
                 throw CocoaError(.fileReadCorruptFile)
             }
-            try await avatars.publish(data, account: account)
-        } catch {
-            viewModel.errorMessage = error.localizedDescription
-        }
-    }
-
-    func clearAvatar(_ account: BareJID) async {
-        viewModel.errorMessage = nil
-
-        do {
-            try await avatars.clear(account: account)
+            await viewModel.publishAvatar(image)
         } catch {
             viewModel.errorMessage = error.localizedDescription
         }

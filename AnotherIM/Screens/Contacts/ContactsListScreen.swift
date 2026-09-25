@@ -37,26 +37,36 @@ struct ContactsListScreen: View {
             title: String(localized: .contactsTitle),
             subtitle: nil,
             trailing: {
-                SharedTopBarButton(
-                    image: Image(systemName: "plus"),
-                    action: {
-                        router.showScreen(.fullScreenCover) { _ in
-                            AddContactScreen(
-                                viewModel: .init(appEnv: env),
-                                onOpenSelfChat: openSelfChat
-                            )
+                HStack(spacing: SharedStyle.Spacing.default) {
+                    SharedTopBarButton(
+                        image: Image(systemName: "arrow.clockwise"),
+                        action: {
+                            Task {
+                                await viewModel.requestRosters()
+                            }
                         }
-                    }
-                )
+                    )
+                    SharedTopBarButton(
+                        image: Image(systemName: "plus"),
+                        action: {
+                            router.showScreen(.fullScreenCover) { _ in
+                                AddContactScreen(
+                                    viewModel: .init(appEnv: env),
+                                    onOpenSelfChat: openSelfChat
+                                )
+                            }
+                        }
+                    )
+                }
             }
         )
         .background(SharedStyle.Colors.Background.light)
         .onChange(of: viewModel.changingPhase) { _, new in
-            if case .changingError = new {
+            if case .changingError(let message) = new {
                 router.showAlert(
                     .alert,
                     title: String(localized: .globalError),
-                    subtitle: String(localized: .contactsAddErrorPerforming)
+                    subtitle: message.isEmpty ? String(localized: .contactsAddErrorPerforming) : message
                 ) {
                     Button(.globalOk, role: .cancel) {
                         viewModel.resetPhase()
@@ -91,25 +101,22 @@ struct ContactsListScreen: View {
             }
         }
         .background(SharedStyle.Colors.Background.light)
-        .skeleton { viewModel.changingPhase != .idle }
     }
 
     private func contactRow(owner: BareJID, jid: BareJID, item: RosterContactSnapshot?) -> some View {
         ContactsListRow(
+            avatars: env.avatars,
             owner: owner,
             jid: jid,
             displayName: viewModel.displayName(for: jid, owner: owner),
             item: item,
             presence: viewModel.presences[owner]?[jid],
             hasIncomingRequest: viewModel.subscriptionRequests[owner]?.contains(jid) == true,
+            isBlocked: viewModel.isBlocked(jid, owner: owner),
+            blockingSupported: viewModel.isBlockingSupported(owner: owner),
             onRequest: {
                 Task {
                     await viewModel.requestSubscription(owner: owner, jid: jid)
-                }
-            },
-            onUnsubscribe: {
-                Task {
-                    await viewModel.unsubscribe(owner: owner, jid: jid)
                 }
             },
             onApprove: {
@@ -123,14 +130,19 @@ struct ContactsListScreen: View {
                 }
             },
             onDelete: {
-                guard let item else { return }
+                guard item != nil else { return }
                 Task {
-                    await viewModel.removeContact(owner: owner, item: item)
+                    await viewModel.removeContact(owner: owner, jid: jid)
                 }
             },
             onBlock: {
                 Task {
                     await viewModel.block(owner: owner, jid: jid)
+                }
+            },
+            onUnblock: {
+                Task {
+                    await viewModel.unblock(owner: owner, jid: jid)
                 }
             }
         )
@@ -141,7 +153,7 @@ struct ContactsListScreen: View {
             ChatScreen(viewModel: .init(
                 appEnv: env,
                 owner: owner,
-                chat: .empty(peerJID: owner)
+                peer: owner
             ))
         }
     }

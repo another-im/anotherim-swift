@@ -1,277 +1,174 @@
-import AnotherXMPPC
 import Foundation
 
-enum OMEMOProtocol: Equatable, Hashable {
-    case none
-    case omemo1
-    case omemo2
-
-    init(_ value: axc_omemo_public_profile_t) {
-        switch value {
-        case AXC_OMEMO_PUBLIC_PROFILE_LEGACY: self = .omemo1
-        case AXC_OMEMO_PUBLIC_PROFILE_V2: self = .omemo2
-        default: self = .none
-        }
-    }
-
-    var cValue: axc_omemo_public_profile_t {
-        switch self {
-        case .none: return AXC_OMEMO_PUBLIC_PROFILE_NONE
-        case .omemo1: return AXC_OMEMO_PUBLIC_PROFILE_LEGACY
-        case .omemo2: return AXC_OMEMO_PUBLIC_PROFILE_V2
-        }
-    }
-
-    var title: String {
-        switch self {
-        case .none: return String(localized: .omemoSecurityProtoNone)
-        case .omemo1: return String(localized: .omemoSecurityProtoOmemo1)
-        case .omemo2: return String(localized: .omemoSecurityProtoOmemo2)
-        }
-    }
-}
-
-enum OMEMOPolicy: Equatable, Hashable {
-    case encrypted
-    case blocked
-    case plaintext
-
-    init(_ value: axc_omemo_public_policy_t) {
-        switch value {
-        case AXC_OMEMO_POLICY_PUBLIC_BLOCKED: self = .blocked
-        case AXC_OMEMO_POLICY_PUBLIC_PLAINTEXT: self = .plaintext
-        default: self = .encrypted
-        }
-    }
-
-    var title: String {
-        switch self {
-        case .encrypted: return String(localized: .omemoPolicyEncrypted)
-        case .blocked: return String(localized: .omemoPolicyBlocked)
-        case .plaintext: return String(localized: .omemoPolicyPlainText)
-        }
-    }
-}
-
-enum OMEMODialogStatus: Equatable {
-    case disabled
-    case discoveringDevices
-    case fetchingBundles
-    case readyOMEMO1
-    case readyOMEMO2
-    case noDevices
-    case untrustedIdentity
-    case blocked
-    case failed
-
-    var title: String {
-        switch self {
-        case .disabled: return String(localized: .omemoSecurityStatusDisabled)
-        case .discoveringDevices: return String(localized: .omemoSecurityStatusDiscoveringDevices)
-        case .fetchingBundles: return String(localized: .omemoSecurityStatusFetchingBundles)
-        case .readyOMEMO1, .readyOMEMO2: return String(localized: .omemoSecurityStatusReady)
-        case .noDevices: return String(localized: .omemoSecurityStatusNoDevices)
-        case .untrustedIdentity: return String(localized: .omemoSecurityStatusTrustRequired)
-        case .blocked: return String(localized: .omemoSecurityStatusBlocked)
-        case .failed: return String(localized: .omemoSecurityStatusFailed)
-        }
-    }
-}
-
-enum OMEMOTrust: CaseIterable, Equatable, Hashable, Identifiable {
-    case unknown
+/// The three verdicts a person can give a device's key: the `state` of
+/// `omemo trust` (porting guide §F1). `compromised` is the backend's alone.
+enum OMEMOTrustChoice: String, CaseIterable, Equatable, Hashable, Identifiable, Sendable {
     case trusted
-    case distrusted
-    case blindTrusted
-    case selfTofu
+    case undecided
+    case untrusted
 
-    var id: Self {
-        self
+    var id: String {
+        rawValue
     }
 
-    init(_ value: axc_omemo_trust_t) {
-        switch value {
-        case AXC_OMEMO_TRUST_TRUSTED: self = .trusted
-        case AXC_OMEMO_TRUST_DISTRUSTED: self = .distrusted
-        case AXC_OMEMO_TRUST_BLIND_TRUSTED: self = .blindTrusted
-        case AXC_OMEMO_TRUST_SELF_TOFU: self = .selfTofu
-        default: self = .unknown
-        }
-    }
-
-    var cValue: axc_omemo_trust_t {
+    /// What the picker's segment says (`TrustPicker.qml`: Trust / Undecided / Don't trust).
+    var title: String {
         switch self {
-        case .unknown:
-            return AXC_OMEMO_TRUST_UNKNOWN
+        case .trusted: return String(localized: "Omemo.trust.choice.trusted", defaultValue: "Trust")
+        case .undecided: return String(localized: "Omemo.trust.choice.undecided", defaultValue: "Undecided")
+        case .untrusted: return String(localized: "Omemo.trust.choice.untrusted", defaultValue: "Don't trust")
+        }
+    }
+}
 
-        case .trusted:
-            return AXC_OMEMO_TRUST_TRUSTED
+/// What the backend makes of a device's key, from the `trust` of an
+/// `omemo_trust` row.
+enum OMEMOTrustState: Equatable, Hashable, Sendable {
+    case trusted
+    case untrusted
+    case undecided
+    /// The identity key changed under us; `newFingerprint` is the key the
+    /// device claims now. The state is sticky (omemo.tcl: nothing clears it
+    /// but `acceptIdentity`), so no picker is offered.
+    case compromised(newFingerprint: String)
 
-        case .distrusted:
-            return AXC_OMEMO_TRUST_DISTRUSTED
-
-        case .blindTrusted:
-            return AXC_OMEMO_TRUST_BLIND_TRUSTED
-
-        case .selfTofu:
-            return AXC_OMEMO_TRUST_SELF_TOFU
+    init(wire: String, newFingerprint: String) {
+        switch wire {
+        case "trusted", "blind": self = .trusted
+        case "untrusted": self = .untrusted
+        case "compromised": self = .compromised(newFingerprint: newFingerprint)
+        default: self = .undecided
         }
     }
 
-    var isUserSettable: Bool {
-        self == .trusted || self == .distrusted
+    /// The choice the state answers to; `nil` for a compromised device.
+    var choice: OMEMOTrustChoice? {
+        switch self {
+        case .trusted: return .trusted
+        case .untrusted: return .untrusted
+        case .undecided: return .undecided
+        case .compromised: return nil
+        }
+    }
+
+    /// Whether a person can change it from here (`OmemoDevicesModel::Device::settable`).
+    var isSettable: Bool {
+        if case .compromised = self { return false }
+        return true
+    }
+
+    var isCompromised: Bool {
+        !isSettable
     }
 
     var title: String {
         switch self {
-        case .unknown: return String(localized: .omemoSecurityTrustUnknown)
         case .trusted: return String(localized: .omemoSecurityTrustTrusted)
-        case .distrusted: return String(localized: .omemoSecurityTrustDistrusted)
-        case .blindTrusted: return String(localized: .omemoSecurityTrustBlindTrusted)
-        case .selfTofu: return String(localized: .omemoSecurityTrustSelfTofu)
+        case .untrusted: return String(localized: .omemoSecurityTrustDistrusted)
+        case .undecided: return String(localized: .omemoSecurityTrustUnknown)
+        case .compromised: return String(localized: "Omemo.trust.compromised", defaultValue: "Compromised – key changed")
         }
     }
 }
 
-enum OMEMOIdentityChangeType: Equatable {
-    case observed
-    case changed
-    case trustChanged
+/// An OMEMO fingerprint as people compare them: 8-hex-character groups.
+enum OMEMOFingerprint {
+    /// The hex without whitespace, upper-cased.
+    static func normalized(_ hex: String) -> String {
+        hex.filter { !$0.isWhitespace }.uppercased()
+    }
+
+    /// `fingerprintGroups` of the JS client: the key in groups of eight.
+    static func groups(_ hex: String) -> [String] {
+        let clean = Array(normalized(hex))
+        guard !clean.isEmpty else { return [] }
+        return stride(from: 0, to: clean.count, by: 8).map { offset in
+            String(clean[offset ..< min(offset + 8, clean.count)])
+        }
+    }
+
+    /// The groups joined by spaces: what a tap copies.
+    static func spaced(_ hex: String) -> String {
+        groups(hex).joined(separator: " ")
+    }
 }
 
-struct OMEMOIdentityID: Hashable {
-    let jid: BareJID
-    let `protocol`: OMEMOProtocol
-    let deviceID: UInt32
-}
-
-struct OMEMOIdentitySnapshot: Equatable, Identifiable {
-    let jid: BareJID
-    let `protocol`: OMEMOProtocol
-    let deviceID: UInt32
-    let trust: OMEMOTrust
-    let currentDevice: Bool
+/// One device as the trust list shows it, built from an `OmemoTrustRow`.
+struct OMEMODevice: Equatable, Hashable, Identifiable, Sendable {
+    /// The OMEMO device id.
+    let id: Int
+    /// The identity key, hex, as the backend sent it.
     let fingerprint: String
+    /// The device's published name (OMEMO 2's label); `""` when it has none.
+    let label: String
+    /// Whether the device is on the peer's current device list.
+    let active: Bool
+    let trust: OMEMOTrustState
 
-    var id: OMEMOIdentityID {
-        OMEMOIdentityID(jid: jid, protocol: `protocol`, deviceID: deviceID)
-    }
-}
-
-struct OMEMODeviceGroupID: Hashable {
-    let jid: BareJID
-    let deviceID: UInt32
-}
-
-struct OMEMODeviceGroup: Identifiable {
-    let jid: BareJID
-    let deviceID: UInt32
-    let identities: [OMEMOIdentitySnapshot]
-
-    var id: OMEMODeviceGroupID {
-        OMEMODeviceGroupID(jid: jid, deviceID: deviceID)
+    init(id: Int, fingerprint: String, label: String, active: Bool, trust: OMEMOTrustState) {
+        self.id = id
+        self.fingerprint = fingerprint
+        self.label = label
+        self.active = active
+        self.trust = trust
     }
 
-    var currentDevice: Bool {
-        identities.contains(where: \.currentDevice)
+    init(_ row: OmemoTrustRow) {
+        self.init(
+            id: row.device,
+            fingerprint: row.fingerprint,
+            label: row.label,
+            active: row.active,
+            trust: OMEMOTrustState(wire: row.trust, newFingerprint: row.newFingerprint)
+        )
     }
-}
 
-extension Array where Element == OMEMOIdentitySnapshot {
-    func groupedByDevice() -> [OMEMODeviceGroup] {
-        Dictionary(grouping: self) { identity in
-            OMEMODeviceGroupID(jid: identity.jid, deviceID: identity.deviceID)
+    /// The fingerprint in 8-hex groups.
+    var fingerprintGroups: [String] {
+        OMEMOFingerprint.groups(fingerprint)
+    }
+
+    /// The key a compromised device claims now, in 8-hex groups; empty otherwise.
+    var newFingerprintGroups: [String] {
+        if case .compromised(let newFingerprint) = trust {
+            return OMEMOFingerprint.groups(newFingerprint)
         }
-        .map { identifier, identities in
-            OMEMODeviceGroup(
-                jid: identifier.jid,
-                deviceID: identifier.deviceID,
-                identities: identities.sorted {
-                    $0.protocol.sortOrder > $1.protocol.sortOrder
-                }
-            )
+        return []
+    }
+
+    var isSettable: Bool {
+        trust.isSettable
+    }
+
+    /// The label, or "Unnamed device" when the device published none.
+    var displayName: String {
+        label.isEmpty ? String(localized: "Omemo.devices.unnamed", defaultValue: "Unnamed device") : label
+    }
+}
+
+extension Array where Element == OMEMODevice {
+    /// The rows whose trust a person can change.
+    var settable: [OMEMODevice] {
+        filter(\.isSettable)
+    }
+
+    /// The choice every changeable row shares, or `nil` when they differ
+    /// (`OmemoDevices.commonTrust`): what "Set all" shows.
+    var commonTrust: OMEMOTrustChoice? {
+        var shared: OMEMOTrustChoice?
+        for device in self where device.isSettable {
+            guard let choice = device.trust.choice else { continue }
+            if let shared, shared != choice { return nil }
+            shared = choice
         }
-        .sorted { lhs, rhs in
-            if lhs.currentDevice != rhs.currentDevice {
-                return lhs.currentDevice
-            }
-            return lhs.deviceID < rhs.deviceID
+        return shared
+    }
+
+    /// Active devices first, then by id, so a list reads the same each time.
+    func sortedForDisplay() -> [OMEMODevice] {
+        sorted { lhs, rhs in
+            if lhs.active != rhs.active { return lhs.active }
+            return lhs.id < rhs.id
         }
-    }
-}
-
-struct OMEMOIdentityChange: Equatable {
-    let type: OMEMOIdentityChangeType
-    let identity: OMEMOIdentitySnapshot
-}
-
-struct OMEMODialogSnapshot: Equatable {
-    let jid: BareJID
-    let status: OMEMODialogStatus
-    let trustedCount: Int
-    let unknownCount: Int
-    let distrustedCount: Int
-    let missingBundleCount: Int
-    let blockingOwnDeviceCount: Int
-    let blockingPeerDeviceCount: Int
-    let trustBlockingOwnDeviceCount: Int
-    let trustBlockingPeerDeviceCount: Int
-    let pendingOwnDeviceCount: Int
-    let pendingPeerDeviceCount: Int
-    let readinessActive: Bool
-    let effectiveProtocol: OMEMOProtocol
-    let effectivePolicy: OMEMOPolicy
-    let policyReason: String?
-
-    var permitsSending: Bool {
-        switch status {
-        case .discoveringDevices, .fetchingBundles, .readyOMEMO1, .readyOMEMO2:
-            return true
-
-        case .disabled:
-            return effectivePolicy == .plaintext
-
-        case .noDevices, .untrustedIdentity, .blocked, .failed:
-            return false
-        }
-    }
-
-    var needsSynchronization: Bool {
-        status == .discoveringDevices
-    }
-}
-
-struct OMEMOSync: Equatable {
-    let operationID: XMPPOperationID
-    let jid: BareJID
-    let status: OMEMODialogStatus
-}
-
-extension OMEMOProtocol {
-    var sortOrder: Int {
-        switch self {
-        case .none:
-            return 0
-
-        case .omemo1:
-            return 1
-
-        case .omemo2:
-            return 2
-        }
-    }
-}
-
-extension MessageSnapshot {
-    var permitsRetry: Bool {
-        direction == .outbound && delivery == .failed
-    }
-
-    func permitsOMEMOPlaintextFallback(effectivePolicy: OMEMOPolicy?) -> Bool {
-        guard direction == .outbound else { return false }
-        guard delivery == .pending else { return false }
-        guard let effectivePolicy, effectivePolicy != .blocked else { return false }
-        guard body?.isEmpty == false else { return false }
-        return encryption == .omemo1 || encryption == .omemo2
     }
 }

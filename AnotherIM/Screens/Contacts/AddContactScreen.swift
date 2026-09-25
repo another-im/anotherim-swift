@@ -9,6 +9,7 @@ struct AddContactScreen: View {
     enum Field {
         case account
         case contact
+        case name
     }
 
     @FocusState private var focus: Field?
@@ -52,9 +53,28 @@ struct AddContactScreen: View {
                             fieldType: .contact,
                             contentType: .emailAddress,
                             keyboardType: .emailAddress,
+                            submitLabel: .next,
+                            action: {
+                                focus = .name
+                            }
+                        )
+                    }
+
+                    // Optional name
+                    SharedInputView(header: String(localized: "Contacts.Add.nameLabel", defaultValue: "Name (optional)")) {
+                        UniversalInputCollection.TextField(
+                            prompt: String(localized: "Contacts.Add.namePrompt", defaultValue: "How you want to see them"),
+                            text: $viewModel.contactName,
+                            focus: $focus,
+                            fieldType: .name,
+                            contentType: .name,
+                            keyboardType: .default,
                             submitLabel: .done,
                             action: {
-                                focus = .account
+                                focus = nil
+                                if viewModel.inputValid {
+                                    viewModel.save()
+                                }
                             }
                         )
                     }

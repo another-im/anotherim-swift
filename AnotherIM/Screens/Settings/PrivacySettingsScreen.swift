@@ -9,6 +9,7 @@ struct PrivacySettingsScreen: View {
         Form {
             messagingSection
             incomingSection
+            blockingSection
         }
         .background(SharedStyle.Colors.Background.light)
         .sharedTopBar(
@@ -61,6 +62,36 @@ private extension PrivacySettingsScreen {
         }
     }
 
+    /// XEP-0191, per account (NOTIFY.md §4).
+    @ViewBuilder
+    var blockingSection: some View {
+        let accounts = env.accounts.filter(\.enabled)
+        if !accounts.isEmpty {
+            Section {
+                ForEach(accounts) { account in
+                    SharedListAttributedRow(
+                        leadingItem: {
+                            SharedSettingsItemSystemIcon(iconName: "person.crop.circle.badge.xmark")
+                        },
+                        title: accounts.count == 1
+                            ? String(localized: .settingsAccountBlockingHeader)
+                            : account.bareJID.rawValue,
+                        trailingItem: {
+                            SharedSettingsAccessoryItem(type: .app)
+                        },
+                        action: {
+                            router.showScreen(.push) { _ in
+                                BlockedContactsScreen(appEnv: env, account: account.bareJID)
+                            }
+                        }
+                    )
+                }
+            } header: {
+                Text(.settingsAccountBlockingHeader)
+            }
+        }
+    }
+
     var deliveryReceiptsBinding: Binding<Bool> {
         Binding(
             get: { env.privacySettings.deliveryReceipts },
@@ -76,7 +107,9 @@ private extension PrivacySettingsScreen {
         Binding(
             get: { env.privacySettings.typingStatus },
             set: { enabled in
-                env.setTypingStatusEnabled(enabled)
+                Task {
+                    await env.setTypingStatusEnabled(enabled)
+                }
             }
         )
     }

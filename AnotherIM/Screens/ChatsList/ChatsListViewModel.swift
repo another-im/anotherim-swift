@@ -1,11 +1,35 @@
-import AnotherXMPPC
 import Foundation
 import SwiftUI
+import UserNotifications
 
+/// One row of the chat list: an account's `ChatEntry` with the JIDs the
+/// screens address it by.
+struct ChatListItem: Identifiable, Equatable, Sendable {
+    let owner: BareJID
+    let entry: ChatEntry
+
+    var id: String {
+        "\(owner.rawValue)|\(entry.jid)"
+    }
+
+    /// The bare JID the chat is with (a room's `?join` taken off).
+    var peer: BareJID? {
+        try? BareJID(chat: entry.jid)
+    }
+
+    var isSelfChat: Bool {
+        entry.selfChat || entry.bareJID == owner.rawValue
+    }
+}
+
+/// The chat list over Tacky's `chatlist` module: `chatlist get` per enabled
+/// account, kept live by `chatlist Item` / `Remove` / `Changed` and
+/// `chats Updated`, the block list beside it (NOTIFY.md §4), and the mute
+/// mirror fed after every full read (NOTIFY.md §2, TACKY-MIGRATION.md §8.3).
 @MainActor
 final class ChatsListViewModel: ObservableObject {
-    @Published private(set) var chats: [BareJID: [ChatSummarySnapshot]] = [:]
-    @Published private(set) var displayNames: [BareJID: [BareJID: String]] = [:]
+    /// The rows on screen, per account, filtered and sorted.
+    @Published private(set) var chats: [BareJID: [ChatListItem]] = [:]
     @Published private(set) var totalUnreadCount: UInt64 = 0
     @Published private(set) var hasLoaded = false
     @Published private(set) var isRefreshing = false
@@ -19,15 +43,18 @@ final class ChatsListViewModel: ObservableObject {
     }
 
     private let appEnv: AppEnvironment
-    private var allChats: [BareJID: [ChatSummarySnapshot]] = [:]
-    private var blockedJIDs: [BareJID: Set<BareJID>] = [:]
-    private var rosterNames: [BareJID: [BareJID: String]] = [:]
-    private var nicknames: [BareJID: [BareJID: String]] = [:]
-    private var vCardNames: [BareJID: [BareJID: String]] = [:]
-    private var nickRefreshRequested: [BareJID: Set<BareJID>] = [:]
+    /// Every row the backend gave, per account, unsorted and unfiltered.
+    private var allChats: [BareJID: [String: ChatEntry]] = [:]
+    private var blockedJIDs: [BareJID: Set<String>] = [:]
+    /// Names resolved outside the row (`nick get`, `vcard`), per account and chat.
+    private var resolvedNames: [BareJID: [String: String]] = [:]
+    private var nameLookupRequested: [BareJID: Set<String>] = [:]
+    private var vcardFetchRequested: [BareJID: Set<String>] = [:]
     private var enabledOwners: Set<BareJID> = []
+    private var readyOwners: Set<BareJID> = []
     private var synchronizingOwners: Set<BareJID> = []
     private var eventsTask: Task<Void, Never>?
+    private var reloadTasks: [BareJID: Task<Void, Never>] = [:]
     private var refreshRequested = false
     private var accountScopeGeneration: UInt64 = 0
 
@@ -37,6 +64,9 @@ final class ChatsListViewModel: ObservableObject {
 
     deinit {
         eventsTask?.cancel()
+        for task in reloadTasks.values {
+            task.cancel()
+        }
     }
 
     var hasVisibleRows: Bool {
@@ -44,19 +74,36 @@ final class ChatsListViewModel: ObservableObject {
     }
 
     var hasAnyChats: Bool {
-        allChats.contains { entry in
-            entry.value.contains { !isBlocked($0.peerJID, owner: entry.key) }
+        allChats.contains { owner, rows in
+            rows.values.contains { !isBlocked($0.bareJID, owner: owner) }
         }
     }
 
-    func displayName(for peerJID: BareJID, owner: BareJID) -> String {
-        if peerJID == owner {
+    /// The row's name: the backend's, else a resolved nick or vCard name, else the localpart.
+    func displayName(for item: ChatListItem) -> String {
+        if item.isSelfChat {
             return String(localized: .chatsListSelfNotes)
         }
-        return displayNames[owner]?[peerJID]
-            ?? peerJID.localpart
-            ?? peerJID.rawValue
+        let name = item.entry.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !name.isEmpty {
+            return name
+        }
+        if let resolved = resolvedNames[item.owner]?[item.entry.bareJID] {
+            return resolved
+        }
+        return item.peer?.localpart ?? item.entry.bareJID
     }
+
+    func isBlocked(_ item: ChatListItem) -> Bool {
+        isBlocked(item.entry.bareJID, owner: item.owner)
+    }
+
+    /// A screen that opens a chat with only a JID: the row, when the list has it.
+    func entry(owner: BareJID, jid: String) -> ChatEntry? {
+        allChats[owner]?[jid]
+    }
+
+    // MARK: - Lifecycle
 
     func activate() async {
         await refresh()
@@ -80,14 +127,14 @@ final class ChatsListViewModel: ObservableObject {
             do {
                 let runtime = try appEnv.xmppRuntime()
                 await startEventsIfNeeded(runtime: runtime)
-                try await loadSnapshots(runtime: runtime)
+                try await loadAll(runtime: runtime)
                 loadError = nil
                 hasLoaded = true
             } catch is CancellationError {
                 isRefreshing = false
                 return
             } catch {
-                loadError = error.localizedDescription
+                loadError = XMPPError.from(error).message
                 hasLoaded = true
             }
 
@@ -98,25 +145,56 @@ final class ChatsListViewModel: ObservableObject {
     func stop() {
         eventsTask?.cancel()
         eventsTask = nil
+        for task in reloadTasks.values {
+            task.cancel()
+        }
+        reloadTasks.removeAll()
         synchronizingOwners.removeAll()
         updateSynchronizingState()
     }
 
-    func block(owner: BareJID, peerJID: BareJID) async {
-        guard peerJID != owner else { return }
-        do {
-            let runtime = try appEnv.xmppRuntime()
-            guard let clientID = await runtime.clientID(for: owner) else {
-                throw XMPPError.from(code: AXC_STATUS_NOT_FOUND)
-            }
-            let operationID = try await runtime.block([peerJID.rawValue], account: owner)
-            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
-        } catch {
-            loadError = error.localizedDescription
+    // MARK: - Row actions
+
+    func block(_ item: ChatListItem) async {
+        guard !item.isSelfChat, let api = try? appEnv.api() else { return }
+        await api.block(item.owner.rawValue, jids: [item.entry.bareJID])
+    }
+
+    func unblock(_ item: ChatListItem) async {
+        guard let api = try? appEnv.api() else { return }
+        await api.unblock(item.owner.rawValue, jids: [item.entry.bareJID])
+    }
+
+    func mute(_ item: ChatListItem, choice: MuteChoice) async {
+        guard let api = try? appEnv.api() else { return }
+        await MuteActions.mute(api: api, owner: item.owner, jid: item.entry.jid, choice: choice)
+    }
+
+    func unmute(_ item: ChatListItem) async {
+        guard let api = try? appEnv.api() else { return }
+        await MuteActions.unmute(api: api, owner: item.owner, jid: item.entry.jid)
+    }
+
+    func setPinned(_ item: ChatListItem, pinned: Bool) async {
+        guard let api = try? appEnv.api() else { return }
+        if pinned {
+            await api.chatPin(item.owner.rawValue, jid: item.entry.jid)
+        } else {
+            await api.chatUnpin(item.owner.rawValue, jid: item.entry.jid)
         }
     }
 }
 
+extension ChatsListViewModel {
+    /// Rooms are not listed: this app has no group chat screen. The chat
+    /// screen's forward picker applies the same rule.
+    nonisolated static func isListed(_ entry: ChatEntry) -> Bool {
+        guard !entry.jid.isEmpty else { return false }
+        return entry.kind != "muc" && entry.kind != "muc3" && !entry.groupchat
+    }
+}
+
+// MARK: - Loading
 private extension ChatsListViewModel {
     func startEventsIfNeeded(runtime: XMPPRuntime) async {
         guard eventsTask == nil else { return }
@@ -130,7 +208,7 @@ private extension ChatsListViewModel {
         }
     }
 
-    func loadSnapshots(runtime: XMPPRuntime) async throws {
+    func loadAll(runtime: XMPPRuntime) async throws {
         let accounts = try await appEnv.accounts().filter(\.enabled)
         let owners = Set(accounts.map(\.bareJID))
         accountScopeGeneration &+= 1
@@ -140,280 +218,265 @@ private extension ChatsListViewModel {
 
         for account in accounts {
             guard !Task.isCancelled else { throw CancellationError() }
-
             let owner = account.bareJID
-            if let blockingSnapshot = try? await runtime.blockingSnapshot(for: owner) {
-                guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
-                updateBlocking(blockingSnapshot, for: owner)
+            if case .ready = await runtime.state(for: owner) {
+                readyOwners.insert(owner)
             }
-            let chatSnapshot = try await runtime.chatSnapshot(for: owner)
+            await loadBlocking(for: owner, runtime: runtime)
             guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
-            update(chatSnapshot, for: owner)
-
-            if let rosterSnapshot = try? await runtime.rosterSnapshot(for: owner) {
-                guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
-                updateRosterNames(rosterSnapshot, for: owner)
-                rebuildDisplayNames(for: owner)
-                applyFilter()
-            }
-
-            await refreshMetadata(
-                for: allChats[owner] ?? [],
-                owner: owner,
-                runtime: runtime,
-                generation: generation
-            )
-        }
-    }
-
-    func handle(_ event: XMPPEvent, runtime: XMPPRuntime) async {
-        guard let owner = event.account, enabledOwners.contains(owner) else { return }
-
-        switch event.kind {
-        case .chatsChanged(let snapshot):
-            update(snapshot, for: owner)
-            await refreshMetadata(
-                for: allChats[owner] ?? [],
-                owner: owner,
-                runtime: runtime,
-                generation: accountScopeGeneration
-            )
-            loadError = nil
-
-        case .rosterChanged(let snapshot):
-            updateRosterNames(snapshot, for: owner)
-            rebuildDisplayNames(for: owner)
-            applyFilter()
-
-        case .nickChanged(let snapshot):
-            updateNickname(snapshot.value, jid: snapshot.jid, owner: owner)
-            rebuildDisplayNames(for: owner)
-            applyFilter()
-
-        case .vCardChanged(let jid, let vCard):
-            let value = normalized(vCard?.fullName) ?? normalized(vCard?.nickname)
-            updateVCardName(value, jid: jid, owner: owner)
-            rebuildDisplayNames(for: owner)
-            applyFilter()
-
-        case .blockingChanged:
-            if let snapshot = try? await runtime.blockingSnapshot(for: owner) {
-                updateBlocking(snapshot, for: owner)
-            }
-
-        case .sessionReady(let resumed):
-            if !resumed {
-                await reloadChats(for: owner, runtime: runtime)
-            } else {
-                await refreshMetadata(
-                    for: allChats[owner] ?? [],
-                    owner: owner,
-                    runtime: runtime,
-                    generation: accountScopeGeneration
-                )
-            }
-
-        case .messageSyncFinished(let sync):
-            guard sync.dialogJID == nil else { return }
-            synchronizingOwners.remove(owner)
-            updateSynchronizingState()
-            await reloadChats(for: owner, runtime: runtime)
-
-        case .messageSyncFailed(let sync, _):
-            guard sync?.dialogJID == nil else { return }
-            synchronizingOwners.remove(owner)
-            updateSynchronizingState()
-            await reloadChats(for: owner, runtime: runtime)
-
-        case .initialSyncComplete:
-            synchronizingOwners.remove(owner)
-            updateSynchronizingState()
-            await reloadChats(for: owner, runtime: runtime)
-
-        case .lifecycleChanged(let state):
-            if state == .synchronizing {
-                synchronizingOwners.insert(owner)
-            } else {
-                synchronizingOwners.remove(owner)
-            }
-            updateSynchronizingState()
-
-        default:
-            break
-        }
-    }
-}
-
-private extension ChatsListViewModel {
-    func reloadChats(for owner: BareJID, runtime: XMPPRuntime) async {
-        let generation = accountScopeGeneration
-        do {
-            let snapshot = try await runtime.chatSnapshot(for: owner)
+            try await loadChats(for: owner, runtime: runtime)
             guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
-            update(snapshot, for: owner)
-            await refreshMetadata(
-                for: allChats[owner] ?? [],
-                owner: owner,
-                runtime: runtime,
-                generation: generation
-            )
-            loadError = nil
-        } catch {
-            guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
-            loadError = error.localizedDescription
+            await resolveNames(for: owner, runtime: runtime, generation: generation)
         }
     }
 
-    func refreshMetadata(for items: [ChatSummarySnapshot], owner: BareJID, runtime: XMPPRuntime, generation: UInt64) async {
-        let currentJIDs = Set(items.map(\.peerJID))
-        let canRefreshNick = await runtime.state(for: owner).permitsOnlineActions
-        var nickValues = nicknames[owner, default: [:]].filter { currentJIDs.contains($0.key) }
-        var vCardValues = vCardNames[owner, default: [:]].filter { currentJIDs.contains($0.key) }
-
-        for item in items {
-            guard
-                !Task.isCancelled,
-                generation == accountScopeGeneration,
-                enabledOwners.contains(owner)
-            else {
-                return
-            }
-
-            if item.peerJID == owner {
-                nickValues.removeValue(forKey: owner)
-                vCardValues.removeValue(forKey: owner)
-                continue
-            }
-
-            if let nick = try? await runtime.nickSnapshot(for: item.peerJID, account: owner) {
-                if let value = normalized(nick.value) {
-                    nickValues[item.peerJID] = value
-                } else {
-                    nickValues.removeValue(forKey: item.peerJID)
-                }
-            } else {
-                nickValues.removeValue(forKey: item.peerJID)
-                if
-                    canRefreshNick,
-                    rosterNames[owner]?[item.peerJID] == nil,
-                    !nickRefreshRequested[owner, default: []].contains(item.peerJID),
-                    (try? await runtime.fetchNick(item.peerJID, account: owner)) != nil
-                {
-                    nickRefreshRequested[owner, default: []].insert(item.peerJID)
-                }
-            }
-
-            if let vCard = try? await runtime.vCardSnapshot(for: item.peerJID, account: owner) {
-                let value = normalized(vCard.fullName) ?? normalized(vCard.nickname)
-                if let value {
-                    vCardValues[item.peerJID] = value
-                } else {
-                    vCardValues.removeValue(forKey: item.peerJID)
-                }
-            } else {
-                vCardValues.removeValue(forKey: item.peerJID)
-            }
+    /// `chatlist get` for one account; every full read feeds the mute mirror.
+    func loadChats(for owner: BareJID, runtime: XMPPRuntime) async throws {
+        let entries = try await runtime.api.chatList(owner.rawValue)
+        guard enabledOwners.contains(owner) else { return }
+        var rows: [String: ChatEntry] = [:]
+        for entry in entries where ChatsListViewModel.isListed(entry) {
+            rows[entry.jid] = entry
         }
-
-        guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
-        nicknames[owner] = nickValues
-        vCardNames[owner] = vCardValues
-        rebuildDisplayNames(for: owner)
-        applyFilter()
-    }
-
-    func update(_ snapshot: ChatSnapshot, for owner: BareJID) {
-        var items = snapshot.items
-        if !items.contains(where: { $0.peerJID == owner }) {
-            items.insert(.empty(peerJID: owner), at: 0)
-        }
-        allChats[owner] = items
-        pruneMetadata(for: owner)
-        rebuildDisplayNames(for: owner)
+        allChats[owner] = rows
+        appEnv.noteMutes(account: owner, entries: entries)
+        pruneNames(for: owner)
         updateUnreadCount()
         applyFilter()
         hasLoaded = true
     }
 
-    func updateRosterNames(_ snapshot: RosterSnapshot, for owner: BareJID) {
-        rosterNames[owner] = snapshot.items.reduce(into: [:]) { result, item in
-            if item.jid != owner, let name = normalized(item.name) {
-                result[item.jid] = name
+    func loadBlocking(for owner: BareJID, runtime: XMPPRuntime) async {
+        guard let list = try? await runtime.api.blockingList(owner.rawValue) else { return }
+        guard enabledOwners.contains(owner) else { return }
+        blockedJIDs[owner] = Set(list.map { $0.lowercased() })
+        updateUnreadCount()
+        applyFilter()
+    }
+
+    /// Reload one account's list, coalescing bursts (a `chats Updated` per message).
+    func scheduleReload(for owner: BareJID, runtime: XMPPRuntime, delay: Duration = .milliseconds(250)) {
+        guard reloadTasks[owner] == nil else { return }
+        let generation = accountScopeGeneration
+        reloadTasks[owner] = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard let self, !Task.isCancelled else { return }
+            reloadTasks[owner] = nil
+            guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
+            do {
+                try await loadChats(for: owner, runtime: runtime)
+                await resolveNames(for: owner, runtime: runtime, generation: generation)
+                loadError = nil
+            } catch {
+                guard generation == accountScopeGeneration else { return }
+                loadError = XMPPError.from(error).message
             }
         }
     }
 
-    func updateNickname(_ value: String?, jid: BareJID, owner: BareJID) {
-        if let value = normalized(value) {
-            nicknames[owner, default: [:]][jid] = value
-        } else {
-            nicknames[owner]?[jid] = nil
-        }
-    }
+    // MARK: - Names
 
-    func updateVCardName(_ value: String?, jid: BareJID, owner: BareJID) {
-        if let value = normalized(value) {
-            vCardNames[owner, default: [:]][jid] = value
-        } else {
-            vCardNames[owner]?[jid] = nil
-        }
-    }
+    /// For rows the backend gave no name: `nick get`, then the stored vCard,
+    /// and one `vcard fetch` per chat per session while the account is online.
+    func resolveNames(for owner: BareJID, runtime: XMPPRuntime, generation: UInt64) async {
+        let rows = (allChats[owner] ?? [:]).values.filter { $0.name.isEmpty && !$0.selfChat && $0.bareJID != owner.rawValue }
+        for entry in rows {
+            guard !Task.isCancelled, generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
+            let jid = entry.bareJID
+            guard resolvedNames[owner]?[jid] == nil else { continue }
 
-    func rebuildDisplayNames(for owner: BareJID) {
-        guard let items = allChats[owner] else {
-            displayNames[owner] = nil
-            return
-        }
-
-        displayNames[owner] = items.reduce(into: [:]) { result, item in
-            let peerJID = item.peerJID
-            if peerJID == owner {
-                result[peerJID] = String(localized: .chatsListSelfNotes)
-            } else {
-                result[peerJID] = rosterNames[owner]?[peerJID]
-                    ?? nicknames[owner]?[peerJID]
-                    ?? vCardNames[owner]?[peerJID]
-                    ?? peerJID.localpart
-                    ?? peerJID.rawValue
+            // The local answers, once per chat and session.
+            if nameLookupRequested[owner, default: []].insert(jid).inserted {
+                if let nick = try? await runtime.api.nickGet(owner.rawValue, jid: jid), let value = normalized(nick) {
+                    resolvedNames[owner, default: [:]][jid] = value
+                    continue
+                }
+                if let card = try? await runtime.api.vcardGet(owner.rawValue, jid: jid),
+                   let value = normalized(card.fullName) ?? normalized(card.nickname)
+                {
+                    resolvedNames[owner, default: [:]][jid] = value
+                    continue
+                }
+            }
+            // The network answer, once per chat and session, only while online.
+            guard readyOwners.contains(owner), vcardFetchRequested[owner, default: []].insert(jid).inserted else { continue }
+            if let card = try? await runtime.api.vcardFetch(owner.rawValue, jid: jid),
+               let value = normalized(card.fullName) ?? normalized(card.nickname)
+            {
+                resolvedNames[owner, default: [:]][jid] = value
             }
         }
+        guard generation == accountScopeGeneration else { return }
+        applyFilter()
+    }
+
+    func refreshName(for owner: BareJID, jid: String, runtime: XMPPRuntime) async {
+        guard enabledOwners.contains(owner) else { return }
+        if let nick = try? await runtime.api.nickGet(owner.rawValue, jid: jid), let value = normalized(nick) {
+            resolvedNames[owner, default: [:]][jid] = value
+        } else if let card = try? await runtime.api.vcardGet(owner.rawValue, jid: jid),
+                  let value = normalized(card.fullName) ?? normalized(card.nickname)
+        {
+            resolvedNames[owner, default: [:]][jid] = value
+        } else {
+            resolvedNames[owner]?[jid] = nil
+        }
+        applyFilter()
+    }
+
+    func normalized(_ value: String?) -> String? {
+        guard let value else { return nil }
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
     }
 }
 
+// MARK: - Events
 private extension ChatsListViewModel {
-    func pruneMetadata(for owner: BareJID) {
-        let currentJIDs = Set(allChats[owner, default: []].map(\.peerJID))
-        nicknames[owner] = nicknames[owner, default: [:]].filter { currentJIDs.contains($0.key) }
-        vCardNames[owner] = vCardNames[owner, default: [:]].filter { currentJIDs.contains($0.key) }
+    func handle(_ event: XMPPEvent, runtime: XMPPRuntime) async {
+        guard let owner = event.account, enabledOwners.contains(owner) else { return }
+
+        switch event.kind {
+        case .chatListItem(let entry):
+            upsert(entry, for: owner)
+            if entry.name.isEmpty, !entry.selfChat, resolvedNames[owner]?[entry.bareJID] == nil {
+                await resolveNames(for: owner, runtime: runtime, generation: accountScopeGeneration)
+            }
+
+        case .chatListRemove(let jid):
+            remove(jid: jid, for: owner)
+
+        case .chatListChanged:
+            scheduleReload(for: owner, runtime: runtime, delay: .zero)
+
+        case .chatUpdated:
+            // A new message: the row's `chatlist Item` follows with the new
+            // `last_activity`; re-sort now and re-read once the burst is over.
+            applyFilter()
+            scheduleReload(for: owner, runtime: runtime)
+
+        case .messageCleared:
+            scheduleReload(for: owner, runtime: runtime, delay: .zero)
+
+        case .blockingChanged(let list):
+            blockedJIDs[owner] = Set(list.map { $0.lowercased() })
+            updateUnreadCount()
+            applyFilter()
+
+        case .connectionState(let state):
+            switch state {
+            case .ready:
+                readyOwners.insert(owner)
+                synchronizingOwners.remove(owner)
+                await loadBlocking(for: owner, runtime: runtime)
+                scheduleReload(for: owner, runtime: runtime, delay: .zero)
+
+            case .synchronizing:
+                readyOwners.remove(owner)
+                synchronizingOwners.insert(owner)
+
+            default:
+                readyOwners.remove(owner)
+                synchronizingOwners.remove(owner)
+            }
+            updateSynchronizingState()
+
+        case .messageCatchupStarted(let jid) where jid.isEmpty:
+            synchronizingOwners.insert(owner)
+            updateSynchronizingState()
+
+        case .messageCatchupDone(let jid, _) where jid.isEmpty:
+            synchronizingOwners.remove(owner)
+            updateSynchronizingState()
+            scheduleReload(for: owner, runtime: runtime, delay: .zero)
+
+        case .nickChanged(let jid):
+            await refreshName(for: owner, jid: ChatEntry.stripJoin(jid), runtime: runtime)
+
+        case .vcardUpdate:
+            // Whose card changed is not said: the rows without a name are asked again.
+            for jid in (resolvedNames[owner] ?? [:]).keys {
+                await refreshName(for: owner, jid: jid, runtime: runtime)
+            }
+
+        case .messageOwnRead(let jid, _):
+            // The read point moved (here or on another device): the delivered
+            // notifications of that chat are withdrawn (identifiers `<acc>|<jid>…`).
+            ChatNotificationWithdrawal.withdraw(account: owner, chat: ChatEntry.stripJoin(jid))
+
+        default:
+            break
+        }
+    }
+
+    func upsert(_ entry: ChatEntry, for owner: BareJID) {
+        guard ChatsListViewModel.isListed(entry) else {
+            remove(jid: entry.jid, for: owner)
+            return
+        }
+        allChats[owner, default: [:]][entry.jid] = entry
+        updateUnreadCount()
+        applyFilter()
+        hasLoaded = true
+    }
+
+    func remove(jid: String, for owner: BareJID) {
+        guard allChats[owner]?.removeValue(forKey: jid) != nil else { return }
+        resolvedNames[owner]?[ChatEntry.stripJoin(jid)] = nil
+        updateUnreadCount()
+        applyFilter()
+    }
+}
+
+// MARK: - Derived state
+private extension ChatsListViewModel {
+    func pruneNames(for owner: BareJID) {
+        let current = Set((allChats[owner] ?? [:]).values.map(\.bareJID))
+        resolvedNames[owner] = resolvedNames[owner, default: [:]].filter { current.contains($0.key) }
     }
 
     func pruneOwners(keeping owners: Set<BareJID>) {
         allChats = allChats.filter { owners.contains($0.key) }
-        displayNames = displayNames.filter { owners.contains($0.key) }
-        rosterNames = rosterNames.filter { owners.contains($0.key) }
-        nicknames = nicknames.filter { owners.contains($0.key) }
-        vCardNames = vCardNames.filter { owners.contains($0.key) }
+        resolvedNames = resolvedNames.filter { owners.contains($0.key) }
+        nameLookupRequested = nameLookupRequested.filter { owners.contains($0.key) }
+        vcardFetchRequested = vcardFetchRequested.filter { owners.contains($0.key) }
         blockedJIDs = blockedJIDs.filter { owners.contains($0.key) }
-        nickRefreshRequested = nickRefreshRequested.filter { owners.contains($0.key) }
+        readyOwners.formIntersection(owners)
         synchronizingOwners.formIntersection(owners)
+        for (owner, task) in reloadTasks where !owners.contains(owner) {
+            task.cancel()
+            reloadTasks[owner] = nil
+        }
         updateSynchronizingState()
         updateUnreadCount()
         applyFilter()
     }
 
     func updateUnreadCount() {
-        totalUnreadCount = allChats
-            .flatMap { entry in
-                entry.value.filter { !isBlocked($0.peerJID, owner: entry.key) }
+        var total: UInt64 = 0
+        for (owner, rows) in allChats {
+            for entry in rows.values where !isBlocked(entry.bareJID, owner: owner) && entry.unread > 0 {
+                let (value, overflow) = total.addingReportingOverflow(UInt64(entry.unread))
+                total = overflow ? UInt64.max : value
             }
-            .reduce(UInt64(0)) { total, chat in
-                let (value, overflow) = total.addingReportingOverflow(chat.unreadCount)
-                return overflow ? UInt64.max : value
-            }
+        }
+        totalUnreadCount = total
     }
 
     func updateSynchronizingState() {
         isSynchronizing = !synchronizingOwners.isEmpty
+    }
+
+    /// Pinned rows first (by their pin order), then by the last activity, newest first.
+    static func sorted(_ items: [ChatListItem]) -> [ChatListItem] {
+        items.sorted { lhs, rhs in
+            let lhsPinned = lhs.entry.pinned > 0
+            let rhsPinned = rhs.entry.pinned > 0
+            if lhsPinned != rhsPinned { return lhsPinned }
+            if lhsPinned, lhs.entry.pinned != rhs.entry.pinned { return lhs.entry.pinned > rhs.entry.pinned }
+            if lhs.entry.lastActivity != rhs.entry.lastActivity { return lhs.entry.lastActivity > rhs.entry.lastActivity }
+            return lhs.entry.jid < rhs.entry.jid
+        }
     }
 
     func applyFilter() {
@@ -421,34 +484,50 @@ private extension ChatsListViewModel {
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased()
 
-        chats = allChats.reduce(into: [:]) { result, entry in
-            let owner = entry.key
-            let values = entry.value.filter { chat in
-                guard !isBlocked(chat.peerJID, owner: owner) else { return false }
-                return query.isEmpty
-                    || chat.peerJID.rawValue.lowercased().contains(query)
-                    || displayName(for: chat.peerJID, owner: owner).lowercased().contains(query)
-                    || chat.preview?.lowercased().contains(query) == true
-            }
-            if !values.isEmpty {
-                result[owner] = values
+        var result: [BareJID: [ChatListItem]] = [:]
+        for (owner, rows) in allChats {
+            let items = rows.values
+                .filter { !isBlocked($0.bareJID, owner: owner) }
+                .map { ChatListItem(owner: owner, entry: $0) }
+                .filter { item in
+                    guard !query.isEmpty else { return true }
+                    return item.entry.bareJID.lowercased().contains(query)
+                        || displayName(for: item).lowercased().contains(query)
+                        || ChatMessagePreview.text(for: item.entry).lowercased().contains(query)
+                }
+            if !items.isEmpty {
+                result[owner] = ChatsListViewModel.sorted(items)
             }
         }
+        chats = result
     }
 
-    func normalized(_ value: String?) -> String? {
-        guard let value else { return nil }
-        let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return normalized.isEmpty ? nil : normalized
+    func isBlocked(_ jid: String, owner: BareJID) -> Bool {
+        jid.lowercased() != owner.rawValue && blockedJIDs[owner, default: []].contains(jid.lowercased())
+    }
+}
+
+// MARK: - Notification withdrawal
+
+/// The push extension delivers a notification per message under an
+/// identifier that starts with `<account>|<chat jid>` (the extension person
+/// matches this scheme); when the chat's read point moves, those are taken
+/// off the lock screen here (C12: "notifications for a chat are withdrawn
+/// when its read point moves").
+enum ChatNotificationWithdrawal {
+    static func identifierPrefix(account: BareJID, chat: String) -> String {
+        "\(account.rawValue)|\(chat.lowercased())"
     }
 
-    func updateBlocking(_ snapshot: BlockingSnapshot, for owner: BareJID) {
-        blockedJIDs[owner] = Set(snapshot.jids.compactMap { try? BareJID($0) })
-        updateUnreadCount()
-        applyFilter()
-    }
-
-    func isBlocked(_ jid: BareJID, owner: BareJID) -> Bool {
-        jid != owner && blockedJIDs[owner, default: []].contains(jid)
+    static func withdraw(account: BareJID, chat: String) {
+        let prefix = identifierPrefix(account: account, chat: chat)
+        let center = UNUserNotificationCenter.current()
+        center.getDeliveredNotifications { delivered in
+            let identifiers = delivered
+                .map(\.request.identifier)
+                .filter { $0.hasPrefix(prefix) }
+            guard !identifiers.isEmpty else { return }
+            center.removeDeliveredNotifications(withIdentifiers: identifiers)
+        }
     }
 }

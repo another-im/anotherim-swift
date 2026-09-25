@@ -1,7 +1,9 @@
+import SwiftfulRouting
 import SwiftUI
 
 struct ChatsListScreen: View {
     @EnvironmentObject private var env: AppEnvironment
+    @Environment(\.router) private var router
     @ObservedObject private var viewModel: ChatsListViewModel
     private let onNewChat: () -> Void
 
@@ -66,18 +68,26 @@ struct ChatsListScreen: View {
                 if viewModel.chats.count > 1 {
                     SharedSectionTitle(text: owner.rawValue)
                 }
-                ForEach(
-                    (viewModel.chats[owner] ?? []).map { chat in
-                        ChatListRowItem(owner: owner, chat: chat)
-                    }
-                ) { row in
+                ForEach(viewModel.chats[owner] ?? []) { item in
                     ChatListRow(
                         avatars: env.avatars,
-                        owner: owner,
-                        chatSummary: row.chat,
-                        displayName: viewModel.displayName(for: row.chat.peerJID, owner: owner),
-                        onBlock: row.chat.peerJID == owner ? nil : {
-                            blockChat(owner: owner, chat: row.chat)
+                        item: item,
+                        displayName: viewModel.displayName(for: item),
+                        isBlocked: viewModel.isBlocked(item),
+                        onMute: { choice in
+                            Task { await viewModel.mute(item, choice: choice) }
+                        },
+                        onUnmute: {
+                            Task { await viewModel.unmute(item) }
+                        },
+                        onPin: { pinned in
+                            Task { await viewModel.setPinned(item, pinned: pinned) }
+                        },
+                        onBlock: item.isSelfChat ? nil : {
+                            confirmBlock(item)
+                        },
+                        onUnblock: item.isSelfChat ? nil : {
+                            Task { await viewModel.unblock(item) }
                         }
                     )
                 }
@@ -86,9 +96,21 @@ struct ChatsListScreen: View {
         .background(SharedStyle.Colors.Background.light)
     }
 
-    func blockChat(owner: BareJID, chat: ChatSummarySnapshot) {
-        Task {
-            await viewModel.block(owner: owner, peerJID: chat.peerJID)
+    /// NOTIFY.md §4: Block is confirmed.
+    private func confirmBlock(_ item: ChatListItem) {
+        router.showAlert(
+            .alert,
+            title: String(localized: "ChatsList.actions.block"),
+            subtitle: String(localized: "ChatsList.block.message", defaultValue: "Messages and calls from this contact will be refused by the server.")
+        ) {
+            Button(role: .cancel) {} label: {
+                Text(String(localized: .globalCancel))
+            }
+            Button(role: .destructive) {
+                Task { await viewModel.block(item) }
+            } label: {
+                Text(String(localized: "ChatsList.actions.block"))
+            }
         }
     }
 
@@ -117,7 +139,7 @@ struct ChatsListScreen: View {
         ContentUnavailableView {
             Label(String(localized: .chatsListErrorTitle), systemImage: "exclamationmark.triangle")
         } description: {
-            Text(String(localized: .chatsListErrorSubtitle))
+            Text(viewModel.loadError ?? String(localized: .chatsListErrorSubtitle))
         } actions: {
             Button(String(localized: .globalRetry)) {
                 Task {
@@ -127,19 +149,5 @@ struct ChatsListScreen: View {
             .buttonStyle(.borderedProminent)
         }
         .containerRelativeFrame([.horizontal, .vertical])
-    }
-}
-
-private struct ChatListRowItem: Identifiable {
-    struct ID: Hashable {
-        let owner: BareJID
-        let peerJID: BareJID
-    }
-
-    let owner: BareJID
-    let chat: ChatSummarySnapshot
-
-    var id: ID {
-        ID(owner: owner, peerJID: chat.peerJID)
     }
 }

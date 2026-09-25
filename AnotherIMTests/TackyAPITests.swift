@@ -1,0 +1,233 @@
+import Foundation
+import XCTest
+@testable import AnotherIM
+
+/// Frame shapes of `TackyAPI`: the two rules of README.md §4.5 (`acc` for
+/// the account, `chat` under `message`), the integer-not-boolean fields, the
+/// keys left out when their value is nil, base64 where bytes go.
+final class TackyAPITests: XCTestCase {
+    private func makeAPI() async throws -> (TackyAPI, FakeTransport) {
+        let (backend, transport) = try await makeBackend()
+        return (TackyAPI(backend: backend), transport)
+    }
+
+    // MARK: - Accounts
+
+    func testAccountListEnabledOnlySendsTheIntegerOne() async throws {
+        let (api, transport) = try await makeAPI()
+        transport.answerRequests { _ in ["a@b", "c@d"] }
+
+        let jids = try await api.accountList(enabledOnly: true)
+        XCTAssertEqual(jids, ["a@b", "c@d"])
+
+        let frame = try XCTUnwrap(transport.last("account", "list"))
+        XCTAssertEqual(frame.args, ["enabled": 1])
+        XCTAssertEqual(frame.args["enabled"], .number(1))
+        XCTAssertNotEqual(frame.args["enabled"], .bool(true))
+        XCTAssertTrue(frame.raw.hasPrefix(#"["account","list",{"enabled":1},"#), frame.raw)
+        XCTAssertNotNil(frame.token)
+
+        _ = try await api.accountList()
+        XCTAssertEqual(transport.last("account", "list")?.args, [:])
+    }
+
+    func testAccountAddIsANotifyKeyedByAccAndLeavesUnsetFieldsOut() async throws {
+        let (api, transport) = try await makeAPI()
+        await api.accountAdd("ann@example.org", password: "secret")
+        let frame = try XCTUnwrap(transport.last("account", "add"))
+        XCTAssertNil(frame.token)
+        XCTAssertEqual(frame.args, ["acc": "ann@example.org", "password": "secret"])
+        XCTAssertTrue(frame.args["jid"].isNull)
+
+        await api.accountAdd("ann@example.org", password: "secret", port: 5223, tls: "direct", websocketURL: "wss://x/ws")
+        XCTAssertEqual(
+            transport.last("account", "add")?.args,
+            ["acc": "ann@example.org", "password": "secret", "port": 5223, "tls": "direct", "websocket_url": "wss://x/ws"]
+        )
+    }
+
+    // MARK: - Messages
+
+    func testMessageSendKeysTheChatAsChatAndOmitsReplyToWhenNil() async throws {
+        let (api, transport) = try await makeAPI()
+        await api.messageSend("ann@example.org", chat: "reed@example.org", body: "hello")
+
+        let frame = try XCTUnwrap(transport.last("message", "send"))
+        XCTAssertNil(frame.token)
+        XCTAssertEqual(frame.args, ["acc": "ann@example.org", "chat": "reed@example.org", "body": "hello"])
+        XCTAssertNil(frame.args.objectValue["reply_to_ts"])
+        XCTAssertNil(frame.args.objectValue["jid"])
+
+        await api.messageSend("ann@example.org", chat: "reed@example.org", body: "again", replyToTimestamp: 1_695_600_000_123_456)
+        let reply = try XCTUnwrap(transport.last("message", "send"))
+        XCTAssertEqual(reply.args["reply_to_ts"], 1_695_600_000_123_456)
+        XCTAssertEqual(reply.args["reply_to_ts"].int64, 1_695_600_000_123_456)
+    }
+
+    func testMessageSendFileSendsTheDashedThumbKeys() async throws {
+        let (api, transport) = try await makeAPI()
+        await api.messageSendFile(
+            "ann@example.org",
+            chat: "reed@example.org",
+            url: "https://files.example.org/a.png",
+            name: "a.png",
+            size: 1234,
+            mime: "image/png",
+            thumb: "data:image/png;base64,AQID",
+            thumbWidth: 120,
+            thumbHeight: 80
+        )
+        let frame = try XCTUnwrap(transport.last("message", "sendFile"))
+        XCTAssertNil(frame.token)
+        XCTAssertEqual(frame.args["acc"], "ann@example.org")
+        XCTAssertEqual(frame.args["chat"], "reed@example.org")
+        XCTAssertEqual(frame.args["thumb-width"], 120)
+        XCTAssertEqual(frame.args["thumb-height"], 80)
+        XCTAssertEqual(frame.args["size"], 1234)
+        XCTAssertEqual(frame.args["thumb"], "data:image/png;base64,AQID")
+        XCTAssertNil(frame.args.objectValue["thumb_width"])
+        XCTAssertNil(frame.args.objectValue["kind"])
+        XCTAssertNil(frame.args.objectValue["duration"])
+        XCTAssertNil(frame.args.objectValue["webxdc"])
+
+        await api.messageSendFile("ann@example.org", chat: "reed@example.org", url: "https://x/v.ogg", kind: "voice", durationMilliseconds: 1500)
+        let voice = try XCTUnwrap(transport.last("message", "sendFile"))
+        XCTAssertEqual(voice.args["kind"], "voice")
+        XCTAssertEqual(voice.args["duration"], 1500)
+        XCTAssertEqual(voice.args["size"], "")
+        XCTAssertEqual(voice.args["thumb-width"], 0)
+
+        await api.messageSendFile("ann@example.org", chat: "reed@example.org", url: "https://x/app.xdc", webxdc: true)
+        XCTAssertEqual(transport.last("message", "sendFile")?.args["webxdc"], 1)
+    }
+
+    func testMessageHistoryLeavesTheWindowBoundsOutWhenNil() async throws {
+        let (api, transport) = try await makeAPI()
+        transport.answerRequests { _ in [] }
+        _ = try await api.messageHistory("ann@example.org", chat: "reed@example.org", tag: "reed@example.org/back")
+        let frame = try XCTUnwrap(transport.last("message", "history"))
+        XCTAssertEqual(frame.args, ["acc": "ann@example.org", "chat": "reed@example.org", "limit": 50, "tag": "reed@example.org/back"])
+
+        _ = try await api.messageHistory("ann@example.org", chat: "reed@example.org", limit: 20, tag: "t", before: 10)
+        XCTAssertEqual(transport.last("message", "history")?.args["before"], 10)
+        XCTAssertNil(transport.last("message", "history")?.args.objectValue["after"])
+    }
+
+    // MARK: - Mute and drafts (NOTIFY.md §2-§3)
+
+    func testChatMuteSendsUntilAsSecondsOrNever() async throws {
+        let (api, transport) = try await makeAPI()
+        await api.chatMute("ann@example.org", jid: "reed@example.org", untilSeconds: 3600)
+        let hour = try XCTUnwrap(transport.last("chats", "mute"))
+        XCTAssertNil(hour.token)
+        XCTAssertEqual(hour.args, ["acc": "ann@example.org", "jid": "reed@example.org", "until": 3600])
+        XCTAssertEqual(hour.args["until"], .number(3600))
+
+        await api.chatMute("ann@example.org", jid: "reed@example.org", untilSeconds: nil)
+        let forever = try XCTUnwrap(transport.last("chats", "mute"))
+        XCTAssertEqual(forever.args["until"], .string("never"))
+
+        await api.chatUnmute("ann@example.org", jid: "reed@example.org")
+        XCTAssertEqual(transport.last("chats", "unmute")?.args, ["acc": "ann@example.org", "jid": "reed@example.org"])
+    }
+
+    func testChatDraftSendsText() async throws {
+        let (api, transport) = try await makeAPI()
+        await api.chatDraft("ann@example.org", jid: "reed@example.org", text: "half a thought")
+        let frame = try XCTUnwrap(transport.last("chats", "draft"))
+        XCTAssertNil(frame.token)
+        XCTAssertEqual(frame.args, ["acc": "ann@example.org", "jid": "reed@example.org", "text": "half a thought"])
+
+        await api.chatDraft("ann@example.org", jid: "reed@example.org", text: "")
+        XCTAssertEqual(transport.last("chats", "draft")?.args["text"], "")
+    }
+
+    func testChatDraftsReadsTextAndStamp() async throws {
+        let (api, transport) = try await makeAPI()
+        transport.answerRequests { _ in ["reed@example.org": ["text": "hi", "ts": "2026-09-25T10:00:00Z"]] }
+        let drafts = try await api.chatDrafts("ann@example.org")
+        XCTAssertEqual(drafts["reed@example.org"]?.text, "hi")
+        XCTAssertEqual(drafts["reed@example.org"]?.stamp, "2026-09-25T10:00:00Z")
+        XCTAssertEqual(transport.last("chats", "drafts")?.args, ["acc": "ann@example.org"])
+    }
+
+    // MARK: - Storage
+
+    func testStorageUnlockWithPinSendsTheDeviceKeyAsBase64() async throws {
+        let (api, transport) = try await makeAPI()
+        transport.answerRequests { _ in .null }
+        try await api.storageUnlock(pin: "1234", deviceKey: Data([1, 2, 3]))
+        let frame = try XCTUnwrap(transport.last("storage", "unlock"))
+        XCTAssertNotNil(frame.token)
+        XCTAssertEqual(frame.args, ["pin": "1234", "deviceKey": "AQID"])
+
+        try await api.storageUnlock(pin: "1234", deviceKey: nil)
+        XCTAssertEqual(transport.last("storage", "unlock")?.args, ["pin": "1234"])
+
+        let key = Data((0 ..< 32).map { UInt8($0) })
+        try await api.storageUnlock(deviceKey: key)
+        XCTAssertEqual(transport.last("storage", "unlock")?.args, ["key": .string(key.base64EncodedString())])
+        XCTAssertEqual(transport.last("storage", "unlock")?.args["key"].base64Data, key)
+    }
+
+    func testStorageUnlockThrowsTheBackendsWords() async throws {
+        let (api, transport) = try await makeAPI()
+        transport.onSend = { [weak transport] frame in
+            guard let token = frame.token else { return }
+            transport?.fail(token, "wrong pin")
+        }
+        do {
+            try await api.storageUnlock(pin: "0000", deviceKey: nil)
+            XCTFail("the unlock should have thrown")
+        } catch {
+            XCTAssertEqual(error as? TackyError, .backend("wrong pin"))
+        }
+    }
+
+    func testStorageStatusReadsTheBareString() async throws {
+        let (api, transport) = try await makeAPI()
+        transport.answerRequests { _ in "locked" }
+        let status = try await api.storageStatus()
+        XCTAssertEqual(status, .locked)
+        XCTAssertFalse(status.isOpen)
+        XCTAssertEqual(transport.last("storage", "status")?.args, [:])
+    }
+
+    // MARK: - OMEMO and connection
+
+    func testOmemoSetEnabledSendsValueAsZeroOrOne() async throws {
+        let (api, transport) = try await makeAPI()
+        await api.omemoSetEnabled("ann@example.org", jid: "reed@example.org", enabled: true)
+        let on = try XCTUnwrap(transport.last("omemo", "setEnabled"))
+        XCTAssertNil(on.token)
+        XCTAssertEqual(on.args, ["acc": "ann@example.org", "jid": "reed@example.org", "value": 1])
+        XCTAssertEqual(on.args["value"], .number(1))
+
+        await api.omemoSetEnabled("ann@example.org", jid: "reed@example.org", enabled: false)
+        XCTAssertEqual(transport.last("omemo", "setEnabled")?.args["value"], .number(0))
+    }
+
+    func testConnSetActiveSendsActiveAsZeroOrOne() async throws {
+        let (api, transport) = try await makeAPI()
+        await api.connSetActive(false)
+        XCTAssertEqual(transport.last("conn", "setActive")?.args, ["active": 0])
+        await api.connSetActive(true, acc: "ann@example.org")
+        XCTAssertEqual(transport.last("conn", "setActive")?.args, ["active": 1, "acc": "ann@example.org"])
+    }
+
+    func testAvatarDataDecodesBase64AndRefusesWhatIsNot() async throws {
+        let (api, transport) = try await makeAPI()
+        transport.answerRequests { _ in "AQID" }
+        let data = try await api.avatarData("ann@example.org", hash: "abc")
+        XCTAssertEqual(data, Data([1, 2, 3]))
+        XCTAssertEqual(transport.last("avatar", "data")?.args, ["acc": "ann@example.org", "hash": "abc"])
+
+        transport.answerRequests { _ in .null }
+        do {
+            _ = try await api.avatarData("ann@example.org", hash: "abc")
+            XCTFail("a null reply is not bytes")
+        } catch {
+            XCTAssertEqual(error as? TackyError, .badReply("avatar data is not base64"))
+        }
+    }
+}

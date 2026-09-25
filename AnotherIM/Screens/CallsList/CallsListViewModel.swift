@@ -1,22 +1,38 @@
-import AnotherXMPPC
 import Foundation
 import SwiftUI
 
+/// One row of the calls tab: a logged call and the name to show for its peer.
 struct CallHistoryListItem: Equatable, Identifiable {
-    struct ID: Hashable {
-        let owner: BareJID
-        let sessionID: String
-    }
-
-    let owner: BareJID
-    let call: XMPPCallHistoryItem
+    let entry: CallHistoryEntry
     let displayName: String
 
-    var id: ID {
-        ID(owner: owner, sessionID: call.sessionID)
+    var id: CallHistoryEntry.ID {
+        entry.id
+    }
+
+    var owner: BareJID {
+        entry.owner
+    }
+
+    var peer: BareJID {
+        entry.peer
+    }
+
+    var call: TackyCallLog {
+        entry.call
+    }
+
+    var date: Date {
+        entry.date
     }
 }
 
+/// The call history over `calls history` (the message rows whose content
+/// is a call record, newest first, `-before` paging back), per enabled
+/// account, re-read when a `message New` logs a call and on every `ready`.
+/// The backend keeps no seen or hidden flags for these rows; the missed
+/// badge counts the missed calls newer than the last visit to the tab,
+/// remembered on this device.
 @MainActor
 final class CallsListViewModel: ObservableObject {
     @Published private(set) var items: [CallHistoryListItem] = []
@@ -27,28 +43,28 @@ final class CallsListViewModel: ObservableObject {
     @Published private(set) var loadError: String?
 
     private struct OwnerHistory {
-        var items: [XMPPCallHistoryItem] = []
-        var before: XMPPCallHistoryCursor?
+        var entries: [CallHistoryEntry] = []
         var hasMore = false
-        var unseenMissedCount: UInt64 = 0
         var loadedPageCount = 0
     }
 
     private static let pageSize = 50
+    private static let seenUpToKey = "calls.history.seenUpTo"
 
     private let appEnv: AppEnvironment
     private var histories: [BareJID: OwnerHistory] = [:]
     private var rosterNames: [BareJID: [BareJID: String]] = [:]
     private var enabledOwners: Set<BareJID> = []
     private var reloadingOwners: Set<BareJID> = []
-    private var markingSeen: Set<CallHistoryListItem.ID> = []
-    private var hiding: Set<CallHistoryListItem.ID> = []
     private var eventsTask: Task<Void, Never>?
     private var refreshRequested = false
     private var accountScopeGeneration: UInt64 = 0
+    /// Microseconds: missed calls up to here have been seen.
+    private var seenUpTo: Int64
 
     init(appEnv: AppEnvironment) {
         self.appEnv = appEnv
+        seenUpTo = Int64(UserDefaults.standard.double(forKey: Self.seenUpToKey))
     }
 
     deinit {
@@ -110,7 +126,7 @@ final class CallsListViewModel: ObservableObject {
         isLoadingMore = true
         defer { isLoadingMore = false }
 
-        var firstError: Error?
+        var firstError: (any Error)?
         for owner in enabledOwners.sorted() {
             guard generation == accountScopeGeneration, !Task.isCancelled else { return }
             guard
@@ -132,50 +148,21 @@ final class CallsListViewModel: ObservableObject {
         loadError = firstError?.localizedDescription
     }
 
-    func markSeen(_ item: CallHistoryListItem) async {
-        guard
-            item.call.outcome == .missed,
-            !item.call.seen,
-            enabledOwners.contains(item.owner),
-            markingSeen.insert(item.id).inserted
-        else {
-            return
-        }
-        defer { markingSeen.remove(item.id) }
-
-        do {
-            let runtime = try appEnv.xmppRuntime()
-            try await runtime.markCallHistorySeen(
-                sessionID: item.call.sessionID,
-                account: item.owner
-            )
-            loadError = nil
-        } catch {
-            guard enabledOwners.contains(item.owner) else { return }
-            loadError = error.localizedDescription
-        }
+    /// The tab was looked at: every missed call listed so far counts as seen.
+    func markAllSeen() {
+        let newest = items.map(\.entry.message.timestamp).max() ?? seenUpTo
+        guard newest > seenUpTo else { return }
+        seenUpTo = newest
+        UserDefaults.standard.set(Double(newest), forKey: Self.seenUpToKey)
+        rebuildPublishedState()
     }
 
-    func hide(_ item: CallHistoryListItem) async {
-        guard
-            enabledOwners.contains(item.owner),
-            hiding.insert(item.id).inserted
-        else {
-            return
-        }
-        defer { hiding.remove(item.id) }
-
-        do {
-            let runtime = try appEnv.xmppRuntime()
-            try await runtime.hideCallHistory(
-                sessionID: item.call.sessionID,
-                account: item.owner
-            )
-            loadError = nil
-        } catch {
-            guard enabledOwners.contains(item.owner) else { return }
-            loadError = error.localizedDescription
-        }
+    /// Place the same call again; the model's notice (a refusal, a denied
+    /// permission) comes back for the row to show.
+    func callAgain(_ item: CallHistoryListItem) async -> String? {
+        guard let calls = appEnv.calls else { return nil }
+        await calls.startCall(to: item.peer, account: item.owner, video: item.call.video)
+        return calls.notice
     }
 }
 
@@ -200,32 +187,21 @@ private extension CallsListViewModel {
         enabledOwners = owners
         pruneOwners(keeping: owners)
 
-        var firstError: Error?
+        var firstError: (any Error)?
         for account in accounts {
             try Task.checkCancellation()
             let owner = account.bareJID
             let pageCount = max(histories[owner]?.loadedPageCount ?? 0, 1)
 
             do {
-                try await replaceHistory(
-                    for: owner,
-                    pageCount: pageCount,
-                    runtime: runtime,
-                    generation: generation
-                )
+                try await replaceHistory(for: owner, pageCount: pageCount, runtime: runtime, generation: generation)
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
                 firstError = firstError ?? error
             }
 
-            if
-                generation == accountScopeGeneration,
-                enabledOwners.contains(owner),
-                let roster = try? await runtime.rosterSnapshot(for: owner)
-            {
-                updateRosterNames(roster, for: owner)
-            }
+            await reloadRosterNames(for: owner, runtime: runtime, generation: generation)
         }
 
         if let firstError {
@@ -237,16 +213,14 @@ private extension CallsListViewModel {
         guard let owner = event.account, enabledOwners.contains(owner) else { return }
 
         switch event.kind {
-        case .callHistoryChanged:
-            if isRefreshing {
-                refreshRequested = true
-                return
-            }
-            accountScopeGeneration &+= 1
+        case .messageNew(_, let message) where message.call != nil:
             await reloadHistory(for: owner, runtime: runtime)
 
-        case .rosterChanged(let snapshot):
-            updateRosterNames(snapshot, for: owner)
+        case .connectionState(.ready):
+            await reloadHistory(for: owner, runtime: runtime)
+
+        case .rosterChanged:
+            await reloadRosterNames(for: owner, runtime: runtime, generation: accountScopeGeneration)
 
         default:
             break
@@ -254,18 +228,17 @@ private extension CallsListViewModel {
     }
 
     func reloadHistory(for owner: BareJID, runtime: XMPPRuntime) async {
+        if isRefreshing {
+            refreshRequested = true
+            return
+        }
         let generation = accountScopeGeneration
         let pageCount = max(histories[owner]?.loadedPageCount ?? 0, 1)
         reloadingOwners.insert(owner)
         defer { reloadingOwners.remove(owner) }
 
         do {
-            try await replaceHistory(
-                for: owner,
-                pageCount: pageCount,
-                runtime: runtime,
-                generation: generation
-            )
+            try await replaceHistory(for: owner, pageCount: pageCount, runtime: runtime, generation: generation)
             loadError = nil
             hasLoaded = true
         } catch is CancellationError {
@@ -274,6 +247,17 @@ private extension CallsListViewModel {
             guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
             loadError = error.localizedDescription
         }
+    }
+
+    func reloadRosterNames(for owner: BareJID, runtime: XMPPRuntime, generation: UInt64) async {
+        guard let rows = try? await runtime.api.rosterGet(owner.rawValue) else { return }
+        guard isCurrent(owner: owner, generation: generation) else { return }
+        rosterNames[owner] = rows.reduce(into: [:]) { result, item in
+            let name = item.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty, let jid = try? BareJID(item.jid), jid != owner else { return }
+            result[jid] = name
+        }
+        rebuildPublishedState()
     }
 }
 
@@ -285,27 +269,18 @@ private extension CallsListViewModel {
         generation: UInt64
     ) async throws {
         var history = OwnerHistory()
-        var before: XMPPCallHistoryCursor?
+        var before: Int64?
 
         for _ in 0 ..< pageCount {
-            let page = try await runtime.callHistoryPage(
-                pageSize: Self.pageSize,
-                before: before,
-                account: owner
-            )
+            let rows = try await runtime.api.callsHistory(owner.rawValue, limit: Self.pageSize, before: before)
             guard isCurrent(owner: owner, generation: generation) else { return }
 
-            history.items.append(contentsOf: page.items)
-            history.before = page.before
-            history.hasMore = page.hasMore
-            history.unseenMissedCount = page.unseenMissedCount
+            history.entries.append(contentsOf: rows.compactMap { CallHistoryEntry(owner: owner, message: $0) })
+            history.hasMore = rows.count >= Self.pageSize
             history.loadedPageCount += 1
 
-            guard page.hasMore else { break }
-            guard let nextBefore = page.before else {
-                throw XMPPError.from(code: AXC_STATUS_CORRUPT)
-            }
-            before = nextBefore
+            guard history.hasMore, let oldest = rows.last?.timestamp else { break }
+            before = oldest
         }
 
         guard isCurrent(owner: owner, generation: generation) else { return }
@@ -321,22 +296,16 @@ private extension CallsListViewModel {
         guard
             var history = histories[owner],
             history.hasMore,
-            let before = history.before
+            let oldest = history.entries.last?.message.timestamp
         else {
             return
         }
 
-        let page = try await runtime.callHistoryPage(
-            pageSize: Self.pageSize,
-            before: before,
-            account: owner
-        )
+        let rows = try await runtime.api.callsHistory(owner.rawValue, limit: Self.pageSize, before: oldest)
         guard isCurrent(owner: owner, generation: generation) else { return }
 
-        history.items.append(contentsOf: page.items)
-        history.before = page.before
-        history.hasMore = page.hasMore
-        history.unseenMissedCount = page.unseenMissedCount
+        history.entries.append(contentsOf: rows.compactMap { CallHistoryEntry(owner: owner, message: $0) })
+        history.hasMore = rows.count >= Self.pageSize
         history.loadedPageCount += 1
         histories[owner] = history
         rebuildPublishedState()
@@ -348,51 +317,34 @@ private extension CallsListViewModel {
             && !Task.isCancelled
     }
 
-    func updateRosterNames(_ snapshot: RosterSnapshot, for owner: BareJID) {
-        rosterNames[owner] = snapshot.items.reduce(into: [:]) { result, item in
-            let name = item.name?.trimmingCharacters(in: .whitespacesAndNewlines)
-            if item.jid != owner, let name, !name.isEmpty {
-                result[item.jid] = name
-            }
-        }
-        rebuildPublishedState()
-    }
-
     func pruneOwners(keeping owners: Set<BareJID>) {
         histories = histories.filter { owners.contains($0.key) }
         rosterNames = rosterNames.filter { owners.contains($0.key) }
         reloadingOwners.formIntersection(owners)
-        markingSeen = Set(markingSeen.filter { owners.contains($0.owner) })
-        hiding = Set(hiding.filter { owners.contains($0.owner) })
         rebuildPublishedState()
     }
 
     func rebuildPublishedState() {
+        var seen: Set<CallHistoryEntry.ID> = []
         items = histories.flatMap { owner, history in
-            history.items.map { call in
-                CallHistoryListItem(
-                    owner: owner,
-                    call: call,
-                    displayName: rosterNames[owner]?[call.peerJID]
-                        ?? call.peerJID.rawValue
+            history.entries.compactMap { entry -> CallHistoryListItem? in
+                guard seen.insert(entry.id).inserted else { return nil }
+                return CallHistoryListItem(
+                    entry: entry,
+                    displayName: rosterNames[owner]?[entry.peer] ?? entry.peer.rawValue
                 )
             }
         }
         .sorted(by: Self.isOrderedBefore)
 
-        totalUnseenMissedCount = histories.values.reduce(UInt64(0)) { total, history in
-            let (value, overflow) = total.addingReportingOverflow(history.unseenMissedCount)
-            return overflow ? UInt64.max : value
-        }
+        let seenUpTo = seenUpTo
+        totalUnseenMissedCount = UInt64(items.filter { $0.entry.isMissed && $0.entry.message.timestamp > seenUpTo }.count)
     }
 
     static func isOrderedBefore(_ lhs: CallHistoryListItem, _ rhs: CallHistoryListItem) -> Bool {
-        if lhs.call.startedAt != rhs.call.startedAt {
-            return lhs.call.startedAt > rhs.call.startedAt
+        if lhs.entry.message.timestamp != rhs.entry.message.timestamp {
+            return lhs.entry.message.timestamp > rhs.entry.message.timestamp
         }
-        if lhs.owner != rhs.owner {
-            return lhs.owner.rawValue < rhs.owner.rawValue
-        }
-        return lhs.call.sessionID > rhs.call.sessionID
+        return lhs.owner.rawValue < rhs.owner.rawValue
     }
 }

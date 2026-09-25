@@ -2,27 +2,30 @@ import ChatLayout
 import Foundation
 
 // MARK: - Item
-enum ChatScreenItem: Identifiable, Equatable, @unchecked Sendable {
+/// One row of the chat's list: a message (a `TackyMessage` keyed by its
+/// microsecond stamp) or a day separator.
+enum ChatScreenItem: Identifiable, Equatable, Sendable {
     case message(ChatMessageContainerItem)
-    case pendingAttachment(ChatPendingAttachmentItem)
     case daySeparator(ChatDaySeparatorItem)
 
     var id: String {
         switch self {
         case .message(let container):
-            return container.message.localID
-
-        case .pendingAttachment(let item):
-            return "pending-attachment:\(item.send.localID)"
+            return ChatScreenItem.messageID(container.message.timestamp)
 
         case .daySeparator(let separator):
             return separator.id
         }
     }
 
-    var message: MessageSnapshot? {
+    var message: TackyMessage? {
         guard case .message(let container) = self else { return nil }
         return container.message
+    }
+
+    /// The list id of a message row, for scroll commands.
+    static func messageID(_ timestamp: Int64) -> String {
+        "m:\(timestamp)"
     }
 }
 
@@ -30,10 +33,7 @@ extension ChatScreenItem: ScrollEngineItemAlignment {
     var alignment: ChatItemAlignment {
         switch self {
         case .message(let container):
-            return container.message.direction == .outbound ? .trailing : .leading
-
-        case .pendingAttachment:
-            return .trailing
+            return container.message.isOutgoing ? .trailing : .leading
 
         case .daySeparator:
             return .fullWidth
@@ -42,24 +42,22 @@ extension ChatScreenItem: ScrollEngineItemAlignment {
 }
 
 // MARK: - Message container
-struct ChatMessageContainerItem: Equatable {
-    struct Config: Equatable {
+struct ChatMessageContainerItem: Equatable, Sendable {
+    struct Config: Equatable, Sendable {
         let senderDisplayName: String
         let showsSenderName: Bool
         let showsAvatar: Bool
         let reservesAvatarSpace: Bool
+        /// The row a jump landed on, tinted until the fade.
+        let isHighlighted: Bool
     }
 
-    let message: MessageSnapshot
+    let message: TackyMessage
     let config: Config
 }
 
-struct ChatPendingAttachmentItem: Equatable {
-    let send: AttachmentSendPresentation
-}
-
 // MARK: - Day separator
-struct ChatDaySeparatorItem: Identifiable, Equatable {
+struct ChatDaySeparatorItem: Identifiable, Equatable, Sendable {
     private static let formatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.calendar = .current

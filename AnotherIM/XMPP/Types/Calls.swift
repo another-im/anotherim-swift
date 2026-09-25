@@ -1,292 +1,284 @@
-import AnotherXMPPC
 import Foundation
 
-struct XMPPCallMedia: OptionSet, Equatable, Sendable {
-    let rawValue: UInt32
+// The app's call vocabulary over Tacky's `calls` module and its `host` media
+// backend (TACKY-MIGRATION.md §8; another-tacky/lib/taco/modules/calls.tcl,
+// lib/media/media_host.tcl). Tacky owns Jingle, the call state machine, the
+// ring timers and the SDP; the app owns the peer connection, CallKit and the
+// screen. Nothing here reaches the wire by itself: `CallsModel` reads the
+// `calls` events into an `ActiveCall`, and `WebRTCWrapper` answers the
+// backend's `media HostCommand`s.
 
-    static let audio = XMPPCallMedia(rawValue: 1 << 0)
-    static let video = XMPPCallMedia(rawValue: 1 << 1)
-}
-
-enum XMPPCallHistoryDirection: Equatable {
+enum CallDirection: Equatable, Sendable {
     case outgoing
     case incoming
-    case unknown
-
-    init(_ value: axc_call_history_direction_t) {
-        switch value {
-        case AXC_CALL_HISTORY_DIRECTION_OUTGOING:
-            self = .outgoing
-
-        case AXC_CALL_HISTORY_DIRECTION_INCOMING:
-            self = .incoming
-
-        default:
-            self = .unknown
-        }
-    }
 }
 
-enum XMPPCallHistoryOutcome: Equatable {
-    case completed
-    case missed
-    case declined
-    case busy
-    case noAnswer
-    case cancelled
-    case failed
-    case answeredElsewhere
-    case unknown
-
-    init(_ value: axc_call_history_outcome_t) {
-        switch value {
-        case AXC_CALL_HISTORY_OUTCOME_COMPLETED:
-            self = .completed
-
-        case AXC_CALL_HISTORY_OUTCOME_MISSED:
-            self = .missed
-
-        case AXC_CALL_HISTORY_OUTCOME_DECLINED:
-            self = .declined
-
-        case AXC_CALL_HISTORY_OUTCOME_BUSY:
-            self = .busy
-
-        case AXC_CALL_HISTORY_OUTCOME_NO_ANSWER:
-            self = .noAnswer
-
-        case AXC_CALL_HISTORY_OUTCOME_CANCELLED:
-            self = .cancelled
-
-        case AXC_CALL_HISTORY_OUTCOME_FAILED:
-            self = .failed
-
-        case AXC_CALL_HISTORY_OUTCOME_ANSWERED_ELSEWHERE:
-            self = .answeredElsewhere
-
-        default:
-            self = .unknown
-        }
-    }
-}
-
-struct XMPPCallHistoryItem: Equatable {
-    let sessionID: String
-    let peerJID: BareJID
-    let direction: XMPPCallHistoryDirection
-    let media: XMPPCallMedia
-    let startedAt: Int64
-    let connectedAt: Int64?
-    let endedAt: Int64
-    let outcome: XMPPCallHistoryOutcome
-    let seen: Bool
-}
-
-struct XMPPCallHistoryCursor: Equatable {
-    let startedAt: Int64
-    let sessionID: String
-}
-
-struct XMPPCallHistoryPage: Equatable {
-    let items: [XMPPCallHistoryItem]
-    let hasMore: Bool
-    let before: XMPPCallHistoryCursor?
-    let unseenMissedCount: UInt64
-}
-
-struct XMPPCallFeatures: OptionSet, Equatable, Sendable {
-    let rawValue: UInt32
-
-    static let iceUDP = XMPPCallFeatures(rawValue: 1 << 0)
-    static let dtlsSRTP = XMPPCallFeatures(rawValue: 1 << 1)
-    static let bundle = XMPPCallFeatures(rawValue: 1 << 2)
-    static let rtcpFeedback = XMPPCallFeatures(rawValue: 1 << 3)
-    static let rtpHeaderExtensions = XMPPCallFeatures(rawValue: 1 << 4)
-
-    static let webRTC: XMPPCallFeatures = [
-        .iceUDP,
-        .dtlsSRTP,
-        .bundle,
-        .rtcpFeedback,
-        .rtpHeaderExtensions
-    ]
-}
-
-enum XMPPCallEventKind: Equatable, Sendable {
-    case stateChanged
-    case remoteDescription
-    case remoteCandidate
-    case externalServices
-    case unknown
-}
-
-enum XMPPCallDescriptionType: Equatable, Sendable {
-    case offer
-    case answer
-    case unknown
-}
-
-enum XMPPCallState: Equatable, Sendable {
-    case none
-    case outgoingProposed
-    case incomingProposed
+/// Where a call stands, from the `calls` events (`Outgoing`, `Ringing`,
+/// `Incoming`, `Active`, `Ended`, `Failed`) and the app's own answer.
+enum CallState: Equatable, Sendable {
+    /// Outgoing, proposed, nobody ringing yet.
+    case calling
+    /// Outgoing, the peer's device is alerting (`Ringing`).
     case ringing
-    case proceeded
-    case negotiating
-    case signalingEstablished
-    case terminating
-    case ended
-    case unknown
-}
-
-enum XMPPCallMediaState: Equatable, Sendable {
-    case new
-    case checking
+    /// Incoming and unanswered here (`Incoming`).
+    case incoming
+    /// Answered or proceeded; media being set up.
+    case connecting
+    /// `Active`: the media path is up.
     case connected
-    case disconnected
+    /// `Ended`, with an outcome.
+    case ended
+    /// `Failed`, with the backend's reason.
     case failed
-    case closed
-    case unknown
-}
 
-enum XMPPCallReason: Equatable, Sendable {
-    case none
-    case success
-    case busy
-    case decline
-    case cancel
-    case connectivityError
-    case failedApplication
-    case generalError
-    case timeout
-    case unsupportedApplications
-    case unknown
-}
-
-enum XMPPCallExternalServiceType: Equatable, Sendable {
-    case stun
-    case turn
-    case unknown
-}
-
-enum XMPPCallExternalServiceTransport: Equatable, Sendable {
-    case unspecified
-    case udp
-    case tcp
-    case unknown
-}
-
-struct XMPPCallExternalService: Equatable, Sendable {
-    let type: XMPPCallExternalServiceType
-    let transport: XMPPCallExternalServiceTransport
-    let host: String
-    let port: UInt16
-    let restricted: Bool
-    let expiresAt: Date?
-    let username: String?
-    let password: String?
-
-    var isUsable: Bool {
-        guard expiresAt.map({ $0 > Date() }) ?? true else { return false }
-        return !restricted || (username?.isEmpty == false && password?.isEmpty == false)
+    var isTerminal: Bool {
+        self == .ended || self == .failed
     }
 }
 
-struct XMPPCallEvent: Equatable, Sendable {
-    let kind: XMPPCallEventKind
-    let state: XMPPCallState
-    let mediaState: XMPPCallMediaState
-    let descriptionType: XMPPCallDescriptionType
-    let reason: XMPPCallReason
-    let media: XMPPCallMedia
-    let sessionID: String?
-    let peerJID: String?
-    let selectedFullJID: String?
-    let selectedHere: Bool
-    let sdp: String?
-    let candidate: String?
-    let mid: String?
-    let mLineIndex: Int32
-    let services: [XMPPCallExternalService]
+/// How a call ended, as calls.tcl's `Finish` names it (`Ended {outcome}`,
+/// the history row's `state`).
+enum CallOutcome: String, Equatable, Sendable {
+    /// Connected, then hung up by either side.
+    case ended
+    /// Incoming, and nobody here answered.
+    case missed
+    /// Incoming: declined here; outgoing: the peer declined.
+    case declined
+    /// Outgoing, and the peer never answered.
+    case unanswered
+    /// Media or negotiation failed, or the stream went away.
+    case failed
+    /// Another device of ours took, or ended, the call.
+    case otherDevice = "other_device"
+    case unknown
+
+    init(wire: String) {
+        self = CallOutcome(rawValue: wire) ?? .unknown
+    }
 }
 
-extension XMPPCallDescriptionType {
-    var cValue: axc_call_description_type_t {
-        switch self {
-        case .offer:
-            AXC_CALL_DESCRIPTION_OFFER
+/// The media a call is placed with; what `ContactInfoScreen` asks for.
+enum CallMedia: Equatable, Sendable {
+    case audio
+    case video
 
-        case .answer:
-            AXC_CALL_DESCRIPTION_ANSWER
+    var isVideo: Bool {
+        self == .video
+    }
+}
 
-        case .unknown:
-            AXC_CALL_DESCRIPTION_OFFER
+/// One emoji of the short authentication string both ends derive from the
+/// two DTLS fingerprints (`calls Security {sas_emoji, sas_names}`).
+struct CallSASEmoji: Equatable, Hashable, Sendable, Identifiable {
+    let emoji: String
+    let name: String
+
+    var id: String {
+        emoji + name
+    }
+
+    /// The wire's two parallel lists as one.
+    static func parse(emoji: JSONValue, names: JSONValue) -> [CallSASEmoji] {
+        let emojis = emoji.stringArray
+        let labels = names.stringArray
+        return emojis.enumerated().map { index, symbol in
+            CallSASEmoji(emoji: symbol, name: index < labels.count ? labels[index] : "")
         }
     }
 }
 
-extension XMPPCallMediaState {
-    var cValue: axc_call_media_state_t {
-        switch self {
-        case .new:
-            AXC_CALL_MEDIA_STATE_NEW
+/// The one call the app shows, keyed by the backend's sid.
+struct ActiveCall: Equatable, Identifiable, Sendable {
+    /// The backend's sid.
+    let id: String
+    /// The UUID CallKit knows the call by.
+    let callKitID: UUID
+    let account: BareJID
+    let peer: BareJID
+    /// The roster name, or the bare JID.
+    var name: String
+    let direction: CallDirection
+    /// Video was offered or accepted on this call.
+    var video: Bool
+    var state: CallState
+    /// Set once this side answered (incoming) or the peer proceeded (outgoing).
+    var isAnswered = false
+    /// CallKit has the call (reported incoming, or a fulfilled start action).
+    var isKnownToCallKit = false
+    /// The end came through a CallKit action, so CallKit is not told again.
+    var endedByCallKit = false
+    var connectedAt: Date?
+    var finishedAt: Date?
+    /// `Ended {outcome}`; `.failed` for `Failed`.
+    var outcome: CallOutcome?
+    /// `Failed {reason}` / `Ended {reason}` in the backend's words.
+    var endReason = ""
+    /// The last `Warning {reason}`.
+    var warning = ""
+    /// `omemo` when the peer's DTLS fingerprint came sealed with an OMEMO key.
+    var encryption = ""
+    /// The OMEMO key's trust when `encryption == "omemo"`.
+    var trust = ""
+    var sas: [CallSASEmoji] = []
+    var isMuted = false
+    var isSpeakerEnabled = false
+    /// The camera is meant to be on (the toggle; `calls setVideo`).
+    var isVideoEnabled = false
+    /// A local video track exists and captures.
+    var isLocalVideoAvailable = false
+    /// The peer's video track is rendering.
+    var isRemoteVideoAvailable = false
 
-        case .checking:
-            AXC_CALL_MEDIA_STATE_CHECKING
+    init(
+        id: String,
+        callKitID: UUID = UUID(),
+        account: BareJID,
+        peer: BareJID,
+        name: String,
+        direction: CallDirection,
+        video: Bool,
+        state: CallState
+    ) {
+        self.id = id
+        self.callKitID = callKitID
+        self.account = account
+        self.peer = peer
+        self.name = name
+        self.direction = direction
+        self.video = video
+        self.state = state
+        isSpeakerEnabled = video
+        isVideoEnabled = video
+    }
 
-        case .connected:
-            AXC_CALL_MEDIA_STATE_CONNECTED
+    var isVideo: Bool {
+        video
+    }
 
-        case .disconnected:
-            AXC_CALL_MEDIA_STATE_DISCONNECTED
+    var isIncomingRinging: Bool {
+        direction == .incoming && state == .incoming
+    }
 
-        case .failed:
-            AXC_CALL_MEDIA_STATE_FAILED
+    /// Not over yet.
+    var isLive: Bool {
+        !state.isTerminal
+    }
 
-        case .closed:
-            AXC_CALL_MEDIA_STATE_CLOSED
+    var isEndingOrFinished: Bool {
+        state.isTerminal
+    }
 
-        case .unknown:
-            AXC_CALL_MEDIA_STATE_FAILED
-        }
+    var sasEmoji: [String] {
+        sas.map(\.emoji)
+    }
+
+    var sasNames: [String] {
+        sas.map(\.name)
     }
 }
 
-extension XMPPCallReason {
-    var cValue: axc_call_reason_t {
-        switch self {
-        case .none:
-            AXC_CALL_REASON_NONE
+/// One `media HostCommand` for the app's peer connection (media_host.tcl):
+/// `op` names the verb, `pc` the connection, and the rest is the verb's own.
+struct MediaHostCommand: Equatable, Sendable {
+    let op: String
+    let pc: String
+    let args: JSONValue
 
-        case .success:
-            AXC_CALL_REASON_SUCCESS
+    var track: String {
+        args["track"].stringValue
+    }
 
-        case .busy:
-            AXC_CALL_REASON_BUSY
+    var sdp: String {
+        args["sdp"].stringValue
+    }
 
-        case .decline:
-            AXC_CALL_REASON_DECLINE
+    /// `offer`, `answer`, or `""` (which means: whatever fits the signalling state).
+    var sdpType: String {
+        args["sdpType"].stringValue
+    }
+}
 
-        case .cancel:
-            AXC_CALL_REASON_CANCEL
+/// An ICE server the backend fetched (XEP-0215), from the URL extdisco.tcl
+/// renders: `turn:user:pass@host:port?transport=udp`. libwebrtc takes the
+/// credentials apart from the URL, so they are split off here.
+struct ICEServerSpec: Equatable, Sendable {
+    let url: String
+    let username: String
+    let credential: String
 
-        case .connectivityError:
-            AXC_CALL_REASON_CONNECTIVITY_ERROR
-
-        case .failedApplication:
-            AXC_CALL_REASON_FAILED_APPLICATION
-
-        case .generalError:
-            AXC_CALL_REASON_GENERAL_ERROR
-
-        case .timeout:
-            AXC_CALL_REASON_TIMEOUT
-
-        case .unsupportedApplications:
-            AXC_CALL_REASON_UNSUPPORTED_APPLICATIONS
-
-        case .unknown:
-            AXC_CALL_REASON_GENERAL_ERROR
+    init?(wire: String) {
+        let text = wire.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let colon = text.firstIndex(of: ":") else { return nil }
+        let scheme = String(text[..<colon]).lowercased()
+        guard ["stun", "stuns", "turn", "turns"].contains(scheme) else { return nil }
+        var body = String(text[text.index(after: colon)...])
+        var query = ""
+        if let question = body.firstIndex(of: "?") {
+            query = String(body[question...])
+            body = String(body[..<question])
         }
+        var username = ""
+        var credential = ""
+        if let at = body.lastIndex(of: "@") {
+            let userinfo = String(body[..<at])
+            body = String(body[body.index(after: at)...])
+            if let separator = userinfo.firstIndex(of: ":") {
+                username = String(userinfo[..<separator]).removingPercentEncoding ?? String(userinfo[..<separator])
+                let rawCredential = String(userinfo[userinfo.index(after: separator)...])
+                credential = rawCredential.removingPercentEncoding ?? rawCredential
+            } else {
+                username = userinfo.removingPercentEncoding ?? userinfo
+            }
+        }
+        guard !body.isEmpty else { return nil }
+        url = "\(scheme):\(body)\(query)"
+        self.username = username
+        self.credential = credential
+    }
+
+    static func parse(_ value: JSONValue) -> [ICEServerSpec] {
+        value.stringArray.compactMap(ICEServerSpec.init(wire:))
+    }
+}
+
+/// One logged call for the history screen: a `calls history` row (or a
+/// `message New` whose `content.type == "call"`) with the chat it lives in.
+struct CallHistoryEntry: Equatable, Sendable, Identifiable {
+    struct ID: Hashable, Sendable {
+        let owner: BareJID
+        let timestamp: Int64
+    }
+
+    let owner: BareJID
+    let peer: BareJID
+    let message: TackyMessage
+    let call: TackyCallLog
+
+    var id: ID {
+        ID(owner: owner, timestamp: message.timestamp)
+    }
+
+    var date: Date {
+        message.date
+    }
+
+    var direction: CallDirection {
+        call.outgoing ? .outgoing : .incoming
+    }
+
+    var isMissed: Bool {
+        call.state == .missed
+    }
+
+    /// `nil` when the row does not name its chat or the JID is unreadable.
+    init?(owner: BareJID, message: TackyMessage) {
+        guard let call = message.call else { return nil }
+        let chat = message.jid.isEmpty ? message.raw["chat_jid"].stringValue : message.jid
+        guard let peer = try? BareJID(chat: chat) else { return nil }
+        self.owner = owner
+        self.peer = peer
+        self.message = message
+        self.call = call
     }
 }

@@ -1,9 +1,20 @@
 import Foundation
 import Photos
+import UniformTypeIdentifiers
 
-struct PhotoAttachmentImport {
+/// A Photos asset copied to a temporary file, for an upload.
+///
+/// The copy is flat (`<tmp>/<uuid>.<ext>`) so whoever sends it can delete
+/// the one file; the asset's own file name is kept beside it for the share.
+struct PhotoAttachmentImport: Sendable {
     let url: URL
-    private let directoryURL: URL
+    let originalFilename: String
+    let uniformTypeIdentifier: String?
+
+    /// The `type/subtype` the asset's resource says it is, when it does.
+    var mediaType: String? {
+        uniformTypeIdentifier.flatMap { UTType($0)?.preferredMIMEType }
+    }
 
     static func load(_ localIdentifier: String) async throws -> PhotoAttachmentImport {
         let result = PHAsset.fetchAssets(withLocalIdentifiers: [localIdentifier], options: nil)
@@ -15,13 +26,10 @@ struct PhotoAttachmentImport {
             throw CocoaError(.fileReadUnknown)
         }
 
-        let directoryURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString.lowercased(), isDirectory: true)
-        try FileManager.default.createDirectory(
-            at: directoryURL,
-            withIntermediateDirectories: false
-        )
-        let url = directoryURL.appendingPathComponent(resource.originalFilename)
+        let fileExtension = (resource.originalFilename as NSString).pathExtension
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString.lowercased(), isDirectory: false)
+            .appendingPathExtension(fileExtension.isEmpty ? "bin" : fileExtension)
         let options = PHAssetResourceRequestOptions()
         options.isNetworkAccessAllowed = true
 
@@ -31,15 +39,19 @@ struct PhotoAttachmentImport {
                 toFile: url,
                 options: options
             )
-            return PhotoAttachmentImport(url: url, directoryURL: directoryURL)
+            return PhotoAttachmentImport(
+                url: url,
+                originalFilename: resource.originalFilename,
+                uniformTypeIdentifier: resource.uniformTypeIdentifier
+            )
         } catch {
-            try? FileManager.default.removeItem(at: directoryURL)
+            try? FileManager.default.removeItem(at: url)
             throw error
         }
     }
 
     func remove() {
-        try? FileManager.default.removeItem(at: directoryURL)
+        try? FileManager.default.removeItem(at: url)
     }
 
     private static func preferredResource(

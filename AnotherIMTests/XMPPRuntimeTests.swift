@@ -1,0 +1,313 @@
+import Foundation
+import XCTest
+@testable import AnotherIM
+
+/// `XMPPRuntime` over `FakeTransport` (TACKY-MIGRATION.md §8.1): `login` is
+/// `account add` + `account enable` + a wait for the first verdict, with the
+/// account removed again on failure; `state(for:)` follows `conn State`.
+final class XMPPRuntimeTests: XCTestCase {
+    private let jid = try! BareJID("ann@example.org") // swiftlint:disable:this force_try
+
+    /// The arguments of a frame or event about the test's account.
+    private func accArgs(_ more: [String: JSONValue] = [:]) -> TackyArgs {
+        var args: TackyArgs = ["acc": .string(jid.rawValue)]
+        for (key, value) in more {
+            args[key] = value
+        }
+        return args
+    }
+
+    /// The same, as the `args` of a sent frame reads.
+    private func accFrame(_ more: [String: JSONValue] = [:]) -> JSONValue {
+        .object(accArgs(more))
+    }
+
+    // MARK: - login
+
+    func testLoginAddsEnablesAndResolvesOnConnected() async throws {
+        let (runtime, transport) = try await makeRuntime()
+        let account = jid
+        transport.onSend = { [weak transport] frame in
+            guard let transport else { return }
+            switch (frame.module, frame.method) {
+            case ("account", "exists"):
+                if let token = frame.token { transport.answer(token, 0) }
+
+            case ("account", "enable"):
+                transport.emit("conn", "State", ["acc": .string(account.rawValue), "state": "connecting"])
+                transport.emit("conn", "State", ["acc": .string(account.rawValue), "state": "connected"])
+
+            default:
+                break
+            }
+        }
+
+        try await runtime.login(jid, password: "secret", timeout: .seconds(5))
+
+        XCTAssertEqual(transport.sentMethods, ["account exists", "account add", "account enable"])
+        let exists = try XCTUnwrap(transport.last("account", "exists"))
+        XCTAssertNotNil(exists.token)
+        XCTAssertEqual(exists.args, accFrame())
+        let add = try XCTUnwrap(transport.last("account", "add"))
+        XCTAssertNil(add.token)
+        XCTAssertEqual(add.args, accFrame(["password": "secret"]))
+        let enable = try XCTUnwrap(transport.last("account", "enable"))
+        XCTAssertNil(enable.token)
+        XCTAssertEqual(enable.args, accFrame())
+
+        let state = await runtime.state(for: jid)
+        XCTAssertEqual(state, .ready)
+        let error = await runtime.lastConnectionError(for: jid)
+        XCTAssertNil(error)
+        let active = await runtime.activeAccounts()
+        XCTAssertEqual(active, [jid])
+    }
+
+    func testLoginPassesTheWebSocketURLAlong() async throws {
+        let (runtime, transport) = try await makeRuntime()
+        let account = jid
+        transport.onSend = { [weak transport] frame in
+            guard let transport else { return }
+            switch (frame.module, frame.method) {
+            case ("account", "exists"):
+                if let token = frame.token { transport.answer(token, false) }
+
+            case ("account", "enable"):
+                transport.emit("conn", "State", ["acc": .string(account.rawValue), "state": "connected"])
+
+            default:
+                break
+            }
+        }
+        try await runtime.login(jid, password: "secret", websocketURL: "wss://example.org/ws", timeout: .seconds(5))
+        XCTAssertEqual(transport.last("account", "add")?.args, accFrame(["password": "secret", "websocket_url": "wss://example.org/ws"]))
+    }
+
+    func testLoginOnAuthErrorThrowsTheMessageAndRemovesTheAccount() async throws {
+        let (runtime, transport) = try await makeRuntime()
+        let account = jid
+        transport.onSend = { [weak transport] frame in
+            guard let transport else { return }
+            switch (frame.module, frame.method) {
+            case ("account", "exists"):
+                if let token = frame.token { transport.answer(token, 0) }
+
+            case ("account", "enable"):
+                transport.emit("conn", "State", ["acc": .string(account.rawValue), "state": "authenticating"])
+                transport.emit("conn", "AuthError", ["acc": .string(account.rawValue), "message": "not-authorized"])
+
+            default:
+                break
+            }
+        }
+
+        do {
+            try await runtime.login(jid, password: "wrong", timeout: .seconds(5))
+            XCTFail("the login should have thrown")
+        } catch {
+            XCTAssertEqual(error as? XMPPError, XMPPError(.authenticationFailed, "not-authorized"))
+            XCTAssertEqual((error as? XMPPError)?.kind, .authenticationFailed)
+            XCTAssertEqual((error as? XMPPError)?.message, "not-authorized")
+            XCTAssertEqual((error as? XMPPError)?.retryable, false)
+        }
+
+        XCTAssertEqual(transport.sentMethods, ["account exists", "account add", "account enable", "account remove"])
+        let remove = try XCTUnwrap(transport.last("account", "remove"))
+        XCTAssertNil(remove.token)
+        XCTAssertEqual(remove.args, accFrame())
+
+        // The removal forgets what the session reported.
+        let state = await runtime.state(for: jid)
+        XCTAssertEqual(state, .stopped)
+        let error = await runtime.lastConnectionError(for: jid)
+        XCTAssertNil(error)
+    }
+
+    func testLoginOnAuthErrorWithoutAMessageSaysSignInFailed() async throws {
+        let (runtime, transport) = try await makeRuntime()
+        let account = jid
+        transport.onSend = { [weak transport] frame in
+            guard let transport else { return }
+            switch (frame.module, frame.method) {
+            case ("account", "exists"):
+                if let token = frame.token { transport.answer(token, 0) }
+
+            case ("account", "enable"):
+                transport.emit("conn", "AuthError", ["acc": .string(account.rawValue)])
+
+            default:
+                break
+            }
+        }
+        do {
+            try await runtime.login(jid, password: "wrong", timeout: .seconds(5))
+            XCTFail("the login should have thrown")
+        } catch {
+            XCTAssertEqual(error as? XMPPError, XMPPError(.authenticationFailed, "Sign-in failed."))
+        }
+        XCTAssertEqual(transport.calls("account", "remove").count, 1)
+    }
+
+    func testLoginOnConnErrorThrowsConnectionFailed() async throws {
+        let (runtime, transport) = try await makeRuntime()
+        let account = jid
+        transport.onSend = { [weak transport] frame in
+            guard let transport else { return }
+            switch (frame.module, frame.method) {
+            case ("account", "exists"):
+                if let token = frame.token { transport.answer(token, 0) }
+
+            case ("account", "enable"):
+                transport.emit("conn", "ConnError", ["acc": .string(account.rawValue), "message": "connection refused"])
+
+            default:
+                break
+            }
+        }
+        do {
+            try await runtime.login(jid, password: "secret", timeout: .seconds(5))
+            XCTFail("the login should have thrown")
+        } catch {
+            XCTAssertEqual(error as? XMPPError, XMPPError(.connectionFailed, "connection refused"))
+            XCTAssertEqual((error as? XMPPError)?.retryable, true)
+        }
+        XCTAssertEqual(transport.calls("account", "remove").count, 1)
+    }
+
+    func testLoginRefusesAnAccountThatExistsBeforeSendingAnythingElse() async throws {
+        let (runtime, transport) = try await makeRuntime()
+        transport.answerRequests { frame in
+            frame.module == "account" && frame.method == "exists" ? 1 : nil
+        }
+        do {
+            try await runtime.login(jid, password: "secret", timeout: .seconds(5))
+            XCTFail("the login should have thrown")
+        } catch {
+            XCTAssertEqual((error as? XMPPError)?.kind, .alreadyExists)
+        }
+        XCTAssertEqual(transport.sentMethods, ["account exists"])
+    }
+
+    /// Asserts the intended verdict. As written, `waitForConnection` may
+    /// report `.notRunning` here instead: cancelling the waiter ends its
+    /// `for await` with `nil` (no `CancellationError` is thrown by an
+    /// `AsyncStream`), so the loop falls through to `throw XMPPError.notRunning`.
+    /// A `try Task.checkCancellation()` after the loop would fix the runtime.
+    func testLoginTimesOutWhenTheSessionSaysNothing() async throws {
+        let (runtime, transport) = try await makeRuntime()
+        transport.answerRequests { frame in
+            frame.module == "account" && frame.method == "exists" ? 0 : nil
+        }
+        do {
+            try await runtime.login(jid, password: "secret", timeout: .milliseconds(20))
+            XCTFail("the login should have timed out")
+        } catch {
+            XCTAssertEqual((error as? XMPPError)?.kind, .timeout)
+            XCTAssertEqual((error as? XMPPError)?.message, "Connecting to example.org timed out.")
+        }
+        XCTAssertEqual(transport.sentMethods, ["account exists", "account add", "account enable", "account remove"])
+    }
+
+    // MARK: - state(for:)
+
+    func testStateFollowsConnStateEvents() async throws {
+        let (runtime, transport) = try await makeRuntime()
+        let account = jid
+        let unknown = await runtime.state(for: jid)
+        XCTAssertEqual(unknown, .stopped)
+
+        transport.emit("conn", "State", accArgs(["state": "connecting"]))
+        await waitUntil { await runtime.state(for: account) == .connecting }
+
+        transport.emit("conn", "State", accArgs(["state": "authenticating"]))
+        await waitUntil { await runtime.state(for: account) == .authenticating }
+
+        transport.emit("conn", "State", accArgs(["state": "binding"]))
+        await waitUntil { await runtime.state(for: account) == .synchronizing }
+
+        transport.emit("conn", "State", accArgs(["state": "connected"]))
+        await waitUntil { await runtime.state(for: account) == .ready }
+        let ready = await runtime.state(for: jid)
+        XCTAssertTrue(ready.permitsOnlineActions)
+        XCTAssertTrue(ready.isLive)
+
+        transport.emit("conn", "State", accArgs(["state": "waiting", "retry_in": 5000, "attempt": 2]))
+        await waitUntil { await runtime.state(for: account) == .reconnecting(attempt: 2, retryInMilliseconds: 5000) }
+        let waiting = await runtime.state(for: jid)
+        XCTAssertFalse(waiting.permitsOnlineActions)
+        XCTAssertTrue(waiting.isLive)
+
+        transport.emit("conn", "State", accArgs(["state": "suspended"]))
+        await waitUntil { await runtime.state(for: account) == .suspended }
+
+        transport.emit("conn", "State", accArgs(["state": "disconnected"]))
+        await waitUntil { await runtime.state(for: account) == .stopped }
+        let stopped = await runtime.state(for: jid)
+        XCTAssertFalse(stopped.isLive)
+    }
+
+    func testStateIsFailedAfterAConnErrorUntilTheNextReady() async throws {
+        let (runtime, transport) = try await makeRuntime()
+        let account = jid
+        transport.emit("conn", "ConnError", accArgs(["message": "refused"]))
+        transport.emit("conn", "State", accArgs(["state": "disconnected"]))
+        await waitUntil { await runtime.state(for: account) == .failed(XMPPError(.connectionFailed, "refused")) }
+        let lastError = await runtime.lastConnectionError(for: jid)
+        XCTAssertEqual(lastError, XMPPError(.connectionFailed, "refused"))
+
+        transport.emit("conn", "State", accArgs(["state": "connected"]))
+        await waitUntil { await runtime.state(for: account) == .ready }
+        let cleared = await runtime.lastConnectionError(for: jid)
+        XCTAssertNil(cleared)
+    }
+
+    func testStateIsForgottenWhenTheAccountIsRemovedOrDisabled() async throws {
+        let (runtime, transport) = try await makeRuntime()
+        let account = jid
+        transport.emit("conn", "State", accArgs(["state": "connected"]))
+        await waitUntil { await runtime.state(for: account) == .ready }
+
+        transport.emit("account", "Disabled", accArgs())
+        await waitUntil { await runtime.state(for: account) == .stopped }
+        let active = await runtime.activeAccounts()
+        XCTAssertTrue(active.isEmpty)
+    }
+
+    // MARK: - Events
+
+    func testEventsFoldFramesIntoXMPPEventsInOrder() async throws {
+        let (runtime, transport) = try await makeRuntime()
+        let stream = await runtime.events()
+        transport.emit("conn", "State", accArgs(["state": "connected"]))
+        transport.emit("chats", "<Draft>", accArgs(["jid": "reed@example.org", "text": "hi", "ts": "2026-09-25T10:00:00Z"]))
+        transport.emit("notify", "Settings", accArgs(["jid": "reed@example.org", "muted": "1", "mentions": 0, "until": "never"]))
+        transport.emit("storage", "Locked", ["reason": "autolock"])
+
+        var seen: [XMPPEvent] = []
+        for await event in stream {
+            seen.append(event)
+            if seen.count == 4 { break }
+        }
+
+        XCTAssertEqual(seen[0].account, jid)
+        XCTAssertEqual(seen[0].kind, .connectionState(.ready))
+        XCTAssertEqual(seen[1].kind, .draft(jid: "reed@example.org", text: "hi", stamp: "2026-09-25T10:00:00Z"))
+        XCTAssertEqual(seen[1].raw.name, "Draft")
+        XCTAssertEqual(seen[2].kind, .notifySettings(jid: "reed@example.org", muted: true, mentions: false, until: "never"))
+        XCTAssertNil(seen[3].account)
+        XCTAssertEqual(seen[3].kind, .storageLocked(reason: "autolock"))
+    }
+
+    func testStopEndsTheEventStreams() async throws {
+        let (runtime, _) = try await makeRuntime()
+        let stream = await runtime.events()
+        await runtime.stop()
+        var ended = true
+        for await _ in stream {
+            ended = false
+        }
+        XCTAssertTrue(ended)
+        let started = await runtime.isStarted
+        XCTAssertFalse(started)
+    }
+}

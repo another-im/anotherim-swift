@@ -44,8 +44,14 @@ struct PinCodeScreen: View {
 
                 PinKeyboardView(
                     isDeleteVisible: !viewModel.pinCode.isEmpty,
+                    biometricsSymbolName: viewModel.canUnlockWithBiometrics ? viewModel.biometricsSymbolName : nil,
                     onDigit: viewModel.appendDigit,
-                    onDelete: viewModel.deleteDigit
+                    onDelete: viewModel.deleteDigit,
+                    onBiometrics: {
+                        Task {
+                            await viewModel.unlockWithBiometrics()
+                        }
+                    }
                 )
 
                 Spacer()
@@ -55,6 +61,9 @@ struct PinCodeScreen: View {
             .skeleton { viewModel.isBusy }
         }
         .navigationBarBackButtonHidden()
+        .task {
+            await viewModel.promptBiometricsOnce()
+        }
     }
 }
 
@@ -85,8 +94,11 @@ private enum Style {
 // MARK: - Keyboard
 private struct PinKeyboardView: View {
     let isDeleteVisible: Bool
+    /// `faceid` / `touchid` when the unlock screen may prompt; nil hides the button.
+    let biometricsSymbolName: String?
     let onDigit: (String) -> Void
     let onDelete: () -> Void
+    let onBiometrics: () -> Void
 
     var body: some View {
         // Pin Keyboard
@@ -105,8 +117,19 @@ private struct PinKeyboardView: View {
 
             // Bottom Row
             HStack(spacing: Style.buttonSpacing) {
-                Color.clear
-                    .frame(width: Style.buttonSize, height: Style.buttonSize)
+                // Face ID / Touch ID
+                if let biometricsSymbolName {
+                    Button(action: onBiometrics) {
+                        Image(systemName: biometricsSymbolName)
+                            .font(Style.buttonFont)
+                            .foregroundStyle(SharedStyle.Colors.Shape.transparentLight)
+                    }
+                    .frame(width: Style.buttonSize, height: Style.buttonSize, alignment: .leading)
+                    .accessibilityLabel(String(localized: "PinCode.biometrics.button", defaultValue: "Unlock with Face ID or Touch ID"))
+                } else {
+                    Color.clear
+                        .frame(width: Style.buttonSize, height: Style.buttonSize)
+                }
 
                 // Zero
                 PinNumberButton(number: "0") {

@@ -1,46 +1,62 @@
 import SwiftUI
 
+/// The delivery glyph of an outgoing row, from the wire's `server_status`
+/// (`pending`, `sent`, `delivered`, `read`, `failed`, `""`) and
+/// `remote_status` (the peer's receipt / displayed marker, when it names one).
 struct SharedMessageDeliveryIndicator: View {
-    let delivery: MessageDeliveryState
-    let displayed: Bool
+    let serverStatus: String
+    let remoteStatus: String
     let paleColor: Color
     let brightColor: Color
 
     init(
-        delivery: MessageDeliveryState,
-        displayed: Bool,
+        serverStatus: String,
+        remoteStatus: String = "",
         paleColor: Color = SharedStyle.Colors.Text.sub,
         brightColor: Color = SharedStyle.Colors.Elements.active
     ) {
-        self.delivery = delivery
-        self.displayed = displayed
+        self.serverStatus = serverStatus
+        self.remoteStatus = remoteStatus
         self.paleColor = paleColor
         self.brightColor = brightColor
     }
 
+    /// The row's standing, the peer's word winning over the server's.
+    private var phase: Phase {
+        if serverStatus == "failed" { return .failed }
+        if remoteStatus == "read" || remoteStatus == "displayed" || serverStatus == "read" { return .read }
+        if remoteStatus == "delivered" || remoteStatus == "received" || serverStatus == "delivered" { return .delivered }
+        if serverStatus == "pending" { return .pending }
+        return .sent
+    }
+
+    private enum Phase {
+        case pending
+        case sent
+        case delivered
+        case read
+        case failed
+    }
+
     var body: some View {
         Group {
-            if displayed {
+            switch phase {
+            case .pending:
+                ProgressView()
+                    .controlSize(.mini)
+
+            case .failed:
+                Image(systemName: "exclamationmark.circle.fill")
+                    .foregroundStyle(SharedStyle.Colors.Status.red)
+
+            case .sent:
+                checkmarks(count: 1, color: paleColor.opacity(0.55))
+
+            case .delivered:
+                checkmarks(count: 2, color: paleColor.opacity(0.55))
+
+            case .read:
                 checkmarks(count: 2, color: brightColor)
-            } else {
-                switch delivery {
-                case .pending:
-                    ProgressView()
-                        .controlSize(.mini)
-
-                case .failed:
-                    Image(systemName: "exclamationmark.circle.fill")
-                        .foregroundStyle(SharedStyle.Colors.Status.red)
-
-                case .received:
-                    EmptyView()
-
-                case .sent, .archived:
-                    checkmarks(count: 1, color: paleColor.opacity(0.55))
-
-                case .delivered:
-                    checkmarks(count: 2, color: paleColor.opacity(0.55))
-                }
             }
         }
         .font(SharedStyle.Fonts.sub1)
@@ -57,25 +73,21 @@ struct SharedMessageDeliveryIndicator: View {
     }
 
     private var accessibilityLabel: String {
-        if displayed {
-            return String(localized: "ChatsList.Status.Delivery.displayed")
-        }
-
-        switch delivery {
+        switch phase {
         case .pending:
             return String(localized: .chatsListStatusDeliveryPending)
 
-        case .sent, .archived:
+        case .sent:
             return String(localized: .chatsListStatusDeliverySent)
 
         case .delivered:
             return String(localized: .chatsListStatusDeliveryDelivered)
 
+        case .read:
+            return String(localized: "ChatsList.Status.Delivery.displayed")
+
         case .failed:
             return String(localized: .chatsListStatusDeliveryFailed)
-
-        case .received:
-            return ""
         }
     }
 }

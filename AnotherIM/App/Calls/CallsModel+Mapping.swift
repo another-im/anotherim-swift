@@ -2,60 +2,50 @@ import CallKit
 import Foundation
 
 extension CallsModel {
+    /// The bare JID of a `from`/`to` field, which the backend sends bare
+    /// already; a resource is dropped if one ever appears.
     func bareJID(_ fullJID: String) -> BareJID? {
         let raw = fullJID.split(separator: "/", maxSplits: 1).first.map(String.init) ?? fullJID
         return try? BareJID(raw)
     }
 
-    func finishReason(_ reason: XMPPCallReason) -> Call.FinishReason {
-        switch reason {
-        case .success, .none:
-            .ended
+    /// What CallKit is told when the backend reports the end of a call.
+    nonisolated static func callKitReason(_ outcome: CallOutcome, direction: CallDirection) -> CXCallEndedReason {
+        switch outcome {
+        case .ended:
+            .remoteEnded
 
-        case .busy:
-            .busy
+        case .declined:
+            direction == .incoming ? .declinedElsewhere : .remoteEnded
 
-        case .decline:
-            .declined
+        case .missed, .unanswered:
+            .unanswered
 
-        case .cancel:
-            .cancelled
+        case .otherDevice:
+            direction == .incoming ? .answeredElsewhere : .remoteEnded
 
-        case .connectivityError:
-            .connectivityError
-
-        case .failedApplication, .generalError, .unknown:
-            .applicationError
-
-        case .timeout:
-            .timeout
-
-        case .unsupportedApplications:
-            .unsupported
+        case .failed, .unknown:
+            .failed
         }
     }
 
-    nonisolated static func callKitReason(_ reason: Call.FinishReason) -> CXCallEndedReason {
-        switch reason {
-        case .ended, .declined, .cancelled:
-            .remoteEnded
+    /// A `calls list` row's lifecycle word as the app's state (the JS
+    /// client's `seededState`).
+    nonisolated static func seededState(_ row: CallRow) -> CallState {
+        let incoming = row.direction == "incoming" || row.direction == "in"
+        switch row.state {
+        case "proposed":
+            return row.peerRinging ? .ringing : .calling
 
-        case .busy, .timeout:
-            .unanswered
+        case "ringing":
+            return incoming ? .incoming : .ringing
 
-        case .answeredElsewhere:
-            .answeredElsewhere
+        case "active":
+            return .connected
 
-        // swiftlint:disable indentation_width
-        case .unsupported,
-             .connectivityError,
-             .applicationError,
-             .identityUntrusted,
-             .permissionDenied,
-             .callKitFailed,
-             .accountUnavailable:
-            .failed
+        default:
+            // proceeded, new, connecting: media is being set up somewhere.
+            return .connecting
         }
-        // swiftlint:enable indentation_width
     }
 }

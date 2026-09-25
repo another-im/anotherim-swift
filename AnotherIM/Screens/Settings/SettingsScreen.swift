@@ -37,7 +37,6 @@ struct SettingsScreen: View {
             #if DEBUG
                 diagnosticsSection
                 pushDiagnosticsSection
-                diagnosticsLockSection
             #endif
         }
         .background(SharedStyle.Colors.Background.light)
@@ -70,6 +69,16 @@ struct SettingsScreen: View {
         ) {
             Button(String(localized: .settingsAccountsActionsLogin)) {
                 showLogin()
+            }
+            Button(String(localized: "Welcome.Btn.linkDevice", defaultValue: "Link this device")) {
+                router.showScreen(.sheet) { _ in
+                    DeviceLinkScanSheet(env: env)
+                }
+            }
+            Button(String(localized: "Welcome.Btn.sso", defaultValue: "Sign in via SSO")) {
+                router.showScreen(.sheet) { _ in
+                    SsoSignInSheet(env: env)
+                }
             }
             Button(String(localized: .settingsAccountsActionsRegister)) {
                 showRegistration()
@@ -184,6 +193,17 @@ private extension SettingsScreen {
                     action: {
                         router.showScreen(.push) { _ in
                             PrivacySettingsScreen()
+                        }
+                    }
+                )
+
+                SharedListAttributedRow(
+                    iconName: "lock.shield",
+                    title: String(localized: .settingsGeneralSecurity),
+                    actionIconType: .app,
+                    action: {
+                        router.showScreen(.push) { _ in
+                            SecuritySettingsScreen()
                         }
                     }
                 )
@@ -345,22 +365,6 @@ private extension SettingsScreen {
             }
         }
 
-        var diagnosticsLockSection: some View {
-            Section {
-                SharedListAttributedRow(
-                    iconName: "lock.fill",
-                    title: String(localized: .settingsLock),
-                    role: .destructive,
-                    actionIconType: .none,
-                    action: {
-                        Task {
-                            await env.lock()
-                        }
-                    }
-                )
-            }
-        }
-
         func pushDiagnosticRow(_ title: String, _ value: String) -> some View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
@@ -511,9 +515,6 @@ private extension XMPPConnectionState {
 
         case .ready:
             return String(localized: .settingsAccountsStatusOnline)
-
-        case .disconnecting:
-            return String(localized: .settingsAccountsStatusOffline)
 
         case .suspended:
             return String(localized: .settingsAccountsStatusSuspended)

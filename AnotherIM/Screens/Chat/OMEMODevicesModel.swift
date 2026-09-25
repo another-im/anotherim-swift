@@ -1,0 +1,293 @@
+import Foundation
+
+/// One subject's OMEMO devices and what we make of each: the twin of the
+/// Qt client's `OmemoDevicesModel` and the JS client's `state/omemo.ts`.
+/// The subject is a contact, or the account itself -- then this device is
+/// left out of the rows and its own fingerprint and id are shown apart.
+///
+/// There is one model per (owner, peer) pair, shared by the chat's security
+/// sheet, the contact page's device list and the account page's own-device
+/// list (`shared(env:owner:peer:)`); each view `attach`es while it is on
+/// screen and the model listens to the backend as long as one of them is.
+///
+/// Trust writes are notifies, one per device, and each comes back as a
+/// whole `omemo TrustList`, so the rows converge as those land rather than
+/// being patched here. The encryption switch and blind trust are optimistic:
+/// the switch follows the tap and `omemo Enabled` / `omemo BlindTrust`
+/// confirm it. Everything is asked again when the account connects: the
+/// OMEMO store is built with the session, so what was asked before came
+/// back empty.
+@MainActor
+final class OMEMODevicesModel: ObservableObject {
+    let owner: BareJID
+    let peer: BareJID
+
+    /// The rows to draw; for the account itself, without this device.
+    @Published private(set) var devices: [OMEMODevice] = []
+    /// Whether messages to `peer` are encrypted; `nil` until the backend said.
+    @Published private(set) var isEnabled: Bool?
+    /// "Trust new devices automatically" (BTBV), per account.
+    @Published private(set) var blindTrust = false
+    /// This device's key, hex; `""` before the account first connected.
+    @Published private(set) var ownFingerprint = ""
+    /// This device's OMEMO id; 0 before the account first connected.
+    @Published private(set) var ownDeviceID = 0
+    /// This device's published label as the account's list carries it; `""` when none.
+    @Published private(set) var ownLabelRaw = ""
+    @Published private(set) var connection: XMPPConnectionState = .stopped
+    @Published private(set) var isLoading = false
+    /// Why the backend could not be reached at all; reads that merely failed stay quiet.
+    @Published var errorMessage: String?
+
+    private let env: AppEnvironment
+    /// Every row the backend sent, this device included.
+    private var all: [OMEMODevice] = []
+    private var attachedViews = 0
+    private var eventsTask: Task<Void, Never>?
+    /// Bumped by every refresh, so a reply to an older one is dropped.
+    private var epoch = 0
+
+    init(env: AppEnvironment, owner: BareJID, peer: BareJID) {
+        self.env = env
+        self.owner = owner
+        self.peer = peer
+    }
+
+    deinit {
+        eventsTask?.cancel()
+    }
+
+    // MARK: - One per (owner, peer)
+
+    private struct Key: Hashable {
+        let owner: BareJID
+        let peer: BareJID
+    }
+
+    private final class WeakBox {
+        weak var model: OMEMODevicesModel?
+
+        init(_ model: OMEMODevicesModel) {
+            self.model = model
+        }
+    }
+
+    @MainActor private static var registry: [Key: WeakBox] = [:]
+
+    /// The model every view of this pair shares; a new one when none is alive.
+    static func shared(env: AppEnvironment, owner: BareJID, peer: BareJID) -> OMEMODevicesModel {
+        let key = Key(owner: owner, peer: peer)
+        if let model = registry[key]?.model {
+            return model
+        }
+        let model = OMEMODevicesModel(env: env, owner: owner, peer: peer)
+        registry[key] = WeakBox(model)
+        registry = registry.filter { $0.value.model != nil }
+        return model
+    }
+
+    // MARK: - What the views read
+
+    /// The account's own devices, rather than a contact's.
+    var isOwn: Bool {
+        owner == peer
+    }
+
+    /// This device's published name, or the client's name until one is set.
+    var ownLabel: String {
+        ownLabelRaw.isEmpty ? TackyConfiguration.clientName : ownLabelRaw
+    }
+
+    /// How many rows a "Set all" would change; it is offered from two.
+    var settableCount: Int {
+        devices.settable.count
+    }
+
+    /// The choice every changeable row shares, or `nil` when they differ.
+    var commonTrust: OMEMOTrustChoice? {
+        devices.commonTrust
+    }
+
+    // MARK: - Lifecycle
+
+    /// A view is on screen: listen, read everything, and ask the backend to
+    /// repeat the trust list and the enabled state (`omemo pull`).
+    func attach() async {
+        attachedViews += 1
+        guard let api = self.api() else { return }
+        await startEventsIfNeeded()
+        await refresh()
+        await api.omemoPull(owner.rawValue, jid: peer.rawValue)
+    }
+
+    /// The view left; the last one to leave stops the listening.
+    func detach() {
+        attachedViews = max(attachedViews - 1, 0)
+        if attachedViews == 0 {
+            eventsTask?.cancel()
+            eventsTask = nil
+        }
+    }
+
+    /// Ask for everything again. A read that failed leaves the last rows
+    /// that did arrive, which is better than an empty list reading as
+    /// "this peer has no keys".
+    func refresh() async {
+        guard let api = self.api() else { return }
+        epoch += 1
+        let current = epoch
+        isLoading = true
+        defer {
+            if current == epoch { isLoading = false }
+        }
+
+        if let runtime = try? env.xmppRuntime() {
+            connection = await runtime.state(for: owner)
+        }
+
+        if let rows = try? await api.omemoTrustList(owner.rawValue, jid: peer.rawValue), current == epoch {
+            applyList(rows)
+        }
+        if let blind = try? await api.omemoBlindTrust(owner.rawValue), current == epoch {
+            blindTrust = blind
+        }
+        if let fingerprint = try? await api.omemoOwnFingerprint(owner.rawValue), current == epoch {
+            ownFingerprint = fingerprint
+        }
+        if let deviceID = try? await api.omemoDeviceID(owner.rawValue), current == epoch {
+            ownDeviceID = deviceID
+            // The list may have come first and still hold our own row.
+            devices = visible(all)
+            readOwnLabel()
+        }
+        if !isOwn, let enabled = try? await api.omemoIsEnabled(owner.rawValue, jid: peer.rawValue), current == epoch {
+            isEnabled = enabled
+        }
+    }
+
+    // MARK: - Writes
+
+    /// `omemo trust`, a notify; the new list arrives as `omemo TrustList`.
+    func setTrust(_ device: Int, _ choice: OMEMOTrustChoice) async {
+        guard let api = self.api() else { return }
+        await api.omemoTrust(owner.rawValue, jid: peer.rawValue, device: device, state: choice.rawValue)
+    }
+
+    /// One `trust` per changeable row not already there (`setAllTrust`).
+    func setAllTrust(_ choice: OMEMOTrustChoice) async {
+        for device in devices where device.isSettable && device.trust.choice != choice {
+            await setTrust(device.id, choice)
+        }
+    }
+
+    /// The per-chat switch: optimistic here, `omemo Enabled` confirms it.
+    func setEnabled(_ enabled: Bool) async {
+        guard !isOwn, let api = self.api() else { return }
+        isEnabled = enabled
+        await api.omemoSetEnabled(owner.rawValue, jid: peer.rawValue, enabled: enabled)
+    }
+
+    /// Blind trust, per account: optimistic here, `omemo BlindTrust` confirms it.
+    func setBlindTrust(_ enabled: Bool) async {
+        guard let api = self.api() else { return }
+        if blindTrust != enabled {
+            blindTrust = enabled
+        }
+        await api.omemoSetBlindTrust(owner.rawValue, enabled: enabled)
+    }
+
+    /// Rename this device: `omemo setDeviceLabel`, optimistic here, confirmed
+    /// by the `omemo TrustList` that follows the republished device list.
+    func setOwnLabel(_ label: String) async {
+        guard let api = self.api() else { return }
+        let trimmed = label.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed != ownLabelRaw {
+            ownLabelRaw = trimmed
+        }
+        await api.omemoSetDeviceLabel(owner.rawValue, label: trimmed)
+    }
+
+    // MARK: - Private
+
+    private func api() -> TackyAPI? {
+        do {
+            return try env.api()
+        } catch {
+            errorMessage = XMPPError.from(error).message
+            return nil
+        }
+    }
+
+    private func startEventsIfNeeded() async {
+        guard eventsTask == nil, let runtime = try? env.xmppRuntime() else { return }
+        let events = await runtime.events()
+        eventsTask = Task { [weak self] in
+            for await event in events {
+                guard !Task.isCancelled, let self else { return }
+                await self.handle(event)
+            }
+        }
+    }
+
+    private func handle(_ event: XMPPEvent) async {
+        guard event.account == owner else { return }
+        switch event.kind {
+        case .omemoTrustList(let jid, let rows) where isPeer(jid):
+            applyList(rows)
+
+        case .omemoEnabled(let jid, let enabled) where isPeer(jid):
+            if !isOwn {
+                isEnabled = enabled
+            }
+
+        case .omemoBlindTrust(let enabled):
+            blindTrust = enabled
+
+        case .omemoTrustChanged(let jid, _) where isPeer(jid),
+             .omemoFingerprintChanged(let jid, _) where isPeer(jid):
+            await reloadList()
+
+        case .connectionState(let state):
+            connection = state
+            if case .ready = state {
+                await refresh()
+            }
+
+        default:
+            break
+        }
+    }
+
+    private func isPeer(_ jid: String) -> Bool {
+        jid.lowercased() == peer.rawValue
+    }
+
+    /// The trust list alone, after a `TrustChanged` / `FingerprintChanged`
+    /// that did not carry the rows.
+    private func reloadList() async {
+        guard let api = self.api() else { return }
+        let current = epoch
+        if let rows = try? await api.omemoTrustList(owner.rawValue, jid: peer.rawValue), current == epoch {
+            applyList(rows)
+        }
+    }
+
+    private func applyList(_ rows: [OmemoTrustRow]) {
+        all = rows.map(OMEMODevice.init).sortedForDisplay()
+        devices = visible(all)
+        readOwnLabel()
+    }
+
+    /// Our own row is dropped from the rows, but its label is ours to show.
+    private func readOwnLabel() {
+        guard isOwn, ownDeviceID != 0 else { return }
+        if let mine = all.first(where: { $0.id == ownDeviceID }) {
+            ownLabelRaw = mine.label
+        }
+    }
+
+    private func visible(_ all: [OMEMODevice]) -> [OMEMODevice] {
+        guard isOwn, ownDeviceID != 0 else { return all }
+        return all.filter { $0.id != ownDeviceID }
+    }
+}

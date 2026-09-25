@@ -1,0 +1,289 @@
+import Foundation
+
+/// One event from the backend: `["event", module, "Name", {args}]`.
+///
+/// `name` is bare: the backend spells a few events with angle brackets
+/// (`"<OwnRead>"`, `"<Notify>"`, `"<PreferredCamera>"`) and the rest
+/// without, and the app never wants to know which (porting guide, "What the
+/// Qt client does"). `acc` is the account the event is for, when it names one.
+struct TackyEvent: Equatable, Sendable {
+    let module: String
+    let name: String
+    let args: JSONValue
+
+    init(module: String, name: String, args: JSONValue) {
+        self.module = module
+        self.name = name.trimmingCharacters(in: CharacterSet(charactersIn: "<>"))
+        self.args = args
+    }
+
+    var acc: String? {
+        let value = args["acc"].stringValue
+        return value.isEmpty ? nil : value
+    }
+
+    /// The `jid` argument, which is the chat on `message` and `chatlist` events.
+    var jid: String {
+        args["jid"].stringValue
+    }
+
+    func matches(_ module: String, _ name: String) -> Bool {
+        self.module == module && self.name == name
+    }
+}
+
+/// What a request fails with.
+enum TackyError: Error, Equatable, LocalizedError, Sendable {
+    /// `["error", token, message]`: the backend's own words, shown as they are.
+    case backend(String)
+    /// The backend emitted `backend Dead` and answers nothing any more.
+    case dead(String)
+    /// `start()` has not been called, or `stop()` has.
+    case notRunning
+    /// No reply inside the timeout: a backend bug (README.md §4.5), never a
+    /// user-facing condition, so the text names the frame.
+    case timeout(module: String, method: String)
+    /// A reply that is not the shape the caller expected.
+    case badReply(String)
+    case cancelled
+
+    var errorDescription: String? {
+        switch self {
+        case .backend(let message): return message
+        case .dead(let error): return "The backend stopped: \(error)"
+        case .notRunning: return "The backend is not running."
+        case .timeout(let module, let method): return "No reply from the backend to \(module) \(method)."
+        case .badReply(let what): return "Unexpected reply from the backend: \(what)."
+        case .cancelled: return "Cancelled."
+        }
+    }
+
+    /// The backend's own message, for a screen that shows it; `nil` for the
+    /// app-side faults.
+    var backendMessage: String? {
+        if case .backend(let message) = self { return message }
+        return nil
+    }
+}
+
+/// The app's end of the JSON protocol: requests get a token and wait for the
+/// reply that carries it, notifies go out and are forgotten, events fan out
+/// to every subscriber (TACKY-MIGRATION.md §3, Phase 1).
+///
+/// One frame at a time, in the order the backend emitted them: the transport
+/// yields every frame into one stream and this actor consumes it, so a
+/// `message New` is always handled before the `message Status` that follows
+/// it. Subscribers get the same order.
+actor TackyBackend {
+    /// How long a request waits before it is declared unanswered.
+    static let defaultTimeout: Duration = .seconds(120)
+
+    private let transport: any TackyTransport
+    private let logger: AppLogger
+    private var running = false
+    private var deadReason: String?
+    private var nextToken = 1
+    private var pending: [Int: PendingRequest] = [:]
+    private var subscribers: [UUID: AsyncStream<TackyEvent>.Continuation] = [:]
+    private var pumpTask: Task<Void, Never>?
+    private var pumpContinuation: AsyncStream<String>.Continuation?
+
+    private struct PendingRequest {
+        let module: String
+        let method: String
+        let continuation: CheckedContinuation<JSONValue, any Error>
+        let timeoutTask: Task<Void, Never>
+    }
+
+    init(transport: any TackyTransport, logger: AppLogger) {
+        self.transport = transport
+        self.logger = logger
+    }
+
+    var isRunning: Bool {
+        running && deadReason == nil
+    }
+
+    /// Bring the backend up. Frames may arrive before this returns; they are
+    /// queued and handled in order.
+    func start() throws {
+        guard !running else { return }
+        let (stream, continuation) = AsyncStream<String>.makeStream(bufferingPolicy: .unbounded)
+        pumpContinuation = continuation
+        try transport.start { frame in
+            continuation.yield(frame)
+        }
+        running = true
+        deadReason = nil
+        pumpTask = Task { [weak self] in
+            for await frame in stream {
+                guard let self else { return }
+                await self.receive(frame)
+            }
+        }
+    }
+
+    /// Tear the backend down: every pending request fails, every subscriber's
+    /// stream ends.
+    func stop() {
+        guard running else { return }
+        running = false
+        transport.stop()
+        pumpContinuation?.finish()
+        pumpContinuation = nil
+        pumpTask?.cancel()
+        pumpTask = nil
+        failAllPending(with: .notRunning)
+        for continuation in subscribers.values {
+            continuation.finish()
+        }
+        subscribers.removeAll()
+    }
+
+    // MARK: Sending
+
+    /// `["module","method",{args},token]`: one reply, or an error.
+    func request(
+        _ module: String,
+        _ method: String,
+        _ args: TackyArgs = [:],
+        timeout: Duration = TackyBackend.defaultTimeout
+    ) async throws -> JSONValue {
+        guard running else { throw TackyError.notRunning }
+        if let deadReason { throw TackyError.dead(deadReason) }
+        let token = nextToken
+        nextToken += 1
+        let frame = JSONValue.array([.string(module), .string(method), .object(args), .number(Double(token))]).serialized()
+        logger.log("[tacky]", .trace, "request", ["frame": frame])
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                let timeoutTask = Task { [weak self] in
+                    try? await Task.sleep(for: timeout)
+                    guard !Task.isCancelled else { return }
+                    await self?.timeOut(token)
+                }
+                pending[token] = PendingRequest(
+                    module: module,
+                    method: method,
+                    continuation: continuation,
+                    timeoutTask: timeoutTask
+                )
+                transport.send(frame)
+            }
+        } onCancel: {
+            Task { await self.cancel(token) }
+        }
+    }
+
+    /// `["module","method",{args}]`: no reply ever comes.
+    func notify(_ module: String, _ method: String, _ args: TackyArgs = [:]) {
+        guard running, deadReason == nil else { return }
+        let frame = JSONValue.array([.string(module), .string(method), .object(args)]).serialized()
+        logger.log("[tacky]", .trace, "notify", ["frame": frame])
+        transport.send(frame)
+    }
+
+    // MARK: Events
+
+    /// Every event from now on, in order. Ends when the backend stops.
+    func events() -> AsyncStream<TackyEvent> {
+        let id = UUID()
+        let (stream, continuation) = AsyncStream<TackyEvent>.makeStream(bufferingPolicy: .unbounded)
+        subscribers[id] = continuation
+        continuation.onTermination = { [weak self] _ in
+            Task { await self?.removeSubscriber(id) }
+        }
+        if !running {
+            continuation.finish()
+        }
+        return stream
+    }
+
+    private func removeSubscriber(_ id: UUID) {
+        subscribers.removeValue(forKey: id)
+    }
+
+    // MARK: Receiving
+
+    private func receive(_ text: String) {
+        let frame: JSONValue
+        do {
+            frame = try JSONValue.parse(text)
+        } catch {
+            logger.log("[tacky]", .error, "unparsable frame", ["frame": text])
+            return
+        }
+        guard let parts = frame.array, let kind = parts.first?.string else {
+            logger.log("[tacky]", .error, "frame is not an array", ["frame": text])
+            return
+        }
+        switch kind {
+        case "result":
+            guard let token = parts.count > 1 ? parts[1].int : nil else { return }
+            resolve(token, .success(parts.count > 2 ? parts[2] : .null))
+
+        case "error":
+            guard let token = parts.count > 1 ? parts[1].int : nil else { return }
+            let message = parts.count > 2 ? (parts[2].string ?? parts[2].serialized()) : "error"
+            resolve(token, .failure(TackyError.backend(message)))
+
+        case "event":
+            guard parts.count >= 3 else { return }
+            let event = TackyEvent(
+                module: parts[1].stringValue,
+                name: parts[2].stringValue,
+                args: parts.count > 3 ? parts[3] : .object([:])
+            )
+            handle(event, raw: text)
+
+        default:
+            logger.log("[tacky]", .warn, "frame of unknown kind", ["frame": text])
+        }
+    }
+
+    private func handle(_ event: TackyEvent, raw: String) {
+        if event.module == "backend", event.name == "Dead" {
+            let reason = event.args["error"].stringValue
+            deadReason = reason.isEmpty ? "backend died" : reason
+            logger.log("[tacky]", .error, "backend dead", ["error": deadReason ?? ""])
+            failAllPending(with: .dead(deadReason ?? ""))
+        } else if event.module == "error" {
+            logger.log("[tacky]", .warn, "backend error event", ["frame": raw])
+        } else {
+            logger.log("[tacky]", .trace, "event", ["frame": raw])
+        }
+        for continuation in subscribers.values {
+            continuation.yield(event)
+        }
+    }
+
+    private func resolve(_ token: Int, _ result: Result<JSONValue, any Error>) {
+        guard let request = pending.removeValue(forKey: token) else {
+            logger.log("[tacky]", .warn, "reply to an unknown token", ["token": String(token)])
+            return
+        }
+        request.timeoutTask.cancel()
+        request.continuation.resume(with: result)
+    }
+
+    private func timeOut(_ token: Int) {
+        guard let request = pending.removeValue(forKey: token) else { return }
+        logger.log("[tacky]", .error, "request unanswered", ["module": request.module, "method": request.method])
+        request.continuation.resume(throwing: TackyError.timeout(module: request.module, method: request.method))
+    }
+
+    private func cancel(_ token: Int) {
+        guard let request = pending.removeValue(forKey: token) else { return }
+        request.timeoutTask.cancel()
+        request.continuation.resume(throwing: TackyError.cancelled)
+    }
+
+    private func failAllPending(with error: TackyError) {
+        let requests = pending
+        pending.removeAll()
+        for request in requests.values {
+            request.timeoutTask.cancel()
+            request.continuation.resume(throwing: error)
+        }
+    }
+}

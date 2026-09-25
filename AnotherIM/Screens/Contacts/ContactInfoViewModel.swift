@@ -1,18 +1,22 @@
-import AnotherXMPPC
 import Foundation
 
+/// One contact (porting guide D1): who the roster says they are, what they
+/// say of themselves (`nick get`, the public vCard), what the two of you
+/// share (`subscription`/`ask`), where they are online (`presence get` and
+/// `presence resources`), and whether they are blocked.
 @MainActor
 final class ContactInfoViewModel: ObservableObject {
     @Published private(set) var rosterItem: RosterContactSnapshot?
     @Published private(set) var vCard: VCardSnapshot?
     @Published private(set) var nickName: String?
     @Published private(set) var presence: PresenceContactSnapshot?
-    @Published private(set) var omemoDialog: OMEMODialogSnapshot?
     @Published private(set) var isBlocked = false
+    @Published private(set) var blockingSupported = false
     @Published private(set) var connection: XMPPConnectionState = .stopped
     @Published var rosterName = ""
     @Published private(set) var isWorking = false
     @Published private(set) var didRemoveContact = false
+    @Published private(set) var hasIncomingRequest = false
     @Published var errorMessage: String?
 
     let owner: BareJID
@@ -22,7 +26,7 @@ final class ContactInfoViewModel: ObservableObject {
     private var savedRosterName = ""
     private var eventsTask: Task<Void, Never>?
     private var loadGeneration: UInt64 = 0
-    private var nickRefreshRequested = false
+    private var vCardFetched = false
 
     init(
         appEnv: AppEnvironment,
@@ -42,6 +46,8 @@ final class ContactInfoViewModel: ObservableObject {
         eventsTask?.cancel()
     }
 
+    // MARK: - What the screen reads
+
     var displayName: String {
         normalized(rosterItem?.name)
             ?? normalized(nickName)
@@ -51,33 +57,77 @@ final class ContactInfoViewModel: ObservableObject {
             ?? peerJID.rawValue
     }
 
+    /// What they say of themselves, when it differs from the name shown.
+    var selfDescribedName: String? {
+        let own = normalized(vCard?.fullName) ?? normalized(nickName) ?? normalized(vCard?.nickname)
+        guard let own, own != displayName else { return nil }
+        return own
+    }
+
+    var isSelf: Bool {
+        peerJID == owner
+    }
+
+    var isInRoster: Bool {
+        rosterItem != nil
+    }
+
     var canEditRoster: Bool {
         rosterItem != nil && connection.permitsOnlineActions
+    }
+
+    var canWrite: Bool {
+        connection.permitsOnlineActions && !isWorking
     }
 
     var supportsOMEMO: Bool {
         peerJID.localpart != nil
     }
 
-    var isOMEMOReady: Bool {
-        switch omemoDialog?.status {
-        case .readyOMEMO1, .readyOMEMO2:
-            return true
-
-        default:
-            return false
-        }
+    var canCall: Bool {
+        !isSelf
+            && peerJID.localpart != nil
+            && connection.permitsOnlineActions
+            && !isBlocked
     }
 
     var canSaveRosterName: Bool {
         canEditRoster && normalized(rosterName) != normalized(savedRosterName)
     }
 
-    var canCall: Bool {
-        peerJID != owner
-            && peerJID.localpart != nil
-            && connection.permitsOnlineActions
-            && !isBlocked
+    var receivesPresence: Bool {
+        rosterItem?.subscription == .to || rosterItem?.subscription == .both
+    }
+
+    var sharesPresence: Bool {
+        rosterItem?.subscription == .from || rosterItem?.subscription == .both
+    }
+
+    var hasOutgoingRequest: Bool {
+        rosterItem?.ask == .subscribe
+    }
+
+    /// "Send contact request" / "Ask to see their status" is offered while
+    /// neither granted nor asked (D1).
+    var canRequestSubscription: Bool {
+        !isSelf && !receivesPresence && !hasOutgoingRequest
+    }
+
+    /// The sharing note of `ContactDetailsPage.qml`.
+    var sharingNote: String {
+        switch rosterItem?.subscription ?? .none {
+        case .both:
+            return String(localized: "ContactInfo.sharing.both", defaultValue: "You can each see the other's status.")
+        case .to:
+            return String(localized: "ContactInfo.sharing.to", defaultValue: "You see their status. They cannot see yours.")
+        case .from:
+            return String(localized: "ContactInfo.sharing.from", defaultValue: "They see your status. You cannot see theirs.")
+        case .none:
+            if hasOutgoingRequest {
+                return String(localized: "ContactInfo.sharing.asked", defaultValue: "Waiting for them to approve your request.")
+            }
+            return String(localized: "ContactInfo.sharing.none", defaultValue: "Neither of you can see the other's status.")
+        }
     }
 
     var resources: [PresenceResourceSnapshot] {
@@ -91,9 +141,14 @@ final class ContactInfoViewModel: ObservableObject {
 
     var presenceTitle: String {
         guard let presence, presence.isAvailable else {
-            return String(localized: .contactsPresenceOnline)
+            return String(localized: .contactsPresenceOffline)
         }
         return presenceTitle(presence.show)
+    }
+
+    var presenceStatus: String? {
+        guard let presence, presence.isAvailable else { return nil }
+        return normalized(presence.status)
     }
 
     func presenceTitle(_ show: PresenceShow) -> String {
@@ -115,13 +170,15 @@ final class ContactInfoViewModel: ObservableObject {
         }
     }
 
+    // MARK: - Lifecycle
+
     func activate() async {
         do {
             let runtime = try appEnv.xmppRuntime()
             await startEventsIfNeeded(runtime: runtime)
             await reload(runtime: runtime)
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = XMPPError.from(error).message
         }
     }
 
@@ -130,36 +187,87 @@ final class ContactInfoViewModel: ObservableObject {
         eventsTask = nil
     }
 
+    // MARK: - Writes (notifies; the events confirm)
+
     func saveRosterName() async {
-        guard let rosterItem else { return }
+        guard rosterItem != nil else { return }
         let value = normalized(rosterName) ?? ""
-        let succeeded = await perform { runtime, clientID in
-            let operationID = try await runtime.setRosterItem(
-                self.peerJID,
-                name: self.normalized(value),
-                groups: rosterItem.groups,
-                account: self.owner
-            )
-            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
+        let succeeded = await perform { runtime in
+            await runtime.api.rosterRename(self.owner.rawValue, jid: self.peerJID.rawValue, name: value)
         }
         if succeeded {
             rosterName = value
             savedRosterName = value
-            await reloadRoster()
+            if let item = rosterItem {
+                rosterItem = RosterContactSnapshot(
+                    jid: item.jid,
+                    name: value.isEmpty ? nil : value,
+                    subscription: item.subscription,
+                    ask: item.ask,
+                    approved: item.approved,
+                    groups: item.groups
+                )
+            }
         }
     }
 
     func removeContact() async {
         guard rosterItem != nil else { return }
-        let succeeded = await perform { runtime, clientID in
-            let operationID = try await runtime.removeRosterItem(
-                self.peerJID,
-                account: self.owner
-            )
-            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
+        let succeeded = await perform { runtime in
+            await runtime.api.rosterRemove(self.owner.rawValue, jid: self.peerJID.rawValue)
         }
         if succeeded {
             didRemoveContact = true
+        }
+    }
+
+    /// Add them (when not in the roster) and ask for their presence.
+    func requestSubscription() async {
+        let name = normalized(rosterItem?.name)
+        _ = await perform { runtime in
+            await runtime.api.rosterAdd(self.owner.rawValue, jid: self.peerJID.rawValue, name: name)
+        }
+    }
+
+    func approveSubscription() async {
+        let name: String? = rosterItem == nil
+            ? (normalized(nickName) ?? normalized(vCard?.fullName) ?? normalized(vCard?.nickname))
+            : nil
+        let succeeded = await perform { runtime in
+            await runtime.api.rosterApprove(self.owner.rawValue, jid: self.peerJID.rawValue)
+            await runtime.api.rosterAdd(self.owner.rawValue, jid: self.peerJID.rawValue, name: name)
+        }
+        if succeeded {
+            hasIncomingRequest = false
+        }
+    }
+
+    /// Decline their request, or stop sharing presence: `roster deny`.
+    func denySubscription() async {
+        let succeeded = await perform { runtime in
+            await runtime.api.rosterDeny(self.owner.rawValue, jid: self.peerJID.rawValue)
+        }
+        if succeeded {
+            hasIncomingRequest = false
+        }
+    }
+
+    func block() async {
+        guard !isSelf else { return }
+        let succeeded = await perform { runtime in
+            await runtime.api.block(self.owner.rawValue, jids: [self.peerJID.rawValue])
+        }
+        if succeeded {
+            isBlocked = true
+        }
+    }
+
+    func unblock() async {
+        let succeeded = await perform { runtime in
+            await runtime.api.unblock(self.owner.rawValue, jids: [self.peerJID.rawValue])
+        }
+        if succeeded {
+            isBlocked = false
         }
     }
 }
@@ -168,10 +276,10 @@ private extension ContactInfoViewModel {
     func startEventsIfNeeded(runtime: XMPPRuntime) async {
         guard eventsTask == nil else { return }
         let events = await runtime.events()
-        eventsTask = Task { [weak self] in
+        eventsTask = Task { @MainActor [weak self] in
             for await event in events {
-                guard !Task.isCancelled else { return }
-                await self?.handle(event, runtime: runtime)
+                guard !Task.isCancelled, let self else { return }
+                await self.handle(event, runtime: runtime)
             }
         }
     }
@@ -181,85 +289,137 @@ private extension ContactInfoViewModel {
         let generation = loadGeneration
         connection = await runtime.state(for: owner)
 
-        let roster = try? await runtime.rosterSnapshot(for: owner)
-        let nick = try? await runtime.nickSnapshot(for: peerJID, account: owner)
-        let vCard = try? await runtime.vCardSnapshot(for: peerJID, account: owner)
-        let presence = try? await runtime.presenceSnapshot(for: owner)
-        let omemoDialog = try? await runtime.omemoDialogSnapshot(for: peerJID, account: owner)
-        let blocking = try? await runtime.blockingSnapshot(for: owner)
+        await reloadRoster(runtime: runtime, generation: generation)
+        await reloadNick(runtime: runtime, generation: generation)
+        await reloadPresence(runtime: runtime, generation: generation)
+        await reloadBlocking(runtime: runtime, generation: generation)
+        await fetchVCardIfNeeded(runtime: runtime, generation: generation)
+    }
 
+    func reloadRoster(runtime: XMPPRuntime, generation: UInt64) async {
+        guard let rows = try? await runtime.api.rosterGet(owner.rawValue), generation == loadGeneration else { return }
+        applyRoster(RosterSnapshot(rows))
+    }
+
+    func reloadNick(runtime: XMPPRuntime, generation: UInt64) async {
+        let nick = try? await runtime.api.nickGet(owner.rawValue, jid: peerJID.rawValue)
         guard generation == loadGeneration else { return }
-        applyRoster(roster)
-        nickName = nick?.value
-        self.vCard = vCard
+        nickName = normalized(nick)
         syncRosterNameIfPristine()
-        self.presence = presence?.contacts.first(where: { $0.jid == peerJID })
-        self.omemoDialog = omemoDialog
-        isBlocked = blocking?.jids.contains(peerJID.rawValue) == true
+    }
 
-        if connection.permitsOnlineActions {
-            await refreshNickIfNeeded(runtime: runtime)
-            _ = try? await runtime.fetchVCard(peerJID, account: owner)
+    func reloadPresence(runtime: XMPPRuntime, generation: UInt64) async {
+        guard let best = try? await runtime.api.presenceGet(owner.rawValue, jid: peerJID.rawValue) else { return }
+        var resources: [String: TackyPresence] = [:]
+        if best.isOnline {
+            resources = (try? await runtime.api.presenceResources(owner.rawValue, jid: peerJID.rawValue)) ?? [:]
+        }
+        guard generation == loadGeneration else { return }
+        presence = best.isOnline
+            ? Self.makePresence(jid: peerJID, best: best, resources: resources)
+            : PresenceContactSnapshot.offline(peerJID)
+    }
+
+    func reloadBlocking(runtime: XMPPRuntime, generation: UInt64) async {
+        let supported = (try? await runtime.api.blockingSupported(owner.rawValue)) ?? false
+        guard generation == loadGeneration else { return }
+        blockingSupported = supported
+        guard supported else {
+            isBlocked = false
+            return
+        }
+        if let list = try? await runtime.api.blockingList(owner.rawValue), generation == loadGeneration {
+            applyBlocking(list)
         }
     }
 
-    func reloadRoster() async {
-        guard let runtime = try? appEnv.xmppRuntime() else { return }
-        let roster = try? await runtime.rosterSnapshot(for: owner)
-        applyRoster(roster)
+    /// Their public vCard, once; re-asked on `vcard Update`.
+    func fetchVCardIfNeeded(runtime: XMPPRuntime, generation: UInt64) async {
+        guard !vCardFetched, !isSelf else { return }
+        vCardFetched = true
+        guard let info = try? await runtime.api.vcardFetch(owner.rawValue, jid: peerJID.rawValue) else {
+            vCardFetched = false
+            return
+        }
+        guard generation == loadGeneration else { return }
+        vCard = VCardSnapshot(jid: peerJID, info)
+        syncRosterNameIfPristine()
     }
 
     func handle(_ event: XMPPEvent, runtime: XMPPRuntime) async {
         guard event.account == owner else { return }
-
-        if event.kind.affectsConnectionState {
-            connection = await runtime.state(for: owner)
-            if connection.permitsOnlineActions {
-                await refreshNickIfNeeded(runtime: runtime)
-            }
-        }
+        let generation = loadGeneration
 
         switch event.kind {
-        case .rosterChanged(let snapshot):
-            applyRoster(snapshot)
+        case .connectionState(let state):
+            connection = state
+            if case .ready = state {
+                await reload(runtime: runtime)
+            }
 
-        case .presenceChanged(let snapshot):
-            presence = snapshot.contacts.first(where: { $0.jid == peerJID })
+        case .authError, .connError, .disconnected:
+            connection = await runtime.state(for: owner)
 
-        case .nickChanged(let snapshot) where snapshot.jid == peerJID:
-            nickName = snapshot.value
-            syncRosterNameIfPristine()
+        case .rosterChanged:
+            await reloadRoster(runtime: runtime, generation: generation)
 
-        case .vCardChanged(let jid, let snapshot) where jid == peerJID:
-            vCard = snapshot
-            syncRosterNameIfPristine()
+        case .rosterSubscribe(let jidText, let type, let nick, _, let preauth):
+            guard let jid = try? BareJID(jidText), jid == peerJID else { return }
+            switch type {
+            case "subscribe":
+                guard !preauth else { return }
+                hasIncomingRequest = true
+                if nickName == nil, let nick = normalized(nick) {
+                    nickName = nick
+                }
+            case "unsubscribe", "unsubscribed":
+                hasIncomingRequest = false
+            default:
+                break
+            }
 
-        case .omemoDialogChanged(let snapshot) where snapshot.jid == peerJID:
-            omemoDialog = snapshot
+        case .presenceChanged(let jidText):
+            if event.raw.args["action"].stringValue == "clear" {
+                presence = PresenceContactSnapshot.offline(peerJID)
+            } else if jidText.isEmpty || (try? BareJID(Self.bare(jidText))) == peerJID {
+                await reloadPresence(runtime: runtime, generation: generation)
+            }
 
-        case .blockingChanged:
-            isBlocked = (try? await runtime.blockingSnapshot(for: owner))?.jids.contains(
-                peerJID.rawValue
-            ) == true
+        case .nickChanged(let jidText):
+            guard (try? BareJID(jidText)) == peerJID else { return }
+            await reloadNick(runtime: runtime, generation: generation)
+
+        case .vcardUpdate:
+            let jidText = event.raw.jid
+            if jidText.isEmpty || (try? BareJID(jidText)) == peerJID {
+                vCardFetched = false
+                await fetchVCardIfNeeded(runtime: runtime, generation: generation)
+            }
+
+        case .blockingChanged(let list):
+            blockingSupported = true
+            applyBlocking(list)
+
+        case .backendError(let message):
+            let module = event.raw.args["module"].stringValue
+            if module == "roster" || module == "blocking" {
+                errorMessage = message
+            }
 
         default:
             break
         }
     }
 
-    func refreshNickIfNeeded(runtime: XMPPRuntime) async {
-        guard !nickRefreshRequested else { return }
-        if (try? await runtime.fetchNick(peerJID, account: owner)) != nil {
-            nickRefreshRequested = true
-        }
-    }
-
-    func applyRoster(_ snapshot: RosterSnapshot?) {
-        guard let snapshot else { return }
+    func applyRoster(_ snapshot: RosterSnapshot) {
         let wasPristine = normalized(rosterName) == normalized(savedRosterName)
         rosterItem = snapshot.items.first(where: { $0.jid == peerJID })
         guard wasPristine else { return }
         syncRosterName()
+    }
+
+    func applyBlocking(_ list: [String]) {
+        isBlocked = list.compactMap { try? BareJID($0) }.contains(peerJID)
     }
 
     func syncRosterNameIfPristine() {
@@ -277,20 +437,59 @@ private extension ContactInfoViewModel {
         savedRosterName = value
     }
 
-    func perform(operation: (XMPPRuntime, XMPPClientID) async throws -> Void) async -> Bool {
-        guard !isWorking, connection.permitsOnlineActions else { return false }
+    /// `presence resources` keys by resource name, not full JID.
+    static func makePresence(jid: BareJID, best: TackyPresence, resources: [String: TackyPresence]) -> PresenceContactSnapshot {
+        var list = resources
+            .filter { $0.value.isOnline }
+            .map { resource, presence in
+                PresenceResourceSnapshot(
+                    fullJID: resource.isEmpty ? jid.rawValue : "\(jid.rawValue)/\(resource)",
+                    resource: resource,
+                    show: PresenceShow(wire: presence.show),
+                    status: presence.status.isEmpty ? nil : presence.status,
+                    priority: presence.priority
+                )
+            }
+            .sorted { $0.priority > $1.priority }
+        if list.isEmpty {
+            list = [PresenceResourceSnapshot(
+                fullJID: jid.rawValue,
+                resource: "",
+                show: PresenceShow(wire: best.show),
+                status: best.status.isEmpty ? nil : best.status,
+                priority: best.priority
+            )]
+        }
+        return PresenceContactSnapshot(
+            jid: jid,
+            selectedFullJID: list.first?.fullJID,
+            show: PresenceShow(wire: best.show),
+            status: best.status.isEmpty ? nil : best.status,
+            priority: best.priority,
+            resources: list
+        )
+    }
+
+    static func bare(_ jid: String) -> String {
+        guard let slash = jid.firstIndex(of: "/") else { return jid }
+        return String(jid[..<slash])
+    }
+
+    @discardableResult
+    func perform(operation: (XMPPRuntime) async throws -> Void) async -> Bool {
+        guard !isWorking else { return false }
         isWorking = true
         defer { isWorking = false }
 
         do {
             let runtime = try appEnv.xmppRuntime()
-            guard let clientID = await runtime.clientID(for: owner) else {
-                throw XMPPError.from(code: AXC_STATUS_NOT_FOUND)
+            guard await runtime.state(for: owner).permitsOnlineActions else {
+                throw XMPPError.offline
             }
-            try await operation(runtime, clientID)
+            try await operation(runtime)
             return true
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = XMPPError.from(error).message
             return false
         }
     }

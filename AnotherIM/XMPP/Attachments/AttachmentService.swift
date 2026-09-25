@@ -1,113 +1,66 @@
-import AnotherXMPPC
 import Foundation
-import UniformTypeIdentifiers
 
 // swiftlint:disable file_length
 
-struct AttachmentServiceEvent {
-    let account: BareJID
-    let attachmentID: String
-    let state: AttachmentPresentationState
-}
-
-enum AttachmentSendPresentationPhase: Equatable {
-    case queued
-    case uploading
-    case submitting
-    case failed
-}
-
-struct AttachmentSendPresentation: Equatable, Identifiable {
-    let localID: String
-    let dialogJID: BareJID
-    let createdAt: Date
-    let attachments: [MessageAttachmentDraft]
-    let phase: AttachmentSendPresentationPhase
-
-    var id: String {
-        localID
-    }
-}
-
-enum AttachmentSendEvent {
-    case changed(BareJID, AttachmentSendPresentation)
-    case removed(BareJID, String)
-}
-
-enum AttachmentSendCancellation {
-    case absent
-    case completed
-    case restored([MessageAttachmentDraft])
-}
-
-struct AttachmentAutomaticDownloadPolicy: Equatable {
-    let enabled: Bool
-    let wifiMaximumByteCount: Int64
-    let cellularMaximumByteCount: Int64
-}
-
-enum AttachmentAutomaticDownloadNetwork: Equatable {
-    case wifi
-    case cellular
-}
-
-// swiftlint:disable:next type_body_length
+/// The attachment pipeline over the backend's rows (TACKY-MIGRATION.md §2,
+/// D5; porting guide C15/C16).
+///
+/// The division of labour is the JS client's: every step that is XMPP is
+/// the backend's -- the XEP-0363 slot (`message uploadSlot`), the share
+/// and its row (`message sendFile`), every status after -- and every step
+/// that is HTTPS or crypto is the app's: the PUT and the GET
+/// (`AttachmentHTTPClient`), the XEP-0454 cipher (`AttachmentCipher`), the
+/// on-disk cache (`AttachmentStore`) and the policy about which files to
+/// fetch without being asked. The FFI crate's transaction log is gone: an
+/// upload that dies with the app is a `PendingUpload` that never comes
+/// back, as in the JS client, and the reader picks the file again.
+///
+/// Downloads are keyed by the file's `https://` URL, so one copy serves
+/// every message quoting it and an `aesgcm://` share is fetched in its
+/// `https://` form. The event stream names an attachment by the row's own
+/// `url` string, which is what a bubble has in hand.
 actor AttachmentService {
-    private static let openLimit: Int64 = 128 * 1024 * 1024
-    private static let aesGCMTagByteCount: Int64 = 16
-    private static let ciphertextMediaType = "application/octet-stream"
+    /// The most an encrypted file may be: it is decrypted through memory.
+    private static let encryptedByteLimit: Int64 = 256 * 1024 * 1024
 
-    private struct Key: Hashable {
+    private struct Key: Hashable, Sendable {
         let account: BareJID
-        let attachmentID: String
+        let storeKey: String
     }
 
-    private struct ActiveDownload {
+    private struct UploadKey: Hashable, Sendable {
+        let account: BareJID
+        let id: String
+    }
+
+    private struct Download {
         let id: UUID
-        let maximumByteCount: Int64
+        let url: String
         let automatic: Bool
-        let task: Task<AttachmentContent, Error>
+        let task: Task<Void, Never>
     }
 
-    private struct SendKey: Hashable {
-        let account: BareJID
-        let localID: String
-    }
-
-    private struct ActiveSend {
-        enum Phase: Equatable {
-            case uploading
-            case submitting
-        }
-
-        let id: UUID
-        let task: Task<[MessageAttachmentDraft], Error>
-        var phase: Phase
+    private struct Upload {
+        var pending: PendingUpload
+        let picked: PickedAttachment
+        let createdAt: Date
+        var task: Task<Void, any Error>?
     }
 
     private let runtime: XMPPRuntime
     private let logger: AppLogger
     private let store: AttachmentStore
     private let http = AttachmentHTTPClient()
-    private var eventTask: Task<Void, Never>?
-    private var states: [Key: AttachmentPresentationState] = [:]
-    private var activeDownloads: [Key: ActiveDownload] = [:]
-    private let contentResolutions = AttachmentTaskCoalescer<Key, AttachmentContent>()
-    private let previewResolutions = AttachmentTaskCoalescer<Key, Data>()
-    private var activeStages: [BareJID: [UUID: Task<AttachmentCryptoMaterial, Error>]] = [:]
-    private var activeUploads: [BareJID: [UUID: Task<Void, Error>]] = [:]
-    private var activeInspections: [Key: UUID] = [:]
-    private var automaticDownloadRequests = Set<Key>()
-    private var automaticDownloadExclusions = Set<Key>()
-    private var activeSends: [SendKey: ActiveSend] = [:]
-    private var failedSends = Set<SendKey>()
-    private var automaticDownloadPolicy: AttachmentAutomaticDownloadPolicy
-    private var automaticDownloadNetwork: AttachmentAutomaticDownloadNetwork = .cellular
-    private var accountGenerations: [BareJID: UInt64] = [:]
-    private var initializedAccounts = Set<BareJID>()
+
+    private var policy: AttachmentAutomaticDownloadPolicy
+    private var network: AttachmentAutomaticDownloadNetwork = .cellular
+    private var states: [Key: AttachmentState] = [:]
+    private var downloads: [Key: Download] = [:]
+    private var uploads: [UploadKey: Upload] = [:]
     private var suspendedAccounts = Set<BareJID>()
-    private var subscribers: [UUID: AsyncStream<AttachmentServiceEvent>.Continuation] = [:]
-    private var sendSubscribers: [UUID: AsyncStream<AttachmentSendEvent>.Continuation] = [:]
+    private var subscribers: [UUID: AsyncStream<AttachmentEvent>.Continuation] = [:]
+    private var runtimeEventTask: Task<Void, Never>?
+    private var started = false
 
     init(
         runtime: XMPPRuntime,
@@ -118,1767 +71,602 @@ actor AttachmentService {
         self.runtime = runtime
         self.logger = logger
         self.store = store
-        self.automaticDownloadPolicy = automaticDownloadPolicy
+        policy = automaticDownloadPolicy
+    }
+
+    // MARK: - Lifecycle
+
+    func start() async {
+        guard !started else { return }
+        started = true
+        let runtime = runtime
+        runtimeEventTask = Task { [weak self] in
+            let events = await runtime.events()
+            for await event in events {
+                guard !Task.isCancelled, let self else { return }
+                switch event.kind {
+                case .storageLocked:
+                    await self.lock()
+                case .accountRemoved:
+                    if let account = event.account {
+                        await self.removeAccount(account)
+                    }
+                default:
+                    break
+                }
+            }
+        }
+    }
+
+    /// The store is locking: stop every transfer and forget what is known.
+    /// Files stay on disk under data protection; states are re-read from
+    /// the store when the screens come back.
+    func lock() async {
+        let accounts = Set(downloads.keys.map(\.account)).union(uploads.keys.map(\.account))
+        for account in accounts {
+            await cancelTransfers(for: account, dropUploads: true)
+        }
+        states.removeAll()
+    }
+
+    func resumeAccount(_ account: BareJID) async {
+        suspendedAccounts.remove(account)
+        await store.pruneTemporaryFiles(account: account)
+    }
+
+    /// The account went offline or was disabled: its downloads go back to
+    /// "not loaded", its uploads fail with a retry offered.
+    func suspendAccount(_ account: BareJID) async {
+        suspendedAccounts.insert(account)
+        await cancelTransfers(for: account, dropUploads: false)
+    }
+
+    func removeAccount(_ account: BareJID) async {
+        suspendedAccounts.insert(account)
+        await cancelTransfers(for: account, dropUploads: true)
+        states = states.filter { $0.key.account != account }
+        await store.removeAccount(account)
     }
 
     func setAutomaticDownloadPolicy(_ policy: AttachmentAutomaticDownloadPolicy) async {
-        guard automaticDownloadPolicy != policy else { return }
-        let previousLimit = automaticDownloadMaximumByteCount
-        automaticDownloadPolicy = policy
-        guard previousLimit != automaticDownloadMaximumByteCount else { return }
-        automaticDownloadExclusions.removeAll()
-        if restrictsAutomaticDownloads(from: previousLimit) {
+        guard self.policy != policy else { return }
+        let previous = automaticMaximumByteCount
+        self.policy = policy
+        if restricts(from: previous) {
             await cancelAutomaticDownloads()
         }
     }
 
     func setAutomaticDownloadNetwork(_ network: AttachmentAutomaticDownloadNetwork) async {
-        guard automaticDownloadNetwork != network else { return }
-        let previousLimit = automaticDownloadMaximumByteCount
-        automaticDownloadNetwork = network
-        guard previousLimit != automaticDownloadMaximumByteCount else { return }
-        automaticDownloadExclusions.removeAll()
-        if restrictsAutomaticDownloads(from: previousLimit) {
+        guard self.network != network else { return }
+        let previous = automaticMaximumByteCount
+        self.network = network
+        if restricts(from: previous) {
             await cancelAutomaticDownloads()
         }
     }
 
-    func start() {
-        guard eventTask == nil else { return }
-        let runtime = runtime
-        eventTask = Task { [weak self] in
-            let events = await runtime.events()
-            for await event in events {
-                guard !Task.isCancelled else { return }
-                await self?.consume(event)
-            }
-        }
-    }
+    // MARK: - Events
 
-    func events() -> AsyncStream<AttachmentServiceEvent> {
+    func events() -> AsyncStream<AttachmentEvent> {
         let id = UUID()
-        return AsyncStream { continuation in
-            subscribers[id] = continuation
-            continuation.onTermination = { [weak self] _ in
-                Task {
-                    await self?.removeSubscriber(id)
-                }
-            }
+        let (stream, continuation) = AsyncStream<AttachmentEvent>.makeStream(bufferingPolicy: .unbounded)
+        subscribers[id] = continuation
+        continuation.onTermination = { [weak self] _ in
+            Task { await self?.removeSubscriber(id) }
         }
+        return stream
     }
 
-    func sendEvents() -> AsyncStream<AttachmentSendEvent> {
-        let subscriberID = UUID()
-        return AsyncStream { continuation in
-            sendSubscribers[subscriberID] = continuation
-            continuation.onTermination = { [weak self] _ in
-                Task {
-                    await self?.removeSendSubscriber(subscriberID)
-                }
-            }
-        }
-    }
-
-    func pendingSends(
-        account: BareJID,
-        dialogJID: BareJID? = nil
-    ) async throws -> [AttachmentSendPresentation] {
-        let transactions = try await store.transactions(account: account)
-        return transactions.compactMap { transaction in
-            if let dialogJID, transaction.dialogJID != dialogJID.rawValue {
-                return nil
-            }
-            guard let peer = try? BareJID(transaction.dialogJID) else { return nil }
-            return sendPresentation(transaction, dialogJID: peer, account: account)
-        }
-    }
-
-    func stageFile(
-        _ sourceURL: URL,
-        contentType: UTType?,
-        account: BareJID
-    ) async throws -> MessageAttachmentDraft {
-        try requireActiveAccount(account)
-        let accessed = sourceURL.startAccessingSecurityScopedResource()
-        defer {
-            if accessed {
-                sourceURL.stopAccessingSecurityScopedResource()
-            }
-        }
-        let values = try sourceURL.resourceValues(forKeys: [
-            .contentTypeKey,
-            .fileSizeKey,
-            .isRegularFileKey,
-            .isSymbolicLinkKey
-        ])
-        guard values.isRegularFile == true, values.isSymbolicLink != true else {
-            throw CocoaError(.fileReadUnsupportedScheme)
-        }
-        let resolvedType = contentType
-            ?? values.contentType
-            ?? UTType(filenameExtension: sourceURL.pathExtension)
-        let inspection = AttachmentMediaInspector.inspect(
-            url: sourceURL,
-            declared: resolvedType?.preferredMIMEType
-        )
-        return try await stage(
-            source: .file(sourceURL, securityScoped: false),
-            sourceName: sourceURL.lastPathComponent,
-            inspection: inspection,
-            account: account
-        )
-    }
-
-    func stageData(
-        _ data: Data,
-        name: String,
-        mediaType: String?,
-        account: BareJID
-    ) async throws -> MessageAttachmentDraft {
-        try requireActiveAccount(account)
-        let inspection = AttachmentMediaInspector.inspect(data: data, declared: mediaType)
-        return try await stage(
-            source: .data(data),
-            sourceName: name,
-            inspection: inspection,
-            account: account
-        )
-    }
-
-    func persistSend(
-        body: String?,
-        attachments: [MessageAttachmentDraft],
-        localID: String,
-        to dialogJID: BareJID,
-        account: BareJID
-    ) async throws {
-        guard !attachments.isEmpty, attachments.count <= Int(AXC_ATTACHMENT_PUBLIC_MAX) else {
-            throw XMPPError.from(code: AXC_STATUS_INVALID_ARGUMENT)
-        }
-        try requireActiveAccount(account)
-        if let stored = try await store.transaction(localID: localID, account: account) {
-            guard
-                stored.matches(
-                    account: account,
-                    dialogJID: dialogJID,
-                    attachments: attachments
-                )
-            else {
-                throw XMPPError.from(code: AXC_STATUS_INVALID_ARGUMENT)
-            }
-            return
-        }
-
-        let transaction = AttachmentSendTransaction(
-            localID: localID,
-            account: account,
-            dialogJID: dialogJID,
-            body: body,
-            attachments: attachments
-        )
-        try await store.saveTransaction(transaction, account: account)
-    }
-
-    func send(
-        body: String?,
-        attachments: [MessageAttachmentDraft],
-        localID: String,
-        to dialogJID: BareJID,
-        account: BareJID
-    ) async throws -> [MessageAttachmentDraft] {
-        try requireActiveAccount(account)
-        let key = SendKey(account: account, localID: localID)
-        if let active = activeSends[key] {
-            return try await active.task.value
-        }
-
-        failedSends.remove(key)
-        let sendID = UUID()
-        let task = Task { [self] in
-            try await executeSend(
-                body: body,
-                attachments: attachments,
-                localID: localID,
-                to: dialogJID,
-                account: account
-            )
-        }
-        activeSends[key] = ActiveSend(id: sendID, task: task, phase: .uploading)
-        defer {
-            if activeSends[key]?.id == sendID {
-                activeSends.removeValue(forKey: key)
-            }
-        }
-
-        do {
-            let attachments = try await task.value
-            failedSends.remove(key)
-            publishSendRemoved(account: account, localID: localID)
-            return attachments
-        } catch is CancellationError {
-            if activeSends[key]?.id == sendID {
-                activeSends.removeValue(forKey: key)
-            }
-            failedSends.remove(key)
-            await publishStoredSend(localID: localID, account: account)
-            throw CancellationError()
-        } catch {
-            await publishStoredSend(localID: localID, account: account, phase: .failed)
-            throw error
-        }
-    }
-
-    func retrySend(localID: String, account: BareJID) async throws {
-        guard
-            let transaction = try await store.transaction(localID: localID, account: account),
-            let dialogJID = try? BareJID(transaction.dialogJID)
-        else {
-            throw XMPPError.from(code: AXC_STATUS_NOT_FOUND)
-        }
-        _ = try await send(
-            body: transaction.body,
-            attachments: transaction.attachments,
-            localID: localID,
-            to: dialogJID,
-            account: account
-        )
-    }
-
-    func cancelSend(
-        localID: String,
-        account: BareJID
-    ) async throws -> AttachmentSendCancellation {
-        let key = SendKey(account: account, localID: localID)
-        var completed = false
-        if let active = activeSends[key] {
-            if active.phase == .uploading {
-                active.task.cancel()
-            }
-            if case .success = await active.task.result {
-                completed = true
-            }
-            if activeSends[key]?.id == active.id {
-                activeSends.removeValue(forKey: key)
-            }
-        }
-        if completed {
-            return .completed
-        }
-
-        guard let transaction = try await store.transaction(localID: localID, account: account) else {
-            failedSends.remove(key)
-            publishSendRemoved(account: account, localID: localID)
-            return .absent
-        }
-        if
-            transaction.phase == .submitting,
-            try await runtime.messageExists(localID, account: account)
-        {
-            failedSends.remove(key)
-            await store.removeTransaction(localID: localID, account: account)
-            publishSendRemoved(account: account, localID: localID)
-            return .completed
-        }
-
-        failedSends.remove(key)
-        await store.removeTransaction(localID: localID, account: account)
-        publishSendRemoved(account: account, localID: localID)
-        return .restored(transaction.attachments)
-    }
-
-    func discardSend(
-        localID: String?,
-        attachments: [MessageAttachmentDraft],
-        account: BareJID
-    ) async {
-        guard let localID else {
-            await discard(attachments, account: account)
-            return
-        }
-        do {
-            switch try await cancelSend(localID: localID, account: account) {
-            case .absent:
-                await discard(attachments, account: account)
-
-            case .completed:
-                break
-
-            case .restored(let restored):
-                await discard(restored, account: account)
-            }
-        } catch {
-            logger.log(
-                "[attachment]",
-                .error,
-                "failed to discard attachment send",
-                ["account": account.rawValue, "localID": localID],
-                ("orig", error)
-            )
-        }
-    }
-
-    func discard(_ draft: MessageAttachmentDraft, account: BareJID) async {
-        do {
-            try await runtime.discardAttachment(draft.attachmentID, account: account)
-            await store.discard(draft, account: account)
-        } catch {
-            logger.log(
-                "[attachment]",
-                .error,
-                "failed to discard attachment",
-                ["account": account.rawValue, "attachment": draft.attachmentID],
-                ("orig", error)
-            )
-        }
-    }
-
-    func discard(_ drafts: [MessageAttachmentDraft], account: BareJID) async {
-        for draft in drafts {
-            await discard(draft, account: account)
-        }
-    }
-
-    func resumeAccount(_ account: BareJID) async {
-        suspendedAccounts.remove(account)
-        _ = currentGeneration(for: account)
-        guard initializedAccounts.insert(account).inserted else { return }
-        do {
-            try await store.pruneTemporaryFiles(account: account)
-        } catch {
-            logger.log(
-                "[attachment]",
-                .error,
-                "failed to prune stale attachment files",
-                ["account": account.rawValue],
-                ("orig", error)
-            )
-        }
-    }
-
-    func suspendAccount(_ account: BareJID) async {
-        suspendedAccounts.insert(account)
-        accountGenerations[account, default: 0] &+= 1
-        activeInspections = activeInspections.filter { $0.key.account != account }
-        automaticDownloadRequests = automaticDownloadRequests.filter { $0.account != account }
-        let keys = activeDownloads.keys.filter { $0.account == account }
-        var downloadTasks: [Task<AttachmentContent, Error>] = []
-        for key in keys {
-            if let active = activeDownloads.removeValue(forKey: key) {
-                active.task.cancel()
-                downloadTasks.append(active.task)
-            }
-            guard let current = states[key], current.phase == .downloading else { continue }
-            let state = AttachmentPresentationState(
-                phase: .remote,
-                name: current.name,
-                mediaType: current.mediaType,
-                byteCount: current.byteCount,
-                thumbnailData: current.thumbnailData
-            )
-            states[key] = state
-            publish(key, state: state)
-        }
-        await contentResolutions.cancel { $0.account == account }
-        await previewResolutions.cancel { $0.account == account }
-        for task in downloadTasks {
-            _ = try? await task.value
-        }
-        if let uploads = activeUploads.removeValue(forKey: account) {
-            for task in uploads.values {
-                task.cancel()
-            }
-            for task in uploads.values {
-                _ = try? await task.value
-            }
-        }
-        if let stages = activeStages.removeValue(forKey: account) {
-            for task in stages.values {
-                task.cancel()
-            }
-            for task in stages.values {
-                _ = try? await task.value
-            }
-        }
-        let sends = activeSends.filter { $0.key.account == account }
-        for active in sends.values {
-            active.task.cancel()
-        }
-        for active in sends.values {
-            _ = try? await active.task.value
-        }
-        activeSends = activeSends.filter { $0.key.account != account }
-        failedSends = Set(failedSends.filter { $0.account != account })
-    }
-
-    func lock() async {
-        let accounts = Set(accountGenerations.keys)
-            .union(states.keys.map(\.account))
-            .union(activeDownloads.keys.map(\.account))
-            .union(activeStages.keys)
-            .union(activeUploads.keys)
-            .union(activeSends.keys.map(\.account))
-        for account in accounts {
-            await suspendAccount(account)
-        }
-        await contentResolutions.cancelAll()
-        await previewResolutions.cancelAll()
-        states.removeAll()
-        activeInspections.removeAll()
-        automaticDownloadRequests.removeAll()
-        automaticDownloadExclusions.removeAll()
-        initializedAccounts.removeAll()
-    }
-
-    func removeAccount(_ account: BareJID) async {
-        await suspendAccount(account)
-        states = states.filter { $0.key.account != account }
-        activeInspections = activeInspections.filter { $0.key.account != account }
-        automaticDownloadRequests = automaticDownloadRequests.filter { $0.account != account }
-        automaticDownloadExclusions = automaticDownloadExclusions.filter {
-            $0.account != account
-        }
-        initializedAccounts.remove(account)
-        await store.removeAccount(account)
-    }
-
-    func presentation(for attachment: AttachmentSnapshot, account: BareJID) async -> AttachmentPresentationState {
-        let key = Key(account: account, attachmentID: attachment.attachmentID)
-        var state = states[key] ?? AttachmentPresentationState.remote(attachment)
-
-        if state.thumbnailData == nil, !suspendedAccounts.contains(account) {
-            var thumbnailData = try? await store.displayPreviewData(attachmentID: attachment.attachmentID, account: account)
-            if thumbnailData == nil {
-                thumbnailData = try? await resolvePreviewData(attachment, account: account)
-            }
-            if let thumbnailData {
-                state = AttachmentPresentationState(
-                    phase: state.phase,
-                    name: state.name,
-                    mediaType: state.mediaType,
-                    byteCount: state.byteCount,
-                    thumbnailData: thumbnailData
-                )
-            }
-        }
-
-        states[key] = state
-        if state.phase != .available, state.phase != .downloading || activeDownloads[key] == nil {
-            scheduleAvailabilityCheck(attachment, account: account, automatic: false)
-        }
-        return state
-    }
-
-    func content(
-        for attachment: AttachmentSnapshot,
-        account: BareJID
-    ) async throws -> AttachmentContent {
-        try requireActiveAccount(account)
-        let generation = currentGeneration(for: account)
-        let key = Key(account: account, attachmentID: attachment.attachmentID)
-        automaticDownloadExclusions.remove(key)
-        if attachment.plainByteCount > Self.openLimit {
-            throw AttachmentHTTPError.tooLarge
-        }
-        do {
-            let downloadedContent = try await ensureDownloaded(
-                attachment,
-                account: account,
-                maximumByteCount: Self.openLimit,
-                automatic: false
-            )
-            try requireCurrentGeneration(generation, account: account)
-            if let downloadedContent {
-                return downloadedContent
-            }
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch {
-            try requireCurrentGeneration(generation, account: account)
-            fail(attachment, account: account, error: error)
-            throw error
-        }
-        do {
-            let content = try await resolveStoredContent(
-                attachment,
-                account: account,
-                maximumPlainByteCount: Self.openLimit,
-                priority: .userInitiated
-            )
-            try requireCurrentGeneration(generation, account: account)
-            let metadata = localMetadata(for: attachment, content: content)
-            try await cachePreviewIfNeeded(
-                metadata.thumbnailData,
-                attachment: attachment,
-                account: account,
-                generation: generation
-            )
-            await cacheDisplayPreviewIfNeeded(
-                metadata.displayPreviewData,
-                attachmentID: attachment.attachmentID,
-                account: account
-            )
-            try requireCurrentGeneration(generation, account: account)
-            updateAvailable(metadata, attachment: attachment, account: account)
-            return content
-        } catch let error as XMPPError
-            where error.code == Int32(AXC_STATUS_BUFFER_TOO_SMALL.rawValue)
-        {
-            throw AttachmentHTTPError.tooLarge
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch {
-            try requireCurrentGeneration(generation, account: account)
-            await store.removeAttachment(
-                attachmentID: attachment.attachmentID,
-                account: account
-            )
-            do {
-                let downloadedContent = try await ensureDownloaded(
-                    attachment,
-                    account: account,
-                    maximumByteCount: Self.openLimit,
-                    automatic: false
-                )
-                try requireCurrentGeneration(generation, account: account)
-                if let downloadedContent {
-                    return downloadedContent
-                }
-                let content = try await resolveStoredContent(
-                    attachment,
-                    account: account,
-                    maximumPlainByteCount: Self.openLimit,
-                    priority: .userInitiated
-                )
-                try requireCurrentGeneration(generation, account: account)
-                let metadata = localMetadata(for: attachment, content: content)
-                try await cachePreviewIfNeeded(
-                    metadata.thumbnailData,
-                    attachment: attachment,
-                    account: account,
-                    generation: generation
-                )
-                await cacheDisplayPreviewIfNeeded(
-                    metadata.displayPreviewData,
-                    attachmentID: attachment.attachmentID,
-                    account: account
-                )
-                try requireCurrentGeneration(generation, account: account)
-                updateAvailable(metadata, attachment: attachment, account: account)
-                return content
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch {
-                try requireCurrentGeneration(generation, account: account)
-                fail(attachment, account: account, error: error)
-                throw error
-            }
-        }
-    }
-}
-
-private extension AttachmentService {
-    func executeSend(
-        body: String?,
-        attachments: [MessageAttachmentDraft],
-        localID: String,
-        to dialogJID: BareJID,
-        account: BareJID
-    ) async throws -> [MessageAttachmentDraft] {
-        guard !attachments.isEmpty, attachments.count <= Int(AXC_ATTACHMENT_PUBLIC_MAX) else {
-            throw XMPPError.from(code: AXC_STATUS_INVALID_ARGUMENT)
-        }
-        try requireActiveAccount(account)
-        let generation = currentGeneration(for: account)
-        var transaction: AttachmentSendTransaction
-
-        if var stored = try await store.transaction(localID: localID, account: account) {
-            guard
-                stored.matches(
-                    account: account,
-                    dialogJID: dialogJID,
-                    attachments: attachments
-                )
-            else {
-                throw XMPPError.from(code: AXC_STATUS_INVALID_ARGUMENT)
-            }
-            if
-                stored.phase == .submitting,
-                try await runtime.messageExists(localID, account: account)
-            {
-                await store.removeTransaction(localID: localID, account: account)
-                return stored.attachments
-            }
-            stored.body = body
-            transaction = stored
-        } else {
-            transaction = AttachmentSendTransaction(
-                localID: localID,
-                account: account,
-                dialogJID: dialogJID,
-                body: body,
-                attachments: attachments
-            )
-        }
-
-        try await store.saveTransaction(transaction, account: account)
-        publishSend(transaction, account: account, phase: .uploading)
-        for index in transaction.attachments.indices
-            where transaction.attachments[index].remoteURI == nil
-        {
-            try Task.checkCancellation()
-            try requireCurrentGeneration(generation, account: account)
-            let slot = try await runtime.requestHTTPUploadSlot(
-                filename: uploadFilename(for: transaction.attachments[index]),
-                size: UInt64(transaction.attachments[index].cipherByteCount),
-                contentType: Self.ciphertextMediaType,
-                account: account
-            )
-            let ciphertextURL = try await store.originalURL(
-                attachmentID: transaction.attachments[index].attachmentID,
-                account: account
-            )
-            try await upload(
-                ciphertextURL: ciphertextURL,
-                slot: slot,
-                account: account
-            )
-            try await runtime.setAttachmentRemoteURI(
-                slot.getURL.absoluteString,
-                attachmentID: transaction.attachments[index].attachmentID,
-                account: account
-            )
-            transaction.attachments[index].remoteURI = slot.getURL.absoluteString
-            try await store.saveTransaction(transaction, account: account)
-        }
-
-        try Task.checkCancellation()
-        try requireCurrentGeneration(generation, account: account)
-        transaction.phase = .submitting
-        try await store.saveTransaction(transaction, account: account)
-        try Task.checkCancellation()
-        try requireCurrentGeneration(generation, account: account)
-        let key = SendKey(account: account, localID: localID)
-        if var active = activeSends[key] {
-            active.phase = .submitting
-            activeSends[key] = active
-        }
-        publishSend(transaction, account: account, phase: .submitting)
-        _ = try await runtime.sendDraft(
-            transaction.body,
-            attachments: transaction.attachments,
-            localID: localID,
-            to: dialogJID,
-            account: account
-        )
-        await store.removeTransaction(localID: localID, account: account)
-        return transaction.attachments
-    }
-
-    func resumePendingSends(account: BareJID, dialogJID: BareJID? = nil) {
-        Task { [weak self] in
-            await self?.resumePendingSendsNow(account: account, dialogJID: dialogJID)
-        }
-    }
-
-    func resumePendingSendsNow(account: BareJID, dialogJID: BareJID?) async {
-        do {
-            let transactions = try await store.transactions(account: account)
-            for transaction in transactions {
-                guard !Task.isCancelled else { return }
-                if let dialogJID, transaction.dialogJID != dialogJID.rawValue {
-                    continue
-                }
-                guard let peer = try? BareJID(transaction.dialogJID) else {
-                    await discard(transaction.attachments, account: account)
-                    await store.removeTransaction(localID: transaction.localID, account: account)
-                    logger.log(
-                        "[attachment]",
-                        .error,
-                        "discarded invalid attachment transaction",
-                        ["account": account.rawValue, "localID": transaction.localID],
-                        nil
-                    )
-                    continue
-                }
-                do {
-                    _ = try await send(
-                        body: transaction.body,
-                        attachments: transaction.attachments,
-                        localID: transaction.localID,
-                        to: peer,
-                        account: account
-                    )
-                } catch is CancellationError {
-                    return
-                } catch {
-                    logger.log(
-                        "[attachment]",
-                        .error,
-                        "attachment send remains pending",
-                        ["account": account.rawValue, "localID": transaction.localID],
-                        ("orig", error)
-                    )
-                }
-            }
-        } catch {
-            logger.log(
-                "[attachment]",
-                .error,
-                "failed to restore attachment outbox",
-                ["account": account.rawValue],
-                ("orig", error)
-            )
-        }
-    }
-
-    func removeSubscriber(_ id: UUID) {
+    private func removeSubscriber(_ id: UUID) {
         subscribers.removeValue(forKey: id)
     }
 
-    func removeSendSubscriber(_ id: UUID) {
-        sendSubscribers.removeValue(forKey: id)
-    }
+    // MARK: - Reading
 
-    func sendPresentation(
-        _ transaction: AttachmentSendTransaction,
-        dialogJID: BareJID,
-        account: BareJID,
-        phase: AttachmentSendPresentationPhase? = nil
-    ) -> AttachmentSendPresentation {
-        let key = SendKey(account: account, localID: transaction.localID)
-        let resolvedPhase: AttachmentSendPresentationPhase
-
-        if let phase {
-            resolvedPhase = phase
-        } else if failedSends.contains(key) {
-            resolvedPhase = .failed
-        } else if let active = activeSends[key] {
-            resolvedPhase = switch active.phase {
-            case .uploading: .uploading
-            case .submitting: .submitting
+    /// Where the attachment stands: what a transfer said, else what the store has.
+    func state(of attachment: TackyAttachment, account: BareJID) async -> AttachmentState {
+        let key = Key(account: account, storeKey: AttachmentStore.key(for: attachment.url))
+        if let state = states[key] {
+            if case .loaded(let fileURL, _) = state, !FileManager.default.fileExists(atPath: fileURL.path) {
+                states.removeValue(forKey: key)
+                return .notLoaded
             }
-        } else {
-            resolvedPhase = transaction.phase == .submitting ? .submitting : .queued
+            return state
         }
+        if let fileURL = await store.fileURL(key: key.storeKey, account: account) {
+            let state = AttachmentState.loaded(fileURL: fileURL, previewURL: await store.previewURL(key: key.storeKey, account: account))
+            states[key] = state
+            return state
+        }
+        return .notLoaded
+    }
 
-        return AttachmentSendPresentation(
-            localID: transaction.localID,
-            dialogJID: dialogJID,
-            createdAt: transaction.createdAt,
-            attachments: transaction.attachments,
-            phase: resolvedPhase
+    /// The loaded bytes with a name and type, for a share sheet.
+    func content(of attachment: TackyAttachment, account: BareJID) async throws -> AttachmentContent {
+        guard case .loaded(let fileURL, _) = await state(of: attachment, account: account) else {
+            throw XMPPError(.notFound, String(localized: .chatAttachmentsErrorUnavailable))
+        }
+        let metadata = await store.metadata(key: AttachmentStore.key(for: attachment.url), account: account)
+        let data = try Data(contentsOf: fileURL, options: .mappedIfSafe)
+        return AttachmentContent(
+            data: data,
+            name: metadata?.name ?? AttachmentNaming.displayName(for: attachment),
+            mediaType: metadata?.mediaType ?? AttachmentNaming.mediaType(for: attachment)
         )
     }
 
-    func publishSend(
-        _ transaction: AttachmentSendTransaction,
-        account: BareJID,
-        phase: AttachmentSendPresentationPhase? = nil
-    ) {
-        guard let dialogJID = try? BareJID(transaction.dialogJID) else { return }
-        let presentation = sendPresentation(
-            transaction,
-            dialogJID: dialogJID,
-            account: account,
-            phase: phase
-        )
-        for continuation in sendSubscribers.values {
-            continuation.yield(.changed(account, presentation))
-        }
-    }
+    // MARK: - Downloading
 
-    @discardableResult
-    func publishStoredSend(
-        localID: String,
-        account: BareJID,
-        phase: AttachmentSendPresentationPhase? = nil
-    ) async -> Bool {
-        guard let transaction = try? await store.transaction(localID: localID, account: account) else {
-            return false
-        }
-        if phase == .failed {
-            failedSends.insert(SendKey(account: account, localID: localID))
-        }
-        publishSend(transaction, account: account, phase: phase)
-        return true
-    }
-
-    func publishSendRemoved(account: BareJID, localID: String) {
-        for continuation in sendSubscribers.values {
-            continuation.yield(.removed(account, localID))
-        }
-    }
-
-    func resolveStoredContent(
-        _ attachment: AttachmentSnapshot,
-        account: BareJID,
-        maximumPlainByteCount: Int64,
-        priority: TaskPriority
-    ) async throws -> AttachmentContent {
-        let key = Key(account: account, attachmentID: attachment.attachmentID)
-        let store = store
-        let runtime = runtime
-        return try await contentResolutions.value(
-            for: key,
-            maximumByteCount: maximumPlainByteCount
-        ) {
-            let url = try await store.originalURL(
-                attachmentID: attachment.attachmentID,
-                account: account
-            )
-            let client = try await runtime.attachmentClientHandle(account: account)
-            try Task.checkCancellation()
-            let data = try await attachmentDetachedValue(priority: priority) {
-                try AttachmentCryptoBridge.decrypt(
-                    client: client.pointer,
-                    sourceURL: url,
-                    attachmentID: attachment.attachmentID,
-                    asset: AXC_ATTACHMENT_ASSET_ORIGINAL,
-                    maximumPlainByteCount: maximumPlainByteCount
-                )
-            }
-            let mediaType = AttachmentMediaInspector.mediaType(
-                for: data,
-                declared: AttachmentMetadata.mediaType(for: attachment)
-            )
-            return AttachmentContent(
-                data: data,
-                name: AttachmentMediaInspector.name(
-                    for: attachment,
-                    mediaType: mediaType
-                ),
-                mediaType: mediaType
-            )
-        }
-    }
-
-    func resolvePreviewData(
-        _ attachment: AttachmentSnapshot,
-        account: BareJID
-    ) async throws -> Data? {
-        let hasLocalPreview = await store.containsPreview(
-            attachmentID: attachment.attachmentID,
-            account: account
-        )
-        guard hasLocalPreview || attachment.hasWirePreview else { return nil }
-        let key = Key(account: account, attachmentID: attachment.attachmentID)
-        let store = store
-        let runtime = runtime
-        return try await previewResolutions.value(
-            for: key,
-            maximumByteCount: Int64(AXC_ATTACHMENT_PUBLIC_PREVIEW_MAX_BYTES)
-        ) {
-            if
-                !(await store.containsPreview(
-                    attachmentID: attachment.attachmentID,
-                    account: account
-                ))
-            {
-                guard attachment.hasWirePreview else {
-                    throw CocoaError(.fileNoSuchFile)
-                }
-                let destinationURL = try await store.previewURL(
-                    attachmentID: attachment.attachmentID,
-                    account: account
-                )
-                let client = try await runtime.attachmentClientHandle(account: account)
-                try Task.checkCancellation()
-                _ = try await attachmentDetachedValue(priority: .utility) {
-                    try AttachmentCryptoBridge.encryptWirePreview(
-                        client: client.pointer,
-                        attachmentID: attachment.attachmentID,
-                        destinationURL: destinationURL
-                    )
-                }
-            }
-
-            let url = try await store.existingPreviewURL(
-                attachmentID: attachment.attachmentID,
-                account: account
-            )
-            let client = try await runtime.attachmentClientHandle(account: account)
-            try Task.checkCancellation()
-            return try await attachmentDetachedValue(priority: .utility) {
-                try AttachmentCryptoBridge.decrypt(
-                    client: client.pointer,
-                    sourceURL: url,
-                    attachmentID: attachment.attachmentID,
-                    asset: AXC_ATTACHMENT_ASSET_PREVIEW,
-                    maximumPlainByteCount: Int64(AXC_ATTACHMENT_PUBLIC_PREVIEW_MAX_BYTES)
-                )
-            }
-        }
-    }
-
-    func localMetadata(
-        for attachment: AttachmentSnapshot,
-        content: AttachmentContent
-    ) -> AttachmentLocalMetadata {
-        let inspection = AttachmentMediaInspector.inspect(
-            data: content.data,
-            declared: content.mediaType
-        )
-        return AttachmentLocalMetadata(
-            name: AttachmentMediaInspector.name(
-                for: attachment,
-                mediaType: inspection.mediaType
-            ),
-            mediaType: inspection.mediaType,
-            byteCount: Int64(content.data.count),
-            width: inspection.width,
-            height: inspection.height,
-            thumbnailData: inspection.thumbnailData,
-            displayPreviewData: inspection.displayPreviewData
-        )
-    }
-
-    func localMetadata(for attachment: AttachmentSnapshot) -> AttachmentLocalMetadata {
-        let mediaType = AttachmentMetadata.mediaType(for: attachment)
-            ?? "application/octet-stream"
-        let byteCount: Int64
-        if attachment.plainByteCount >= 0 {
-            byteCount = attachment.plainByteCount
-        } else if attachment.cipherByteCount >= 0 {
-            byteCount = attachment.cipherByteCount
-        } else {
-            byteCount = -1
-        }
-        return AttachmentLocalMetadata(
-            name: AttachmentMetadata.name(for: attachment, mediaType: mediaType),
-            mediaType: mediaType,
-            byteCount: byteCount,
-            width: attachment.width,
-            height: attachment.height,
-            thumbnailData: nil,
-            displayPreviewData: nil
-        )
-    }
-
-    func cachePreviewIfNeeded(
-        _ data: Data?,
-        attachment: AttachmentSnapshot,
-        account: BareJID,
-        generation: UInt64
-    ) async throws {
-        guard let data else { return }
-        guard
-            !(await store.containsPreview(
-                attachmentID: attachment.attachmentID,
-                account: account
-            ))
-        else {
-            return
-        }
-        do {
-            _ = try await stagePreview(
-                data,
-                attachmentID: attachment.attachmentID,
-                account: account,
-                generation: generation
-            )
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch {
-            logger.log(
-                "[attachment]",
-                .error,
-                "failed to cache attachment preview",
-                ["account": account.rawValue, "attachment": attachment.attachmentID],
-                ("orig", error)
-            )
-        }
-    }
-
-    func cacheDisplayPreviewIfNeeded(
-        _ data: Data?,
-        attachmentID: String,
-        account: BareJID
-    ) async {
-        guard let data else { return }
-        guard
-            !(await store.containsDisplayPreview(
-                attachmentID: attachmentID,
-                account: account
-            ))
-        else {
-            return
-        }
-        do {
-            try await store.installDisplayPreview(
-                data,
-                attachmentID: attachmentID,
-                account: account
-            )
-        } catch {
-            logger.log(
-                "[attachment]",
-                .error,
-                "failed to cache attachment display preview",
-                ["account": account.rawValue, "attachment": attachmentID],
-                ("orig", error)
-            )
-        }
-    }
-
-    func stage(
-        source: AttachmentPlainSource,
-        sourceName: String,
-        inspection: AttachmentMediaInspection,
-        account: BareJID
-    ) async throws -> MessageAttachmentDraft {
-        let type = normalizedMediaType(inspection.mediaType, name: sourceName)
-        let name = normalizedName(sourceName, mediaType: type)
-        let generation = currentGeneration(for: account)
-        let metadata = AttachmentCryptoMetadata(
-            name: name,
-            mediaType: type,
-            durationMilliseconds: -1,
-            width: inspection.width,
-            height: inspection.height
-        )
-        let material = try await stageEncrypted(
-            source: source,
-            metadata: metadata,
-            account: account,
-            generation: generation
-        )
-        guard let attachmentID = material.attachmentID else {
-            throw XMPPError.from(code: AXC_STATUS_INTERNAL)
-        }
-
-        if let thumbnailData = inspection.thumbnailData {
-            do {
-                _ = try await stagePreview(
-                    thumbnailData,
-                    attachmentID: attachmentID,
-                    account: account,
-                    generation: generation
-                )
-            } catch is CancellationError {
-                await discardAttachment(attachmentID, account: account)
-                throw CancellationError()
-            } catch {
-                logger.log(
-                    "[attachment]",
-                    .error,
-                    "failed to stage attachment preview",
-                    ["account": account.rawValue, "attachment": attachmentID],
-                    ("orig", error)
-                )
-            }
-        }
-
-        await cacheDisplayPreviewIfNeeded(
-            inspection.displayPreviewData,
-            attachmentID: attachmentID,
-            account: account
-        )
-
-        do {
-            try requireCurrentGeneration(generation, account: account)
-            return MessageAttachmentDraft(
-                attachmentID: attachmentID,
-                name: name,
-                mediaType: type,
-                plainByteCount: material.plainByteCount,
-                cipherByteCount: material.cipherByteCount,
-                durationMilliseconds: -1,
-                width: inspection.width,
-                height: inspection.height,
-                cipherSHA256: material.cipherSHA256,
-                thumbnailData: inspection.thumbnailData,
-                remoteURI: nil
-            )
-        } catch {
-            await discardAttachment(attachmentID, account: account)
-            throw error
-        }
-    }
-
-    func consume(_ event: XMPPEvent) async {
-        guard let account = event.account, !suspendedAccounts.contains(account) else { return }
-        switch event.kind {
-        case .sessionReady:
-            resumePendingSends(account: account)
-
-        case .omemoDialogChanged(let dialog) where dialog.permitsSending:
-            resumePendingSends(account: account, dialogJID: dialog.jid)
-
-        case .messageChanged(let change) where change.type == .inserted:
-            _ = try? await runtime.loadMessageDetail(change.localID, account: account)
-
-        case .messageDetailLoaded(let detail):
-            process(detail.message, account: account)
-
-        default:
-            break
-        }
-    }
-
-    func process(_ message: MessageSnapshot, account: BareJID) {
-        for attachment in message.attachments {
-            let key = Key(account: account, attachmentID: attachment.attachmentID)
-            if states[key] == nil {
-                let state = AttachmentPresentationState.remote(attachment)
-                states[key] = state
-                publish(key, state: state)
-            }
-            let automatic = message.direction == .inbound
-                && message.source != .mam
-                && states[key]?.phase == .remote
-                && !automaticDownloadExclusions.contains(key)
-                && shouldAutomaticallyDownload(attachment)
-            scheduleAvailabilityCheck(
-                attachment,
-                account: account,
-                automatic: automatic
-            )
-        }
-    }
-
-    func scheduleAvailabilityCheck(
-        _ attachment: AttachmentSnapshot,
-        account: BareJID,
-        automatic: Bool
-    ) {
-        let key = Key(account: account, attachmentID: attachment.attachmentID)
-        guard states[key]?.phase != .available else { return }
+    /// Make sure the attachment is on disk, or get it, and return once the
+    /// download has ended (`state(of:)` then says `.loaded` or why not).
+    /// `automatic` is a fetch the app decided on (drawing a bubble) and is
+    /// subject to the autofetch switch and the size cap of the current
+    /// network; one the reader asked for is not. Calling this again is free:
+    /// a file in hand answers at once and one in flight is joined.
+    func fetch(_ attachment: TackyAttachment, account: BareJID, chat _: BareJID, automatic: Bool) async {
         if automatic {
-            automaticDownloadRequests.insert(key)
+            guard policy.enabled else { return }
         }
-        guard activeInspections[key] == nil else { return }
-        let inspectionID = UUID()
-        activeInspections[key] = inspectionID
-        let generation = currentGeneration(for: account)
-        Task { [weak self] in
-            await self?.inspectAvailability(
-                attachment,
-                key: key,
-                generation: generation,
-                inspectionID: inspectionID
-            )
+        guard let task = await startFetch(attachment, account: account, automatic: automatic) else { return }
+        await task.value
+    }
+
+    /// The autofetch rule for a message just drawn or just arrived: your own
+    /// sends are exempt from the switch and the contact rule (the file is
+    /// yours), everyone else's need the switch on and a roster entry; the
+    /// size cap of the current network applies to all of them.
+    func autoFetchIfAllowed(_ message: TackyMessage, account: BareJID, chat _: BareJID, isContact: Bool) async {
+        let attachments = message.attachments.filter(\.isFetchable)
+        guard !attachments.isEmpty else { return }
+        if !message.isOutgoing {
+            guard policy.enabled, isContact else { return }
+        }
+        for attachment in attachments {
+            _ = await startFetch(attachment, account: account, automatic: true)
         }
     }
 
-    private func inspectAvailability(
-        _ attachment: AttachmentSnapshot,
-        key: Key,
-        generation: UInt64,
-        inspectionID: UUID
-    ) async {
-        defer {
-            if activeInspections[key] == inspectionID {
-                activeInspections.removeValue(forKey: key)
+    func cancel(_ attachment: TackyAttachment, account: BareJID) async {
+        let key = Key(account: account, storeKey: AttachmentStore.key(for: attachment.url))
+        guard let download = downloads.removeValue(forKey: key) else { return }
+        download.task.cancel()
+        _ = await download.task.value
+        publish(key, url: download.url, state: .notLoaded)
+    }
+
+    /// Delete from cache: stop it, drop the file and the preview, back to "Tap to load".
+    func remove(_ attachment: TackyAttachment, account: BareJID) async {
+        await cancel(attachment, account: account)
+        let key = Key(account: account, storeKey: AttachmentStore.key(for: attachment.url))
+        await store.remove(key: key.storeKey, account: account)
+        publish(key, url: attachment.url, state: .notLoaded)
+    }
+
+    /// The download in flight for the attachment, started here or earlier;
+    /// `nil` when nothing needs doing or the policy says no.
+    private func startFetch(_ attachment: TackyAttachment, account: BareJID, automatic: Bool) async -> Task<Void, Never>? {
+        guard attachment.isFetchable, let httpsURL = attachment.httpsURL else { return nil }
+        guard !suspendedAccounts.contains(account) else { return nil }
+        let key = Key(account: account, storeKey: AttachmentStore.key(for: attachment.url))
+        if let running = downloads[key] { return running.task }
+        if case .loaded = await state(of: attachment, account: account) { return nil }
+        if let running = downloads[key] { return running.task }
+
+        var cap: Int64 = 0
+        if automatic {
+            cap = automaticMaximumByteCount
+            if attachment.size > 0, attachment.size > cap { return nil }
+        }
+        if attachment.isEncryptedShare {
+            guard AttachmentCipher.parse(attachment.url) != nil else {
+                publish(key, url: attachment.url, state: .failed(AttachmentCipher.CipherError.badFragment.localizedDescription))
+                return nil
             }
-        }
-        guard accountGenerations[key.account, default: 0] == generation else { return }
-        let hasCiphertext = await store.containsOriginal(
-            attachmentID: attachment.attachmentID,
-            account: key.account
-        )
-        let isAvailable: Bool
-        if hasCiphertext {
-            guard accountGenerations[key.account, default: 0] == generation else { return }
-            isAvailable = await inspectLocalAttachment(
-                attachment,
-                account: key.account,
-                generation: generation
-            )
-        } else {
-            isAvailable = false
-        }
-        guard accountGenerations[key.account, default: 0] == generation else { return }
-        let automatic = automaticDownloadRequests.remove(key) != nil
-        if !isAvailable, automatic, !automaticDownloadExclusions.contains(key) {
-            scheduleDownload(attachment, account: key.account)
-        }
-    }
-
-    func scheduleDownload(_ attachment: AttachmentSnapshot, account: BareJID) {
-        let generation = currentGeneration(for: account)
-        Task { [weak self] in
-            await self?.performAutomaticDownload(
-                attachment,
-                account: account,
-                generation: generation
-            )
-        }
-    }
-
-    private func performAutomaticDownload(
-        _ attachment: AttachmentSnapshot,
-        account: BareJID,
-        generation: UInt64
-    ) async {
-        do {
-            guard let maximumByteCount = automaticDownloadMaximumByteCount else { return }
-            _ = try await ensureDownloaded(
-                attachment,
-                account: account,
-                maximumByteCount: maximumByteCount,
-                automatic: true
-            )
-        } catch AttachmentHTTPError.tooLarge {
-            guard accountGenerations[account, default: 0] == generation else { return }
-            let key = Key(account: account, attachmentID: attachment.attachmentID)
-            automaticDownloadExclusions.insert(key)
-            update(key, phase: .remote, attachment: attachment)
-        } catch is CancellationError {
-            return
-        } catch {
-            guard accountGenerations[account, default: 0] == generation else { return }
-            fail(attachment, account: account, error: error)
-        }
-    }
-
-    func ensureDownloaded(
-        _ attachment: AttachmentSnapshot,
-        account: BareJID,
-        maximumByteCount: Int64,
-        automatic: Bool
-    ) async throws -> AttachmentContent? {
-        guard attachment.canDecrypt, attachment.remoteURL != nil else {
-            throw XMPPError.from(code: AXC_STATUS_INVALID_ARGUMENT)
-        }
-        let key = Key(account: account, attachmentID: attachment.attachmentID)
-        if let active = activeDownloads[key] {
-            do {
-                return try await active.task.value
-            } catch AttachmentHTTPError.tooLarge where maximumByteCount > active.maximumByteCount {
-                if activeDownloads[key]?.id == active.id {
-                    activeDownloads.removeValue(forKey: key)
-                }
-            } catch {
-                throw error
-            }
-        }
-        if await store.containsOriginal(attachmentID: attachment.attachmentID, account: account) {
-            return nil
+            let encryptedCap = Self.encryptedByteLimit
+            cap = cap == 0 ? encryptedCap : min(cap, encryptedCap)
         }
 
         let id = UUID()
-        let generation = currentGeneration(for: account)
-        let task = Task { [self] in
-            try await performDownload(
-                attachment,
-                account: account,
-                maximumByteCount: maximumByteCount,
-                generation: generation
-            )
+        publish(key, url: attachment.url, state: .loading(fraction: 0))
+        let task = Task {
+            await self.performDownload(attachment, httpsURL: httpsURL, key: key, id: id, automatic: automatic, maximumByteCount: cap)
         }
-        activeDownloads[key] = ActiveDownload(
-            id: id,
-            maximumByteCount: maximumByteCount,
-            automatic: automatic,
-            task: task
-        )
-        do {
-            let content = try await task.value
-            if activeDownloads[key]?.id == id {
-                activeDownloads.removeValue(forKey: key)
-            }
-            return content
-        } catch {
-            if activeDownloads[key]?.id == id {
-                activeDownloads.removeValue(forKey: key)
-            }
-            throw error
-        }
+        downloads[key] = Download(id: id, url: attachment.url, automatic: automatic, task: task)
+        return task
     }
 
-    func performDownload(
-        _ attachment: AttachmentSnapshot,
-        account: BareJID,
-        maximumByteCount: Int64,
-        generation: UInt64
-    ) async throws -> AttachmentContent {
-        guard let remoteURL = attachment.remoteURL, maximumByteCount > 0 else {
-            throw XMPPError.from(code: AXC_STATUS_INVALID_ARGUMENT)
+    private func performDownload(
+        _ attachment: TackyAttachment,
+        httpsURL: URL,
+        key: Key,
+        id: UUID,
+        automatic: Bool,
+        maximumByteCount: Int64
+    ) async {
+        let url = attachment.url
+        var temporaryURLs: [URL] = []
+        defer {
+            for temporary in temporaryURLs {
+                Task { await store.removeTemporary(temporary) }
+            }
         }
-        let maximumCipherByteCount = Self.maximumCipherByteCount(
-            forPlaintextLimit: maximumByteCount
+        let outcome: AttachmentState
+        do {
+            let downloadURL = try await store.temporaryURL(account: key.account)
+            temporaryURLs.append(downloadURL)
+            try await http.download(from: httpsURL, to: downloadURL, maximumByteCount: maximumByteCount) { [weak self] fraction in
+                Task { await self?.downloadProgressed(key, id: id, url: url, fraction: fraction) }
+            }
+            try Task.checkCancellation()
+
+            var plainURL = downloadURL
+            if let parsed = AttachmentCipher.parse(url) {
+                let plaintextURL = try await store.temporaryURL(account: key.account)
+                temporaryURLs.append(plaintextURL)
+                try await Self.decrypt(fileAt: downloadURL, to: plaintextURL, secret: parsed.secret)
+                plainURL = plaintextURL
+            }
+            try Task.checkCancellation()
+
+            let name = AttachmentNaming.displayName(for: attachment)
+            let mediaType = AttachmentMediaInspector.mediaType(
+                forFileAt: plainURL,
+                declared: AttachmentNaming.mediaType(for: attachment),
+                name: name
+            )
+            let fileURL = try await store.install(
+                fileAt: plainURL,
+                key: key.storeKey,
+                account: key.account,
+                url: url,
+                name: AttachmentNaming.name(name, mediaType: mediaType),
+                mediaType: mediaType
+            )
+            let previewURL = await installPreview(fileURL: fileURL, mediaType: mediaType, key: key)
+            outcome = .loaded(fileURL: fileURL, previewURL: previewURL)
+            logger.log("[attachment]", .debug, "downloaded", ["account": key.account.rawValue, "bytes": String(attachment.size)])
+        } catch is CancellationError {
+            outcome = .notLoaded
+        } catch AttachmentHTTPError.cancelled {
+            outcome = .notLoaded
+        } catch AttachmentHTTPError.tooLarge where automatic {
+            // The cap is a policy, not a failure: the row waits for a tap.
+            outcome = .notLoaded
+        } catch {
+            logger.log("[attachment]", .warn, "download failed", ["account": key.account.rawValue], ("error", error))
+            outcome = .failed(Self.message(of: error))
+        }
+        guard downloads[key]?.id == id else { return }
+        downloads.removeValue(forKey: key)
+        publish(key, url: url, state: outcome)
+    }
+
+    private func downloadProgressed(_ key: Key, id: UUID, url: String, fraction: Double) {
+        guard downloads[key]?.id == id else { return }
+        if case .loading(let previous) = states[key], abs(previous - fraction) < 0.02, fraction < 1 { return }
+        publish(key, url: url, state: .loading(fraction: fraction))
+    }
+
+    private func installPreview(fileURL: URL, mediaType: String, key: Key) async -> URL? {
+        guard let preview = await AttachmentMediaInspector.preview(forFileAt: fileURL, mediaType: mediaType) else { return nil }
+        return try? await store.installPreview(preview, key: key.storeKey, account: key.account)
+    }
+
+    private nonisolated static func decrypt(fileAt sourceURL: URL, to destinationURL: URL, secret: AttachmentShareSecret) async throws {
+        let ciphertext = try Data(contentsOf: sourceURL, options: .mappedIfSafe)
+        let plaintext = try AttachmentCipher.open(ciphertext, secret: secret)
+        try plaintext.write(to: destinationURL, options: .atomic)
+    }
+
+    private nonisolated static func encrypt(fileAt sourceURL: URL, to destinationURL: URL, secret: AttachmentShareSecret) async throws {
+        let plaintext = try Data(contentsOf: sourceURL, options: .mappedIfSafe)
+        let ciphertext = try AttachmentCipher.seal(plaintext, secret: secret)
+        try ciphertext.write(to: destinationURL, options: .atomic)
+    }
+
+    // MARK: - Uploading
+
+    /// Ask for a slot, encrypt if the chat says so, PUT, and hand the URL to
+    /// the backend to send (`message sendFile`). Returns once the share is
+    /// sent; throws with the upload kept as a failed `PendingUpload` the
+    /// chat can retry or dismiss. The caption, if any, is the chat's to
+    /// send as a text message after this returns.
+    func send(_ picked: PickedAttachment, account: BareJID, chat: BareJID) async throws {
+        guard !suspendedAccounts.contains(account) else { throw XMPPError.offline }
+        let key = UploadKey(account: account, id: picked.id)
+        guard uploads[key] == nil else { return }
+        uploads[key] = Upload(
+            pending: PendingUpload(id: picked.id, chat: chat, name: picked.name, fraction: 0, error: nil, finished: false),
+            picked: picked,
+            createdAt: Date(),
+            task: nil
         )
-        if
-            attachment.plainByteCount > maximumByteCount
-            || attachment.cipherByteCount > maximumCipherByteCount
-        {
+        publishUpload(key)
+        try await runUpload(key)
+    }
+
+    /// A recorded voice note: `kind: "voice"` with its length.
+    func sendVoiceNote(fileURL: URL, durationMilliseconds: Int64, account: BareJID, chat: BareJID) async throws {
+        let picked = try PickedAttachment.file(
+            fileURL,
+            voiceDurationMilliseconds: max(0, durationMilliseconds),
+            temporary: true
+        )
+        try await send(picked, account: account, chat: chat)
+    }
+
+    /// Try a failed upload again with the same file.
+    func retryUpload(id: String, account: BareJID) async throws {
+        let key = UploadKey(account: account, id: id)
+        guard let entry = uploads[key], entry.task == nil else { return }
+        guard !suspendedAccounts.contains(account) else { throw XMPPError.offline }
+        uploads[key]?.pending = PendingUpload(
+            id: id, chat: entry.pending.chat, name: entry.pending.name, fraction: 0, error: nil, finished: false
+        )
+        publishUpload(key)
+        try await runUpload(key)
+    }
+
+    /// Drop an upload: a failed one from the list, a running one is stopped.
+    func dismissUpload(id: String, account: BareJID) async {
+        let key = UploadKey(account: account, id: id)
+        guard let entry = uploads[key] else { return }
+        if let task = entry.task {
+            task.cancel()
+            _ = try? await task.value
+        }
+        finishUpload(key, removeFile: true)
+    }
+
+    func pendingUploads(account: BareJID, chat: BareJID) async -> [PendingUpload] {
+        uploads
+            .filter { $0.key.account == account && $0.value.pending.chat == chat }
+            .values
+            .sorted { $0.createdAt < $1.createdAt }
+            .map(\.pending)
+    }
+
+    private func runUpload(_ key: UploadKey) async throws {
+        let task = Task { try await self.performUpload(key) }
+        uploads[key]?.task = task
+        do {
+            try await withTaskCancellationHandler {
+                try await task.value
+            } onCancel: {
+                task.cancel()
+            }
+        } catch {
+            guard let entry = uploads[key] else { throw error }
+            uploads[key]?.task = nil
+            let pending = entry.pending
+            uploads[key]?.pending = PendingUpload(
+                id: pending.id, chat: pending.chat, name: pending.name,
+                fraction: pending.fraction, error: Self.message(of: error), finished: false
+            )
+            publishUpload(key)
+            logger.log("[attachment]", .warn, "upload failed", ["account": key.account.rawValue], ("error", error))
+            throw error
+        }
+        finishUpload(key, removeFile: true)
+    }
+
+    private func performUpload(_ key: UploadKey) async throws {
+        guard let entry = uploads[key] else { throw XMPPError.cancelled }
+        let picked = entry.picked
+        let acc = key.account.rawValue
+        let chat = entry.pending.chat.rawValue
+        let api = runtime.api
+
+        let slot = try await api.messageUploadSlot(acc, chat: chat, name: picked.name, size: picked.size, mime: picked.mime)
+        guard
+            let putURL = Self.secureURL(slot.putURL),
+            Self.secureURL(slot.getURL) != nil
+        else {
+            throw AttachmentHTTPError.invalidResponse
+        }
+        try Task.checkCancellation()
+
+        var temporaryURLs: [URL] = []
+        defer {
+            for temporary in temporaryURLs {
+                Task { await store.removeTemporary(temporary) }
+            }
+        }
+
+        // The plaintext as a file: the PUT streams from disk.
+        let plainURL: URL
+        switch picked.source {
+        case .file(let url):
+            plainURL = url
+        case .data(let data):
+            let url = try await store.temporaryURL(account: key.account)
+            temporaryURLs.append(url)
+            try data.write(to: url, options: .atomic)
+            plainURL = url
+        }
+
+        var uploadURL = plainURL
+        var shareURL = slot.getURL
+        var contentType = picked.mime
+        var uploadByteCount = picked.size
+        if slot.encrypt {
+            let secret = try AttachmentCipher.makeSecret()
+            let ciphertextURL = try await store.temporaryURL(account: key.account)
+            temporaryURLs.append(ciphertextURL)
+            try await Self.encrypt(fileAt: plainURL, to: ciphertextURL, secret: secret)
+            uploadURL = ciphertextURL
+            shareURL = AttachmentCipher.shareURL(getURL: slot.getURL, secret: secret)
+            // XEP-0454: what goes up is opaque, and saying so keeps a server
+            // from trying to serve ciphertext as an image.
+            contentType = "application/octet-stream"
+            uploadByteCount = picked.size + Int64(AttachmentShareSecret.tagByteCount)
+        }
+        if slot.maxFileSize > 0, uploadByteCount > slot.maxFileSize {
             throw AttachmentHTTPError.tooLarge
         }
-        let downloadByteCount = attachment.cipherByteCount > 0
-            ? attachment.cipherByteCount
-            : maximumCipherByteCount
-        let key = Key(account: account, attachmentID: attachment.attachmentID)
-        update(key, phase: .downloading, attachment: attachment)
-        let ciphertext: Data
-        do {
-            ciphertext = try await http.download(
-                from: remoteURL,
-                maximumByteCount: downloadByteCount
-            )
-        } catch {
-            try Task.checkCancellation()
-            try requireCurrentGeneration(generation, account: account)
-            throw error
-        }
+        try Task.checkCancellation()
 
-        let client = try await runtime.attachmentClientHandle(account: account)
-        try Task.checkCancellation()
-        try requireCurrentGeneration(generation, account: account)
-        let data = try await attachmentDetachedValue(priority: .utility) {
-            try AttachmentCryptoBridge.decrypt(
-                client: client.pointer,
-                ciphertext: ciphertext,
-                attachmentID: attachment.attachmentID,
-                asset: AXC_ATTACHMENT_ASSET_ORIGINAL,
-                maximumPlainByteCount: maximumByteCount
-            )
+        // The XEP-0264 thumbnail, and only when the share goes out in the
+        // clear: for an encrypted one the backend emits no SIMS at all, and a
+        // thumbnail in the clear is a preview of the picture the reader asked
+        // us to encrypt (the JS client's rule).
+        let thumb = slot.encrypt ? nil : await AttachmentMediaInspector.wireThumbnail(forFileAt: plainURL, mediaType: picked.mime)
+
+        try await http.upload(
+            fileURL: uploadURL,
+            to: putURL,
+            headers: slot.headers,
+            contentType: contentType
+        ) { [weak self] fraction in
+            Task { await self?.uploadProgressed(key, fraction: fraction) }
         }
-        let mediaType = AttachmentMediaInspector.mediaType(
-            for: data,
-            declared: AttachmentMetadata.mediaType(for: attachment)
-        )
-        let content = AttachmentContent(
-            data: data,
-            name: AttachmentMediaInspector.name(for: attachment, mediaType: mediaType),
-            mediaType: mediaType
-        )
         try Task.checkCancellation()
-        try requireCurrentGeneration(generation, account: account)
-        let metadata = localMetadata(for: attachment, content: content)
-        try await store.installCiphertext(
-            ciphertext,
-            attachmentID: attachment.attachmentID,
-            account: account
+
+        // Keep our own copy, so the bubble is loaded the moment the row arrives.
+        await keepSentCopy(plainURL: plainURL, picked: picked, shareURL: shareURL, account: key.account)
+
+        await api.messageSendFile(
+            acc,
+            chat: chat,
+            url: shareURL,
+            name: picked.name,
+            size: picked.size,
+            mime: picked.mime,
+            thumb: thumb?.dataURI ?? "",
+            thumbWidth: thumb?.width ?? 0,
+            thumbHeight: thumb?.height ?? 0,
+            kind: picked.isVoiceNote ? "voice" : nil,
+            durationMilliseconds: picked.voiceDurationMilliseconds ?? 0,
+            webxdc: picked.isWebxdc
         )
-        try await cachePreviewIfNeeded(
-            metadata.thumbnailData,
-            attachment: attachment,
-            account: account,
-            generation: generation
-        )
-        await cacheDisplayPreviewIfNeeded(
-            metadata.displayPreviewData,
-            attachmentID: attachment.attachmentID,
-            account: account
-        )
-        guard accountGenerations[account, default: 0] == generation else {
-            await store.removeAttachment(
-                attachmentID: attachment.attachmentID,
-                account: account
-            )
-            throw CancellationError()
-        }
-        updateAvailable(metadata, attachment: attachment, account: account)
-        return content
+        logger.log("[attachment]", .debug, "sent", ["account": acc, "bytes": String(picked.size), "encrypted": slot.encrypt ? "1" : "0"])
     }
 
-    func inspectLocalAttachment(
-        _ attachment: AttachmentSnapshot,
-        account: BareJID,
-        generation: UInt64
-    ) async -> Bool {
-        guard
-            await store.containsOriginal(
-                attachmentID: attachment.attachmentID,
-                account: account
+    private func keepSentCopy(plainURL: URL, picked: PickedAttachment, shareURL: String, account: BareJID) async {
+        do {
+            let storeKey = AttachmentStore.key(for: shareURL)
+            let staged = try await store.temporaryURL(account: account)
+            try FileManager.default.copyItem(at: plainURL, to: staged)
+            let fileURL = try await store.install(
+                fileAt: staged, key: storeKey, account: account, url: shareURL, name: picked.name, mediaType: picked.mime
             )
-        else {
-            return false
+            let key = Key(account: account, storeKey: storeKey)
+            let previewURL = await installPreview(fileURL: fileURL, mediaType: picked.mime, key: key)
+            publish(key, url: shareURL, state: .loaded(fileURL: fileURL, previewURL: previewURL))
+        } catch {
+            logger.log("[attachment]", .warn, "could not keep the sent copy", nil, ("error", error))
         }
-        var metadata = localMetadata(for: attachment)
-        var displayPreviewData = try? await store.displayPreviewData(
-            attachmentID: attachment.attachmentID,
-            account: account
+    }
+
+    private func uploadProgressed(_ key: UploadKey, fraction: Double) {
+        guard let entry = uploads[key], entry.task != nil else { return }
+        if abs(entry.pending.fraction - fraction) < 0.02, fraction < 1 { return }
+        uploads[key]?.pending = PendingUpload(
+            id: entry.pending.id, chat: entry.pending.chat, name: entry.pending.name,
+            fraction: fraction, error: nil, finished: false
         )
-        if displayPreviewData == nil, metadata.mediaType.hasPrefix("image/") {
-            if
-                let content = try? await resolveStoredContent(
-                    attachment,
-                    account: account,
-                    maximumPlainByteCount: Self.openLimit,
-                    priority: .utility
-                )
-            {
-                let inspection = AttachmentMediaInspector.inspect(
-                    data: content.data,
-                    declared: content.mediaType
-                )
-                displayPreviewData = inspection.displayPreviewData
-                await cacheDisplayPreviewIfNeeded(
-                    displayPreviewData,
-                    attachmentID: attachment.attachmentID,
-                    account: account
-                )
-                metadata = AttachmentLocalMetadata(
-                    name: AttachmentMediaInspector.name(
-                        for: attachment,
-                        mediaType: inspection.mediaType
-                    ),
-                    mediaType: inspection.mediaType,
-                    byteCount: Int64(content.data.count),
-                    width: inspection.width,
-                    height: inspection.height,
-                    thumbnailData: inspection.thumbnailData,
-                    displayPreviewData: displayPreviewData
-                )
+        publishUpload(key)
+    }
+
+    private func finishUpload(_ key: UploadKey, removeFile: Bool) {
+        guard let entry = uploads.removeValue(forKey: key) else { return }
+        if removeFile, entry.picked.temporary, let fileURL = entry.picked.fileURL {
+            try? FileManager.default.removeItem(at: fileURL)
+        }
+        let pending = PendingUpload(
+            id: entry.pending.id, chat: entry.pending.chat, name: entry.pending.name,
+            fraction: entry.pending.fraction, error: entry.pending.error, finished: true
+        )
+        yield(AttachmentEvent(account: key.account, upload: pending))
+    }
+
+    // MARK: - Internals
+
+    private var automaticMaximumByteCount: Int64 {
+        switch network {
+        case .wifi: policy.wifiMaximumByteCount
+        case .cellular: policy.cellularMaximumByteCount
+        }
+    }
+
+    private func restricts(from previous: Int64) -> Bool {
+        !policy.enabled || automaticMaximumByteCount < previous
+    }
+
+    private func cancelAutomaticDownloads() async {
+        let entries = downloads.filter { $0.value.automatic }
+        for (key, download) in entries {
+            downloads.removeValue(forKey: key)
+            download.task.cancel()
+        }
+        for (key, download) in entries {
+            _ = await download.task.value
+            publish(key, url: download.url, state: .notLoaded)
+        }
+    }
+
+    private func cancelTransfers(for account: BareJID, dropUploads: Bool) async {
+        let entries = downloads.filter { $0.key.account == account }
+        for (key, download) in entries {
+            downloads.removeValue(forKey: key)
+            download.task.cancel()
+        }
+        for (key, download) in entries {
+            _ = await download.task.value
+            publish(key, url: download.url, state: .notLoaded)
+        }
+        let uploadKeys = uploads.keys.filter { $0.account == account }
+        for key in uploadKeys {
+            if let task = uploads[key]?.task {
+                task.cancel()
+                _ = try? await task.value
+            }
+            if dropUploads {
+                finishUpload(key, removeFile: true)
             }
         }
-        if
-            metadata.thumbnailData == nil, let thumbnailData = try? await resolvePreviewData(
-                attachment,
-                account: account
-            )
-        {
-            metadata = AttachmentLocalMetadata(
-                name: metadata.name,
-                mediaType: metadata.mediaType,
-                byteCount: metadata.byteCount,
-                width: metadata.width,
-                height: metadata.height,
-                thumbnailData: thumbnailData,
-                displayPreviewData: displayPreviewData
-            )
-        } else if metadata.displayPreviewData == nil, displayPreviewData != nil {
-            metadata = AttachmentLocalMetadata(
-                name: metadata.name,
-                mediaType: metadata.mediaType,
-                byteCount: metadata.byteCount,
-                width: metadata.width,
-                height: metadata.height,
-                thumbnailData: metadata.thumbnailData,
-                displayPreviewData: displayPreviewData
-            )
+    }
+
+    private func publish(_ key: Key, url: String, state: AttachmentState) {
+        if case .notLoaded = state {
+            states.removeValue(forKey: key)
+        } else {
+            states[key] = state
         }
-        guard accountGenerations[account, default: 0] == generation else { return false }
-        updateAvailable(metadata, attachment: attachment, account: account)
-        return true
+        yield(AttachmentEvent(account: key.account, url: url, state: state))
     }
 
-    func updateAvailable(
-        _ metadata: AttachmentLocalMetadata,
-        attachment: AttachmentSnapshot,
-        account: BareJID
-    ) {
-        let key = Key(account: account, attachmentID: attachment.attachmentID)
-        let state = metadata.presentationState
-        states[key] = state
-        publish(key, state: state)
+    private func publishUpload(_ key: UploadKey) {
+        guard let entry = uploads[key] else { return }
+        yield(AttachmentEvent(account: key.account, upload: entry.pending))
     }
 
-    private func update(
-        _ key: Key,
-        phase: AttachmentPhase,
-        attachment: AttachmentSnapshot
-    ) {
-        let current = states[key] ?? AttachmentPresentationState.remote(attachment)
-        let state = AttachmentPresentationState(
-            phase: phase,
-            name: current.name,
-            mediaType: current.mediaType,
-            byteCount: current.byteCount,
-            thumbnailData: current.thumbnailData
-        )
-        states[key] = state
-        publish(key, state: state)
-    }
-
-    func fail(_ attachment: AttachmentSnapshot, account: BareJID, error: any Error) {
-        let key = Key(account: account, attachmentID: attachment.attachmentID)
-        update(key, phase: .failed, attachment: attachment)
-        logger.log(
-            "[attachment]",
-            .error,
-            "attachment operation failed",
-            [
-                "account": account.rawValue,
-                "attachment": attachment.attachmentID,
-                "error": error.localizedDescription
-            ],
-            nil
-        )
-    }
-
-    private func publish(_ key: Key, state: AttachmentPresentationState) {
-        logger.log(
-            "[attachment]",
-            .debug,
-            "attachment presentation changed",
-            [
-                "account": key.account.rawValue,
-                "attachment": key.attachmentID,
-                "phase": String(describing: state.phase),
-                "bytes": String(state.byteCount),
-                "thumbnail": String(state.thumbnailData != nil)
-            ],
-            nil
-        )
-        let event = AttachmentServiceEvent(
-            account: key.account,
-            attachmentID: key.attachmentID,
-            state: state
-        )
+    private func yield(_ event: AttachmentEvent) {
         for continuation in subscribers.values {
             continuation.yield(event)
         }
     }
 
-    func upload(
-        ciphertextURL: URL,
-        slot: HTTPUploadSlot,
-        account: BareJID
-    ) async throws {
-        let id = UUID()
-        let http = http
-        let task = Task {
-            try await http.upload(
-                ciphertextURL: ciphertextURL,
-                slot: slot,
-                contentType: Self.ciphertextMediaType
-            )
-        }
-        activeUploads[account, default: [:]][id] = task
-        defer {
-            activeUploads[account]?.removeValue(forKey: id)
-            if activeUploads[account]?.isEmpty == true {
-                activeUploads.removeValue(forKey: account)
-            }
-        }
-        try await task.value
-    }
-
-    func stageEncrypted(
-        source: AttachmentPlainSource,
-        metadata: AttachmentCryptoMetadata,
-        account: BareJID,
-        generation: UInt64
-    ) async throws -> AttachmentCryptoMaterial {
-        let destinationURL = try await store.temporaryOriginalURL(account: account)
-        let client = try await runtime.attachmentClientHandle(account: account)
-        try Task.checkCancellation()
-        try requireCurrentGeneration(generation, account: account)
-
-        let id = UUID()
-        let task = Task { [runtime, store] in
-            var attachmentID: String?
-            do {
-                let material = try await attachmentDetachedValue(priority: .userInitiated) {
-                    try AttachmentCryptoBridge.encryptOriginal(
-                        client: client.pointer,
-                        source: source,
-                        metadata: metadata,
-                        destinationURL: destinationURL
-                    )
-                }
-                attachmentID = material.attachmentID
-                guard let attachmentID else {
-                    throw XMPPError.from(code: AXC_STATUS_INTERNAL)
-                }
-                try Task.checkCancellation()
-                try await store.installStagedOriginal(
-                    destinationURL,
-                    attachmentID: attachmentID,
-                    account: account
-                )
-                return material
-            } catch {
-                await store.removeTemporary(destinationURL)
-                if let attachmentID {
-                    try? await runtime.discardAttachment(attachmentID, account: account)
-                }
-                throw error
-            }
-        }
-        activeStages[account, default: [:]][id] = task
-        defer {
-            activeStages[account]?.removeValue(forKey: id)
-            if activeStages[account]?.isEmpty == true {
-                activeStages.removeValue(forKey: account)
-            }
-        }
-        return try await task.value
-    }
-
-    func stagePreview(
-        _ data: Data,
-        attachmentID: String,
-        account: BareJID,
-        generation: UInt64
-    ) async throws -> AttachmentCryptoMaterial {
-        let destinationURL = try await store.previewURL(
-            attachmentID: attachmentID,
-            account: account
-        )
-        let client = try await runtime.attachmentClientHandle(account: account)
-        try Task.checkCancellation()
-        try requireCurrentGeneration(generation, account: account)
-
-        let id = UUID()
-        let task = Task {
-            try await attachmentDetachedValue(priority: .utility) {
-                try AttachmentCryptoBridge.encryptPreview(
-                    client: client.pointer,
-                    attachmentID: attachmentID,
-                    data: data,
-                    destinationURL: destinationURL
-                )
-            }
-        }
-        activeStages[account, default: [:]][id] = task
-        defer {
-            activeStages[account]?.removeValue(forKey: id)
-            if activeStages[account]?.isEmpty == true {
-                activeStages.removeValue(forKey: account)
-            }
-        }
-        return try await task.value
-    }
-
-    func discardAttachment(_ attachmentID: String, account: BareJID) async {
-        do {
-            try await runtime.discardAttachment(attachmentID, account: account)
-            await store.removeAttachment(attachmentID: attachmentID, account: account)
-        } catch {
-            logger.log(
-                "[attachment]",
-                .error,
-                "failed to discard staged attachment",
-                ["account": account.rawValue, "attachment": attachmentID],
-                ("orig", error)
-            )
-        }
-    }
-
-    func currentGeneration(for account: BareJID) -> UInt64 {
-        if let generation = accountGenerations[account] {
-            return generation
-        }
-        accountGenerations[account] = 0
-        return 0
-    }
-
-    func requireActiveAccount(_ account: BareJID) throws {
-        guard !suspendedAccounts.contains(account) else {
-            throw CancellationError()
-        }
-    }
-
-    func requireCurrentGeneration(_ generation: UInt64, account: BareJID) throws {
-        guard accountGenerations[account, default: 0] == generation else {
-            throw CancellationError()
-        }
-    }
-
-    var automaticDownloadMaximumByteCount: Int64? {
-        guard automaticDownloadPolicy.enabled else { return nil }
-        switch automaticDownloadNetwork {
-        case .wifi:
-            return automaticDownloadPolicy.wifiMaximumByteCount
-
-        case .cellular:
-            return automaticDownloadPolicy.cellularMaximumByteCount
-        }
-    }
-
-    func restrictsAutomaticDownloads(from previousLimit: Int64?) -> Bool {
-        switch (previousLimit, automaticDownloadMaximumByteCount) {
-        case (.some, .none):
-            true
-
-        case let (.some(previous), .some(current)):
-            current < previous
-
-        default:
-            false
-        }
-    }
-
-    func shouldAutomaticallyDownload(_ attachment: AttachmentSnapshot) -> Bool {
+    private static func secureURL(_ value: String) -> URL? {
         guard
-            attachment.canDecrypt,
-            let maximumByteCount = automaticDownloadMaximumByteCount
+            let url = URL(string: value),
+            url.scheme?.lowercased() == "https",
+            url.host?.isEmpty == false,
+            url.user == nil,
+            url.password == nil,
+            url.fragment == nil
         else {
-            return false
+            return nil
         }
-        if attachment.plainByteCount >= 0 {
-            return attachment.plainByteCount <= maximumByteCount
-        }
-        if attachment.cipherByteCount >= 0 {
-            return attachment.cipherByteCount <= Self.maximumCipherByteCount(
-                forPlaintextLimit: maximumByteCount
-            )
-        }
-        return true
+        return url
     }
 
-    func cancelAutomaticDownloads() async {
-        let keys = activeDownloads.compactMap { key, value in
-            value.automatic ? key : nil
-        }
-        var tasks: [Task<AttachmentContent, Error>] = []
-        for key in keys {
-            guard let active = activeDownloads.removeValue(forKey: key) else { continue }
-            active.task.cancel()
-            tasks.append(active.task)
-            guard let current = states[key], current.phase == .downloading else { continue }
-            let state = AttachmentPresentationState(
-                phase: .remote,
-                name: current.name,
-                mediaType: current.mediaType,
-                byteCount: current.byteCount,
-                thumbnailData: current.thumbnailData
-            )
-            states[key] = state
-            publish(key, state: state)
-        }
-        for task in tasks {
-            _ = try? await task.value
-        }
-    }
-
-    func normalizedMediaType(_ value: String?, name: String) -> String {
-        if let value = AttachmentMetadata.normalizedMediaType(value) {
-            return value
-        }
-        let fileExtension = (name as NSString).pathExtension
-        return UTType(filenameExtension: fileExtension)?.preferredMIMEType
-            ?? "application/octet-stream"
-    }
-
-    func normalizedName(_ value: String, mediaType: String) -> String {
-        let preferredExtension = UTType(mimeType: mediaType)?.preferredFilenameExtension
-            ?? "bin"
-        let fallback = "attachment." + preferredExtension
-        var name = AttachmentMetadata.sanitizedName(value) ?? fallback
-        let path = name as NSString
-        let currentExtension = path.pathExtension.lowercased()
-        let currentMediaType = UTType(filenameExtension: currentExtension)?.preferredMIMEType
-        if currentExtension.isEmpty {
-            name += "." + preferredExtension
-        } else if currentExtension == "bin" || currentMediaType != mediaType {
-            name = path.deletingPathExtension + "." + preferredExtension
-        }
-        while name.utf8.count > Int(AXC_ATTACHMENT_PUBLIC_NAME_MAX) {
-            name.removeLast()
-        }
-        return name
-    }
-
-    static func maximumCipherByteCount(forPlaintextLimit maximumByteCount: Int64) -> Int64 {
-        guard maximumByteCount <= Int64.max - aesGCMTagByteCount else {
-            return Int64.max
-        }
-        return maximumByteCount + aesGCMTagByteCount
-    }
-
-    func uploadFilename(for draft: MessageAttachmentDraft) -> String {
-        let digest = draft.cipherSHA256.lowerHexString
-        guard
-            let fileExtension = UTType(mimeType: draft.mediaType)?.preferredFilenameExtension
-        else {
-            return digest
-        }
-        return digest + "." + fileExtension
+    private static func message(of error: any Error) -> String {
+        if let error = error as? AttachmentHTTPError { return error.localizedDescription }
+        if let error = error as? AttachmentCipher.CipherError { return error.localizedDescription }
+        if let error = error as? XMPPError { return error.message }
+        if let error = error as? TackyError { return XMPPError.from(error).message }
+        return error.localizedDescription
     }
 }
-
-// swiftlint:enable file_length

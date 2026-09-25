@@ -6,7 +6,7 @@ struct CallScreen: View {
     @Environment(\.openURL) private var openURL
     @EnvironmentObject private var avatars: AvatarService
     @ObservedObject var calls: CallsModel
-    let call: Call
+    let call: ActiveCall
 
     @State private var controlsVisible = true
     @State private var localFullscreen = false
@@ -32,12 +32,22 @@ struct CallScreen: View {
             }
             .padding(.horizontal, 24)
             .padding(.vertical, 18)
+
+            if let notice = calls.notice {
+                VStack {
+                    noticeBanner(notice)
+                    Spacer()
+                }
+                .padding(.top, 54)
+                .padding(.horizontal, 24)
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
         }
         .background(callBackground)
         .ignoresSafeArea()
         .contentShape(Rectangle())
         .task(id: call.id) {
-            await avatars.request(call.peer, account: call.owner)
+            await avatars.request(call.peer, account: call.account)
         }
         .task(id: avatarImageID) {
             photoBackground = avatarImage.flatMap {
@@ -59,7 +69,7 @@ private extension CallScreen {
     }
 
     var avatarImage: UIImage? {
-        avatars.image(for: call.peer, account: call.owner)
+        avatars.image(for: call.peer, account: call.account)
     }
 
     var avatarImageID: ObjectIdentifier? {
@@ -72,7 +82,7 @@ private extension CallScreen {
     }
 
     var remoteVideoReady: Bool {
-        call.isRemoteVideoAvailable && call.mediaState == .connected
+        call.isRemoteVideoAvailable && call.state == .connected
     }
 
     var liveVideoSurface: Bool {
@@ -92,6 +102,8 @@ private extension CallScreen {
 
             statusLabel
                 .foregroundStyle(SharedStyle.Colors.Shape.white.opacity(0.72))
+
+            securityLine(onVideo: true)
         }
         .padding(.top, 46)
         .frame(maxWidth: .infinity)
@@ -117,7 +129,16 @@ private extension CallScreen {
 
                 statusLabel
                     .foregroundStyle(SharedStyle.Colors.Text.main.opacity(0.62))
+
+                if !call.warning.isEmpty, call.isLive {
+                    Text(call.warning)
+                        .font(.footnote)
+                        .foregroundStyle(SharedStyle.Colors.Text.main.opacity(0.5))
+                        .multilineTextAlignment(.center)
+                }
             }
+
+            securityLine(onVideo: false)
         }
         .padding(.horizontal, 36)
         .foregroundStyle(SharedStyle.Colors.Text.main)
@@ -161,6 +182,79 @@ private extension CallScreen {
             Text(status(at: context.date))
                 .font(.subheadline.monospacedDigit())
         }
+    }
+
+    /// The verdict and the short authentication string (`calls Security`):
+    /// how the peer's DTLS fingerprint reached us, and the seven emoji both
+    /// ends derive from the two fingerprints -- read aloud and compared,
+    /// they catch a fingerprint swapped on the way whatever the seal.
+    @ViewBuilder
+    func securityLine(onVideo: Bool) -> some View {
+        if call.isLive, !call.sas.isEmpty || call.encryption == "omemo" {
+            let tint = onVideo ? SharedStyle.Colors.Shape.white : SharedStyle.Colors.Text.main
+            VStack(spacing: 8) {
+                if call.encryption == "omemo" {
+                    Label(verdictText, systemImage: "lock.fill")
+                        .font(.footnote)
+                        .foregroundStyle(tint.opacity(0.72))
+                        .multilineTextAlignment(.center)
+                }
+                if !call.sas.isEmpty {
+                    HStack(spacing: 10) {
+                        ForEach(Array(call.sas.enumerated()), id: \.offset) { _, entry in
+                            VStack(spacing: 2) {
+                                Text(entry.emoji)
+                                    .font(.title2)
+                                Text(entry.name)
+                                    .font(.system(size: 9))
+                                    .foregroundStyle(tint.opacity(0.6))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.7)
+                            }
+                        }
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(String(
+                        localized: "Call.security.sasAccessibility",
+                        defaultValue: "Security emoji: \(call.sasNames.joined(separator: ", "))"
+                    ))
+                    Text(String(
+                        localized: "Call.security.compare",
+                        defaultValue: "Compare these with \(call.name). If they differ, someone is between you."
+                    ))
+                    .font(.caption)
+                    .foregroundStyle(tint.opacity(0.6))
+                    .multilineTextAlignment(.center)
+                }
+            }
+            .padding(.horizontal, 12)
+        }
+    }
+
+    var verdictText: String {
+        switch call.trust {
+        case "trusted":
+            String(localized: "Call.security.trusted", defaultValue: "Verified with a trusted OMEMO key")
+
+        case "undecided":
+            String(localized: "Call.security.undecided", defaultValue: "Encrypted; the OMEMO key is not verified yet")
+
+        default:
+            String(localized: "Call.security.untrusted", defaultValue: "Encrypted; the OMEMO key is \(call.trust.isEmpty ? "of unknown trust" : call.trust)")
+        }
+    }
+
+    func noticeBanner(_ text: String) -> some View {
+        Text(text)
+            .font(.footnote)
+            .foregroundStyle(SharedStyle.Colors.Shape.white)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(SharedStyle.Colors.Shape.black.opacity(0.6))
+            .clipShape(Capsule())
+            .onTapGesture {
+                calls.dismissNotice()
+            }
     }
 
     var videoSurface: some View {
@@ -249,8 +343,8 @@ private extension CallScreen {
 
     @ViewBuilder
     var controls: some View {
-        if case .finished(let reason) = call.phase {
-            terminalControls(reason)
+        if call.isEndingOrFinished {
+            terminalControls
         } else if call.isIncomingRinging {
             incomingControls
         } else {
@@ -263,7 +357,9 @@ private extension CallScreen {
             secondaryControls(includeFlip: false)
 
             HStack(spacing: 28) {
-                Button(action: calls.requestEnd) {
+                Button {
+                    calls.reject(sid: call.id)
+                } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 24, weight: .medium))
                         .frame(width: 74, height: 74)
@@ -274,7 +370,9 @@ private extension CallScreen {
                 .buttonStyle(.plain)
                 .accessibilityLabel(.callActionDecline)
 
-                Button(action: calls.requestAnswer) {
+                Button {
+                    calls.accept(sid: call.id)
+                } label: {
                     Image(systemName: "checkmark")
                         .font(.system(size: 24, weight: .medium))
                         .frame(width: 74, height: 74)
@@ -293,7 +391,7 @@ private extension CallScreen {
         VStack(spacing: 22) {
             secondaryControls(includeFlip: true)
 
-            Button(action: calls.requestEnd) {
+            Button(action: calls.hangUp) {
                 Image(systemName: "phone.down.fill")
                     .font(.system(size: 28, weight: .semibold))
                     .frame(width: 74, height: 74)
@@ -340,20 +438,21 @@ private extension CallScreen {
         }
     }
 
-    func terminalControls(_ reason: Call.FinishReason) -> some View {
+    var terminalControls: some View {
         VStack(spacing: 18) {
-            Text(finishText(reason))
+            Text(finishText)
                 .font(.headline)
                 .multilineTextAlignment(.center)
 
+            if call.state == .failed, !call.endReason.isEmpty {
+                Text(call.endReason)
+                    .font(.footnote)
+                    .opacity(0.7)
+                    .multilineTextAlignment(.center)
+            }
+
             HStack(spacing: 28) {
-                if reason == .permissionDenied {
-                    Button(.callActionSettings) {
-                        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
-                        openURL(url)
-                    }
-                    .buttonStyle(.borderedProminent)
-                } else if call.direction == .outgoing, reason.permitsRetry {
+                if call.direction == .outgoing, call.outcome != .ended {
                     terminalActionButton(
                         icon: "arrow.clockwise",
                         title: String(localized: .callActionRetry),
@@ -443,19 +542,15 @@ private extension CallScreen {
     }
 
     func status(at date: Date) -> String {
-        switch call.phase {
-        case .preparing:
-            String(localized: .callStatusPreparing)
-
+        switch call.state {
         case .calling:
             String(localized: .callStatusCalling)
 
         case .ringing:
-            if call.direction == .incoming {
-                String(localized: .callStatusIncoming)
-            } else {
-                String(localized: .callStatusRinging)
-            }
+            String(localized: .callStatusRinging)
+
+        case .incoming:
+            String(localized: .callStatusIncoming)
 
         case .connecting:
             String(localized: .callStatusConnecting)
@@ -463,14 +558,8 @@ private extension CallScreen {
         case .connected:
             duration(from: call.connectedAt, to: date)
 
-        case .reconnecting:
-            String(localized: .callStatusReconnecting)
-
-        case .ending:
-            String(localized: .callStatusEnding)
-
-        case .finished(let reason):
-            finishText(reason)
+        case .ended, .failed:
+            finishText
         }
     }
 
@@ -480,21 +569,21 @@ private extension CallScreen {
         return String(format: "%02d:%02d", seconds / 60, seconds % 60)
     }
 
-    func finishText(_ reason: Call.FinishReason) -> String {
-        switch reason {
-        case .ended: String(localized: .callFinishEnded)
-        case .busy: String(localized: .callFinishBusy)
-        case .declined: String(localized: .callFinishDeclined)
-        case .cancelled: String(localized: .callFinishCancelled)
-        case .timeout: String(localized: .callFinishTimeout)
-        case .unsupported: String(localized: .callFinishUnsupported)
-        case .connectivityError: String(localized: .callFinishConnectivity)
-        case .applicationError: String(localized: .callFinishApplication)
-        case .identityUntrusted: String(localized: .callFinishIdentityUntrusted)
-        case .permissionDenied: String(localized: .callFinishPermission)
-        case .callKitFailed: String(localized: .callFinishCallkit)
-        case .accountUnavailable: String(localized: .callFinishAccount)
-        case .answeredElsewhere: String(localized: .callFinishAnsweredElsewhere)
+    /// The end in the app's words, from the backend's outcome.
+    var finishText: String {
+        if call.state == .failed {
+            return call.endReason.localizedCaseInsensitiveContains("media path")
+                ? String(localized: .callFinishConnectivity)
+                : String(localized: .callFinishApplication)
+        }
+        switch call.outcome ?? .ended {
+        case .ended: return String(localized: .callFinishEnded)
+        case .declined: return String(localized: .callFinishDeclined)
+        case .unanswered: return String(localized: .callFinishTimeout)
+        case .missed: return String(localized: .callFinishCancelled)
+        case .otherDevice: return String(localized: .callFinishAnsweredElsewhere)
+        case .failed: return String(localized: .callFinishApplication)
+        case .unknown: return String(localized: .callFinishEnded)
         }
     }
 }

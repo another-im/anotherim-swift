@@ -1,49 +1,43 @@
-import AnotherXMPPC
 import Foundation
-import ImageIO
 import SwiftUI
 import UIKit
-import UniformTypeIdentifiers
 
+/// The avatar layer: the Qt client's `AvatarController` and the JS client's
+/// `state/avatars.ts`, rule for rule (porting guide I1).
+///
+/// The first time a view asks for an (account, JID) pair, `avatar visible`
+/// goes out once; hashes then arrive only as `avatar Update {jid, hash}`,
+/// an empty hash meaning removed. The bytes are content-addressed: fetched
+/// once per hash with `avatar data`, kept in memory and on disk under
+/// `<application support>/avatars/<hash>`, and shared by every pair that
+/// names the hash. `visible` is never withdrawn; the marks are forgotten
+/// only when the backend goes away or the store locks (`removeAll`), and
+/// the next `request` places them again.
+///
+/// Publishing (A2): centre-crop to 128×128, PNG, `avatar publish`; the new
+/// picture arriving as an `Update` is the confirmation. `avatar Progress`
+/// is a status line per account (`progressMessage(for:)`).
 @MainActor
 final class AvatarService: ObservableObject {
-    private nonisolated static let maximumPublishPNGBytes = 46 * 1024
-    private nonisolated static let publishDimensions = [256, 224, 192, 160, 128, 96, 64]
+    /// The edge of a published picture, as `QImageAvatarEncoder::kEdge`.
+    static let publishEdge = 128
 
-    private struct Key: Hashable {
+    private struct Key: Hashable, Sendable {
         let account: BareJID
         let jid: BareJID
     }
 
-    private struct HTTPKey: Hashable {
-        let account: BareJID
-        let clientID: XMPPClientID
-        let requestID: UInt64
-    }
-
-    private struct PreparedAvatar {
-        let data: Data
-        let width: UInt32
-        let height: UInt32
-    }
-
-    private enum HTTPFetchResult {
-        case success(Data)
-        case invalid
-        case overflow
-        case io
-    }
-
-    @Published private var entries: [Key: UIImage] = [:]
+    @Published private var images: [Key: UIImage] = [:]
+    @Published private var hashes: [Key: String] = [:]
     @Published private var updatingAccounts = Set<BareJID>()
+    @Published private(set) var progressMessages: [BareJID: String] = [:]
 
     private let runtime: XMPPRuntime?
     private let logger: AppLogger
     private var eventTask: Task<Void, Never>?
-    private var observed = Set<Key>()
-    private var loaded = Set<Key>()
-    private var refreshed = Set<Key>()
-    private var httpTasks: [HTTPKey: Task<Void, Never>] = [:]
+    private var visible = Set<Key>()
+    private var byHash: [String: UIImage] = [:]
+    private var fetches: [String: Task<Data?, Never>] = [:]
 
     init(runtime: XMPPRuntime?, logger: AppLogger) {
         self.runtime = runtime
@@ -52,391 +46,303 @@ final class AvatarService: ObservableObject {
 
     deinit {
         eventTask?.cancel()
-        for task in httpTasks.values {
+        for task in fetches.values {
             task.cancel()
         }
     }
 
+    /// Listen for `avatar Update` and `avatar Progress`; called once the
+    /// backend runs (`AppEnvironment.bootstrap`).
     func start() {
         guard eventTask == nil, let runtime else { return }
-        eventTask = Task { [weak self] in
+        eventTask = Task { @MainActor [weak self] in
             let events = await runtime.events()
             for await event in events {
-                guard !Task.isCancelled else { return }
-                await self?.handle(event)
+                guard !Task.isCancelled, let self else { return }
+                self.handle(event)
             }
         }
     }
 
+    // MARK: - Reading
+
+    /// Place the `visible` mark for this pair, once. The picture, if there is
+    /// one, arrives as an `Update` and the published properties change.
     func request(_ jid: BareJID, account: BareJID) async {
         guard let runtime else { return }
         let key = Key(account: account, jid: jid)
-        observed.insert(key)
-
-        if loaded.insert(key).inserted {
-            do {
-                try apply(await runtime.avatarSnapshot(for: jid, account: account), for: key)
-            } catch {
-                loaded.remove(key)
-            }
-        }
-
-        await refreshIfNeeded(key)
+        guard visible.insert(key).inserted else { return }
+        await runtime.api.avatarVisible(account.rawValue, jid: jid.rawValue)
     }
 
     func iconType(for jid: BareJID, account: BareJID) -> SharedListRowIconType {
-        guard let image = entries[Key(account: account, jid: jid)] else {
+        guard let image = images[Key(account: account, jid: jid)] else {
             return .charCircle(jid)
         }
         return .image(Image(uiImage: image), .clear)
     }
 
     func image(for jid: BareJID, account: BareJID) -> UIImage? {
-        entries[Key(account: account, jid: jid)]
+        images[Key(account: account, jid: jid)]
     }
 
+    /// Whether a picture is on record: the hash is the truth, so the answer
+    /// does not blink while the bytes are fetched.
     func hasAvatar(for jid: BareJID, account: BareJID) -> Bool {
-        entries[Key(account: account, jid: jid)] != nil
+        hashes[Key(account: account, jid: jid)] != nil
     }
 
     func isUpdating(_ account: BareJID) -> Bool {
         updatingAccounts.contains(account)
     }
 
-    func publish(_ sourceData: Data, account: BareJID) async throws {
-        guard let runtime else {
-            throw XMPPError.from(code: AXC_STATUS_NOT_INITIALIZED)
-        }
+    /// The last `avatar Progress` line for the account, while a publish is out.
+    func progressMessage(for account: BareJID) -> String? {
+        progressMessages[account]
+    }
+
+    /// Ask the server again, ignoring the cached hash ("Refresh avatar").
+    func refresh(_ jid: BareJID, account: BareJID) async {
+        guard let runtime else { return }
+        visible.insert(Key(account: account, jid: jid))
+        await runtime.api.avatarRefresh(account.rawValue, jid: jid.rawValue)
+    }
+
+    // MARK: - Publishing (own picture)
+
+    /// Centre-crop to 128×128, encode as PNG and publish (XEP-0084). The
+    /// new picture arrives as an ordinary `Update`; there is no other
+    /// confirmation.
+    func publishAvatar(_ image: UIImage, account: BareJID) async throws {
+        guard let runtime else { throw XMPPError.notRunning }
         guard updatingAccounts.insert(account).inserted else {
-            throw XMPPError.from(code: AXC_STATUS_BUSY)
+            throw XMPPError(.internalError, "An avatar update is already running.")
         }
-        defer {
-            updatingAccounts.remove(account)
-        }
+        defer { updatingAccounts.remove(account) }
 
-        let prepared = try await Task.detached(priority: .userInitiated) {
-            try Self.prepare(sourceData)
-        }.value
-        guard let image = UIImage(data: prepared.data) else {
-            throw CocoaError(.fileReadCorruptFile)
+        guard let png = Self.encode(image, edge: Self.publishEdge) else {
+            throw XMPPError.invalidArgument("The picture could not be read.")
         }
+        progressMessages.removeValue(forKey: account)
+        await request(account, account: account)
+        do {
+            try await runtime.api.avatarPublish(
+                account.rawValue,
+                data: png,
+                width: Self.publishEdge,
+                height: Self.publishEdge
+            )
+        } catch {
+            throw XMPPError.from(error)
+        }
+        progressMessages.removeValue(forKey: account)
+    }
 
-        let key = Key(account: account, jid: account)
-        let previousImage = entries[key]
-        observed.insert(key)
-        entries[key] = image
+    /// Unpublish the account's picture. The `Update` with an empty hash follows.
+    func clearAvatar(account: BareJID) async throws {
+        guard let runtime else { throw XMPPError.notRunning }
+        guard updatingAccounts.insert(account).inserted else {
+            throw XMPPError(.internalError, "An avatar update is already running.")
+        }
+        defer { updatingAccounts.remove(account) }
 
         do {
-            guard let clientID = await runtime.clientID(for: account) else {
-                throw AccountManagementError.unavailable(account)
-            }
-            let operationID = try await runtime.setAvatar(
-                AvatarPublish(
-                    data: prepared.data,
-                    mimeType: "image/png",
-                    width: prepared.width,
-                    height: prepared.height
-                ),
-                account: account
-            )
-            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
-            await reload(key)
+            try await runtime.api.avatarDisable(account.rawValue)
         } catch {
-            if let previousImage {
-                entries[key] = previousImage
-            } else {
-                entries.removeValue(forKey: key)
-            }
-            throw error
+            throw XMPPError.from(error)
         }
+        let key = Key(account: account, jid: account)
+        hashes.removeValue(forKey: key)
+        images.removeValue(forKey: key)
+        progressMessages.removeValue(forKey: account)
+    }
+
+    /// The bytes a photo picker hands over; the same as `publishAvatar`.
+    func publish(_ sourceData: Data, account: BareJID) async throws {
+        guard let image = UIImage(data: sourceData) else {
+            throw XMPPError.invalidArgument("The picture could not be read.")
+        }
+        try await publishAvatar(image, account: account)
     }
 
     func clear(account: BareJID) async throws {
-        guard let runtime else {
-            throw XMPPError.from(code: AXC_STATUS_NOT_INITIALIZED)
-        }
-        guard updatingAccounts.insert(account).inserted else {
-            throw XMPPError.from(code: AXC_STATUS_BUSY)
-        }
-        defer {
-            updatingAccounts.remove(account)
-        }
-
-        guard let clientID = await runtime.clientID(for: account) else {
-            throw AccountManagementError.unavailable(account)
-        }
-        let operationID = try await runtime.clearAvatar(account: account)
-        _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
-        await reload(Key(account: account, jid: account))
+        try await clearAvatar(account: account)
     }
+
+    // MARK: - Forgetting
 
     func removeAccount(_ account: BareJID) {
-        observed.subtract(observed.filter { $0.account == account })
-        loaded.subtract(loaded.filter { $0.account == account })
-        refreshed.subtract(refreshed.filter { $0.account == account })
-        entries = entries.filter { $0.key.account != account }
+        visible = visible.filter { $0.account != account }
+        hashes = hashes.filter { $0.key.account != account }
+        images = images.filter { $0.key.account != account }
         updatingAccounts.remove(account)
-        cancelHTTP(account: account)
+        progressMessages.removeValue(forKey: account)
     }
 
+    /// The store locked or the backend went away: forget the marks (the
+    /// next `request` places them again) and the pictures.
     func removeAll() {
-        for task in httpTasks.values {
+        for task in fetches.values {
             task.cancel()
         }
-        httpTasks.removeAll()
-        observed.removeAll()
-        loaded.removeAll()
-        refreshed.removeAll()
-        entries.removeAll()
+        fetches.removeAll()
+        visible.removeAll()
+        hashes.removeAll()
+        images.removeAll()
+        byHash.removeAll()
         updatingAccounts.removeAll()
+        progressMessages.removeAll()
     }
 }
 
+// MARK: - Events
 private extension AvatarService {
-    func handle(_ event: XMPPEvent) async {
+    func handle(_ event: XMPPEvent) {
         switch event.kind {
-        case .avatarChanged(let jid, let avatar):
-            guard let account = event.account else { return }
+        case .avatarUpdate(let jidText, let hash):
+            guard let account = event.account, let jid = try? BareJID(chat: jidText) else { return }
             let key = Key(account: account, jid: jid)
-            guard observed.contains(key) else { return }
-            loaded.insert(key)
-            apply(avatar, for: key)
-
-        case .avatarHTTPRequest(let request):
-            guard let account = event.account else { return }
-            startHTTP(request, account: account, clientID: event.clientID)
-
-        case .sessionReady:
-            guard let account = event.account else { return }
-            refreshed.subtract(refreshed.filter { $0.account == account })
-            for key in observed where key.account == account {
-                await refreshIfNeeded(key)
+            if hash.isEmpty {
+                hashes.removeValue(forKey: key)
+                images.removeValue(forKey: key)
+                return
+            }
+            hashes[key] = hash
+            if let image = byHash[hash] {
+                images[key] = image
+            } else {
+                // The old picture stays on screen until the new bytes are here.
+                ensureLoaded(hash: hash, account: account)
             }
 
-        case .disconnected:
+        case .avatarProgress(let message):
+            guard let account = event.account else { return }
+            if message.isEmpty {
+                progressMessages.removeValue(forKey: account)
+            } else {
+                progressMessages[account] = message
+            }
+
+        case .backendDead:
+            visible.removeAll()
+
+        case .accountRemoved:
             if let account = event.account {
-                refreshed.subtract(refreshed.filter { $0.account == account })
+                removeAccount(account)
             }
-            cancelHTTP(clientID: event.clientID)
 
         default:
             break
         }
     }
 
-    private func reload(_ key: Key) async {
-        guard let runtime else { return }
-        observed.insert(key)
-        do {
-            let snapshot = try await runtime.avatarSnapshot(for: key.jid, account: key.account)
-            loaded.insert(key)
-            apply(snapshot, for: key)
-        } catch {
-            loaded.remove(key)
+    /// Fetch the bytes for a hash once: the disk cache first, then
+    /// `avatar data`. Runs off the main actor; the decode happens here when
+    /// it is back.
+    func ensureLoaded(hash: String, account: BareJID) {
+        guard byHash[hash] == nil, fetches[hash] == nil, let runtime else { return }
+        let logger = logger
+        let task = Task.detached(priority: .utility) { () -> Data? in
+            if let cached = Self.readCache(hash: hash) {
+                return cached
+            }
+            do {
+                let data = try await runtime.api.avatarData(account.rawValue, hash: hash)
+                // Empty bytes mean the avatar went away mid-fetch; the Update
+                // saying so is on its way. Do not cache the absence.
+                guard !data.isEmpty else { return nil }
+                Self.writeCache(hash: hash, data: data)
+                return data
+            } catch {
+                logger.log("[avatar]", .warn, "avatar data failed", ["hash": hash, "error": error.localizedDescription])
+                return nil
+            }
+        }
+        fetches[hash] = task
+        Task { @MainActor [weak self] in
+            let data = await task.value
+            guard let self, !Task.isCancelled else { return }
+            self.finishFetch(hash: hash, data: data)
         }
     }
 
-    private func refreshIfNeeded(_ key: Key) async {
-        guard let runtime, !refreshed.contains(key) else { return }
-        guard await runtime.state(for: key.account).permitsOnlineActions else { return }
-
-        do {
-            _ = try await runtime.refreshAvatar(key.jid, account: key.account)
-            refreshed.insert(key)
-        } catch {
-            logger.log(
-                "[avatar]",
-                .trace,
-                "avatar refresh dispatch failed",
-                [
-                    "account": key.account.rawValue,
-                    "jid": key.jid.rawValue,
-                    "error": error.localizedDescription
-                ],
-                nil
-            )
-        }
-    }
-
-    private func apply(_ snapshot: AvatarSnapshot?, for key: Key) {
-        guard let snapshot else {
-            entries.removeValue(forKey: key)
+    func finishFetch(hash: String, data: Data?) {
+        fetches.removeValue(forKey: hash)
+        guard let data else { return }
+        guard let image = UIImage(data: data) else {
+            logger.log("[avatar]", .warn, "undecodable avatar", ["hash": hash, "type": Self.sniff(data)])
             return
         }
-        guard let image = UIImage(data: snapshot.data) else {
-            entries.removeValue(forKey: key)
-            return
+        byHash[hash] = image
+        for (key, wanted) in hashes where wanted == hash {
+            images[key] = image
         }
-        entries[key] = image
     }
 }
 
+// MARK: - Encoding and the disk cache
 private extension AvatarService {
-    func startHTTP(
-        _ request: XMPPAvatarHTTPRequest,
-        account: BareJID,
-        clientID: XMPPClientID
-    ) {
-        let key = HTTPKey(
-            account: account,
-            clientID: clientID,
-            requestID: request.requestID
-        )
-        guard httpTasks[key] == nil else { return }
-        guard
-            let url = URL(string: request.url),
-            let scheme = url.scheme?.lowercased(),
-            scheme == "http" || scheme == "https"
+    /// The published shape: a centre crop scaled to `edge` × `edge`, PNG,
+    /// drawn with the picture's orientation applied.
+    static func encode(_ image: UIImage, edge: Int) -> Data? {
+        let width = image.size.width
+        let height = image.size.height
+        let side = min(width, height)
+        guard side > 0, edge > 0 else { return nil }
+
+        let scale = CGFloat(edge) / side
+        let origin = CGPoint(x: (width - side) / 2, y: (height - side) / 2)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = false
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: edge, height: edge), format: format)
+        let output = renderer.image { _ in
+            image.draw(in: CGRect(
+                x: -origin.x * scale,
+                y: -origin.y * scale,
+                width: width * scale,
+                height: height * scale
+            ))
+        }
+        return output.pngData()
+    }
+
+    /// The image type by its magic, for the log when a decode fails; the
+    /// bytes are whatever was published, never resized (I1).
+    nonisolated static func sniff(_ data: Data) -> String {
+        let head = [UInt8](data.prefix(12))
+        if head.starts(with: [0x89, 0x50, 0x4E, 0x47]) { return "image/png" }
+        if head.starts(with: [0xFF, 0xD8, 0xFF]) { return "image/jpeg" }
+        if head.starts(with: [0x47, 0x49, 0x46, 0x38]) { return "image/gif" }
+        if head.count >= 12, head.starts(with: [0x52, 0x49, 0x46, 0x46]), Array(head[8 ..< 12]) == [0x57, 0x45, 0x42, 0x50] {
+            return "image/webp"
+        }
+        if head.starts(with: [0x3C, 0x73, 0x76, 0x67]) || head.starts(with: [0x3C, 0x3F, 0x78, 0x6D]) { return "image/svg+xml" }
+        if head.count >= 12, Array(head[4 ..< 8]) == [0x66, 0x74, 0x79, 0x70] { return "image/heif" }
+        return "application/octet-stream"
+    }
+
+    nonisolated static func cacheURL(hash: String) -> URL? {
+        guard !hash.isEmpty, hash.count <= 128,
+              hash.unicodeScalars.allSatisfy({ CharacterSet.alphanumerics.contains($0) || $0 == "-" || $0 == "_" || $0 == "." }),
+              !hash.hasPrefix(".")
         else {
-            Task {
-                await completeHTTP(.invalid, request: request, clientID: clientID)
-            }
-            return
+            return nil
         }
-
-        let task = Task { [weak self] in
-            guard let self else { return }
-            let result = await Self.fetchHTTP(
-                url: url,
-                expectedByteCount: request.expectedByteCount
-            )
-            guard !Task.isCancelled else { return }
-            await completeHTTP(result, request: request, clientID: clientID)
-            httpTasks.removeValue(forKey: key)
-        }
-        httpTasks[key] = task
+        guard let root = try? AppSharedPaths.applicationSupportURL() else { return nil }
+        let directory = root.appendingPathComponent("avatars", isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory.appendingPathComponent(hash, isDirectory: false)
     }
 
-    private func completeHTTP(_ result: HTTPFetchResult, request: XMPPAvatarHTTPRequest, clientID: XMPPClientID) async {
-        guard let runtime else { return }
-
-        let status: axc_status_t
-        let data: Data?
-        switch result {
-        case .success(let value):
-            status = AXC_STATUS_OK
-            data = value
-
-        case .invalid:
-            status = AXC_STATUS_INVALID_ARGUMENT
-            data = nil
-
-        case .overflow:
-            status = AXC_STATUS_OVERFLOW
-            data = nil
-
-        case .io:
-            status = AXC_STATUS_IO
-            data = nil
-        }
-
-        do {
-            _ = try await runtime.completeAvatarHTTP(
-                requestID: request.requestID,
-                status: status,
-                data: data,
-                clientID: clientID
-            )
-        } catch {
-            logger.log(
-                "[avatar]",
-                .trace,
-                "avatar HTTP completion failed",
-                [
-                    "client": String(clientID.rawValue),
-                    "jid": request.jid.rawValue,
-                    "error": error.localizedDescription
-                ],
-                nil
-            )
-        }
+    nonisolated static func readCache(hash: String) -> Data? {
+        guard let url = cacheURL(hash: hash) else { return nil }
+        guard let data = try? Data(contentsOf: url), !data.isEmpty else { return nil }
+        return data
     }
 
-    func cancelHTTP(clientID: XMPPClientID) {
-        let keys = httpTasks.keys.filter { $0.clientID == clientID }
-        for key in keys {
-            httpTasks[key]?.cancel()
-            httpTasks.removeValue(forKey: key)
-        }
-    }
-
-    func cancelHTTP(account: BareJID) {
-        let keys = httpTasks.keys.filter { $0.account == account }
-        for key in keys {
-            httpTasks[key]?.cancel()
-            httpTasks.removeValue(forKey: key)
-        }
-    }
-
-    private nonisolated static func fetchHTTP(url: URL, expectedByteCount: Int) async -> HTTPFetchResult {
-        do {
-            let (fileURL, response) = try await URLSession.shared.download(from: url)
-            guard
-                let response = response as? HTTPURLResponse,
-                (200 ... 299).contains(response.statusCode)
-            else {
-                return .io
-            }
-
-            let values = try fileURL.resourceValues(forKeys: [.fileSizeKey])
-            guard let fileSize = values.fileSize, fileSize >= 0 else {
-                return .io
-            }
-            guard fileSize == expectedByteCount else {
-                return fileSize > expectedByteCount ? .overflow : .invalid
-            }
-
-            return try .success(Data(contentsOf: fileURL, options: .mappedIfSafe))
-        } catch {
-            return .io
-        }
-    }
-
-    private nonisolated static func prepare(_ sourceData: Data) throws -> PreparedAvatar {
-        guard let source = CGImageSourceCreateWithData(sourceData as CFData, nil) else {
-            throw CocoaError(.fileReadCorruptFile)
-        }
-
-        for dimension in publishDimensions {
-            let avatar = try prepare(source, maximumDimension: dimension)
-            if avatar.data.count <= maximumPublishPNGBytes {
-                return avatar
-            }
-        }
-
-        throw XMPPError.from(code: AXC_STATUS_OVERFLOW)
-    }
-
-    private nonisolated static func prepare(_ source: CGImageSource, maximumDimension: Int) throws -> PreparedAvatar {
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: maximumDimension
-        ]
-        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
-            throw CocoaError(.fileReadCorruptFile)
-        }
-
-        let output = NSMutableData()
-        guard
-            let destination = CGImageDestinationCreateWithData(
-                output,
-                UTType.png.identifier as CFString,
-                1,
-                nil
-            )
-        else {
-            throw CocoaError(.fileWriteUnknown)
-        }
-        CGImageDestinationAddImage(destination, image, nil)
-        guard CGImageDestinationFinalize(destination) else {
-            throw CocoaError(.fileWriteUnknown)
-        }
-
-        return PreparedAvatar(
-            data: output as Data,
-            width: UInt32(image.width),
-            height: UInt32(image.height)
-        )
+    nonisolated static func writeCache(hash: String, data: Data) {
+        guard let url = cacheURL(hash: hash) else { return }
+        try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 }

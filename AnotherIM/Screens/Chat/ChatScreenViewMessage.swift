@@ -2,6 +2,10 @@ import SwiftUI
 import UIKit
 
 // MARK: - Row
+/// One message bubble: the reply quote, the attachments (drawn by
+/// `AttachmentBubbleView` / `WebxdcCardView`, the attachments and WebXDC
+/// people's views), the body, the meta row (time, edited, lock, delivery),
+/// the reaction chips, and the context menu with the quick reactions.
 struct ChatScreenViewMessage: View {
     @ObservedObject var avatars: AvatarService
     @State private var replySwipeOffset: CGFloat = 0
@@ -9,29 +13,29 @@ struct ChatScreenViewMessage: View {
     @State private var replySwipeBubbleWidth: CGFloat = 0
 
     let owner: BareJID
+    let chat: BareJID
     let container: ChatMessageContainerItem
     let canRetry: Bool
     let canReply: Bool
     let canReact: Bool
     let canEdit: Bool
     let canRetract: Bool
+    let canForward: Bool
     let allowsPlaintextFallback: Bool
-    let replyTarget: MessageSnapshot?
-    let replyPeerName: String
-    let attachmentStates: [String: AttachmentPresentationState]
-    let busyAttachmentIDs: Set<String>
-    let pendingRemovedReactions: Set<String>
+    /// The reply quote's author line ("You" for our own).
+    let replyAuthor: String
     let onRetry: () -> Void
     let onReply: () -> Void
     let onOpenReply: () -> Void
-    let onAddReaction: (String) -> Void
-    let onRemoveReaction: (String) -> Void
+    let onReact: (String) -> Void
     let onMoreReactions: () -> Void
     let onEdit: () -> Void
+    let onForward: () -> Void
     let onRetract: () -> Void
     let onPlaintextFallback: () -> Void
-    let onOpenAttachment: (AttachmentSnapshot) -> Void
-    let onShareAttachment: (AttachmentSnapshot) -> Void
+    let onCopy: () -> Void
+
+    private var message: TackyMessage { container.message }
 
     var body: some View {
         HStack(alignment: .bottom, spacing: SharedStyle.Spacing.small) {
@@ -47,6 +51,12 @@ struct ChatScreenViewMessage: View {
         .padding(.horizontal, SharedStyle.Padding.small)
         .padding(.vertical, 4)
         .frame(maxWidth: .infinity, alignment: isOwn ? .trailing : .leading)
+        .background(
+            container.config.isHighlighted
+                ? SharedStyle.Colors.Elements.active.opacity(0.14)
+                : Color.clear
+        )
+        .animation(.easeOut(duration: 0.4), value: container.config.isHighlighted)
     }
 }
 
@@ -66,9 +76,13 @@ private extension ChatScreenViewMessage {
 
     var messageStack: some View {
         VStack(alignment: isOwn ? .trailing : .leading, spacing: 2) {
-            bubbleView
-            if !container.message.retracted && hasVisibleReactions {
-                reactionStrip
+            if let call = message.call {
+                ChatCallLogView(call: call, date: message.date, isOwn: isOwn)
+            } else {
+                bubbleView
+                if !message.retracted && !message.reactions.isEmpty {
+                    reactionStrip
+                }
             }
         }
     }
@@ -115,7 +129,10 @@ private extension ChatScreenViewMessage {
         VStack(alignment: .leading, spacing: 0) {
             senderNameView
             VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
-                if container.message.hasReply && !container.message.retracted {
+                if message.isForward && !message.retracted {
+                    forwardHeader
+                }
+                if hasReply && !message.retracted {
                     replyPreview
                 }
                 messageContent
@@ -171,10 +188,37 @@ private extension ChatScreenViewMessage {
         }
     }
 
+    /// C7: "Forwarded from <author>, <date>"; a bare `forward_from` is named as a reply header is.
+    var forwardHeader: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "arrowshape.turn.up.right")
+            Text(forwardText)
+                .lineLimit(2)
+        }
+        .font(SharedStyle.Fonts.sub1)
+        .foregroundStyle(metaColor)
+    }
+
+    var forwardText: String {
+        let author: String
+        if !message.forwardAuthor.isEmpty {
+            author = message.forwardAuthor
+        } else {
+            let from = message.forwardFrom
+            let bare = String(from.split(separator: "/", maxSplits: 1).first ?? Substring(from)).lowercased()
+            author = bare == owner.rawValue ? String(localized: .chatMessageYou) : (bare.split(separator: "@").first.map(String.init) ?? from)
+        }
+        if message.forwardDate > 0 {
+            let date = Date(timeIntervalSince1970: TimeInterval(message.forwardDate))
+            let when = date.formatted(date: .abbreviated, time: .shortened)
+            return String(localized: "Chat.message.forwardedFromWithDate", defaultValue: "Forwarded from \(author), \(when)")
+        }
+        return String(localized: "Chat.message.forwardedFrom", defaultValue: "Forwarded from \(author)")
+    }
+
     @ViewBuilder
     var messageContent: some View {
-        switch (container.message.retracted, container.message.encryption) {
-        case (true, _):
+        if message.retracted {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Image(systemName: "trash")
                     .font(SharedStyle.Fonts.body4)
@@ -182,53 +226,42 @@ private extension ChatScreenViewMessage {
                     .font(SharedStyle.Fonts.body3)
             }
             .foregroundStyle(SharedStyle.Colors.Chat.systemText)
-
-        case (false, .notForThisDevice) where container.message.body == nil && container.message.attachments.isEmpty:
-            HStack(alignment: .top, spacing: 6) {
-                Image(systemName: "iphone.slash")
-                    .frame(width: 16, alignment: .top)
-                    .padding(.top, 2)
-                Text(container.message.body ?? fallbackText)
-                    .multilineTextAlignment(.leading)
-                    .lineLimit(nil)
+        } else {
+            if !message.attachments.isEmpty {
+                VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
+                    ForEach(Array(message.attachments.enumerated()), id: \.offset) { _, attachment in
+                        if attachment.isWebxdc {
+                            WebxdcCardView(attachment: attachment, message: message, owner: owner, chat: chat)
+                        } else {
+                            AttachmentBubbleView(attachment: attachment, message: message, owner: owner, chat: chat)
+                        }
+                    }
+                }
             }
-            .font(SharedStyle.Fonts.body2)
-            .foregroundStyle(SharedStyle.Colors.Chat.systemText)
-
-        case (false, .failed) where container.message.body == nil && container.message.attachments.isEmpty:
-            HStack(alignment: .top, spacing: 6) {
-                Image(systemName: "lock.slash")
-                    .frame(width: 16, alignment: .top)
-                    .padding(.top, 2)
-                Text(fallbackText)
-                    .multilineTextAlignment(.leading)
-                    .lineLimit(nil)
-            }
-            .font(SharedStyle.Fonts.body2)
-            .foregroundStyle(SharedStyle.Colors.Chat.systemText)
-
-        default:
-            if !container.message.attachments.isEmpty {
-                ChatScreenAttachmentView(
-                    attachments: container.message.attachments,
-                    states: attachmentStates,
-                    busyAttachmentIDs: busyAttachmentIDs,
-                    onOpen: onOpenAttachment
-                )
-            } else if let body = container.message.body, !body.isEmpty {
-                Text(body)
+            if !message.body.isEmpty {
+                Text(message.body)
                     .font(SharedStyle.Fonts.body2)
                     .foregroundStyle(SharedStyle.Colors.Text.main)
                     .multilineTextAlignment(.leading)
                     .lineLimit(nil)
-            } else {
+                    .textSelection(.enabled)
+            } else if message.attachments.isEmpty {
                 Text(fallbackText)
                     .font(SharedStyle.Fonts.body2)
-                    .foregroundStyle(SharedStyle.Colors.Text.main)
+                    .foregroundStyle(SharedStyle.Colors.Chat.systemText)
                     .multilineTextAlignment(.leading)
                     .lineLimit(nil)
             }
         }
+    }
+
+    /// A row with neither body nor attachment: the backend's word for why (a decrypt failure), or nothing.
+    var fallbackText: String {
+        if !message.error.isEmpty { return message.error }
+        if message.failReason == "decrypt" {
+            return String(localized: .chatsListLastMsgDecryptionFailed)
+        }
+        return "…"
     }
 }
 
@@ -236,40 +269,34 @@ private extension ChatScreenViewMessage {
 private extension ChatScreenViewMessage {
     var metaRow: some View {
         HStack(spacing: SharedStyle.Spacing.small) {
-            Text(ChatDateFormatting.chatBubbleTimeString(
-                for: container.message.timestamp.unixTsMilliseconds
-            ))
-            .font(SharedStyle.Fonts.sub1)
-            .foregroundStyle(metaColor)
-            .opacity(0.7)
+            Text(ChatDateFormatting.timeOfDayFormatter.string(from: message.date))
+                .font(SharedStyle.Fonts.sub1)
+                .foregroundStyle(metaColor)
+                .opacity(0.7)
 
-            if container.message.edited && !container.message.retracted {
+            if message.edited && !message.retracted {
                 Text(String(localized: .chatMessageEdited))
                     .font(SharedStyle.Fonts.sub1)
                     .foregroundStyle(metaColor)
                     .opacity(0.7)
             }
 
-            if lockVisible && container.message.attachments.isEmpty {
-                Image(systemName: encryptionIconName)
+            if message.isEncrypted && !message.retracted {
+                Image(systemName: "lock.fill")
                     .font(SharedStyle.Fonts.sub1)
                     .foregroundStyle(metaColor)
             }
 
-            if isOwn {
-                deliveryView
+            if isOwn && !message.retracted {
+                SharedMessageDeliveryIndicator(
+                    serverStatus: message.serverStatus,
+                    remoteStatus: message.remoteStatus,
+                    paleColor: metaColor,
+                    brightColor: metaColor
+                )
             }
         }
         .padding(metaPadding)
-    }
-
-    var deliveryView: some View {
-        SharedMessageDeliveryIndicator(
-            delivery: container.message.delivery,
-            displayed: container.message.displayed,
-            paleColor: metaColor,
-            brightColor: metaColor
-        )
     }
 }
 
@@ -277,7 +304,7 @@ private extension ChatScreenViewMessage {
 private extension ChatScreenViewMessage {
     var avatarView: some View {
         SharedAvatarView(
-            iconType: avatars.iconType(for: container.message.dialogJID, account: owner),
+            iconType: avatars.iconType(for: chat, account: owner),
             iconSize: .extraSmall
         )
     }
@@ -286,16 +313,11 @@ private extension ChatScreenViewMessage {
     var menuView: some View {
         if canReact {
             ControlGroup {
-                Button(ChatReactionCatalog.quick[0]) {
-                    onAddReaction(ChatReactionCatalog.quick[0])
+                ForEach(ChatReactionCatalog.quick, id: \.self) { emoji in
+                    Button(emoji) {
+                        onReact(emoji)
+                    }
                 }
-                Button(ChatReactionCatalog.quick[1]) {
-                    onAddReaction(ChatReactionCatalog.quick[1])
-                }
-                Button(ChatReactionCatalog.quick[2]) {
-                    onAddReaction(ChatReactionCatalog.quick[2])
-                }
-
                 Button(action: onMoreReactions) {
                     Image(systemName: "ellipsis")
                 }
@@ -307,142 +329,82 @@ private extension ChatScreenViewMessage {
         }
 
         if canReply {
-            Button(
-                String(localized: .chatMessageActionsReply),
-                systemImage: "arrowshape.turn.up.left",
-                action: onReply
-            )
+            Button(String(localized: .chatMessageActionsReply), systemImage: "arrowshape.turn.up.left", action: onReply)
         }
 
         if canRetry {
-            Button(
-                String(localized: .chatMessageActionsRetry),
-                systemImage: "paperplane.fill",
-                action: onRetry
-            )
+            Button(String(localized: .chatMessageActionsRetry), systemImage: "paperplane.fill", action: onRetry)
         }
 
         if allowsPlaintextFallback {
             Button(
-                "Send unencrypted",
+                String(localized: "Chat.message.actions.sendUnencrypted", defaultValue: "Send without encryption"),
                 systemImage: "lock.open",
                 action: onPlaintextFallback
             )
         }
 
         if canEdit {
+            Button(String(localized: .chatMessageActionsEdit), systemImage: "pencil", action: onEdit)
+        }
+
+        if !message.retracted, !message.body.isEmpty {
+            Button(String(localized: .chatMessageActionsCopy), systemImage: "document.on.document", action: onCopy)
+        }
+
+        if canForward {
             Button(
-                String(localized: .chatMessageActionsEdit),
-                systemImage: "pencil",
-                action: onEdit
+                String(localized: "Chat.message.actions.forward", defaultValue: "Forward…"),
+                systemImage: "arrowshape.turn.up.right",
+                action: onForward
             )
         }
-
-        if !container.message.retracted, let body = container.message.body, !body.isEmpty {
-            Button(String(localized: .chatMessageActionsCopy), systemImage: "document.on.document") {
-                UIPasteboard.general.string = body
-            }
-        }
-
-        attachmentMenuActions
 
         if canRetract {
             Divider()
             Button(
-                String(localized: "Delete"),
+                String(localized: "Chat.message.actions.delete", defaultValue: "Delete"),
                 systemImage: "trash",
                 role: .destructive,
                 action: onRetract
             )
         }
     }
-
-    @ViewBuilder
-    var attachmentMenuActions: some View {
-        if availableAttachments.count == 1, let attachment = availableAttachments.first {
-            Button(String(localized: .chatAttachmentsOpen), systemImage: "eye") {
-                onOpenAttachment(attachment)
-            }
-            Button(String(localized: .chatAttachmentsShare), systemImage: "square.and.arrow.up") {
-                onShareAttachment(attachment)
-            }
-        } else if availableAttachments.count > 1 {
-            Menu {
-                ForEach(availableAttachments) { attachment in
-                    Button(attachmentMenuTitle(attachment)) {
-                        onOpenAttachment(attachment)
-                    }
-                }
-            } label: {
-                Label(String(localized: .chatAttachmentsOpen), systemImage: "eye")
-            }
-
-            Menu {
-                ForEach(availableAttachments) { attachment in
-                    Button(attachmentMenuTitle(attachment)) {
-                        onShareAttachment(attachment)
-                    }
-                }
-            } label: {
-                Label(String(localized: .chatAttachmentsShare), systemImage: "square.and.arrow.up")
-            }
-        }
-    }
-
-    func attachmentMenuTitle(_ attachment: AttachmentSnapshot) -> String {
-        let name = attachment.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return name.isEmpty ? String(localized: .chatMessageReplyAttachment) : name
-    }
 }
 
 // MARK: - Derived values
-
 private extension ChatScreenViewMessage {
+    /// The reaction chips: emoji and count, ours tinted; a tap toggles ours (C5).
     var reactionStrip: some View {
         HStack(spacing: 4) {
-            ForEach(container.message.reactions, id: \.reaction) { reaction in
-                if pendingRemovedReactions.contains(reaction.reaction) {
-                    if reaction.count > 1 {
-                        reactionPill(
-                            reaction.reaction,
-                            count: (reaction.count - 1).formatted(),
-                            reactedByMe: false
-                        )
-                    }
-                } else if reaction.reactedByMe, canReact {
+            ForEach(message.reactions.keys.sorted(), id: \.self) { emoji in
+                let reaction = message.reactions[emoji]
+                let count = reaction?.reactors.count ?? 0
+                let mine = reaction?.mine ?? false
+                if canReact {
                     Button {
-                        onRemoveReaction(reaction.reaction)
+                        onReact(emoji)
                     } label: {
-                        reactionPill(
-                            reaction.reaction,
-                            count: reaction.count.formatted(),
-                            reactedByMe: true
-                        )
+                        reactionPill(emoji, count: max(count, mine ? 1 : 0), reactedByMe: mine)
                     }
                     .buttonStyle(.plain)
                 } else {
-                    reactionPill(
-                        reaction.reaction,
-                        count: reaction.count.formatted(),
-                        reactedByMe: reaction.reactedByMe
-                    )
+                    reactionPill(emoji, count: max(count, mine ? 1 : 0), reactedByMe: mine)
                 }
             }
         }
         .padding(.horizontal, 6)
     }
 
-    func reactionPill(
-        _ reaction: String,
-        count: String,
-        reactedByMe: Bool
-    ) -> some View {
+    func reactionPill(_ emoji: String, count: Int, reactedByMe: Bool) -> some View {
         HStack(spacing: 2) {
-            Text(reaction)
+            Text(emoji)
                 .font(.system(size: 14))
-            Text(count)
-                .font(SharedStyle.Fonts.sub1)
-                .foregroundStyle(reactedByMe ? metaColor : SharedStyle.Colors.Text.sub)
+            if count > 0 {
+                Text(count.formatted())
+                    .font(SharedStyle.Fonts.sub1)
+                    .foregroundStyle(reactedByMe ? metaColor : SharedStyle.Colors.Text.sub)
+            }
         }
         .padding(.horizontal, 5)
         .padding(.vertical, 2)
@@ -455,44 +417,23 @@ private extension ChatScreenViewMessage {
         .contentShape(Capsule())
     }
 
-    var hasVisibleReactions: Bool {
-        container.message.reactions.contains { reaction in
-            !pendingRemovedReactions.contains(reaction.reaction) || reaction.count > 1
-        }
-    }
-
-    var availableAttachments: [AttachmentSnapshot] {
-        container.message.attachments.filter { attachment in
-            let state = attachmentStates[attachment.attachmentID] ?? .remote(attachment)
-            return state.phase == .available
-        }
+    var hasReply: Bool {
+        !message.replyID.isEmpty || !message.replyBody.isEmpty || message.replyToTimestamp > 0
     }
 
     var replyPreview: some View {
         ChatReplyPreview(
             author: replyAuthor,
-            quotedBody: replyTarget?.body ?? container.message.replyBody,
-            retracted: replyTarget?.retracted ?? container.message.replyRetracted,
-            attachments: replyTarget?.attachments ?? [],
-            attachmentStates: attachmentStates,
+            quotedBody: message.replyBody,
+            retracted: false,
+            attachments: [],
             accentColor: metaColor,
-            action: container.message.replyLocalID == nil ? nil : onOpenReply
+            action: message.replyID.isEmpty ? nil : onOpenReply
         )
     }
 
-    var replyAuthor: String {
-        if let replyTarget {
-            return replyTarget.direction == .outbound
-                ? String(localized: .chatMessageYou)
-                : replyPeerName
-        }
-        guard let fromJID = container.message.replyFromJID else { return replyPeerName }
-        let bareJID = String(fromJID.split(separator: "/", maxSplits: 1).first ?? Substring(fromJID))
-        return bareJID == owner.rawValue ? String(localized: .chatMessageYou) : replyPeerName
-    }
-
     var isOwn: Bool {
-        container.message.direction == .outbound
+        message.isOutgoing
     }
 
     var maxWidth: CGFloat {
@@ -532,33 +473,65 @@ private extension ChatScreenViewMessage {
     var metaPadding: EdgeInsets {
         .init(top: 0, leading: 10, bottom: 8, trailing: 10)
     }
+}
 
-    var lockVisible: Bool {
-        guard !container.message.retracted else { return false }
-        switch container.message.encryption {
-        case .omemo1, .omemo2, .decrypted:
-            return true
+// MARK: - Call log row
+/// A call that ended, as its history row records it (`content.type == "call"`,
+/// C19 / the JS `call-log-row`): the phrase, the duration when it connected.
+struct ChatCallLogView: View {
+    let call: TackyCallLog
+    let date: Date
+    let isOwn: Bool
 
-        case .none, .notForThisDevice, .failed:
-            return false
+    var body: some View {
+        HStack(spacing: SharedStyle.Spacing.small) {
+            Image(systemName: iconName)
+                .font(SharedStyle.Fonts.body2)
+                .foregroundStyle(iconColor)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(ChatMessagePreview.callPhrase(call))
+                    .font(SharedStyle.Fonts.body3semibold)
+                    .foregroundStyle(SharedStyle.Colors.Text.main)
+                HStack(spacing: 4) {
+                    Text(ChatDateFormatting.timeOfDayFormatter.string(from: date))
+                    if call.durationMilliseconds > 0 {
+                        Text("·")
+                        Text(durationText)
+                    }
+                }
+                .font(SharedStyle.Fonts.sub1)
+                .foregroundStyle(SharedStyle.Colors.Text.sub)
+            }
+        }
+        .padding(.horizontal, SharedStyle.Padding.medium)
+        .padding(.vertical, SharedStyle.Padding.small)
+        .materialBackground(cornerRadius: SharedStyle.CornerRadius.default)
+    }
+
+    private var iconName: String {
+        if call.video { return "video.fill" }
+        switch call.state {
+        case .missed, .unanswered, .failed: return "phone.down.fill"
+        default: return isOwn ? "phone.arrow.up.right" : "phone.arrow.down.left"
         }
     }
 
-    var encryptionIconName: String {
-        "lock.fill"
+    private var iconColor: Color {
+        switch call.state {
+        case .missed, .failed: return SharedStyle.Colors.Status.red
+        case .unanswered, .declined: return SharedStyle.Colors.Status.orange
+        case .ended, .otherDevice: return SharedStyle.Colors.Elements.active
+        }
     }
 
-    var fallbackText: String {
-        switch container.message.encryption {
-        case .notForThisDevice:
-            return "Encrypted message was not addressed to this device"
-
-        case .failed:
-            return "Message decryption failed"
-
-        default:
-            return "…"
+    private var durationText: String {
+        let seconds = Int(call.durationMilliseconds / 1000)
+        let minutes = seconds / 60
+        let rest = seconds % 60
+        if minutes >= 60 {
+            return String(format: "%d:%02d:%02d", minutes / 60, minutes % 60, rest)
         }
+        return String(format: "%d:%02d", minutes, rest)
     }
 }
 
@@ -583,7 +556,7 @@ private struct ChatReplyPanGesture: UIGestureRecognizerRepresentable {
                 isEnabled,
                 bubbleWidth > 0,
                 let velocity = converter.localVelocity,
-                let translation = converter.localTranslation
+                converter.localTranslation != nil
             else {
                 return false
             }

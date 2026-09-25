@@ -1,21 +1,18 @@
 import Foundation
 
 extension CallsModel {
-    func log(_ message: String, owner: BareJID? = nil, sessionID: String? = nil, callID: UUID? = nil, error: (any Error)? = nil) {
+    func log(_ message: String, account: BareJID? = nil, sid: String? = nil, error: (any Error)? = nil) {
         let details = (error as? XMPPError)?.description ?? error?.localizedDescription
-        log(message, owner: owner, sessionID: sessionID, callID: callID, message: details)
+        log(message, account: account, sid: sid, message: details)
     }
 
-    func log(_ event: String, owner: BareJID? = nil, sessionID: String? = nil, callID: UUID? = nil, message: String?) {
+    func log(_ event: String, account: BareJID? = nil, sid: String? = nil, message: String?) {
         var metadata: [String: String] = [:]
-        if let owner {
-            metadata["owner"] = owner.rawValue
+        if let account {
+            metadata["account"] = account.rawValue
         }
-        if let sessionID {
-            metadata["session"] = sessionID
-        }
-        if let callID {
-            metadata["call"] = callID.uuidString
+        if let sid {
+            metadata["sid"] = sid
         }
         if let message {
             metadata["error"] = message

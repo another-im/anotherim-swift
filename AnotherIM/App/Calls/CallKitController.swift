@@ -22,6 +22,11 @@ struct CallKitActionStore {
     }
 }
 
+/// The system's side of a call: `CXProvider` for what the system tells us
+/// (answer, end, mute, the audio session) and `CXCallController` for what
+/// we ask of it. Calls are named by `ActiveCall.callKitID`; a VoIP push
+/// reports one before the backend has seen the call, under a UUID the
+/// model keeps until the `calls Incoming` arrives.
 final class CallKitController: NSObject, CXProviderDelegate, @unchecked Sendable {
     enum ActionKind: Hashable {
         case start
@@ -31,6 +36,7 @@ final class CallKitController: NSObject, CXProviderDelegate, @unchecked Sendable
     }
 
     enum Event {
+        /// `(kind, callKitID, actionID)`; the action waits for `complete`.
         case action(ActionKind, UUID, UUID)
         case mute(UUID, UUID, Bool)
         case transactionFailed(ActionKind, UUID, String)
@@ -62,27 +68,35 @@ final class CallKitController: NSObject, CXProviderDelegate, @unchecked Sendable
         provider.setDelegate(self, queue: .main)
     }
 
-    func requestStart(_ call: Call) {
-        let action = CXStartCallAction(call: call.id, handle: handle(for: call))
+    // MARK: - Requests
+
+    func requestStart(_ call: ActiveCall) {
+        let action = CXStartCallAction(call: call.callKitID, handle: handle(for: call))
         action.isVideo = call.isVideo
         action.contactIdentifier = call.peer.rawValue
-        request(CXTransaction(action: action), kind: .start, callID: call.id)
+        request(CXTransaction(action: action), kind: .start, callID: call.callKitID)
     }
 
-    func requestAnswer(_ call: Call) {
-        request(CXTransaction(action: CXAnswerCallAction(call: call.id)), kind: .answer, callID: call.id)
+    func requestAnswer(_ call: ActiveCall) {
+        request(CXTransaction(action: CXAnswerCallAction(call: call.callKitID)), kind: .answer, callID: call.callKitID)
     }
 
-    func requestEnd(_ call: Call) {
-        request(CXTransaction(action: CXEndCallAction(call: call.id)), kind: .end, callID: call.id)
+    func requestEnd(_ call: ActiveCall) {
+        requestEnd(callID: call.callKitID)
     }
 
-    func requestMute(_ call: Call, muted: Bool) {
-        request(CXTransaction(action: CXSetMutedCallAction(call: call.id, muted: muted)), kind: .mute, callID: call.id)
+    func requestEnd(callID: UUID) {
+        request(CXTransaction(action: CXEndCallAction(call: callID)), kind: .end, callID: callID)
     }
 
-    func reportIncoming(_ call: Call) async throws {
-        try await reportIncoming(callID: call.id, name: call.name, video: call.isVideo)
+    func requestMute(_ call: ActiveCall, muted: Bool) {
+        request(CXTransaction(action: CXSetMutedCallAction(call: call.callKitID, muted: muted)), kind: .mute, callID: call.callKitID)
+    }
+
+    // MARK: - Reports
+
+    func reportIncoming(_ call: ActiveCall) async throws {
+        try await reportIncoming(callID: call.callKitID, name: call.name, video: call.isVideo)
     }
 
     func reportIncoming(callID: UUID, name: String, video: Bool) async throws {
@@ -94,21 +108,21 @@ final class CallKitController: NSObject, CXProviderDelegate, @unchecked Sendable
         try await provider.reportNewIncomingCall(with: callID, update: update)
     }
 
-    func updateIncoming(_ call: Call) {
+    func updateIncoming(_ call: ActiveCall) {
         let update = CXCallUpdate()
         update.remoteHandle = handle(for: call)
         update.localizedCallerName = call.name
         update.hasVideo = call.isVideo
-        provider.reportCall(with: call.id, updated: update)
+        provider.reportCall(with: call.callKitID, updated: update)
     }
 
-    func reportConnected(_ call: Call) {
+    func reportConnected(_ call: ActiveCall) {
         guard call.direction == .outgoing else { return }
-        provider.reportOutgoingCall(with: call.id, connectedAt: call.connectedAt ?? Date())
+        provider.reportOutgoingCall(with: call.callKitID, connectedAt: call.connectedAt ?? Date())
     }
 
-    func reportEnded(_ call: Call, reason: CXCallEndedReason) {
-        provider.reportCall(with: call.id, endedAt: call.finishedAt ?? Date(), reason: reason)
+    func reportEnded(_ call: ActiveCall, reason: CXCallEndedReason) {
+        provider.reportCall(with: call.callKitID, endedAt: call.finishedAt ?? Date(), reason: reason)
     }
 
     func reportEnded(callID: UUID, reason: CXCallEndedReason) {
@@ -123,6 +137,8 @@ final class CallKitController: NSObject, CXProviderDelegate, @unchecked Sendable
             action?.fail()
         }
     }
+
+    // MARK: - CXProviderDelegate
 
     func provider(_: CXProvider, perform action: CXStartCallAction) {
         provider.reportOutgoingCall(with: action.callUUID, startedConnectingAt: Date())
@@ -195,6 +211,8 @@ final class CallKitController: NSObject, CXProviderDelegate, @unchecked Sendable
         continuation.yield(.actionTimedOut(kind, callAction.callUUID))
     }
 
+    // MARK: - Internals
+
     private func request(_ transaction: CXTransaction, kind: ActionKind, callID: UUID) {
         let continuation = continuation
         controller.request(transaction) { error in
@@ -203,7 +221,7 @@ final class CallKitController: NSObject, CXProviderDelegate, @unchecked Sendable
         }
     }
 
-    private func handle(for call: Call) -> CXHandle {
+    private func handle(for call: ActiveCall) -> CXHandle {
         CXHandle(type: .generic, value: call.name)
     }
 

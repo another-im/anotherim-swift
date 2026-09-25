@@ -1,31 +1,36 @@
-import AnotherXMPPC
 import SwiftfulRouting
 import SwiftUI
 
-struct OMEMOSecuritySheet: View {
+/// The per-chat encryption sheet (porting guide §F1 and §F2): the switch
+/// that says whether messages to `peer` are encrypted, the peer's devices
+/// with a three-way trust picker each ("Set all" from two changeable
+/// devices, a compromised device locked and labelled), every fingerprint
+/// copied by a tap, and this device's own fingerprint to compare with what
+/// the contact sees.
+///
+/// Everything is read through the pair's shared `OMEMODevicesModel`, which
+/// asks `omemo trustList` / `isEnabled` / `blindTrust` / `own_fingerprint` /
+/// `device_id`, re-reads on `omemo TrustList`, `TrustChanged`,
+/// `FingerprintChanged` and on the account becoming `ready`, and has the
+/// backend repeat its state (`omemo pull`) when the sheet attaches.
+struct ChatOMEMOSecuritySheet: View {
     @Environment(\.router) private var router
-    @StateObject private var viewModel: OMEMOSecurityViewModel
+    @StateObject private var model: OMEMODevicesModel
 
-    init(appEnv: AppEnvironment, owner: BareJID, peerJID: BareJID) {
-        _viewModel = StateObject(wrappedValue: OMEMOSecurityViewModel(
-            appEnv: appEnv,
-            owner: owner,
-            peerJID: peerJID
-        ))
+    init(env: AppEnvironment, owner: BareJID, peer: BareJID) {
+        _model = StateObject(wrappedValue: OMEMODevicesModel.shared(env: env, owner: owner, peer: peer))
     }
 
     var body: some View {
         List {
-            statusSection
-            policySection
-            identitiesSection
-            if !viewModel.ownIdentityBlockers.isEmpty {
-                ownIdentitiesSection
-            }
-            actionsSection
+            encryptionSection
+            devicesSection
+            thisDeviceSection
         }
+        .background(SharedStyle.Colors.Background.light)
         .sharedTopBar(
             title: String(localized: .omemoSecurityTitle),
+            subtitle: model.peer.rawValue,
             leading: {
                 SharedTopBarButton(
                     image: Image(systemName: "xmark"),
@@ -36,343 +41,147 @@ struct OMEMOSecuritySheet: View {
             }
         )
         .task {
-            await viewModel.activate()
+            await model.attach()
         }
         .onDisappear {
-            viewModel.stop()
+            model.detach()
         }
         .alert(
             String(localized: .globalError),
             isPresented: Binding(
-                get: { viewModel.errorMessage != nil },
-                set: { if !$0 { viewModel.errorMessage = nil } }
+                get: { model.errorMessage != nil },
+                set: { if !$0 { model.errorMessage = nil } }
             )
         ) {
             Button(.globalOk, role: .cancel) {}
         } message: {
-            Text(viewModel.errorMessage ?? "")
+            Text(model.errorMessage ?? "")
         }
     }
 
-    private var statusSection: some View {
-        Section(String(localized: .omemoSecurityStatusSection)) {
-            LabeledContent(String(localized: .omemoSecurityStatusPeer), value: viewModel.peerJID.rawValue)
-            LabeledContent(
-                String(localized: .omemoSecurityStatusState),
-                value: viewModel.dialog?.status.title ?? String(localized: .omemoSecurityStatusLoading)
-            )
+    // MARK: - The switch (§F2)
 
-            if let snapshot = viewModel.dialog {
-                LabeledContent(String(localized: .omemoSecurityStatusProtocol), value: snapshot.effectiveProtocol.title)
-                LabeledContent(String(localized: .omemoSecurityStatusTrustedDevices), value: String(snapshot.trustedCount))
-                LabeledContent(String(localized: .omemoSecurityStatusUnknownDevices), value: String(snapshot.unknownCount))
-                LabeledContent(
-                    String(localized: .omemoSecurityStatusDistrustedDevices),
-                    value: String(snapshot.distrustedCount)
-                )
-                LabeledContent(
-                    String(localized: .omemoSecurityStatusMissingBundles),
-                    value: String(snapshot.missingBundleCount)
-                )
-            }
-        }
-    }
-
-    private var policySection: some View {
+    private var encryptionSection: some View {
         Section {
-            if let policy = viewModel.dialog?.effectivePolicy {
-                LabeledContent(String(localized: .omemoSecurityPolicyTitle), value: policy.title)
-
-                if let reason = viewModel.dialog?.policyReason, !reason.isEmpty {
-                    LabeledContent(String(localized: .omemoSecurityPolicyReason), value: reason)
-                }
-
-                if policy == .blocked {
-                    Button(String(localized: .omemoSecurityPolicyConfirmPlaintext)) {
-                        Task {
-                            await viewModel.confirmPlaintext()
-                        }
+            SharedListAttributedRow(
+                leadingItem: {
+                    SharedSettingsItemSystemIcon(iconName: model.isEnabled == true ? "lock.fill" : "lock.open")
+                },
+                title: String(localized: "Omemo.chat.encrypt", defaultValue: "Encrypt messages"),
+                trailingItem: {
+                    if let isEnabled = model.isEnabled {
+                        Toggle("", isOn: enabledBinding(isEnabled))
+                            .labelsHidden()
+                            .tint(SharedStyle.Colors.Elements.active)
+                    } else {
+                        // Drawn only once the state is known, as the Qt padlock is.
+                        ProgressView()
                     }
-                    .disabled(viewModel.isWorking)
-                } else if policy == .plaintext {
-                    Button(String(localized: .omemoSecurityPolicyResumeEncrypted)) {
-                        Task {
-                            await viewModel.resumeEncrypted()
-                        }
-                    }
-                    .disabled(viewModel.isWorking)
                 }
-            } else {
-                LabeledContent(
-                    String(localized: .omemoSecurityPolicyTitle),
-                    value: String(localized: .omemoSecurityStatusLoading)
-                )
-            }
-        } header: {
-            Text(.omemoSecurityPolicySection)
+            )
         } footer: {
-            Text(.omemoSecurityPolicyFooter)
+            Text(String(
+                localized: "Omemo.chat.encryptFooter",
+                defaultValue: "Messages to this contact are end-to-end encrypted with OMEMO for the devices you trust. Turning it off sends them in plain text."
+            ))
         }
     }
 
-    private var identitiesSection: some View {
-        Section(String(localized: .omemoSecurityIdentitiesSection)) {
-            if viewModel.identities.isEmpty {
-                Text(.omemoSecurityIdentitiesEmpty)
-                    .foregroundStyle(SharedStyle.Colors.Text.sub)
-            } else {
-                ForEach(viewModel.identities.groupedByDevice()) { group in
-                    deviceGroupRow(group)
-                }
-            }
-        }
-    }
-
-    private func deviceGroupRow(_ group: OMEMODeviceGroup) -> some View {
-        SharedOMEMODeviceView(
-            group: group,
-            isWorking: viewModel.isWorking,
-            onTrustChange: { trust, identities in
-                Task {
-                    await viewModel.setTrust(trust, for: identities)
-                }
+    private func enabledBinding(_ current: Bool) -> Binding<Bool> {
+        Binding(
+            get: { model.isEnabled ?? current },
+            set: { enabled in
+                Task { await model.setEnabled(enabled) }
             }
         )
     }
 
-    private var ownIdentitiesSection: some View {
+    // MARK: - The peer's devices (§F1)
+
+    private var devicesSection: some View {
         Section {
-            ForEach(viewModel.ownIdentityBlockers.groupedByDevice()) { group in
-                deviceGroupRow(group)
+            if model.settableCount >= 2 {
+                SharedOMEMOSetAllView(
+                    selection: model.commonTrust,
+                    isWorking: model.isLoading,
+                    onPick: { choice in
+                        Task { await model.setAllTrust(choice) }
+                    }
+                )
+            }
+
+            ForEach(model.devices) { device in
+                SharedOMEMODeviceView(
+                    device: device,
+                    isWorking: model.isLoading,
+                    onPick: { choice in
+                        Task { await model.setTrust(device.id, choice) }
+                    }
+                )
+            }
+
+            if model.devices.isEmpty {
+                Text(String(localized: "Omemo.devices.peerEmpty", defaultValue: "No keys seen for this contact yet."))
+                    .font(SharedStyle.Fonts.body3)
+                    .foregroundStyle(SharedStyle.Colors.Text.sub)
             }
         } header: {
-            Text(.omemoSecurityIdentitiesOwnSection)
+            Text(.omemoSecurityIdentitiesSection)
         } footer: {
-            Text(.omemoSecurityIdentitiesOwnFooter)
+            Text(String(
+                localized: "Omemo.devices.peerFooter",
+                defaultValue: "Compare a fingerprint with the one shown on your contact's device before you trust it. A device whose key changed is locked until the contact's new key is checked."
+            ))
         }
     }
 
-    private var actionsSection: some View {
+    // MARK: - This device
+
+    private var thisDeviceSection: some View {
         Section {
-            SharedListAttributedRow(
-                leadingItem: {
-                    Image(systemName: "arrow.clockwise")
-                        .foregroundStyle(SharedStyle.Colors.Status.blue)
-                        .font(SharedStyle.Fonts.head2semibold)
-                },
-                title: String(localized: .omemoSecurityActionsSynchronize),
-                role: .normal,
-                trailingItem: {
-                    EmptyView()
-                },
-                action: {
-                    Task {
-                        await viewModel.synchronize()
+            VStack(alignment: .leading, spacing: SharedStyle.Spacing.halfBig) {
+                HStack(alignment: .firstTextBaseline, spacing: SharedStyle.Spacing.halfBig) {
+                    Text(model.ownLabel)
+                        .font(SharedStyle.Fonts.body2semibold)
+                        .foregroundStyle(SharedStyle.Colors.Text.main)
+                        .lineLimit(1)
+
+                    if model.ownDeviceID != 0 {
+                        Text("#\(String(model.ownDeviceID))")
+                            .font(SharedStyle.Fonts.body3)
+                            .foregroundStyle(SharedStyle.Colors.Text.sub)
+                            .fixedSize()
                     }
+
+                    Spacer(minLength: 0)
+
+                    Text(.securityDevicesCurrent)
+                        .font(SharedStyle.Fonts.body4)
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
                 }
-            )
-            .disabled(viewModel.isWorking || viewModel.isSynchronizing)
 
-            SharedListAttributedRow(
-                leadingItem: {
-                    Image(systemName: "arrow.down.left.arrow.up.right")
-                        .foregroundStyle(SharedStyle.Colors.Status.red)
-                        .font(SharedStyle.Fonts.head2semibold)
-                },
-                title: String(localized: .omemoSecurityActionsReset),
-                role: .destructive,
-                trailingItem: {
-                    EmptyView()
-                },
-                action: {
-                    Task {
-                        await viewModel.resetSessions()
-                    }
-                }
-            )
-            .disabled(viewModel.isWorking)
-        }
-    }
-}
-
-@MainActor
-final class OMEMOSecurityViewModel: ObservableObject {
-    @Published private(set) var dialog: OMEMODialogSnapshot?
-    @Published private(set) var identities: [OMEMOIdentitySnapshot] = []
-    @Published private(set) var ownIdentityBlockers: [OMEMOIdentitySnapshot] = []
-    @Published private(set) var isWorking = false
-    @Published private(set) var isSynchronizing = false
-    @Published var errorMessage: String?
-
-    let peerJID: BareJID
-
-    private let appEnv: AppEnvironment
-    private let owner: BareJID
-    private var eventsTask: Task<Void, Never>?
-
-    init(appEnv: AppEnvironment, owner: BareJID, peerJID: BareJID) {
-        self.appEnv = appEnv
-        self.owner = owner
-        self.peerJID = peerJID
-    }
-
-    deinit {
-        eventsTask?.cancel()
-    }
-
-    func activate() async {
-        do {
-            let runtime = try appEnv.xmppRuntime()
-            await startEventsIfNeeded(runtime: runtime)
-            await reload(runtime: runtime)
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    func stop() {
-        eventsTask?.cancel()
-        eventsTask = nil
-    }
-
-    func synchronize() async {
-        await perform { runtime, clientID in
-            let operationID = try await runtime.syncOMEMO(for: self.peerJID, account: self.owner)
-            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
-        }
-    }
-
-    func confirmPlaintext() async {
-        await perform { runtime, clientID in
-            let operationID = try await runtime.confirmOMEMOPlaintext(
-                for: self.peerJID,
-                account: self.owner
-            )
-            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
-        }
-    }
-
-    func resumeEncrypted() async {
-        await perform { runtime, clientID in
-            let operationID = try await runtime.resumeOMEMOEncrypted(
-                for: self.peerJID,
-                account: self.owner
-            )
-            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
-        }
-    }
-
-    func setTrust(_ trust: OMEMOTrust, for identities: [OMEMOIdentitySnapshot]) async {
-        guard !identities.isEmpty else { return }
-        await perform { runtime, clientID in
-            for identity in identities {
-                let operationID = try await runtime.setOMEMOTrust(
-                    trust,
-                    identity: identity,
-                    account: self.owner
-                )
-                _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
-            }
-        }
-    }
-
-    func resetSessions() async {
-        await perform { runtime, clientID in
-            let operationID = try await runtime.resetOMEMOSessions(
-                for: self.peerJID,
-                account: self.owner
-            )
-            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
-        }
-    }
-}
-
-private extension OMEMOSecurityViewModel {
-    func startEventsIfNeeded(runtime: XMPPRuntime) async {
-        guard eventsTask == nil else { return }
-        let events = await runtime.events()
-        eventsTask = Task { [weak self] in
-            for await event in events {
-                guard !Task.isCancelled, let self else { return }
-                guard event.account == self.owner else { continue }
-                switch event.kind {
-                case .omemoSyncStarted(let sync) where sync.jid == self.peerJID:
-                    self.isSynchronizing = true
-
-                case .omemoSyncFinished(let sync) where sync.jid == self.peerJID:
-                    self.isSynchronizing = false
-
-                case .omemoSyncFailed(let sync, _) where sync == nil || sync?.jid == self.peerJID:
-                    self.isSynchronizing = false
-
-                default:
-                    break
-                }
-                if event.affectsOMEMOSecurity(peerJID: self.peerJID, owner: self.owner) {
-                    await self.reload(runtime: runtime)
+                if model.ownFingerprint.isEmpty {
+                    Text(String(
+                        localized: "Omemo.devices.ownPending",
+                        defaultValue: "This device gets its key once the account has connected."
+                    ))
+                    .font(SharedStyle.Fonts.body3)
+                    .foregroundStyle(SharedStyle.Colors.Text.sub)
+                } else {
+                    SharedOMEMOFingerprintButton(
+                        fingerprint: model.ownFingerprint,
+                        note: String(localized: "Omemo.devices.thisDeviceNote", defaultValue: "this device")
+                    )
                 }
             }
-        }
-    }
-
-    func reload(runtime: XMPPRuntime) async {
-        do {
-            let snapshot = try await runtime.omemoDialogSnapshot(for: peerJID, account: owner)
-            let identities = try await runtime.omemoIdentitySnapshots(for: peerJID, account: owner)
-            let ownIdentities: [OMEMOIdentitySnapshot]
-            if snapshot.trustBlockingOwnDeviceCount > 0 {
-                ownIdentities = try await runtime.omemoIdentitySnapshots(for: owner, account: owner)
-            } else {
-                ownIdentities = []
-            }
-
-            dialog = snapshot
-            self.identities = identities
-            ownIdentityBlockers = ownIdentities.filter { identity in
-                identity.protocol == snapshot.effectiveProtocol
-                    && !identity.currentDevice
-                    && identity.trust == .unknown
-            }
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    func perform(_ operation: (XMPPRuntime, XMPPClientID) async throws -> Void) async {
-        guard !isWorking else { return }
-        isWorking = true
-        defer { isWorking = false }
-
-        do {
-            let runtime = try appEnv.xmppRuntime()
-            guard let clientID = await runtime.clientID(for: owner) else {
-                throw XMPPError.from(code: AXC_STATUS_NOT_FOUND)
-            }
-            try await operation(runtime, clientID)
-            await reload(runtime: runtime)
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-}
-
-private extension XMPPEvent {
-    func affectsOMEMOSecurity(peerJID: BareJID, owner: BareJID) -> Bool {
-        switch kind {
-        case .omemoDialogChanged(let snapshot):
-            return snapshot.jid == peerJID || snapshot.jid == owner
-
-        case .omemoIdentitiesChanged(let jid, _):
-            return jid == peerJID || jid == owner
-
-        case .omemoSyncStarted(let sync), .omemoSyncFinished(let sync):
-            return sync.jid == peerJID
-
-        case .omemoSyncFailed(let sync, _):
-            return sync?.jid == peerJID
-
-        default:
-            return false
+            .padding(.vertical, SharedStyle.Padding.small)
+        } header: {
+            Text(String(localized: "Omemo.devices.thisDevice", defaultValue: "This device"))
+        } footer: {
+            Text(String(
+                localized: "Omemo.devices.thisDeviceFooter",
+                defaultValue: "Compare this fingerprint with what your contacts see for this device."
+            ))
         }
     }
 }

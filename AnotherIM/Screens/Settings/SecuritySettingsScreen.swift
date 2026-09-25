@@ -1,61 +1,26 @@
+import LocalAuthentication
 import SwiftfulRouting
 import SwiftUI
 
+/// The app lock (porting guide A6, TACKY-MIGRATION.md §8.2): the backend's
+/// inactivity timer (`storage setAutolock`), *Lock now* (`storage lock`) and
+/// a note on Face ID / Touch ID, which opens the store through the device
+/// slot. The per-account OMEMO devices moved to the account page.
 struct SecuritySettingsScreen: View {
     @Environment(\.router) private var router
-    @StateObject private var viewModel: SecuritySettingsViewModel
+    @EnvironmentObject private var env: AppEnvironment
+    @State private var autolockSeconds = 0
+    @State private var isLoaded = false
+    @State private var errorMessage: String?
 
-    init(appEnv: AppEnvironment, account: AccountRecord) {
-        _viewModel = StateObject(wrappedValue: SecuritySettingsViewModel(appEnv: appEnv, account: account))
-    }
+    /// `0` is off; the rest are the Qt client's choices.
+    private static let autolockChoices = [0, 60, 300, 900]
 
     var body: some View {
         Form {
-            Section {
-                if !viewModel.account.enabled {
-                    Text(.securityDevicesAccountDisabled)
-                        .foregroundStyle(SharedStyle.Colors.Text.sub)
-                } else if viewModel.identities.isEmpty {
-                    Text(.securityDevicesEmpty)
-                        .foregroundStyle(SharedStyle.Colors.Text.sub)
-                } else {
-                    ForEach(viewModel.identities.groupedByDevice()) { group in
-                        SharedOMEMODeviceView(
-                            group: group,
-                            isWorking: viewModel.isWorking,
-                            onTrustChange: { trust, identities in
-                                Task {
-                                    await viewModel.setTrust(trust, identities: identities)
-                                }
-                            }
-                        )
-                    }
-                }
-
-                SharedListAttributedRow(
-                    leadingItem: {
-                        Image(systemName: "arrow.clockwise")
-                            .foregroundStyle(SharedStyle.Colors.Status.blue)
-                            .font(SharedStyle.Fonts.head2semibold)
-                    },
-                    title: String(localized: .securityDevicesSynchronize),
-                    role: .normal,
-                    trailingItem: {
-                        EmptyView()
-                    },
-                    action: {
-                        Task {
-                            await viewModel.synchronize()
-                        }
-                    }
-                )
-                .disabled(!viewModel.canSynchronize || viewModel.isWorking)
-
-            } header: {
-                Text(viewModel.account.bareJID.rawValue)
-            } footer: {
-                Text(.securityDevicesFooter)
-            }
+            autolockSection
+            lockSection
+            biometricsSection
         }
         .background(SharedStyle.Colors.Background.light)
         .sharedTopBar(
@@ -71,129 +36,151 @@ struct SecuritySettingsScreen: View {
             }
         )
         .task {
-            await viewModel.activate()
+            await load()
         }
         .alert(
             String(localized: .globalError),
             isPresented: Binding(
-                get: { viewModel.errorMessage != nil },
-                set: { if !$0 { viewModel.errorMessage = nil } }
+                get: { errorMessage != nil },
+                set: { if !$0 { errorMessage = nil } }
             )
         ) {
             Button(.globalOk, role: .cancel) {}
         } message: {
-            Text(viewModel.errorMessage ?? "")
+            Text(errorMessage ?? "")
         }
     }
 }
 
-@MainActor
-final class SecuritySettingsViewModel: ObservableObject {
-    @Published private(set) var identities: [OMEMOIdentitySnapshot] = []
-    @Published private(set) var connection: XMPPConnectionState = .stopped
-    @Published private(set) var isWorking = false
-    @Published var errorMessage: String?
-
-    let account: AccountRecord
-
-    private let appEnv: AppEnvironment
-    private var eventsTask: Task<Void, Never>?
-
-    init(appEnv: AppEnvironment, account: AccountRecord) {
-        self.appEnv = appEnv
-        self.account = account
-    }
-
-    deinit {
-        eventsTask?.cancel()
-    }
-
-    var canSynchronize: Bool {
-        account.enabled && connection.permitsOnlineActions
-    }
-
-    func activate() async {
-        guard account.enabled else { return }
-        do {
-            let runtime = try appEnv.xmppRuntime()
-            connection = await runtime.state(for: account.bareJID)
-            identities = await loadIdentities(runtime)
-            await startEventsIfNeeded(runtime)
-        } catch {
-            errorMessage = error.localizedDescription
+private extension SecuritySettingsScreen {
+    var autolockSection: some View {
+        Section {
+            SharedListAttributedRow(
+                leadingItem: {
+                    SharedSettingsItemSystemIcon(iconName: "timer")
+                },
+                title: String(localized: "Security.autolock.title", defaultValue: "Lock again after"),
+                trailingItem: {
+                    Picker("", selection: autolockBinding) {
+                        ForEach(Self.autolockChoices, id: \.self) { seconds in
+                            Text(Self.label(forSeconds: seconds))
+                                .tag(seconds)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .disabled(!isLoaded)
+                }
+            )
+        } header: {
+            Text(String(localized: "Security.autolock.header", defaultValue: "App lock"))
+        } footer: {
+            Text(String(
+                localized: "Security.autolock.footer",
+                defaultValue: "The PIN is asked again after this long without activity. The vault is also locked whenever you choose Lock now."
+            ))
         }
     }
 
-    func synchronize() async {
-        await perform { runtime, clientID in
-            let operationID = try await runtime.syncOMEMO(for: self.account.bareJID, account: self.account.bareJID)
-            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
+    var lockSection: some View {
+        Section {
+            SharedListAttributedRow(
+                iconName: "lock.fill",
+                title: String(localized: .settingsLock),
+                role: .destructive,
+                actionIconType: .none,
+                action: {
+                    Task {
+                        await env.lock()
+                    }
+                }
+            )
         }
     }
 
-    func setTrust(_ trust: OMEMOTrust, identities: [OMEMOIdentitySnapshot]) async {
-        await perform { runtime, clientID in
-            for identity in identities {
-                let operationID = try await runtime.setOMEMOTrust(
-                    trust,
-                    identity: identity,
-                    account: self.account.bareJID
+    var biometricsSection: some View {
+        Section {
+            SharedListAttributedRow(
+                leadingItem: {
+                    SharedSettingsItemSystemIcon(iconName: biometrySymbolName)
+                },
+                title: biometryTitle,
+                trailingItem: {
+                    Image(systemName: biometryAvailable ? "checkmark.circle.fill" : "xmark.circle")
+                        .foregroundStyle(biometryAvailable ? SharedStyle.Colors.Status.green : SharedStyle.Colors.Text.sub)
+                }
+            )
+        } footer: {
+            Text(biometryAvailable
+                ? String(
+                    localized: "Security.biometrics.footer.available",
+                    defaultValue: "The lock screen offers it beside the PIN. The vault opens with a key kept in this device's Secure Enclave-backed keychain; nothing leaves the device."
                 )
-                _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
-            }
+                : String(
+                    localized: "Security.biometrics.footer.unavailable",
+                    defaultValue: "Not set up on this device, or not allowed for this app in System Settings. The PIN always works."
+                ))
         }
     }
-}
 
-private extension SecuritySettingsViewModel {
-    func startEventsIfNeeded(_ runtime: XMPPRuntime) async {
-        guard eventsTask == nil else { return }
-        let events = await runtime.events()
-        eventsTask = Task { [weak self] in
-            for await event in events {
-                guard !Task.isCancelled, let self else { return }
-                guard event.account == self.account.bareJID else { continue }
-                if event.kind.affectsConnectionState {
-                    self.connection = await runtime.state(for: self.account.bareJID)
-                }
-                switch event.kind {
-                case .omemoIdentitiesChanged:
-                    self.identities = await self.loadIdentities(runtime)
-
-                default:
-                    break
+    var autolockBinding: Binding<Int> {
+        Binding(
+            get: { autolockSeconds },
+            set: { seconds in
+                let previous = autolockSeconds
+                autolockSeconds = seconds
+                Task {
+                    if let error = await env.setAutolock(seconds: seconds) {
+                        autolockSeconds = previous
+                        errorMessage = error
+                    }
                 }
             }
+        )
+    }
+
+    /// `storage lockInfo` carries the timer in force.
+    func load() async {
+        defer { isLoaded = true }
+        guard let api = try? env.api(), let info = try? await api.storageLockInfo() else { return }
+        autolockSeconds = Self.autolockChoices.contains(info.autolockSeconds) ? info.autolockSeconds : 0
+    }
+
+    static func label(forSeconds seconds: Int) -> String {
+        switch seconds {
+        case 0: return String(localized: "Security.autolock.off", defaultValue: "Never")
+        case 60: return String(localized: "Security.autolock.minute", defaultValue: "1 minute")
+        case 300: return String(localized: "Security.autolock.fiveMinutes", defaultValue: "5 minutes")
+        case 900: return String(localized: "Security.autolock.fifteenMinutes", defaultValue: "15 minutes")
+        default: return "\(seconds) s"
         }
     }
 
-    func perform(_ operation: (XMPPRuntime, XMPPClientID) async throws -> Void) async {
-        guard !isWorking, canSynchronize else { return }
-        isWorking = true
-        defer { isWorking = false }
+    var biometryContext: LAContext {
+        let context = LAContext()
+        var error: NSError?
+        _ = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error)
+        return context
+    }
 
-        do {
-            let runtime = try appEnv.xmppRuntime()
-            guard let clientID = await runtime.clientID(for: account.bareJID) else {
-                throw AccountManagementError.unavailable(account.bareJID)
-            }
-            try await operation(runtime, clientID)
-            identities = await loadIdentities(runtime)
-        } catch {
-            errorMessage = error.localizedDescription
+    var biometryAvailable: Bool {
+        var error: NSError?
+        return LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error)
+    }
+
+    var biometrySymbolName: String {
+        switch biometryContext.biometryType {
+        case .faceID: return "faceid"
+        case .touchID: return "touchid"
+        default: return "lock.open"
         }
     }
 
-    func loadIdentities(_ runtime: XMPPRuntime) async -> [OMEMOIdentitySnapshot] {
-        let values = (try? await runtime.omemoIdentitySnapshots(for: account.bareJID, account: account.bareJID)) ?? []
-        return values.sorted {
-            if $0.currentDevice != $1.currentDevice {
-                return $0.currentDevice
-            }
-            if $0.protocol.sortOrder != $1.protocol.sortOrder {
-                return $0.protocol.sortOrder > $1.protocol.sortOrder
-            }
-            return $0.deviceID < $1.deviceID
+    var biometryTitle: String {
+        switch biometryContext.biometryType {
+        case .faceID: return String(localized: "Security.biometrics.faceID", defaultValue: "Face ID")
+        case .touchID: return String(localized: "Security.biometrics.touchID", defaultValue: "Touch ID")
+        default: return String(localized: "Security.biometrics.generic", defaultValue: "Biometric unlock")
         }
     }
 }

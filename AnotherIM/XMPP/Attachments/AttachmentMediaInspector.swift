@@ -1,91 +1,114 @@
-import AnotherXMPPC
+import AVFoundation
 import Foundation
 import ImageIO
-import UniformTypeIdentifiers
 import UIKit
+import UniformTypeIdentifiers
 
-struct AttachmentMediaInspection: Sendable {
-    let mediaType: String
-    let width: UInt32
-    let height: UInt32
-    let thumbnailData: Data?
-    let displayPreviewData: Data?
+/// A small JPEG the app derives from a picture or a video, with its size.
+struct AttachmentThumbnail: Equatable, Sendable {
+    let jpeg: Data
+    let width: Int
+    let height: Int
+
+    /// The `data:` URI `message sendFile` takes as `thumb`.
+    var dataURI: String {
+        AttachmentDataURI.encode(jpeg, mediaType: "image/jpeg")
+    }
 }
 
+/// What the app can tell about a file's bytes: its media type, and the
+/// previews it derives from a picture or a video.
 enum AttachmentMediaInspector {
-    // ponytail: 1600 px covers the current iPhone-only UI; revisit if iPad is added.
-    private static let displayPreviewMaximumPixelSize = 1600
+    /// The long side of a preview a bubble draws from the downloaded file.
+    static let previewMaximumPixelSize = 640
+    /// The long side of the XEP-0264 thumbnail we *send*: it is inline in a
+    /// stanza that lands in every recipient's store for ever (the JS client
+    /// picks the same 160 px), and `file.tcl` refuses more than 64 KiB.
+    static let wireThumbnailMaximumPixelSize = 160
+    static let wireThumbnailMaximumByteCount = 65536
 
-    static func inspect(data: Data, declared: String?) -> AttachmentMediaInspection {
-        inspect(
-            source: CGImageSourceCreateWithData(data as CFData, nil),
-            declared: declared,
-            detected: binaryMediaType(data)
-        )
-    }
+    // MARK: - Media types
 
-    static func inspect(url: URL, declared: String?) -> AttachmentMediaInspection {
-        inspect(
-            source: CGImageSourceCreateWithURL(url as CFURL, nil),
-            declared: declared,
-            detected: filePrefix(url).flatMap(binaryMediaType)
-        )
-    }
-
-    static func mediaType(for data: Data, declared: String?) -> String {
-        let source = CGImageSourceCreateWithData(data as CFData, nil)
-        return source.flatMap(imageType)
-            ?? binaryMediaType(data)
-            ?? AttachmentMetadata.normalizedMediaType(declared)
-            ?? "application/octet-stream"
-    }
-
-    static func name(for attachment: AttachmentSnapshot, mediaType: String) -> String {
-        let current = AttachmentMetadata.name(for: attachment, mediaType: mediaType)
-        guard let fileExtension = UTType(mimeType: mediaType)?.preferredFilenameExtension else {
-            return current
+    /// The media type of a file: the declared one when it is a real
+    /// `type/subtype`, else what the first bytes say, else the extension.
+    static func mediaType(forFileAt url: URL, declared: String?, name: String) -> String {
+        if let declared = AttachmentNaming.normalizedMediaType(declared), declared != "application/octet-stream" {
+            return declared
         }
-        let path = current as NSString
-        let currentExtension = path.pathExtension.lowercased()
-        guard !currentExtension.isEmpty else {
-            return current + "." + fileExtension
+        if let detected = filePrefix(url).flatMap(binaryMediaType) {
+            return detected
         }
-        let currentType = UTType(filenameExtension: currentExtension)?.preferredMIMEType
-        guard currentExtension == "bin" || currentType == nil || currentType != mediaType else {
-            return current
+        if let source = CGImageSourceCreateWithURL(url as CFURL, nil), let type = imageType(source) {
+            return type
         }
-        return path.deletingPathExtension + "." + fileExtension
+        return mediaType(fromName: name) ?? "application/octet-stream"
     }
 
-    static func thumbnailData(for data: Data) -> Data? {
-        previewData(source: CGImageSourceCreateWithData(data as CFData, nil))
+    static func mediaType(for data: Data, declared: String?, name: String) -> String {
+        if let declared = AttachmentNaming.normalizedMediaType(declared), declared != "application/octet-stream" {
+            return declared
+        }
+        if let detected = binaryMediaType(data) {
+            return detected
+        }
+        if let source = CGImageSourceCreateWithData(data as CFData, nil), let type = imageType(source) {
+            return type
+        }
+        return mediaType(fromName: name) ?? "application/octet-stream"
     }
 
-    static func thumbnailData(for url: URL) -> Data? {
-        previewData(source: CGImageSourceCreateWithURL(url as CFURL, nil))
+    static func mediaType(fromName name: String) -> String? {
+        let fileExtension = (name as NSString).pathExtension
+        guard !fileExtension.isEmpty else { return nil }
+        return UTType(filenameExtension: fileExtension)?.preferredMIMEType
+    }
+
+    // MARK: - Previews
+
+    /// A JPEG of at most `previewMaximumPixelSize` on the long side for a
+    /// picture, or the first frame of a video; `nil` for anything else.
+    static func preview(forFileAt url: URL, mediaType: String) async -> Data? {
+        if mediaType.hasPrefix("image/") {
+            return encodedThumbnail(
+                source: CGImageSourceCreateWithURL(url as CFURL, nil),
+                maximumPixelSize: previewMaximumPixelSize,
+                compressionQuality: 0.82
+            )?.jpeg
+        }
+        if mediaType.hasPrefix("video/") {
+            guard let poster = await videoPoster(url: url, maximumPixelSize: previewMaximumPixelSize) else { return nil }
+            return poster.jpegData(compressionQuality: 0.82)
+        }
+        return nil
+    }
+
+    /// The thumbnail a share goes out with: at most 160 px and 64 KiB.
+    static func wireThumbnail(forFileAt url: URL, mediaType: String) async -> AttachmentThumbnail? {
+        if mediaType.hasPrefix("image/") {
+            return wireThumbnail(source: CGImageSourceCreateWithURL(url as CFURL, nil))
+        }
+        if mediaType.hasPrefix("video/") {
+            guard let poster = await videoPoster(url: url, maximumPixelSize: wireThumbnailMaximumPixelSize) else { return nil }
+            return fitWireThumbnail(poster)
+        }
+        return nil
+    }
+
+    static func wireThumbnail(for data: Data, mediaType: String) -> AttachmentThumbnail? {
+        guard mediaType.hasPrefix("image/") else { return nil }
+        return wireThumbnail(source: CGImageSourceCreateWithData(data as CFData, nil))
+    }
+
+    /// The pixel size of a picture, orientation applied.
+    static func imageDimensions(forFileAt url: URL) -> (width: Int, height: Int)? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let dimensions = imageDimensions(source)
+        guard dimensions.0 > 0, dimensions.1 > 0 else { return nil }
+        return dimensions
     }
 }
 
 private extension AttachmentMediaInspector {
-    static func inspect(
-        source: CGImageSource?,
-        declared: String?,
-        detected: String?
-    ) -> AttachmentMediaInspection {
-        let mediaType = source.flatMap(imageType)
-            ?? detected
-            ?? AttachmentMetadata.normalizedMediaType(declared)
-            ?? "application/octet-stream"
-        let dimensions = source.map(imageDimensions) ?? (0, 0)
-        return AttachmentMediaInspection(
-            mediaType: mediaType,
-            width: dimensions.0,
-            height: dimensions.1,
-            thumbnailData: previewData(source: source),
-            displayPreviewData: displayPreviewData(source: source)
-        )
-    }
-
     static func filePrefix(_ url: URL) -> Data? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
@@ -94,8 +117,22 @@ private extension AttachmentMediaInspector {
 
     static func binaryMediaType(_ data: Data) -> String? {
         let bytes = [UInt8](data.prefix(16))
+        if bytes.starts(with: [0xFF, 0xD8, 0xFF]) {
+            return "image/jpeg"
+        }
+        if bytes.starts(with: [0x89, 0x50, 0x4E, 0x47]) {
+            return "image/png"
+        }
+        if bytes.starts(with: [0x47, 0x49, 0x46, 0x38]) {
+            return "image/gif"
+        }
         if bytes.starts(with: [0x25, 0x50, 0x44, 0x46, 0x2D]) {
             return "application/pdf"
+        }
+        if bytes.starts(with: [0x50, 0x4B, 0x03, 0x04]) {
+            // A zip: a `.xdc` is one, and so is every Office document; the
+            // name decides, this only rules out a picture.
+            return nil
         }
         if bytes.starts(with: [0x52, 0x49, 0x46, 0x46]), bytes.count >= 12 {
             let form = String(bytes: bytes[8 ..< 12], encoding: .ascii)
@@ -151,7 +188,7 @@ private extension AttachmentMediaInspector {
         return type.preferredMIMEType
     }
 
-    static func imageDimensions(_ source: CGImageSource) -> (UInt32, UInt32) {
+    static func imageDimensions(_ source: CGImageSource) -> (Int, Int) {
         guard
             let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
             let width = properties[kCGImagePropertyPixelWidth] as? NSNumber,
@@ -159,48 +196,48 @@ private extension AttachmentMediaInspector {
         else {
             return (0, 0)
         }
-        let pixelWidth = UInt32(clamping: width.uint64Value)
-        let pixelHeight = UInt32(clamping: height.uint64Value)
         let orientation = (properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
         if (5 ... 8).contains(orientation) {
-            return (pixelHeight, pixelWidth)
+            return (height.intValue, width.intValue)
         }
-        return (pixelWidth, pixelHeight)
+        return (width.intValue, height.intValue)
     }
 
-    static func displayPreviewData(source: CGImageSource?) -> Data? {
+    static func wireThumbnail(source: CGImageSource?) -> AttachmentThumbnail? {
         guard let source else { return nil }
-        return encodedThumbnail(
-            source: source,
-            maximumPixelSize: displayPreviewMaximumPixelSize,
-            compressionQuality: 0.82
-        )
-    }
-
-    static func previewData(source: CGImageSource?) -> Data? {
-        guard let source else { return nil }
-        for pixelSize in [150, 128, 96, 64] {
+        for pixelSize in [wireThumbnailMaximumPixelSize, 128, 96, 64] {
             for quality in [0.65, 0.5, 0.35, 0.25] {
-                guard let data = encodedThumbnail(
+                guard let thumbnail = encodedThumbnail(
                     source: source,
                     maximumPixelSize: pixelSize,
                     compressionQuality: quality
                 ) else {
                     continue
                 }
-                if data.count <= Int(AXC_ATTACHMENT_PUBLIC_PREVIEW_MAX_BYTES) {
-                    return data
+                if thumbnail.jpeg.count <= wireThumbnailMaximumByteCount {
+                    return thumbnail
                 }
             }
         }
         return nil
     }
 
+    static func fitWireThumbnail(_ image: UIImage) -> AttachmentThumbnail? {
+        for quality in [0.65, 0.5, 0.35, 0.25] {
+            guard let jpeg = image.jpegData(compressionQuality: quality) else { continue }
+            if jpeg.count <= wireThumbnailMaximumByteCount {
+                return AttachmentThumbnail(jpeg: jpeg, width: Int(image.size.width * image.scale), height: Int(image.size.height * image.scale))
+            }
+        }
+        return nil
+    }
+
     static func encodedThumbnail(
-        source: CGImageSource,
+        source: CGImageSource?,
         maximumPixelSize: Int,
         compressionQuality: CGFloat
-    ) -> Data? {
+    ) -> AttachmentThumbnail? {
+        guard let source else { return nil }
         guard let image = CGImageSourceCreateThumbnailAtIndex(
             source,
             0,
@@ -212,6 +249,21 @@ private extension AttachmentMediaInspector {
         ) else {
             return nil
         }
-        return UIImage(cgImage: image).jpegData(compressionQuality: compressionQuality)
+        guard let jpeg = UIImage(cgImage: image).jpegData(compressionQuality: compressionQuality) else { return nil }
+        return AttachmentThumbnail(jpeg: jpeg, width: image.width, height: image.height)
+    }
+
+    /// The first frame of a video, scaled to fit `maximumPixelSize`.
+    static func videoPoster(url: URL, maximumPixelSize: Int) async -> UIImage? {
+        let asset = AVURLAsset(url: url)
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: maximumPixelSize, height: maximumPixelSize)
+        do {
+            let result = try await generator.image(at: .zero)
+            return UIImage(cgImage: result.image)
+        } catch {
+            return nil
+        }
     }
 }

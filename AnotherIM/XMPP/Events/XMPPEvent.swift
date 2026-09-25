@@ -1,98 +1,256 @@
 import Foundation
 
-struct XMPPActionResult: Equatable {
-    enum Status: Equatable {
-        case accepted
-        case completed
-        case failed
-        case cancelled
-        case unknown
-    }
+/// The events the screens switch on, read off the backend's frames.
+///
+/// Every backend event reaches the app: the ones a screen needs are typed
+/// here, and `.raw` carries the frame for the rest (`XMPPEvent.raw` is
+/// always there, whatever the kind, for a model that reads a field this
+/// enum does not name). Event names are bare, brackets stripped. The names
+/// and fields are the porting guide's (`another-im-js/docs/porting-from-qt.md`).
+enum XMPPEventKind: Equatable, Sendable {
+    // -- the backend and the store --
+    case backendDead(String)
+    /// `error <MethodError>` or any `error` event: `{module, method, message}`.
+    case backendError(String)
+    case storageUnlocked
+    case storageLocked(reason: String)
+    case storageDestroyed
+    case settingChanged(key: String, value: String)
 
-    let operationID: XMPPOperationID
-    let actionType: UInt32
-    let status: Status
-    let error: XMPPError?
-    let messageIdentifier: String?
-    let sessionID: String?
+    // -- accounts and connection --
+    case accountAdded
+    case accountRemoved
+    case accountEnabled
+    case accountDisabled
+    /// `conn State`, already folded into the app's state enum.
+    case connectionState(XMPPConnectionState)
+    /// `conn AuthError {message}`: a bad password or a refused token.
+    case authError(String)
+    /// `conn ConnError {message}`: a failure being retried.
+    case connError(String)
+    /// `conn Disconnected {message}`: a final one.
+    case disconnected(String)
+    /// `conn Features {features}`: the server's post-auth namespaces, on every ready.
+    case features([String])
 
-    init(
-        operationID: XMPPOperationID,
-        actionType: UInt32,
-        status: Status,
-        error: XMPPError?,
-        messageIdentifier: String? = nil,
-        sessionID: String? = nil
-    ) {
-        self.operationID = operationID
-        self.actionType = actionType
-        self.status = status
-        self.error = error
-        self.messageIdentifier = messageIdentifier
-        self.sessionID = sessionID
-    }
+    // -- the chat list --
+    case chatListItem(ChatEntry)
+    case chatListRemove(jid: String)
+    /// `chatlist Changed`: re-read the list.
+    case chatListChanged
+    /// `chats Updated {jid}`: a genuinely new message arrived in the chat.
+    case chatUpdated(jid: String)
+    /// `chats Draft {jid, text, ts}` (NOTIFY.md §3); `text` empty when the draft went.
+    case draft(jid: String, text: String, stamp: String)
+    /// `notify Settings {jid, muted, mentions, until}` (NOTIFY.md §2).
+    case notifySettings(jid: String, muted: Bool, mentions: Bool, until: String)
+    /// `notify Notify {jid, timestamp, nick, body, unread, mention}`: a message worth an alert.
+    case notify(jid: String, timestamp: Int64, nick: String, body: String, unread: Int, mention: Bool)
+
+    // -- messages (all keyed by `jid` = the chat) --
+    case messageNew(jid: String, message: TackyMessage)
+    case messageEdited(jid: String, message: TackyMessage)
+    /// A key that is present wins even when empty: `nil` means "not in the event".
+    case messageStatus(jid: String, timestamp: Int64, serverStatus: String?, remoteStatus: String?, failReason: String?, encryption: String?)
+    case messageReactions(jid: String, timestamp: Int64, reactions: [String: TackyReaction])
+    /// Re-key the row when `newTimestamp` differs.
+    case messageConfirmed(jid: String, timestamp: Int64, newTimestamp: Int64, serverStatus: String)
+    case messageRetracted(jid: String, timestamp: Int64)
+    /// The chat's read point moved (from this or another device).
+    case messageOwnRead(jid: String, timestamp: Int64)
+    /// The chat's newest timestamp; rejoin the live tail when reached.
+    case messageTail(jid: String, timestamp: Int64)
+    /// An empty `jid` is the account-wide bracket.
+    case messageCatchupStarted(jid: String)
+    case messageCatchupDone(jid: String, count: Int)
+    case messageChatState(jid: String, state: String)
+    case messageCleared(jid: String)
+    /// A stranger's message the stranger rule dropped.
+    case messageBlocked(from: String, reason: String)
+    /// `file Update` for a transfer the backend carries (unused by this app, which does its own HTTP).
+    case fileUpdate(JSONValue)
+
+    // -- people --
+    /// `roster Changed {action: add|update|remove|clear, jid?}`.
+    case rosterChanged(action: String, jid: String)
+    /// `roster Subscribe {jid, type, nick, status, preauth}`.
+    case rosterSubscribe(jid: String, type: String, nick: String, status: String, preauth: Bool)
+    /// `presence Changed {jid}` (or `{action: clear}`).
+    case presenceChanged(jid: String)
+    case nickChanged(jid: String)
+    case vcardUpdate
+    /// `avatar Update {jid, hash}`; `hash == ""` means removed.
+    case avatarUpdate(jid: String, hash: String)
+    case avatarProgress(message: String)
+    case blockingChanged([String])
+    case capsServerFeatures(features: [String], identities: [ServerIdentity])
+    case searchServices([TackyService])
+
+    // -- OMEMO --
+    case omemoTrustList(jid: String, rows: [OmemoTrustRow])
+    case omemoEnabled(jid: String, enabled: Bool)
+    case omemoBlindTrust(Bool)
+    case omemoTrustChanged(jid: String, device: Int)
+    case omemoFingerprintChanged(jid: String, device: Int)
+    case omemoDecryptFailed(jid: String, device: Int)
+
+    // -- registration (keyed by the client's token) --
+    case registerForm(token: String)
+    case registerMediaReady(token: String, variable: String)
+    case registerSuccess(token: String)
+    case registerError(token: String, message: String)
+
+    // -- calls and media --
+    /// Every `calls` event, with its name and fields: `Outgoing {sid, to}`,
+    /// `Incoming {sid, from, video}`, `Ringing`, `Active`, `Ended`,
+    /// `Failed {reason}`, `Warning {reason}`, `Security {sas_emoji…}`, ...
+    case call(name: String, sid: String, args: JSONValue)
+    /// `media HostCommand {op, pc, …}`: a verb for the app's peer connection (media_host.tcl).
+    case mediaHostCommand(op: String, pc: String, args: JSONValue)
+
+    // -- WebXDC --
+    case webxdcUpdate(jid: String, instance: String, update: WebxdcUpdate, document: String, summary: String, maxSerial: Int)
+
+    /// Anything not named above; `XMPPEvent.raw` has the frame.
+    case other
 }
 
-struct XMPPAvatarHTTPRequest: Equatable, Sendable {
-    let requestID: UInt64
-    let jid: BareJID
-    let url: String
-    let expectedByteCount: Int
-}
-
-enum XMPPEventKind: Equatable {
-    case error(XMPPError)
-    case disconnected(XMPPError?)
-    case certificateChallenge(CertificateChallenge)
-    case saslFailed(XMPPError)
-    case sessionReady(resumed: Bool)
-    case initialSyncComplete
-    case rosterChanged(RosterSnapshot)
-    case presenceChanged(PresenceRosterSnapshot)
-    case subscriptionRequest(BareJID)
-    case nickChanged(NickSnapshot)
-    case avatarChanged(jid: BareJID, avatar: AvatarSnapshot?)
-    case avatarHTTPRequest(XMPPAvatarHTTPRequest)
-    case vCardChanged(jid: BareJID, vCard: VCardSnapshot?)
-    case bookmarksChanged([BookmarkSnapshot])
-    case blockingChanged
-    case serverCapabilitiesChanged
-    case softwareVersionResult(SoftwareVersionResult)
-    case messageHistoryCleared
-    case chatsChanged(ChatSnapshot)
-    case messageChanged(MessageChange)
-    case messagePageLoaded(MessagePage)
-    case messageDetailLoaded(MessageDetail)
-    case messageChatState(dialogJID: BareJID, state: MessageChatState)
-    case messageSyncFinished(MessageSync)
-    case messageSyncFailed(sync: MessageSync?, error: XMPPError)
-    case httpUploadSlot(HTTPUploadSlot)
-    case call(XMPPCallEvent)
-    case callHistoryChanged
-    case omemoIdentitiesChanged(jid: BareJID, identities: [OMEMOIdentitySnapshot])
-    case omemoDialogChanged(OMEMODialogSnapshot)
-    case omemoSyncStarted(OMEMOSync)
-    case omemoSyncFinished(OMEMOSync)
-    case omemoSyncFailed(sync: OMEMOSync?, error: XMPPError)
-    case registrationFlows([RegistrationFlow])
-    case registrationChallenge(RegistrationChallenge)
-    case registrationSucceeded(RegistrationSuccess)
-    case registrationFailed(XMPPError)
-    case actionResult(XMPPActionResult)
-    case lifecycleChanged(XMPPConnectionState)
-    case ignored(type: UInt32)
-}
-
-struct XMPPEvent: Equatable {
-    let clientID: XMPPClientID
+struct XMPPEvent: Equatable, Sendable {
+    /// The account the event is for; `nil` for the install-wide ones.
     let account: BareJID?
-    let sequence: UInt64
     let kind: XMPPEventKind
+    let raw: TackyEvent
 
-    init(clientID: XMPPClientID, account: BareJID? = nil, sequence: UInt64, kind: XMPPEventKind) {
-        self.clientID = clientID
+    init(account: BareJID?, kind: XMPPEventKind, raw: TackyEvent) {
         self.account = account
-        self.sequence = sequence
         self.kind = kind
+        self.raw = raw
+    }
+
+    /// The frame folded into the app's vocabulary.
+    init(_ raw: TackyEvent) {
+        account = raw.acc.flatMap { try? BareJID($0) }
+        kind = XMPPEvent.kind(of: raw)
+        self.raw = raw
+    }
+
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
+    private static func kind(of event: TackyEvent) -> XMPPEventKind {
+        let args = event.args
+        let jid = event.jid
+        switch (event.module, event.name) {
+        case ("backend", "Dead"):
+            return .backendDead(args["error"].stringValue)
+        case ("error", _):
+            let text = args["message"].stringValue
+            let module = args["module"].stringValue
+            let method = args["method"].stringValue
+            return .backendError(module.isEmpty ? text : "\(module) \(method): \(text)")
+        case ("storage", "Unlocked"):
+            return .storageUnlocked
+        case ("storage", "Locked"):
+            return .storageLocked(reason: args["reason"].stringValue)
+        case ("storage", "Destroyed"):
+            return .storageDestroyed
+        case ("setting", "Changed"):
+            return .settingChanged(key: args["key"].stringValue, value: args["value"].stringValue)
+
+        case ("account", "Added"): return .accountAdded
+        case ("account", "Removed"): return .accountRemoved
+        case ("account", "Enabled"): return .accountEnabled
+        case ("account", "Disabled"): return .accountDisabled
+        case ("conn", "State"):
+            return .connectionState(XMPPConnectionState(
+                wire: TackyConnState(wire: args["state"].stringValue),
+                retryIn: args["retry_in"].intValue,
+                attempt: args["attempt"].intValue
+            ))
+        case ("conn", "AuthError"): return .authError(args["message"].stringValue)
+        case ("conn", "ConnError"): return .connError(args["message"].stringValue)
+        case ("conn", "Disconnected"): return .disconnected(args["message"].stringValue)
+        case ("conn", "Features"): return .features(args["features"].stringArray)
+
+        case ("chatlist", "Item"): return .chatListItem(ChatEntry(args["item"]))
+        case ("chatlist", "Remove"): return .chatListRemove(jid: jid)
+        case ("chatlist", "Changed"): return .chatListChanged
+        case ("chats", "Updated"): return .chatUpdated(jid: jid)
+        case ("chats", "Draft"):
+            return .draft(jid: jid, text: args["text"].stringValue, stamp: args["ts"].stringValue)
+        case ("notify", "Settings"):
+            return .notifySettings(jid: jid, muted: args["muted"].boolValue, mentions: args["mentions"].boolValue, until: args["until"].stringValue)
+        case ("notify", "Notify"):
+            return .notify(
+                jid: jid, timestamp: args["timestamp"].int64Value, nick: args["nick"].stringValue,
+                body: args["body"].stringValue, unread: args["unread"].intValue, mention: args["mention"].boolValue
+            )
+
+        case ("message", "New"): return .messageNew(jid: jid, message: TackyMessage(args["message"]))
+        case ("message", "Edited"): return .messageEdited(jid: jid, message: TackyMessage(args["message"]))
+        case ("message", "Status"):
+            let fields = args.objectValue
+            return .messageStatus(
+                jid: jid, timestamp: args["timestamp"].int64Value,
+                serverStatus: fields["server_status"]?.stringValue,
+                remoteStatus: fields["remote_status"]?.stringValue,
+                failReason: fields["fail_reason"]?.stringValue,
+                encryption: fields["encryption"]?.stringValue
+            )
+        case ("message", "Reactions"):
+            return .messageReactions(jid: jid, timestamp: args["timestamp"].int64Value, reactions: TackyReaction.parse(args["reactions"]))
+        case ("message", "Confirmed"):
+            return .messageConfirmed(
+                jid: jid, timestamp: args["timestamp"].int64Value,
+                newTimestamp: args["newtimestamp"].int64Value, serverStatus: args["server_status"].stringValue
+            )
+        case ("message", "Retracted"): return .messageRetracted(jid: jid, timestamp: args["timestamp"].int64Value)
+        case ("message", "OwnRead"): return .messageOwnRead(jid: jid, timestamp: args["timestamp"].int64Value)
+        case ("message", "Tail"): return .messageTail(jid: jid, timestamp: args["timestamp"].int64Value)
+        case ("message", "CatchupStarted"): return .messageCatchupStarted(jid: jid)
+        case ("message", "CatchupDone"): return .messageCatchupDone(jid: jid, count: args["count"].intValue)
+        case ("message", "ChatState"): return .messageChatState(jid: jid, state: args["state"].stringValue)
+        case ("message", "Cleared"): return .messageCleared(jid: jid)
+        case ("message", "Blocked"): return .messageBlocked(from: args["from"].stringValue, reason: args["reason"].stringValue)
+        case ("file", "Update"): return .fileUpdate(args)
+
+        case ("roster", "Changed"): return .rosterChanged(action: args["action"].stringValue, jid: jid)
+        case ("roster", "Subscribe"):
+            return .rosterSubscribe(
+                jid: jid, type: args["type"].stringValue, nick: args["nick"].stringValue,
+                status: args["status"].stringValue, preauth: args["preauth"].boolValue
+            )
+        case ("presence", "Changed"): return .presenceChanged(jid: jid)
+        case ("nick", "Changed"): return .nickChanged(jid: jid)
+        case ("vcard", "Update"): return .vcardUpdate
+        case ("avatar", "Update"): return .avatarUpdate(jid: jid, hash: args["hash"].stringValue)
+        case ("avatar", "Progress"): return .avatarProgress(message: args["message"].stringValue)
+        case ("blocking", "Changed"): return .blockingChanged(args["list"].stringArray)
+        case ("caps", "ServerFeatures"):
+            return .capsServerFeatures(features: args["features"].stringArray, identities: args["identities"].arrayValue.map(ServerIdentity.init))
+        case ("search", "Services"): return .searchServices(args["services"].arrayValue.map(TackyService.init))
+
+        case ("omemo", "TrustList"): return .omemoTrustList(jid: jid, rows: args["trustList"].arrayValue.map(OmemoTrustRow.init))
+        case ("omemo", "Enabled"): return .omemoEnabled(jid: jid, enabled: args["value"].boolValue)
+        case ("omemo", "BlindTrust"): return .omemoBlindTrust(args["value"].boolValue)
+        case ("omemo", "TrustChanged"): return .omemoTrustChanged(jid: jid, device: args["device"].intValue)
+        case ("omemo", "FingerprintChanged"): return .omemoFingerprintChanged(jid: jid, device: args["device"].intValue)
+        case ("omemo", "DecryptFailed"): return .omemoDecryptFailed(jid: jid, device: args["device"].intValue)
+
+        case ("register", "Form"): return .registerForm(token: args["token"].stringValue)
+        case ("register", "MediaReady"): return .registerMediaReady(token: args["token"].stringValue, variable: args["var"].stringValue)
+        case ("register", "Success"): return .registerSuccess(token: args["token"].stringValue)
+        case ("register", "Error"): return .registerError(token: args["token"].stringValue, message: args["message"].stringValue)
+
+        case ("calls", let name): return .call(name: name, sid: args["sid"].stringValue, args: args)
+        case ("media", "HostCommand"): return .mediaHostCommand(op: args["op"].stringValue, pc: args["pc"].stringValue, args: args)
+
+        case ("webxdc", "Update"):
+            return .webxdcUpdate(
+                jid: jid, instance: args["instance"].stringValue, update: WebxdcUpdate(args["update"]),
+                document: args["document"].stringValue, summary: args["summary"].stringValue, maxSerial: args["max_serial"].intValue
+            )
+
+        default:
+            return .other
+        }
     }
 }

@@ -1,5 +1,8 @@
 import Foundation
 
+/// Turns the window of history (oldest first) into the list's rows: a day
+/// separator where the day changes, and a container per message with what
+/// the bubble needs to know about its neighbours.
 enum ChatScreenLayout {
     private enum GroupPosition {
         case single
@@ -11,33 +14,10 @@ enum ChatScreenLayout {
     private static let calendar = Calendar.autoupdatingCurrent
 
     static func buildItems(
-        _ messages: [MessageSnapshot],
-        pendingSends: [AttachmentSendPresentation]
+        _ messages: [TackyMessage],
+        isGroupChat: Bool = false,
+        highlightedTimestamp: Int64? = nil
     ) -> [ChatScreenItem] {
-        var items = buildItems(messages)
-        let messageIDs = Set(messages.map(\.localID))
-        let pendingSends = pendingSends
-            .filter { !messageIDs.contains($0.localID) }
-            .sorted {
-                $0.createdAt == $1.createdAt
-                    ? $0.localID < $1.localID
-                    : $0.createdAt < $1.createdAt
-            }
-        var previousTimestamp = messages.last?.timestamp
-
-        for send in pendingSends {
-            let timestamp = previousTimestamp.map { max($0, send.createdAt) } ?? send.createdAt
-            if needsDaySeparator(previous: previousTimestamp, current: timestamp) {
-                items.append(.daySeparator(makeDaySeparator(for: timestamp)))
-            }
-            items.append(.pendingAttachment(ChatPendingAttachmentItem(send: send)))
-            previousTimestamp = timestamp
-        }
-
-        return items
-    }
-
-    static func buildItems(_ messages: [MessageSnapshot]) -> [ChatScreenItem] {
         guard !messages.isEmpty else { return [] }
 
         var items: [ChatScreenItem] = []
@@ -45,38 +25,25 @@ enum ChatScreenLayout {
 
         for index in messages.indices {
             let current = messages[index]
-            let previous = previousMessage(at: index, in: messages)
-            let next = nextMessage(at: index, in: messages)
+            let previous = index > messages.startIndex ? messages[index - 1] : nil
+            let next = index < messages.index(before: messages.endIndex) ? messages[index + 1] : nil
 
-            if needsDaySeparator(previous: previous, current: current) {
-                items.append(.daySeparator(makeDaySeparator(for: current)))
+            if needsDaySeparator(previous: previous?.date, current: current.date) {
+                items.append(.daySeparator(makeDaySeparator(for: current.date)))
             }
 
-            let groupPosition = makeGroupPosition(
-                previous: previous,
-                current: current,
-                next: next,
-                calendar: calendar
-            )
-            let isGroupChat = true // Demo mode until group chats are implemented.
-            let isOwn = current.direction == .outbound
+            let groupPosition = makeGroupPosition(previous: previous, current: current, next: next)
+            let isOwn = current.isOutgoing
 
             items.append(.message(
                 ChatMessageContainerItem(
                     message: current,
                     config: .init(
                         senderDisplayName: senderDisplayName(for: current),
-                        showsSenderName: shouldShowSenderName(
-                            isGroupChat: isGroupChat,
-                            isOwn: isOwn,
-                            groupPosition: groupPosition
-                        ),
-                        showsAvatar: shouldShowAvatar(
-                            isGroupChat: isGroupChat,
-                            isOwn: isOwn,
-                            groupPosition: groupPosition
-                        ),
-                        reservesAvatarSpace: isGroupChat
+                        showsSenderName: shouldShowSenderName(isGroupChat: isGroupChat, isOwn: isOwn, groupPosition: groupPosition),
+                        showsAvatar: shouldShowAvatar(isGroupChat: isGroupChat, isOwn: isOwn, groupPosition: groupPosition),
+                        reservesAvatarSpace: isGroupChat,
+                        isHighlighted: highlightedTimestamp == current.timestamp
                     )
                 )
             ))
@@ -85,44 +52,21 @@ enum ChatScreenLayout {
         return items
     }
 
-    static func latestVisibleInboundMessage(
-        in items: [ChatScreenItem],
-        from topID: ChatScreenItem.ID?,
-        through bottomID: ChatScreenItem.ID?
-    ) -> MessageSnapshot? {
-        guard let topID, let bottomID else { return nil }
-        guard let topIndex = items.firstIndex(where: { $0.id == topID }) else { return nil }
-        guard let bottomIndex = items.lastIndex(where: { $0.id == bottomID }) else { return nil }
-
-        let visibleRange = min(topIndex, bottomIndex) ... max(topIndex, bottomIndex)
-        return items[visibleRange]
-            .reversed()
-            .compactMap(\.message)
-            .first(where: { $0.direction == .inbound })
-    }
-
-    private static func previousMessage(
-        at index: Int,
-        in messages: [MessageSnapshot]
-    ) -> MessageSnapshot? {
-        guard index > messages.startIndex else { return nil }
-        return messages[index - 1]
-    }
-
-    private static func nextMessage(
-        at index: Int,
-        in messages: [MessageSnapshot]
-    ) -> MessageSnapshot? {
-        guard index < messages.index(before: messages.endIndex) else { return nil }
-        return messages[index + 1]
-    }
-
-    private static func needsDaySeparator(
-        previous: MessageSnapshot?,
-        current: MessageSnapshot
-    ) -> Bool {
-        guard let previous else { return true }
-        return dayKey(for: previous.timestamp) != dayKey(for: current.timestamp)
+    /// Put a message into the ascending list by timestamp, replacing a row
+    /// already there: a `New` and a page of history are two reports of the
+    /// same row, and they race (history.ts `insert`).
+    static func insert(_ message: TackyMessage, into messages: inout [TackyMessage]) -> Bool {
+        if let at = messages.firstIndex(where: { $0.timestamp == message.timestamp }) {
+            messages[at] = message
+            return false
+        }
+        // Nearly always the newest, so scan from the end.
+        var index = messages.endIndex
+        while index > messages.startIndex, messages[index - 1].timestamp > message.timestamp {
+            index -= 1
+        }
+        messages.insert(message, at: index)
+        return true
     }
 
     private static func needsDaySeparator(previous: Date?, current: Date) -> Bool {
@@ -137,10 +81,6 @@ enum ChatScreenLayout {
         )
     }
 
-    private static func makeDaySeparator(for message: MessageSnapshot) -> ChatDaySeparatorItem {
-        makeDaySeparator(for: message.timestamp)
-    }
-
     private static func dayKey(for date: Date) -> String {
         let components = calendar.dateComponents([.year, .month, .day], from: date)
         let year = components.year ?? 0
@@ -150,21 +90,12 @@ enum ChatScreenLayout {
     }
 
     private static func makeGroupPosition(
-        previous: MessageSnapshot?,
-        current: MessageSnapshot,
-        next: MessageSnapshot?,
-        calendar: Calendar
+        previous: TackyMessage?,
+        current: TackyMessage,
+        next: TackyMessage?
     ) -> GroupPosition {
-        let joinsPrevious = canGroup(
-            lhs: previous,
-            rhs: current,
-            calendar: calendar
-        )
-        let joinsNext = canGroup(
-            lhs: current,
-            rhs: next,
-            calendar: calendar
-        )
+        let joinsPrevious = canGroup(lhs: previous, rhs: current)
+        let joinsNext = canGroup(lhs: current, rhs: next)
 
         switch (joinsPrevious, joinsNext) {
         case (false, false):
@@ -181,33 +112,25 @@ enum ChatScreenLayout {
         }
     }
 
-    private static func canGroup(
-        lhs: MessageSnapshot?,
-        rhs: MessageSnapshot?,
-        calendar: Calendar
-    ) -> Bool {
+    private static func canGroup(lhs: TackyMessage?, rhs: TackyMessage?) -> Bool {
         guard let lhs, let rhs else { return false }
         guard senderKey(for: lhs) == senderKey(for: rhs) else { return false }
-        return calendar.isDate(lhs.timestamp, inSameDayAs: rhs.timestamp)
+        return calendar.isDate(lhs.date, inSameDayAs: rhs.date)
     }
 
-    private static func senderKey(for message: MessageSnapshot) -> String {
-        let sender = message.fromJID.isEmpty
-            ? "\(message.direction):\(message.dialogJID.rawValue)"
-            : message.fromJID
+    private static func senderKey(for message: TackyMessage) -> String {
+        if message.isOutgoing { return "me" }
+        let sender = message.fromJID.isEmpty ? message.jid : message.fromJID
         return String(sender.split(separator: "/", maxSplits: 1).first ?? Substring(sender))
     }
 
-    private static func senderDisplayName(for message: MessageSnapshot) -> String {
+    private static func senderDisplayName(for message: TackyMessage) -> String {
+        if !message.nick.isEmpty { return message.nick }
         let sender = senderKey(for: message)
         return String(sender.split(separator: "@", maxSplits: 1).first ?? Substring(sender))
     }
 
-    private static func shouldShowAvatar(
-        isGroupChat: Bool,
-        isOwn: Bool,
-        groupPosition: GroupPosition
-    ) -> Bool {
+    private static func shouldShowAvatar(isGroupChat: Bool, isOwn: Bool, groupPosition: GroupPosition) -> Bool {
         guard isGroupChat, !isOwn else { return false }
         switch groupPosition {
         case .single, .last:
@@ -218,11 +141,7 @@ enum ChatScreenLayout {
         }
     }
 
-    private static func shouldShowSenderName(
-        isGroupChat: Bool,
-        isOwn: Bool,
-        groupPosition: GroupPosition
-    ) -> Bool {
+    private static func shouldShowSenderName(isGroupChat: Bool, isOwn: Bool, groupPosition: GroupPosition) -> Bool {
         guard isGroupChat, !isOwn else { return false }
         switch groupPosition {
         case .single, .first:

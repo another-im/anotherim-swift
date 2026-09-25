@@ -1,35 +1,40 @@
 import SwiftUI
 import UIKit
 
+/// The composer: the text field over the chat's draft (a binding into the
+/// view model, so a draft from another device can land in it), the
+/// attachment picker, the reply banner, the edit mode, and the OMEMO
+/// padlock (F2: drawn once the state is known, tap toggles, a long press
+/// opens the keys).
 struct ChatScreenInputBox: View {
     @FocusState.Binding var isFocused: Bool
+    /// The chat's draft (NOTIFY.md §3); edits go through the view model's `setDraftText`.
+    @Binding var text: String
     let isEnabled: Bool
     let canAttach: Bool
     let allowsFileAttachments: Bool
     let autofocusAllowed: Bool
     let attachmentLimit: Int
-    let attachments: [MessageAttachmentDraft]
-    let isPreparingAttachments: Bool
-    let editingMessage: MessageSnapshot?
-    let replyingToMessage: MessageSnapshot?
-    let replyPeerName: String
-    let replyAttachmentStates: [String: AttachmentPresentationState]
-    let onChanged: @MainActor (String) -> Void
+    let editingMessage: TackyMessage?
+    let replyingToMessage: TackyMessage?
+    /// The name the reply banner gives the quoted author ("You" for our own).
+    let replyAuthorName: (TackyMessage) -> String
+    /// `nil` hides the padlock (not a 1:1, or not known yet).
+    let encryptionEnabled: Bool?
+    let onToggleEncryption: @MainActor () -> Void
+    let onOpenSecurity: @MainActor () -> Void
     let onCancelEditing: @MainActor () -> Void
     let onCancelReplying: @MainActor () -> Void
-    let onAddAttachments: @MainActor ([ChatAttachmentSelection]) async -> Void
-    let onRemoveAttachment: @MainActor (MessageAttachmentDraft) -> Void
+    let onAddAttachments: @MainActor ([PickedAttachment]) async -> Void
     let onPickerError: @MainActor (any Error) -> Void
-    let onEdit: @MainActor (MessageSnapshot, String) async -> Bool
-    let onReply: @MainActor (MessageSnapshot, String) async -> Bool
-    let onSend: @MainActor (String) async -> Bool
+    let onEdit: @MainActor (TackyMessage, String) async -> Bool
+    let onSend: @MainActor (String, TackyMessage?) async -> Bool
 
-    @State private var text = ""
-    @State private var preservedText: String?
+    @State private var editText = ""
     @State private var isSending = false
     @State private var composerGeneration: UInt64 = 0
     @State private var showsAttachmentPicker = false
-    @State private var selectedAttachments: [ChatAttachmentSelection] = []
+    @State private var selectedAttachments: [PickedAttachment] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
@@ -37,19 +42,13 @@ struct ChatScreenInputBox: View {
                 editingHeader
             } else if let replyingToMessage {
                 ChatReplyPreview(
-                    author: replyingToMessage.direction == .outbound
-                        ? String(localized: .chatMessageYou)
-                        : replyPeerName,
+                    author: replyingToMessage.isOutgoing ? String(localized: .chatMessageYou) : replyAuthorName(replyingToMessage),
                     quotedBody: replyingToMessage.body,
                     retracted: replyingToMessage.retracted,
                     attachments: replyingToMessage.attachments,
-                    attachmentStates: replyAttachmentStates,
                     accentColor: SharedStyle.Colors.Elements.active,
                     action: nil
                 )
-            }
-            if editingMessage == nil, replyingToMessage == nil {
-                attachmentStrip
             }
             inputRow
         }
@@ -58,7 +57,7 @@ struct ChatScreenInputBox: View {
             ChatAttachmentPicker(
                 selection: $selectedAttachments,
                 selectionLimit: attachmentLimit,
-                existingSelectionCount: attachments.count,
+                existingSelectionCount: 0,
                 allowsFiles: allowsFileAttachments,
                 onError: onPickerError
             )
@@ -66,13 +65,13 @@ struct ChatScreenInputBox: View {
             .presentationDragIndicator(.visible)
         }
         .onAppear(perform: autofocusIfNeeded)
-        .onChange(of: editingMessage?.localID) { previousID, currentID in
+        .onChange(of: editingMessage?.timestamp) { previous, current in
             composerGeneration &+= 1
-            updateEditingState(previousID: previousID, currentID: currentID)
+            updateEditingState(previous: previous, current: current)
         }
-        .onChange(of: replyingToMessage?.localID) { _, currentID in
+        .onChange(of: replyingToMessage?.timestamp) { _, current in
             composerGeneration &+= 1
-            if currentID != nil {
+            if current != nil {
                 isFocused = true
             }
         }
@@ -94,32 +93,6 @@ private extension ChatScreenInputBox {
         }
         .font(SharedStyle.Fonts.sub1)
         .foregroundStyle(SharedStyle.Colors.Text.sub)
-    }
-
-    @ViewBuilder
-    var attachmentStrip: some View {
-        if !attachments.isEmpty || isPreparingAttachments {
-            ScrollView(.horizontal) {
-                LazyHStack(spacing: SharedStyle.Spacing.small) {
-                    ForEach(attachments) { attachment in
-                        AttachmentDraftPreview(
-                            attachment: attachment,
-                            isEnabled: !isSending && !isPreparingAttachments,
-                            onRemove: {
-                                onRemoveAttachment(attachment)
-                            }
-                        )
-                    }
-                    if isPreparingAttachments {
-                        ProgressView()
-                            .frame(width: 56, height: 56)
-                            .materialBackground()
-                    }
-                }
-            }
-            .scrollIndicators(.hidden)
-            .frame(height: 56)
-        }
     }
 
     var inputRow: some View {
@@ -172,8 +145,9 @@ private extension ChatScreenInputBox {
             .materialBackground()
             .disabled(!isEnabled)
             .opacity(isEnabled ? 1 : 0.45)
-            .onChange(of: text) { _, value in
-                onChanged(value)
+
+            if let encryptionEnabled, editingMessage == nil {
+                encryptionButton(enabled: encryptionEnabled)
             }
 
             TextInputActionButton(
@@ -192,6 +166,27 @@ private extension ChatScreenInputBox {
         }
     }
 
+    /// F2: the per-chat OMEMO switch. Tap toggles, a long press opens the keys.
+    func encryptionButton(enabled: Bool) -> some View {
+        TextInputActionButton(
+            iconName: enabled ? "lock.fill" : "lock.open",
+            foregroundStyle: enabled ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Elements.inactive,
+            backgroundStyle: nil,
+            action: onToggleEncryption
+        )
+        .disabled(!isEnabled)
+        .accessibilityLabel(
+            enabled
+                ? String(localized: .omemoPolicyEncrypted)
+                : String(localized: .omemoPolicyDisabledThis)
+        )
+        .contextMenu {
+            Button(String(localized: "Chat.omemo.keys", defaultValue: "OMEMO keys…"), systemImage: "key") {
+                onOpenSecurity()
+            }
+        }
+    }
+
     func autofocusIfNeeded() {
         guard autofocusAllowed, isEnabled else { return }
         withTransaction(Transaction(animation: nil)) {
@@ -199,30 +194,31 @@ private extension ChatScreenInputBox {
         }
     }
 
+    /// The draft while composing, the edit's own words while editing.
     var textBinding: Binding<String> {
         Binding(
-            get: { text },
+            get: { editingMessage != nil ? editText : text },
             set: { value in
                 guard !isSending else { return }
-                text = value
+                if editingMessage != nil {
+                    editText = value
+                } else {
+                    text = value
+                }
             }
         )
     }
 
     var trimmedText: String {
-        text.trimmingCharacters(in: .whitespacesAndNewlines)
+        (editingMessage != nil ? editText : text).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     var hasContent: Bool {
-        if editingMessage != nil || replyingToMessage != nil {
-            return !trimmedText.isEmpty
-        }
-        return !trimmedText.isEmpty || !attachments.isEmpty
+        !trimmedText.isEmpty
     }
 
     var canSend: Bool {
-        guard isEnabled, !isSending, !isPreparingAttachments, hasContent else { return false }
-        return attachments.count <= attachmentLimit
+        isEnabled && !isSending && hasContent
     }
 
     var canOpenAttachmentPicker: Bool {
@@ -230,11 +226,7 @@ private extension ChatScreenInputBox {
             && replyingToMessage == nil
             && !isSending
             && canAttach
-            && remainingAttachmentCount > 0
-    }
-
-    var remainingAttachmentCount: Int {
-        max(0, attachmentLimit - attachments.count)
+            && isEnabled
     }
 
     func openAttachmentPicker() {
@@ -263,112 +255,28 @@ private extension ChatScreenInputBox {
                 if edited, generation == composerGeneration {
                     onCancelEditing()
                 }
-            } else if let replyingToMessage {
-                let replied = await onReply(replyingToMessage, message)
-                if replied, generation == composerGeneration {
-                    text = ""
-                    onCancelReplying()
-                }
             } else {
-                let sent = await onSend(message)
-                if sent, generation == composerGeneration {
-                    text = ""
+                let sent = await onSend(message, replyingToMessage)
+                if sent, generation == composerGeneration, replyingToMessage != nil {
+                    onCancelReplying()
                 }
             }
             isSending = false
         }
     }
 
-    func updateEditingState(previousID: String?, currentID: String?) {
-        switch (previousID, currentID) {
-        case (nil, .some):
-            preservedText = text
-            text = editingMessage?.body ?? ""
-            isFocused = true
-
-        case (.some, .some):
-            text = editingMessage?.body ?? ""
+    func updateEditingState(previous: Int64?, current: Int64?) {
+        switch (previous, current) {
+        case (nil, .some), (.some, .some):
+            editText = editingMessage?.body ?? ""
             isFocused = true
 
         case (.some, nil):
-            text = preservedText ?? ""
-            preservedText = nil
+            editText = ""
 
         case (nil, nil):
             break
         }
-    }
-}
-
-private struct AttachmentDraftPreview: View {
-    let attachment: MessageAttachmentDraft
-    let isEnabled: Bool
-    let onRemove: () -> Void
-
-    var body: some View {
-        Group {
-            if attachment.isImage || attachment.isVideo {
-                AttachmentDraftMediaPreview(attachment: attachment)
-            } else {
-                HStack(spacing: SharedStyle.Spacing.small) {
-                    Image(systemName: "doc.fill")
-                        .font(SharedStyle.Fonts.icon)
-                        .foregroundStyle(SharedStyle.Colors.Elements.active)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(attachment.name)
-                            .font(SharedStyle.Fonts.body3)
-                            .foregroundStyle(SharedStyle.Colors.Text.main)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        Text(attachment.plainByteCount.formatted(.byteCount(style: .file)))
-                            .font(SharedStyle.Fonts.sub1)
-                            .foregroundStyle(SharedStyle.Colors.Text.sub)
-                    }
-                }
-                .padding(.horizontal, SharedStyle.Padding.small)
-                .frame(width: 168, height: 56, alignment: .leading)
-            }
-        }
-        .materialBackground()
-        .clipShape(RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default))
-        .overlay(alignment: .topTrailing) {
-            Button(action: onRemove) {
-                Image(systemName: "xmark.circle.fill")
-                    .symbolRenderingMode(.palette)
-                    .foregroundStyle(SharedStyle.Colors.Text.main, SharedStyle.Colors.Background.light)
-                    .background(
-                        Circle()
-                            .fill(SharedStyle.Colors.Background.light)
-                    )
-            }
-            .disabled(!isEnabled)
-            .padding(2)
-            .accessibilityLabel(.chatAttachmentsRemove)
-        }
-    }
-}
-
-private struct AttachmentDraftMediaPreview: View {
-    let attachment: MessageAttachmentDraft
-
-    var body: some View {
-        ZStack {
-            if let data = attachment.thumbnailData, let image = UIImage(data: data) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-            } else {
-                Image(systemName: attachment.isVideo ? "video.fill" : "photo.fill")
-                    .foregroundStyle(SharedStyle.Colors.Elements.active)
-            }
-            if attachment.isVideo {
-                Image(systemName: "play.fill")
-                    .foregroundStyle(SharedStyle.Colors.Text.main)
-                    .shadow(radius: 2)
-            }
-        }
-        .frame(width: 56, height: 56)
-        .clipped()
     }
 }
 
@@ -391,6 +299,28 @@ private struct TextInputActionButton: View {
             backgroundStyle ?? .clear,
             in: RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.medium)
         )
+        .materialBackground()
+    }
+}
+
+/// NOTIFY.md §4: a blocked contact's composer is replaced by a line and an Unblock button.
+struct ChatBlockedGate: View {
+    let onUnblock: () -> Void
+
+    var body: some View {
+        HStack(spacing: SharedStyle.Spacing.medium) {
+            Image(systemName: "hand.raised.fill")
+                .foregroundStyle(SharedStyle.Colors.Text.sub)
+            Text(String(localized: "Chat.Error.blocked"))
+                .font(SharedStyle.Fonts.body2)
+                .foregroundStyle(SharedStyle.Colors.Text.sub)
+            Spacer()
+            Button(String(localized: "ChatsList.actions.unblock", defaultValue: "Unblock contact"), action: onUnblock)
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+        }
+        .padding(.horizontal, SharedStyle.Padding.medium)
+        .padding(.vertical, SharedStyle.Padding.small)
         .materialBackground()
     }
 }

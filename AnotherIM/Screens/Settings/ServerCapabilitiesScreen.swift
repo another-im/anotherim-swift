@@ -1,7 +1,10 @@
-import AnotherXMPPC
 import SwiftfulRouting
 import SwiftUI
 
+/// What the account's server says about itself: its disco identities and
+/// features (`caps serverFeatures` / `serverIdentities`, re-read on every
+/// `caps ServerFeatures`), its software (`jabber:iq:version`, porting guide
+/// §O) and whether it can push to this device (`push supported`).
 struct ServerCapabilitiesScreen: View {
     @Environment(\.router) private var router
     @StateObject private var viewModel: ServerCapabilitiesViewModel
@@ -48,58 +51,52 @@ private extension ServerCapabilitiesScreen {
                 value: viewModel.account.domain
             )
 
-            if let software = viewModel.software, software.error == nil {
-                if let name = software.name, !name.isEmpty {
+            if let software = viewModel.software, !software.error {
+                if !software.name.isEmpty {
                     LabeledContent(
                         String(localized: "Settings.Account.capabilities.software"),
-                        value: name
+                        value: software.name
                     )
                 }
-                if let version = software.version, !version.isEmpty {
+                if !software.version.isEmpty {
                     LabeledContent(
                         String(localized: "Settings.Account.capabilities.version"),
-                        value: version
+                        value: software.version
                     )
                 }
-                if let os = software.os, !os.isEmpty {
+                if !software.os.isEmpty {
                     LabeledContent(
                         String(localized: "Settings.Account.capabilities.os"),
-                        value: os
+                        value: software.os
                     )
                 }
             }
 
-            if let endpoint = viewModel.endpoint {
+            if !viewModel.endpoint.isEmpty {
                 LabeledContent(
                     String(localized: "Settings.Account.capabilities.endpoint"),
-                    value: "\(endpoint.host):\(endpoint.port)"
-                )
-                LabeledContent(
-                    String(localized: "Settings.Account.capabilities.transport"),
-                    value: endpoint.tlsMode == .directTLS
-                        ? String(localized: .certificateModeDirectTls)
-                        : String(localized: .certificateModeStartTls)
+                    value: viewModel.endpoint
                 )
             }
+
+            LabeledContent(
+                String(localized: "Settings.Account.capabilities.push", defaultValue: "Push notifications"),
+                value: viewModel.pushLabel
+            )
         }
     }
 
     @ViewBuilder
     var identitiesSection: some View {
-        if let capabilities = viewModel.capabilities, !capabilities.identities.isEmpty {
+        if !viewModel.identities.isEmpty {
             Section(String(localized: "Settings.Account.capabilities.identities")) {
-                ForEach(capabilities.identities) { identity in
+                ForEach(Array(viewModel.identities.enumerated()), id: \.offset) { _, identity in
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(identity.name ?? "\(identity.category) / \(identity.type)")
+                        Text(identity.name.isEmpty ? "\(identity.category) / \(identity.type)" : identity.name)
                             .font(SharedStyle.Fonts.body2)
                         Text("\(identity.category) / \(identity.type)")
                             .font(.caption.monospaced())
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
-                        if let language = identity.language, !language.isEmpty {
-                            Text(language)
-                                .font(.caption2)
-                                .foregroundStyle(SharedStyle.Colors.Text.sub)
-                        }
                     }
                 }
             }
@@ -108,23 +105,20 @@ private extension ServerCapabilitiesScreen {
 
     var capabilitiesSection: some View {
         Section(String(localized: .settingsAccountCapabilitiesHeader)) {
-            if let snapshot = viewModel.capabilities {
-                if snapshot.pending && !snapshot.ready {
-                    ProgressView(String(localized: .settingsAccountCapabilitiesLoading))
-                } else if let error = snapshot.error, !snapshot.ready {
-                    Text(error.localizedDescription)
-                        .foregroundStyle(SharedStyle.Colors.Text.sub)
-                } else if snapshot.features.isEmpty {
-                    Text(String(localized: .settingsAccountCapabilitiesEmpty))
-                        .foregroundStyle(SharedStyle.Colors.Text.sub)
-                } else {
-                    ForEach(snapshot.features, id: \.self) { feature in
-                        capabilityRow(feature)
-                    }
-                }
-            } else {
-                Text(String(localized: .settingsAccountCapabilitiesUnavailable))
+            if viewModel.isLoading, viewModel.features.isEmpty {
+                ProgressView(String(localized: .settingsAccountCapabilitiesLoading))
+            } else if let error = viewModel.errorMessage, viewModel.features.isEmpty {
+                Text(error)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
+            } else if viewModel.features.isEmpty {
+                Text(viewModel.isOnline
+                    ? String(localized: .settingsAccountCapabilitiesEmpty)
+                    : String(localized: .settingsAccountCapabilitiesUnavailable))
+                    .foregroundStyle(SharedStyle.Colors.Text.sub)
+            } else {
+                ForEach(viewModel.features, id: \.self) { feature in
+                    capabilityRow(feature)
+                }
             }
         }
     }
@@ -151,9 +145,16 @@ private extension ServerCapabilitiesScreen {
 
 @MainActor
 final class ServerCapabilitiesViewModel: ObservableObject {
-    @Published private(set) var capabilities: ServerCapabilitiesSnapshot?
-    @Published private(set) var endpoint: ServerEndpointSnapshot?
-    @Published private(set) var software: SoftwareVersionResult?
+    @Published private(set) var features: [String] = []
+    @Published private(set) var identities: [ServerIdentity] = []
+    @Published private(set) var software: SoftwareVersion?
+    /// `unknown`, `unsupported`, `supported` (`push supported`).
+    @Published private(set) var pushSupport = "unknown"
+    /// `host:port` from `account get`, or the WebSocket URL; empty when the backend resolves it.
+    @Published private(set) var endpoint = ""
+    @Published private(set) var isOnline = false
+    @Published private(set) var isLoading = false
+    @Published private(set) var errorMessage: String?
 
     let account: BareJID
 
@@ -168,6 +169,14 @@ final class ServerCapabilitiesViewModel: ObservableObject {
 
     deinit {
         eventsTask?.cancel()
+    }
+
+    var pushLabel: String {
+        switch pushSupport {
+        case "supported": return String(localized: "Settings.Account.capabilities.push.supported", defaultValue: "Supported")
+        case "unsupported": return String(localized: "Settings.Account.capabilities.push.unsupported", defaultValue: "Not supported")
+        default: return String(localized: "Settings.Account.capabilities.push.unknown", defaultValue: "Unknown")
+        }
     }
 
     func activate() async {
@@ -193,23 +202,16 @@ private extension ServerCapabilitiesViewModel {
                 guard event.account == self.account else { continue }
 
                 switch event.kind {
-                case .softwareVersionResult(let result):
-                    if
-                        result.jid.isEmpty
-                        || result.jid.caseInsensitiveCompare(self.account.domain) == .orderedSame
-                    // swiftlint:disable:next opening_brace
-                    {
-                        self.software = result
-                        if result.error != nil {
-                            self.softwareRequested = false
-                        }
-                    }
+                case .capsServerFeatures(let features, let identities):
+                    self.features = features
+                    self.identities = identities
+                    await self.reloadCapabilities(runtime: runtime)
 
-                case .serverCapabilitiesChanged:
-                    self.capabilities = try? await runtime.serverCapabilitiesSnapshot(for: self.account)
-
-                case .sessionReady, .initialSyncComplete, .lifecycleChanged:
+                case .connectionState(.ready):
                     await self.reload(runtime: runtime)
+
+                case .connectionState, .authError, .connError, .disconnected:
+                    self.isOnline = await runtime.state(for: self.account).permitsOnlineActions
 
                 default:
                     break
@@ -219,23 +221,46 @@ private extension ServerCapabilitiesViewModel {
     }
 
     func reload(runtime: XMPPRuntime) async {
-        capabilities = try? await runtime.serverCapabilitiesSnapshot(for: account)
-        endpoint = try? await runtime.serverEndpointSnapshot(for: account)
+        isOnline = await runtime.state(for: account).permitsOnlineActions
+        isLoading = true
+        defer { isLoading = false }
 
-        guard !softwareRequested, await runtime.state(for: account).permitsOnlineActions else { return }
+        if let info = try? await runtime.api.accountGet(account.rawValue) {
+            if !info.websocketURL.isEmpty {
+                endpoint = info.websocketURL
+            } else if !info.host.isEmpty {
+                endpoint = info.port > 0 ? "\(info.host):\(info.port)" : info.host
+            } else {
+                endpoint = ""
+            }
+        }
+
+        await reloadCapabilities(runtime: runtime)
+        pushSupport = (try? await runtime.api.pushSupported(account.rawValue)) ?? "unknown"
+
+        guard !softwareRequested, isOnline else { return }
         softwareRequested = true
         do {
-            _ = try await runtime.requestSoftwareVersion(jid: account.domain, account: account)
+            let version = try await runtime.api.capsSoftwareVersion(account.rawValue, to: account.domain)
+            software = version
+            if version.error {
+                softwareRequested = false
+            }
         } catch {
             softwareRequested = false
-            software = SoftwareVersionResult(
-                operationID: XMPPOperationID(rawValue: 0),
-                error: error as? XMPPError ?? XMPPError.from(code: AXC_STATUS_INTERNAL),
-                jid: account.domain,
-                name: nil,
-                version: nil,
-                os: nil
-            )
+            software = nil
+        }
+    }
+
+    /// `caps serverFeatures` and `caps serverIdentities`: the backend's cached
+    /// answer, filled once the session is up.
+    func reloadCapabilities(runtime: XMPPRuntime) async {
+        do {
+            features = try await runtime.api.capsServerFeatures(account.rawValue)
+            identities = try await runtime.api.capsServerIdentities(account.rawValue)
+            errorMessage = nil
+        } catch {
+            errorMessage = XMPPError.from(error).message
         }
     }
 }
@@ -253,6 +278,7 @@ private enum ServerCapabilityCatalog {
     private static let known: [String: Descriptor] = [
         "http://jabber.org/protocol/disco#info": .init(xep: "XEP-0030", title: "Service Discovery"),
         "http://jabber.org/protocol/pubsub": .init(xep: "XEP-0060", title: "Publish-Subscribe"),
+        "jabber:iq:register": .init(xep: "XEP-0077", title: "In-Band Registration"),
         "jabber:iq:version": .init(xep: "XEP-0092", title: "Software Version"),
         "urn:xmpp:receipts": .init(xep: "XEP-0184", title: "Delivery Receipts"),
         "urn:xmpp:blocking": .init(xep: "XEP-0191", title: "Blocking Command"),
@@ -270,6 +296,8 @@ private enum ServerCapabilityCatalog {
         "urn:xmpp:message-retract:1": .init(xep: "XEP-0424", title: "Message Retraction"),
         "urn:xmpp:fallback:0": .init(xep: "XEP-0428", title: "Fallback Indication"),
         "urn:xmpp:reactions:0": .init(xep: "XEP-0444", title: "Message Reactions"),
-        "urn:xmpp:reply:0": .init(xep: "XEP-0461", title: "Message Replies")
+        "urn:xmpp:reply:0": .init(xep: "XEP-0461", title: "Message Replies"),
+        "urn:xmpp:sasl:2": .init(xep: "XEP-0388", title: "Extensible SASL Profile"),
+        "urn:xmpp:fast:0": .init(xep: "XEP-0484", title: "Fast Authentication Streamlining Tokens")
     ]
 }

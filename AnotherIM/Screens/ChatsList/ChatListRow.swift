@@ -1,35 +1,52 @@
 import SwiftUI
 
+/// One chat row: avatar, name, the last message (or the draft, NOTIFY.md §3),
+/// the unread badge with the crossed bell of a muted chat (NOTIFY.md §2), and
+/// the context menu with Mute / Unmute, Pin, Block / Unblock.
 struct ChatListRow: View {
     @EnvironmentObject private var env: AppEnvironment
     @Environment(\.router) private var router
     @ObservedObject var avatars: AvatarService
 
-    let owner: BareJID
-    let chatSummary: ChatSummarySnapshot
+    let item: ChatListItem
     let displayName: String
+    let isBlocked: Bool
+    let onMute: (MuteChoice) -> Void
+    let onUnmute: () -> Void
+    let onPin: (Bool) -> Void
     let onBlock: (() -> Void)?
+    let onUnblock: (() -> Void)?
+
+    private var entry: ChatEntry { item.entry }
+    private var isMuted: Bool { entry.isMuted() }
 
     var body: some View {
         HStack(spacing: SharedStyle.Spacing.default) {
             SharedAvatarView(
                 iconType: iconType,
                 iconSize: .medium,
-                letterSource: chatSummary.peerJID == owner ? nil : displayName
+                letterSource: item.isSelfChat ? nil : displayName
             )
 
             VStack(alignment: .leading, spacing: 6) {
-                HStack {
+                HStack(spacing: 6) {
                     Text(displayName)
                         .foregroundStyle(SharedStyle.Colors.Text.main)
                         .font(SharedStyle.Fonts.title2semibold)
                         .lineLimit(1)
 
+                    if entry.pinned > 0 {
+                        Image(systemName: "pin.fill")
+                            .font(SharedStyle.Fonts.sub2)
+                            .foregroundStyle(SharedStyle.Colors.Text.sub)
+                            .accessibilityLabel(String(localized: "ChatsList.pinned", defaultValue: "Pinned"))
+                    }
+
                     Spacer()
 
                     deliveryStatus
 
-                    if let date = chatSummary.date {
+                    if let date = entry.lastActivityDate {
                         Text(date.chatListDateString())
                             .font(SharedStyle.Fonts.body4)
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
@@ -37,17 +54,45 @@ struct ChatListRow: View {
                 }
 
                 HStack(spacing: 6) {
-                    encryptionStatusView
-
-                    Text(previewText)
-                        .foregroundStyle(SharedStyle.Colors.Text.sub)
-                        .font(SharedStyle.Fonts.body2)
-                        .lineLimit(1)
+                    if hasDraft {
+                        draftLine
+                    } else {
+                        encryptionStatusView
+                        Text(previewText)
+                            .foregroundStyle(SharedStyle.Colors.Text.sub)
+                            .font(SharedStyle.Fonts.body2)
+                            .lineLimit(1)
+                    }
 
                     Spacer()
 
-                    if chatSummary.unreadCount > 0 {
-                        SharedUnreadBadge(count: chatSummary.unreadCount)
+                    if isBlocked {
+                        Image(systemName: "hand.raised.fill")
+                            .font(SharedStyle.Fonts.body4)
+                            .foregroundStyle(SharedStyle.Colors.Text.sub)
+                            .accessibilityLabel(String(localized: "Chat.status.blocked"))
+                    }
+
+                    if entry.unreadMentions > 0 {
+                        Text("@")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(Color.white)
+                            .frame(width: 18, height: 18)
+                            .background(SharedStyle.Colors.Elements.active, in: Circle())
+                            .opacity(isMuted ? 0.45 : 1)
+                            .accessibilityLabel(String(localized: "ChatsList.mentioned", defaultValue: "Mentioned"))
+                    }
+
+                    if isMuted {
+                        Image(systemName: "bell.slash.fill")
+                            .font(SharedStyle.Fonts.body4)
+                            .foregroundStyle(SharedStyle.Colors.Text.sub)
+                            .accessibilityLabel(String(localized: "ChatsList.muted", defaultValue: "Muted"))
+                    }
+
+                    if entry.unread > 0 {
+                        SharedUnreadBadge(count: UInt64(entry.unread))
+                            .opacity(isMuted ? 0.45 : 1)
                     }
                 }
             }
@@ -58,18 +103,12 @@ struct ChatListRow: View {
         .contentShape(Rectangle())
         .onTapGesture(perform: openChat)
         .task {
-            await avatars.request(chatSummary.peerJID, account: owner)
+            if let peer = item.peer {
+                await avatars.request(peer, account: item.owner)
+            }
         }
         .contextMenu {
-            Button(String(localized: .chatsListActionsSendMessage), systemImage: "message", action: openChat)
-            if let onBlock {
-                Button(
-                    String(localized: "ChatsList.actions.block"),
-                    systemImage: "hand.raised.fill",
-                    role: .destructive,
-                    action: onBlock
-                )
-            }
+            menuContent
         }
         .overlay(alignment: .bottom) {
             Rectangle()
@@ -78,103 +117,196 @@ struct ChatListRow: View {
         }
     }
 
-    @ViewBuilder private var deliveryStatus: some View {
-        if chatSummary.direction == .outbound {
-            SharedMessageDeliveryIndicator(
-                delivery: chatSummary.delivery,
-                displayed: chatSummary.displayed
+    @ViewBuilder private var menuContent: some View {
+        Button(String(localized: .chatsListActionsSendMessage), systemImage: "message", action: openChat)
+
+        Button(
+            entry.pinned > 0
+                ? String(localized: "ChatsList.actions.unpin", defaultValue: "Unpin")
+                : String(localized: "ChatsList.actions.pin", defaultValue: "Pin"),
+            systemImage: entry.pinned > 0 ? "pin.slash" : "pin"
+        ) {
+            onPin(entry.pinned == 0)
+        }
+
+        if !item.isSelfChat {
+            MuteMenuContent(isMuted: isMuted, onMute: onMute, onUnmute: onUnmute)
+        }
+
+        if let onUnblock, isBlocked {
+            Button(
+                String(localized: "ChatsList.actions.unblock", defaultValue: "Unblock contact"),
+                systemImage: "hand.raised.slash",
+                action: onUnblock
+            )
+        } else if let onBlock {
+            Button(
+                String(localized: "ChatsList.actions.block"),
+                systemImage: "hand.raised.fill",
+                role: .destructive,
+                action: onBlock
             )
         }
     }
 
-    private var encryptionStatusView: some View {
-        Image(systemName: encryptionStatus.icon)
-            .font(SharedStyle.Fonts.body4)
-            .foregroundStyle(encryptionStatus.color)
-            .accessibilityLabel(encryptionStatus.label)
+    @ViewBuilder private var deliveryStatus: some View {
+        if let last = entry.lastMessage, last.isOutgoing, !last.retracted, last.call == nil {
+            SharedMessageDeliveryIndicator(serverStatus: last.serverStatus, remoteStatus: last.remoteStatus)
+        }
+    }
+
+    @ViewBuilder private var encryptionStatusView: some View {
+        if let last = entry.lastMessage, !last.retracted, last.call == nil {
+            Image(systemName: last.isEncrypted ? "lock.fill" : "lock.open")
+                .font(SharedStyle.Fonts.body4)
+                .foregroundStyle(last.isEncrypted ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Elements.inactive)
+                .accessibilityLabel(
+                    last.isEncrypted
+                        ? String(localized: .chatsListStatusEncryptionEncrypted)
+                        : String(localized: .chatsListStatusEncryptionPlaintext)
+                )
+        }
+    }
+
+    /// NOTIFY.md §3: "Draft:" and the first line, tinted, in place of the last message.
+    private var draftLine: some View {
+        HStack(spacing: 4) {
+            Text(String(localized: "ChatsList.draft", defaultValue: "Draft:"))
+                .foregroundStyle(SharedStyle.Colors.Status.red)
+            Text(firstDraftLine)
+                .foregroundStyle(SharedStyle.Colors.Text.sub)
+        }
+        .font(SharedStyle.Fonts.body2)
+        .lineLimit(1)
+    }
+
+    private var hasDraft: Bool {
+        !entry.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var firstDraftLine: String {
+        let trimmed = entry.draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        return String(trimmed.split(whereSeparator: \.isNewline).first ?? Substring(trimmed))
     }
 
     private var iconType: SharedListRowIconType {
-        avatars.iconType(for: chatSummary.peerJID, account: owner)
+        guard let peer = item.peer else { return .none }
+        return avatars.iconType(for: peer, account: item.owner)
+    }
+
+    private var previewText: String {
+        guard entry.lastMessage != nil else {
+            return String(localized: .chatsListLastMsgNoMessages)
+        }
+        let text = ChatMessagePreview.text(for: entry)
+        return text.isEmpty ? String(localized: .chatsListLastMsgMessage) : text
     }
 
     private func openChat() {
+        guard let peer = item.peer else { return }
         router.showScreen(.push) { _ in
-            ChatScreen(viewModel: .init(
+            ChatScreen(viewModel: ChatViewModel(
                 appEnv: env,
-                owner: owner,
-                chat: chatSummary,
+                owner: item.owner,
+                peer: peer,
+                entry: entry,
                 displayName: displayName
             ))
         }
     }
-
-    private var previewText: String {
-        if chatSummary.retracted {
-            return String(localized: .chatMessageDeleted)
-        }
-
-        if let preview = chatSummary.preview, !preview.isEmpty {
-            guard chatSummary.previewTruncated, !preview.hasSuffix("…") else {
-                return preview
-            }
-            return preview + "…"
-        }
-
-        guard !chatSummary.lastLocalID.isEmpty else {
-            return String(localized: .chatsListLastMsgNoMessages)
-        }
-
-        switch chatSummary.encryption {
-        case .notForThisDevice:
-            return String(localized: .chatsListLastMsgNotForThisDevice)
-
-        case .failed:
-            return String(localized: .chatsListLastMsgDecryptionFailed)
-
-        case .omemo1, .omemo2:
-            return String(localized: .chatsListLastMsgEncrypted)
-
-        case .none, .decrypted:
-            return String(localized: .chatsListLastMsgMessage)
-        }
-    }
-
-    private var encryptionStatus: MessageStatus {
-        switch chatSummary.encryption {
-        case .none:
-            return MessageStatus(
-                icon: "lock.open",
-                label: String(localized: .chatsListStatusEncryptionPlaintext),
-                color: SharedStyle.Colors.Elements.inactive
-            )
-
-        case .omemo1, .omemo2, .decrypted:
-            return MessageStatus(
-                icon: "lock.fill",
-                label: String(localized: .chatsListStatusEncryptionEncrypted),
-                color: SharedStyle.Colors.Elements.active
-            )
-
-        case .notForThisDevice:
-            return MessageStatus(
-                icon: "lock.slash",
-                label: String(localized: .chatsListStatusEncryptionNotForThisDevice),
-                color: Color.orange
-            )
-
-        case .failed:
-            return MessageStatus(
-                icon: "exclamationmark.shield.fill",
-                label: String(localized: .chatsListStatusEncryptionFailed),
-                color: Color.red
-            )
-        }
-    }
 }
 
-private struct MessageStatus {
-    let icon: String
-    let label: String
-    let color: Color
+// MARK: - Preview text
+
+/// The one-line preview of a chat's last message, the Qt/JS `messagePreview`
+/// rule: "You: …" for our own, "Message deleted", "Photo", the file name,
+/// "Voice message", "App: name", the call phrases, "Forwarded: …".
+enum ChatMessagePreview {
+    static func text(for entry: ChatEntry, limit: Int = 60) -> String {
+        guard let message = entry.lastMessage else { return "" }
+        return text(for: message, groupchat: entry.groupchat, limit: limit)
+    }
+
+    static func text(for message: TackyMessage, groupchat: Bool = false, limit: Int = 60) -> String {
+        let call = message.call
+        var text: String
+        if message.retracted {
+            text = String(localized: .chatMessageDeleted)
+        } else if let call {
+            text = callPreview(call)
+        } else {
+            text = message.body
+            if text.isEmpty, message.content?.type == .media {
+                text = attachmentPreview(message.attachments)
+            }
+        }
+        text = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        if !text.isEmpty, call == nil, !message.retracted, message.isForward {
+            text = String(localized: "ChatsList.preview.forwarded", defaultValue: "Forwarded: \(text)")
+        }
+        if text.count > limit {
+            text = String(text.prefix(limit - 1)) + "…"
+        }
+        var who = ""
+        if call == nil {
+            if message.isOutgoing {
+                who = String(localized: .chatMessageYou)
+            } else if groupchat {
+                let nick = message.nick.isEmpty
+                    ? String(message.fromJID.split(separator: "/", maxSplits: 1).dropFirst().first ?? "")
+                    : message.nick
+                who = nick
+            }
+        }
+        return !who.isEmpty && !text.isEmpty ? "\(who): \(text)" : text
+    }
+
+    /// A caption-less attachment list: "Photo", the file's name, or a count.
+    static func attachmentPreview(_ attachments: [TackyAttachment]) -> String {
+        guard let first = attachments.first else { return "" }
+        if attachments.count > 1 {
+            return String(localized: "ChatsList.preview.attachments", defaultValue: "\(attachments.count) attachments")
+        }
+        if first.kind == "voice" {
+            return String(localized: "ChatsList.preview.voice", defaultValue: "Voice message")
+        }
+        if first.kind == "video_note" {
+            return String(localized: "ChatsList.preview.videoNote", defaultValue: "Video message")
+        }
+        if first.isWebxdc {
+            let name = first.name.isEmpty ? String(localized: "ChatsList.preview.app", defaultValue: "app") : first.name
+            return String(localized: "ChatsList.preview.webxdc", defaultValue: "App: \(name)")
+        }
+        if first.type == "image" {
+            return String(localized: "ChatsList.preview.photo", defaultValue: "Photo")
+        }
+        return first.name.isEmpty ? String(localized: .chatAttachmentsFile) : first.name
+    }
+
+    /// How a logged call went, in the words the call log row uses, short.
+    static func callPreview(_ call: TackyCallLog) -> String {
+        let glyph = call.video ? "\u{1F4F9}" : "\u{260E}"
+        return "\(glyph) \(callPhrase(call))"
+    }
+
+    static func callPhrase(_ call: TackyCallLog) -> String {
+        switch call.state {
+        case .missed:
+            return String(localized: "Calls.log.missed", defaultValue: "Missed call")
+        case .unanswered:
+            return String(localized: "Calls.log.noAnswer", defaultValue: "No answer")
+        case .declined:
+            return call.outgoing
+                ? String(localized: "Calls.log.declinedByContact", defaultValue: "Call declined by contact")
+                : String(localized: "Calls.log.declined", defaultValue: "Call declined")
+        case .failed:
+            return String(localized: "Calls.log.failed", defaultValue: "Call failed")
+        case .otherDevice:
+            return String(localized: "Calls.log.otherDevice", defaultValue: "Answered on another device")
+        case .ended:
+            return call.outgoing
+                ? String(localized: "Calls.log.outgoing", defaultValue: "Outgoing call")
+                : String(localized: "Calls.log.incoming", defaultValue: "Incoming call")
+        }
+    }
 }

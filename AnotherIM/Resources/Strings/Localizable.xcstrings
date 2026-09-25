@@ -421,6 +421,94 @@
         }
       }
     },
+    "Calls.log.declined" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call declined"
+          }
+        }
+      }
+    },
+    "Calls.log.declinedByContact" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call declined by contact"
+          }
+        }
+      }
+    },
+    "Calls.log.failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call failed"
+          }
+        }
+      }
+    },
+    "Calls.log.incoming" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Incoming call"
+          }
+        }
+      }
+    },
+    "Calls.log.missed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Missed call"
+          }
+        }
+      }
+    },
+    "Calls.log.noAnswer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No answer"
+          }
+        }
+      }
+    },
+    "Calls.log.otherDevice" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Answered on another device"
+          }
+        }
+      }
+    },
+    "Calls.log.outgoing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Outgoing call"
+          }
+        }
+      }
+    },
     "CallsList.action.delete" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1037,6 +1125,28 @@
         }
       }
     },
+    "Chat.forward.send" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send"
+          }
+        }
+      }
+    },
+    "Chat.header.account" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Account"
+          }
+        }
+      }
+    },
     "Chat.message.actions.copy" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1048,6 +1158,17 @@
         }
       }
     },
+    "Chat.message.actions.delete" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete"
+          }
+        }
+      }
+    },
     "Chat.message.actions.edit" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1055,6 +1176,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Edit"
+          }
+        }
+      }
+    },
+    "Chat.message.actions.forward" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forward…"
           }
         }
       }
@@ -1077,6 +1209,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Retry Sending"
+          }
+        }
+      }
+    },
+    "Chat.message.actions.sendUnencrypted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send without encryption"
+          }
+        }
+      }
+    },
+    "Chat.message.delete.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The message will be retracted for everyone in this chat."
           }
         }
       }
@@ -1114,6 +1268,28 @@
         }
       }
     },
+    "Chat.message.forwardedFrom" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forwarded from %@"
+          }
+        }
+      }
+    },
+    "Chat.message.forwardedFromWithDate" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forwarded from %@, %@"
+          }
+        }
+      }
+    },
     "Chat.message.reply.attachment" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1143,6 +1319,83 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "You"
+          }
+        }
+      }
+    },
+    "Chat.mute.day" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 day"
+          }
+        }
+      }
+    },
+    "Chat.mute.eightHours" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "8 hours"
+          }
+        }
+      }
+    },
+    "Chat.mute.forever" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forever"
+          }
+        }
+      }
+    },
+    "Chat.mute.hour" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 hour"
+          }
+        }
+      }
+    },
+    "Chat.mute.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mute"
+          }
+        }
+      }
+    },
+    "Chat.mute.unmute" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unmute"
+          }
+        }
+      }
+    },
+    "Chat.omemo.keys" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OMEMO keys…"
           }
         }
       }
@@ -1301,6 +1554,17 @@
         }
       }
     },
+    "ChatsList.actions.pin" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pin"
+          }
+        }
+      }
+    },
     "ChatsList.actions.sendMessage" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1308,6 +1572,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Send message"
+          }
+        }
+      }
+    },
+    "ChatsList.actions.unblock" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unblock contact"
+          }
+        }
+      }
+    },
+    "ChatsList.actions.unpin" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unpin"
+          }
+        }
+      }
+    },
+    "ChatsList.block.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Messages and calls from this contact will be refused by the server."
+          }
+        }
+      }
+    },
+    "ChatsList.draft" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Draft:"
           }
         }
       }
@@ -1422,6 +1730,28 @@
         }
       }
     },
+    "ChatsList.mentioned" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mentioned"
+          }
+        }
+      }
+    },
+    "ChatsList.muted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muted"
+          }
+        }
+      }
+    },
     "ChatsList.newChat" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1429,6 +1759,94 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "New chat"
+          }
+        }
+      }
+    },
+    "ChatsList.pinned" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pinned"
+          }
+        }
+      }
+    },
+    "ChatsList.preview.app" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "app"
+          }
+        }
+      }
+    },
+    "ChatsList.preview.attachments" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld attachments"
+          }
+        }
+      }
+    },
+    "ChatsList.preview.forwarded" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forwarded: %@"
+          }
+        }
+      }
+    },
+    "ChatsList.preview.photo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photo"
+          }
+        }
+      }
+    },
+    "ChatsList.preview.videoNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video message"
+          }
+        }
+      }
+    },
+    "ChatsList.preview.voice" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voice message"
+          }
+        }
+      }
+    },
+    "ChatsList.preview.webxdc" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App: %@"
           }
         }
       }
@@ -1461,7 +1879,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Self Notes"
+            "value" : "Saved messages"
           }
         }
       }
@@ -2277,6 +2695,226 @@
     },
     "Delete" : {
 
+    },
+    "DeviceLink.busy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asking the server for a code…"
+          }
+        }
+      }
+    },
+    "DeviceLink.copied" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied"
+          }
+        }
+      }
+    },
+    "DeviceLink.copy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy"
+          }
+        }
+      }
+    },
+    "DeviceLink.error.empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server answered without a code."
+          }
+        }
+      }
+    },
+    "DeviceLink.note" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The code disappears when this sheet closes. The token it carries stays valid on the server until it is used or expires."
+          }
+        }
+      }
+    },
+    "DeviceLink.qr.accessibility" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign-in code"
+          }
+        }
+      }
+    },
+    "DeviceLink.renew" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New code"
+          }
+        }
+      }
+    },
+    "DeviceLink.show" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show a sign-in code"
+          }
+        }
+      }
+    },
+    "DeviceLink.subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign this account in on another device without its password: show it this code, or paste the text."
+          }
+        }
+      }
+    },
+    "DeviceLink.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link a device"
+          }
+        }
+      }
+    },
+    "DeviceLinkScan.busy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signing in…"
+          }
+        }
+      }
+    },
+    "DeviceLinkScan.camera.denied" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera access is off for another.im. Allow it in Settings, or paste the code below."
+          }
+        }
+      }
+    },
+    "DeviceLinkScan.camera.none" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No camera here. Paste the code below."
+          }
+        }
+      }
+    },
+    "DeviceLinkScan.camera.settings" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Settings"
+          }
+        }
+      }
+    },
+    "DeviceLinkScan.invitation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That is an invitation to a contact, not a sign-in code. Sign in first, then open it from a chat."
+          }
+        }
+      }
+    },
+    "DeviceLinkScan.notACode" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That is not a sign-in code."
+          }
+        }
+      }
+    },
+    "DeviceLinkScan.paste" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Or paste the code"
+          }
+        }
+      }
+    },
+    "DeviceLinkScan.signIn" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in"
+          }
+        }
+      }
+    },
+    "DeviceLinkScan.subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On a device that is already signed in, open the account's settings and choose Link a device. Point the camera at the code it shows."
+          }
+        }
+      }
+    },
+    "DeviceLinkScan.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link this device"
+          }
+        }
+      }
     },
     "Edit name" : {
 
@@ -3466,6 +4104,149 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Typing Status"
+          }
+        }
+      }
+    },
+    "ProfileSetup.error.encode" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not encode the picture."
+          }
+        }
+      }
+    },
+    "ProfileSetup.error.save" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not save."
+          }
+        }
+      }
+    },
+    "ProfileSetup.error.unreadable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not read that picture."
+          }
+        }
+      }
+    },
+    "ProfileSetup.later" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Later"
+          }
+        }
+      }
+    },
+    "ProfileSetup.listed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "List me in the directory"
+          }
+        }
+      }
+    },
+    "ProfileSetup.listed.hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listed, anyone on this service can find you by name and see your picture. Unlisted, only people you accept can, and others need an invitation from you."
+          }
+        }
+      }
+    },
+    "ProfileSetup.name" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name"
+          }
+        }
+      }
+    },
+    "ProfileSetup.name.hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As the sign-in stated it. Your contacts see this name."
+          }
+        }
+      }
+    },
+    "ProfileSetup.photo.broker" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your picture, as the sign-in service provided it."
+          }
+        }
+      }
+    },
+    "ProfileSetup.photo.change" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change picture"
+          }
+        }
+      }
+    },
+    "ProfileSetup.photo.choose" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a picture"
+          }
+        }
+      }
+    },
+    "ProfileSetup.photo.none" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No picture"
+          }
+        }
+      }
+    },
+    "ProfileSetup.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is you"
           }
         }
       }
@@ -5001,6 +5782,193 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Get Help"
+          }
+        }
+      }
+    },
+    "Sso.broker.custom" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use a custom broker address"
+          }
+        }
+      }
+    },
+    "Sso.broker.custom.hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An https:// address your organisation gave you. Leave it empty to use the default."
+          }
+        }
+      }
+    },
+    "Sso.broker.label" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign-in service"
+          }
+        }
+      }
+    },
+    "Sso.continue" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue"
+          }
+        }
+      }
+    },
+    "Sso.error.badBrokerUrl" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The SSO broker address %@ is not a valid URL."
+          }
+        }
+      }
+    },
+    "Sso.error.brokerNotHttps" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The SSO broker address must start with https:// - the sign-in would otherwise send your new account's password in clear."
+          }
+        }
+      }
+    },
+    "Sso.error.brokerPlainHttp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The SSO broker %@ is not an https address; refusing to sign in over plain http."
+          }
+        }
+      }
+    },
+    "Sso.error.credentialType" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The sign-in service handed back a \"%@\" credential, which this app cannot use yet. Only a password is accepted."
+          }
+        }
+      }
+    },
+    "Sso.error.loopback" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not open a local port for the sign-in page to come back to."
+          }
+        }
+      }
+    },
+    "Sso.error.noAccount" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The sign-in service answered without an account."
+          }
+        }
+      }
+    },
+    "Sso.error.status" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The sign-in service answered %lld."
+          }
+        }
+      }
+    },
+    "Sso.error.unreachable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The sign-in service could not be reached."
+          }
+        }
+      }
+    },
+    "Sso.exchanging" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finishing the sign-in…"
+          }
+        }
+      }
+    },
+    "Sso.loopback.page" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signed in. You can close this page and return to the app."
+          }
+        }
+      }
+    },
+    "Sso.subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your organisation's sign-in page opens here. It identifies you and hands the app an account; nothing is typed into this app."
+          }
+        }
+      }
+    },
+    "Sso.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in via SSO"
+          }
+        }
+      }
+    },
+    "Sso.web.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in"
           }
         }
       }

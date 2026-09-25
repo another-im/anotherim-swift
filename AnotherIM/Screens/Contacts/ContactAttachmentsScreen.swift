@@ -1,14 +1,16 @@
-import AnotherXMPPC
 import SwiftfulRouting
 import SwiftUI
 import UIKit
 
+/// "Media, files and links" of one chat (MEDIA.md §5.1, porting guide A3a):
+/// four tabs over `message media`, newest first in month sections, 60 rows
+/// a page, with the counts from `message mediaCounts` on the tabs. What a
+/// cell shows comes from `AttachmentService`, as in a bubble.
 struct ContactAttachmentsScreen: View {
     @Environment(\.router) private var router
+    @Environment(\.openURL) private var openURL
     @StateObject private var viewModel: ContactAttachmentsViewModel
-    @State private var selection: ContactAttachmentSection = .media
-    @State private var previewPayload: ChatAttachmentPayload?
-    @State private var sharePayload: ChatAttachmentPayload?
+    @State private var viewerItem: AttachmentFileItem?
 
     init(viewModel: ContactAttachmentsViewModel) {
         _viewModel = StateObject(wrappedValue: viewModel)
@@ -16,10 +18,10 @@ struct ContactAttachmentsScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker(String(localized: .contactAttachmentsFilter), selection: $selection) {
-                ForEach(ContactAttachmentSection.allCases) { section in
-                    Text(section.title)
-                        .tag(section)
+            Picker(String(localized: .contactAttachmentsFilter), selection: $viewModel.tab) {
+                ForEach(ContactAttachmentsTab.allCases) { tab in
+                    Text(tabTitle(tab))
+                        .tag(tab)
                 }
             }
             .pickerStyle(.segmented)
@@ -43,14 +45,15 @@ struct ContactAttachmentsScreen: View {
         .task {
             await viewModel.activate()
         }
+        .onChange(of: viewModel.tab) { _, _ in
+            Task { await viewModel.loadFirstPageIfNeeded() }
+        }
         .onDisappear {
             viewModel.stop()
         }
-        .fullScreenCover(item: $previewPayload) { payload in
-            ChatAttachmentPreview(payload: payload)
-        }
-        .sheet(item: $sharePayload) { payload in
-            ChatAttachmentActivityView(item: payload.itemProvider)
+        .sheet(item: $viewerItem) { item in
+            AttachmentQuickLookView(url: item.url)
+                .ignoresSafeArea()
         }
         .alert(
             .globalError,
@@ -69,43 +72,41 @@ struct ContactAttachmentsScreen: View {
 private extension ContactAttachmentsScreen {
     @ViewBuilder
     var content: some View {
-        switch selection {
+        switch viewModel.tab {
         case .media:
             mediaContent
-
-        case .files:
-            filesContent
+        case .files, .voice:
+            rowsContent
+        case .links:
+            linksContent
         }
     }
 
     var mediaContent: some View {
         ScrollView {
-            if viewModel.mediaItems.isEmpty {
+            if viewModel.items.isEmpty {
                 emptyState
             } else {
-                LazyVStack(alignment: .leading, spacing: SharedStyle.Spacing.default) {
-                    ForEach(monthSections(viewModel.mediaItems)) { section in
-                        VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
-                            Text(monthTitle(section.month))
-                                .font(SharedStyle.Fonts.body3semibold)
-                                .foregroundStyle(SharedStyle.Colors.Text.sub)
-                                .textCase(.uppercase)
-                                .padding(.horizontal, SharedStyle.Padding.default)
-
+                LazyVStack(alignment: .leading, spacing: SharedStyle.Spacing.default, pinnedViews: [.sectionHeaders]) {
+                    ForEach(viewModel.sections) { section in
+                        Section {
                             LazyVGrid(columns: mediaColumns, spacing: 1) {
                                 ForEach(section.items) { item in
-                                    Button {
-                                        open(item.attachment)
-                                    } label: {
-                                        mediaPreview(item)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .disabled(viewModel.busyAttachmentIDs.contains(item.attachment.attachmentID))
-                                    .contextMenu {
-                                        attachmentMenu(item.attachment)
+                                    if let attachment = item.attachment {
+                                        Button {
+                                            open(attachment)
+                                        } label: {
+                                            mediaCell(item, attachment: attachment)
+                                        }
+                                        .buttonStyle(.plain)
+                                        .contextMenu {
+                                            attachmentMenu(attachment)
+                                        }
                                     }
                                 }
                             }
+                        } header: {
+                            monthHeader(section)
                         }
                     }
                 }
@@ -115,91 +116,131 @@ private extension ContactAttachmentsScreen {
         }
     }
 
-    var filesContent: some View {
-        List {
-            if viewModel.fileItems.isEmpty {
+    var rowsContent: some View {
+        ScrollView {
+            if viewModel.items.isEmpty {
                 emptyState
-                    .listRowBackground(Color.clear)
             } else {
-                ForEach(monthSections(viewModel.fileItems)) { section in
-                    Section {
-                        ForEach(section.items) { item in
-                            fileRow(item)
+                LazyVStack(alignment: .leading, spacing: SharedStyle.Spacing.default, pinnedViews: [.sectionHeaders]) {
+                    ForEach(viewModel.sections) { section in
+                        Section {
+                            ForEach(section.items) { item in
+                                if let attachment = item.attachment {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        AttachmentBubbleView(
+                                            attachment: attachment,
+                                            message: item.message,
+                                            owner: viewModel.owner,
+                                            chat: item.chat
+                                        )
+                                        Text(rowCaption(item))
+                                            .font(SharedStyle.Fonts.sub1)
+                                            .foregroundStyle(SharedStyle.Colors.Text.sub)
+                                    }
+                                    .padding(.horizontal, SharedStyle.Padding.default)
+                                    .padding(.vertical, SharedStyle.Padding.small)
+                                    Divider()
+                                        .padding(.leading, SharedStyle.Padding.default)
+                                }
+                            }
+                        } header: {
+                            monthHeader(section)
                         }
-                    } header: {
-                        Text(monthTitle(section.month))
-                            .textCase(.uppercase)
                     }
                 }
             }
 
             loadMoreButton
-                .listRowBackground(Color.clear)
         }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
     }
 
-    func fileRow(_ item: ContactAttachmentItem) -> some View {
-        let state = viewModel.state(for: item.attachment)
-        return Button {
-            open(item.attachment)
-        } label: {
-            HStack(spacing: SharedStyle.Spacing.default) {
-                Image(systemName: fileIconName(state.mediaType))
-                    .font(.title2)
-                    .foregroundStyle(SharedStyle.Colors.Elements.active)
-                    .frame(width: 44, height: 44)
-                    .background(
-                        SharedStyle.Colors.Elements.inactive.opacity(0.14),
-                        in: RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.medium)
-                    )
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(state.name)
-                        .font(SharedStyle.Fonts.body2semibold)
-                        .foregroundStyle(SharedStyle.Colors.Text.main)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-
-                    HStack(spacing: SharedStyle.Spacing.small) {
-                        Text(byteCountText(state))
-                        Text("·")
-                        Text(item.timestamp.formatted(date: .abbreviated, time: .omitted))
+    var linksContent: some View {
+        ScrollView {
+            if viewModel.items.isEmpty {
+                emptyState
+            } else {
+                LazyVStack(alignment: .leading, spacing: SharedStyle.Spacing.default, pinnedViews: [.sectionHeaders]) {
+                    ForEach(viewModel.sections) { section in
+                        Section {
+                            ForEach(section.items) { item in
+                                Button {
+                                    if let url = URL(string: item.link) {
+                                        openURL(url)
+                                    }
+                                } label: {
+                                    HStack(spacing: SharedStyle.Spacing.default) {
+                                        Image(systemName: "link")
+                                            .font(.title3)
+                                            .foregroundStyle(SharedStyle.Colors.Elements.active)
+                                            .frame(width: 44, height: 44)
+                                            .background(
+                                                SharedStyle.Colors.Elements.inactive.opacity(0.14),
+                                                in: RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default)
+                                            )
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(item.link)
+                                                .font(SharedStyle.Fonts.body2)
+                                                .foregroundStyle(SharedStyle.Colors.Elements.active)
+                                                .lineLimit(2)
+                                                .truncationMode(.middle)
+                                                .multilineTextAlignment(.leading)
+                                            Text(rowCaption(item))
+                                                .font(SharedStyle.Fonts.sub1)
+                                                .foregroundStyle(SharedStyle.Colors.Text.sub)
+                                        }
+                                        Spacer(minLength: 0)
+                                    }
+                                    .padding(.horizontal, SharedStyle.Padding.default)
+                                    .padding(.vertical, SharedStyle.Padding.small)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .contextMenu {
+                                    Button(.chatMessageActionsCopy, systemImage: "doc.on.doc") {
+                                        UIPasteboard.general.string = item.link
+                                    }
+                                }
+                                Divider()
+                                    .padding(.leading, SharedStyle.Padding.default)
+                            }
+                        } header: {
+                            monthHeader(section)
+                        }
                     }
-                    .font(SharedStyle.Fonts.body3)
-                    .foregroundStyle(SharedStyle.Colors.Text.sub)
-                }
-
-                Spacer()
-
-                if viewModel.busyAttachmentIDs.contains(item.attachment.attachmentID) || state.phase == .downloading {
-                    ProgressView()
-                        .controlSize(.small)
-                } else if state.phase == .remote {
-                    Image(systemName: "arrow.down.circle")
-                        .foregroundStyle(SharedStyle.Colors.Elements.inactive)
-                } else {
-                    Image(systemName: "chevron.right")
-                        .foregroundStyle(SharedStyle.Colors.Elements.inactive)
                 }
             }
+
+            loadMoreButton
         }
-        .buttonStyle(.plain)
-        .padding(.vertical, 2)
-        .disabled(viewModel.busyAttachmentIDs.contains(item.attachment.attachmentID))
-        .contextMenu {
-            attachmentMenu(item.attachment)
-        }
+    }
+
+    func monthHeader(_ section: ContactAttachmentsSection) -> some View {
+        Text(monthTitle(section.month))
+            .font(SharedStyle.Fonts.body3semibold)
+            .foregroundStyle(SharedStyle.Colors.Text.sub)
+            .textCase(.uppercase)
+            .padding(.horizontal, SharedStyle.Padding.default)
+            .padding(.vertical, SharedStyle.Padding.small)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(SharedStyle.Colors.Background.light)
     }
 
     var emptyState: some View {
         ContentUnavailableView(
             String(localized: .contactAttachmentsEmpty),
-            systemImage: selection == .media ? "photo.on.rectangle.angled" : "folder"
+            systemImage: emptyIcon
         )
         .frame(maxWidth: .infinity)
         .padding(.vertical, 48)
+    }
+
+    var emptyIcon: String {
+        switch viewModel.tab {
+        case .media: "photo.on.rectangle.angled"
+        case .files: "folder"
+        case .voice: "waveform"
+        case .links: "link"
+        }
     }
 
     @ViewBuilder
@@ -208,7 +249,7 @@ private extension ContactAttachmentsScreen {
             ProgressView()
                 .frame(maxWidth: .infinity)
                 .padding()
-        } else if viewModel.hasMore {
+        } else if viewModel.hasMore, !viewModel.items.isEmpty {
             Button(String(localized: .contactAttachmentsLoadOlder)) {
                 Task {
                     await viewModel.loadMore()
@@ -223,87 +264,109 @@ private extension ContactAttachmentsScreen {
         Array(repeating: GridItem(.flexible(minimum: 0), spacing: 1), count: 3)
     }
 
-    func mediaPreview(_ item: ContactAttachmentItem) -> some View {
-        let state = viewModel.state(for: item.attachment)
+    func mediaCell(_ item: ContactAttachmentsItem, attachment: TackyAttachment) -> some View {
+        let state = viewModel.state(of: attachment)
         return SharedStyle.Colors.Shape.separator
             .aspectRatio(1, contentMode: .fit)
             .overlay {
                 ZStack {
-                    if let data = state.thumbnailData, let image = UIImage(data: data) {
-                        Image(uiImage: image)
-                            .resizable()
-                            .scaledToFill()
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    } else {
-                        Image(
-                            systemName: state.mediaType?.hasPrefix("video/") == true
-                                ? "video.fill"
-                                : "photo.fill"
-                        )
-                        .font(.title)
-                        .foregroundStyle(SharedStyle.Colors.Elements.active)
-                    }
+                    ContactAttachmentsThumbnail(attachment: attachment, state: state)
 
-                    if viewModel.busyAttachmentIDs.contains(item.attachment.attachmentID) || state.phase == .downloading {
-                        ProgressView()
-                            .controlSize(.regular)
+                    switch state {
+                    case .loading(let fraction):
+                        AttachmentProgressRing(fraction: fraction, size: 32, lineWidth: 3)
+                    case .notLoaded:
+                        Image(systemName: "arrow.down.circle.fill")
+                            .font(.title2)
+                            .foregroundStyle(.white)
+                            .shadow(radius: 2)
+                    case .failed:
+                        Image(systemName: "exclamationmark.circle.fill")
+                            .font(.title2)
+                            .foregroundStyle(SharedStyle.Colors.Status.red)
+                            .shadow(radius: 2)
+                    case .loaded:
+                        if attachment.isVideo {
+                            ZStack(alignment: .bottomTrailing) {
+                                Color.clear
+                                Image(systemName: "play.fill")
+                                    .font(.title3)
+                                    .foregroundStyle(.white)
+                                    .shadow(radius: 2)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                if attachment.durationMilliseconds > 0 {
+                                    Text(AttachmentFormatting.duration(milliseconds: attachment.durationMilliseconds))
+                                        .font(SharedStyle.Fonts.sub2)
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 4)
+                                        .padding(.vertical, 2)
+                                        .background(.black.opacity(0.5), in: Capsule())
+                                        .padding(4)
+                                }
+                            }
+                        }
                     }
                 }
             }
             .clipped()
+            .contentShape(Rectangle())
     }
 
     @ViewBuilder
-    func attachmentMenu(_ attachment: AttachmentSnapshot) -> some View {
-        if viewModel.state(for: attachment).phase == .available {
+    func attachmentMenu(_ attachment: TackyAttachment) -> some View {
+        switch viewModel.state(of: attachment) {
+        case .loaded(let fileURL, _):
             Button(.chatAttachmentsOpen, systemImage: "eye") {
-                open(attachment)
+                viewerItem = AttachmentFileItem(url: fileURL)
             }
-            Button(.chatAttachmentsShare, systemImage: "square.and.arrow.up") {
-                share(attachment)
+            Button(role: .destructive) {
+                Task { await viewModel.remove(attachment) }
+            } label: {
+                Label(String(localized: "Chat.Attachments.deleteFromCache", defaultValue: "Delete from cache"), systemImage: "trash")
+            }
+        case .loading:
+            Button(role: .destructive) {
+                Task { await viewModel.cancel(attachment) }
+            } label: {
+                Label(String(localized: "Chat.Attachments.cancelDownload", defaultValue: "Cancel download"), systemImage: "xmark.circle")
+            }
+        case .notLoaded, .failed:
+            Button {
+                Task { await viewModel.fetch(attachment) }
+            } label: {
+                Label(String(localized: "Chat.Attachments.download", defaultValue: "Download"), systemImage: "arrow.down.circle")
             }
         }
     }
 
-    func open(_ attachment: AttachmentSnapshot) {
-        Task {
-            guard let content = await viewModel.content(for: attachment) else { return }
-            previewPayload = ChatAttachmentPayload(content: content)
+    func open(_ attachment: TackyAttachment) {
+        switch viewModel.state(of: attachment) {
+        case .loaded(let fileURL, _):
+            viewerItem = AttachmentFileItem(url: fileURL)
+        case .loading:
+            Task { await viewModel.cancel(attachment) }
+        case .notLoaded, .failed:
+            Task { await viewModel.fetch(attachment) }
         }
     }
 
-    func share(_ attachment: AttachmentSnapshot) {
-        Task {
-            guard let content = await viewModel.content(for: attachment) else { return }
-            sharePayload = ChatAttachmentPayload(content: content)
-        }
+    func rowCaption(_ item: ContactAttachmentsItem) -> String {
+        let date = item.date.formatted(date: .abbreviated, time: .shortened)
+        let sender = item.message.isOutgoing
+            ? String(localized: .chatMessageYou)
+            : (item.message.nick.isEmpty ? item.message.fromJID : item.message.nick)
+        return sender.isEmpty ? date : "\(sender) · \(date)"
     }
 
-    func byteCountText(_ state: AttachmentPresentationState) -> String {
-        guard state.byteCount >= 0 else { return state.mediaType ?? "" }
-        return ByteCountFormatter.string(fromByteCount: state.byteCount, countStyle: .file)
-    }
-
-    func fileIconName(_ mediaType: String?) -> String {
-        guard let mediaType = mediaType?.lowercased() else { return "doc.fill" }
-        if mediaType.hasPrefix("audio/") { return "waveform" }
-        if mediaType == "application/pdf" { return "doc.richtext.fill" }
-        return "doc.fill"
-    }
-
-    func monthSections(_ items: [ContactAttachmentItem]) -> [ContactAttachmentMonthSection] {
-        let calendar = Calendar.autoupdatingCurrent
-        let grouped = Dictionary(grouping: items) { item in
-            let components = calendar.dateComponents([.year, .month], from: item.timestamp)
-            return calendar.date(from: components) ?? item.timestamp
+    func tabTitle(_ tab: ContactAttachmentsTab) -> String {
+        let title: String = switch tab {
+        case .media: String(localized: .contactAttachmentsMedia)
+        case .files: String(localized: .contactAttachmentsFiles)
+        case .voice: String(localized: "ContactAttachments.voice", defaultValue: "Voice")
+        case .links: String(localized: "ContactAttachments.links", defaultValue: "Links")
         }
-        return grouped.map { month, items in
-            ContactAttachmentMonthSection(
-                month: month,
-                items: items.sorted { $0.timestamp > $1.timestamp }
-            )
-        }
-        .sorted { $0.month > $1.month }
+        guard let count = viewModel.counts[tab.countKey], count > 0 else { return title }
+        return "\(title) \(count)"
     }
 
     func monthTitle(_ month: Date) -> String {
@@ -320,67 +383,119 @@ private extension ContactAttachmentsScreen {
     }
 }
 
-private enum ContactAttachmentSection: String, CaseIterable, Identifiable {
+/// A grid cell's picture: the store's preview, else the sender's thumbnail.
+private struct ContactAttachmentsThumbnail: View {
+    let attachment: TackyAttachment
+    let state: AttachmentState
+
+    @State private var image: UIImage?
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let data = attachment.thumbData, let thumb = UIImage(data: data) {
+                Image(uiImage: thumb)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                Image(systemName: attachment.isVideo ? "video.fill" : "photo.fill")
+                    .font(.title)
+                    .foregroundStyle(SharedStyle.Colors.Elements.active)
+            }
+        }
+        .task(id: state) {
+            guard case .loaded(let fileURL, let previewURL) = state else {
+                image = nil
+                return
+            }
+            let source = previewURL ?? (attachment.isVideo ? nil : fileURL)
+            guard let source else { return }
+            image = await Task.detached(priority: .userInitiated) {
+                UIImage(contentsOfFile: source.path)?.preparingThumbnail(of: CGSize(width: 320, height: 320))
+            }.value
+        }
+    }
+}
+
+// MARK: - Model
+
+enum ContactAttachmentsTab: String, CaseIterable, Identifiable, Sendable {
     case media
     case files
+    case voice
+    case links
 
     var id: String {
         rawValue
     }
 
-    var title: String {
+    /// The `kind` `message media` takes for the tab.
+    var queryKind: String {
         switch self {
-        case .media:
-            String(localized: .contactAttachmentsMedia)
-
-        case .files:
-            String(localized: .contactAttachmentsFiles)
+        case .media: "media"
+        case .files: "file"
+        case .voice: "audio"
+        case .links: "link"
         }
+    }
+
+    /// The key of `message mediaCounts` for the tab's count.
+    var countKey: String {
+        queryKind
     }
 }
 
-private struct ContactAttachmentMonthSection: Identifiable {
+/// One cell or row: an attachment of a message, or one link out of its body.
+struct ContactAttachmentsItem: Equatable, Identifiable, Sendable {
+    let id: String
+    let timestamp: Int64
+    let chat: BareJID
+    let message: TackyMessage
+    /// The attachment, or `nil` for a link.
+    let attachment: TackyAttachment?
+    /// The link, or `""` for an attachment.
+    let link: String
+
+    var date: Date {
+        dateFromMicroseconds(timestamp)
+    }
+}
+
+struct ContactAttachmentsSection: Equatable, Identifiable, Sendable {
     let month: Date
-    let items: [ContactAttachmentItem]
+    let items: [ContactAttachmentsItem]
 
     var id: Date {
         month
     }
 }
 
-struct ContactAttachmentItem: Equatable, Identifiable {
-    let localID: String
-    let timestamp: Date
-    let attachment: AttachmentSnapshot
-
-    var id: String {
-        "\(localID):\(attachment.attachmentID)"
-    }
-
-    var isMedia: Bool {
-        let mediaType = AttachmentMetadata.mediaType(for: attachment)
-        return mediaType?.hasPrefix("image/") == true
-            || mediaType?.hasPrefix("video/") == true
-    }
-}
-
 @MainActor
 final class ContactAttachmentsViewModel: ObservableObject {
-    @Published private(set) var items: [ContactAttachmentItem] = []
-    @Published private(set) var attachmentStates: [String: AttachmentPresentationState] = [:]
-    @Published private(set) var busyAttachmentIDs: Set<String> = []
+    static let pageSize = 60
+
+    @Published var tab: ContactAttachmentsTab = .media
+    @Published private(set) var items: [ContactAttachmentsItem] = []
+    @Published private(set) var counts: [String: Int] = [:]
     @Published private(set) var hasMore = true
     @Published private(set) var isLoading = false
     @Published var errorMessage: String?
 
+    let owner: BareJID
     let peerJID: BareJID
 
-    private let owner: BareJID
     private let appEnv: AppEnvironment
     private let attachmentService: AttachmentService?
-    private var before: MessageCursor?
+    private var states: [String: AttachmentState] = [:]
+    private var before: Int64?
+    private var loadedTab: ContactAttachmentsTab?
+    private var generation = 0
     private var eventsTask: Task<Void, Never>?
-    private var hasLoadedPage = false
 
     init(appEnv: AppEnvironment, owner: BareJID, peerJID: BareJID) {
         self.appEnv = appEnv
@@ -393,18 +508,33 @@ final class ContactAttachmentsViewModel: ObservableObject {
         eventsTask?.cancel()
     }
 
-    var mediaItems: [ContactAttachmentItem] {
-        items.filter(\.isMedia)
-    }
-
-    var fileItems: [ContactAttachmentItem] {
-        items.filter { !$0.isMedia }
+    /// Items in month sections, newest month first, keeping the rows' order.
+    var sections: [ContactAttachmentsSection] {
+        let calendar = Calendar.autoupdatingCurrent
+        var out: [ContactAttachmentsSection] = []
+        var current: (month: Date, items: [ContactAttachmentsItem])?
+        for item in items {
+            let components = calendar.dateComponents([.year, .month], from: item.date)
+            let month = calendar.date(from: components) ?? item.date
+            if let open = current, open.month == month {
+                current = (month, open.items + [item])
+            } else {
+                if let open = current {
+                    out.append(ContactAttachmentsSection(month: open.month, items: open.items))
+                }
+                current = (month, [item])
+            }
+        }
+        if let open = current {
+            out.append(ContactAttachmentsSection(month: open.month, items: open.items))
+        }
+        return out
     }
 
     func activate() async {
         startAttachmentEvents()
-        guard !hasLoadedPage else { return }
-        await loadMore()
+        await loadCounts()
+        await loadFirstPageIfNeeded()
     }
 
     func stop() {
@@ -412,60 +542,152 @@ final class ContactAttachmentsViewModel: ObservableObject {
         eventsTask = nil
     }
 
+    /// The first page of the current tab, unless it is already showing.
+    func loadFirstPageIfNeeded() async {
+        guard loadedTab != tab else { return }
+        loadedTab = tab
+        generation += 1
+        items = []
+        before = nil
+        hasMore = true
+        await loadMore()
+    }
+
     func loadMore() async {
         guard !isLoading, hasMore else { return }
         isLoading = true
         defer { isLoading = false }
-
+        let generation = generation
+        let tab = tab
         do {
             let runtime = try appEnv.xmppRuntime()
-            let page = try await runtime.messagePageSnapshot(
-                for: peerJID,
-                before: before,
-                limit: 100,
-                account: owner
+            let rows = try await runtime.api.messageMedia(
+                owner.rawValue,
+                chat: peerJID.rawValue,
+                kind: tab.queryKind,
+                limit: Self.pageSize,
+                before: before
             )
-            hasLoadedPage = true
-            before = page.before
-            hasMore = page.hasMore && page.before != nil
+            guard generation == self.generation else { return }
+            hasMore = rows.count >= Self.pageSize
+            before = rows.last?.timestamp
+            let existing = Set(items.map(\.id))
+            let incoming = Self.items(of: rows, tab: tab, chat: peerJID).filter { !existing.contains($0.id) }
+            items.append(contentsOf: incoming)
+            await refreshStates(for: incoming)
+        } catch {
+            guard generation == self.generation else { return }
+            hasMore = false
+            errorMessage = XMPPError.from(error).message
+        }
+    }
 
-            let incoming = page.items.flatMap { message in
-                message.attachments.map { attachment in
-                    ContactAttachmentItem(
-                        localID: message.localID,
+    func state(of attachment: TackyAttachment) -> AttachmentState {
+        states[attachment.url] ?? .notLoaded
+    }
+
+    func fetch(_ attachment: TackyAttachment) async {
+        guard let attachmentService else {
+            errorMessage = XMPPError.notRunning.message
+            return
+        }
+        await attachmentService.fetch(attachment, account: owner, chat: peerJID, automatic: false)
+    }
+
+    func cancel(_ attachment: TackyAttachment) async {
+        await attachmentService?.cancel(attachment, account: owner)
+    }
+
+    func remove(_ attachment: TackyAttachment) async {
+        await attachmentService?.remove(attachment, account: owner)
+    }
+
+    // MARK: - Rows to items
+
+    /// A message with three pictures is three cells; a body with two
+    /// addresses is two rows. Kinds a tab does not show are skipped: the
+    /// `file` page answers whole rows, and a row's picture belongs to Media.
+    static func items(of rows: [TackyMessage], tab: ContactAttachmentsTab, chat: BareJID) -> [ContactAttachmentsItem] {
+        var out: [ContactAttachmentsItem] = []
+        for message in rows {
+            let rowChat = (try? BareJID(chat: message.raw["chat_jid"].stringValue)) ?? (try? BareJID(chat: message.jid)) ?? chat
+            let attachments = message.attachments
+            for (index, attachment) in attachments.enumerated() {
+                guard !attachment.url.isEmpty, tab.shows(attachment) else { continue }
+                out.append(ContactAttachmentsItem(
+                    id: "\(message.timestamp):\(rowChat.rawValue):\(index)",
+                    timestamp: message.timestamp,
+                    chat: rowChat,
+                    message: message,
+                    attachment: attachment,
+                    link: ""
+                ))
+            }
+            if tab == .links {
+                for (index, link) in extractLinks(message.body, attachments: attachments).enumerated() {
+                    out.append(ContactAttachmentsItem(
+                        id: "\(message.timestamp):\(rowChat.rawValue):l\(index)",
                         timestamp: message.timestamp,
-                        attachment: attachment
-                    )
+                        chat: rowChat,
+                        message: message,
+                        attachment: nil,
+                        link: link
+                    ))
                 }
             }
-            let existingIDs = Set(items.map(\.id))
-            let unique = incoming.filter { !existingIDs.contains($0.id) }
-            items.append(contentsOf: unique)
-            await refreshPresentationStates(for: unique)
-        } catch {
-            errorMessage = error.localizedDescription
         }
+        return out
     }
 
-    func state(for attachment: AttachmentSnapshot) -> AttachmentPresentationState {
-        attachmentStates[attachment.attachmentID] ?? .remote(attachment)
+    /// The `http://` and `https://` addresses in a body, in order, once each,
+    /// with a sentence's trailing punctuation taken off and the message's own
+    /// attachment URLs left out (an OOB share repeats its URL in the body).
+    static func extractLinks(_ body: String, attachments: [TackyAttachment]) -> [String] {
+        guard !body.isEmpty else { return [] }
+        var own = Set<String>()
+        for attachment in attachments {
+            own.insert(attachment.url)
+            if let https = attachment.httpsURL?.absoluteString {
+                own.insert(https)
+            }
+        }
+        guard let regex = try? NSRegularExpression(pattern: "https?://[^\\s<>\"'`]+", options: [.caseInsensitive]) else { return [] }
+        let range = NSRange(body.startIndex ..< body.endIndex, in: body)
+        var out: [String] = []
+        for match in regex.matches(in: body, options: [], range: range) {
+            guard let matchRange = Range(match.range, in: body) else { continue }
+            let link = trimLink(String(body[matchRange]))
+            guard !link.isEmpty, !own.contains(link), !out.contains(link) else { continue }
+            out.append(link)
+        }
+        return out
     }
 
-    func content(for attachment: AttachmentSnapshot) async -> AttachmentContent? {
-        guard let attachmentService else {
-            errorMessage = XMPPError.from(code: AXC_STATUS_NOT_INITIALIZED).localizedDescription
-            return nil
+    private static func trimLink(_ hit: String) -> String {
+        var url = hit
+        while let last = url.last {
+            if ".,;:!?'\"".contains(last) {
+                url.removeLast()
+            } else if last == ")" {
+                let opens = url.filter { $0 == "(" }.count
+                let closes = url.filter { $0 == ")" }.count
+                guard closes > opens else { break }
+                url.removeLast()
+            } else {
+                break
+            }
         }
-        guard busyAttachmentIDs.insert(attachment.attachmentID).inserted else { return nil }
-        defer {
-            busyAttachmentIDs.remove(attachment.attachmentID)
-        }
+        return url
+    }
+}
 
-        do {
-            return try await attachmentService.content(for: attachment, account: owner)
-        } catch {
-            errorMessage = error.localizedDescription
-            return nil
+private extension ContactAttachmentsTab {
+    func shows(_ attachment: TackyAttachment) -> Bool {
+        switch self {
+        case .media: attachment.isImage || attachment.isVideo
+        case .files: !attachment.isImage && !attachment.isVideo && !attachment.isAudio
+        case .voice: attachment.isAudio
+        case .links: false
         }
     }
 }
@@ -477,20 +699,27 @@ private extension ContactAttachmentsViewModel {
             let events = await attachmentService.events()
             for await event in events {
                 guard !Task.isCancelled else { return }
-                guard let self, event.account == owner else { continue }
-                guard items.contains(where: { $0.attachment.attachmentID == event.attachmentID }) else {
-                    continue
-                }
-                attachmentStates[event.attachmentID] = event.state
+                guard let self, !event.isUpload, event.account == owner else { continue }
+                guard items.contains(where: { $0.attachment?.url == event.url }) else { continue }
+                states[event.url] = event.state
+                objectWillChange.send()
             }
         }
     }
 
-    func refreshPresentationStates(for items: [ContactAttachmentItem]) async {
+    func loadCounts() async {
+        guard let runtime = try? appEnv.xmppRuntime() else { return }
+        if let counts = try? await runtime.api.messageMediaCounts(owner.rawValue, chat: peerJID.rawValue) {
+            self.counts = counts
+        }
+    }
+
+    func refreshStates(for items: [ContactAttachmentsItem]) async {
         guard let attachmentService else { return }
         for item in items {
-            let state = await attachmentService.presentation(for: item.attachment, account: owner)
-            attachmentStates[item.attachment.attachmentID] = state
+            guard let attachment = item.attachment else { continue }
+            states[attachment.url] = await attachmentService.state(of: attachment, account: owner)
         }
+        objectWillChange.send()
     }
 }

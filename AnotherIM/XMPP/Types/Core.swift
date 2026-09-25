@@ -1,39 +1,32 @@
-import AnotherXMPPC
 import Foundation
 
-private func decodeCString(_ buffer: [CChar]) -> String? {
-    let bytes = buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }
-    return String(bytes: bytes, encoding: .utf8)
-}
-
-struct BareJID: Comparable, Hashable, Identifiable {
+/// A bare JID (`local@domain` or `domain`), lowercased, with no resource.
+///
+/// The backend does the real normalisation (stringprep, the `?join` suffix
+/// of a room); this type only refuses what cannot be a JID at all, so a
+/// screen can validate what is typed before sending it.
+struct BareJID: Comparable, Hashable, Identifiable, Sendable, Codable {
     let rawValue: String
 
     init(_ rawValue: String) throws {
         let candidate = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        var parsed = axc_jid_t()
-        let parseResult = candidate.withCString { pointer in
-            axc_jid_parse(&parsed, pointer)
-        }
-        guard parseResult == AXC_STATUS_OK else {
+        guard !candidate.isEmpty, !candidate.contains("/"), !candidate.contains(" "),
+              !candidate.hasPrefix("@"), !candidate.hasSuffix("@"),
+              candidate.filter({ $0 == "@" }).count <= 1
+        else {
             throw XMPPError.invalidJID(rawValue)
         }
+        let atIndex = candidate.firstIndex(of: "@")
+        let domain = atIndex.map { String(candidate[candidate.index(after: $0)...]) } ?? candidate
+        guard !domain.isEmpty, !domain.hasPrefix("."), !domain.hasSuffix("."), !domain.contains("@") else {
+            throw XMPPError.invalidJID(rawValue)
+        }
+        self.rawValue = candidate.lowercased()
+    }
 
-        let capacity = Int(AXC_JID_LOCALPART_MAX + AXC_JID_DOMAIN_MAX + AXC_JID_RESOURCE_MAX + 3)
-        var bareBuffer = [CChar](repeating: 0, count: capacity)
-        var fullBuffer = [CChar](repeating: 0, count: capacity)
-        let bareResult = axc_jid_format_bare(&parsed, &bareBuffer, bareBuffer.count)
-        let fullResult = axc_jid_format_full(&parsed, &fullBuffer, fullBuffer.count)
-        guard bareResult == AXC_STATUS_OK, fullResult == AXC_STATUS_OK else {
-            throw XMPPError.invalidJID(rawValue)
-        }
-
-        let bare = decodeCString(bareBuffer)
-        let full = decodeCString(fullBuffer)
-        guard let bare, let full, bare == full else {
-            throw XMPPError.invalidJID(rawValue)
-        }
-        self.rawValue = bare
+    /// The bare JID a chat row names, with a room's `?join` suffix taken off.
+    init(chat: String) throws {
+        try self.init(ChatEntry.stripJoin(chat))
     }
 
     var id: String {
@@ -55,35 +48,34 @@ struct BareJID: Comparable, Hashable, Identifiable {
     }
 }
 
-struct XMPPClientID: Hashable {
-    let rawValue: UInt64
-}
-
-struct XMPPOperationID: Hashable {
-    let rawValue: UInt64
-}
-
-enum XMPPClientPurpose {
-    case account(BareJID)
-    case login(BareJID)
-    case registration(serviceDomain: String)
-
-    var account: BareJID? {
-        guard case .account(let bareJID) = self else { return nil }
-        return bareJID
-    }
-}
-
-enum XMPPConnectionState: Equatable {
+/// Where an account's session stands, from `conn State` and the errors
+/// around it (connection.tcl: `disconnected | connecting | authenticating |
+/// binding | connected | waiting | suspended`).
+enum XMPPConnectionState: Equatable, Sendable {
+    /// Not enabled, or never dialled.
     case stopped
     case connecting
     case authenticating
+    /// `binding`: resource bind and the catch-up before the session is usable.
     case synchronizing
     case ready
-    case disconnecting
     case suspended
+    /// `waiting`: reconnecting in `retryInMilliseconds`, after `attempt` failures.
     case reconnecting(attempt: UInt32, retryInMilliseconds: UInt32)
+    /// The last `conn AuthError`, `ConnError` or `Disconnected`, in the backend's words.
     case failed(XMPPError)
+
+    init(wire state: TackyConnState, retryIn: Int = 0, attempt: Int = 0) {
+        switch state {
+        case .disconnected: self = .stopped
+        case .connecting: self = .connecting
+        case .authenticating: self = .authenticating
+        case .binding: self = .synchronizing
+        case .connected: self = .ready
+        case .suspended: self = .suspended
+        case .waiting: self = .reconnecting(attempt: UInt32(max(attempt, 0)), retryInMilliseconds: UInt32(max(retryIn, 0)))
+        }
+    }
 
     var permitsOnlineActions: Bool {
         switch self {
@@ -94,69 +86,73 @@ enum XMPPConnectionState: Equatable {
             return false
         }
     }
-}
 
-extension XMPPConnectionState {
-    init(_ value: axc_client_lifecycle_snapshot_t) {
-        switch value.state {
-        case AXC_CLIENT_STOPPED:
-            self = .stopped
-
-        case AXC_CLIENT_CONNECTING:
-            self = .connecting
-
-        case AXC_CLIENT_AUTHENTICATING:
-            self = .authenticating
-
-        case AXC_CLIENT_SYNCHRONIZING:
-            self = .synchronizing
-
-        case AXC_CLIENT_READY:
-            self = .ready
-
-        case AXC_CLIENT_DISCONNECTING:
-            self = .disconnecting
-
-        case AXC_CLIENT_SUSPENDED:
-            self = .suspended
-
-        case AXC_CLIENT_RESUMING:
-            self = .connecting
-
-        case AXC_CLIENT_RECONNECT_WAIT:
-            self = .reconnecting(
-                attempt: value.reconnect_attempt,
-                retryInMilliseconds: UInt32(clamping: value.reconnect_delay_ms)
-            )
-
-        case AXC_CLIENT_FAILED:
-            self = .failed(XMPPError.from(code: AXC_STATUS_INTERNAL))
-
+    var isLive: Bool {
+        switch self {
+        case .stopped, .failed:
+            return false
         default:
-            self = .failed(XMPPError.from(code: AXC_STATUS_INTERNAL))
+            return true
         }
     }
 }
 
-enum RosterSubscription: Equatable {
+// MARK: - Roster and presence, as the screens read them
+
+enum RosterSubscription: Equatable, Sendable {
     case none
     case to
     case from
     case both
+
+    init(wire: String) {
+        switch wire {
+        case "to": self = .to
+        case "from": self = .from
+        case "both": self = .both
+        default: self = .none
+        }
+    }
 }
 
-enum RosterAsk: Equatable {
+enum RosterAsk: Equatable, Sendable {
     case none
     case subscribe
+
+    init(wire: String) {
+        self = wire == "subscribe" ? .subscribe : .none
+    }
 }
 
-struct RosterContactSnapshot: Comparable, Equatable, Identifiable {
+/// One contact of the roster, from a `roster_item` row.
+struct RosterContactSnapshot: Comparable, Equatable, Identifiable, Sendable {
     let jid: BareJID
     let name: String?
     let subscription: RosterSubscription
     let ask: RosterAsk
     let approved: Bool
     let groups: [String]
+
+    init(jid: BareJID, name: String?, subscription: RosterSubscription, ask: RosterAsk, approved: Bool, groups: [String]) {
+        self.jid = jid
+        self.name = name
+        self.subscription = subscription
+        self.ask = ask
+        self.approved = approved
+        self.groups = groups
+    }
+
+    init?(_ item: RosterItem) {
+        guard let jid = try? BareJID(item.jid) else { return nil }
+        self.init(
+            jid: jid,
+            name: item.name.isEmpty ? nil : item.name,
+            subscription: RosterSubscription(wire: item.subscription),
+            ask: RosterAsk(wire: item.ask),
+            approved: item.approved,
+            groups: item.groups
+        )
+    }
 
     var id: BareJID {
         jid
@@ -169,20 +165,37 @@ struct RosterContactSnapshot: Comparable, Equatable, Identifiable {
     }
 }
 
-struct RosterSnapshot: Equatable {
-    let version: String?
+struct RosterSnapshot: Equatable, Sendable {
     let items: [RosterContactSnapshot]
+
+    init(items: [RosterContactSnapshot]) {
+        self.items = items
+    }
+
+    init(_ rows: [RosterItem]) {
+        items = rows.compactMap(RosterContactSnapshot.init).sorted()
+    }
 }
 
-enum PresenceShow: Equatable {
+enum PresenceShow: Equatable, Sendable {
     case available
     case chat
     case away
     case extendedAway
     case doNotDisturb
+
+    init(wire: String) {
+        switch wire {
+        case "chat": self = .chat
+        case "away": self = .away
+        case "xa": self = .extendedAway
+        case "dnd": self = .doNotDisturb
+        default: self = .available
+        }
+    }
 }
 
-struct PresenceResourceSnapshot: Equatable, Identifiable {
+struct PresenceResourceSnapshot: Equatable, Identifiable, Sendable {
     let fullJID: String
     let resource: String
     let show: PresenceShow
@@ -194,15 +207,15 @@ struct PresenceResourceSnapshot: Equatable, Identifiable {
     }
 }
 
-struct PresenceContactSnapshot: Equatable, Identifiable {
+/// A contact's presence: the best resource and every resource, from
+/// `presence get` and `presence resources`.
+struct PresenceContactSnapshot: Equatable, Identifiable, Sendable {
     let jid: BareJID
     let selectedFullJID: String?
     let show: PresenceShow
     let status: String?
     let priority: Int
     let resources: [PresenceResourceSnapshot]
-    let pendingInboundSubscription: Bool
-    let pendingOutboundSubscription: Bool
 
     var id: BareJID {
         jid
@@ -211,135 +224,89 @@ struct PresenceContactSnapshot: Equatable, Identifiable {
     var isAvailable: Bool {
         !resources.isEmpty
     }
+
+    static func offline(_ jid: BareJID) -> PresenceContactSnapshot {
+        PresenceContactSnapshot(jid: jid, selectedFullJID: nil, show: .available, status: nil, priority: 0, resources: [])
+    }
+
+    init(jid: BareJID, selectedFullJID: String?, show: PresenceShow, status: String?, priority: Int, resources: [PresenceResourceSnapshot]) {
+        self.jid = jid
+        self.selectedFullJID = selectedFullJID
+        self.show = show
+        self.status = status
+        self.priority = priority
+        self.resources = resources
+    }
+
+    /// `resources` as `presence resources` answers it: keyed by the
+    /// **resource name** (presencemod.tcl), not the full JID; a key that
+    /// already carries the bare JID is taken as a full JID.
+    init(jid: BareJID, best: TackyPresence, resources: [String: TackyPresence]) {
+        let list = resources
+            .filter { $0.value.isOnline }
+            .map { key, presence -> PresenceResourceSnapshot in
+                let resource: String
+                let fullJID: String
+                if let slash = key.firstIndex(of: "/"), key.hasPrefix(jid.rawValue) {
+                    resource = String(key[key.index(after: slash)...])
+                    fullJID = key
+                } else {
+                    resource = key
+                    fullJID = key.isEmpty ? jid.rawValue : "\(jid.rawValue)/\(key)"
+                }
+                return PresenceResourceSnapshot(
+                    fullJID: fullJID,
+                    resource: resource,
+                    show: PresenceShow(wire: presence.show),
+                    status: presence.status.isEmpty ? nil : presence.status,
+                    priority: presence.priority
+                )
+            }
+            .sorted { $0.priority > $1.priority }
+        self.init(
+            jid: jid,
+            selectedFullJID: list.first?.fullJID,
+            show: PresenceShow(wire: best.show),
+            status: best.status.isEmpty ? nil : best.status,
+            priority: best.priority,
+            resources: best.isOnline ? list : []
+        )
+    }
 }
 
-struct PresenceRosterSnapshot: Equatable {
-    let contacts: [PresenceContactSnapshot]
-}
-
-struct NickSnapshot: Equatable {
+struct NickSnapshot: Equatable, Sendable {
     let jid: BareJID
     let value: String?
 }
 
-struct AvatarSnapshot: Equatable {
+struct VCardSnapshot: Equatable, Sendable {
     let jid: BareJID
-    let hash: String?
-    let mimeType: String?
-    let byteCount: Int
-    let width: UInt32
-    let height: UInt32
-    let data: Data
+    let fullName: String?
+    let nickname: String?
+
+    init(jid: BareJID, fullName: String?, nickname: String?) {
+        self.jid = jid
+        self.fullName = fullName
+        self.nickname = nickname
+    }
+
+    init(jid: BareJID, _ info: VCardInfo) {
+        self.init(
+            jid: jid,
+            fullName: info.fullName.isEmpty ? nil : info.fullName,
+            nickname: info.nickname.isEmpty ? nil : info.nickname
+        )
+    }
 }
 
-struct AvatarPublish: Equatable {
-    let data: Data
-    let mimeType: String
-    let width: UInt32
-    let height: UInt32
-}
-
-struct VCardSnapshot: Equatable {
-    let jid: BareJID
+struct VCardUpdate: Equatable, Sendable {
     let fullName: String?
     let nickname: String?
 }
 
-struct VCardUpdate: Equatable {
-    let fullName: String?
-    let nickname: String?
-}
-
-struct BookmarkSnapshot: Equatable, Identifiable {
-    let roomJID: BareJID
-    let name: String?
-    let autojoin: Bool
-    let nick: String?
-    let password: String?
-    let extensionsXML: String?
-
-    var id: BareJID {
-        roomJID
-    }
-}
-
-struct BookmarkUpdate: Equatable {
-    let roomJID: BareJID
-    let name: String?
-    let autojoin: Bool
-    let nick: String?
-    let password: String?
-    let extensionsXML: String?
-}
-
-struct CertificateChallenge: Equatable {
-    enum TLSMode: Equatable {
-        case startTLS
-        case directTLS
-    }
-
-    let id: UInt64
-    let domain: String
-    let host: String
-    let port: UInt16
-    let tlsMode: TLSMode
-    let verifyResult: Int32
-    let verifyError: String?
-    let problems: [String]
-    let subjectSummary: String?
-    let issuerSummary: String?
-    let serialHex: String?
-    let notBefore: String?
-    let notAfter: String?
-    let fingerprintSHA256: String
-    let subjectAlternativeNames: [String]
-}
-
-struct RegistrationMedia: Equatable {
+struct AvatarPublish: Equatable, Sendable {
+    let data: Data
     let mimeType: String
-    let uri: String
-    let data: Data?
-}
-
-struct RegistrationOption: Equatable {
-    let label: String?
-    let value: String
-}
-
-struct RegistrationField: Equatable {
-    let variable: String
-    let type: String
-    let label: String?
-    let description: String?
-    let required: Bool
-    let hidden: Bool
-    let fixed: Bool
-    let values: [String]
-    let options: [RegistrationOption]
-    let media: [RegistrationMedia]
-}
-
-struct RegistrationFlow: Equatable {
-    let identifier: String
-    let challengeTypes: [String]
-}
-
-struct RegistrationChallenge: Equatable {
-    enum Kind: Equatable {
-        case form
-        case outOfBand
-        case unknown
-    }
-
-    let kind: Kind
-    let title: String?
-    let instructions: String?
-    let outOfBandURL: URL?
-    let outOfBandDescription: String?
-    let fields: [RegistrationField]
-}
-
-struct RegistrationSuccess: Equatable {
-    let jid: String?
-    let username: String?
+    let width: UInt32
+    let height: UInt32
 }

@@ -1,4 +1,4 @@
-# another-im-ios -- the Swift client over the FFI crate inside another-tacky.
+# another-im-ios -- the Swift client over another-tacky (the Tacky JSON protocol).
 #
 #   make help      what every target does
 #
@@ -22,10 +22,10 @@ TACKY_ROOT ?=
 TACKY      ?= $(or $(TACKY_ROOT),$(if $(wildcard ../another-tacky/Makefile),../another-tacky,another-tacky))
 XCODEGEN   ?= xcodegen
 
-# The Swift package project.yml links: the FFI crate today; the plan
-# (TACKY-MIGRATION.md, Phase 0) moves it to dist/ios once ios.mk has produced
-# the archive on a Mac.
-PACKAGE_DIR := another-xmpp-ffi
+# The Swift package project.yml links: another-tacky/dist/ios, the
+# xcframework and Package.swift that ios.mk `libtacky-ios` produces on a Mac
+# (TACKY-MIGRATION.md, Phase 0).
+PACKAGE_DIR := dist/ios
 
 .PHONY: help deps tacky-checkout project clean
 

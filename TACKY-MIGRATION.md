@@ -362,3 +362,136 @@ more), before anything has been executed:
 | 3 remove the FFI crate | S |
 | 4 verification suites | M |
 | G1 in another-tacky and the session crate | L |
+
+---
+
+## 8. The port as written (2026-09-25, blind: no Mac has compiled a line of it)
+
+Phases 1 to 3 were written in one day on Linux, on branch `tacky-migration`,
+with the priorities the user set that day: **the PEP sync of drafts and
+mutes first** (NOTIFY.md), then SSO and the QR sign-in (device linking),
+WebXDC, and the rest of what the Qt client has. Nothing here has been
+compiled; the first `xcodebuild` on a Mac will find the type errors, and
+this section is the map for whoever fixes them. README.md's rule stands:
+assume anything unexecuted is broken.
+
+### 8.1 The layer (`AnotherIM/Tacky/`)
+
+| file | what |
+|---|---|
+| `JSONValue.swift` | one JSON value, the three spellings of a boolean (`true`, `1`, `"1"`), a compact serialiser with sorted keys; `TackyArgs` = `[String: JSONValue]` |
+| `TackyTransport.swift` | the `TackyTransport` protocol; `LibraryTransport` over the three functions of `tacky.h` (module `CTacky`, the `AnotherTacky` package `ios.mk` generates; the emit callback copies and yields, never re-enters); `FakeTransport` for XCTest (frames out, `answer`/`fail`/`emit` in) |
+| `TackyBackend.swift` | the actor: integer tokens, one reply per request or `TackyError.backend(message)`, a 120 s timeout that names the frame, events fanned out in emitted order, `backend Dead` failing every pending request |
+| `TackyAPI.swift` | one typed method per frame, named as `another-im-js/ui/src/protocol/api.ts`; `acc` for the account, `chat` under `message`; notifies return nothing |
+| `Wire.swift` | the rows: `ChatEntry`, `TackyMessage`, `TackyAttachment`, `RosterItem`, `TackyPresence`, `OmemoTrustRow`, `CallRow`, `UploadSlot`, `DataForm`, `DeviceLink`, `StorageStatus`, `StorageLockInfo`, `WebxdcUpdate`, … -- microsecond stamps, `dateFromMicroseconds` |
+| `TackyConfiguration.swift` | the argument list (`-transient 0 -app-name another-im-ios -config-dir … -media-backend host -client-name "another.im (iOS)" -client-form phone|tablet`) and the profile under `<app group>/tacky/another-im-ios/{config,data,cache}` |
+
+`AnotherIM/XMPP/` keeps its name and three files: `Runtime/XMPPRuntime.swift`
+(the actor over `TackyBackend`: `start/stop`, `events() -> AsyncStream<XMPPEvent>`,
+`state(for:)` from `conn State`, `accounts()`, `login(_:password:)` = add +
+enable + wait for `ready` / `AuthError` / `ConnError` with the account removed on
+failure, `loginFromUri`, `suspendAccounts/resumeAccounts/setApplicationActive/networkChanged`;
+`runtime.api` is the typed API every screen sends through), `Events/XMPPEvent.swift`
+(every backend event folded into `XMPPEventKind`, `.raw` always carried) and
+`Events/XMPPError.swift` (a kind and the backend's words). `Types/Core.swift`
+has `BareJID` (no stringprep: the backend normalises), `XMPPConnectionState`
+and the roster/presence snapshots built from wire rows.
+
+Gone: `XMPPEventPump`, the operation ids, the per-client handles, the snapshot
+re-reads, `AccountsStore`/`AccountsVault` and their SQLCipher database, the
+certificate-approval sheet (D3), the FFI crate's registration flows (G5).
+
+### 8.2 The store and the PIN
+
+The backend's keyring is the vault (storage.tcl). A fresh install shows the
+PIN screen (`RootState.setupPin`): `storage encrypt -pin`, then `setPin -pin
+-deviceKey` binds the slot to `AppDeviceKey` (32 bytes in the Keychain,
+`AfterFirstUnlockThisDeviceOnly`, shared with the extension's access group),
+then `setDeviceKey -key` adds the `device` slot a biometric prompt
+(`AppEnvironment.unlockWithBiometrics`) and a VoIP wake in the background
+(`unlockInBackground`) open the store with. `storage status` decides the
+root screen; `storage lock` is "lock now"; `storage touch` on every
+foreground. The old app's files are wiped once by the storage generation
+marker (`AppSharedPaths.prepareCurrentStorage`, `tacky-v1`); nothing of the
+FFI crate's store is read (D1).
+
+### 8.3 Notifications, mute, drafts, blocking (NOTIFY.md)
+
+- **Mute**: the row's `muted`/`muted_until` with the expiry re-applied on the
+  client (`ChatEntry.isMuted(at:)`); *Mute* (1 hour, 8 hours, 1 day,
+  forever) and *Unmute* on the chat row's context menu and the chat's
+  header menu (`chats mute {acc, jid, until}` / `chats unmute`); a crossed
+  bell beside a dimmed badge. The app writes every mute it sees to the
+  **mute mirror** (`AppSharedPaths.muteMirrorURL`, `AppMuteMirror`) in the
+  app-group container, and the Notification Service Extension -- which
+  never runs the backend (D6) -- reads it and delivers a muted chat's push
+  **silent** (no sound, no banner interruption), never dropped, as the JS
+  client's worker does with its `mutes` store.
+- **Drafts**: `DraftSync` (`AnotherIM/Screens/Chat/DraftSync.swift`) is the
+  JS `state/draft-sync.ts` rule for rule: publish after `DRAFT_SYNC_MS` (3 s)
+  without a keystroke, at once when the chat is left, the app resigns
+  active or goes to the background, never more often than 3 s per chat,
+  only when the text changed since the last publish, the retraction the
+  same way; an incoming `chats Draft` (or the row's `draft`) is applied
+  when the chat is not open or its last local edit is older than 3 s and
+  the stamp is newer than that edit; a send resets what is remembered as
+  published (the backend retracts). The chat list shows *Draft:* and the
+  first line, dimmed, in place of the last message.
+- **Blocking**: `blocking supported` hides the surface; Block/Unblock on
+  the row menu and the contact page (confirm), the Blocked contacts list
+  under Settings → Privacy, a blocked chat's composer replaced by an Unblock
+  button; `blocking Changed` keeps the list live.
+
+### 8.4 Features beyond the FFI app
+
+- **SSO** (`AnotherIM/Features/SSO/`): `SsoLogin` is `SsoLogin.cpp` --
+  PKCE S256, the authorize URL in Qt's parameter order with
+  `client_id=another-im-qt`, the broker's page in a `WKWebView` sheet, the
+  redirect `http://127.0.0.1:<port>/callback` answered by a loopback
+  `NWListener` (the embedded path of docs/sso-broker.md), the token POST by
+  URLSession, a non-`password` credential refused, `error_description`
+  shown verbatim; the account is added with the secret as its password and
+  the profile sheet (D6: `vcard setName`, `nick publish`, `avatar publish`)
+  follows. The broker address is the `sso_broker_url` setting over the
+  build's default (`SSO_BROKER_URL` in Info.plist, `https://sso.gosplan.ee`),
+  https only.
+- **Device linking** (`AnotherIM/Features/DeviceLink/`): *Link a device* on
+  the account page asks `account linkDevice` and draws the `uri` as a QR
+  code (CoreImage); the welcome screen's *Link this device* scans one
+  (`AVCaptureMetadataOutput`) or pastes it and signs in with
+  `account addFromUri` + `enable`.
+- **WebXDC** (`AnotherIM/Features/Webxdc/`): a `.xdc` attachment is a card
+  (icon, name, `document · summary`, Start); Start asks `webxdc extract`
+  into the cache and runs the app in a `WKWebView` behind a
+  `WKURLSchemeHandler` on `webxdc-<instance>://app/`, one origin per
+  instance, every response with the Qt client's CSP; `webxdc.js` talks to
+  the host over `WKScriptMessageHandler` (`sendUpdate` → `webxdc send`,
+  `setUpdateListener` → `webxdc updates` then `webxdc Update` events,
+  `sendToChat` fills the composer, a link out is asked about). The
+  composer sends a picked `.xdc` with `webxdc: 1`.
+- **Stickers**: there is no sticker picker in any client of the tree (the
+  `stickers` module gates nothing, ROBOTS.md §10.115); what exists is the
+  attachment `kind == "sticker"` a Telegram chat delivers, drawn as a
+  picture without a frame. Reactions, forwarding, voice notes, replies,
+  edits, retractions, the read markers and the OMEMO switch follow the
+  porting guide's C-section frames.
+
+### 8.5 Verification that can run without a Mac
+
+- `another-tacky/tests/taco/ios_surface.tcl`, derived from `TackyAPI.swift`
+  by `tools/ios-surface.py`, and `test_ios_surface.tcl` (the twin of the Qt
+  one: every request answered, no Tcl internals in an error, every notify
+  reaches a method); `make check-ios-surface` at the workspace root.
+- `AnotherIMTests/`: XCTest over `FakeTransport` for the backend actor and
+  the two NOTIFY rules (the draft debounce with a fake clock, the mute
+  expiry), to be run on the Mac.
+
+### 8.6 What the Mac will have to do first
+
+1. `make -f ios.mk libtacky-ios` (Phase 0), then `make project` here (the
+   package path now ends in `dist/ios`), then build and read the errors.
+2. The Swift 6 strict-concurrency verdicts: the actors, the `@MainActor`
+   view models and the `Sendable` wire rows were written to pass, but
+   nothing checked them.
+3. The `CTacky` module name in `LibraryTransport.swift` must match the
+   modulemap `ios.mk` writes.

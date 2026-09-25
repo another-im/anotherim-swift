@@ -21,6 +21,14 @@ struct CallsListScreen: View {
                     : String(localized: .callsListErrorRefreshFailed)
             )
             .background(SharedStyle.Colors.Background.light)
+            .onChange(of: isActive, initial: true) { _, active in
+                guard active else { return }
+                viewModel.markAllSeen()
+            }
+            .onChange(of: viewModel.items) { _, _ in
+                guard isActive else { return }
+                viewModel.markAllSeen()
+            }
     }
 }
 
@@ -57,6 +65,7 @@ private extension CallsListScreen {
                 ForEach(section.items) { item in
                     CallHistoryRow(
                         avatars: env.avatars,
+                        viewModel: viewModel,
                         item: item,
                         isActive: isActive,
                         onVisible: {
@@ -66,15 +75,6 @@ private extension CallsListScreen {
                     .listRowInsets(.zero)
                     .listRowBackground(SharedStyle.Colors.Background.light)
                     .listRowSeparator(.hidden)
-                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                        Button(role: .destructive) {
-                            Task {
-                                await viewModel.hide(item)
-                            }
-                        } label: {
-                            Label(String(localized: .callsListActionDelete), systemImage: "trash")
-                        }
-                    }
                 }
             }
 
@@ -97,14 +97,9 @@ private extension CallsListScreen {
     }
 
     func handleVisible(_ item: CallHistoryListItem) {
+        guard item.id == viewModel.items.last?.id else { return }
         Task {
-            if item.call.outcome == .missed, !item.call.seen {
-                await viewModel.markSeen(item)
-            }
-
-            if item.id == viewModel.items.last?.id {
-                await viewModel.loadMore()
-            }
+            await viewModel.loadMore()
         }
     }
 
@@ -140,7 +135,7 @@ private extension CallsListScreen {
     var daySections: [CallHistoryDaySection] {
         let calendar = Calendar.autoupdatingCurrent
         let grouped = Dictionary(grouping: viewModel.items) { item in
-            calendar.startOfDay(for: Date(timeIntervalSince1970: TimeInterval(item.call.startedAt)))
+            calendar.startOfDay(for: item.date)
         }
 
         return grouped

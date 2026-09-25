@@ -1,71 +1,103 @@
-import AnotherXMPPC
 import Foundation
 
-struct XMPPError: Error, Equatable, CustomStringConvertible, LocalizedError {
-    let code: Int32
-    let category: Int32
-    let stage: Int32
-    let operationID: UInt64
-    let actionType: UInt32
-    let xmppCondition: Int32
-    let saslCondition: Int32
-    let tlsVerifyResult: Int32
-    let retryable: Bool
-    let serverText: String?
-    let mechanism: String?
+/// What the app reports when the backend refuses something, cannot be
+/// reached, or an input is wrong before it is sent.
+///
+/// The backend's own text (`["error", token, message]`, `conn AuthError
+/// {message}`) is kept as it came and shown as it came: the Qt and JS
+/// clients do the same, and the words are the backend's to choose.
+struct XMPPError: Error, Equatable, Sendable, CustomStringConvertible, LocalizedError {
+    enum Kind: Equatable, Sendable {
+        /// A request was refused; `message` is the backend's text.
+        case backend
+        /// The backend is not running, or died.
+        case notRunning
+        /// The session is not connected, so an online action cannot go out.
+        case offline
+        /// `conn AuthError`.
+        case authenticationFailed
+        /// `conn ConnError` / `conn Disconnected`.
+        case connectionFailed
+        /// No reply, or a connect that never finished.
+        case timeout
+        /// An account, chat or row the app asked about is not there.
+        case notFound
+        /// Bad input, before anything was sent.
+        case invalidArgument
+        /// The account is already configured.
+        case alreadyExists
+        case cancelled
+        case unsupported
+        case internalError
+    }
+
+    let kind: Kind
     let message: String
 
+    init(_ kind: Kind, _ message: String) {
+        self.kind = kind
+        self.message = message
+    }
+
     var description: String {
-        var components = ["\(message) [code=\(code), category=\(category), stage=\(stage)]"]
-        if let serverText, !serverText.isEmpty {
-            components.append(serverText)
-        }
-        return components.joined(separator: ": ")
+        message
     }
 
     var errorDescription: String? {
-        description
+        message
+    }
+
+    /// Whether trying again later could succeed on its own.
+    var retryable: Bool {
+        switch kind {
+        case .offline, .connectionFailed, .timeout: return true
+        default: return false
+        }
     }
 
     static func invalidJID(_ value: String) -> XMPPError {
-        from(code: AXC_STATUS_INVALID_ARGUMENT, detail: value, message: "Invalid bare JID")
+        XMPPError(.invalidArgument, "Invalid Jabber ID: \(value)")
     }
 
-    static func from(
-        code: axc_status_t,
-        stage: axc_client_session_stage_t? = nil,
-        detail: String? = nil,
-        operationID: UInt64 = 0,
-        actionType: UInt32 = 0,
-        message explicitMessage: String? = nil
-    ) -> XMPPError {
-        let message = explicitMessage
-            ?? axc_status_string(code).map(String.init(cString:))
-            ?? "Unknown XMPP error"
-        return XMPPError(
-            code: Int32(code.rawValue),
-            category: 0,
-            stage: stage.map { Int32($0.rawValue) } ?? 0,
-            operationID: operationID,
-            actionType: actionType,
-            xmppCondition: 0,
-            saslCondition: 0,
-            tlsVerifyResult: 0,
-            retryable: code == AXC_STATUS_BUSY || code == AXC_STATUS_TIMEOUT || code == AXC_STATUS_IO,
-            serverText: detail,
-            mechanism: nil,
-            message: message
-        )
+    static func invalidArgument(_ message: String) -> XMPPError {
+        XMPPError(.invalidArgument, message)
     }
-}
 
-func checkXMPP(_ code: axc_status_t) throws {
-    guard code == AXC_STATUS_OK else {
-        throw XMPPError.from(code: code)
+    static let notRunning = XMPPError(.notRunning, "The backend is not running.")
+    static let offline = XMPPError(.offline, "Not connected.")
+    static let cancelled = XMPPError(.cancelled, "Cancelled.")
+    static let internalError = XMPPError(.internalError, "Internal error.")
+
+    static func notFound(_ what: String) -> XMPPError {
+        XMPPError(.notFound, "\(what) not found.")
     }
-}
 
-func string(_ pointer: UnsafePointer<CChar>?) -> String? {
-    guard let pointer else { return nil }
-    return String(cString: pointer)
+    static func alreadyExists(_ jid: String) -> XMPPError {
+        XMPPError(.alreadyExists, "\(jid) is already configured.")
+    }
+
+    static func timeout(_ what: String) -> XMPPError {
+        XMPPError(.timeout, "\(what) timed out.")
+    }
+
+    static func unsupported(_ what: String) -> XMPPError {
+        XMPPError(.unsupported, "\(what) is not supported.")
+    }
+
+    /// The backend's refusal, or the transport's fault, as one of these.
+    static func from(_ error: any Error) -> XMPPError {
+        if let error = error as? XMPPError { return error }
+        if let error = error as? TackyError {
+            switch error {
+            case .backend(let message): return XMPPError(.backend, message)
+            case .dead(let reason): return XMPPError(.notRunning, "The backend stopped: \(reason)")
+            case .notRunning: return .notRunning
+            case .timeout(let module, let method): return XMPPError(.timeout, "No reply to \(module) \(method).")
+            case .badReply(let what): return XMPPError(.internalError, "Unexpected reply: \(what).")
+            case .cancelled: return .cancelled
+            }
+        }
+        if error is CancellationError { return .cancelled }
+        return XMPPError(.internalError, error.localizedDescription)
+    }
 }

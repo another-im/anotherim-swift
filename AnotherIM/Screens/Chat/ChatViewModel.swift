@@ -1,192 +1,221 @@
-import AnotherXMPPC
 import Foundation
 import SwiftUI
+import UIKit
 
-struct ChatReplyJumpRequest: Equatable {
-    let localID: String
+/// A row the list should scroll to (a jump landed there); `token` makes a
+/// repeat of the same row a new command.
+struct ChatScrollRequest: Equatable {
+    let timestamp: Int64
     let token: UInt64
 }
 
-private enum ChatReactionMutation {
-    case add(String)
-    case remove(String)
-
-    var reaction: String {
-        switch self {
-        case .add(let reaction), .remove(let reaction):
-            return reaction
-        }
-    }
-}
-
+/// The open chat over Tacky: the window of history paged 50 rows at a time
+/// (`message history`, tagged `<chat>/<dir>`, the JS `state/history.ts`
+/// model row for row), the live events keyed by `jid == chat`, the read
+/// markers, the composer's draft synced through PEP (`DraftSync`,
+/// NOTIFY.md §3), the OMEMO switch (F2), the blocked gate (NOTIFY.md §4)
+/// and the header's calls and mute (porting guide §B, §C).
+///
+/// Rows are `TackyMessage`s keyed by `timestamp` (microseconds), kept
+/// oldest first as the list draws them.
 @MainActor
 // swiftlint:disable:next type_body_length
 final class ChatViewModel: ObservableObject {
-    @Published private(set) var messages: [MessageSnapshot] = []
+    enum HistoryDirection: String, CaseIterable, Sendable {
+        case initial = "init"
+        case old
+        case new
+        case catchup
+        case goto
+    }
+
+    static let pageSize = 50
+    /// How long a jumped-to row stays tinted (the JS `HIGHLIGHT_MS`).
+    static let highlightDuration: Duration = .milliseconds(1600)
+
+    // MARK: Published state
+
+    @Published private(set) var messages: [TackyMessage] = []
     @Published private(set) var items: [ChatScreenItem] = []
-    @Published private(set) var omemoDialog: OMEMODialogSnapshot?
+    /// The chat row, when the list had it or the backend gave it since.
+    @Published private(set) var entry: ChatEntry?
     @Published private(set) var isInitialLoading = false
     @Published private(set) var isLoadingOlder = false
-    @Published private(set) var isOMEMOSynchronizing = false
-    @Published private(set) var hasMore = false
+    /// Why an `init` or `old` page failed, for the pill; `nil` otherwise.
+    @Published private(set) var historyError: String?
+    /// An older page came back empty: the archive is dry for now.
+    @Published private(set) var olderExhausted = false
+    /// The window holds the chat's newest row.
+    @Published private(set) var atTail = true
+    @Published private(set) var isOnline = false
+    @Published private(set) var isBlocked = false
     @Published private(set) var canSend = false
     @Published private(set) var canCall = false
-    @Published private(set) var pendingAttachments: [MessageAttachmentDraft] = []
-    @Published private(set) var pendingAttachmentSends: [AttachmentSendPresentation] = []
-    @Published private(set) var isPreparingAttachments = false
-    @Published private(set) var isSendingMessage = false
-    @Published private(set) var busyAttachmentIDs = Set<String>()
-    @Published private(set) var attachmentStates: [String: AttachmentPresentationState] = [:]
-    @Published private(set) var messageContentVersions: [String: UInt64] = [:]
+    /// `nil` while `omemo isEnabled` has not answered; the padlock is drawn once known.
+    @Published private(set) var omemoEnabled: Bool?
     @Published private(set) var subtitle = String(localized: .chatStatusInactive)
     @Published private(set) var peerDisplayName: String?
-    @Published private(set) var isBlocked = false
     @Published private(set) var lastError: String?
-    @Published private(set) var replyJumpRequest: ChatReplyJumpRequest?
-    @Published private(set) var pendingReactionRemovals: [String: Set<String>] = [:]
+    @Published private(set) var scrollRequest: ChatScrollRequest?
+    @Published private(set) var highlightedTimestamp: Int64?
+    /// The composer's words; edited through `setDraftText` so the draft rule hears it.
+    @Published private(set) var draftText = ""
 
     let owner: BareJID
-    let chat: ChatSummarySnapshot
+    let peer: BareJID
+    /// The `chat` argument of every `message` frame: the peer's bare JID.
+    let chatJID: String
+
+    // MARK: Private state
 
     private let appEnv: AppEnvironment
-    private let attachmentService: AttachmentService?
-    private let pageSize = 50
-    private var accountOnline = false
-    private var cursor: MessageCursor?
-    private var localHasMore = false
-    private var archiveHasMoreBefore: Bool?
-    private var didLoadInitialLocalPage = false
-    private var isArchiveLoading = false
-    private var initialArchiveFetchAttempted = false
-    private var isLatestRefreshLoading = false
-    private var needsLatestRefresh = false
+    private let draftSync: DraftSync
+    private var runtime: XMPPRuntime?
     private var eventsTask: Task<Void, Never>?
-    private var attachmentEventsTask: Task<Void, Never>?
-    private var attachmentSendEventsTask: Task<Void, Never>?
-    private var attachmentRefreshTask: Task<Void, Never>?
-    private var omemoSyncTask: Task<Void, Never>?
-    private var omemoSyncGeneration: UInt64 = 0
+    private var inflight: [HistoryDirection: UInt64] = [:]
+    private var generation: UInt64 = 0
+    private var failed: Set<HistoryDirection> = []
+    private var catchupBusy = false
+    private var tailTimestamp: Int64 = 0
+    /// The last watermark sent; never sends one at or below it.
+    private var markedRead: Int64 = 0
+    private var highlightTask: Task<Void, Never>?
     private var typingTask: Task<Void, Never>?
-    private var lastMarkedReadTimelineKey: MessageTimelineKey?
-    private var peerRosterName: String?
-    private var peerNickName: String?
-    private var peerNickRefreshRequested = false
-    private var loggedEncryptionInvariantIDs = Set<String>()
-    private var attachmentSendTask: Task<Void, Never>?
-    private var attachmentStageGeneration: UInt64 = 0
-    private var replyTargetCache: [String: MessageSnapshot] = [:]
-    private var loadingReplyTargetIDs = Set<String>()
-    private var pendingReplyJumpID: String?
-    private var pendingReplyJumpCursor: MessageCursor?
-    private var nextReplyJumpToken: UInt64 = 0
-    private var reactingMessageIDs = Set<String>()
-    private var pendingReactionMutations: [String: [ChatReactionMutation]] = [:]
+    private var composingSent = false
+    private var scrollToken: UInt64 = 0
+    private var omemoPrepared = false
+    private var vcardFetchRequested = false
+    private var lifecycleObservers: [NSObjectProtocol] = []
     private var isActive = false
+    private var isVisible = false
+    private var isAppActive = true
+    private var isAtBottom = true
+    private var initialDisplayName: String?
 
+    /// `entry` is the chat list's row when the screen was opened from it;
+    /// a screen that only has the JID leaves it out and the row is read.
     init(
         appEnv: AppEnvironment,
         owner: BareJID,
-        chat: ChatSummarySnapshot,
+        peer: BareJID,
+        entry: ChatEntry? = nil,
         displayName: String? = nil
     ) {
         self.appEnv = appEnv
         self.owner = owner
-        self.chat = chat
+        self.peer = peer
+        chatJID = peer.rawValue
+        self.entry = entry
+        initialDisplayName = displayName
         peerDisplayName = displayName
-        attachmentService = try? appEnv.attachmentService()
+        let api = try? appEnv.api()
+        draftSync = DraftSync(publish: { acc, jid, text in
+            await api?.chatDraft(acc, jid: jid, text: text)
+        })
+        if let entry, !entry.draft.isEmpty {
+            draftText = entry.draft
+            _ = draftSync.incoming(acc: owner.rawValue, jid: chatJID, text: entry.draft, stamp: entry.draftStamp)
+        }
     }
 
     deinit {
         eventsTask?.cancel()
-        attachmentEventsTask?.cancel()
-        attachmentSendEventsTask?.cancel()
-        attachmentRefreshTask?.cancel()
-        omemoSyncTask?.cancel()
+        highlightTask?.cancel()
         typingTask?.cancel()
     }
 
+    // MARK: - Derived
+
+    var isSelfChat: Bool {
+        peer == owner || entry?.selfChat == true
+    }
+
     var title: String {
-        if chat.peerJID == owner {
+        if isSelfChat {
             return String(localized: .chatsListSelfNotes)
         }
-        return peerDisplayName ?? chat.title
+        return peerDisplayName ?? peer.localpart ?? peer.rawValue
     }
 
+    /// OMEMO is offered in a 1:1 with a person, not with a domain or oneself.
     var supportsOMEMO: Bool {
-        chat.peerJID.localpart != nil
+        peer.localpart != nil && !isSelfChat
     }
 
-    var attachmentLimit: Int {
-        8
+    var isMuted: Bool {
+        entry?.isMuted() ?? appEnv.isMuted(account: owner, jid: chatJID)
+    }
+
+    var isPinned: Bool {
+        (entry?.pinned ?? 0) > 0
+    }
+
+    /// The composer padlock's state, `nil` until known or where OMEMO is not offered.
+    var encryptionSwitch: Bool? {
+        supportsOMEMO ? omemoEnabled : nil
     }
 
     var canAttach: Bool {
-        attachmentService != nil
-            && accountOnline
-            && supportsOMEMO
-            && !isBlocked
-            && !isPreparingAttachments
-            && !isSendingMessage
-            && pendingAttachments.count < attachmentLimit
+        !isBlocked && (try? appEnv.attachmentService()) != nil
     }
 
-    var showsOMEMOStatusSurface: Bool {
-        guard supportsOMEMO else { return false }
-        guard let status = omemoDialog?.status else { return true }
-
-        switch status {
-        case .readyOMEMO1, .readyOMEMO2:
-            return false
-
-        case .fetchingBundles:
-            return omemoDialog?.readinessActive == true
-
-        default:
-            return true
-        }
+    /// Whether the jump-to-latest button has somewhere to go.
+    var isAwayFromLatest: Bool {
+        !atTail || !isAtBottom
     }
+
+    // MARK: - Lifecycle
 
     func start() async {
         isActive = true
+        isVisible = true
         guard eventsTask == nil else { return }
 
         do {
             let runtime = try appEnv.xmppRuntime()
-            accountOnline = await runtime.state(for: owner).permitsOnlineActions
+            self.runtime = runtime
+            isOnline = await runtime.state(for: owner).permitsOnlineActions
+            updateCanSend()
+
             let events = await runtime.events()
             eventsTask = Task { [weak self] in
                 for await event in events {
                     guard !Task.isCancelled else { return }
-                    await self?.handle(event, runtime: runtime)
+                    await self?.handle(event)
                 }
             }
-            if let attachmentService {
-                let attachmentEvents = await attachmentService.events()
-                attachmentEventsTask = Task { [weak self] in
-                    for await event in attachmentEvents {
-                        guard !Task.isCancelled else { return }
-                        self?.handleAttachmentEvent(event)
-                    }
-                }
-                let sendEvents = await attachmentService.sendEvents()
-                await refreshPendingAttachmentSends()
-                attachmentSendEventsTask = Task { [weak self] in
-                    for await event in sendEvents {
-                        guard !Task.isCancelled else { return }
-                        self?.handleAttachmentSendEvent(event)
-                    }
-                }
-            }
-            await refreshPeerDisplayName(runtime: runtime)
-            await refreshBlocking(runtime: runtime)
-            loadInitial(runtime: runtime)
-            if supportsOMEMO {
-                await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: accountOnline)
-            } else {
-                updateCanSend()
-            }
+            observeLifecycle()
+            draftSync.setOpenChat(acc: owner.rawValue, jid: chatJID)
+
+            await refreshBlocking()
+            open()
+            await refreshEntryIfNeeded()
+            await refreshOMEMO()
+            await refreshPeerDisplayName()
         } catch {
             setError(error, operation: "start")
+        }
+    }
+
+    /// The screen went away: the draft is published at once (NOTIFY.md §3),
+    /// the pages in flight are cancelled, the composer's chat state closed.
+    func stop() {
+        isActive = false
+        isVisible = false
+        draftSync.setOpenChat(acc: nil, jid: nil)
+        draftSync.flushAll()
+        cancelAll()
+        typingTask?.cancel()
+        typingTask = nil
+        eventsTask?.cancel()
+        eventsTask = nil
+        for observer in lifecycleObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        lifecycleObservers.removeAll()
+        if composingSent, let api = try? appEnv.api() {
+            composingSent = false
+            Task { await api.messageChatState(owner.rawValue, chat: chatJID, state: "inactive") }
         }
     }
 
@@ -194,167 +223,448 @@ final class ChatViewModel: ObservableObject {
         lastError = nil
     }
 
-    func stop() {
-        isActive = false
-        attachmentStageGeneration &+= 1
+    /// The list is at its newest row (or left it): reading and forward paging hang on this.
+    func setAtBottom(_ atBottom: Bool) {
+        guard isAtBottom != atBottom else { return }
+        isAtBottom = atBottom
+        if atBottom {
+            if !atTail { loadNewer() }
+            markReadIfReading()
+        }
+    }
+
+    private func observeLifecycle() {
+        let center = NotificationCenter.default
+        lifecycleObservers = [
+            center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.isAppActive = false
+                    self?.draftSync.flushAll()
+                }
+            },
+            center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.isAppActive = false
+                    self?.draftSync.flushAll()
+                }
+            },
+            center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.isAppActive = true
+                    self?.markReadIfReading()
+                }
+            }
+        ]
+    }
+
+    // MARK: - History paging (history.ts)
+
+    /// Show the chat from its newest page: what was out is cancelled and
+    /// everything learnt (the tail, the watermark, the failures) goes with it.
+    private func open() {
+        cancelAll()
+        highlightTask?.cancel()
+        highlightedTimestamp = nil
+        failed.removeAll()
+        tailTimestamp = 0
+        markedRead = 0
+        messages = []
+        atTail = true
+        catchupBusy = false
+        olderExhausted = false
+        historyError = nil
+        rebuildItems()
+        guard let api = try? appEnv.api() else { return }
+        // Re-fires `conn State`, so a window opened after the account came up learns it is online.
+        Task { await api.connPull(owner.rawValue, event: "State") }
+        issue(.initial)
+    }
+
+    /// Page back from the oldest row, unless that direction failed or is out.
+    func loadOlder() {
+        guard !messages.isEmpty, !failed.contains(.old) else { return }
+        issue(.old)
+    }
+
+    /// Page forward from the newest row; nothing to do while at the tail.
+    func loadNewer() {
+        guard !messages.isEmpty, !failed.contains(.new), !atTail else { return }
+        issue(.new)
+    }
+
+    /// Ask the failed directions again: the pill's Retry and every reconnect.
+    func retry() {
+        let failed = self.failed
+        if failed.contains(.initial) { issue(.initial) }
+        guard !messages.isEmpty else { return }
+        if failed.contains(.old) { issue(.old) }
+        if failed.contains(.new) { issue(.new) }
+    }
+
+    /// Back to the newest page, after a jump left the tail behind.
+    func resetToBottom() {
+        cancelAll()
+        messages = []
+        atTail = false
+        olderExhausted = false
+        rebuildItems()
+        issue(.initial)
+    }
+
+    /// Land on the message a row answers; a row with no `reply_id` goes nowhere.
+    func gotoReply(_ message: TackyMessage) {
+        guard !message.replyID.isEmpty else { return }
+        // A quoted row already in the window needs no page.
+        if message.replyToTimestamp > 0, messages.contains(where: { $0.timestamp == message.replyToTimestamp }) {
+            announce(anchor: message.replyToTimestamp)
+            return
+        }
+        guard let api = try? appEnv.api() else { return }
+        // The jump is the newer instruction, so every other direction yields.
+        cancelAll()
+        let gen = begin(.goto)
+        let tag = self.tag(.goto)
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                let result = try await api.messageGotoReply(
+                    owner.rawValue, chat: chatJID, replyID: message.replyID, replyTo: message.replyTo, limit: ChatViewModel.pageSize, tag: tag
+                )
+                guard inflight[.goto] == gen else { return }
+                finish(.goto)
+                let anchor = result.anchor
+                if anchor > 0, !messages.contains(where: { $0.timestamp == anchor }) {
+                    // A goto slice may not reach the tail, so it is not claimed.
+                    messages = []
+                    atTail = false
+                    olderExhausted = false
+                    apply(result.messages)
+                }
+                announce(anchor: anchor)
+            } catch {
+                guard inflight[.goto] == gen else { return }
+                finish(.goto)
+                setError(error, operation: "message.gotoReply")
+            }
+        }
+    }
+
+    private func tag(_ direction: HistoryDirection) -> String {
+        "\(chatJID)/\(direction.rawValue)"
+    }
+
+    private func issue(_ direction: HistoryDirection) {
+        guard direction != .goto, inflight[direction] == nil, let api = try? appEnv.api() else { return }
+        clearFailure(direction)
+        var before: Int64?
+        var after: Int64?
+        switch direction {
+        case .old:
+            before = messages.first?.timestamp
+        case .new, .catchup:
+            after = messages.last?.timestamp
+        default:
+            break
+        }
+        let gen = begin(direction)
+        let tag = self.tag(direction)
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                let page = try await api.messageHistory(
+                    owner.rawValue, chat: chatJID, limit: ChatViewModel.pageSize, tag: tag, before: before, after: after
+                )
+                guard inflight[direction] == gen else { return } // cancelled, or another open
+                finish(direction)
+                landed(direction, page: page)
+            } catch {
+                guard inflight[direction] == gen else { return }
+                fail(direction, error: error)
+            }
+        }
+    }
+
+    private func landed(_ direction: HistoryDirection, page: [TackyMessage]) {
+        let before = messages.count
+        if direction == .catchup {
+            // A reconcile page that stops short of the tail has a hole after
+            // it; appending it would walk the reader into old history
+            // without going live, so it is dropped.
+            let newest = page.map(\.timestamp).max() ?? 0
+            if !page.isEmpty, newest != tailTimestamp { return }
+        }
+        apply(page)
+        let added = messages.count - before
+        switch direction {
+        case .initial:
+            atTail = true
+            olderExhausted = false
+        case .old where added == 0:
+            olderExhausted = true
+        case .new where tailTimestamp > 0 && newestTimestamp == tailTimestamp:
+            atTail = true
+        default:
+            break
+        }
+        markReadIfReading()
+    }
+
+    private func announce(anchor: Int64) {
+        guard anchor > 0 else { return }
+        highlightTask?.cancel()
+        highlightedTimestamp = anchor
+        rebuildItems()
+        scrollToken &+= 1
+        scrollRequest = ChatScrollRequest(timestamp: anchor, token: scrollToken)
+        highlightTask = Task { [weak self] in
+            try? await Task.sleep(for: ChatViewModel.highlightDuration)
+            guard !Task.isCancelled, let self else { return }
+            highlightedTimestamp = nil
+            rebuildItems()
+        }
+    }
+
+    private func begin(_ direction: HistoryDirection) -> UInt64 {
+        generation &+= 1
+        inflight[direction] = generation
+        syncLoading()
+        return generation
+    }
+
+    private func finish(_ direction: HistoryDirection) {
+        inflight[direction] = nil
+        clearFailure(direction)
+        syncLoading()
+    }
+
+    /// An errored page is as gone as a lost one: the direction is marked
+    /// failed (not "loaded nothing"), and only the backward ones say why.
+    private func fail(_ direction: HistoryDirection, error: any Error) {
+        inflight[direction] = nil
+        failed.insert(direction)
+        let why = XMPPError.from(error).message
+        appEnv.logChatError(operation: "message.history.\(direction.rawValue)", owner: owner, dialog: peer, error: error)
+        if direction == .initial || direction == .old {
+            historyError = why.isEmpty ? String(localized: .chatsListErrorTitle) : why
+        }
+        syncLoading()
+    }
+
+    private func clearFailure(_ direction: HistoryDirection) {
+        if failed.remove(direction) != nil, failed.isEmpty, historyError != nil {
+            historyError = nil
+        }
+    }
+
+    /// Only a request the backend actually has is worth a `cancel`.
+    private func cancel(_ direction: HistoryDirection) {
+        if inflight[direction] != nil, let api = try? appEnv.api() {
+            let tag = self.tag(direction)
+            let acc = owner.rawValue
+            Task { await api.messageCancel(acc, tag: tag) }
+        }
+        inflight[direction] = nil
+        clearFailure(direction)
+    }
+
+    private func cancelAll() {
+        for direction in HistoryDirection.allCases {
+            cancel(direction)
+        }
+        syncLoading()
+    }
+
+    private func syncLoading() {
+        let initial = inflight[.initial] != nil
+        let older = inflight[.old] != nil
+        if isInitialLoading != (initial && messages.isEmpty) { isInitialLoading = initial && messages.isEmpty }
+        if isLoadingOlder != (initial || older) { isLoadingOlder = initial || older }
+    }
+
+    private var newestTimestamp: Int64 {
+        messages.last?.timestamp ?? 0
+    }
+
+    /// Catch-up stores without `New`, and live rows that landed meanwhile
+    /// were dropped, so a window at the tail checks itself against the
+    /// pushed tail. A window off it needs nothing.
+    private func reconcile() {
+        guard atTail else { return }
+        guard inflight[.new] == nil, inflight[.catchup] == nil else { return }
+        guard !messages.isEmpty else {
+            issue(.initial)
+            return
+        }
+        if tailTimestamp > 0, newestTimestamp == tailTimestamp { return }
+        issue(.catchup)
+    }
+
+    // MARK: - The rows
+
+    /// Upsert a batch: a row already shown is replaced, a new one sorted in.
+    private func apply(_ batch: [TackyMessage]) {
+        guard !batch.isEmpty else { return }
+        var rows = messages
+        var changed = false
+        for message in batch where message.timestamp > 0 {
+            _ = ChatScreenLayout.insert(message, into: &rows)
+            changed = true
+        }
+        guard changed else { return }
+        messages = rows
+        rebuildItems()
+    }
+
+    private func patchRow(_ timestamp: Int64, _ mutate: (inout [String: JSONValue]) -> Void) {
+        guard let at = messages.firstIndex(where: { $0.timestamp == timestamp }) else { return }
+        messages[at] = messages[at].patched(mutate)
+        rebuildItems()
+    }
+
+    /// The server acknowledged a pending send. When it stored the message
+    /// under a new stamp the row is re-keyed and re-sorted, the only event
+    /// that moves one.
+    private func confirmed(_ timestamp: Int64, moved: Int64, serverStatus: String) {
+        guard let at = messages.firstIndex(where: { $0.timestamp == timestamp }) else { return }
+        if moved == 0 || moved == timestamp {
+            patchRow(timestamp) { $0["server_status"] = .string(serverStatus) }
+            return
+        }
+        let row = messages[at].patched {
+            $0["timestamp"] = .number(Double(moved))
+            $0["server_status"] = .string(serverStatus)
+        }
+        var rows = messages
+        rows.remove(at: at)
+        _ = ChatScreenLayout.insert(row, into: &rows)
+        messages = rows
+        rebuildItems()
+    }
+
+    private func rebuildItems() {
+        items = ChatScreenLayout.buildItems(messages, isGroupChat: false, highlightedTimestamp: highlightedTimestamp)
+    }
+
+    // MARK: - Read markers (C12)
+
+    /// Move the read point to the newest row whenever the chat is being
+    /// read: visible, the app active, the list at its newest row. Forward
+    /// only, never at or below the last one sent. `markDisplayed` is the
+    /// wire half, 1:1 only (XEP-0333). The chat's delivered notifications
+    /// are withdrawn by the list model on `message OwnRead`.
+    func markReadIfReading() {
+        guard isVisible, isAppActive, isAtBottom, atTail, !isBlocked else { return }
+        let timestamp = newestTimestamp
+        guard timestamp > 0, timestamp > markedRead, let api = try? appEnv.api() else { return }
+        markedRead = timestamp
+        let acc = owner.rawValue
+        let chat = chatJID
+        Task {
+            await api.messageMarkOwnRead(acc, chat: chat, timestamp: timestamp)
+            await api.messageMarkDisplayed(acc, chat: chat, timestamp: timestamp)
+        }
+        ChatNotificationWithdrawal.withdraw(account: owner, chat: chatJID)
+    }
+
+    // MARK: - Composer
+
+    /// A local edit of the composer: the draft rule and the typing state hear it.
+    func setDraftText(_ text: String) {
+        guard text != draftText else { return }
+        draftText = text
+        draftSync.onText(acc: owner.rawValue, jid: chatJID, text: text)
+        updateTypingState(text)
+    }
+
+    /// XEP-0085: `composing` on a keystroke, `paused` after 3 s quiet,
+    /// `active` on an emptied field; the backend gates by `send_chat_states`.
+    private func updateTypingState(_ text: String) {
         typingTask?.cancel()
         typingTask = nil
-        eventsTask?.cancel()
-        eventsTask = nil
-        attachmentEventsTask?.cancel()
-        attachmentEventsTask = nil
-        attachmentSendEventsTask?.cancel()
-        attachmentSendEventsTask = nil
-        attachmentRefreshTask?.cancel()
-        attachmentRefreshTask = nil
-        cancelOMEMOSynchronization()
-        pendingReplyJumpID = nil
-        pendingReplyJumpCursor = nil
-        replyJumpRequest = nil
-
-        let abandonedAttachments = pendingAttachments
-        pendingAttachments = []
-        isPreparingAttachments = false
-        if !isSendingMessage, !abandonedAttachments.isEmpty, let attachmentService {
-            Task {
-                await attachmentService.discard(abandonedAttachments, account: owner)
+        guard canSend, !isSelfChat, let api = try? appEnv.api() else { return }
+        let acc = owner.rawValue
+        let chat = chatJID
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            if composingSent {
+                composingSent = false
+                Task { await api.messageChatState(acc, chat: chat, state: "active") }
             }
-        }
-
-        guard appEnv.privacySettings.typingStatus else { return }
-        guard canSend, let runtime = try? appEnv.xmppRuntime() else { return }
-        Task {
-            _ = try? await runtime.sendChatState(.inactive, to: chat.peerJID, account: owner)
-        }
-    }
-
-    func loadOlder() {
-        guard hasMore, !isLoadingOlder else { return }
-        guard !isInitialLoading, !isLatestRefreshLoading else { return }
-        guard let runtime = try? appEnv.xmppRuntime() else { return }
-        lastError = nil
-
-        if localHasMore {
-            isLoadingOlder = true
-            loadOlderLocalPage(runtime: runtime)
             return
         }
-
-        guard accountOnline, archiveHasMoreBefore != false else { return }
-        isLoadingOlder = true
-        fetchOlderArchive(runtime: runtime)
+        composingSent = true
+        Task { await api.messageChatState(acc, chat: chat, state: "composing") }
+        typingTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled, self != nil else { return }
+            await api.messageChatState(acc, chat: chat, state: "paused")
+        }
     }
 
-    func sendMessage(_ text: String) async -> Bool {
+    /// Send the composer's words; `replyTo` makes it a XEP-0461 reply.
+    /// Returns whether it went out (the composer clears itself then).
+    func sendMessage(_ text: String, replyTo: TackyMessage? = nil) async -> Bool {
         let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let attachments = pendingAttachments
-        guard !body.isEmpty || !attachments.isEmpty else { return false }
-        guard !isPreparingAttachments, !isSendingMessage else { return false }
+        guard !body.isEmpty else { return false }
         guard canSend else {
-            if isBlocked {
-                lastError = String(localized: "Chat.Error.blocked")
-            } else {
-                lastError = attachments.isEmpty
-                    ? String(localized: .omemoSyncSetupFailed)
-                    : String(localized: .chatAttachmentsErrorEncryptionRequired)
+            lastError = isBlocked ? String(localized: "Chat.Error.blocked") : String(localized: .omemoSyncSetupFailed)
+            return false
+        }
+        guard let api = try? appEnv.api() else { return false }
+        typingTask?.cancel()
+        typingTask = nil
+        composingSent = false
+        await api.messageSend(owner.rawValue, chat: chatJID, body: body, replyToTimestamp: replyTo.map(\.timestamp))
+        draftText = ""
+        draftSync.onSent(acc: owner.rawValue, jid: chatJID)
+        return true
+    }
+
+    func edit(_ message: TackyMessage, body: String) async -> Bool {
+        let editedBody = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard canEdit(message), !editedBody.isEmpty else { return false }
+        guard editedBody != message.body else { return true }
+        guard let api = try? appEnv.api() else { return false }
+        await api.messageEdit(owner.rawValue, chat: chatJID, timestamp: message.timestamp, body: editedBody)
+        return true
+    }
+
+    /// A picked file goes straight to the attachment service, which uploads
+    /// and sends it (the row arrives as `message New`).
+    func sendAttachments(_ picked: [PickedAttachment]) async {
+        guard !picked.isEmpty else { return }
+        guard let service = try? appEnv.attachmentService() else {
+            lastError = XMPPError.notRunning.message
+            return
+        }
+        let api = try? appEnv.api()
+        for item in picked {
+            do {
+                try await service.send(item, account: owner, chat: peer)
+            } catch is CancellationError {
+                return
+            } catch {
+                setError(error, operation: "attachment.send")
+                continue
             }
-            return false
+            // `PickedAttachment.caption`: words to send as a separate text message after the file.
+            if let caption = item.caption?.trimmingCharacters(in: .whitespacesAndNewlines), !caption.isEmpty, let api {
+                await api.messageSend(owner.rawValue, chat: chatJID, body: caption)
+            }
         }
-        guard attachments.count <= attachmentLimit else {
-            reportAttachmentLimitReached()
-            return false
-        }
-        guard attachments.isEmpty || attachmentService != nil else {
-            lastError = XMPPError.from(code: AXC_STATUS_NOT_INITIALIZED).localizedDescription
-            return false
-        }
-        guard let runtime = try? appEnv.xmppRuntime() else { return false }
+    }
 
-        isSendingMessage = true
-        lastError = nil
-        defer { isSendingMessage = false }
-
-        var textSent = false
-        var queuedAttachments: [(localID: String, attachment: MessageAttachmentDraft)] = []
+    func sendVoiceNote(fileURL: URL, durationMilliseconds: Int64) async {
+        guard let service = try? appEnv.attachmentService() else {
+            lastError = XMPPError.notRunning.message
+            return
+        }
         do {
-            if !body.isEmpty {
-                _ = try await runtime.sendText(body, to: chat.peerJID, account: owner)
-                textSent = true
-                typingTask?.cancel()
-                typingTask = nil
-                if appEnv.privacySettings.typingStatus {
-                    _ = try? await runtime.sendChatState(.inactive, to: chat.peerJID, account: owner)
-                }
-            }
-
-            if let attachmentService {
-                for attachment in attachments {
-                    let localID = UUID().uuidString.lowercased()
-                    try await attachmentService.persistSend(
-                        body: nil,
-                        attachments: [attachment],
-                        localID: localID,
-                        to: chat.peerJID,
-                        account: owner
-                    )
-                    queuedAttachments.append((localID: localID, attachment: attachment))
-                }
-            }
-
-            await refreshPendingAttachmentSends()
-            removeQueuedAttachments(queuedAttachments)
-            scheduleAttachmentSends(queuedAttachments)
-            return true
+            try await service.sendVoiceNote(fileURL: fileURL, durationMilliseconds: durationMilliseconds, account: owner, chat: peer)
+        } catch is CancellationError {
+            return
         } catch {
-            await refreshPendingAttachmentSends()
-            removeQueuedAttachments(queuedAttachments)
-            scheduleAttachmentSends(queuedAttachments)
-            if !isActive, let attachmentService {
-                let queuedIDs = Set(queuedAttachments.map { $0.attachment.id })
-                let abandoned = attachments.filter { !queuedIDs.contains($0.id) }
-                await attachmentService.discard(abandoned, account: owner)
-            }
-            setError(error, operation: "message.send")
-            return textSent || !queuedAttachments.isEmpty
-        }
-    }
-
-    func addSelectedAttachments(_ items: [ChatAttachmentSelection]) async {
-        guard let attachmentService else {
-            lastError = XMPPError.from(code: AXC_STATUS_NOT_INITIALIZED).localizedDescription
-            return
-        }
-        defer {
-            for item in items {
-                guard case .file(let url, temporary: true) = item else { continue }
-                try? FileManager.default.removeItem(at: url)
-            }
-        }
-        await addAttachments(items) { item in
-            switch item {
-            case .photo(let localIdentifier):
-                let imported = try await PhotoAttachmentImport.load(localIdentifier)
-                defer { imported.remove() }
-                return try await attachmentService.stageFile(
-                    imported.url,
-                    contentType: nil,
-                    account: owner
-                )
-
-            case .file(let url, _):
-                return try await attachmentService.stageFile(url, contentType: nil, account: owner)
-            }
-        }
-    }
-
-    func removePendingAttachment(_ attachment: MessageAttachmentDraft) {
-        guard !isPreparingAttachments, !isSendingMessage else { return }
-        guard let index = pendingAttachments.firstIndex(where: { $0.id == attachment.id }) else {
-            return
-        }
-        let removed = pendingAttachments.remove(at: index)
-        Task {
-            await attachmentService?.discard(removed, account: owner)
+            setError(error, operation: "voice.send")
         }
     }
 
@@ -364,848 +674,152 @@ final class ChatViewModel: ObservableObject {
         setError(error, operation: "attachment.picker")
     }
 
-    func reportAttachmentLimitReached() {
-        lastError = String(localized: .chatAttachmentsErrorLimit(Int32(attachmentLimit)))
+    // MARK: - Message actions
+
+    /// Toggle one emoji on a row; the outcome is `message Reactions`.
+    func react(_ emoji: String, on message: TackyMessage) {
+        guard canReact(message), !emoji.isEmpty, let api = try? appEnv.api() else { return }
+        Task { await api.messageReact(owner.rawValue, chat: chatJID, timestamp: message.timestamp, emoji: emoji) }
     }
 
-    func attachmentContent(_ attachment: AttachmentSnapshot) async -> AttachmentContent? {
-        guard let attachmentService else {
-            lastError = XMPPError.from(code: AXC_STATUS_NOT_INITIALIZED).localizedDescription
-            return nil
-        }
-        guard busyAttachmentIDs.insert(attachment.attachmentID).inserted else { return nil }
-        invalidateMessage(containing: attachment.attachmentID)
-        defer {
-            busyAttachmentIDs.remove(attachment.attachmentID)
-            invalidateMessage(containing: attachment.attachmentID)
-        }
-        do {
-            return try await attachmentService.content(for: attachment, account: owner)
-        } catch {
-            setError(error, operation: "attachment.open")
-            return nil
-        }
+    /// A tombstone; the view confirms first.
+    func retract(_ message: TackyMessage) {
+        guard canRetract(message), let api = try? appEnv.api() else { return }
+        Task { await api.messageRetract(owner.rawValue, chat: chatJID, timestamp: message.timestamp) }
     }
 
-    func retry(_ message: MessageSnapshot) {
-        guard canRetry(message), canSend else { return }
-        guard let runtime = try? appEnv.xmppRuntime() else { return }
-
-        Task {
-            do {
-                _ = try await runtime.retryMessage(message.localID, account: owner)
-            } catch {
-                setError(error, operation: "message.retry")
-            }
-        }
-    }
-
-    func retryAttachmentSend(_ send: AttachmentSendPresentation) {
-        guard
-            send.phase == .failed,
-            send.dialogJID == chat.peerJID,
-            canSend,
-            let attachmentService
-        else {
-            return
-        }
-
-        Task {
-            do {
-                try await attachmentService.retrySend(localID: send.localID, account: owner)
-            } catch is CancellationError {
-                return
-            } catch {
-                setError(error, operation: "attachment.retry")
-            }
-        }
-    }
-
-    func edit(_ message: MessageSnapshot, body: String) async -> Bool {
-        let editedBody = body.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard canEdit(message), !editedBody.isEmpty else { return false }
-        guard editedBody != (message.body ?? "") else { return true }
-        guard let runtime = try? appEnv.xmppRuntime() else { return false }
-
-        do {
-            _ = try await runtime.editMessage(
-                message.localID,
-                body: editedBody,
-                account: owner
-            )
-            return true
-        } catch {
-            setError(error, operation: "message.edit")
-            return false
-        }
-    }
-
-    func reply(_ message: MessageSnapshot, body: String) async -> Bool {
-        let replyBody = body.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard canReply(message), !replyBody.isEmpty else { return false }
-        guard let runtime = try? appEnv.xmppRuntime() else { return false }
-
-        do {
-            _ = try await runtime.replyMessage(
-                to: message.localID,
-                body: replyBody,
-                account: owner
-            )
-            typingTask?.cancel()
-            typingTask = nil
-            if appEnv.privacySettings.typingStatus {
-                _ = try? await runtime.sendChatState(.inactive, to: chat.peerJID, account: owner)
-            }
-            return true
-        } catch {
-            setError(error, operation: "message.reply")
-            return false
-        }
-    }
-
-    func addReaction(_ reaction: String, on message: MessageSnapshot) {
-        enqueueReaction(.add(reaction), on: message)
-    }
-
-    func removeReaction(_ reaction: String, on message: MessageSnapshot) {
-        enqueueReaction(.remove(reaction), on: message)
-    }
-
-    private func enqueueReaction(_ mutation: ChatReactionMutation, on message: MessageSnapshot) {
-        guard canReact(message), !mutation.reaction.isEmpty else { return }
-        guard let runtime = try? appEnv.xmppRuntime() else { return }
-
-        if case .remove(let reaction) = mutation {
-            setReactionRemovalPending(true, reaction: reaction, messageID: message.localID)
-        }
-        pendingReactionMutations[message.localID, default: []].append(mutation)
-        guard reactingMessageIDs.insert(message.localID).inserted else { return }
-
-        Task {
-            defer {
-                pendingReactionMutations[message.localID] = nil
-                _ = reactingMessageIDs.remove(message.localID)
-            }
-
-            do {
-                while true {
-                    guard
-                        var mutations = pendingReactionMutations[message.localID],
-                        !mutations.isEmpty
-                    else {
-                        break
-                    }
-
-                    let mutation = mutations.removeFirst()
-                    pendingReactionMutations[message.localID] = mutations
-
-                    let currentMessage = try await runtime.messageDetailSnapshot(
-                        message.localID,
-                        account: owner
-                    )
-                    guard canReact(currentMessage) else {
-                        pendingReactionMutations[message.localID] = nil
-                        clearPendingReactionRemovals(for: message.localID)
-                        return
-                    }
-
-                    var reactions = Set(
-                        currentMessage.reactions
-                            .filter { reaction in reaction.reactedByMe }
-                            .map(\.reaction)
-                    )
-                    let changed: Bool
-                    switch mutation {
-                    case .add(let reaction):
-                        changed = reactions.insert(reaction).inserted
-
-                    case .remove(let reaction):
-                        changed = reactions.remove(reaction) != nil
-                    }
-                    guard changed else {
-                        if case .remove(let reaction) = mutation {
-                            setReactionRemovalPending(
-                                false,
-                                reaction: reaction,
-                                messageID: message.localID
-                            )
-                        }
-                        continue
-                    }
-
-                    _ = try await runtime.setReactions(
-                        reactions.sorted(),
-                        for: message.localID,
-                        account: owner
-                    )
-                    _ = try await runtime.loadMessageDetail(message.localID, account: owner)
-                }
-            } catch {
-                pendingReactionMutations[message.localID] = nil
-                clearPendingReactionRemovals(for: message.localID)
-                setError(error, operation: "message.reaction")
-            }
-        }
-    }
-
-    private func setReactionRemovalPending(
-        _ isPending: Bool,
-        reaction: String,
-        messageID: String
-    ) {
-        var reactions = pendingReactionRemovals[messageID] ?? []
-        let changed: Bool
-        if isPending {
-            changed = reactions.insert(reaction).inserted
+    /// Send a failed row again (C6): a failed upload through `retryUpload`, the rest through `resend`.
+    func retry(_ message: TackyMessage) {
+        guard canRetry(message), let api = try? appEnv.api() else { return }
+        if let first = message.attachments.first, first.url.isEmpty, !first.path.isEmpty {
+            Task { await api.messageRetryUpload(owner.rawValue, chat: chatJID, timestamp: message.timestamp) }
         } else {
-            changed = reactions.remove(reaction) != nil
-        }
-        guard changed else { return }
-
-        var pending = pendingReactionRemovals
-        pending[messageID] = reactions.isEmpty ? nil : reactions
-        pendingReactionRemovals = pending
-        invalidateMessageContent(messageID)
-    }
-
-    private func clearPendingReactionRemovals(for messageID: String) {
-        guard pendingReactionRemovals[messageID] != nil else { return }
-        var pending = pendingReactionRemovals
-        pending[messageID] = nil
-        pendingReactionRemovals = pending
-        invalidateMessageContent(messageID)
-    }
-
-    private func reconcilePendingReactionRemovals(in incoming: [MessageSnapshot]) {
-        for message in incoming {
-            guard let pending = pendingReactionRemovals[message.localID] else { continue }
-            let ownReactions = Set(
-                message.reactions
-                    .filter { reaction in reaction.reactedByMe }
-                    .map(\.reaction)
-            )
-            let remaining = pending.intersection(ownReactions)
-            guard remaining != pending else { continue }
-
-            var updated = pendingReactionRemovals
-            updated[message.localID] = remaining.isEmpty ? nil : remaining
-            pendingReactionRemovals = updated
-            invalidateMessageContent(message.localID)
+            Task { await api.messageResend(owner.rawValue, chat: chatJID, timestamp: message.timestamp, plaintext: false) }
         }
     }
 
-    private func invalidateMessageContent(_ localID: String) {
-        var updatedVersions = messageContentVersions
-        updatedVersions[localID, default: 0] &+= 1
-        messageContentVersions = updatedVersions
+    /// "Send without encryption": `resend … plaintext:1` for a row OMEMO could not wrap.
+    func sendUnencrypted(_ message: TackyMessage) {
+        guard allowsPlaintextFallback(message), let api = try? appEnv.api() else { return }
+        Task { await api.messageResend(owner.rawValue, chat: chatJID, timestamp: message.timestamp, plaintext: true) }
     }
 
-    func jumpToReplyTarget(_ message: MessageSnapshot) {
-        guard let targetLocalID = message.replyLocalID else { return }
-        pendingReplyJumpID = targetLocalID
-        pendingReplyJumpCursor = nil
-        continuePendingReplyJump()
-    }
-
-    func replyTarget(for message: MessageSnapshot) -> MessageSnapshot? {
-        guard let targetLocalID = message.replyLocalID else { return nil }
-        return messages.first(where: { $0.localID == targetLocalID })
-            ?? replyTargetCache[targetLocalID]
-    }
-
-    func retract(_ message: MessageSnapshot) {
-        guard canRetract(message) else { return }
-        guard let runtime = try? appEnv.xmppRuntime() else { return }
-
+    /// Forward from the backend's own row; the copy arrives as a `New` in `to`.
+    func forward(_ message: TackyMessage, to targets: [String]) {
+        guard !message.retracted, let api = try? appEnv.api() else { return }
+        let acc = owner.rawValue
+        let chat = chatJID
+        let timestamp = message.timestamp
         Task {
-            do {
-                _ = try await runtime.retractMessage(message.localID, account: owner)
-            } catch {
-                setError(error, operation: "message.retract")
+            for target in targets {
+                await api.messageForward(acc, chat: chat, timestamp: timestamp, to: target)
             }
         }
     }
 
-    func fallbackToPlaintext(_ message: MessageSnapshot) {
-        guard allowsPlaintextFallback(message), accountOnline, !isBlocked else { return }
-        guard let runtime = try? appEnv.xmppRuntime() else { return }
-
-        Task {
-            do {
-                _ = try await runtime.fallbackOMEMOMessageToPlaintext(
-                    message.localID,
-                    account: owner
-                )
-            } catch {
-                setError(error, operation: "message.fallback")
-            }
-        }
-    }
-
-    func synchronizeOMEMO() {
-        guard supportsOMEMO, accountOnline, omemoSyncTask == nil else { return }
-        guard let runtime = try? appEnv.xmppRuntime() else { return }
-        omemoSyncGeneration &+= 1
-        let syncGeneration = omemoSyncGeneration
-        isOMEMOSynchronizing = true
-        updateCanSend()
-
-        omemoSyncTask = Task { [weak self] in
-            guard let self else { return }
-            defer {
-                if omemoSyncGeneration == syncGeneration {
-                    omemoSyncTask = nil
-                    isOMEMOSynchronizing = false
-                    updateCanSend()
-                }
-            }
-            do {
-                guard let clientID = await runtime.clientID(for: owner) else {
-                    throw XMPPError.from(code: AXC_STATUS_NOT_FOUND)
-                }
-                let operationID = try await runtime.syncOMEMO(for: chat.peerJID, account: owner)
-                _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
-                await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: false)
-            } catch is CancellationError {
-                return
-            } catch {
-                setError(error, operation: "omemo.sync")
-            }
-        }
-    }
-
-    func canRetry(_ message: MessageSnapshot) -> Bool {
-        !message.retracted && message.permitsRetry
-    }
-
-    func canReply(_ message: MessageSnapshot) -> Bool {
-        guard canSend else { return false }
-        switch message.kind {
-        case .chat, .normal:
-            return true
-
-        case .groupchat, .headline, .error, .unknown:
-            return false
-        }
-    }
-
-    func canReact(_ message: MessageSnapshot) -> Bool {
-        guard canSend, !message.retracted else { return false }
-        switch message.kind {
-        case .chat, .normal:
-            return true
-
-        case .groupchat, .headline, .error, .unknown:
-            return false
-        }
-    }
-
-    func canEdit(_ message: MessageSnapshot) -> Bool {
-        guard canSend else { return false }
-        guard
-            message.direction == .outbound,
-            message.kind == .chat,
-            !message.retracted,
-            message.attachments.isEmpty,
-            let body = message.body
-        else {
-            return false
-        }
-        return !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    func canRetract(_ message: MessageSnapshot) -> Bool {
-        guard accountOnline, !isBlocked else { return false }
-        return message.direction == .outbound && !message.retracted
-    }
-
-    func allowsPlaintextFallback(_ message: MessageSnapshot) -> Bool {
-        guard !message.retracted else { return false }
-        return message.permitsOMEMOPlaintextFallback(
-            effectivePolicy: omemoDialog?.effectivePolicy
-        )
-    }
-
-    func markVisibleMessagesRead(
-        from topID: ChatScreenItem.ID?,
-        through bottomID: ChatScreenItem.ID?
-    ) {
-        guard !isBlocked else { return }
-        guard
-            let message = ChatScreenLayout.latestVisibleInboundMessage(
-                in: items,
-                from: topID,
-                through: bottomID
-            )
-        else {
-            return
-        }
-        if let lastMarkedReadTimelineKey {
-            guard lastMarkedReadTimelineKey < message.timelineKey else { return }
-        }
-        guard let runtime = try? appEnv.xmppRuntime() else { return }
-
-        let previousTimelineKey = lastMarkedReadTimelineKey
-        lastMarkedReadTimelineKey = message.timelineKey
-        Task {
-            do {
-                _ = try await runtime.markReadThrough(message.localID, account: owner)
-            } catch {
-                guard lastMarkedReadTimelineKey == message.timelineKey else { return }
-                lastMarkedReadTimelineKey = previousTimelineKey
-            }
-        }
-    }
-
-    func inputChanged(_ text: String) {
-        typingTask?.cancel()
-        typingTask = nil
-        guard appEnv.privacySettings.typingStatus else { return }
-        guard canSend, let runtime = try? appEnv.xmppRuntime() else { return }
-
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            Task {
-                _ = try? await runtime.sendChatState(.inactive, to: chat.peerJID, account: owner)
-            }
-            return
-        }
-
-        Task {
-            _ = try? await runtime.sendChatState(.composing, to: chat.peerJID, account: owner)
-        }
-        typingTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(3))
-            guard !Task.isCancelled, let self else { return }
-            _ = try? await runtime.sendChatState(.paused, to: self.chat.peerJID, account: self.owner)
-        }
-    }
-}
-
-private extension ChatViewModel {
-    func loadInitial(runtime: XMPPRuntime) {
-        didLoadInitialLocalPage = false
-        isInitialLoading = true
-        lastError = nil
-        loadLatestLocalPage(runtime: runtime, operation: "messages.loadInitial")
-    }
-
-    // swiftlint:disable:next cyclomatic_complexity
-    func handle(_ event: XMPPEvent, runtime: XMPPRuntime) async {
-        guard event.account == owner else { return }
-
-        switch event.kind {
-        case .sessionReady(let resumed):
-            accountOnline = true
-            updateHistoryAvailability()
-            fetchInitialArchiveIfNeeded(runtime: runtime)
-            await refreshPeerDisplayName(runtime: runtime)
-            await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: !resumed)
-
-        case .initialSyncComplete:
-            accountOnline = true
-            updateHistoryAvailability()
-            fetchInitialArchiveIfNeeded(runtime: runtime)
-            requestLatestRefresh(runtime: runtime)
-            await refreshPeerDisplayName(runtime: runtime)
-            await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: true)
-
-        case .disconnected, .saslFailed:
-            accountOnline = false
-            initialArchiveFetchAttempted = false
-            updateHistoryAvailability()
-            updateCanSend()
-
-        case .lifecycleChanged:
-            accountOnline = await runtime.state(for: owner).permitsOnlineActions
-            updateHistoryAvailability()
-            if accountOnline {
-                fetchInitialArchiveIfNeeded(runtime: runtime)
-            }
-            updateCanSend()
-
-        case .rosterChanged(let snapshot):
-            applyRosterDisplayName(snapshot)
-            if peerRosterName == nil {
-                await refreshPeerDisplayName(runtime: runtime)
-            }
-
-        case .blockingChanged:
-            await refreshBlocking(runtime: runtime)
-
-        case .nickChanged(let snapshot) where snapshot.jid == chat.peerJID:
-            peerNickName = normalizedDisplayName(snapshot.value)
-            if peerRosterName == nil {
-                if let peerNickName {
-                    peerDisplayName = peerNickName
-                } else {
-                    await refreshPeerDisplayName(runtime: runtime)
-                }
-            }
-
-        case .vCardChanged(let jid, let snapshot) where jid == chat.peerJID:
-            if peerRosterName == nil, peerNickName == nil {
-                peerDisplayName = normalizedDisplayName(snapshot?.fullName)
-                    ?? normalizedDisplayName(snapshot?.nickname)
-                    ?? chat.title
-            }
-
-        case .omemoDialogChanged(let snapshot):
-            guard supportsOMEMO else { return }
-            if snapshot.jid == chat.peerJID {
-                applyOMEMODialog(snapshot)
-            } else if snapshot.jid == owner {
-                await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: false)
-            }
-
-        case .omemoIdentitiesChanged(let jid, _):
-            guard supportsOMEMO, jid == chat.peerJID || jid == owner else { return }
-            await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: false)
-
-        case .omemoSyncStarted(let sync):
-            guard supportsOMEMO, sync.jid == chat.peerJID else { return }
-            guard omemoDialog?.needsSynchronization != false else { return }
-            isOMEMOSynchronizing = true
-            updateCanSend()
-
-        case .omemoSyncFinished(let sync):
-            guard supportsOMEMO, sync.jid == chat.peerJID else { return }
-            cancelOMEMOSynchronization()
-            await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: false)
-
-        case .omemoSyncFailed(let sync, let error):
-            guard supportsOMEMO, sync == nil || sync?.jid == chat.peerJID else { return }
-            cancelOMEMOSynchronization()
-            await refreshOMEMO(runtime: runtime, synchronizeIfNeeded: false)
-            lastError = error.code == Int32(AXC_STATUS_OK.rawValue)
-                ? String(localized: .omemoSyncError)
-                : error.localizedDescription
-
-        case .messageHistoryCleared:
-            resetClearedHistory()
-
-        case .messagePageLoaded(let page):
-            guard page.dialogJID == chat.peerJID else { return }
-            handleMessagePage(page, runtime: runtime)
-
-        case .messageChanged(let change):
-            guard change.dialogJID == chat.peerJID else { return }
-            _ = try? await runtime.loadMessageDetail(change.localID, account: owner)
-
-        case .messageDetailLoaded(let detail):
-            guard detail.message.dialogJID == chat.peerJID else { return }
-            merge([detail.message])
-
-        case .messageChatState(let dialogJID, let state):
-            guard dialogJID == chat.peerJID else { return }
-            handle(state)
-
-        case .messageSyncFinished(let sync):
-            if sync.dialogJID == nil {
-                requestLatestRefresh(runtime: runtime)
-                return
-            }
-            guard sync.dialogJID == chat.peerJID else { return }
-            archiveHasMoreBefore = sync.hasMoreBefore
-            updateHistoryAvailability()
-            if isArchiveLoading {
-                isArchiveLoading = false
-                if isInitialLoading {
-                    loadLatestLocalPage(runtime: runtime, operation: "messages.archiveInitial")
-                } else if isLoadingOlder {
-                    loadOlderLocalPage(runtime: runtime)
-                }
-            } else {
-                requestLatestRefresh(runtime: runtime)
-            }
-
-        case .messageSyncFailed(let sync, let error):
-            guard sync?.dialogJID == chat.peerJID else { return }
-            isArchiveLoading = false
-            if error.code == Int32(AXC_STATUS_UNSUPPORTED.rawValue) {
-                archiveHasMoreBefore = false
-            } else if messages.isEmpty {
-                initialArchiveFetchAttempted = false
-            }
-            updateHistoryAvailability()
-            isInitialLoading = false
-            isLoadingOlder = false
-            pendingReplyJumpID = nil
-            pendingReplyJumpCursor = nil
-            drainLatestRefreshIfNeeded(runtime: runtime)
-            setError(error, operation: "messages.sync")
-
-        default:
-            break
-        }
-    }
-
-    func handleMessagePage(_ page: MessagePage, runtime: XMPPRuntime) {
-        if isInitialLoading {
-            didLoadInitialLocalPage = true
-            merge(page.items)
-            if let before = page.before {
-                cursor = before
-            }
-            localHasMore = page.hasMore
-            updateHistoryAvailability()
-            if page.items.isEmpty {
-                fetchInitialArchiveIfNeeded(runtime: runtime)
-                if isArchiveLoading {
-                    return
-                }
-            }
-            isInitialLoading = false
-            drainLatestRefreshIfNeeded(runtime: runtime)
-            schedulePendingReplyJumpContinuation()
-            return
-        }
-
-        if isLoadingOlder {
-            merge(page.items)
-            if let before = page.before {
-                cursor = before
-            }
-            localHasMore = page.hasMore
-            updateHistoryAvailability()
-            isLoadingOlder = false
-            drainLatestRefreshIfNeeded(runtime: runtime)
-            schedulePendingReplyJumpContinuation()
-            return
-        }
-
-        if isLatestRefreshLoading {
-            let shouldInitializePagination = cursor == nil
-            merge(page.items)
-            if shouldInitializePagination, let before = page.before {
-                cursor = before
-                localHasMore = page.hasMore
-                updateHistoryAvailability()
-            }
-            isLatestRefreshLoading = false
-            drainLatestRefreshIfNeeded(runtime: runtime)
-            schedulePendingReplyJumpContinuation()
-            return
-        }
-
-        merge(page.items)
-        schedulePendingReplyJumpContinuation()
-    }
-
-    func resetClearedHistory() {
-        messages = []
-        cursor = nil
-        localHasMore = false
-        archiveHasMoreBefore = false
-        didLoadInitialLocalPage = true
-        initialArchiveFetchAttempted = true
-        isInitialLoading = false
-        isLoadingOlder = false
-        isArchiveLoading = false
-        isLatestRefreshLoading = false
-        needsLatestRefresh = false
-        lastMarkedReadTimelineKey = nil
-        attachmentStates = [:]
-        busyAttachmentIDs = []
-        messageContentVersions = [:]
-        loggedEncryptionInvariantIDs = []
-        replyTargetCache = [:]
-        loadingReplyTargetIDs = []
-        pendingReplyJumpID = nil
-        pendingReplyJumpCursor = nil
-        replyJumpRequest = nil
-        pendingReactionRemovals = [:]
-        rebuildItems()
-        updateHistoryAvailability()
-    }
-
-    func loadLatestLocalPage(runtime: XMPPRuntime, operation: String) {
-        Task {
-            do {
-                _ = try await runtime.loadMessagePage(
-                    for: chat.peerJID,
-                    limit: pageSize,
-                    account: owner
-                )
-            } catch {
-                isInitialLoading = false
-                isLatestRefreshLoading = false
-                drainLatestRefreshIfNeeded(runtime: runtime)
-                setError(error, operation: operation)
-            }
-        }
-    }
-
-    func loadOlderLocalPage(runtime: XMPPRuntime) {
-        let before = cursor
-        Task {
-            do {
-                _ = try await runtime.loadMessagePage(
-                    for: chat.peerJID,
-                    before: before,
-                    limit: pageSize,
-                    account: owner
-                )
-            } catch {
-                isLoadingOlder = false
-                pendingReplyJumpID = nil
-                pendingReplyJumpCursor = nil
-                drainLatestRefreshIfNeeded(runtime: runtime)
-                setError(error, operation: "messages.loadOlder")
-            }
-        }
-    }
-
-    func fetchInitialArchiveIfNeeded(runtime: XMPPRuntime) {
-        guard isActive, didLoadInitialLocalPage, messages.isEmpty else { return }
-        guard accountOnline, archiveHasMoreBefore != false else { return }
-        guard !isArchiveLoading, !initialArchiveFetchAttempted else { return }
-
-        initialArchiveFetchAttempted = true
-        isInitialLoading = true
-        isArchiveLoading = true
-        fetchOlderArchive(runtime: runtime)
-    }
-
-    func fetchOlderArchive(runtime: XMPPRuntime) {
-        isArchiveLoading = true
-        let limit = UInt32(clamping: pageSize)
-        Task {
-            do {
-                _ = try await runtime.fetchOlderMessages(
-                    for: chat.peerJID,
-                    limit: limit,
-                    account: owner
-                )
-            } catch {
-                isArchiveLoading = false
-                isInitialLoading = false
-                isLoadingOlder = false
-                if
-                    let xmppError = error as? XMPPError,
-                    xmppError.code == Int32(AXC_STATUS_UNSUPPORTED.rawValue)
-                {
-                    archiveHasMoreBefore = false
-                } else if messages.isEmpty {
-                    initialArchiveFetchAttempted = false
-                }
-                updateHistoryAvailability()
-                drainLatestRefreshIfNeeded(runtime: runtime)
-                setError(error, operation: "messages.archiveOlder")
-            }
-        }
-    }
-
-    func requestLatestRefresh(runtime: XMPPRuntime) {
-        guard isActive else { return }
-        if isInitialLoading || isLoadingOlder || isArchiveLoading || isLatestRefreshLoading {
-            needsLatestRefresh = true
-            return
-        }
-
-        needsLatestRefresh = false
-        isLatestRefreshLoading = true
-        loadLatestLocalPage(runtime: runtime, operation: "messages.refresh")
-    }
-
-    func drainLatestRefreshIfNeeded(runtime: XMPPRuntime) {
-        guard needsLatestRefresh else { return }
-        needsLatestRefresh = false
-        requestLatestRefresh(runtime: runtime)
-    }
-
-    func updateHistoryAvailability() {
-        hasMore = localHasMore || (accountOnline && archiveHasMoreBefore != false)
-    }
-
-    func refreshPeerDisplayName(runtime: XMPPRuntime) async {
-        guard chat.peerJID != owner else { return }
-
-        let roster = try? await runtime.rosterSnapshot(for: owner)
-        peerRosterName = rosterDisplayName(runtimeSnapshot: roster)
-        if let peerRosterName {
-            peerDisplayName = peerRosterName
-            return
-        }
-
-        let nick = try? await runtime.nickSnapshot(for: chat.peerJID, account: owner)
-        peerNickName = normalizedDisplayName(nick?.value)
-        if let peerNickName {
-            peerDisplayName = peerNickName
-            return
-        }
-
-        if
-            accountOnline,
-            !peerNickRefreshRequested,
-            (try? await runtime.fetchNick(chat.peerJID, account: owner)) != nil
-        {
-            peerNickRefreshRequested = true
-        }
-
-        let vCard = try? await runtime.vCardSnapshot(for: chat.peerJID, account: owner)
-        peerDisplayName = normalizedDisplayName(vCard?.fullName)
-            ?? normalizedDisplayName(vCard?.nickname)
-            ?? peerDisplayName
-            ?? chat.title
-    }
-
-    func applyRosterDisplayName(_ snapshot: RosterSnapshot) {
-        peerRosterName = rosterDisplayName(runtimeSnapshot: snapshot)
-        if let peerRosterName {
-            peerDisplayName = peerRosterName
-        }
-    }
-
-    func rosterDisplayName(runtimeSnapshot snapshot: RosterSnapshot?) -> String? {
-        snapshot?.items
-            .first(where: { $0.jid == chat.peerJID })
-            .flatMap { normalizedDisplayName($0.name) }
-    }
-
-    func normalizedDisplayName(_ value: String?) -> String? {
-        guard let value else { return nil }
-        let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return normalized.isEmpty ? nil : normalized
-    }
-
-    func refreshOMEMO(runtime: XMPPRuntime, synchronizeIfNeeded: Bool) async {
-        guard supportsOMEMO else {
-            updateCanSend()
-            return
-        }
+    /// The account's chats a message can be forwarded to (rooms left out, Saved messages first).
+    func forwardTargets() async -> [ChatEntry] {
+        guard let api = try? appEnv.api() else { return [] }
         do {
-            let snapshot = try await runtime.omemoDialogSnapshot(
-                for: chat.peerJID,
-                account: owner
-            )
-            applyOMEMODialog(snapshot)
-            if synchronizeIfNeeded, snapshot.needsSynchronization, !isOMEMOSynchronizing {
-                synchronizeOMEMO()
+            let entries = try await api.chatList(owner.rawValue).filter(ChatsListViewModel.isListed)
+            return entries.sorted { lhs, rhs in
+                if lhs.selfChat != rhs.selfChat { return lhs.selfChat }
+                return lhs.lastActivity > rhs.lastActivity
             }
         } catch {
-            updateCanSend()
-            setError(error, operation: "omemo.snapshot")
+            setError(error, operation: "chatlist.get")
+            return []
         }
     }
 
-    func updateCanSend() {
-        canCall = accountOnline && supportsOMEMO && chat.peerJID != owner && !isBlocked
-        canSend = accountOnline
-            && supportsOMEMO
-            && !isBlocked
-            && omemoDialog?.permitsSending == true
+    func copyBody(_ message: TackyMessage) {
+        let body = message.body
+        guard !body.isEmpty else { return }
+        UIPasteboard.general.string = body
     }
 
-    func refreshBlocking(runtime: XMPPRuntime) async {
-        guard chat.peerJID != owner else {
-            isBlocked = false
-            updateCanSend()
+    // MARK: - Permissions
+
+    func canRetry(_ message: TackyMessage) -> Bool {
+        message.isOutgoing && message.isFailed && !message.retracted && !isBlocked
+    }
+
+    func canReply(_ message: TackyMessage) -> Bool {
+        canSend && !message.retracted && message.call == nil
+    }
+
+    func canReact(_ message: TackyMessage) -> Bool {
+        canSend && !message.retracted && message.call == nil
+    }
+
+    func canEdit(_ message: TackyMessage) -> Bool {
+        guard canSend, message.isOutgoing, !message.retracted, message.call == nil, message.attachments.isEmpty else { return false }
+        return !message.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    func canRetract(_ message: TackyMessage) -> Bool {
+        !isBlocked && message.isOutgoing && !message.retracted && message.call == nil
+    }
+
+    func canForward(_ message: TackyMessage) -> Bool {
+        !message.retracted && message.call == nil && (!message.body.isEmpty || !message.attachments.isEmpty)
+    }
+
+    func allowsPlaintextFallback(_ message: TackyMessage) -> Bool {
+        message.isOutgoing && message.isFailed && message.encryption == "omemo" && message.failReason == "encrypt" && !isBlocked
+    }
+
+    /// The name the reply quote gives the quoted author.
+    func replyAuthorName(for message: TackyMessage) -> String {
+        let author = message.replyAuthorJID
+        if author.isEmpty {
+            return message.replyTo.lowercased() == owner.rawValue ? String(localized: .chatMessageYou) : title
+        }
+        let bare = String(author.split(separator: "/", maxSplits: 1).first ?? Substring(author)).lowercased()
+        return bare == owner.rawValue ? String(localized: .chatMessageYou) : title
+    }
+
+    // MARK: - OMEMO (F2)
+
+    func toggleEncryption() {
+        guard supportsOMEMO, let current = omemoEnabled, let api = try? appEnv.api() else { return }
+        Task { await api.omemoSetEnabled(owner.rawValue, jid: chatJID, enabled: !current) }
+    }
+
+    private func refreshOMEMO() async {
+        guard supportsOMEMO, let api = try? appEnv.api() else { return }
+        do {
+            let enabled = try await api.omemoIsEnabled(owner.rawValue, jid: chatJID)
+            applyOMEMO(enabled: enabled)
+        } catch {
+            appEnv.logChatError(operation: "omemo.isEnabled", owner: owner, dialog: peer, error: error)
+        }
+    }
+
+    private func applyOMEMO(enabled: Bool) {
+        omemoEnabled = enabled
+        // Keys are fetched ahead of the first send, once per chat and session.
+        if enabled, !omemoPrepared, let api = try? appEnv.api() {
+            omemoPrepared = true
+            Task { await api.omemoPrepareChat(owner.rawValue, jid: chatJID) }
+        }
+    }
+
+    // MARK: - Blocking, mute, calls (header)
+
+    private func refreshBlocking() async {
+        guard !isSelfChat, let api = try? appEnv.api() else {
+            applyBlocked(false)
             return
         }
-        guard let snapshot = try? await runtime.blockingSnapshot(for: owner) else { return }
-        isBlocked = snapshot.jids.contains(chat.peerJID.rawValue)
-        if isBlocked {
+        if let list = try? await api.blockingList(owner.rawValue) {
+            applyBlocked(list.contains { $0.lowercased() == chatJID })
+        }
+    }
+
+    private func applyBlocked(_ blocked: Bool) {
+        isBlocked = blocked
+        if blocked {
             subtitle = String(localized: "Chat.status.blocked")
         } else if subtitle == String(localized: "Chat.status.blocked") {
             subtitle = String(localized: .chatStatusInactive)
@@ -1213,330 +827,266 @@ private extension ChatViewModel {
         updateCanSend()
     }
 
-    func applyOMEMODialog(_ snapshot: OMEMODialogSnapshot) {
-        omemoDialog = snapshot
+    func block() async {
+        guard !isSelfChat, let api = try? appEnv.api() else { return }
+        await api.block(owner.rawValue, jids: [chatJID])
+    }
 
-        if !snapshot.needsSynchronization {
-            cancelOMEMOSynchronization()
+    func unblock() async {
+        guard let api = try? appEnv.api() else { return }
+        await api.unblock(owner.rawValue, jids: [chatJID])
+    }
+
+    func mute(_ choice: MuteChoice) async {
+        guard let api = try? appEnv.api() else { return }
+        await MuteActions.mute(api: api, owner: owner, jid: entry?.jid ?? chatJID, choice: choice)
+    }
+
+    func unmute() async {
+        guard let api = try? appEnv.api() else { return }
+        await MuteActions.unmute(api: api, owner: owner, jid: entry?.jid ?? chatJID)
+    }
+
+    func setPinned(_ pinned: Bool) async {
+        guard let api = try? appEnv.api() else { return }
+        if pinned {
+            await api.chatPin(owner.rawValue, jid: entry?.jid ?? chatJID)
+        } else {
+            await api.chatUnpin(owner.rawValue, jid: entry?.jid ?? chatJID)
         }
+    }
 
+    /// Ring the peer through the calls model (the calls person's `startCall`).
+    func startCall(video: Bool) {
+        guard canCall, let calls = appEnv.calls else { return }
+        let peer = peer
+        let owner = owner
+        Task { @MainActor in
+            await calls.startCall(to: peer, account: owner, video: video)
+        }
+    }
+
+    private func updateCanSend() {
+        canSend = !isBlocked
+        canCall = isOnline && !isBlocked && !isSelfChat && (entry?.callable ?? false)
+    }
+
+    /// The chat row, read once when the screen was opened without it.
+    private func refreshEntryIfNeeded() async {
+        guard entry == nil, let api = try? appEnv.api() else {
+            updateCanSend()
+            return
+        }
+        if let rows = try? await api.chatList(owner.rawValue),
+           let row = rows.first(where: { $0.bareJID.lowercased() == chatJID })
+        {
+            applyEntry(row)
+        }
         updateCanSend()
     }
 
-    func cancelOMEMOSynchronization() {
-        omemoSyncGeneration &+= 1
-        omemoSyncTask?.cancel()
-        omemoSyncTask = nil
-        isOMEMOSynchronizing = false
-    }
-
-    func handle(_ state: MessageChatState) {
-        guard !isBlocked else { return }
-
-        switch state {
-        case .active:
-            subtitle = String(localized: .chatStatusActive)
-
-        case .composing:
-            subtitle = String(localized: .chatStatusComposing)
-
-        case .paused, .inactive, .gone:
-            subtitle = String(localized: .chatStatusInactive)
+    private func applyEntry(_ row: ChatEntry) {
+        entry = row
+        updateCanSend()
+        if let applied = draftSync.incoming(acc: owner.rawValue, jid: chatJID, text: row.draft, stamp: row.draftStamp) {
+            draftText = applied
         }
     }
 
-    func merge(_ incoming: [MessageSnapshot]) {
-        logEncryptionInvariants(in: incoming)
-        messages = mergeMessageSnapshots(messages, with: incoming)
-        let messageIDs = Set(messages.map(\.localID))
-        pendingAttachmentSends.removeAll { messageIDs.contains($0.localID) }
-        rebuildItems()
-        reconcilePendingReactionRemovals(in: incoming)
-        refreshAttachmentStates()
-        for message in incoming {
-            invalidateReplies(to: message.localID)
-        }
-        refreshReplyTargets(for: incoming)
-    }
+    // MARK: - Names
 
-    func refreshReplyTargets(for candidates: [MessageSnapshot]) {
-        let loadedIDs = Set(messages.map(\.localID))
-        let targetIDs = Set(candidates.compactMap { message -> String? in
-            guard message.hasReply else { return nil }
-            return message.replyLocalID
-        })
-        guard !targetIDs.isEmpty, let runtime = try? appEnv.xmppRuntime() else { return }
-
-        for targetLocalID in targetIDs {
-            guard !loadedIDs.contains(targetLocalID) else { continue }
-            guard replyTargetCache[targetLocalID] == nil else { continue }
-            guard loadingReplyTargetIDs.insert(targetLocalID).inserted else { continue }
-
-            Task { [weak self] in
-                guard let self else { return }
-                defer { loadingReplyTargetIDs.remove(targetLocalID) }
-                guard
-                    let target = try? await runtime.messageDetailSnapshot(
-                        targetLocalID,
-                        account: owner
-                    ),
-                    isActive
-                else {
-                    return
-                }
-                replyTargetCache[targetLocalID] = target
-                invalidateReplies(to: targetLocalID)
-            }
-        }
-    }
-
-    func continuePendingReplyJump() {
-        guard let targetLocalID = pendingReplyJumpID else { return }
-        if messages.contains(where: { $0.localID == targetLocalID }) {
-            nextReplyJumpToken &+= 1
-            replyJumpRequest = ChatReplyJumpRequest(
-                localID: targetLocalID,
-                token: nextReplyJumpToken
-            )
-            pendingReplyJumpID = nil
-            pendingReplyJumpCursor = nil
+    private func refreshPeerDisplayName() async {
+        guard !isSelfChat, let api = try? appEnv.api() else { return }
+        if let name = normalized(entry?.name) {
+            peerDisplayName = name
             return
         }
-        guard !isLoadingOlder, !isInitialLoading, !isLatestRefreshLoading, !isArchiveLoading else {
+        if let nick = try? await api.nickGet(owner.rawValue, jid: chatJID), let value = normalized(nick) {
+            peerDisplayName = value
             return
         }
-        if let previousCursor = pendingReplyJumpCursor {
-            pendingReplyJumpCursor = nil
-            guard cursor != previousCursor else {
-                pendingReplyJumpID = nil
+        if let card = try? await api.vcardGet(owner.rawValue, jid: chatJID),
+           let value = normalized(card.fullName) ?? normalized(card.nickname)
+        {
+            peerDisplayName = value
+            return
+        }
+        if isOnline, !vcardFetchRequested {
+            vcardFetchRequested = true
+            if let card = try? await api.vcardFetch(owner.rawValue, jid: chatJID),
+               let value = normalized(card.fullName) ?? normalized(card.nickname)
+            {
+                peerDisplayName = value
                 return
             }
         }
-        guard hasMore else {
-            pendingReplyJumpID = nil
-            return
-        }
-        guard let cursor else {
-            pendingReplyJumpID = nil
-            return
-        }
-        pendingReplyJumpCursor = cursor
-        loadOlder()
+        peerDisplayName = initialDisplayName ?? peerDisplayName
     }
 
-    func schedulePendingReplyJumpContinuation() {
-        guard pendingReplyJumpID != nil else { return }
-        Task { @MainActor [weak self] in
-            await Task.yield()
-            self?.continuePendingReplyJump()
-        }
+    private func normalized(_ value: String?) -> String? {
+        guard let value else { return nil }
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
     }
 
-    func invalidateReplies(to targetLocalID: String) {
-        let replyIDs = messages.compactMap { message -> String? in
-            message.replyLocalID == targetLocalID ? message.localID : nil
-        }
-        guard !replyIDs.isEmpty else { return }
-        var updatedVersions = messageContentVersions
-        for replyLocalID in replyIDs {
-            updatedVersions[replyLocalID, default: 0] &+= 1
-        }
-        messageContentVersions = updatedVersions
+    // MARK: - Events
+
+    private func isThisChat(_ jid: String) -> Bool {
+        ChatEntry.stripJoin(jid).lowercased() == chatJID
     }
 
-    func addAttachments<Item>(
-        _ items: [Item],
-        using stager: @MainActor (Item) async throws -> MessageAttachmentDraft
-    ) async {
-        guard canAttach, !items.isEmpty else { return }
-        let availableCount = attachmentLimit - pendingAttachments.count
-        guard availableCount > 0 else { return }
-        if items.count > availableCount {
-            reportAttachmentLimitReached()
-        }
-        let generation = attachmentStageGeneration
-        isPreparingAttachments = true
-
-        var staged: [MessageAttachmentDraft] = []
-        do {
-            for item in items.prefix(availableCount) {
-                try staged.append(await stager(item))
-            }
-        } catch {
-            if let attachmentService {
-                await attachmentService.discard(staged, account: owner)
-            }
-            finishAttachmentStaging(generation: generation, error: error)
-            return
-        }
-
-        guard isActive, generation == attachmentStageGeneration else {
-            if let attachmentService {
-                await attachmentService.discard(staged, account: owner)
-            }
-            return
-        }
-        pendingAttachments.append(contentsOf: staged)
-        isPreparingAttachments = false
-    }
-
-    func handleAttachmentEvent(_ event: AttachmentServiceEvent) {
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
+    private func handle(_ event: XMPPEvent) async {
         guard event.account == owner else { return }
-        applyAttachmentState(event.state, attachmentID: event.attachmentID)
-    }
 
-    func handleAttachmentSendEvent(_ event: AttachmentSendEvent) {
-        switch event {
-        case .changed(let account, let send):
-            guard account == owner, send.dialogJID == chat.peerJID else { return }
-            guard !messages.contains(where: { $0.localID == send.localID }) else { return }
-
-            if let index = pendingAttachmentSends.firstIndex(where: { $0.localID == send.localID }) {
-                pendingAttachmentSends[index] = send
-            } else {
-                pendingAttachmentSends.append(send)
+        switch event.kind {
+        case .connectionState(let state):
+            let wasOnline = isOnline
+            isOnline = state.permitsOnlineActions
+            updateCanSend()
+            if case .ready = state {
+                // A reconnect retries the failed directions, never reloads.
+                retry()
+                await refreshBlocking()
+                await refreshOMEMO()
+                if !wasOnline { await refreshPeerDisplayName() }
             }
-            rebuildItems()
 
-        case .removed(let account, let localID):
-            guard account == owner else { return }
-            let previousCount = pendingAttachmentSends.count
-            pendingAttachmentSends.removeAll { $0.localID == localID }
-            guard pendingAttachmentSends.count != previousCount else { return }
-            rebuildItems()
-        }
-    }
-
-    func refreshPendingAttachmentSends() async {
-        guard let attachmentService else { return }
-        do {
-            let restored = try await attachmentService.pendingSends(
-                account: owner,
-                dialogJID: chat.peerJID
-            )
-            let messageIDs = Set(messages.map(\.localID))
-            let restoredIDs = Set(restored.map(\.localID))
-            pendingAttachmentSends.removeAll { send in
-                messageIDs.contains(send.localID)
-                    || restoredIDs.contains(send.localID)
+        case .messageCatchupStarted(let jid):
+            if jid.isEmpty || isThisChat(jid) {
+                catchupBusy = true
             }
-            pendingAttachmentSends.append(contentsOf: restored.filter { send in
-                !messageIDs.contains(send.localID)
-            })
-            rebuildItems()
-        } catch {
-            setError(error, operation: "attachment.outbox")
-        }
-    }
 
-    func rebuildItems() {
-        items = ChatScreenLayout.buildItems(messages, pendingSends: pendingAttachmentSends)
-    }
-
-    func refreshAttachmentStates() {
-        guard let attachmentService else { return }
-        let attachments = messages.flatMap(\.attachments)
-        let validIDs = Set(attachments.map(\.attachmentID))
-        attachmentStates = attachmentStates.filter { validIDs.contains($0.key) }
-        let validMessageIDs = Set(messages.map(\.localID))
-        messageContentVersions = messageContentVersions.filter {
-            validMessageIDs.contains($0.key)
-        }
-        attachmentRefreshTask?.cancel()
-        attachmentRefreshTask = Task { [weak self] in
-            guard let self else { return }
-            for attachment in attachments {
-                let state = await attachmentService.presentation(for: attachment, account: owner)
-                guard !Task.isCancelled else { return }
-                self.applyAttachmentState(state, attachmentID: attachment.attachmentID)
+        case .messageCatchupDone(let jid, _):
+            if jid.isEmpty || isThisChat(jid) {
+                catchupBusy = false
+                reconcile()
             }
-        }
-    }
 
-    func applyAttachmentState(
-        _ state: AttachmentPresentationState,
-        attachmentID: String
-    ) {
-        guard attachmentStates[attachmentID] != state else { return }
-        var updatedStates = attachmentStates
-        updatedStates[attachmentID] = state
-        attachmentStates = updatedStates
-        invalidateMessage(containing: attachmentID)
-    }
+        case .messageNew(let jid, let message):
+            guard isThisChat(jid) else { return }
+            // Off the tail, or during a catch-up, the row waits in the store
+            // for the forward paging or the reconcile: inserting it would
+            // leave a gap for ever.
+            guard atTail, !catchupBusy else { return }
+            apply([message])
+            markReadIfReading()
 
-    func invalidateMessage(containing attachmentID: String) {
-        for message in messages where message.attachments.contains(where: {
-            $0.attachmentID == attachmentID
-        }) {
-            var updatedVersions = messageContentVersions
-            updatedVersions[message.localID, default: 0] &+= 1
-            messageContentVersions = updatedVersions
-            invalidateReplies(to: message.localID)
-        }
-    }
+        case .messageEdited(let jid, let message):
+            guard isThisChat(jid) else { return }
+            apply([message])
 
-    func removeQueuedAttachments(
-        _ queuedAttachments: [(localID: String, attachment: MessageAttachmentDraft)]
-    ) {
-        let queuedIDs = Set(queuedAttachments.map { $0.attachment.id })
-        pendingAttachments.removeAll { queuedIDs.contains($0.id) }
-    }
-
-    func scheduleAttachmentSends(
-        _ queuedAttachments: [(localID: String, attachment: MessageAttachmentDraft)]
-    ) {
-        guard !queuedAttachments.isEmpty, let attachmentService else { return }
-        let previousTask = attachmentSendTask
-        let owner = owner
-        let peerJID = chat.peerJID
-
-        attachmentSendTask = Task { @MainActor [weak self] in
-            if let previousTask {
-                await previousTask.value
+        case .messageStatus(let jid, let timestamp, let serverStatus, let remoteStatus, let failReason, let encryption):
+            guard isThisChat(jid) else { return }
+            // Every key the event carries wins, including an empty one.
+            patchRow(timestamp) { fields in
+                if let serverStatus { fields["server_status"] = .string(serverStatus) }
+                if let remoteStatus { fields["remote_status"] = .string(remoteStatus) }
+                if let failReason { fields["fail_reason"] = .string(failReason) }
+                if let encryption { fields["encryption"] = .string(encryption) }
             }
-            for queued in queuedAttachments {
-                do {
-                    _ = try await attachmentService.send(
-                        body: nil,
-                        attachments: [queued.attachment],
-                        localID: queued.localID,
-                        to: peerJID,
-                        account: owner
-                    )
-                } catch is CancellationError {
-                    return
-                } catch {
-                    self?.setError(error, operation: "attachment.send")
-                    continue
-                }
+
+        case .messageReactions(let jid, let timestamp, let reactions):
+            guard isThisChat(jid) else { return }
+            patchRow(timestamp) { fields in
+                fields["reactions"] = .object(reactions.mapValues { reaction in
+                    .object(["reactors": JSONValue(reaction.reactors), "mine": .bool(reaction.mine)])
+                })
             }
+
+        case .messageConfirmed(let jid, let timestamp, let newTimestamp, let serverStatus):
+            guard isThisChat(jid) else { return }
+            confirmed(timestamp, moved: newTimestamp, serverStatus: serverStatus)
+
+        case .messageRetracted(let jid, let timestamp):
+            guard isThisChat(jid) else { return }
+            // A tombstone: kept for paging and anchoring, its payload gone.
+            patchRow(timestamp) { fields in
+                fields["retracted"] = .bool(true)
+                fields["content"] = nil
+            }
+
+        case .messageTail(let jid, let timestamp):
+            guard isThisChat(jid) else { return }
+            tailTimestamp = timestamp
+            if !atTail, !messages.isEmpty, newestTimestamp == timestamp {
+                atTail = true
+                markReadIfReading()
+            }
+
+        case .messageChatState(let jid, let state):
+            guard isThisChat(jid), !isBlocked else { return }
+            switch state {
+            case "composing":
+                subtitle = String(localized: .chatStatusComposing)
+            case "active":
+                subtitle = String(localized: .chatStatusActive)
+            default:
+                subtitle = String(localized: .chatStatusInactive)
+            }
+
+        case .messageCleared(let jid):
+            guard jid.isEmpty || isThisChat(jid) else { return }
+            open()
+
+        case .messageOwnRead(let jid, let timestamp):
+            guard isThisChat(jid) else { return }
+            markedRead = max(markedRead, timestamp)
+
+        case .chatListItem(let row):
+            guard isThisChat(row.jid) else { return }
+            applyEntry(row)
+            if let name = normalized(row.name) {
+                peerDisplayName = name
+            }
+
+        case .chatListRemove(let jid):
+            guard isThisChat(jid) else { return }
+            entry = nil
+            updateCanSend()
+
+        case .draft(let jid, let text, let stamp):
+            guard isThisChat(jid) else { return }
+            if let applied = draftSync.incoming(acc: owner.rawValue, jid: chatJID, text: text, stamp: stamp) {
+                draftText = applied
+            }
+
+        case .blockingChanged(let list):
+            guard !isSelfChat else { return }
+            applyBlocked(list.contains { $0.lowercased() == chatJID })
+
+        case .omemoEnabled(let jid, let enabled):
+            guard isThisChat(jid), supportsOMEMO else { return }
+            applyOMEMO(enabled: enabled)
+
+        case .nickChanged(let jid) where isThisChat(jid):
+            await refreshPeerDisplayName()
+
+        case .vcardUpdate, .rosterChanged:
+            await refreshPeerDisplayName()
+
+        default:
+            break
         }
     }
 
-    func finishAttachmentStaging(generation: UInt64, error: any Error) {
-        guard generation == attachmentStageGeneration else { return }
-        isPreparingAttachments = false
-        setError(error, operation: "attachment.stage")
-    }
+    // MARK: - Errors
 
-    func setError(_ error: any Error, operation: String) {
-        lastError = error.localizedDescription
-        appEnv.logChatError(
-            operation: operation,
-            owner: owner,
-            dialog: chat.peerJID,
-            error: error
-        )
+    private func setError(_ error: any Error, operation: String) {
+        lastError = XMPPError.from(error).message
+        appEnv.logChatError(operation: operation, owner: owner, dialog: peer, error: error)
     }
-
-    func logEncryptionInvariants(in incoming: [MessageSnapshot]) {
-        for message in incoming
-            where message.encryption == .notForThisDevice && message.body != nil
-        {
-            guard loggedEncryptionInvariantIDs.insert(message.localID).inserted else { continue }
-            appEnv.logChatEncryptionInvariant(owner: owner, message: message)
-        }
-    }
-
     // swiftlint:disable:next file_length
+}
+
+// MARK: - Row patching
+
+private extension TackyMessage {
+    /// The row with some wire fields rewritten: `raw` is the whole frame, so
+    /// re-reading it keeps everything the event did not name.
+    func patched(_ mutate: (inout [String: JSONValue]) -> Void) -> TackyMessage {
+        var fields = raw.objectValue
+        mutate(&fields)
+        return TackyMessage(.object(fields))
+    }
 }

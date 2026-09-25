@@ -1,12 +1,14 @@
 import SwiftUI
 import UIKit
 
+/// The quote of the message a row answers (XEP-0461): the author, the first
+/// lines of the body, and the thumbnail of its first attachment when the
+/// message carried one (XEP-0264, a `data:` URI in `thumb`).
 struct ChatReplyPreview: View {
     let author: String
     let quotedBody: String?
     let retracted: Bool
-    let attachments: [AttachmentSnapshot]
-    let attachmentStates: [String: AttachmentPresentationState]
+    let attachments: [TackyAttachment]
     let accentColor: Color
     let action: (() -> Void)?
 
@@ -61,7 +63,7 @@ private extension ChatReplyPreview {
         .contentShape(Rectangle())
     }
 
-    var previewAttachment: AttachmentSnapshot? {
+    var previewAttachment: TackyAttachment? {
         retracted ? nil : attachments.first
     }
 
@@ -76,34 +78,24 @@ private extension ChatReplyPreview {
             }
         }
         if let attachment = previewAttachment {
-            let state = attachmentStates[attachment.attachmentID]
-            if let stateName = state?.name, !stateName.isEmpty {
-                return stateName
-            }
-            if let attachmentName = attachment.name, !attachmentName.isEmpty {
-                return attachmentName
-            }
-            return String(localized: .chatMessageReplyAttachment)
+            let preview = ChatMessagePreview.attachmentPreview([attachment])
+            return preview.isEmpty ? String(localized: .chatMessageReplyAttachment) : preview
         }
         return String(localized: .chatMessageReplyUnavailable)
     }
 
     @ViewBuilder
-    func attachmentPreview(_ attachment: AttachmentSnapshot) -> some View {
-        let state = attachmentStates[attachment.attachmentID]
+    func attachmentPreview(_ attachment: TackyAttachment) -> some View {
         ZStack {
             RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default)
                 .fill(accentColor.opacity(0.12))
 
-            if
-                let data = state?.thumbnailData,
-                let image = UIImage(data: data)
-            {
+            if let image = ChatThumbnail.image(fromDataURI: attachment.thumb) {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
             } else {
-                Image(systemName: attachmentIconName(state?.mediaType ?? attachment.mediaType))
+                Image(systemName: attachmentIconName(attachment))
                     .font(SharedStyle.Fonts.body2)
                     .foregroundStyle(accentColor)
             }
@@ -122,12 +114,25 @@ private extension ChatReplyPreview {
         .clipShape(RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default))
     }
 
-    func attachmentIconName(_ mediaType: String?) -> String {
-        guard let mediaType = mediaType?.lowercased() else { return "doc.fill" }
-        if mediaType.hasPrefix("image/") { return "photo.fill" }
-        if mediaType.hasPrefix("video/") { return "video.fill" }
-        if mediaType.hasPrefix("audio/") { return "waveform" }
-        if mediaType == "application/pdf" { return "doc.richtext.fill" }
+    func attachmentIconName(_ attachment: TackyAttachment) -> String {
+        if attachment.isWebxdc { return "app.badge" }
+        if attachment.isVoiceNote { return "waveform" }
+        if attachment.isImage { return "photo.fill" }
+        if attachment.isVideo { return "video.fill" }
+        if attachment.isAudio { return "waveform" }
+        if attachment.mime.lowercased() == "application/pdf" { return "doc.richtext.fill" }
         return "doc.fill"
+    }
+}
+
+/// The XEP-0264 thumbnail a row carries, decoded from its `data:` URI.
+enum ChatThumbnail {
+    static func image(fromDataURI uri: String) -> UIImage? {
+        guard uri.hasPrefix("data:"), let comma = uri.firstIndex(of: ",") else { return nil }
+        let header = uri[uri.startIndex..<comma]
+        guard header.contains(";base64") else { return nil }
+        let payload = String(uri[uri.index(after: comma)...])
+        guard let data = Data(base64Encoded: payload, options: [.ignoreUnknownCharacters]) else { return nil }
+        return UIImage(data: data)
     }
 }

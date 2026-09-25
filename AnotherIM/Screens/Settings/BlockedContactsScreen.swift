@@ -1,15 +1,17 @@
 import SwiftfulRouting
 import SwiftUI
 
+/// The blocked contacts of one account (NOTIFY.md §4): the JIDs with an
+/// Unblock per row, Unblock all, and the unsupported note on a server
+/// without XEP-0191. `BlockingStore` keeps it live on `blocking Changed`.
 struct BlockedContactsScreen: View {
     @Environment(\.router) private var router
-    @StateObject private var viewModel: BlockedContactsViewModel
+    @StateObject private var blocking: BlockingStore
+    private let account: BareJID
 
     init(appEnv: AppEnvironment, account: BareJID) {
-        _viewModel = StateObject(wrappedValue: BlockedContactsViewModel(
-            appEnv: appEnv,
-            account: account
-        ))
+        _blocking = StateObject(wrappedValue: BlockingStore(appEnv: appEnv))
+        self.account = account
     }
 
     var body: some View {
@@ -29,21 +31,18 @@ struct BlockedContactsScreen: View {
             }
         )
         .task {
-            await viewModel.activate()
-        }
-        .onDisappear {
-            viewModel.stop()
+            await blocking.load(account: account)
         }
         .alert(
             .globalError,
             isPresented: Binding(
-                get: { viewModel.errorMessage != nil },
-                set: { if !$0 { viewModel.errorMessage = nil } }
+                get: { blocking.errorMessage != nil },
+                set: { if !$0 { blocking.errorMessage = nil } }
             )
         ) {
             Button(.globalOk, role: .cancel) {}
         } message: {
-            Text(viewModel.errorMessage ?? "")
+            Text(blocking.errorMessage ?? "")
         }
     }
 }
@@ -51,22 +50,15 @@ struct BlockedContactsScreen: View {
 private extension BlockedContactsScreen {
     var blockingSection: some View {
         Section {
-            if let snapshot = viewModel.blocking {
-                switch snapshot.support {
-                case .unsupported:
+            if blocking.isLoaded(account: account) {
+                if blocking.supported(account: account) {
+                    blockedContacts(blocking.blocked(account: account))
+                } else {
                     Text(.settingsAccountBlockingUnsupported)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
-
-                case .unknown:
-                    loading(snapshot)
-
-                case .supported:
-                    if snapshot.ready {
-                        blockedContacts(snapshot.jids)
-                    } else {
-                        loading(snapshot)
-                    }
                 }
+            } else if blocking.isLoading(account: account) {
+                ProgressView(.settingsAccountBlockingLoading)
             } else {
                 Text(.settingsAccountBlockingUnavailable)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
@@ -74,169 +66,36 @@ private extension BlockedContactsScreen {
 
             Button(.settingsAccountBlockingRefresh) {
                 Task {
-                    await viewModel.refresh()
+                    await blocking.load(account: account)
                 }
             }
-            .disabled(!viewModel.canUseServerControls || viewModel.isWorking)
+            .disabled(blocking.isLoading(account: account))
         }
     }
 
     @ViewBuilder
-    func blockedContacts(_ jids: [String]) -> some View {
+    func blockedContacts(_ jids: [BareJID]) -> some View {
         if jids.isEmpty {
             Text(.settingsAccountBlockingEmpty)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
         } else {
-            ForEach(jids, id: \.self) { jid in
+            ForEach(jids) { jid in
                 HStack {
-                    Text(jid)
+                    Text(jid.rawValue)
                     Spacer()
                     Button(.settingsAccountBlockingUnblock) {
                         Task {
-                            await viewModel.unblock(jid)
+                            await blocking.unblock(jid: jid, account: account)
                         }
                     }
-                    .disabled(!viewModel.canUseServerControls || viewModel.isWorking)
                 }
             }
 
             Button(.settingsAccountBlockingUnblockAll, role: .destructive) {
                 Task {
-                    await viewModel.unblockAll()
+                    await blocking.unblockAll(account: account)
                 }
             }
-            .disabled(!viewModel.canUseServerControls || viewModel.isWorking)
-        }
-    }
-
-    @ViewBuilder
-    func loading(_ snapshot: BlockingSnapshot) -> some View {
-        if let error = snapshot.error, !snapshot.pending {
-            Text(error.localizedDescription)
-                .foregroundStyle(SharedStyle.Colors.Text.sub)
-        } else {
-            ProgressView(.settingsAccountBlockingLoading)
-        }
-    }
-}
-
-@MainActor
-final class BlockedContactsViewModel: ObservableObject {
-    @Published private(set) var blocking: BlockingSnapshot?
-    @Published private(set) var connection: XMPPConnectionState = .stopped
-    @Published private(set) var isWorking = false
-    @Published var errorMessage: String?
-
-    private let appEnv: AppEnvironment
-    private let account: BareJID
-    private var eventsTask: Task<Void, Never>?
-    private var clientAvailable = false
-
-    init(appEnv: AppEnvironment, account: BareJID) {
-        self.appEnv = appEnv
-        self.account = account
-    }
-
-    deinit {
-        eventsTask?.cancel()
-    }
-
-    var canUseServerControls: Bool {
-        clientAvailable
-            && connection.permitsOnlineActions
-            && blocking?.pending != true
-    }
-
-    func activate() async {
-        do {
-            let runtime = try appEnv.xmppRuntime()
-            await startEventsIfNeeded(runtime: runtime)
-            await reload(runtime: runtime)
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    func stop() {
-        eventsTask?.cancel()
-        eventsTask = nil
-    }
-
-    func refresh() async {
-        await perform { runtime, clientID in
-            let operationID = try await runtime.refreshBlocking(account: self.account)
-            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
-        }
-    }
-
-    func unblock(_ jid: String) async {
-        await perform { runtime, clientID in
-            let operationID = try await runtime.unblock([jid], account: self.account)
-            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
-        }
-    }
-
-    func unblockAll() async {
-        await perform { runtime, clientID in
-            let operationID = try await runtime.unblockAll(account: self.account)
-            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
-        }
-    }
-}
-
-private extension BlockedContactsViewModel {
-    func startEventsIfNeeded(runtime: XMPPRuntime) async {
-        guard eventsTask == nil else { return }
-        let events = await runtime.events()
-        eventsTask = Task { [weak self] in
-            for await event in events {
-                guard !Task.isCancelled, let self else { return }
-                guard event.account == self.account else { continue }
-
-                if event.kind.affectsConnectionState {
-                    await self.reload(runtime: runtime)
-                    continue
-                }
-
-                if case .blockingChanged = event.kind {
-                    await self.reload(runtime: runtime)
-                }
-            }
-        }
-    }
-
-    func reload(runtime: XMPPRuntime) async {
-        connection = await runtime.state(for: account)
-        clientAvailable = await runtime.clientID(for: account) != nil
-        guard clientAvailable else {
-            blocking = nil
-            return
-        }
-
-        do {
-            blocking = try await runtime.blockingSnapshot(for: account)
-        } catch {
-            blocking = nil
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    func perform(
-        operation: (XMPPRuntime, XMPPClientID) async throws -> Void
-    ) async {
-        guard !isWorking, canUseServerControls else { return }
-        isWorking = true
-        defer { isWorking = false }
-
-        do {
-            let runtime = try appEnv.xmppRuntime()
-            guard let clientID = await runtime.clientID(for: account) else {
-                throw AccountManagementError.unavailable(account)
-            }
-            try await operation(runtime, clientID)
-            await reload(runtime: runtime)
-        } catch {
-            errorMessage = error.localizedDescription
         }
     }
 }

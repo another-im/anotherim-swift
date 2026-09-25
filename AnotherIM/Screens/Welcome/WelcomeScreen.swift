@@ -1,6 +1,8 @@
 import SwiftfulRouting
 import SwiftUI
 
+/// The welcome card of ONE-CLIENT.md §3.1: *Log in with Jabber*, *Link this
+/// device*, *Sign in via SSO*, *Create an account*.
 struct WelcomeScreen: View {
     @Environment(\.router) private var router
     @EnvironmentObject private var env: AppEnvironment
@@ -37,50 +39,80 @@ struct WelcomeScreen: View {
                 }
             }
 
-            VStack(spacing: 32) {
-                Image(.logo)
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(width: 120, height: 120)
+            ScrollView {
+                VStack(spacing: 32) {
+                    Image(.logo)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: 120, height: 120)
 
-                VStack(spacing: 10) {
-                    Text(.globalName)
-                        .font(SharedStyle.Fonts.head1semibold)
-                        .foregroundStyle(SharedStyle.Colors.Text.main)
-                        .fixedSize(horizontal: true, vertical: false)
+                    VStack(spacing: 10) {
+                        Text(.globalName)
+                            .font(SharedStyle.Fonts.head1semibold)
+                            .foregroundStyle(SharedStyle.Colors.Text.main)
+                            .fixedSize(horizontal: true, vertical: false)
 
-                    Text(.startSubtitle)
-                        .font(SharedStyle.Fonts.body2)
-                        .foregroundStyle(SharedStyle.Colors.Text.sub)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .multilineTextAlignment(.center)
-                }
+                        Text(availability == .allDisabled ? String(localized: .accountsDisabledTitle) : String(localized: .startSubtitle))
+                            .font(SharedStyle.Fonts.body2)
+                            .foregroundStyle(SharedStyle.Colors.Text.sub)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .multilineTextAlignment(.center)
 
-                VStack(spacing: 16) {
-                    Button {
-                        router.showScreen(.push) { _ in
-                            LoginScreen(
-                                viewModel: LoginViewModel(appEnv: env)
-                            )
+                        if availability == .allDisabled {
+                            Text(.accountsDisabledMessage)
+                                .font(SharedStyle.Fonts.body3)
+                                .foregroundStyle(SharedStyle.Colors.Text.sub)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .multilineTextAlignment(.center)
                         }
-                    } label: {
-                        Text(.startBtnLogin)
                     }
-                    .buttonStyle(SecondaryButtonStyle())
 
-                    Button {
-                        router.showScreen(.push) { _ in
-                            RegistrationScreen(
-                                viewModel: RegistrationViewModel(appEnv: env)
-                            )
+                    VStack(spacing: 16) {
+                        Button {
+                            router.showScreen(.push) { _ in
+                                LoginScreen(
+                                    viewModel: LoginViewModel(appEnv: env)
+                                )
+                            }
+                        } label: {
+                            Text(String(localized: "Welcome.Btn.loginJabber", defaultValue: "Log in with Jabber"))
                         }
-                    } label: {
-                        Text(.startBtnRegister)
+                        .buttonStyle(SecondaryButtonStyle())
+
+                        Button {
+                            router.showScreen(.sheet) { _ in
+                                DeviceLinkScanSheet(env: env)
+                            }
+                        } label: {
+                            Text(String(localized: "Welcome.Btn.linkDevice", defaultValue: "Link this device"))
+                        }
+                        .buttonStyle(SecondaryButtonStyle())
+
+                        Button {
+                            router.showScreen(.sheet) { _ in
+                                SsoSignInSheet(env: env)
+                            }
+                        } label: {
+                            Text(String(localized: "Welcome.Btn.sso", defaultValue: "Sign in via SSO"))
+                        }
+                        .buttonStyle(SecondaryButtonStyle())
+
+                        Button {
+                            router.showScreen(.push) { _ in
+                                RegistrationScreen(
+                                    viewModel: RegistrationViewModel(appEnv: env)
+                                )
+                            }
+                        } label: {
+                            Text(String(localized: "Welcome.Btn.register", defaultValue: "Create an account"))
+                        }
+                        .buttonStyle(PrimaryButtonStyle())
                     }
-                    .buttonStyle(PrimaryButtonStyle())
                 }
+                .padding(.horizontal, SharedStyle.Padding.default)
+                .padding(.top, 80)
+                .padding(.bottom, SharedStyle.Padding.default)
             }
-            .padding(.horizontal, SharedStyle.Padding.default)
         }
         .navigationBarHidden(true)
     }

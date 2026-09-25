@@ -1,20 +1,31 @@
-import AnotherXMPPC
 import Foundation
 import SwiftUI
 
 enum ContactsListScreenChangingPhase: Equatable {
     case idle
-    case startChanging
-    case changingError
+    /// A write was refused; the backend's words.
+    case changingError(String)
 }
 
 // MARK: - Model
+/// The roster of every enabled account, the requests heard from `roster
+/// Subscribe`, each contact's best presence and a display name (roster name,
+/// then `nick get`, then the public vCard), and who is blocked.
+///
+/// The roster is `roster get`, re-read on `roster Changed` and on every
+/// `ready`; presence is `presence get` per contact, one contact re-read on
+/// `presence Changed {jid}`, all of them on an empty `jid`, all forgotten on
+/// `action == "clear"`. Subscription requests are only ever heard: the
+/// backend re-sends the open ones at login (porting guide D2). Every write
+/// is a notify; a refusal comes back as an `error` event.
 @MainActor
 final class ContactsListViewModel: ObservableObject {
     @Published private(set) var contacts: [BareJID: [RosterContactSnapshot]] = [:]
     @Published private(set) var displayNames: [BareJID: [BareJID: String]] = [:]
     @Published private(set) var presences: [BareJID: [BareJID: PresenceContactSnapshot]] = [:]
     @Published private(set) var subscriptionRequests: [BareJID: Set<BareJID>] = [:]
+    @Published private(set) var blockedJIDs: [BareJID: Set<BareJID>] = [:]
+    @Published private(set) var blockingSupported: Set<BareJID> = []
     @Published private(set) var changingPhase: ContactsListScreenChangingPhase = .idle
     @Published private(set) var hasLoaded = false
     @Published var searchString = "" {
@@ -24,15 +35,21 @@ final class ContactsListViewModel: ObservableObject {
         }
     }
 
+    private struct ContactKey: Hashable {
+        let owner: BareJID
+        let jid: BareJID
+    }
+
     private let appEnv: AppEnvironment
     private var allContacts: [BareJID: [RosterContactSnapshot]] = [:]
-    private var blockedJIDs: [BareJID: Set<BareJID>] = [:]
     private var enabledOwners: Set<BareJID> = []
+    private var nicks: [ContactKey: String] = [:]
+    private var vCards: [ContactKey: VCardSnapshot] = [:]
+    private var vCardFetches: Set<ContactKey> = []
     private var eventsTask: Task<Void, Never>?
     private var refreshing = false
     private var refreshRequested = false
     private var accountScopeGeneration: UInt64 = 0
-    private var changingOwner: BareJID?
 
     init(appEnv: AppEnvironment) {
         self.appEnv = appEnv
@@ -47,15 +64,15 @@ final class ContactsListViewModel: ObservableObject {
             do {
                 let runtime = try appEnv.xmppRuntime()
                 let events = await runtime.events()
-                eventsTask = Task { [weak self] in
+                eventsTask = Task { @MainActor [weak self] in
                     for await event in events {
-                        guard !Task.isCancelled else { return }
-                        await self?.handle(event, runtime: runtime)
+                        guard !Task.isCancelled, let self else { return }
+                        await self.handle(event, runtime: runtime)
                     }
                 }
             } catch {
                 hasLoaded = true
-                changingPhase = .changingError
+                changingPhase = .changingError(XMPPError.from(error).message)
                 return
             }
         }
@@ -68,6 +85,7 @@ final class ContactsListViewModel: ObservableObject {
         await refresh()
     }
 
+    /// Re-read everything from the backend's cache.
     func refresh() async {
         guard !refreshing else {
             refreshRequested = true
@@ -86,11 +104,21 @@ final class ContactsListViewModel: ObservableObject {
                 return
             } catch {
                 hasLoaded = true
-                changingPhase = .changingError
+                changingPhase = .changingError(XMPPError.from(error).message)
             }
 
             refreshing = false
         } while refreshRequested && !Task.isCancelled
+    }
+
+    /// Pull to refresh: ask every server for its roster again (`roster
+    /// request`), then re-read; the answer also arrives as `roster Changed`.
+    func requestRosters() async {
+        guard let runtime = try? appEnv.xmppRuntime() else { return }
+        for owner in enabledOwners.sorted() {
+            await runtime.api.rosterRequest(owner.rawValue)
+        }
+        await refresh()
     }
 
     var visibleOwners: [BareJID] {
@@ -117,16 +145,24 @@ final class ContactsListViewModel: ObservableObject {
             ?? jid.rawValue
     }
 
+    /// Requests from people who are not in the roster: shown above the contacts.
     func requestOnlyJIDs(for owner: BareJID) -> [BareJID] {
         let rosterJIDs = Set(allContacts[owner, default: []].map(\.jid))
         return subscriptionRequests[owner, default: []]
             .filter {
                 $0 != owner
-                    && !isBlocked($0, owner: owner)
                     && !rosterJIDs.contains($0)
                     && matchesSearch($0, owner: owner)
             }
             .sorted()
+    }
+
+    func isBlocked(_ jid: BareJID, owner: BareJID) -> Bool {
+        jid != owner && blockedJIDs[owner, default: []].contains(jid)
+    }
+
+    func isBlockingSupported(owner: BareJID) -> Bool {
+        blockingSupported.contains(owner)
     }
 
     func resetPhase() {
@@ -136,92 +172,61 @@ final class ContactsListViewModel: ObservableObject {
 
 // MARK: - Subscriptions and contacts manipulating
 extension ContactsListViewModel {
+    /// Ask to see their presence: `roster add` also sends the subscribe.
     func requestSubscription(owner: BareJID, jid: BareJID) async {
-        _ = await perform(owner: owner) { runtime, clientID in
-            let operationID = try await runtime.subscribe(to: jid, account: owner)
-            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
+        let name = allContacts[owner, default: []].first(where: { $0.jid == jid })?.name
+        await perform(owner: owner) { runtime in
+            await runtime.api.rosterAdd(owner.rawValue, jid: jid.rawValue, name: name)
         }
     }
 
-    func unsubscribe(owner: BareJID, jid: BareJID) async {
-        _ = await perform(owner: owner) { runtime, clientID in
-            let operationID = try await runtime.unsubscribe(from: jid, account: owner)
-            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
-        }
-    }
-
+    /// Accept a request: approve, and add them so they see ours too (D2).
     func approveSubscription(owner: BareJID, jid: BareJID) async {
-        let succeeded = await perform(owner: owner) { runtime, clientID in
-            let operationID = try await runtime.approveSubscription(from: jid, account: owner)
-            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
-            await runtime.resolvePendingSubscriptionRequest(jid, account: owner)
+        let inRoster = allContacts[owner, default: []].contains(where: { $0.jid == jid })
+        let name = inRoster ? nil : knownName(for: jid, owner: owner)
+        let succeeded = await perform(owner: owner) { runtime in
+            await runtime.api.rosterApprove(owner.rawValue, jid: jid.rawValue)
+            await runtime.api.rosterAdd(owner.rawValue, jid: jid.rawValue, name: name)
         }
         if succeeded {
             subscriptionRequests[owner]?.remove(jid)
         }
     }
 
+    /// Decline a request, stop sharing presence, or revoke a pre-approval:
+    /// all `roster deny`.
     func rejectSubscription(owner: BareJID, jid: BareJID) async {
-        let succeeded = await perform(owner: owner) { runtime, clientID in
-            let operationID = try await runtime.rejectSubscription(from: jid, account: owner)
-            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
-            await runtime.resolvePendingSubscriptionRequest(jid, account: owner)
+        let succeeded = await perform(owner: owner) { runtime in
+            await runtime.api.rosterDeny(owner.rawValue, jid: jid.rawValue)
         }
         if succeeded {
             subscriptionRequests[owner]?.remove(jid)
         }
     }
 
-    func removeContact(owner: BareJID, item: RosterContactSnapshot) async {
-        _ = await perform(owner: owner) { runtime, clientID in
-            let operationID = try await runtime.removeRosterItem(item.jid, account: owner)
-            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
+    func removeContact(owner: BareJID, jid: BareJID) async {
+        _ = await perform(owner: owner) { runtime in
+            await runtime.api.rosterRemove(owner.rawValue, jid: jid.rawValue)
         }
     }
 
     func block(owner: BareJID, jid: BareJID) async {
         guard jid != owner else { return }
-        _ = await perform(owner: owner) { runtime, clientID in
-            let operationID = try await runtime.block([jid.rawValue], account: owner)
-            _ = try await runtime.waitForCompletion(operationID, clientID: clientID)
+        let succeeded = await perform(owner: owner) { runtime in
+            await runtime.api.block(owner.rawValue, jids: [jid.rawValue])
+        }
+        if succeeded {
+            blockedJIDs[owner, default: []].insert(jid)
         }
     }
 
-    func applyUnsubscribe(owner: BareJID, jid: BareJID) {
-        presences[owner]?[jid] = nil
-
-        guard
-            var items = allContacts[owner],
-            let index = items.firstIndex(where: { $0.jid == jid })
-        else {
-            return
+    func unblock(owner: BareJID, jid: BareJID) async {
+        let succeeded = await perform(owner: owner) { runtime in
+            await runtime.api.unblock(owner.rawValue, jids: [jid.rawValue])
         }
-
-        let item = items[index]
-        let subscription: RosterSubscription
-
-        switch item.subscription {
-        case .to:
-            subscription = .none
-
-        case .both:
-            subscription = .from
-
-        default:
-            subscription = item.subscription
+        if succeeded {
+            blockedJIDs[owner]?.remove(jid)
         }
-
-        items[index] = RosterContactSnapshot(
-            jid: item.jid,
-            name: item.name,
-            subscription: subscription,
-            ask: .none,
-            approved: item.approved,
-            groups: item.groups
-        )
-
-        allContacts[owner] = items
-        applyFilter()
     }
 }
 
@@ -239,62 +244,109 @@ private extension ContactsListViewModel {
         for account in accounts {
             try Task.checkCancellation()
             let owner = account.bareJID
-            if let snapshot = try? await runtime.blockingSnapshot(for: owner) {
-                guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
-                updateBlocking(snapshot, for: owner)
-            }
-            let pendingRequests = Set(await runtime.pendingSubscriptionRequests(for: owner))
-                .subtracting([owner])
-            guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
-            subscriptionRequests[owner] = pendingRequests
-
-            if let snapshot = try? await runtime.rosterSnapshot(for: owner) {
-                guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
-                let items = snapshot.items.filter { $0.jid != owner }
-                updateContacts(items: items, for: owner)
-            }
-            if let snapshot = try? await runtime.presenceSnapshot(for: owner) {
-                guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
-                updatePresence(snapshot, for: owner)
-            }
+            try await loadRoster(for: owner, runtime: runtime, generation: generation)
+            hasLoaded = true
+            await loadBlocking(for: owner, runtime: runtime, generation: generation)
+            await refreshAllPresences(for: owner, runtime: runtime, generation: generation)
             await refreshDisplayNames(for: owner, runtime: runtime, generation: generation)
+        }
+    }
+
+    /// Everything of one account again, as on a fresh `ready`.
+    func reloadOwner(_ owner: BareJID, runtime: XMPPRuntime) async {
+        let generation = accountScopeGeneration
+        try? await loadRoster(for: owner, runtime: runtime, generation: generation)
+        await loadBlocking(for: owner, runtime: runtime, generation: generation)
+        await refreshAllPresences(for: owner, runtime: runtime, generation: generation)
+        await refreshDisplayNames(for: owner, runtime: runtime, generation: generation)
+    }
+
+    func loadRoster(for owner: BareJID, runtime: XMPPRuntime, generation: UInt64) async throws {
+        let rows = try await runtime.api.rosterGet(owner.rawValue)
+        guard isCurrent(generation, owner: owner) else { return }
+        let items = RosterSnapshot(rows).items.filter { $0.jid != owner }
+        updateContacts(items: items, for: owner)
+    }
+
+    func loadBlocking(for owner: BareJID, runtime: XMPPRuntime, generation: UInt64) async {
+        let supported = (try? await runtime.api.blockingSupported(owner.rawValue)) ?? false
+        guard isCurrent(generation, owner: owner) else { return }
+        if supported {
+            blockingSupported.insert(owner)
+            if let list = try? await runtime.api.blockingList(owner.rawValue), isCurrent(generation, owner: owner) {
+                updateBlocking(list, for: owner)
+            }
+        } else {
+            blockingSupported.remove(owner)
+            blockedJIDs[owner] = []
         }
     }
 
     func handle(_ event: XMPPEvent, runtime: XMPPRuntime) async {
         guard let owner = event.account, enabledOwners.contains(owner) else { return }
+        let generation = accountScopeGeneration
 
         switch event.kind {
-        case .rosterChanged(let snapshot):
+        case .connectionState(.ready):
+            await reloadOwner(owner, runtime: runtime)
+
+        case .rosterChanged:
+            try? await loadRoster(for: owner, runtime: runtime, generation: generation)
             hasLoaded = true
-            let items = snapshot.items.filter { $0.jid != owner }
-            updateContacts(items: items, for: owner)
-            await refreshDisplayNames(for: owner, runtime: runtime, generation: accountScopeGeneration)
+            await refreshDisplayNames(for: owner, runtime: runtime, generation: generation)
 
-        case .presenceChanged(let snapshot):
-            updatePresence(snapshot, for: owner)
+        case .rosterSubscribe(let jidText, let type, let nick, _, let preauth):
+            guard let jid = try? BareJID(jidText), jid != owner else { return }
+            switch type {
+            case "subscribe":
+                guard !preauth else { return }
+                subscriptionRequests[owner, default: []].insert(jid)
+                let key = ContactKey(owner: owner, jid: jid)
+                if nicks[key] == nil, let nick = normalized(nick) {
+                    nicks[key] = nick
+                }
+                await refreshDisplayNames(for: owner, runtime: runtime, generation: generation)
 
-        case .subscriptionRequest(let jid):
-            guard jid != owner else { return }
-            subscriptionRequests[owner, default: []].insert(jid)
-            await refreshDisplayNames(for: owner, runtime: runtime, generation: accountScopeGeneration)
+            case "unsubscribe", "unsubscribed":
+                subscriptionRequests[owner]?.remove(jid)
 
-        case .nickChanged, .vCardChanged:
-            await refreshDisplayNames(for: owner, runtime: runtime, generation: accountScopeGeneration)
-
-        case .blockingChanged:
-            if let snapshot = try? await runtime.blockingSnapshot(for: owner) {
-                updateBlocking(snapshot, for: owner)
+            default:
+                break
             }
 
-        case .error:
-            if changingPhase == .startChanging, changingOwner == owner {
-                if await isAccountEnabled(owner) {
-                    changingPhase = .changingError
-                } else {
-                    changingOwner = nil
-                    changingPhase = .idle
-                }
+        case .presenceChanged(let jidText):
+            if event.raw.args["action"].stringValue == "clear" {
+                presences[owner] = [:]
+            } else if jidText.isEmpty {
+                await refreshAllPresences(for: owner, runtime: runtime, generation: generation)
+            } else if let jid = try? BareJID(Self.bare(jidText)), jid != owner {
+                await refreshPresence(of: jid, for: owner, runtime: runtime, generation: generation)
+            }
+
+        case .nickChanged(let jidText):
+            guard let jid = try? BareJID(jidText), jid != owner else { return }
+            let nick = try? await runtime.api.nickGet(owner.rawValue, jid: jid.rawValue)
+            guard isCurrent(generation, owner: owner) else { return }
+            nicks[ContactKey(owner: owner, jid: jid)] = normalized(nick) ?? ""
+            recomputeDisplayNames(for: owner)
+
+        case .vcardUpdate:
+            let jidText = event.raw.jid
+            if let jid = try? BareJID(jidText), jid != owner {
+                vCardFetches.remove(ContactKey(owner: owner, jid: jid))
+            } else {
+                vCardFetches = vCardFetches.filter { $0.owner != owner }
+            }
+            await refreshDisplayNames(for: owner, runtime: runtime, generation: generation)
+
+        case .blockingChanged(let list):
+            blockingSupported.insert(owner)
+            updateBlocking(list, for: owner)
+
+        case .backendError(let message):
+            let module = event.raw.args["module"].stringValue
+            if module == "roster" || module == "blocking" {
+                changingPhase = .changingError(message)
             }
 
         default:
@@ -302,86 +354,164 @@ private extension ContactsListViewModel {
         }
     }
 
-    func updatePresence(_ snapshot: PresenceRosterSnapshot, for owner: BareJID) {
-        presences[owner] = Dictionary(uniqueKeysWithValues: snapshot.contacts.compactMap { contact in
-            contact.jid == owner ? nil : (contact.jid, contact)
-        })
+    // MARK: Presence
+
+    func refreshAllPresences(for owner: BareJID, runtime: XMPPRuntime, generation: UInt64) async {
+        var values: [BareJID: PresenceContactSnapshot] = [:]
+        for item in allContacts[owner, default: []] {
+            guard !Task.isCancelled, isCurrent(generation, owner: owner) else { return }
+            if let snapshot = await readPresence(of: item.jid, for: owner, runtime: runtime) {
+                values[item.jid] = snapshot
+            }
+        }
+        guard isCurrent(generation, owner: owner) else { return }
+        presences[owner] = values
     }
+
+    func refreshPresence(of jid: BareJID, for owner: BareJID, runtime: XMPPRuntime, generation: UInt64) async {
+        let snapshot = await readPresence(of: jid, for: owner, runtime: runtime)
+        guard isCurrent(generation, owner: owner) else { return }
+        presences[owner, default: [:]][jid] = snapshot
+    }
+
+    /// `presence get` (the best resource, or the offline shape) and, when
+    /// online, `presence resources`.
+    func readPresence(of jid: BareJID, for owner: BareJID, runtime: XMPPRuntime) async -> PresenceContactSnapshot? {
+        guard let best = try? await runtime.api.presenceGet(owner.rawValue, jid: jid.rawValue) else { return nil }
+        guard best.isOnline else { return PresenceContactSnapshot.offline(jid) }
+        let resources = (try? await runtime.api.presenceResources(owner.rawValue, jid: jid.rawValue)) ?? [:]
+        return Self.makePresence(jid: jid, best: best, resources: resources)
+    }
+
+    /// `presence resources` keys by resource name, not full JID.
+    static func makePresence(jid: BareJID, best: TackyPresence, resources: [String: TackyPresence]) -> PresenceContactSnapshot {
+        var list = resources
+            .filter { $0.value.isOnline }
+            .map { resource, presence in
+                PresenceResourceSnapshot(
+                    fullJID: resource.isEmpty ? jid.rawValue : "\(jid.rawValue)/\(resource)",
+                    resource: resource,
+                    show: PresenceShow(wire: presence.show),
+                    status: presence.status.isEmpty ? nil : presence.status,
+                    priority: presence.priority
+                )
+            }
+            .sorted { $0.priority > $1.priority }
+        if list.isEmpty {
+            list = [PresenceResourceSnapshot(
+                fullJID: jid.rawValue,
+                resource: "",
+                show: PresenceShow(wire: best.show),
+                status: best.status.isEmpty ? nil : best.status,
+                priority: best.priority
+            )]
+        }
+        return PresenceContactSnapshot(
+            jid: jid,
+            selectedFullJID: list.first?.fullJID,
+            show: PresenceShow(wire: best.show),
+            status: best.status.isEmpty ? nil : best.status,
+            priority: best.priority,
+            resources: list
+        )
+    }
+
+    static func bare(_ jid: String) -> String {
+        guard let slash = jid.firstIndex(of: "/") else { return jid }
+        return String(jid[..<slash])
+    }
+
+    // MARK: Names
 
     func updateContacts(items: [RosterContactSnapshot], for owner: BareJID) {
         allContacts[owner] = items.sorted()
         applyFilter()
     }
 
+    /// Roster name first; otherwise `nick get`, then the public vCard once
+    /// per contact; the rest fall back to the localpart in `displayName`.
     func refreshDisplayNames(for owner: BareJID, runtime: XMPPRuntime, generation: UInt64) async {
-        let currentJIDs = Set(allContacts[owner, default: []].map(\.jid))
+        let jids = Set(allContacts[owner, default: []].map(\.jid))
             .union(subscriptionRequests[owner, default: []])
             .subtracting([owner])
         let rosterNames = Dictionary(uniqueKeysWithValues: allContacts[owner, default: []].compactMap { item in
             normalized(item.name).map { (item.jid, $0) }
         })
-        var values: [BareJID: String] = [:]
 
-        for jid in currentJIDs {
-            guard
-                !Task.isCancelled,
-                generation == accountScopeGeneration,
-                enabledOwners.contains(owner)
-            else {
-                return
+        for jid in jids.sorted() {
+            guard !Task.isCancelled, isCurrent(generation, owner: owner) else { return }
+            guard rosterNames[jid] == nil else { continue }
+            let key = ContactKey(owner: owner, jid: jid)
+            if nicks[key] == nil {
+                let nick = try? await runtime.api.nickGet(owner.rawValue, jid: jid.rawValue)
+                guard isCurrent(generation, owner: owner) else { return }
+                nicks[key] = normalized(nick) ?? ""
             }
-            if let rosterName = rosterNames[jid] {
-                values[jid] = rosterName
-                continue
+            if nicks[key]?.isEmpty == true, vCardFetches.insert(key).inserted {
+                if let info = try? await runtime.api.vcardFetch(owner.rawValue, jid: jid.rawValue) {
+                    guard isCurrent(generation, owner: owner) else { return }
+                    vCards[key] = VCardSnapshot(jid: jid, info)
+                } else {
+                    vCardFetches.remove(key)
+                }
             }
-            let nick = try? await runtime.nickSnapshot(for: jid, account: owner)
-            if let nickname = normalized(nick?.value) {
-                values[jid] = nickname
-                continue
-            }
-            let vCard = try? await runtime.vCardSnapshot(for: jid, account: owner)
-            values[jid] = normalized(vCard?.fullName)
-                ?? normalized(vCard?.nickname)
-                ?? jid.localpart
-                ?? jid.rawValue
         }
 
-        guard generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
+        guard isCurrent(generation, owner: owner) else { return }
+        recomputeDisplayNames(for: owner)
+    }
+
+    func recomputeDisplayNames(for owner: BareJID) {
+        let jids = Set(allContacts[owner, default: []].map(\.jid))
+            .union(subscriptionRequests[owner, default: []])
+            .subtracting([owner])
+        var values: [BareJID: String] = [:]
+        for jid in jids {
+            if let name = knownName(for: jid, owner: owner) {
+                values[jid] = name
+            }
+        }
         displayNames[owner] = values
         applyFilter()
     }
 
-    func perform(
-        owner: BareJID,
-        operation: (XMPPRuntime, XMPPClientID) async throws -> Void
-    ) async -> Bool {
-        guard changingPhase == .idle, enabledOwners.contains(owner) else { return false }
+    func knownName(for jid: BareJID, owner: BareJID) -> String? {
+        let key = ContactKey(owner: owner, jid: jid)
+        let rosterName = allContacts[owner, default: []].first(where: { $0.jid == jid })?.name
+        return normalized(rosterName)
+            ?? normalized(nicks[key])
+            ?? normalized(vCards[key]?.fullName)
+            ?? normalized(vCards[key]?.nickname)
+    }
+
+    // MARK: Writes
+
+    /// Send a write for one account. The frames are notifies; what can fail
+    /// here is the backend being gone or the account offline.
+    @discardableResult
+    func perform(owner: BareJID, operation: (XMPPRuntime) async throws -> Void) async -> Bool {
+        guard enabledOwners.contains(owner) else { return false }
         let generation = accountScopeGeneration
-        changingOwner = owner
-        changingPhase = .startChanging
 
         do {
             let runtime = try appEnv.xmppRuntime()
-            guard let clientID = await runtime.clientID(for: owner) else {
-                throw XMPPError.from(code: AXC_STATUS_NOT_FOUND)
+            guard await runtime.state(for: owner).permitsOnlineActions else {
+                throw XMPPError.offline
             }
-            try await operation(runtime, clientID)
-            changingOwner = nil
-            changingPhase = .idle
-            return generation == accountScopeGeneration && enabledOwners.contains(owner)
+            try await operation(runtime)
+            return isCurrent(generation, owner: owner)
         } catch {
-            changingOwner = nil
-            if
-                generation == accountScopeGeneration,
-                enabledOwners.contains(owner),
-                await isAccountEnabled(owner)
-            {
-                changingPhase = .changingError
-            } else {
-                changingPhase = .idle
+            if isCurrent(generation, owner: owner) {
+                changingPhase = .changingError(XMPPError.from(error).message)
             }
             return false
         }
+    }
+
+    // MARK: Bookkeeping
+
+    func isCurrent(_ generation: UInt64, owner: BareJID) -> Bool {
+        generation == accountScopeGeneration && enabledOwners.contains(owner)
     }
 
     func pruneOwners(keeping owners: Set<BareJID>) {
@@ -391,17 +521,11 @@ private extension ContactsListViewModel {
         presences = presences.filter { owners.contains($0.key) }
         subscriptionRequests = subscriptionRequests.filter { owners.contains($0.key) }
         blockedJIDs = blockedJIDs.filter { owners.contains($0.key) }
-
-        if let changingOwner, !owners.contains(changingOwner) {
-            self.changingOwner = nil
-            changingPhase = .idle
-        }
+        blockingSupported = blockingSupported.filter { owners.contains($0) }
+        nicks = nicks.filter { owners.contains($0.key.owner) }
+        vCards = vCards.filter { owners.contains($0.key.owner) }
+        vCardFetches = vCardFetches.filter { owners.contains($0.owner) }
         applyFilter()
-    }
-
-    func isAccountEnabled(_ owner: BareJID) async -> Bool {
-        guard let accounts = try? await appEnv.accounts() else { return false }
-        return accounts.contains { $0.bareJID == owner && $0.enabled }
     }
 
     func applyFilter() {
@@ -409,8 +533,7 @@ private extension ContactsListViewModel {
         contacts = allContacts.reduce(into: [:]) { result, entry in
             let owner = entry.key
             let items = entry.value.filter { item in
-                guard !isBlocked(item.jid, owner: owner) else { return false }
-                return query.isEmpty
+                query.isEmpty
                     || item.jid.rawValue.lowercased().contains(query)
                     || displayName(for: item.jid, owner: owner).lowercased().contains(query)
             }
@@ -438,12 +561,7 @@ private extension ContactsListViewModel {
         return normalized.isEmpty ? nil : normalized
     }
 
-    func updateBlocking(_ snapshot: BlockingSnapshot, for owner: BareJID) {
-        blockedJIDs[owner] = Set(snapshot.jids.compactMap { try? BareJID($0) })
-        applyFilter()
-    }
-
-    func isBlocked(_ jid: BareJID, owner: BareJID) -> Bool {
-        jid != owner && blockedJIDs[owner, default: []].contains(jid)
+    func updateBlocking(_ list: [String], for owner: BareJID) {
+        blockedJIDs[owner] = Set(list.compactMap { try? BareJID($0) })
     }
 }

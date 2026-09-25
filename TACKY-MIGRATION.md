@@ -171,7 +171,7 @@ Makefile, one slice per SDK (`iphoneos` arm64, `iphonesimulator` arm64):
    and a `package: AnotherTacky` dependency, once Phase 1 begins.
 7. **Exit test**, on the simulator: a throwaway app calls `tacky_create`
    with `--transient 0 --config-dir <app group container> --media-backend
-   host -client-name "another.im (iOS)" -client-form phone` (`tablet` on
+   host -client-name "another.im (iOS)" -client-form phone -app-name another-im-ios` (`tablet` on
    an iPad: the XMPP resource and the XEP-0030 client identity type the
    caps advertise, another-tacky/README.md), sends `["account","list",{},"1"]` and receives
    `["result","1",[]]`. Then `["storage","status",{},"2"]`.
@@ -202,7 +202,9 @@ New directory `AnotherIM/Tacky/`, no UI changes yet:
 - `TackyAPI.swift`: one typed method per frame the app sends, named after
   `ui/src/protocol/api.ts`. The account key is `acc`, never `jid`. Timestamps
   are microseconds.
-- Configuration: `--transient 0`, `--config-dir/--data-dir/--cache-dir`
+- Configuration: `--transient 0`, `-app-name another-im-ios` (since 0.14 every
+  host keeps its profile under `<base>/tacky/<product>`, ONE-CLIENT.md §0.8;
+  the explicit `--config-dir/--data-dir/--cache-dir`
   under the app-group container so files get the same
   `completeUntilFirstUserAuthentication` protection the app sets today,
   `--media-backend host`.

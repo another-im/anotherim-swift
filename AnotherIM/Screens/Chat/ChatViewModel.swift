@@ -77,6 +77,10 @@ final class ChatViewModel: ObservableObject {
     private var failed: Set<HistoryDirection> = []
     private var catchupBusy = false
     private var tailTimestamp: Int64 = 0
+    /// The newest row the window holds that the store vouches for: from a
+    /// page, or live with no catch-up bracket open. A reconcile pages from
+    /// here, not from a row that landed live mid-sync above the sync's rows.
+    private var synced: Int64 = 0
     /// The last watermark sent; never sends one at or below it.
     private var markedRead: Int64 = 0
     private var highlightTask: Task<Void, Never>?
@@ -267,6 +271,7 @@ final class ChatViewModel: ObservableObject {
         highlightedTimestamp = nil
         failed.removeAll()
         tailTimestamp = 0
+        synced = 0
         markedRead = 0
         messages = []
         atTail = true
@@ -305,6 +310,7 @@ final class ChatViewModel: ObservableObject {
     func resetToBottom() {
         cancelAll()
         messages = []
+        synced = 0
         atTail = false
         olderExhausted = false
         rebuildItems()
@@ -336,6 +342,7 @@ final class ChatViewModel: ObservableObject {
                 if anchor > 0, !messages.contains(where: { $0.timestamp == anchor }) {
                     // A goto slice may not reach the tail, so it is not claimed.
                     messages = []
+                    synced = 0
                     atTail = false
                     olderExhausted = false
                     apply(result.messages)
@@ -361,8 +368,10 @@ final class ChatViewModel: ObservableObject {
         switch direction {
         case .old:
             before = messages.first?.timestamp
-        case .new, .catchup:
+        case .new:
             after = messages.last?.timestamp
+        case .catchup:
+            after = synced
         default:
             break
         }
@@ -389,9 +398,14 @@ final class ChatViewModel: ObservableObject {
         if direction == .catchup {
             // A reconcile page that stops short of the tail has a hole after
             // it; appending it would walk the reader into old history
-            // without going live, so it is dropped.
+            // without going live. The window is at the tail and may hold
+            // rows that landed live above that hole, so it starts over from
+            // the newest page.
             let newest = page.map(\.timestamp).max() ?? 0
-            if !page.isEmpty, newest != tailTimestamp { return }
+            if !page.isEmpty, newest != tailTimestamp {
+                resetToBottom()
+                return
+            }
         }
         apply(page)
         let added = messages.count - before
@@ -485,29 +499,36 @@ final class ChatViewModel: ObservableObject {
         messages.last?.timestamp ?? 0
     }
 
-    /// Catch-up stores without `New`, and live rows that landed meanwhile
-    /// were dropped, so a window at the tail checks itself against the
-    /// pushed tail. A window off it needs nothing.
+    /// Catch-up stores without `New`, so a window at the tail checks itself
+    /// against the pushed tail from the newest row the store vouched for
+    /// (`synced`): a row that landed live mid-sync sits above whatever the
+    /// sync brought in, and is not where the gap ends. A window off the
+    /// tail needs nothing.
     private func reconcile() {
         guard atTail else { return }
         guard inflight[.new] == nil, inflight[.catchup] == nil else { return }
-        guard !messages.isEmpty else {
-            issue(.initial)
+        guard !messages.isEmpty, synced > 0 else {
+            issue(.initial) // upserts over rows that landed live
             return
         }
-        if tailTimestamp > 0, newestTimestamp == tailTimestamp { return }
+        if tailTimestamp > 0, synced == tailTimestamp { return }
         issue(.catchup)
     }
 
     // MARK: - The rows
 
     /// Upsert a batch: a row already shown is replaced, a new one sorted in.
-    private func apply(_ batch: [TackyMessage]) {
+    /// `vouched`: the rows came from the store (a page), or landed live with
+    /// no catch-up bracket open, when the store is in step with the archive;
+    /// either moves `synced`. A live row during a bracket is neither.
+    private func apply(_ batch: [TackyMessage], vouched: Bool = true) {
         guard !batch.isEmpty else { return }
         var rows = messages
         var changed = false
         for message in batch where message.timestamp > 0 {
-            _ = ChatScreenLayout.insert(message, into: &rows)
+            if ChatScreenLayout.insert(message, into: &rows), vouched {
+                synced = max(synced, message.timestamp)
+            }
             changed = true
         }
         guard changed else { return }
@@ -965,16 +986,20 @@ final class ChatViewModel: ObservableObject {
 
         case .messageNew(let jid, let message):
             guard isThisChat(jid) else { return }
-            // Off the tail, or during a catch-up, the row waits in the store
-            // for the forward paging or the reconcile: inserting it would
-            // leave a gap for ever.
-            guard atTail, !catchupBusy else { return }
-            apply([message])
+            // Off the tail the row waits in the store for the forward
+            // paging: inserting it would leave a gap for ever. An open
+            // catch-up bracket is no reason to drop: the row is shown at
+            // once -- our own send most of all, which used to vanish for the
+            // length of the sync -- and `reconcile` fills in beneath it,
+            // since a row that lands during a bracket does not move
+            // `synced`.
+            guard atTail else { return }
+            apply([message], vouched: !catchupBusy)
             markReadIfReading()
 
         case .messageEdited(let jid, let message):
             guard isThisChat(jid) else { return }
-            apply([message])
+            apply([message], vouched: !catchupBusy)
 
         case .messageStatus(let jid, let timestamp, let serverStatus, let remoteStatus, let failReason, let encryption):
             guard isThisChat(jid) else { return }

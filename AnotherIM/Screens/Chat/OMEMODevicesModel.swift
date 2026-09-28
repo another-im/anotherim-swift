@@ -187,6 +187,16 @@ final class OMEMODevicesModel: ObservableObject {
         await api.omemoSetEnabled(owner.rawValue, jid: peer.rawValue, enabled: enabled)
     }
 
+    /// "Reset sessions": `omemo resetSessions`, a request, so a refusal is shown.
+    func resetSessions() async {
+        guard !isOwn, let api = self.api() else { return }
+        do {
+            try await api.omemoResetSessions(owner.rawValue, jid: peer.rawValue)
+        } catch {
+            errorMessage = XMPPError.from(error).message
+        }
+    }
+
     /// Blind trust, per account: optimistic here, `omemo BlindTrust` confirms it.
     func setBlindTrust(_ enabled: Bool) async {
         guard let api = self.api() else { return }

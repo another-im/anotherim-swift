@@ -639,6 +639,57 @@ struct AttachmentProgressRing: View {
     }
 }
 
+/// The files this chat is still sending, above the composer: a bar while
+/// the upload runs, the reason and Retry / Remove once it failed. The row
+/// itself arrives in the timeline when the backend has sent the share.
+struct ChatPendingUploadsView: View {
+    let uploads: [PendingUpload]
+    let onRetry: (PendingUpload) -> Void
+    let onDismiss: (PendingUpload) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
+            ForEach(uploads) { upload in
+                HStack(spacing: SharedStyle.Spacing.default) {
+                    Image(systemName: upload.error == nil ? "arrow.up.circle" : "exclamationmark.circle")
+                        .foregroundStyle(upload.error == nil ? SharedStyle.Colors.Text.sub : .red)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(upload.name)
+                            .font(SharedStyle.Fonts.body3)
+                            .foregroundStyle(SharedStyle.Colors.Text.main)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        if let error = upload.error {
+                            Text(error)
+                                .font(.caption)
+                                .foregroundStyle(.red)
+                                .lineLimit(2)
+                        } else {
+                            ProgressView(value: min(1, max(0, upload.fraction)))
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    if upload.error != nil {
+                        Button {
+                            onRetry(upload)
+                        } label: {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                        .accessibilityLabel(String(localized: "Chat.attachments.upload.retry", defaultValue: "Retry"))
+                    }
+                    Button {
+                        onDismiss(upload)
+                    } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .accessibilityLabel(String(localized: "Chat.attachments.upload.remove", defaultValue: "Remove"))
+                }
+                .buttonStyle(.borderless)
+            }
+        }
+    }
+}
+
 /// QuickLook over one file: pictures, videos, PDFs and documents.
 struct AttachmentQuickLookView: UIViewControllerRepresentable {
     let url: URL

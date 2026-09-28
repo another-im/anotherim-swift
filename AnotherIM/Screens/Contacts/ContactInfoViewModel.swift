@@ -255,7 +255,7 @@ final class ContactInfoViewModel: ObservableObject {
     func block() async {
         guard !isSelf else { return }
         let succeeded = await perform { runtime in
-            await runtime.api.block(self.owner.rawValue, jids: [self.peerJID.rawValue])
+            try await runtime.api.block(self.owner.rawValue, jids: [self.peerJID.rawValue])
         }
         if succeeded {
             isBlocked = true
@@ -264,7 +264,7 @@ final class ContactInfoViewModel: ObservableObject {
 
     func unblock() async {
         let succeeded = await perform { runtime in
-            await runtime.api.unblock(self.owner.rawValue, jids: [self.peerJID.rawValue])
+            try await runtime.api.unblock(self.owner.rawValue, jids: [self.peerJID.rawValue])
         }
         if succeeded {
             isBlocked = false

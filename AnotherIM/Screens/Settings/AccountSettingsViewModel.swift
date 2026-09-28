@@ -13,6 +13,8 @@ final class AccountSettingsViewModel: ObservableObject {
     @Published private(set) var connection: XMPPConnectionState = .stopped
     @Published var nickname = ""
     @Published private(set) var savedNickname = ""
+    /// Our own presence text (`presence own`), kept by the backend.
+    @Published private(set) var savedStatusMessage = ""
     @Published var websocketURL = ""
     @Published private(set) var savedWebsocketURL = ""
     @Published private(set) var isWorking = false
@@ -101,6 +103,23 @@ final class AccountSettingsViewModel: ObservableObject {
         } catch {
             errorMessage = XMPPError.from(error).message
         }
+    }
+
+    func canSaveStatusMessage(_ draft: String) -> Bool {
+        account?.enabled == true && draft.trimmingCharacters(in: .whitespacesAndNewlines) != savedStatusMessage
+    }
+
+    /// `presence set {acc, show: available, status}`: sent now when online,
+    /// at the next connect otherwise; the backend keeps it across restarts.
+    func saveStatusMessage(_ draft: String) async -> Bool {
+        let value = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let succeeded = await perform(requireOnline: false) { runtime in
+            try await runtime.api.presenceSet(self.bareJID.rawValue, status: value)
+        }
+        if succeeded {
+            savedStatusMessage = value
+        }
+        return succeeded
     }
 
     // MARK: Connection settings
@@ -218,6 +237,9 @@ private extension AccountSettingsViewModel {
                 return
             }
             await refreshNick(runtime: runtime)
+            if let own = try? await runtime.api.presenceOwn(bareJID.rawValue) {
+                savedStatusMessage = own["status"].stringValue
+            }
         } catch {
             errorMessage = XMPPError.from(error).message
         }

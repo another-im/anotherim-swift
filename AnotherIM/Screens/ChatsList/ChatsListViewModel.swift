@@ -157,12 +157,13 @@ final class ChatsListViewModel: ObservableObject {
 
     func block(_ item: ChatListItem) async {
         guard !item.isSelfChat, let api = try? appEnv.api() else { return }
-        await api.block(item.owner.rawValue, jids: [item.entry.bareJID])
+        // No error surface on the list; `blocking Changed` redraws either way.
+        try? await api.block(item.owner.rawValue, jids: [item.entry.bareJID])
     }
 
     func unblock(_ item: ChatListItem) async {
         guard let api = try? appEnv.api() else { return }
-        await api.unblock(item.owner.rawValue, jids: [item.entry.bareJID])
+        try? await api.unblock(item.owner.rawValue, jids: [item.entry.bareJID])
     }
 
     func mute(_ item: ChatListItem, choice: MuteChoice) async {
@@ -276,8 +277,9 @@ private extension ChatsListViewModel {
 
     // MARK: - Names
 
-    /// For rows the backend gave no name: `nick get`, then the stored vCard,
-    /// and one `vcard fetch` per chat per session while the account is online.
+    /// For rows the backend gave no name: `nick get`, then one `vcard fetch`
+    /// per chat per session while the account is online. (`vcard get` is the
+    /// account's own card, never a contact's.)
     func resolveNames(for owner: BareJID, runtime: XMPPRuntime, generation: UInt64) async {
         let rows = (allChats[owner] ?? [:]).values.filter { $0.name.isEmpty && !$0.selfChat && $0.bareJID != owner.rawValue }
         for entry in rows {
@@ -288,12 +290,6 @@ private extension ChatsListViewModel {
             // The local answers, once per chat and session.
             if nameLookupRequested[owner, default: []].insert(jid).inserted {
                 if let nick = try? await runtime.api.nickGet(owner.rawValue, jid: jid), let value = normalized(nick) {
-                    resolvedNames[owner, default: [:]][jid] = value
-                    continue
-                }
-                if let card = try? await runtime.api.vcardGet(owner.rawValue, jid: jid),
-                   let value = normalized(card.fullName) ?? normalized(card.nickname)
-                {
                     resolvedNames[owner, default: [:]][jid] = value
                     continue
                 }
@@ -313,10 +309,6 @@ private extension ChatsListViewModel {
     func refreshName(for owner: BareJID, jid: String, runtime: XMPPRuntime) async {
         guard enabledOwners.contains(owner) else { return }
         if let nick = try? await runtime.api.nickGet(owner.rawValue, jid: jid), let value = normalized(nick) {
-            resolvedNames[owner, default: [:]][jid] = value
-        } else if let card = try? await runtime.api.vcardGet(owner.rawValue, jid: jid),
-                  let value = normalized(card.fullName) ?? normalized(card.nickname)
-        {
             resolvedNames[owner, default: [:]][jid] = value
         } else {
             resolvedNames[owner]?[jid] = nil

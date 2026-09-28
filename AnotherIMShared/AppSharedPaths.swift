@@ -66,17 +66,34 @@ enum AppSharedPaths {
         try applicationSupportURL().appendingPathComponent(muteMirrorFileName)
     }
 
-    /// Wipe what an older storage generation left, once. Returns whether it did.
+    /// Wipe what an older storage generation left, once. Returns whether it
+    /// did; the caller then also forgets the device key.
+    ///
+    /// A backend profile that already holds data is this generation's, marker
+    /// or not: wiping around it would reset the device key its PIN slot is
+    /// bound to and lock the user out of their own history. Then only the
+    /// marker is written.
     @discardableResult
-    static func prepareCurrentStorage() throws -> Bool {
+    static func prepareCurrentStorage(container override: URL? = nil) throws -> Bool {
         let fileManager = FileManager.default
-        let container = try containerURL()
+        let container = try override ?? containerURL()
         let applicationSupportURL = container.appendingPathComponent(applicationSupportDirectoryName, isDirectory: true)
         let markerURL = applicationSupportURL.appendingPathComponent(storageGenerationFileName)
         let currentGeneration = try? String(contentsOf: markerURL, encoding: .utf8)
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
         guard currentGeneration != storageGeneration else {
+            return false
+        }
+
+        let profileData = container
+            .appendingPathComponent(tackyDirectoryName, isDirectory: true)
+            .appendingPathComponent(tackyProductName, isDirectory: true)
+            .appendingPathComponent("data", isDirectory: true)
+        if let held = try? fileManager.contentsOfDirectory(atPath: profileData.path), !held.isEmpty {
+            try createProtectedDirectory(at: applicationSupportURL)
+            try storageGeneration.write(to: markerURL, atomically: true, encoding: .utf8)
+            try protectItem(at: markerURL)
             return false
         }
 

@@ -218,33 +218,42 @@ private extension ChatScreen {
                     Task { await viewModel.unblock() }
                 }
             } else {
-                ChatScreenInputBox(
-                    isFocused: $isInputFocused,
-                    text: draftBinding,
-                    isEnabled: viewModel.canSend,
-                    canAttach: viewModel.canAttach,
-                    allowsFileAttachments: env.attachmentSettings.accessFromFiles,
-                    autofocusAllowed: env.interfaceSettings.chatAutofocus,
-                    attachmentLimit: 8,
-                    editingMessage: editingMessage,
-                    replyingToMessage: replyingToMessage,
-                    replyAuthorName: { _ in viewModel.title },
-                    encryptionEnabled: viewModel.encryptionSwitch,
-                    onToggleEncryption: viewModel.toggleEncryption,
-                    onOpenSecurity: showEncryptionDetails,
-                    onCancelEditing: {
-                        editingMessage = nil
-                    },
-                    onCancelReplying: {
-                        replyingToMessage = nil
-                    },
-                    onAddAttachments: viewModel.sendAttachments,
-                    onPickerError: viewModel.reportAttachmentPickerError,
-                    onEdit: viewModel.edit,
-                    onSend: { text, replyTo in
-                        await viewModel.sendMessage(text, replyTo: replyTo)
+                VStack(spacing: SharedStyle.Spacing.small) {
+                    if !viewModel.pendingUploads.isEmpty {
+                        ChatPendingUploadsView(
+                            uploads: viewModel.pendingUploads,
+                            onRetry: { upload in Task { await viewModel.retryUpload(upload) } },
+                            onDismiss: { upload in Task { await viewModel.dismissUpload(upload) } }
+                        )
                     }
-                )
+                    ChatScreenInputBox(
+                        isFocused: $isInputFocused,
+                        text: draftBinding,
+                        isEnabled: viewModel.canSend,
+                        canAttach: viewModel.canAttach,
+                        allowsFileAttachments: env.attachmentSettings.accessFromFiles,
+                        autofocusAllowed: env.interfaceSettings.chatAutofocus,
+                        attachmentLimit: 8,
+                        editingMessage: editingMessage,
+                        replyingToMessage: replyingToMessage,
+                        replyAuthorName: { _ in viewModel.title },
+                        encryptionEnabled: viewModel.encryptionSwitch,
+                        onToggleEncryption: viewModel.toggleEncryption,
+                        onOpenSecurity: showEncryptionDetails,
+                        onCancelEditing: {
+                            editingMessage = nil
+                        },
+                        onCancelReplying: {
+                            replyingToMessage = nil
+                        },
+                        onAddAttachments: viewModel.sendAttachments,
+                        onPickerError: viewModel.reportAttachmentPickerError,
+                        onEdit: viewModel.edit,
+                        onSend: { text, replyTo in
+                            await viewModel.sendMessage(text, replyTo: replyTo)
+                        }
+                    )
+                }
             }
         }
         .padding(.horizontal, SharedStyle.Padding.default)
@@ -345,14 +354,14 @@ private extension ChatScreen {
     }
 
     var showsSecurityStatus: Bool {
-        viewModel.encryptionSwitch == false
+        viewModel.securityState?.isShown == true
     }
 
     @ViewBuilder
     var securityStatusSurface: some View {
-        if showsSecurityStatus {
+        if showsSecurityStatus, let state = viewModel.securityState {
             ChatScreenSecurityStatusView(
-                isEncrypted: viewModel.encryptionSwitch,
+                state: state,
                 action: showEncryptionDetails
             )
             .transition(.move(edge: .top).combined(with: .opacity))

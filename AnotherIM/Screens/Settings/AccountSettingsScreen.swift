@@ -13,6 +13,8 @@ struct AccountSettingsScreen: View {
     @EnvironmentObject private var avatars: AvatarService
     @StateObject private var viewModel: AccountSettingsViewModel
     @State private var selectedPhoto: PhotosPickerItem?
+    @State private var isEditingStatus = false
+    @State private var statusDraft = ""
     @State private var showsServerPasswordSheet = false
     @State private var showsStoredPasswordSheet = false
     @State private var showsEndpointSheet = false
@@ -28,6 +30,7 @@ struct AccountSettingsScreen: View {
         Form {
             if let account = viewModel.account {
                 profileSection(account)
+                presenceSection
                 accountSection(account)
                 encryptionSection(account)
                 serverSection(account)
@@ -169,6 +172,99 @@ struct AccountSettingsScreen: View {
 }
 
 private extension AccountSettingsScreen {
+    var presenceSection: some View {
+        Section(String(localized: "Current status")) {
+            if isEditingStatus {
+                statusEditor
+            } else {
+                statusValue
+            }
+
+            Text(.settingsAccountPresenceFooter)
+                .foregroundColor(SharedStyle.Colors.Text.sub)
+                .font(SharedStyle.Fonts.sub1)
+        }
+    }
+
+    @ViewBuilder
+    var statusValue: some View {
+        if viewModel.savedStatusMessage.isEmpty {
+            Button(action: beginStatusEditing) {
+                HStack(spacing: SharedStyle.Spacing.small) {
+                    Text(String(localized: "Status"))
+                        .font(SharedStyle.Fonts.body2)
+                        .foregroundStyle(SharedStyle.Colors.Text.placeholder)
+
+                    Spacer()
+
+                    Image(systemName: "pencil")
+                        .foregroundStyle(SharedStyle.Colors.Elements.active)
+                }
+                .frame(minHeight: SharedListRowIconSize.extraSmall.size)
+            }
+            .buttonStyle(.plain)
+        } else {
+            Button(action: beginStatusEditing) {
+                (
+                    Text(viewModel.savedStatusMessage)
+                        + Text(" ")
+                        + Text(Image(systemName: "pencil"))
+                )
+                .font(SharedStyle.Fonts.body2)
+                .foregroundStyle(SharedStyle.Colors.Text.main)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    var statusEditor: some View {
+        VStack(alignment: .leading, spacing: SharedStyle.Spacing.default) {
+            TextField(
+                String(localized: "Status"),
+                text: $statusDraft,
+                axis: .vertical
+            )
+            .textFieldStyle(.plain)
+            .font(SharedStyle.Fonts.body2)
+            .foregroundStyle(SharedStyle.Colors.Text.main)
+            .tint(SharedStyle.Colors.Elements.active)
+            .fixedSize(horizontal: false, vertical: true)
+            .disabled(viewModel.isWorking)
+
+            HStack {
+                Spacer()
+
+                Button(.globalCancel) {
+                    statusDraft = viewModel.savedStatusMessage
+                    isEditingStatus = false
+                }
+                .disabled(viewModel.isWorking)
+
+                if viewModel.canSaveStatusMessage(statusDraft) {
+                    Button(.globalSave) {
+                        let statusMessage = statusDraft
+                        Task {
+                            viewModel.errorMessage = nil
+                            if await viewModel.saveStatusMessage(statusMessage) {
+                                isEditingStatus = false
+                            }
+                        }
+                    }
+                    .disabled(viewModel.isWorking)
+                }
+            }
+            .font(SharedStyle.Fonts.body3)
+            .buttonStyle(.plain)
+        }
+    }
+
+    func beginStatusEditing() {
+        statusDraft = viewModel.savedStatusMessage
+        isEditingStatus = true
+    }
+
     func profileSection(_ account: AccountRecord) -> some View {
         Section {
             SharedProfileHeader(

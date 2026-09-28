@@ -21,9 +21,11 @@ struct TackyAPI: Sendable {
     init(backend: TackyBackend) {
         self.backend = backend
     }
+}
 
-    // MARK: - Accounts
+// MARK: - Accounts
 
+extension TackyAPI {
     func accountList(enabledOnly: Bool = false) async throws -> [String] {
         // `enabled` must be the integer 1, not JSON true: the filter is
         // `WHERE enabled=$v` on an INTEGER column.
@@ -102,9 +104,11 @@ struct TackyAPI: Sendable {
     func accountAddFromUri(_ uri: String) async throws -> String {
         try await backend.request("account", "addFromUri", ["uri": .string(uri)]).stringValue
     }
+}
 
-    // MARK: - Connection lifecycle
+// MARK: - Connection lifecycle
 
+extension TackyAPI {
     /// Ask the session to repeat its last `State` or `ConnError` event.
     func connPull(_ acc: String, event: String = "State") async {
         await backend.notify("conn", "pull", ["acc": .string(acc), "event": .string(event)])
@@ -133,15 +137,20 @@ struct TackyAPI: Sendable {
     func connNetworkChanged(_ acc: String? = nil) async {
         await backend.notify("conn", "networkChanged", TackyArgs.compact([("acc", acc.map(JSONValue.string))]))
     }
+}
 
-    // MARK: - Storage
+// MARK: - Storage
 
+extension TackyAPI {
     func storageStatus() async throws -> StorageStatus {
         StorageStatus(wire: try await backend.request("storage", "status").stringValue)
     }
 
     func storageLockInfo() async throws -> StorageLockInfo {
-        StorageLockInfo(try await backend.request("storage", "lockInfo"))
+        // `info` on the wire (storage.tcl routes it to lockInfo, a name snit
+        // keeps for itself); only `storage/info` has a reply schema, and any
+        // other spelling brings the dict back as one JSON string.
+        StorageLockInfo(try await backend.request("storage", "info"))
     }
 
     /// Open a locked store with the PIN slot; `deviceKey` (32 bytes) when the
@@ -241,9 +250,11 @@ struct TackyAPI: Sendable {
         if !pin.isEmpty { args["pin"] = .string(pin) }
         return try await backend.request("storage", "import", args)
     }
+}
 
-    // MARK: - Muting, drafts and blocking (NOTIFY.md §2-§4)
+// MARK: - Muting, drafts and blocking (NOTIFY.md §2-§4)
 
+extension TackyAPI {
     /// Quiet a chat until `until`: `never`, or seconds from now.
     func chatMute(_ acc: String, jid: String, untilSeconds: Int?) async {
         await backend.notify("chats", "mute", [
@@ -279,20 +290,24 @@ struct TackyAPI: Sendable {
         try await backend.request("blocking", "list", ["acc": .string(acc)]).stringArray
     }
 
-    func block(_ acc: String, jids: [String]) async {
-        await backend.notify("blocking", "block", ["acc": .string(acc), "jid": JSONValue(jids)])
+    /// Requests: blocking.tcl answers when the server has (XEP-0191), so a
+    /// refusal reaches the screen, as the FFI app's operation results did.
+    func block(_ acc: String, jids: [String]) async throws {
+        _ = try await backend.request("blocking", "block", ["acc": .string(acc), "jid": JSONValue(jids)])
     }
 
-    func unblock(_ acc: String, jids: [String]) async {
-        await backend.notify("blocking", "unblock", ["acc": .string(acc), "jid": JSONValue(jids)])
+    func unblock(_ acc: String, jids: [String]) async throws {
+        _ = try await backend.request("blocking", "unblock", ["acc": .string(acc), "jid": JSONValue(jids)])
     }
 
-    func unblockAll(_ acc: String) async {
-        await backend.notify("blocking", "unblockAll", ["acc": .string(acc)])
+    func unblockAll(_ acc: String) async throws {
+        _ = try await backend.request("blocking", "unblockAll", ["acc": .string(acc)])
     }
+}
 
-    // MARK: - Chats and history
+// MARK: - Chats and history
 
+extension TackyAPI {
     func chatList(_ acc: String) async throws -> [ChatEntry] {
         try await backend.request("chatlist", "get", ["acc": .string(acc)]).arrayValue.map(ChatEntry.init)
     }
@@ -477,9 +492,11 @@ struct TackyAPI: Sendable {
     func authorGet(_ acc: String, chat: String) async throws -> [String: String] {
         try await backend.request("author", "get", ["acc": .string(acc), "chat": .string(chat)]).objectValue.mapValues(\.stringValue)
     }
+}
 
-    // MARK: - Calls history
+// MARK: - Calls history
 
+extension TackyAPI {
     /// Rows whose `content.type == "call"`, newest first.
     func callsHistory(_ acc: String, limit: Int = 50, before: Int64? = nil) async throws -> [TackyMessage] {
         try await backend.request("calls", "history", TackyArgs.compact([
@@ -487,8 +504,15 @@ struct TackyAPI: Sendable {
         ])).arrayValue.map(TackyMessage.init)
     }
 
-    // MARK: - Roster, presence, names
+    /// Take one ended call off the history (the row stays in its chat).
+    func callsHide(_ acc: String, chat: String, timestamp: Int64) async throws {
+        _ = try await backend.request("calls", "hide", ["acc": .string(acc), "chat": .string(chat), "timestamp": .number(Double(timestamp))])
+    }
+}
 
+// MARK: - Roster, presence, names
+
+extension TackyAPI {
     func rosterRequest(_ acc: String) async {
         await backend.notify("roster", "request", ["acc": .string(acc)])
     }
@@ -501,7 +525,7 @@ struct TackyAPI: Sendable {
     func rosterAdd(_ acc: String, jid: String, name: String? = nil) async {
         await backend.notify("roster", "add", TackyArgs.compact([
             ("acc", .string(acc)), ("jid", .string(jid)),
-            ("name", (name?.isEmpty == false) ? .string(name!) : nil)
+            ("name", name.flatMap { $0.isEmpty ? nil : .string($0) })
         ]))
     }
 
@@ -521,6 +545,11 @@ struct TackyAPI: Sendable {
         await backend.notify("roster", "deny", ["acc": .string(acc), "jid": .string(jid)])
     }
 
+    /// Withdraw our request, or stop receiving their presence (`unsubscribe`).
+    func rosterUnsubscribe(_ acc: String, jid: String) async {
+        await backend.notify("roster", "unsubscribe", ["acc": .string(acc), "jid": .string(jid)])
+    }
+
     /// XEP-0379: a one-time `xmpp:` URI to hand someone in person.
     func rosterInvite(_ acc: String) async throws -> String {
         try await backend.request("roster", "invite", ["acc": .string(acc)]).stringValue
@@ -537,6 +566,19 @@ struct TackyAPI: Sendable {
 
     func presenceResources(_ acc: String, jid: String) async throws -> [String: TackyPresence] {
         try await backend.request("presence", "resources", ["acc": .string(acc), "jid": .string(jid)]).objectValue.mapValues(TackyPresence.init)
+    }
+
+    /// Our own presence as last set: `show`, `status`, `priority`. The
+    /// backend keeps it in the account's settings and sends it at every bind.
+    func presenceOwn(_ acc: String) async throws -> JSONValue {
+        try await backend.request("presence", "own", ["acc": .string(acc)])
+    }
+
+    /// Set our presence (`available`, `chat`, `away`, `xa`, `dnd`) and its
+    /// text; `""` clears the text. Kept across restarts; sent now when the
+    /// stream is up, at the next bind otherwise.
+    func presenceSet(_ acc: String, show: String = "available", status: String) async throws {
+        _ = try await backend.request("presence", "set", ["acc": .string(acc), "show": .string(show), "status": .string(status)])
     }
 
     func presenceIsOnline(_ acc: String, jid: String) async throws -> Bool {
@@ -561,8 +603,10 @@ struct TackyAPI: Sendable {
         VCardInfo(try await backend.request("vcard", "fetch", ["acc": .string(acc), "jid": .string(jid)]))
     }
 
-    func vcardGet(_ acc: String, jid: String) async throws -> VCardInfo {
-        VCardInfo(try await backend.request("vcard", "get", ["acc": .string(acc), "jid": .string(jid)]))
+    /// The account's own cached vCard (`fetched` false before the first
+    /// fetch). vcard.tcl's `get` has no `-jid`: a contact's card is `vcardFetch`.
+    func vcardOwn(_ acc: String) async throws -> VCardInfo {
+        VCardInfo(try await backend.request("vcard", "get", ["acc": .string(acc)]))
     }
 
     func vcardSetName(_ acc: String, fullName: String, given: String, family: String, nickname: String) async throws {
@@ -574,9 +618,11 @@ struct TackyAPI: Sendable {
     func vcardClearName(_ acc: String) async throws {
         _ = try await backend.request("vcard", "clearName", ["acc": .string(acc)])
     }
+}
 
-    // MARK: - Avatars
+// MARK: - Avatars
 
+extension TackyAPI {
     /// Keep this JID's avatar current and push its hash as `avatar Update`,
     /// including one the backend already holds: the first read.
     func avatarVisible(_ acc: String, jid: String) async {
@@ -606,9 +652,11 @@ struct TackyAPI: Sendable {
     func avatarDisable(_ acc: String) async throws {
         _ = try await backend.request("avatar", "disable", ["acc": .string(acc)])
     }
+}
 
-    // MARK: - OMEMO
+// MARK: - OMEMO
 
+extension TackyAPI {
     func omemoTrustList(_ acc: String, jid: String) async throws -> [OmemoTrustRow] {
         try await backend.request("omemo", "trustList", ["acc": .string(acc), "jid": .string(jid)]).arrayValue.map(OmemoTrustRow.init)
     }
@@ -652,13 +700,27 @@ struct TackyAPI: Sendable {
         await backend.notify("omemo", "prepareChat", ["acc": .string(acc), "jid": .string(jid)])
     }
 
-    /// Re-emit the trust list and the enabled state, for a screen that attaches.
-    func omemoPull(_ acc: String, jid: String) async {
-        await backend.notify("omemo", "pull", ["acc": .string(acc), "jid": .string(jid)])
+    /// Re-key every known device of the peer now (a fresh bundle and a key
+    /// transport each); trust is untouched. Replies with how many; refused
+    /// while no device of the peer is known.
+    @discardableResult
+    func omemoResetSessions(_ acc: String, jid: String) async throws -> Int {
+        try await backend.request("omemo", "resetSessions", ["acc": .string(acc), "jid": .string(jid)]).intValue
     }
 
-    // MARK: - Registration (XEP-0077, keyed by a client-chosen token)
+    /// Re-emit the trust list, the enabled state and blind trust, for a screen
+    /// that attaches. The backend's `pull` repeats one event per call and
+    /// needs its name (omemo.tcl), so this is three frames.
+    func omemoPull(_ acc: String, jid: String) async {
+        for event in ["TrustList", "Enabled", "BlindTrust"] {
+            await backend.notify("omemo", "pull", ["acc": .string(acc), "jid": .string(jid), "event": .string(event)])
+        }
+    }
+}
 
+// MARK: - Registration (XEP-0077, keyed by a client-chosen token)
+
+extension TackyAPI {
     func registerConnect(token: String, host: String, port: Int? = nil, url: String? = nil) async {
         await backend.notify("register", "connect", TackyArgs.compact([
             ("token", .string(token)), ("host", .string(host)),
@@ -686,9 +748,11 @@ struct TackyAPI: Sendable {
     func registerCancel(token: String) async {
         await backend.notify("register", "cancel", ["token": .string(token)])
     }
+}
 
-    // MARK: - Server capabilities
+// MARK: - Server capabilities
 
+extension TackyAPI {
     func capsServerFeatures(_ acc: String) async throws -> [String] {
         try await backend.request("caps", "serverFeatures", ["acc": .string(acc)]).stringArray
     }
@@ -701,9 +765,11 @@ struct TackyAPI: Sendable {
     func capsSoftwareVersion(_ acc: String, to: String) async throws -> SoftwareVersion {
         SoftwareVersion(try await backend.request("caps", "softwareVersion", ["acc": .string(acc), "to": .string(to)]))
     }
+}
 
-    // MARK: - Push (XEP-0357)
+// MARK: - Push (XEP-0357)
 
+extension TackyAPI {
     /// `unknown`, `unsupported`, `supported`.
     func pushSupported(_ acc: String) async throws -> String {
         try await backend.request("push", "supported", ["acc": .string(acc)]).stringValue
@@ -720,9 +786,11 @@ struct TackyAPI: Sendable {
     func pushRemoveTarget(_ acc: String, serviceJID: String, node: String) async {
         await backend.notify("push", "removeTarget", ["acc": .string(acc), "serviceJid": .string(serviceJID), "node": .string(node)])
     }
+}
 
-    // MARK: - Calls
+// MARK: - Calls
 
+extension TackyAPI {
     /// Ring a contact; the reply is the call's sid, and `calls Outgoing` precedes it.
     func callsStart(_ acc: String, to: String, video: Bool) async throws -> String {
         try await backend.request("calls", "start", ["acc": .string(acc), "to": .string(to), "video": .number(video ? 1 : 0)]).stringValue
@@ -763,9 +831,11 @@ struct TackyAPI: Sendable {
     func mediaBackend() async throws -> String {
         try await backend.request("media", "backend").stringValue
     }
+}
 
-    // MARK: - People and gateways
+// MARK: - People and gateways
 
+extension TackyAPI {
     func searchServices(_ acc: String) async throws -> [TackyService] {
         try await backend.request("search", "services", ["acc": .string(acc)]).arrayValue.map(TackyService.init)
     }
@@ -794,9 +864,11 @@ struct TackyAPI: Sendable {
             ("form", form), ("values", values.map(JSONValue.object))
         ]))
     }
+}
 
-    // MARK: - WebXDC (XEP-0491)
+// MARK: - WebXDC (XEP-0491)
 
+extension TackyAPI {
     func webxdcSelf(_ acc: String, chat: String) async throws -> WebxdcSelf {
         WebxdcSelf(try await backend.request("webxdc", "self", ["acc": .string(acc), "chat": .string(chat)]))
     }
@@ -826,9 +898,11 @@ struct TackyAPI: Sendable {
     func webxdcExtract(_ acc: String, path: String, dir: String) async throws -> WebxdcInfo {
         WebxdcInfo(try await backend.request("webxdc", "extract", ["acc": .string(acc), "path": .string(path), "dir": .string(dir)]))
     }
+}
 
-    // MARK: - Settings and log
+// MARK: - Settings and log
 
+extension TackyAPI {
     func settingGet(_ key: String, acc: String? = nil) async throws -> String {
         try await backend.request("setting", "get", TackyArgs.compact([("key", .string(key)), ("acc", acc.map(JSONValue.string))])).stringValue
     }

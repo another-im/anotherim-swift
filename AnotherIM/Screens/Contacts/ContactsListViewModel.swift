@@ -204,6 +204,13 @@ extension ContactsListViewModel {
         }
     }
 
+    /// Cancel our request, or stop receiving their presence: `roster unsubscribe`.
+    func unsubscribe(owner: BareJID, jid: BareJID) async {
+        _ = await perform(owner: owner) { runtime in
+            await runtime.api.rosterUnsubscribe(owner.rawValue, jid: jid.rawValue)
+        }
+    }
+
     func removeContact(owner: BareJID, jid: BareJID) async {
         _ = await perform(owner: owner) { runtime in
             await runtime.api.rosterRemove(owner.rawValue, jid: jid.rawValue)
@@ -213,7 +220,7 @@ extension ContactsListViewModel {
     func block(owner: BareJID, jid: BareJID) async {
         guard jid != owner else { return }
         let succeeded = await perform(owner: owner) { runtime in
-            await runtime.api.block(owner.rawValue, jids: [jid.rawValue])
+            try await runtime.api.block(owner.rawValue, jids: [jid.rawValue])
         }
         if succeeded {
             blockedJIDs[owner, default: []].insert(jid)
@@ -222,7 +229,7 @@ extension ContactsListViewModel {
 
     func unblock(owner: BareJID, jid: BareJID) async {
         let succeeded = await perform(owner: owner) { runtime in
-            await runtime.api.unblock(owner.rawValue, jids: [jid.rawValue])
+            try await runtime.api.unblock(owner.rawValue, jids: [jid.rawValue])
         }
         if succeeded {
             blockedJIDs[owner]?.remove(jid)

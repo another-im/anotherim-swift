@@ -254,7 +254,7 @@ final class ProfileSetupModel: ObservableObject {
         run &+= 1
         let thisRun = run
         guard let api = try? env.api() else { return }
-        if let vcard = try? await api.vcardGet(account.rawValue, jid: account.rawValue), run == thisRun, vcard.fetched {
+        if let vcard = try? await api.vcardOwn(account.rawValue), run == thisRun, vcard.fetched {
             listed = !vcard.fullName.isEmpty
         }
     }

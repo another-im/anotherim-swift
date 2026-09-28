@@ -1,17 +1,16 @@
 import SwiftUI
 
-/// The line under the header while the chat is not encrypted (the composer
-/// padlock is the switch; this only says so and opens the keys). Drawn only
-/// once the state is known, as the Qt client does (F2).
+/// The line under the header while the chat is not plainly encrypted: off,
+/// no device to encrypt to, or keys to review. The composer padlock is the
+/// switch; this says why and opens the keys.
 struct ChatScreenSecurityStatusView: View {
-    /// `nil` while `omemo isEnabled` has not answered.
-    let isEncrypted: Bool?
+    let state: ChatSecurityState
     let action: () -> Void
 
     var body: some View {
         HStack(spacing: SharedStyle.Spacing.medium) {
             Spacer()
-            if isEncrypted == nil {
+            if state == .loading {
                 ProgressView()
                     .controlSize(.small)
             } else {
@@ -37,32 +36,31 @@ struct ChatScreenSecurityStatusView: View {
     }
 
     private var iconName: String {
-        isEncrypted == true ? "lock.fill" : "lock.open"
+        switch state {
+        case .loading: "arrow.circlepath"
+        case .disabled: "lock.open"
+        case .noDevices: "lock.slash"
+        case .review: "lock.trianglebadge.exclamationmark"
+        case .encrypted: "lock.fill"
+        }
     }
 
     private var text: String {
-        switch isEncrypted {
-        case nil:
-            return String(localized: .omemoSyncStateLoading)
-
-        case true?:
-            return String(localized: .omemoPolicyEncrypted)
-
-        case false?:
-            return String(localized: .omemoPolicyDisabledThis)
+        switch state {
+        case .loading: String(localized: .omemoSyncStateLoading)
+        case .disabled: String(localized: .omemoPolicyDisabledThis)
+        case .noDevices: String(localized: .omemoSyncNoDevices)
+        case .review: String(localized: .omemoSyncKeysReview)
+        case .encrypted: String(localized: .omemoPolicyEncrypted)
         }
     }
 
     private var color: Color {
-        switch isEncrypted {
-        case nil:
-            return SharedStyle.Colors.Status.yellow
-
-        case true?:
-            return SharedStyle.Colors.Status.green
-
-        case false?:
-            return SharedStyle.Colors.Status.red
+        switch state {
+        case .loading: SharedStyle.Colors.Status.yellow
+        case .review: SharedStyle.Colors.Status.orange
+        case .disabled, .noDevices: SharedStyle.Colors.Status.red
+        case .encrypted: SharedStyle.Colors.Status.green
         }
     }
 }

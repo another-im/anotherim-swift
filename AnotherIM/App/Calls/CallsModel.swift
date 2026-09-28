@@ -361,7 +361,7 @@ private extension CallsModel {
             await handleCallEvent(name, sid: sid, args: args, account: account)
 
         case .mediaHostCommand(let op, let pc, let args):
-            if op == "createPeer", let call = activeCall, call.isLive, call.state != .connected {
+            if op == "createPeer", args["room"].stringValue.isEmpty, let call = activeCall, call.isLive, call.state != .connected {
                 // The peer proceeded (outgoing) or the offer landed (incoming): media is being set up.
                 update(call.id) {
                     $0.state = .connecting
@@ -566,7 +566,7 @@ private extension CallsModel {
             guard let peer = bareJID(row.peer) else { continue }
             if activeCall?.id == row.sid { continue }
             let incoming = row.direction == "incoming" || row.direction == "in"
-            let video = row.video || row.videoLocal || row.videoRemote
+            let video = row.videoLocal || row.videoRemote
             if incoming, row.state == "ringing" {
                 await handleIncoming(sid: row.sid, account: account, from: row.peer, video: video)
                 continue

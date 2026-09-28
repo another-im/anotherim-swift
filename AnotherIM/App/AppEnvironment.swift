@@ -170,9 +170,12 @@ final class AppEnvironment: ObservableObject {
 
 // MARK: - Privacy settings
 extension AppEnvironment {
+    /// XEP-0184 and XEP-0333: the backend sends receipts and markers while
+    /// `send_chat_markers` is on (unset is on).
     func setDeliveryReceiptsEnabled(_ enabled: Bool) async {
         privacySettings.deliveryReceipts = enabled
         privacySettings.save()
+        await runtime?.api.settingSet("send_chat_markers", value: enabled ? "1" : "0")
     }
 
     /// XEP-0085: the backend sends chat states while `send_chat_states` is on.
@@ -257,6 +260,7 @@ extension AppEnvironment {
                 avatars.start()
                 startRuntimeEventConsumer(runtime: runtime)
                 await runtime.api.settingSet("send_chat_states", value: privacySettings.typingStatus ? "1" : "0")
+                await runtime.api.settingSet("send_chat_markers", value: privacySettings.deliveryReceipts ? "1" : "0")
                 await refreshAppState()
             } catch {
                 await calls?.stop()

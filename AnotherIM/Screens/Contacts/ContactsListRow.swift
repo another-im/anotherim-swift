@@ -14,6 +14,7 @@ struct ContactsListRow: View {
     let isBlocked: Bool
     let blockingSupported: Bool
     let onRequest: () -> Void
+    let onUnsubscribe: () -> Void
     let onApprove: () -> Void
     let onReject: () -> Void
     let onDelete: () -> Void
@@ -31,6 +32,7 @@ struct ContactsListRow: View {
         isBlocked: Bool,
         blockingSupported: Bool,
         onRequest: @escaping () -> Void,
+        onUnsubscribe: @escaping () -> Void,
         onApprove: @escaping () -> Void,
         onReject: @escaping () -> Void,
         onDelete: @escaping () -> Void,
@@ -47,6 +49,7 @@ struct ContactsListRow: View {
         self.isBlocked = isBlocked
         self.blockingSupported = blockingSupported
         self.onRequest = onRequest
+        self.onUnsubscribe = onUnsubscribe
         self.onApprove = onApprove
         self.onReject = onReject
         self.onDelete = onDelete
@@ -284,7 +287,21 @@ extension ContactsListRow {
             )
         }
 
-        if !hasOutgoingRequest, !receivesPresence {
+        if hasOutgoingRequest {
+            Button(
+                String(localized: .contactsSubscriptionCancelRequest),
+                systemImage: "xmark.circle",
+                role: .destructive,
+                action: onUnsubscribe
+            )
+        } else if receivesPresence {
+            Button(
+                String(localized: .contactsSubscriptionStopReceiving),
+                systemImage: "eye.slash",
+                role: .destructive,
+                action: onUnsubscribe
+            )
+        } else {
             Button(
                 String(localized: .contactsSubscriptionRequest),
                 systemImage: "person.badge.plus",

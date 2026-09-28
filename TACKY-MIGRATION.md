@@ -309,15 +309,19 @@ written against it.
 
 ## 5. Decisions to take (defaults chosen here, change them by saying so)
 
-- **D1 History is not migrated.** The FFI crate's per-account SQLCipher schema is not
-  read; on first launch the new app imports bare JID and password from
-  `accounts.sqlite3` into `account add` (if the vault unlocks) and starts a
-  fresh Tacky store; MAM refills. The app is 0.2.0 and pre-release.
+- **D1 Nothing of the old app is migrated** (the user, 2026-09-28): not the
+  FFI crate's stores, not `accounts.sqlite3`; the storage generation marker
+  wipes them once and the user signs in again. What is required instead is
+  that the Tacky store keeps accounts and history across restarts:
+  `prepareCurrentStorage` never wipes around a backend profile that holds
+  data (`StorageGenerationTests`).
 - **D2 TLS anchors** come from `webpki-roots` on iOS (matches the FFI crate's
   embedded set), native roots elsewhere. Done: the session crate's
   `bundled-roots` feature, which `ios.mk` turns on.
-- **D3 The certificate-approval sheet is dropped.** Tacky has no
-  interactive trust path and adding one crosses Rust, C, Tcl and JSON.
+- **D3 The certificate-approval sheet comes back, later** (the user,
+  2026-09-28: parity with the FFI app, deferred past the first working
+  build). Until then an untrusted certificate is a login error. The shape it
+  will take is §9.3.
 - **D4 The Server Capabilities screen is dropped** unless G4 is wanted.
   Superseded: G4 landed, the screen stays.
 - **D5 Attachments HTTP stays in Swift** (URLSession, background-capable),
@@ -493,5 +497,78 @@ FFI crate's store is read (D1).
 2. The Swift 6 strict-concurrency verdicts: the actors, the `@MainActor`
    view models and the `Sendable` wire rows were written to pass, but
    nothing checked them.
-3. The `CTacky` module name in `LibraryTransport.swift` must match the
-   modulemap `ios.mk` writes.
+3. The `CTacky` module name in `TackyTransport.swift` must match the
+   modulemap `ios.mk` writes (it does: `module CTacky`, re-exported by the
+   package's `AnotherTacky` target).
+
+## 9. Towards parity with the FFI app (2026-09-28)
+
+The target, set by the user: the app starts, keeps its history across
+restarts, and does everything `master` (the FFI app) did. The plan in
+steps: 0-1 build glue, 2 Phase 0 on the Mac, 3 the first compile, 4 the
+frame mismatches, 5 persistence, 6 the features the port lost (Swift),
+7 the ones that needed Tacky, 8 the device matrix, 9 this section.
+
+### 9.1 Done on Linux, not yet on a Mac
+
+Checked here: the Tacky layer, the events, the runtime, the wire types and
+all of `AnotherIMTests` build under Swift 6.4 in strict mode and pass (103
+tests) in a throwaway SwiftPM package with a C stub behind `tacky.h`. The
+screens (SwiftUI/UIKit) and the Tcl suites have not run; the latter want a
+Linux tclsh this workspace did not have.
+
+- Build: `ios.mk` refuses off macOS and on empty submodules (so does
+  `mac/run.sh`), `Package.swift` is tools 6.0, cargo gets
+  `LIBSQLITE3_FLAGS` itself, both Rust triples are checked, the package
+  re-exports `CTacky`, the simulator is arm64 only (`EXCLUDED_ARCHS`).
+- `LibraryTransport`: no silent `canImport` fallback, the lock held across
+  `tacky_send` (a `stop` freed the handle under it), invalid UTF-8 repaired
+  rather than dropped, no force unwraps.
+- Frames: `storage info` (was `lockInfo`, whose dict arrived as a string --
+  PIN unlock), `lockedBy`, a reply schema for `chats drafts`, `omemo pull`
+  with its `event`, `vcard get` only for the own card (it has no `-jid`;
+  chats were being named after their owner), `setting get/set -acc` scoped
+  to the account in Tacky, `conn setActive -active` read by name, a
+  cancelled history page no longer waits out the timeout, secrets masked in
+  the trace log, a stamp of 0 is no date, a group call's peer refused.
+  `test_ios_surface.tcl` now demands a reply schema for every structured
+  request and reaches per-account notifies.
+- Restored from `master`: attachment autofetch, the uploads strip (progress,
+  Retry, Remove), the delivery receipts switch (`send_chat_markers`), the
+  account's status text (`presence own/set`), Cancel request / Stop
+  receiving (`roster unsubscribe`), the chat's security line (off, no
+  devices, keys to review), blocking errors shown (`blocking` requests; the
+  callback now carries a result), OMEMO Reset sessions (`omemo
+  resetSessions`), deleting a call from the history (`calls hide`).
+
+Kept different from `master`, on purpose: the chat list's padlock is the
+last message's; reactions toggle one at a time; the missed-call "seen" mark
+is per device; an upload cut off by the app's death does not come back.
+
+### 9.2 Still to do
+
+- On a Mac: Phase 0, the first `xcodebuild`, then the matrix of step 8.
+- XEP-0389 registration and the server form for a password change (G5
+  reopened by the user), in `register.tcl` and the registration screen.
+
+### 9.3 Deferred: the certificate-approval sheet
+
+The FFI app asked before trusting a certificate the system did not, and
+remembered the answer (`CertifiacteApprovalSheet.swift` on `master`: domain,
+port, subject, issuer, problems, fingerprint). Tacky has no such path; it
+comes back after the first working build, in this shape:
+
+1. `another-xmpp-session/src/transport.rs`: a `ServerCertVerifier` that
+   runs the webpki check first and, when it fails, accepts a leaf whose
+   SHA-256 is pinned for the account, else fails with the chain, the
+   domain, the port and the reasons.
+2. `aps`/`axs`: the pins in, that failure out.
+3. Tacky: event `conn CertUntrusted {acc, domain, port, fingerprint,
+   subject, issuer, notAfter, problems}`; `account trustCert {acc,
+   fingerprint}` (kept in the account's settings, reconnects at once) and
+   `account rejectCert {acc}`.
+4. Swift: the sheet from `master`, shown from the root and from the login
+   screen, whose wait for `ready` also ends on `CertUntrusted`.
+
+It needs the session crate at its pinned commit, which the workspace this
+was written in could not fetch.

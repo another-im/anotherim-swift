@@ -1,0 +1,38 @@
+import XCTest
+@testable import AnotherIM
+
+// The line under a chat's header, from `omemo isEnabled` and `omemo trustList`.
+final class ChatSecurityStateTests: XCTestCase {
+    private func row(_ device: Int, _ trust: String, active: Bool = true, newFingerprint: String = "") -> OmemoTrustRow {
+        OmemoTrustRow(["device": .number(Double(device)), "trust": .string(trust), "active": .bool(active),
+                       "fingerprint": "ab", "new_fingerprint": .string(newFingerprint)])
+    }
+
+    func testTheSwitchComesFirst() {
+        XCTAssertEqual(ChatSecurityState(enabled: nil, devices: nil), .loading)
+        XCTAssertEqual(ChatSecurityState(enabled: false, devices: [row(1, "trusted")]), .disabled)
+        XCTAssertEqual(ChatSecurityState(enabled: true, devices: nil), .encrypted)
+    }
+
+    func testOnlyActiveDevicesCount() {
+        XCTAssertEqual(ChatSecurityState(enabled: true, devices: []), .noDevices)
+        XCTAssertEqual(ChatSecurityState(enabled: true, devices: [row(1, "undecided", active: false)]), .noDevices)
+        XCTAssertEqual(ChatSecurityState(enabled: true, devices: [row(1, "trusted"), row(2, "undecided", active: false)]), .encrypted)
+    }
+
+    func testAnUndecidedOrChangedKeyAsksForReview() {
+        XCTAssertEqual(ChatSecurityState(enabled: true, devices: [row(1, "trusted"), row(2, "undecided")]), .review)
+        XCTAssertEqual(ChatSecurityState(enabled: true, devices: [row(1, "compromised")]), .review)
+        XCTAssertEqual(ChatSecurityState(enabled: true, devices: [row(1, "trusted", newFingerprint: "cd")]), .review)
+        // Blind trust and a distrusted device need nothing from the reader.
+        XCTAssertEqual(ChatSecurityState(enabled: true, devices: [row(1, "blind"), row(2, "untrusted")]), .encrypted)
+    }
+
+    func testTheLineIsHiddenWhenEncryptedAndWhileLoading() {
+        XCTAssertFalse(ChatSecurityState.encrypted.isShown)
+        XCTAssertFalse(ChatSecurityState.loading.isShown)
+        XCTAssertTrue(ChatSecurityState.disabled.isShown)
+        XCTAssertTrue(ChatSecurityState.noDevices.isShown)
+        XCTAssertTrue(ChatSecurityState.review.isShown)
+    }
+}

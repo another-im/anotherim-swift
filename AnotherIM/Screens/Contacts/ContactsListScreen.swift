@@ -119,6 +119,11 @@ struct ContactsListScreen: View {
                     await viewModel.requestSubscription(owner: owner, jid: jid)
                 }
             },
+            onUnsubscribe: {
+                Task {
+                    await viewModel.unsubscribe(owner: owner, jid: jid)
+                }
+            },
             onApprove: {
                 Task {
                     await viewModel.approveSubscription(owner: owner, jid: jid)

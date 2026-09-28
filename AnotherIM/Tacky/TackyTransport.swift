@@ -1,7 +1,5 @@
+import CTacky
 import Foundation
-#if canImport(CTacky)
-    import CTacky
-#endif
 
 /// What carries frames between the app and a backend: the linked library
 /// (`LibraryTransport`, the three C functions of `tacky.h`) in the app, and
@@ -21,14 +19,12 @@ protocol TackyTransport: AnyObject, Sendable {
 }
 
 enum TackyTransportError: Error, Equatable, LocalizedError {
-    case unavailable
     case createFailed
     case alreadyStarted
     case interiorNul
 
     var errorDescription: String? {
         switch self {
-        case .unavailable: return "The backend library is not linked into this build."
         case .createFailed: return "The backend could not be started (tacky_create failed)."
         case .alreadyStarted: return "The backend is already running."
         case .interiorNul: return "A frame held a NUL byte."
@@ -51,26 +47,17 @@ private final class EmitSink: Sendable {
     }
 }
 
-#if canImport(CTacky)
-    private let libraryEmit: tacky_emit_fn = { userData, json, length in
-        guard let userData, let json else { return }
-        let sink = Unmanaged<EmitSink>.fromOpaque(userData).takeUnretainedValue()
-        let buffer = UnsafeRawBufferPointer(start: json, count: length)
-        // The header guarantees `len` readable bytes for the duration of the
-        // call; the copy is complete before it returns.
-        guard let text = String(bytes: buffer, encoding: .utf8) else { return }
-        sink.deliver(text)
-    }
-#endif
-
 /// `tacky.h` in process: `tacky_create` with the backend's arguments,
 /// `tacky_send` per frame, `tacky_destroy` at the end.
 final class LibraryTransport: TackyTransport, @unchecked Sendable {
     private let arguments: [String]
+    /// Guards `handle` and `sink`, and is held across `tacky_send`: a `stop`
+    /// on another thread must not free the handle under a send in progress.
+    /// `tacky_send` only queues, so the hold is short; the emit callback never
+    /// takes this lock, so `tacky_destroy` (which joins the backend thread)
+    /// runs outside it without a deadlock.
     private let lock = NSLock()
-    #if canImport(CTacky)
-        private var handle: OpaquePointer?
-    #endif
+    private var handle: OpaquePointer?
     private var sink: Unmanaged<EmitSink>?
 
     init(arguments: [String]) {
@@ -82,65 +69,61 @@ final class LibraryTransport: TackyTransport, @unchecked Sendable {
     }
 
     func start(sink deliver: @escaping @Sendable (String) -> Void) throws {
-        #if canImport(CTacky)
-            lock.lock()
-            defer { lock.unlock() }
-            guard handle == nil else { throw TackyTransportError.alreadyStarted }
-            for argument in arguments where argument.utf8.contains(0) {
-                throw TackyTransportError.interiorNul
-            }
-            let sink = Unmanaged.passRetained(EmitSink(deliver))
-            // A NULL-terminated argv of C strings, alive for the call: the
-            // library copies what it keeps.
-            var cStrings: [UnsafeMutablePointer<CChar>?] = arguments.map { strdup($0) }
-            cStrings.append(nil)
-            defer { cStrings.forEach { free($0) } }
-            let created = cStrings.withUnsafeBufferPointer { buffer -> OpaquePointer? in
-                buffer.baseAddress!.withMemoryRebound(to: UnsafePointer<CChar>?.self, capacity: buffer.count) { argv in
-                    tacky_create(argv, libraryEmit, sink.toOpaque())
-                }
-            }
-            guard let created else {
-                sink.release()
-                throw TackyTransportError.createFailed
-            }
-            handle = created
-            self.sink = sink
-        #else
-            _ = deliver
-            throw TackyTransportError.unavailable
-        #endif
+        lock.lock()
+        defer { lock.unlock() }
+        guard handle == nil else { throw TackyTransportError.alreadyStarted }
+        for argument in arguments where argument.utf8.contains(0) {
+            throw TackyTransportError.interiorNul
+        }
+        let sink = Unmanaged.passRetained(EmitSink(deliver))
+        // A NULL-terminated argv of C strings, alive for the call: the
+        // library copies what it keeps.
+        let owned = arguments.map { strdup($0) }
+        defer { owned.forEach { free($0) } }
+        let argv: [UnsafePointer<CChar>?] = owned.map { $0.map { UnsafePointer($0) } } + [nil]
+        let created = argv.withUnsafeBufferPointer { buffer in
+            // A closure literal that captures nothing converts to the C
+            // function pointer. The header guarantees `len` readable bytes for
+            // the duration of the call; the copy is complete before it returns.
+            // Invalid UTF-8 is repaired rather than dropped: a dropped reply
+            // would leave its request waiting out the timeout.
+            tacky_create(buffer.baseAddress, { userData, json, length in
+                guard let userData, let json else { return }
+                let emitSink = Unmanaged<EmitSink>.fromOpaque(userData).takeUnretainedValue()
+                let bytes = UnsafeRawBufferPointer(start: json, count: length)
+                emitSink.deliver(String(decoding: bytes, as: UTF8.self))
+            }, sink.toOpaque())
+        }
+        guard let created else {
+            sink.release()
+            throw TackyTransportError.createFailed
+        }
+        handle = created
+        self.sink = sink
     }
 
     func send(_ frame: String) {
-        #if canImport(CTacky)
-            lock.lock()
-            let handle = self.handle
-            lock.unlock()
-            guard let handle, !frame.utf8.contains(0) else { return }
-            var bytes = Array(frame.utf8)
-            bytes.withUnsafeMutableBufferPointer { buffer in
-                buffer.baseAddress!.withMemoryRebound(to: CChar.self, capacity: buffer.count) { pointer in
-                    tacky_send(handle, pointer, buffer.count)
-                }
-            }
-        #endif
+        guard !frame.utf8.contains(0) else { return }
+        lock.lock()
+        defer { lock.unlock() }
+        guard let handle else { return }
+        frame.withCString { pointer in
+            tacky_send(handle, pointer, strlen(pointer))
+        }
     }
 
     func stop() {
-        #if canImport(CTacky)
-            lock.lock()
-            let handle = self.handle
-            let sink = self.sink
-            self.handle = nil
-            self.sink = nil
-            lock.unlock()
-            guard let handle else { return }
-            // destroy joins the backend thread, so no callback is in flight
-            // afterwards and the sink is ours to release again.
-            tacky_destroy(handle)
-            sink?.release()
-        #endif
+        lock.lock()
+        let handle = self.handle
+        let sink = self.sink
+        self.handle = nil
+        self.sink = nil
+        lock.unlock()
+        guard let handle else { return }
+        // destroy joins the backend thread, so no callback is in flight
+        // afterwards and the sink is ours to release again.
+        tacky_destroy(handle)
+        sink?.release()
     }
 }
 
@@ -180,7 +163,7 @@ final class FakeTransport: TackyTransport, @unchecked Sendable {
             module: parsed[0].stringValue,
             method: parsed[1].stringValue,
             args: parsed[2],
-            token: parsed.arrayValue.count > 3 ? parsed[3] : nil,
+            token: parsed.arrayValue.count > 3 ? Optional(parsed[3]) : nil,
             raw: frame
         )
         lock.lock()

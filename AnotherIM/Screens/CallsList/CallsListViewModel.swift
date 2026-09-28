@@ -30,8 +30,9 @@ struct CallHistoryListItem: Equatable, Identifiable {
 /// The call history over `calls history` (the message rows whose content
 /// is a call record, newest first, `-before` paging back), per enabled
 /// account, re-read when a `message New` logs a call and on every `ready`.
-/// The backend keeps no seen or hidden flags for these rows; the missed
-/// badge counts the missed calls newer than the last visit to the tab,
+/// A row the user deletes is hidden by the backend (`calls hide`, kept in
+/// the account's settings); there is no seen flag, so the missed badge
+/// counts the missed calls newer than the last visit to the tab,
 /// remembered on this device.
 @MainActor
 final class CallsListViewModel: ObservableObject {
@@ -159,6 +160,20 @@ final class CallsListViewModel: ObservableObject {
 
     /// Place the same call again; the model's notice (a refusal, a denied
     /// permission) comes back for the row to show.
+    /// Swipe to delete: off the list at once, `calls hide` behind it; a
+    /// refusal reloads the account's history so the row comes back.
+    func hide(_ item: CallHistoryListItem) async {
+        histories[item.owner]?.entries.removeAll { $0.id == item.id }
+        rebuildPublishedState()
+        guard let runtime = try? appEnv.xmppRuntime() else { return }
+        do {
+            try await runtime.api.callsHide(item.owner.rawValue, chat: item.peer.rawValue, timestamp: item.entry.message.timestamp)
+        } catch {
+            loadError = XMPPError.from(error).message
+            await reloadHistory(for: item.owner, runtime: runtime)
+        }
+    }
+
     func callAgain(_ item: CallHistoryListItem) async -> String? {
         guard let calls = appEnv.calls else { return nil }
         await calls.startCall(to: item.peer, account: item.owner, video: item.call.video)

@@ -79,11 +79,16 @@ final class BlockingStore: ObservableObject {
         }
     }
 
-    // MARK: - Writing (notifies; `blocking Changed` confirms)
+    // MARK: - Writing (requests; `blocking Changed` confirms the list)
 
     func block(jid: BareJID, account: BareJID) async {
         guard let runtime, jid != account else { return }
-        await runtime.api.block(account.rawValue, jids: [jid.rawValue])
+        do {
+            try await runtime.api.block(account.rawValue, jids: [jid.rawValue])
+        } catch {
+            errorMessage = XMPPError.from(error).message
+            return
+        }
         var list = blocked(account: account)
         if !list.contains(jid) {
             list.append(jid)
@@ -93,13 +98,23 @@ final class BlockingStore: ObservableObject {
 
     func unblock(jid: BareJID, account: BareJID) async {
         guard let runtime else { return }
-        await runtime.api.unblock(account.rawValue, jids: [jid.rawValue])
+        do {
+            try await runtime.api.unblock(account.rawValue, jids: [jid.rawValue])
+        } catch {
+            errorMessage = XMPPError.from(error).message
+            return
+        }
         blockedByAccount[account] = blocked(account: account).filter { $0 != jid }
     }
 
     func unblockAll(account: BareJID) async {
         guard let runtime else { return }
-        await runtime.api.unblockAll(account.rawValue)
+        do {
+            try await runtime.api.unblockAll(account.rawValue)
+        } catch {
+            errorMessage = XMPPError.from(error).message
+            return
+        }
         blockedByAccount[account] = []
     }
 

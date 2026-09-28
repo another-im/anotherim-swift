@@ -154,7 +154,7 @@ actor TackyBackend {
         let token = nextToken
         nextToken += 1
         let frame = JSONValue.array([.string(module), .string(method), .object(args), .number(Double(token))]).serialized()
-        logger.log("[tacky]", .trace, "request", ["frame": frame])
+        logger.log("[tacky]", .trace, "request", ["frame": Self.loggable(module, method, args, token: token)])
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 let timeoutTask = Task { [weak self] in
@@ -179,7 +179,7 @@ actor TackyBackend {
     func notify(_ module: String, _ method: String, _ args: TackyArgs = [:]) {
         guard running, deadReason == nil else { return }
         let frame = JSONValue.array([.string(module), .string(method), .object(args)]).serialized()
-        logger.log("[tacky]", .trace, "notify", ["frame": frame])
+        logger.log("[tacky]", .trace, "notify", ["frame": Self.loggable(module, method, args, token: nil)])
         transport.send(frame)
     }
 
@@ -239,6 +239,30 @@ actor TackyBackend {
         default:
             logger.log("[tacky]", .warn, "frame of unknown kind", ["frame": text])
         }
+    }
+
+    /// Argument names whose values never reach a log: the account password,
+    /// the store's secrets, a registration form's answers, a sign-in URI
+    /// (it carries the credential).
+    static let secretKeys: Set<String> = ["password", "pin", "passphrase", "key", "deviceKey", "values", "uri"]
+
+    /// The frame as the log shows it, with every secret value replaced, at any depth.
+    static func loggable(_ module: String, _ method: String, _ args: TackyArgs, token: Int?) -> String {
+        func scrub(_ value: JSONValue) -> JSONValue {
+            switch value {
+            case .object(let fields):
+                return .object(fields.reduce(into: [:]) { out, pair in
+                    out[pair.key] = secretKeys.contains(pair.key) ? .string("<redacted>") : scrub(pair.value)
+                })
+            case .array(let items):
+                return .array(items.map(scrub))
+            default:
+                return value
+            }
+        }
+        var parts: [JSONValue] = [.string(module), .string(method), scrub(.object(args))]
+        if let token { parts.append(.number(Double(token))) }
+        return JSONValue.array(parts).serialized()
     }
 
     private func handle(_ event: TackyEvent, raw: String) {

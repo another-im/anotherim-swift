@@ -75,6 +75,15 @@ private extension CallsListScreen {
                     .listRowInsets(.zero)
                     .listRowBackground(SharedStyle.Colors.Background.light)
                     .listRowSeparator(.hidden)
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        Button(role: .destructive) {
+                            Task {
+                                await viewModel.hide(item)
+                            }
+                        } label: {
+                            Label(String(localized: .callsListActionDelete), systemImage: "trash")
+                        }
+                    }
                 }
             }
 

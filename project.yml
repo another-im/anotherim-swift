@@ -52,6 +52,9 @@ packages:
 
 settings:
   DEVELOPMENT_TEAM: K78H7BT98L
+  # AnotherTacky.xcframework has arm64 slices only (ios.mk IOS_SDKS); an
+  # x86_64 simulator link would find no archive to link.
+  EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
 
 settingGroups:
   sharedVersioning:
@@ -234,11 +237,6 @@ targets:
         # com.apple.developer.usernotifications.filtering: true
     sources:
       - path: AnotherIMNotificationService
-        excludes:
-          - NotificationExtensionCallKitReporter.swift
-          - NotificationExtensionClassifier.swift
-          - NotificationExtensionSyncResult.swift
-          - NotificationExtensionSyncWorker.swift
       - path: AnotherIMShared
     settings:
       groups:

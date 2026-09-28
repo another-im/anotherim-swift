@@ -25,7 +25,7 @@ final class MuteTests: XCTestCase {
         XCTAssertFalse(entry([:]).isMuted(at: now))
         XCTAssertFalse(entry(["muted": 0, "muted_until": ""]).isMuted(at: now))
         // The flag decides: an instant alone does not mute.
-        XCTAssertFalse(entry(["muted": 0, "muted_until": future]).isMuted(at: now))
+        XCTAssertFalse(entry(["muted": 0, "muted_until": .string(future)]).isMuted(at: now))
         XCTAssertFalse(entry(["muted": "0", "muted_until": "never"]).isMuted(at: now))
     }
 
@@ -42,15 +42,15 @@ final class MuteTests: XCTestCase {
     }
 
     func testMutedUntilAFutureStampIsMuted() {
-        XCTAssertTrue(entry(["muted": 1, "muted_until": future]).isMuted(at: now))
-        XCTAssertTrue(entry(["muted": 1, "muted_until": rfc3339(now.addingTimeInterval(3600))]).isMuted(at: now))
+        XCTAssertTrue(entry(["muted": 1, "muted_until": .string(future)]).isMuted(at: now))
+        XCTAssertTrue(entry(["muted": 1, "muted_until": .string(rfc3339(now.addingTimeInterval(3600)))]).isMuted(at: now))
     }
 
     func testMutedUntilAPastStampIsNotMuted() {
-        XCTAssertFalse(entry(["muted": 1, "muted_until": past]).isMuted(at: now))
-        XCTAssertFalse(entry(["muted": 1, "muted_until": rfc3339(now.addingTimeInterval(-1))]).isMuted(at: now))
+        XCTAssertFalse(entry(["muted": 1, "muted_until": .string(past)]).isMuted(at: now))
+        XCTAssertFalse(entry(["muted": 1, "muted_until": .string(rfc3339(now.addingTimeInterval(-1)))]).isMuted(at: now))
         // The instant itself has passed.
-        XCTAssertFalse(entry(["muted": 1, "muted_until": rfc3339(now)]).isMuted(at: now))
+        XCTAssertFalse(entry(["muted": 1, "muted_until": .string(rfc3339(now))]).isMuted(at: now))
     }
 
     func testAnUnreadableStampKeepsTheFlag() {
@@ -66,7 +66,7 @@ final class MuteTests: XCTestCase {
     }
 
     func testTheRowKeepsTheWireFields() {
-        let row = entry(["muted": 1, "muted_until": future, "draft": "half", "draft_ts": "2026-09-25T10:00:00Z", "unread": "3"])
+        let row = entry(["muted": 1, "muted_until": .string(future), "draft": "half", "draft_ts": "2026-09-25T10:00:00Z", "unread": "3"])
         XCTAssertTrue(row.muted)
         XCTAssertEqual(row.mutedUntil, future)
         XCTAssertEqual(row.draft, "half")
@@ -80,6 +80,9 @@ final class MuteTests: XCTestCase {
         XCTAssertEqual(dateFromWireStamp(.string(past)), Date(timeIntervalSince1970: 946_684_800))
         XCTAssertEqual(dateFromWireStamp(.string("2000-01-01T00:00:00.500Z"))?.timeIntervalSince1970 ?? 0, 946_684_800.5, accuracy: 0.001)
         XCTAssertEqual(dateFromWireStamp(.string("1700000000")), Date(timeIntervalSince1970: 1_700_000_000))
+        // 0 is "unset" on the wire, not the epoch (a row without a draft).
+        XCTAssertNil(dateFromWireStamp(.number(0)))
+        XCTAssertNil(dateFromWireStamp(.string("0")))
         XCTAssertEqual(dateFromWireStamp(.number(1_700_000_000)), Date(timeIntervalSince1970: 1_700_000_000))
         XCTAssertEqual(dateFromWireStamp(.number(1_700_000_000_000_000)), Date(timeIntervalSince1970: 1_700_000_000))
         XCTAssertNil(dateFromWireStamp(.string("")))

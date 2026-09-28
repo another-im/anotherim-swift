@@ -279,4 +279,20 @@ final class TackyBackendTests: XCTestCase {
         await backend.notify("account", "enable", ["acc": "a@b"])
         XCTAssertTrue(transport.sent.isEmpty)
     }
+
+    // MARK: - The log
+
+    func testTheLoggedFrameHidesSecretsAtAnyDepth() {
+        let line = TackyBackend.loggable("register", "submit", [
+            "token": "t1",
+            "password": "hunter2",
+            "values": ["username": "ann", "password": "hunter2"],
+            "nested": ["pin": "1234", "keep": "yes"],
+        ], token: 7)
+        XCTAssertFalse(line.contains("hunter2"))
+        XCTAssertFalse(line.contains("1234"))
+        XCTAssertTrue(line.contains(#""keep":"yes""#))
+        XCTAssertTrue(line.contains(#""token":"t1""#))
+        XCTAssertTrue(line.hasSuffix(",7]"))
+    }
 }

@@ -172,3 +172,50 @@ extension Array where Element == OMEMODevice {
         }
     }
 }
+
+// MARK: - The chat's security line
+
+/// What the line under a chat's header says (the FFI app's dialog states,
+/// rebuilt from `omemo isEnabled` and `omemo trustList`): hidden once the
+/// chat is encrypted to devices that need nothing from the reader.
+enum ChatSecurityState: Equatable, Sendable {
+    /// `omemo isEnabled` has not answered.
+    case loading
+    /// The chat sends plaintext.
+    case disabled
+    /// Encryption is on and the peer announced no device, so nothing can be sent encrypted.
+    case noDevices
+    /// A device waits for a decision, or its key changed.
+    case review
+    case encrypted
+
+    init(enabled: Bool?, devices: [OmemoTrustRow]?) {
+        guard let enabled else {
+            self = .loading
+            return
+        }
+        guard enabled else {
+            self = .disabled
+            return
+        }
+        guard let devices else {
+            // The list comes right after the switch; encryption is on meanwhile.
+            self = .encrypted
+            return
+        }
+        let active = devices.filter(\.active)
+        if active.isEmpty {
+            self = .noDevices
+        } else if active.contains(where: { $0.trust == "undecided" || $0.trust == "compromised" || !$0.newFingerprint.isEmpty }) {
+            self = .review
+        } else {
+            self = .encrypted
+        }
+    }
+
+    /// The line is drawn for everything but an encrypted chat, and not
+    /// before the state is known (F2: no flash on open).
+    var isShown: Bool {
+        self != .encrypted && self != .loading
+    }
+}

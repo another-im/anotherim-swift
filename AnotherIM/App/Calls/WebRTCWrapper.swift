@@ -296,6 +296,13 @@ final actor WebRTCWrapper {
 // MARK: - The commands, one by one
 private extension WebRTCWrapper {
     func createPeer(_ command: MediaHostCommand) async {
+        // A group call's peer (groupcall.tcl) names its room. This client
+        // has no rooms and no group call screen, so it refuses the peer as
+        // a fatal error and the backend tears that call down.
+        if !command.args["room"].stringValue.isEmpty {
+            emitError(command.pc, op: "createPeer", reason: "group calls are not supported", fatal: true)
+            return
+        }
         if peers[command.pc] != nil {
             await closePeer(command.pc)
         }

@@ -20,6 +20,8 @@ func microseconds(from date: Date) -> Int64 {
 /// An RFC 3339 stamp or a number of seconds/microseconds, as `Date`; `nil` when unreadable.
 func dateFromWireStamp(_ value: JSONValue) -> Date? {
     if let number = value.double, !(value.string?.contains("T") ?? false) {
+        // 0 is the backend's "unset" (a row with no draft, no activity).
+        guard number > 0 else { return nil }
         // Microseconds when it is too big to be seconds.
         return number > 1e14 ? Date(timeIntervalSince1970: number / 1_000_000) : Date(timeIntervalSince1970: number)
     }
@@ -124,20 +126,21 @@ enum StorageStatus: Equatable, Sendable {
     }
 }
 
-/// `storage lockInfo {}`: what the lock screen may offer.
+/// `storage info {}`: what the lock screen may offer.
 struct StorageLockInfo: Equatable, Sendable {
     /// `passphrase`, `pin`, `device`.
     let slots: [String]
     /// The slots that also need the device's 32 bytes.
     let hardware: [String]
     let autolockSeconds: Int
+    /// Why the store is locked (`lockedBy`): `startup`, `manual`, `autolock`, or empty.
     let reason: String
 
     init(_ value: JSONValue) {
         slots = value["slots"].stringArray
         hardware = value["hardware"].stringArray
         autolockSeconds = value["autolock"].intValue
-        reason = value["reason"].stringValue
+        reason = value["lockedBy"].stringValue
     }
 
     var hasPin: Bool { slots.contains("pin") }
@@ -397,7 +400,7 @@ struct TackyMessageContent: Equatable, Sendable {
         durationMilliseconds = value["duration_ms"].int64Value
         video = value["video"].boolValue
         sid = value["sid"].stringValue
-        reason = value["reason"].stringValue
+        reason = value["lockedBy"].stringValue
     }
 
     static func == (lhs: TackyMessageContent, rhs: TackyMessageContent) -> Bool {
@@ -538,6 +541,9 @@ struct SearchPage: Equatable, Sendable {
     let lastChatJID: String
     let complete: Bool
     let error: Bool
+    /// The archive cannot search (no full-text MAM): an empty page that
+    /// means "ask elsewhere", not "nothing matched".
+    let unsupported: Bool
 
     init(_ value: JSONValue) {
         let rows = value["messages"].arrayValue
@@ -547,6 +553,7 @@ struct SearchPage: Equatable, Sendable {
         lastChatJID = value["last_chat_jid"].stringValue
         complete = value["complete"].boolValue
         error = value["error"].boolValue
+        unsupported = value["unsupported"].boolValue
     }
 }
 
@@ -681,11 +688,10 @@ struct OmemoTrustRow: Equatable, Sendable, Identifiable {
 struct CallRow: Equatable, Sendable, Identifiable {
     let sid: String
     let peer: String
-    /// `in` / `out`.
+    /// `incoming` / `outgoing` (calls.tcl `list`).
     let direction: String
     let state: String
     let peerRinging: Bool
-    let video: Bool
     let videoLocal: Bool
     let videoRemote: Bool
     let raw: JSONValue
@@ -698,7 +704,6 @@ struct CallRow: Equatable, Sendable, Identifiable {
         direction = value["direction"].stringValue
         state = value["state"].stringValue
         peerRinging = value["peer_ringing"].boolValue
-        video = value["video"].boolValue
         videoLocal = value["video_local"].boolValue
         videoRemote = value["video_remote"].boolValue
         raw = value

@@ -75,7 +75,7 @@ final class DraftSync {
         guard !applying else { return }
         lastEdit[key] = scheduling.now()
         timers[key]?.cancel()
-        timers[key] = scheduling.schedule(after: quiet) { [weak self] in
+        timers[key] = scheduling.schedule(quiet) { [weak self] in
             self?.flush(acc: acc, jid: jid)
         }
     }

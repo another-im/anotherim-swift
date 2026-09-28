@@ -124,6 +124,13 @@ struct ChatOMEMOSecuritySheet: View {
                 Text(String(localized: "Omemo.devices.peerEmpty", defaultValue: "No keys seen for this contact yet."))
                     .font(SharedStyle.Fonts.body3)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
+            } else if !model.isOwn {
+                Button(role: .destructive) {
+                    Task { await model.resetSessions() }
+                } label: {
+                    Label(String(localized: .omemoSecurityActionsReset), systemImage: "arrow.down.left.arrow.up.right")
+                }
+                .disabled(model.isLoading)
             }
         } header: {
             Text(.omemoSecurityIdentitiesSection)

@@ -53,6 +53,8 @@ final class ChatViewModel: ObservableObject {
     @Published private(set) var canCall = false
     /// `nil` while `omemo isEnabled` has not answered; the padlock is drawn once known.
     @Published private(set) var omemoEnabled: Bool?
+    /// The peer's devices as `omemo trustList` reports them; `nil` until it answers.
+    @Published private(set) var omemoDevices: [OmemoTrustRow]?
     @Published private(set) var subtitle = String(localized: .chatStatusInactive)
     @Published private(set) var peerDisplayName: String?
     @Published private(set) var lastError: String?
@@ -72,7 +74,16 @@ final class ChatViewModel: ObservableObject {
     private let draftSync: DraftSync
     private var runtime: XMPPRuntime?
     private var eventsTask: Task<Void, Never>?
+    /// Files on their way out of this chat, oldest first: the upload runs
+    /// until `message sendFile`, then the row arrives as `message New` and
+    /// the entry leaves. A failed one stays for Retry or Remove.
+    @Published private(set) var pendingUploads: [PendingUpload] = []
+    private var uploadsTask: Task<Void, Never>?
     private var inflight: [HistoryDirection: UInt64] = [:]
+    /// The task awaiting each direction's page. `message cancel` makes the
+    /// backend skip the reply, never send one, so the waiting request is
+    /// cancelled here too or it would sit until TackyBackend's timeout.
+    private var inflightTasks: [HistoryDirection: Task<Void, Never>] = [:]
     private var generation: UInt64 = 0
     private var failed: Set<HistoryDirection> = []
     private var catchupBusy = false
@@ -123,6 +134,7 @@ final class ChatViewModel: ObservableObject {
     }
 
     deinit {
+        uploadsTask?.cancel()
         eventsTask?.cancel()
         highlightTask?.cancel()
         typingTask?.cancel()
@@ -159,6 +171,12 @@ final class ChatViewModel: ObservableObject {
         supportsOMEMO ? omemoEnabled : nil
     }
 
+    /// What the line under the header says; `nil` for a chat without OMEMO.
+    var securityState: ChatSecurityState? {
+        guard supportsOMEMO else { return nil }
+        return ChatSecurityState(enabled: omemoEnabled, devices: omemoDevices)
+    }
+
     var canAttach: Bool {
         !isBlocked && (try? appEnv.attachmentService()) != nil
     }
@@ -189,6 +207,7 @@ final class ChatViewModel: ObservableObject {
                 }
             }
             observeLifecycle()
+            await observeUploads()
             draftSync.setOpenChat(acc: owner.rawValue, jid: chatJID)
 
             await refreshBlocking()
@@ -213,6 +232,8 @@ final class ChatViewModel: ObservableObject {
         typingTask = nil
         eventsTask?.cancel()
         eventsTask = nil
+        uploadsTask?.cancel()
+        uploadsTask = nil
         for observer in lifecycleObservers {
             NotificationCenter.default.removeObserver(observer)
         }
@@ -330,7 +351,7 @@ final class ChatViewModel: ObservableObject {
         cancelAll()
         let gen = begin(.goto)
         let tag = self.tag(.goto)
-        Task { [weak self] in
+        inflightTasks[.goto] = Task { [weak self] in
             guard let self else { return }
             do {
                 let result = try await api.messageGotoReply(
@@ -377,7 +398,7 @@ final class ChatViewModel: ObservableObject {
         }
         let gen = begin(direction)
         let tag = self.tag(direction)
-        Task { [weak self] in
+        inflightTasks[direction] = Task { [weak self] in
             guard let self else { return }
             do {
                 let page = try await api.messageHistory(
@@ -477,6 +498,7 @@ final class ChatViewModel: ObservableObject {
             let acc = owner.rawValue
             Task { await api.messageCancel(acc, tag: tag) }
         }
+        inflightTasks.removeValue(forKey: direction)?.cancel()
         inflight[direction] = nil
         clearFailure(direction)
     }
@@ -534,6 +556,23 @@ final class ChatViewModel: ObservableObject {
         guard changed else { return }
         messages = rows
         rebuildItems()
+        autoFetch(batch)
+    }
+
+    /// The autofetch policy (Settings → Attachments) for rows just drawn or
+    /// just arrived: AttachmentService decides per attachment -- own sends
+    /// always, a contact's under the switch, the network's size cap for all.
+    private func autoFetch(_ batch: [TackyMessage]) {
+        let withFiles = batch.filter { !$0.attachments.isEmpty && !$0.retracted }
+        guard !withFiles.isEmpty, !isBlocked, let service = try? appEnv.attachmentService() else { return }
+        let account = owner
+        let chat = peer
+        let isContact = entry?.source == "roster"
+        Task {
+            for message in withFiles {
+                await service.autoFetchIfAllowed(message, account: account, chat: chat, isContact: isContact)
+            }
+        }
     }
 
     private func patchRow(_ timestamp: Int64, _ mutate: (inout [String: JSONValue]) -> Void) {
@@ -675,6 +714,46 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
+    func retryUpload(_ upload: PendingUpload) async {
+        guard let service = try? appEnv.attachmentService() else { return }
+        do {
+            try await service.retryUpload(id: upload.id, account: owner)
+        } catch is CancellationError {
+        } catch {
+            setError(error, operation: "attachment.retry")
+        }
+    }
+
+    func dismissUpload(_ upload: PendingUpload) async {
+        await (try? appEnv.attachmentService())?.dismissUpload(id: upload.id, account: owner)
+    }
+
+    /// The uploads of this chat now, then every change the service reports.
+    private func observeUploads() async {
+        guard uploadsTask == nil, let service = try? appEnv.attachmentService() else { return }
+        let owner = self.owner
+        let peer = self.peer
+        pendingUploads = await service.pendingUploads(account: owner, chat: peer)
+        let events = await service.events()
+        uploadsTask = Task { [weak self] in
+            for await event in events {
+                guard !Task.isCancelled else { return }
+                guard event.account == owner, let upload = event.upload, upload.chat == peer else { continue }
+                self?.noteUpload(upload)
+            }
+        }
+    }
+
+    private func noteUpload(_ upload: PendingUpload) {
+        if upload.finished {
+            pendingUploads.removeAll { $0.id == upload.id }
+        } else if let at = pendingUploads.firstIndex(where: { $0.id == upload.id }) {
+            pendingUploads[at] = upload
+        } else {
+            pendingUploads.append(upload)
+        }
+    }
+
     func sendVoiceNote(fileURL: URL, durationMilliseconds: Int64) async {
         guard let service = try? appEnv.attachmentService() else {
             lastError = XMPPError.notRunning.message
@@ -812,6 +891,7 @@ final class ChatViewModel: ObservableObject {
         do {
             let enabled = try await api.omemoIsEnabled(owner.rawValue, jid: chatJID)
             applyOMEMO(enabled: enabled)
+            omemoDevices = try await api.omemoTrustList(owner.rawValue, jid: chatJID)
         } catch {
             appEnv.logChatError(operation: "omemo.isEnabled", owner: owner, dialog: peer, error: error)
         }
@@ -850,12 +930,20 @@ final class ChatViewModel: ObservableObject {
 
     func block() async {
         guard !isSelfChat, let api = try? appEnv.api() else { return }
-        await api.block(owner.rawValue, jids: [chatJID])
+        do {
+            try await api.block(owner.rawValue, jids: [chatJID])
+        } catch {
+            setError(error, operation: "blocking.block")
+        }
     }
 
     func unblock() async {
         guard let api = try? appEnv.api() else { return }
-        await api.unblock(owner.rawValue, jids: [chatJID])
+        do {
+            try await api.unblock(owner.rawValue, jids: [chatJID])
+        } catch {
+            setError(error, operation: "blocking.unblock")
+        }
     }
 
     func mute(_ choice: MuteChoice) async {
@@ -923,12 +1011,6 @@ final class ChatViewModel: ObservableObject {
             return
         }
         if let nick = try? await api.nickGet(owner.rawValue, jid: chatJID), let value = normalized(nick) {
-            peerDisplayName = value
-            return
-        }
-        if let card = try? await api.vcardGet(owner.rawValue, jid: chatJID),
-           let value = normalized(card.fullName) ?? normalized(card.nickname)
-        {
             peerDisplayName = value
             return
         }
@@ -1083,6 +1165,14 @@ final class ChatViewModel: ObservableObject {
         case .omemoEnabled(let jid, let enabled):
             guard isThisChat(jid), supportsOMEMO else { return }
             applyOMEMO(enabled: enabled)
+
+        case .omemoTrustList(let jid, let rows):
+            guard isThisChat(jid), supportsOMEMO else { return }
+            omemoDevices = rows
+
+        case .omemoTrustChanged(let jid, _), .omemoFingerprintChanged(let jid, _):
+            guard isThisChat(jid), supportsOMEMO else { return }
+            await refreshOMEMO()
 
         case .nickChanged(let jid) where isThisChat(jid):
             await refreshPeerDisplayName()

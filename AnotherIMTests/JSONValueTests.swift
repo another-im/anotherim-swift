@@ -11,7 +11,7 @@ final class JSONValueTests: XCTestCase {
 
     func testParseReadsEveryKind() throws {
         let value = try JSONValue.parse(#"{"a":[1,2.5,"x",true,null,{"b":false}]}"#)
-        let expected: JSONValue = ["a": [1, 2.5, "x", true, nil, ["b": false]]]
+        let expected: JSONValue = ["a": [1, 2.5, "x", true, .null, ["b": false]]]
         XCTAssertEqual(value, expected)
         // A JSON boolean is a boolean, not the number 1.
         XCTAssertEqual(value["a"][3], .bool(true))
@@ -23,7 +23,7 @@ final class JSONValueTests: XCTestCase {
     func testSerialisedRoundTrips() throws {
         let value: JSONValue = [
             "acc": "ann@example.org",
-            "list": ["a", 1, true, nil],
+            "list": ["a", 1, true, .null],
             "nested": ["deep": ["x": 1.25]],
             "text": "quote \" backslash \\ newline \n tab \t control \u{01} accent é emoji 🙂"
         ]
@@ -66,7 +66,7 @@ final class JSONValueTests: XCTestCase {
     }
 
     func testCodableBridgeRoundTrips() throws {
-        let value: JSONValue = ["a": [1, "x", true, nil], "b": ["c": 2.5]]
+        let value: JSONValue = ["a": [1, "x", true, .null], "b": ["c": 2.5]]
         let data = try JSONEncoder().encode(value)
         XCTAssertEqual(try JSONDecoder().decode(JSONValue.self, from: data), value)
     }
@@ -151,7 +151,7 @@ final class JSONValueTests: XCTestCase {
     }
 
     func testStringArray() {
-        XCTAssertEqual(JSONValue.array(["a", 1, true, nil, ["nested": 1]]).stringArray, ["a", "1", "1"])
+        XCTAssertEqual(JSONValue.array(["a", 1, true, .null, ["nested": 1]]).stringArray, ["a", "1", "1"])
         XCTAssertEqual(JSONValue.string("solo").stringArray, ["solo"])
         XCTAssertEqual(JSONValue.number(5).stringArray, ["5"])
         XCTAssertEqual(JSONValue.null.stringArray, [])
@@ -198,8 +198,6 @@ final class JSONValueTests: XCTestCase {
         XCTAssertEqual(JSONValue(true), .bool(true))
         XCTAssertEqual(JSONValue("s"), .string("s"))
         XCTAssertEqual(JSONValue(["k": "v"]), .object(["k": .string("v")]))
-        let literal: JSONValue = nil
-        XCTAssertEqual(literal, .null)
         let float: JSONValue = 1.5
         XCTAssertEqual(float, .number(1.5))
     }

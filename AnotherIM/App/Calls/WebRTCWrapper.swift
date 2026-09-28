@@ -430,7 +430,7 @@ private extension WebRTCWrapper {
         peer.remoteDescriptionApplied = true
         if type == .offer {
             for transceiver in peer.connection.transceivers where transceiver.direction != .sendRecv {
-                try? transceiver.setDirection(.sendRecv)
+                transceiver.setDirection(.sendRecv, error: nil)
             }
         }
         let queued = peer.pendingCandidates
@@ -489,7 +489,7 @@ private extension WebRTCWrapper {
         }
         track.isEnabled = !muted
         transceiver.sender.track = track
-        try? transceiver.setDirection(.sendRecv)
+        transceiver.setDirection(.sendRecv, error: nil)
     }
 
     /// `attachVideoSender {track}`: the camera onto that transceiver's
@@ -510,7 +510,7 @@ private extension WebRTCWrapper {
             peer.localVideoTrack = track
         }
         transceiver.sender.track = track
-        try? transceiver.setDirection(.sendRecv)
+        transceiver.setDirection(.sendRecv, error: nil)
         peer.cameraOn = true
         track.isEnabled = true
         await registry.setTrack(RTCVideoTrackBox(track), kind: .local)

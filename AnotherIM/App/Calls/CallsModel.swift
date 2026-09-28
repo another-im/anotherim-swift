@@ -18,7 +18,7 @@ import Foundation
 final class CallsModel: ObservableObject {
     /// A VoIP push reported to CallKit before the backend saw the call;
     /// matched to the `calls Incoming` by sid.
-    private struct PendingVoIPPush {
+    fileprivate struct PendingVoIPPush {
         enum Action: Equatable {
             case answer
             case end

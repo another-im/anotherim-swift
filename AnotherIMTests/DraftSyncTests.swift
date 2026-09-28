@@ -23,6 +23,7 @@ final class DraftSyncTests: XCTestCase {
         TimeInterval(DraftSync.DRAFT_SYNC_MS) / 1000
     }
 
+    // swiftlint:disable:next large_tuple
     private func makeSync() async throws -> (sync: DraftSyncHarness, clock: FakeDraftClock, transport: FakeTransport, applied: AppliedDrafts) {
         let (backend, transport) = try await makeBackend()
         let api = TackyAPI(backend: backend)

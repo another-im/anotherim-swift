@@ -10,7 +10,16 @@
     "·" : {
 
     },
+    "(%lld)" : {
+
+    },
+    "@" : {
+
+    },
     "@%@" : {
+
+    },
+    "#%@" : {
 
     },
     "%@ : %lld" : {
@@ -43,9 +52,6 @@
         }
       }
     },
-    "%u" : {
-
-    },
     "+%lld" : {
 
     },
@@ -75,9 +81,6 @@
 
     },
     "Attachment source" : {
-
-    },
-    "Bare JID" : {
 
     },
     "Call.action.answer" : {
@@ -333,6 +336,61 @@
         }
       }
     },
+    "Call.security.compare" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Compare these with %@. If they differ, someone is between you."
+          }
+        }
+      }
+    },
+    "Call.security.sasAccessibility" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Security emoji: %@"
+          }
+        }
+      }
+    },
+    "Call.security.trusted" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Verified with a trusted OMEMO key"
+          }
+        }
+      }
+    },
+    "Call.security.undecided" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Encrypted; the OMEMO key is not verified yet"
+          }
+        }
+      }
+    },
+    "Call.security.untrusted" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Encrypted; the OMEMO key is %@"
+          }
+        }
+      }
+    },
     "Call.status.active" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -505,6 +563,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Outgoing call"
+          }
+        }
+      }
+    },
+    "CallsList.action.callAgain" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Call again"
           }
         }
       }
@@ -905,6 +974,72 @@
         }
       }
     },
+    "Chat.Attachments.attach" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Attach"
+          }
+        }
+      }
+    },
+    "Chat.Attachments.cancelDownload" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Cancel download"
+          }
+        }
+      }
+    },
+    "Chat.Attachments.caption" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Add a caption…"
+          }
+        }
+      }
+    },
+    "Chat.Attachments.deleteFromCache" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Delete from cache"
+          }
+        }
+      }
+    },
+    "Chat.Attachments.download" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Download"
+          }
+        }
+      }
+    },
+    "Chat.Attachments.downloadFailed" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Download failed"
+          }
+        }
+      }
+    },
     "Chat.Attachments.downloading" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1026,6 +1161,17 @@
         }
       }
     },
+    "Chat.Attachments.photosDenied" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Allow access to Photos in Settings to save."
+          }
+        }
+      }
+    },
     "Chat.Attachments.preparing" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1044,6 +1190,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Remove attachment"
+          }
+        }
+      }
+    },
+    "Chat.Attachments.savedToPhotos" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Saved to Photos"
           }
         }
       }
@@ -1088,6 +1245,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Attach"
+          }
+        }
+      }
+    },
+    "Chat.Attachments.tapToLoad" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Tap to load"
+          }
+        }
+      }
+    },
+    "Chat.attachments.upload.remove" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Remove"
+          }
+        }
+      }
+    },
+    "Chat.attachments.upload.retry" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Retry"
           }
         }
       }
@@ -2049,6 +2239,17 @@
         }
       }
     },
+    "ContactAttachments.links" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Links"
+          }
+        }
+      }
+    },
     "ContactAttachments.loadOlder" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2082,6 +2283,17 @@
         }
       }
     },
+    "ContactAttachments.voice" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Voice"
+          }
+        }
+      }
+    },
     "ContactInfo.account" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2093,6 +2305,17 @@
         }
       }
     },
+    "ContactInfo.action.askStatus" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Ask to see their status"
+          }
+        }
+      }
+    },
     "ContactInfo.action.audioCall" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2100,6 +2323,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Audio"
+          }
+        }
+      }
+    },
+    "ContactInfo.action.sendRequest" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Send contact request"
           }
         }
       }
@@ -2291,6 +2525,72 @@
         }
       }
     },
+    "ContactInfo.selfName" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Calls themselves %@"
+          }
+        }
+      }
+    },
+    "ContactInfo.sharing.asked" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Waiting for them to approve your request."
+          }
+        }
+      }
+    },
+    "ContactInfo.sharing.both" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "You can each see the other's status."
+          }
+        }
+      }
+    },
+    "ContactInfo.sharing.from" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "They see your status. You cannot see theirs."
+          }
+        }
+      }
+    },
+    "ContactInfo.sharing.none" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Neither of you can see the other's status."
+          }
+        }
+      }
+    },
+    "ContactInfo.sharing.to" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "You see their status. They cannot see yours."
+          }
+        }
+      }
+    },
     "ContactInfo.title" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2335,6 +2635,17 @@
         }
       }
     },
+    "Contacts.Action.refreshAvatar" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Refresh avatar"
+          }
+        }
+      }
+    },
     "Contacts.Action.selectContact" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2353,6 +2664,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Send message"
+          }
+        }
+      }
+    },
+    "Contacts.Action.unblock" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Unblock contact"
           }
         }
       }
@@ -2397,6 +2719,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Contact JID usually looks like name@domain.tld"
+          }
+        }
+      }
+    },
+    "Contacts.Add.nameLabel" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Name (optional)"
+          }
+        }
+      }
+    },
+    "Contacts.Add.namePrompt" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "How you want to see them"
           }
         }
       }
@@ -2452,6 +2796,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Use account"
+          }
+        }
+      }
+    },
+    "Contacts.Block.message" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ will not be able to message or call you."
           }
         }
       }
@@ -2529,6 +2884,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nothing found"
+          }
+        }
+      }
+    },
+    "Contacts.Status.blocked" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Blocked"
           }
         }
       }
@@ -2687,13 +3053,21 @@
         }
       }
     },
+    "Contacts.Unblock.message" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ will be able to message and call you again."
+          }
+        }
+      }
+    },
     "Current status" : {
 
     },
     "Damaged fingerprint" : {
-
-    },
-    "Delete" : {
 
     },
     "DeviceLink.busy" : {
@@ -3013,6 +3387,17 @@
     "Last Month" : {
 
     },
+    "Login.advanced" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Advanced"
+          }
+        }
+      }
+    },
     "Login.btn" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3053,6 +3438,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Invalid username or password"
+          }
+        }
+      }
+    },
+    "Login.Error.invalidWebsocketUrl" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Enter a ws:// or wss:// address"
           }
         }
       }
@@ -3112,6 +3508,17 @@
         }
       }
     },
+    "Login.Hint.websocketUrl" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "wss://example.com/xmpp-websocket"
+          }
+        }
+      }
+    },
     "Login.label.jid" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3130,6 +3537,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Password"
+          }
+        }
+      }
+    },
+    "Login.label.websocketUrl" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "WebSocket URL"
           }
         }
       }
@@ -3167,11 +3585,253 @@
         }
       }
     },
+    "Login.websocketUrl.info" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Optional. Only when the server publishes no endpoint: wss://example.com/xmpp-websocket"
+          }
+        }
+      }
+    },
     "Media" : {
 
     },
     "No Media Access" : {
 
+    },
+    "Omemo.chat.encrypt" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Encrypt messages"
+          }
+        }
+      }
+    },
+    "Omemo.chat.encryptFooter" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Messages to this contact are end-to-end encrypted with OMEMO for the devices you trust. Turning it off sends them in plain text."
+          }
+        }
+      }
+    },
+    "Omemo.devices.blindTrust" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Trust new devices automatically"
+          }
+        }
+      }
+    },
+    "Omemo.devices.blindTrustFooter" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Applies to this account. New keys are trusted until you decide otherwise."
+          }
+        }
+      }
+    },
+    "Omemo.devices.deviceName" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Device name"
+          }
+        }
+      }
+    },
+    "Omemo.devices.inactive" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "(inactive)"
+          }
+        }
+      }
+    },
+    "Omemo.devices.newKey" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "the key it claims now"
+          }
+        }
+      }
+    },
+    "Omemo.devices.otherDevices" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Other devices"
+          }
+        }
+      }
+    },
+    "Omemo.devices.ownEmpty" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "No other devices yet."
+          }
+        }
+      }
+    },
+    "Omemo.devices.ownPending" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This device gets its key once the account has connected."
+          }
+        }
+      }
+    },
+    "Omemo.devices.peerEmpty" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "No keys seen for this contact yet."
+          }
+        }
+      }
+    },
+    "Omemo.devices.peerFooter" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Compare a fingerprint with the one shown on your contact's device before you trust it. A device whose key changed is locked until the contact's new key is checked."
+          }
+        }
+      }
+    },
+    "Omemo.devices.rename" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Rename"
+          }
+        }
+      }
+    },
+    "Omemo.devices.setAll" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Set all"
+          }
+        }
+      }
+    },
+    "Omemo.devices.thisDevice" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This device"
+          }
+        }
+      }
+    },
+    "Omemo.devices.thisDeviceFooter" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Compare this fingerprint with what your contacts see for this device."
+          }
+        }
+      }
+    },
+    "Omemo.devices.thisDeviceNote" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "this device"
+          }
+        }
+      }
+    },
+    "Omemo.devices.unnamed" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Unnamed device"
+          }
+        }
+      }
+    },
+    "Omemo.fingerprint.caption" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "OMEMO fingerprint"
+          }
+        }
+      }
+    },
+    "Omemo.fingerprint.copied" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Fingerprint copied"
+          }
+        }
+      }
+    },
+    "Omemo.fingerprint.copy" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Copy the fingerprint"
+          }
+        }
+      }
     },
     "Omemo.policy.blocked" : {
       "extractionState" : "manual",
@@ -3800,6 +4460,75 @@
         }
       }
     },
+    "Omemo.trust.choice.trusted" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Trust"
+          }
+        }
+      }
+    },
+    "Omemo.trust.choice.undecided" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Undecided"
+          }
+        }
+      }
+    },
+    "Omemo.trust.choice.untrusted" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Don't trust"
+          }
+        }
+      }
+    },
+    "Omemo.trust.compromised" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Compromised – key changed"
+          }
+        }
+      }
+    },
+    "Pause" : {
+
+    },
+    "PinCode.biometrics.button" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Unlock with Face ID or Touch ID"
+          }
+        }
+      }
+    },
+    "PinCode.biometrics.reason" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Unlock another.im"
+          }
+        }
+      }
+    },
     "PinCode.confirm" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3887,6 +4616,9 @@
           }
         }
       }
+    },
+    "Play" : {
+
     },
     "Preferences.Attachments.limits.cellular" : {
       "extractionState" : "manual",
@@ -4581,6 +5313,17 @@
         }
       }
     },
+    "Registration.success.noUsername" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The account was created. Sign in with it from the welcome screen."
+          }
+        }
+      }
+    },
     "Registration.title" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4650,6 +5393,138 @@
     "Security & Connection" : {
 
     },
+    "Security.autolock.fifteenMinutes" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "15 minutes"
+          }
+        }
+      }
+    },
+    "Security.autolock.fiveMinutes" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "5 minutes"
+          }
+        }
+      }
+    },
+    "Security.autolock.footer" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The PIN is asked again after this long without activity. The vault is also locked whenever you choose Lock now."
+          }
+        }
+      }
+    },
+    "Security.autolock.header" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "App lock"
+          }
+        }
+      }
+    },
+    "Security.autolock.minute" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "1 minute"
+          }
+        }
+      }
+    },
+    "Security.autolock.off" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Never"
+          }
+        }
+      }
+    },
+    "Security.autolock.title" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Lock again after"
+          }
+        }
+      }
+    },
+    "Security.biometrics.faceID" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Face ID"
+          }
+        }
+      }
+    },
+    "Security.biometrics.footer.available" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The lock screen offers it beside the PIN. The vault opens with a key kept in this device's Secure Enclave-backed keychain; nothing leaves the device."
+          }
+        }
+      }
+    },
+    "Security.biometrics.footer.unavailable" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Not set up on this device, or not allowed for this app in System Settings. The PIN always works."
+          }
+        }
+      }
+    },
+    "Security.biometrics.generic" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Biometric unlock"
+          }
+        }
+      }
+    },
+    "Security.biometrics.touchID" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Touch ID"
+          }
+        }
+      }
+    },
     "Security.devices.accountDisabled" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4704,9 +5579,6 @@
           }
         }
       }
-    },
-    "Send unencrypted" : {
-
     },
     "Settings.About.application" : {
       "extractionState" : "manual",
@@ -4939,6 +5811,50 @@
         }
       }
     },
+    "Settings.Account.capabilities.push" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Push notifications"
+          }
+        }
+      }
+    },
+    "Settings.Account.capabilities.push.supported" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Supported"
+          }
+        }
+      }
+    },
+    "Settings.Account.capabilities.push.unknown" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Unknown"
+          }
+        }
+      }
+    },
+    "Settings.Account.capabilities.push.unsupported" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Not supported"
+          }
+        }
+      }
+    },
     "Settings.Account.capabilities.server" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5027,6 +5943,17 @@
         }
       }
     },
+    "Settings.Account.enabled" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Enabled"
+          }
+        }
+      }
+    },
     "Settings.Account.history.clear" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5067,6 +5994,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Clear local message history?"
+          }
+        }
+      }
+    },
+    "Settings.Account.linkDevice" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Link a device"
+          }
+        }
+      }
+    },
+    "Settings.Account.linkDevice.footer" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Link a device shows a code another device scans to sign in to this account without the password."
           }
         }
       }
@@ -5137,6 +6086,39 @@
         }
       }
     },
+    "Settings.Account.password.serverFooter" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Changed at the server (XEP-0077) and kept here."
+          }
+        }
+      }
+    },
+    "Settings.Account.password.stored" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Stored password"
+          }
+        }
+      }
+    },
+    "Settings.Account.password.storedFooter" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Only the copy kept on this device changes; use it after the password was changed elsewhere."
+          }
+        }
+      }
+    },
     "Settings.Account.presence.footer" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5203,6 +6185,17 @@
         }
       }
     },
+    "Settings.Account.removeLocal.cacheMessage" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This deletes its local cache: the message history, the files and the encryption keys on this device. The account stays on the server."
+          }
+        }
+      }
+    },
     "Settings.Account.removeLocal.message" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5243,6 +6236,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Account Settings"
+          }
+        }
+      }
+    },
+    "Settings.Account.websocketUrl" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "WebSocket URL"
+          }
+        }
+      }
+    },
+    "Settings.Account.websocketUrl.footer" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Leave empty to connect over TCP. A change takes effect at the next connect."
+          }
+        }
+      }
+    },
+    "Settings.Account.websocketUrl.tcp" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "TCP"
           }
         }
       }
@@ -6056,8 +7082,214 @@
     "This Month" : {
 
     },
-    "Unknown" : {
-
+    "Webxdc.card.fetchAndStart" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Fetch and start"
+          }
+        }
+      }
+    },
+    "Webxdc.card.fetchFailed" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The app could not be fetched."
+          }
+        }
+      }
+    },
+    "Webxdc.card.kind" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "App"
+          }
+        }
+      }
+    },
+    "Webxdc.card.start" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Start"
+          }
+        }
+      }
+    },
+    "Webxdc.dialog.cancel" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Cancel"
+          }
+        }
+      }
+    },
+    "Webxdc.dialog.ok" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "OK"
+          }
+        }
+      }
+    },
+    "Webxdc.error.noIndex" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This app has no index.html."
+          }
+        }
+      }
+    },
+    "Webxdc.error.notAnApp" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This file is not an app."
+          }
+        }
+      }
+    },
+    "Webxdc.link.cancel" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Cancel"
+          }
+        }
+      }
+    },
+    "Webxdc.link.open" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Open"
+          }
+        }
+      }
+    },
+    "Webxdc.link.title" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Open this link?"
+          }
+        }
+      }
+    },
+    "Webxdc.sheet.close" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Close"
+          }
+        }
+      }
+    },
+    "Webxdc.sheet.failed" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The app could not be started."
+          }
+        }
+      }
+    },
+    "Webxdc.sheet.preparing" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Preparing the app…"
+          }
+        }
+      }
+    },
+    "Webxdc.sheet.retry" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Try again"
+          }
+        }
+      }
+    },
+    "Welcome.Btn.linkDevice" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Link this device"
+          }
+        }
+      }
+    },
+    "Welcome.Btn.loginJabber" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Log in with Jabber"
+          }
+        }
+      }
+    },
+    "Welcome.Btn.register" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Create an account"
+          }
+        }
+      }
+    },
+    "Welcome.Btn.sso" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Sign in via SSO"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

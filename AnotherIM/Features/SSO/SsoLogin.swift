@@ -66,7 +66,8 @@ enum SsoStage: String, Equatable, Sendable {
 /// here rather than stored half.
 @MainActor
 final class SsoLogin: ObservableObject {
-    static let clientId = "another-im-qt"
+    /// A constant, so readable off the main actor (TokenRequest's default).
+    nonisolated static let clientId = "another-im-qt"
     static let brokerSettingKey = "sso_broker_url"
     /// The example deployment's broker, unless the build names another one
     /// (`SSO_BROKER_URL` in Info.plist, set through project.yml's
@@ -147,8 +148,9 @@ final class SsoLogin: ObservableObject {
             host = String(host.dropFirst().dropLast())
         }
         if host == "localhost" || host == "::1" { return true }
-        let octets = host.split(separator: ".", omittingEmptySubsequences: false).map { Int($0) }
-        guard octets.count == 4, octets.allSatisfy({ $0 != nil && (0...255).contains($0!) }) else {
+        let parts = host.split(separator: ".", omittingEmptySubsequences: false)
+        let octets = parts.compactMap { Int($0) }.filter { (0...255).contains($0) }
+        guard parts.count == 4, octets.count == 4 else {
             return false
         }
         return octets[0] == 127

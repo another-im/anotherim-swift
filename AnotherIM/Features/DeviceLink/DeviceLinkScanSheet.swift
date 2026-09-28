@@ -406,6 +406,9 @@ private struct QRScannerView: UIViewRepresentable {
     }
 
     /// Called on the main queue (`setMetadataObjectsDelegate(_:queue: .main)`).
+    /// The delegate method is nonisolated, as the protocol is; it reads the
+    /// codes' strings (Sendable) there and hands only those to the main actor.
+    @MainActor
     final class Coordinator: NSObject, AVCaptureMetadataOutputObjectsDelegate {
         private let onCode: @MainActor (String) -> Void
         var isPaused = false
@@ -415,25 +418,32 @@ private struct QRScannerView: UIViewRepresentable {
             self.onCode = onCode
         }
 
-        func metadataOutput(
+        nonisolated func metadataOutput(
             _: AVCaptureMetadataOutput,
             didOutput metadataObjects: [AVMetadataObject],
             from _: AVCaptureConnection
         ) {
-            MainActor.assumeIsolated {
-                guard !isPaused else { return }
-                for object in metadataObjects {
-                    guard let code = object as? AVMetadataMachineReadableCodeObject,
-                          code.type == .qr,
-                          let value = code.stringValue, !value.isEmpty
-                    else {
-                        continue
-                    }
-                    if value == lastValue { continue }
-                    lastValue = value
-                    onCode(value)
-                    return
+            let values: [String] = metadataObjects.compactMap { object in
+                guard let code = object as? AVMetadataMachineReadableCodeObject,
+                      code.type == .qr,
+                      let value = code.stringValue, !value.isEmpty
+                else {
+                    return nil
                 }
+                return value
+            }
+            guard !values.isEmpty else { return }
+            MainActor.assumeIsolated {
+                self.deliver(values)
+            }
+        }
+
+        private func deliver(_ values: [String]) {
+            guard !isPaused else { return }
+            for value in values where value != lastValue {
+                lastValue = value
+                onCode(value)
+                return
             }
         }
     }

@@ -19,6 +19,7 @@ import Foundation
 /// every message quoting it and an `aesgcm://` share is fetched in its
 /// `https://` form. The event stream names an attachment by the row's own
 /// `url` string, which is what a bubble has in hand.
+// swiftlint:disable:next type_body_length
 actor AttachmentService {
     /// The most an encrypted file may be: it is decrypted through memory.
     private static let encryptedByteLimit: Int64 = 256 * 1024 * 1024

@@ -62,4 +62,6 @@ enum AppSharedKeychain {
 enum AppSharedKeychainError: Error, Equatable {
     case readFailed(OSStatus)
     case writeFailed(OSStatus)
+    /// `SecRandomCopyBytes` refused (the device key could not be made).
+    case randomFailed(OSStatus)
 }

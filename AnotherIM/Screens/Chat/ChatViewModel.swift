@@ -2,6 +2,8 @@ import Foundation
 import SwiftUI
 import UIKit
 
+// swiftlint:disable file_length
+
 /// A row the list should scroll to (a jump landed there); `token` makes a
 /// repeat of the same row a new command.
 struct ChatScrollRequest: Equatable {
@@ -1191,7 +1193,6 @@ final class ChatViewModel: ObservableObject {
         lastError = XMPPError.from(error).message
         appEnv.logChatError(operation: operation, owner: owner, dialog: peer, error: error)
     }
-    // swiftlint:disable:next file_length
 }
 
 // MARK: - Row patching
@@ -1205,3 +1206,4 @@ private extension TackyMessage {
         return TackyMessage(.object(fields))
     }
 }
+// swiftlint:disable:next file_length

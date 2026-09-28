@@ -87,7 +87,8 @@ struct ChatsListScreen: View {
                             confirmBlock(item)
                         },
                         onUnblock: item.isSelfChat ? nil : {
-                            Task { await viewModel.unblock(item) }
+                            // Typed: inside the ternary the Task initialisers are ambiguous.
+                            Task<Void, Never> { await viewModel.unblock(item) }
                         }
                     )
                 }

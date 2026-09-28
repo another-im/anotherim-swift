@@ -25,7 +25,7 @@ enum AppDeviceKey {
         var bytes = [UInt8](repeating: 0, count: size)
         let status = SecRandomCopyBytes(kSecRandomDefault, size, &bytes)
         guard status == errSecSuccess else {
-            throw AppSharedKeychainError.unexpectedStatus(status)
+            throw AppSharedKeychainError.randomFailed(status)
         }
         let key = Data(bytes)
         try AppSharedKeychain.saveData(

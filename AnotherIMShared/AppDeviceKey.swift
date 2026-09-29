@@ -12,6 +12,16 @@ import Security
 /// of the device so a push can reach it before the person has opened the
 /// app; shared with the Notification Service Extension through the access
 /// group, which never uses it (D6: the extension never runs the backend).
+///
+/// What that means for the PIN (review 2026-09-29, M4): the `device` slot
+/// opens the store with this key alone, and the key is readable without the
+/// person (after the first unlock of the phone) because a VoIP wake needs
+/// it. So the PIN and the keyring's ten-attempt wipe protect the store from
+/// someone at the lock screen, not from anything that can read this app's
+/// Keychain items; Face ID is a gate in the UI over the same key. A
+/// biometry-bound copy (`.biometryCurrentSet`) for the foreground, with this
+/// one kept for calls only, would close that, and is the user's decision to
+/// make -- it changes which unlocks work after a biometry change.
 enum AppDeviceKey {
     private static let service = "im.narayana.anotherim.tacky"
     private static let account = "device-key-v1"

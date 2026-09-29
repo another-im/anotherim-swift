@@ -14,8 +14,25 @@ import SwiftUI
 /// each removable. The TLS handshake's own signature is checked either way;
 /// this is the backend's TLS, not the platform's, so it holds for the XMPP
 /// connection and for the backend's own HTTPS alike.
+///
+/// Two other connections ask the same way (CERTPIN extended): a sign-up
+/// (`account CertificateUntrusted` with `registration`: `acc` is the domain
+/// being signed up at, answered with the same account methods, after which
+/// the backend dials the sign-up again and gives the answer to the account
+/// added there) and the app's own requests of no account -- the sign-in
+/// broker, the directory lookup -- (`setting CertificateUntrusted`, answered
+/// with the `setting` methods and listed app-wide under Security).
 struct UntrustedCertificate: Equatable, Sendable, Identifiable {
+    /// Whose question it is.
+    enum Scope: String, Equatable, Sendable {
+        case account, registration, app
+    }
+
+    let scope: Scope
+    /// The account; the domain signed up at for `.registration`; "" for `.app`.
     let account: String
+    /// The sign-up session's token (`.registration`), else "".
+    let token: String
     /// `xmpp` (the account's connection) or `https` (one of its transfers).
     let source: String
     let host: String
@@ -35,12 +52,17 @@ struct UntrustedCertificate: Equatable, Sendable, Identifiable {
     /// An "ignore for 7 days" for this host has ended.
     let exceptionEnded: Bool
 
-    var id: String { "\(account)|\(host)|\(sha256)" }
+    var id: String { "\(scope.rawValue)|\(account)|\(host)|\(sha256)" }
 
-    init(_ args: JSONValue) {
-        account = args["acc"].stringValue
+    /// An `account` event (`registration` makes it a sign-up's), or with
+    /// `scope: .app` a `setting` one.
+    init(_ args: JSONValue, scope: Scope? = nil) {
+        let scope = scope ?? (args["registration"].boolValue ? .registration : .account)
+        self.scope = scope
+        account = scope == .app ? "" : args["acc"].stringValue
+        token = scope == .registration ? args["token"].stringValue : ""
         let source = args["source"].stringValue
-        self.source = source.isEmpty ? "xmpp" : source
+        self.source = source.isEmpty ? (scope == .app ? "https" : "xmpp") : source
         host = args["host"].stringValue
         reason = args["reason"].stringValue
         sha256 = args["sha256"].stringValue
@@ -197,7 +219,20 @@ struct CertificatePromptSheet: View {
     }
 
     private var lead: String {
-        let what = certificate.source == "https"
+        let what: String
+        switch certificate.scope {
+        case .app:
+            what = String(
+                localized: "Certificates.lead.app",
+                defaultValue: "another.im could not verify the certificate of \(certificate.host)."
+            )
+        case .registration:
+            what = String(
+                localized: "Certificates.lead.registration",
+                defaultValue: "Signing up at \(certificate.account) could not connect securely to \(certificate.host)."
+            )
+        case .account:
+            what = certificate.source == "https"
             ? String(
                 localized: "Certificates.lead.https",
                 defaultValue: "A file transfer of \(certificate.account) could not verify the certificate of \(certificate.host)."
@@ -206,6 +241,7 @@ struct CertificatePromptSheet: View {
                 localized: "Certificates.lead.xmpp",
                 defaultValue: "\(certificate.account) could not connect securely to \(certificate.host)."
             )
+        }
         return "\(what) \(certificate.reasonText)"
     }
 
@@ -237,22 +273,28 @@ struct CertificatePromptSheet: View {
 
 /// The account page's list of accepted certificates: per server, the pinned
 /// fingerprint and/or the end of an "ignore for 7 days", each removable.
+/// With no account it is the app's own list (`setting certificates`), shown
+/// under Security.
 @MainActor
 final class AccountCertificatesModel: ObservableObject {
     @Published private(set) var entries: [TackyTypes.CertificateTrust] = []
     @Published var error: String?
 
     private let env: AppEnvironment
-    let account: BareJID
+    let account: BareJID?
 
-    init(env: AppEnvironment, account: BareJID) {
+    init(env: AppEnvironment, account: BareJID?) {
         self.env = env
         self.account = account
     }
 
     func reload() async {
         do {
-            entries = try await env.api().accountCertificates(account.rawValue)
+            if let account {
+                entries = try await env.api().accountCertificates(account.rawValue)
+            } else {
+                entries = try await env.api().settingCertificates()
+            }
         } catch {
             self.error = error.localizedDescription
         }
@@ -260,7 +302,11 @@ final class AccountCertificatesModel: ObservableObject {
 
     func remove(host: String) async {
         do {
-            try await env.api().accountUntrustCertificate(account.rawValue, host: host)
+            if let account {
+                try await env.api().accountUntrustCertificate(account.rawValue, host: host)
+            } else {
+                try await env.api().settingUntrustCertificate(host: host)
+            }
         } catch {
             self.error = error.localizedDescription
         }
@@ -287,7 +333,8 @@ struct AccountCertificatesSection: View {
     @EnvironmentObject private var env: AppEnvironment
     @State private var removing: String?
 
-    init(env: AppEnvironment, account: BareJID) {
+    /// `account: nil` is the app's list (Security settings).
+    init(env: AppEnvironment, account: BareJID?) {
         _model = StateObject(wrappedValue: AccountCertificatesModel(env: env, account: account))
     }
 
@@ -320,10 +367,17 @@ struct AccountCertificatesSection: View {
         } header: {
             Text(String(localized: "Certificates.section", defaultValue: "Certificates"))
         } footer: {
-            Text(String(
-                localized: "Certificates.section.footer",
-                defaultValue: "Server certificates you chose to accept although they could not be verified."
-            ))
+            if model.account == nil {
+                Text(String(
+                    localized: "Certificates.section.footer.app",
+                    defaultValue: "Server certificates you chose to accept for sign-in and directory lookups although they could not be verified. Each account keeps its own in its settings."
+                ))
+            } else {
+                Text(String(
+                    localized: "Certificates.section.footer",
+                    defaultValue: "Server certificates you chose to accept although they could not be verified."
+                ))
+            }
         }
         .task { await model.reload() }
         // An answer to the prompt changes the list.

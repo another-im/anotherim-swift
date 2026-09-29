@@ -1051,8 +1051,11 @@ extension AppEnvironment {
     /// server asked about again (the connection and a transfer at once)
     /// replaces its question rather than adding one.
     func noteUntrustedCertificate(_ certificate: UntrustedCertificate) {
-        certificateQueue.removeAll { $0.account == certificate.account && $0.host == certificate.host }
-        if let current = pendingCertificate, current.account == certificate.account, current.host == certificate.host {
+        let same = { (c: UntrustedCertificate) in
+            c.scope == certificate.scope && c.account == certificate.account && c.host == certificate.host
+        }
+        certificateQueue.removeAll(where: same)
+        if let current = pendingCertificate, same(current) {
             pendingCertificate = certificate
             return
         }
@@ -1071,14 +1074,23 @@ extension AppEnvironment {
     /// "Trust this certificate": pin exactly the pending one for its host.
     func trustPendingCertificate() async throws {
         guard let certificate = pendingCertificate else { return }
-        try await api().accountTrustCertificate(certificate.account, host: certificate.host, sha256: certificate.sha256)
+        if certificate.scope == .app {
+            try await api().settingTrustCertificate(host: certificate.host, sha256: certificate.sha256)
+        } else {
+            // A sign-up's is answered for its domain the same way.
+            try await api().accountTrustCertificate(certificate.account, host: certificate.host, sha256: certificate.sha256)
+        }
         dismissPendingCertificate()
     }
 
     /// "Ignore for 7 days": any failing certificate on the pending host, for a week.
     func ignorePendingCertificate() async throws {
         guard let certificate = pendingCertificate else { return }
-        _ = try await api().accountIgnoreCertificateErrors(certificate.account, host: certificate.host)
+        if certificate.scope == .app {
+            _ = try await api().settingIgnoreCertificateErrors(host: certificate.host)
+        } else {
+            _ = try await api().accountIgnoreCertificateErrors(certificate.account, host: certificate.host)
+        }
         dismissPendingCertificate()
     }
 }

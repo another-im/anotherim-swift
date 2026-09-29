@@ -55,4 +55,37 @@ final class CertificatesTests: XCTestCase {
         env.dismissPendingCertificate()
         XCTAssertNil(env.pendingCertificate)
     }
+
+    func testASignUpsQuestionIsTheDomainsAndKeepsItsToken() {
+        guard case .certificateUntrusted(let c) = XMPPEvent(event(["acc": "example.org", "registration": true, "token": "t1"])).kind else {
+            return XCTFail("not read as a refused certificate")
+        }
+        XCTAssertEqual(c.scope, .registration)
+        XCTAssertEqual(c.account, "example.org")
+        XCTAssertEqual(c.token, "t1")
+    }
+
+    func testTheAppsOwnRequestHasNoAccount() {
+        var e = event(["source": "https", "host": "sso.example.org"])
+        e = TackyEvent(module: "setting", name: "<CertificateUntrusted>", args: e.args)
+        guard case .certificateUntrusted(let c) = XMPPEvent(e).kind else {
+            return XCTFail("not read as a refused certificate")
+        }
+        XCTAssertEqual(c.scope, .app)
+        XCTAssertEqual(c.account, "")
+        XCTAssertEqual(c.host, "sso.example.org")
+    }
+
+    func testTheThreeScopesAboutOneHostAreThreeQuestions() {
+        let env = AppEnvironment.makeForTesting(transport: FakeTransport())
+        env.noteUntrustedCertificate(UntrustedCertificate(event(["acc": "example.org"]).args))
+        env.noteUntrustedCertificate(UntrustedCertificate(event(["acc": "example.org", "registration": true]).args))
+        env.noteUntrustedCertificate(UntrustedCertificate(event().args, scope: .app))
+        var seen: [UntrustedCertificate.Scope] = []
+        while let c = env.pendingCertificate {
+            seen.append(c.scope)
+            env.dismissPendingCertificate()
+        }
+        XCTAssertEqual(seen, [.account, .registration, .app])
+    }
 }

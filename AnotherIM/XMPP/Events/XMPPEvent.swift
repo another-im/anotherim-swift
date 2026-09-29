@@ -32,8 +32,10 @@ enum XMPPEventKind: Equatable, Sendable {
     case disconnected(String)
     /// `conn Features {features}`: the server's post-auth namespaces, on every ready.
     case features([String])
-    /// `account CertificateUntrusted {...}`: the server's certificate was
-    /// refused and the connect failed; the user is asked (CERTPIN).
+    /// `account CertificateUntrusted {...}` (an account's or a sign-up's) or
+    /// `setting CertificateUntrusted {...}` (the app's own request): the
+    /// server's certificate was refused and the connect failed; the user is
+    /// asked (CERTPIN).
     case certificateUntrusted(UntrustedCertificate)
 
     // -- the chat list --
@@ -170,6 +172,7 @@ struct XMPPEvent: Equatable, Sendable {
         case ("conn", "Disconnected"): return .disconnected(args["message"].stringValue)
         case ("conn", "Features"): return .features(args["features"].stringArray)
         case ("account", "CertificateUntrusted"): return .certificateUntrusted(UntrustedCertificate(args))
+        case ("setting", "CertificateUntrusted"): return .certificateUntrusted(UntrustedCertificate(args, scope: .app))
 
         case ("chatlist", "Item"): return .chatListItem(ChatEntry(args["item"]))
         case ("chatlist", "Remove"): return .chatListRemove(jid: jid)

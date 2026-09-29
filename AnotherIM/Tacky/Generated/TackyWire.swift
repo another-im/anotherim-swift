@@ -372,7 +372,7 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// What `account trust_certificate` answers: the host and the fingerprint as stored.
+    /// What `account trust_certificate` and `setting trust_certificate` answer: the host and the fingerprint as stored.
     struct CertificatePin: Equatable, Sendable {
         var host: String
         var sha256: String
@@ -380,7 +380,7 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// One host's entry in `account certificates`: the pin and/or the exception the user accepted.
+    /// One host's entry in `account certificates` or `setting certificates`: the pin and/or the exception the user accepted.
     struct CertificateTrust: Equatable, Sendable {
         /// The exception has ended.
         var expired: Bool
@@ -1042,7 +1042,7 @@ enum TackyTypes {
     struct AccountCertificateUntrustedEvent: Equatable, Sendable {
         static let event = TackyEventName(module: "account", name: "CertificateUntrusted")
 
-        /// The account the event is about.
+        /// The account the event is about; with `registration`, the domain the registration is dialling (the certificate comes before the form that names the user).
         var acc: String
         /// A pin for this host existed and this is another certificate: what an attacker in the middle looks like, so the UI warns strongly.
         var changed: Bool
@@ -1062,12 +1062,16 @@ enum TackyTypes {
         var previousSha256: String?
         /// `self_signed`, `unknown_issuer`, `expired`, `not_yet_valid`, `hostname_mismatch`, `revoked` or `other`.
         var reason: String
+        /// The connection is an in-band registration's (register connect), not an account's: no account exists yet, `acc` is the domain, and the answer (the same methods, with that `acc`) retries the registration.
+        var registration: Bool?
         /// The leaf certificate's SHA-256, upper-case hex, colon-separated.
         var sha256: String
         /// `xmpp` (the account's connection) or `https` (one of its HTTP transfers).
         var source: String
         /// The leaf's subject, `CN=..., O=...`; empty when it could not be read.
         var subject: String?
+        /// With `registration`: the registration session's token (register connect -token).
+        var token: String?
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -2258,6 +2262,38 @@ enum TackyTypes {
         /// The account the event is about.
         var acc: String
         var services: [TackyTypes.Service]?
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// `setting CertificateUntrusted`: A request of no account (`http request`: the SSO broker; the directory lookup) refused the server's certificate; the request failed as before, and `setting trust_certificate` or `setting ignore_certificate_errors` is the user's answer.
+    struct SettingCertificateUntrustedEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "setting", name: "CertificateUntrusted")
+
+        /// A pin for this host existed and this is another certificate: the UI warns strongly.
+        var changed: Bool
+        /// The TLS library's own words for the failure.
+        var detail: String?
+        /// An ignore_certificate_errors exception for this host existed and has ended.
+        var exceptionEnded: Bool?
+        /// The name the certificate was checked against: what the answers take.
+        var host: String
+        /// The leaf's issuer.
+        var issuer: String?
+        /// notAfter, seconds since the epoch (0 when unknown).
+        var notAfter: Int64?
+        /// notBefore, seconds since the epoch (0 when unknown).
+        var notBefore: Int64?
+        /// The pinned fingerprint when `changed`, else empty.
+        var previousSha256: String?
+        /// `self_signed`, `unknown_issuer`, `expired`, `not_yet_valid`, `hostname_mismatch`, `revoked` or `other`.
+        var reason: String
+        /// The leaf certificate's SHA-256, upper-case hex, colon-separated.
+        var sha256: String
+        /// `https`, the one kind of request of no account.
+        var source: String
+        /// The leaf's subject, `CN=..., O=...`; empty when it could not be read.
+        var subject: String?
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -4244,9 +4280,11 @@ extension TackyTypes.AccountCertificateUntrustedEvent: TackyEventArgs, Codable {
             notBefore: value["not_before"].isNull ? nil : Int64(fromWire: value["not_before"]),
             previousSha256: value["previous_sha256"].isNull ? nil : String(fromWire: value["previous_sha256"]),
             reason: String(fromWire: value["reason"]),
+            registration: value["registration"].isNull ? nil : Bool(fromWire: value["registration"]),
             sha256: String(fromWire: value["sha256"]),
             source: String(fromWire: value["source"]),
             subject: value["subject"].isNull ? nil : String(fromWire: value["subject"]),
+            token: value["token"].isNull ? nil : String(fromWire: value["token"]),
             raw: value
         )
     }
@@ -4263,9 +4301,11 @@ extension TackyTypes.AccountCertificateUntrustedEvent: TackyEventArgs, Codable {
         if let value = self.notBefore { out["not_before"] = value.wireValue }
         if let value = self.previousSha256 { out["previous_sha256"] = value.wireValue }
         out["reason"] = self.reason.wireValue
+        if let value = self.registration { out["registration"] = value.wireValue }
         out["sha256"] = self.sha256.wireValue
         out["source"] = self.source.wireValue
         if let value = self.subject { out["subject"] = value.wireValue }
+        if let value = self.token { out["token"] = value.wireValue }
         return .object(out)
     }
 
@@ -6955,6 +6995,51 @@ extension TackyTypes.SearchServicesEvent: TackyEventArgs, Codable {
     }
 }
 
+extension TackyTypes.SettingCertificateUntrustedEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            changed: Bool(fromWire: value["changed"]),
+            detail: value["detail"].isNull ? nil : String(fromWire: value["detail"]),
+            exceptionEnded: value["exception_ended"].isNull ? nil : Bool(fromWire: value["exception_ended"]),
+            host: String(fromWire: value["host"]),
+            issuer: value["issuer"].isNull ? nil : String(fromWire: value["issuer"]),
+            notAfter: value["not_after"].isNull ? nil : Int64(fromWire: value["not_after"]),
+            notBefore: value["not_before"].isNull ? nil : Int64(fromWire: value["not_before"]),
+            previousSha256: value["previous_sha256"].isNull ? nil : String(fromWire: value["previous_sha256"]),
+            reason: String(fromWire: value["reason"]),
+            sha256: String(fromWire: value["sha256"]),
+            source: String(fromWire: value["source"]),
+            subject: value["subject"].isNull ? nil : String(fromWire: value["subject"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["changed"] = self.changed.wireValue
+        if let value = self.detail { out["detail"] = value.wireValue }
+        if let value = self.exceptionEnded { out["exception_ended"] = value.wireValue }
+        out["host"] = self.host.wireValue
+        if let value = self.issuer { out["issuer"] = value.wireValue }
+        if let value = self.notAfter { out["not_after"] = value.wireValue }
+        if let value = self.notBefore { out["not_before"] = value.wireValue }
+        if let value = self.previousSha256 { out["previous_sha256"] = value.wireValue }
+        out["reason"] = self.reason.wireValue
+        out["sha256"] = self.sha256.wireValue
+        out["source"] = self.source.wireValue
+        if let value = self.subject { out["subject"] = value.wireValue }
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
 extension TackyTypes.SettingChangedEvent: TackyEventArgs, Codable {
     init(fromWire value: JSONValue) {
         self.init(
@@ -9335,14 +9420,12 @@ enum TackyWire {
         }
 
         /// Open a registration session with a server; events follow under -token.
-        static func connect(host: String, port: Int? = nil, secret: String? = nil, token: String? = nil, url: String? = nil, username: String? = nil) -> TackyNotifyFrame {
+        static func connect(host: String, port: Int? = nil, token: String? = nil, url: String? = nil) -> TackyNotifyFrame {
             var args: TackyArgs = [:]
             args["host"] = JSONValue.string(host)
             if let value = port { args["port"] = JSONValue.number(Double(value)) }
-            if let value = secret { args["secret"] = JSONValue.string(value) }
             if let value = token { args["token"] = JSONValue.string(value) }
             if let value = url { args["url"] = JSONValue.string(value) }
-            if let value = username { args["username"] = JSONValue.string(value) }
             return TackyNotifyFrame(module: "register", method: "connect", args: args)
         }
 
@@ -9522,14 +9605,26 @@ enum TackyWire {
         }
     }
 
-    /// `setting`: Installation-wide settings, a key/value store the host reads and writes.
+    /// `setting`: Installation-wide settings, a key/value store the host reads and writes, and the installation's answers about certificates that do not verify for the requests of no account (CERTPIN).
     enum Setting {
+        /// The certificates the user accepted although they do not verify for the requests of no account (`http request`: the SSO broker; the directory lookup): one entry per host, its pin and/or its exception. The installation's list, kept beside tls_ca_file and not a setting (`setting list` does not show it). An account's connection and transfers use the account's list instead (`account certificates`).
+        static func certificates() -> TackyRequestFrame<[TackyTypes.CertificateTrust]> {
+            TackyRequestFrame<[TackyTypes.CertificateTrust]>(module: "setting", method: "certificates", args: [:])
+        }
+
         /// A setting's value, empty when unset.
         static func get(key: String, acc: String? = nil) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["key"] = JSONValue.string(key)
             if let value = acc { args["acc"] = JSONValue.string(value) }
             return TackyRequestFrame<String>(module: "setting", method: "get", args: args)
+        }
+
+        /// Accept any certificate on the host that fails verification for seven days in the requests of no account, answering the end (seconds since the epoch). A pin held for the host stays. Nothing is retried: the host repeats the request it made.
+        static func ignoreCertificateErrors(host: String) -> TackyRequestFrame<Int64> {
+            var args: TackyArgs = [:]
+            args["host"] = JSONValue.string(host)
+            return TackyRequestFrame<Int64>(module: "setting", method: "ignore_certificate_errors", args: args)
         }
 
         /// The setting keys.
@@ -9552,6 +9647,21 @@ enum TackyWire {
             args["value"] = JSONValue.string(value)
             if let value = acc { args["acc"] = JSONValue.string(value) }
             return TackyNotifyFrame(module: "setting", method: "set", args: args)
+        }
+
+        /// Pin the exact certificate a `setting <CertificateUntrusted>` named for its host, for the requests of no account, until removed; an exception held there ends. As `account trust_certificate`: only that certificate is accepted, and the handshake's signature is still checked. Nothing is retried: the host repeats the request it made. The browser build cannot honour it.
+        static func trustCertificate(host: String, sha256: String) -> TackyRequestFrame<TackyTypes.CertificatePin> {
+            var args: TackyArgs = [:]
+            args["host"] = JSONValue.string(host)
+            args["sha256"] = JSONValue.string(sha256)
+            return TackyRequestFrame<TackyTypes.CertificatePin>(module: "setting", method: "trust_certificate", args: args)
+        }
+
+        /// Forget the installation's pin and exception for the host: its next certificate is judged as any other.
+        static func untrustCertificate(host: String) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["host"] = JSONValue.string(host)
+            return TackyRequestFrame<String>(module: "setting", method: "untrust_certificate", args: args)
         }
     }
 
@@ -10025,10 +10135,14 @@ enum TackyWire {
         "search.form": .request,
         "search.services": .request,
         "search.submit": .request,
+        "setting.certificates": .request,
         "setting.get": .request,
+        "setting.ignore_certificate_errors": .request,
         "setting.list": .request,
         "setting.pull": .request,
         "setting.set": .notify,
+        "setting.trust_certificate": .request,
+        "setting.untrust_certificate": .request,
         "storage.cancelPending": .request,
         "storage.clearDeviceKey": .request,
         "storage.clearPin": .request,

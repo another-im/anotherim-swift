@@ -121,6 +121,30 @@ extension TackyAPI {
     func accountUntrustCertificate(_ acc: String, host: String) async throws {
         _ = try await backend.request(TackyWire.Account.untrustCertificate(acc: acc, host: host))
     }
+
+    // The app's own list, for the requests of no account (the sign-in
+    // broker, the directory lookup): `setting CertificateUntrusted`'s answers.
+    // Nothing is retried; the user repeats what they were doing.
+
+    /// The app's pins and exceptions, one entry per host.
+    func settingCertificates() async throws -> [TackyTypes.CertificateTrust] {
+        try await backend.request(TackyWire.Setting.certificates()).arrayValue.map(TackyTypes.CertificateTrust.init(fromWire:))
+    }
+
+    /// Pin exactly this certificate for the host, app-wide.
+    func settingTrustCertificate(host: String, sha256: String) async throws {
+        _ = try await backend.request(TackyWire.Setting.trustCertificate(host: host, sha256: sha256))
+    }
+
+    /// Accept any failing certificate on the host for seven days, app-wide; answers the end.
+    func settingIgnoreCertificateErrors(host: String) async throws -> Int64 {
+        try await backend.request(TackyWire.Setting.ignoreCertificateErrors(host: host)).int64Value
+    }
+
+    /// Forget the app's pin and exception for the host.
+    func settingUntrustCertificate(host: String) async throws {
+        _ = try await backend.request(TackyWire.Setting.untrustCertificate(host: host))
+    }
 }
 
 // MARK: - Connection lifecycle

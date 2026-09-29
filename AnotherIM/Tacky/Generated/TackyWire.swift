@@ -9954,7 +9954,7 @@ enum TackyWire {
             return TackyRequestFrame<String>(module: "storage", method: "setPin", args: args)
         }
 
-        /// The store's state word: locked, plaintext, unlocked, pending-encrypt or pending-decrypt. A bare string, not an object: there is no tackyd-json schema entry, so it crosses as a JSON string.
+        /// The store's state word: locked, plaintext, unlocked, pending-encrypt or pending-decrypt. A bare string, not an object: there is no tackywire schema entry, so it crosses as a JSON string.
         static func status() -> TackyRequestFrame<TackyTypes.StorageStatus> {
             TackyRequestFrame<TackyTypes.StorageStatus>(module: "storage", method: "status", args: [:])
         }

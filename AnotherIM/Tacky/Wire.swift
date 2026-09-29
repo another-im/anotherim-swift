@@ -1,7 +1,7 @@
 import Foundation
 
 // The rows the backend sends, read off `JSONValue`s. The field names are the
-// wire's, transcribed from tackyd-json's typed table (`-types`, `-schemas`)
+// wire's, transcribed from tackywire's typed table (`-types`, `-schemas`)
 // and another-im-web's `protocol/model.ts`; a field not in that table arrives
 // as a string, which the accessors of `JSONValue` take in their stride.
 //

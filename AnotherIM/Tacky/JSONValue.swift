@@ -7,7 +7,7 @@ import Foundation
 /// or event it reads is one of these. Numbers are `Double` on the wire; the
 /// accessors below read them back as the integer they were, and read the
 /// three spellings of a boolean the backend uses (`true`, `1`, `"1"`: only
-/// the fields in tackyd-json's typed table arrive as real booleans, every
+/// the fields in tackywire's typed table arrive as real booleans, every
 /// other field is a string).
 enum JSONValue: Equatable, Sendable, Hashable {
     case null

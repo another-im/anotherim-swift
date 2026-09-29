@@ -349,6 +349,15 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
+    /// What calls run on (calls status).
+    struct CallsStatus: Equatable, Sendable {
+        /// media backends: name -> open, available or loadable.
+        var backends: [String: String]
+        var media: TackyTypes.MediaStatus
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
     /// A camera the media backend sees. Other fields may arrive, as strings.
     struct CameraDevice: Equatable, Sendable {
         var facing: Int?
@@ -649,6 +658,20 @@ enum TackyTypes {
         func encode(to encoder: Encoder) throws {
             try wireValue.encode(to: encoder)
         }
+    }
+
+    /// Which media backend runs (media status).
+    struct MediaStatus: Equatable, Sendable {
+        /// The backend open, "" when none opened.
+        var backend: String
+        /// 1 when the open backend is the fallback.
+        var fallback: Bool
+        /// Why the requested backend would not initialise, "" when it did.
+        var reason: String
+        /// The backend -media-backend named.
+        var requested: String
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
     }
 
     /// One row of a chat's history (messagestore.tcl); fields the table leaves untyped arrive as strings. Other fields may arrive, as strings.
@@ -2789,6 +2812,31 @@ extension TackyTypes.CallRow: TackyWireValue, Codable {
     }
 }
 
+extension TackyTypes.CallsStatus: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            backends: [String: String](fromWire: value["backends"]),
+            media: TackyTypes.MediaStatus(fromWire: value["media"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["backends"] = self.backends.wireValue
+        out["media"] = self.media.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
 extension TackyTypes.CameraDevice: TackyWireValue, Codable {
     init(fromWire value: JSONValue) {
         self.init(
@@ -3425,6 +3473,35 @@ extension TackyTypes.MatrixStatusReply: TackyWireValue, Codable {
     var wireValue: JSONValue {
         var out = raw.objectValue
         if let value = self.available { out["available"] = value.wireValue }
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.MediaStatus: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            backend: String(fromWire: value["backend"]),
+            fallback: Bool(fromWire: value["fallback"]),
+            reason: String(fromWire: value["reason"]),
+            requested: String(fromWire: value["requested"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["backend"] = self.backend.wireValue
+        out["fallback"] = self.fallback.wireValue
+        out["reason"] = self.reason.wireValue
+        out["requested"] = self.requested.wireValue
         return .object(out)
     }
 
@@ -7927,6 +8004,13 @@ enum TackyWire {
             if let value = video { args["video"] = JSONValue.number(value ? 1 : 0) }
             return TackyRequestFrame<String>(module: "calls", method: "start", args: args)
         }
+
+        /// What calls run on: the media status and every media backend in the build.
+        static func status(acc: String) -> TackyRequestFrame<TackyTypes.CallsStatus> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            return TackyRequestFrame<TackyTypes.CallsStatus>(module: "calls", method: "status", args: args)
+        }
     }
 
     /// `caps`: XEP-0115 capabilities and the server's disco#info, plus XEP-0092 software versions.
@@ -8553,6 +8637,11 @@ enum TackyWire {
             TackyRequestFrame<String>(module: "media", method: "backend", args: [:])
         }
 
+        /// Every media backend compiled into this build and how far along it is: open, available (registered) or loadable (in the build, registered once its library is loaded).
+        static func backends() -> TackyRequestFrame<[String: String]> {
+            TackyRequestFrame<[String: String]>(module: "media", method: "backends", args: [:])
+        }
+
         /// What the media backend can do, flag to bool.
         static func capabilities() -> TackyRequestFrame<[String: Bool]> {
             TackyRequestFrame<[String: Bool]>(module: "media", method: "capabilities", args: [:])
@@ -8569,6 +8658,11 @@ enum TackyWire {
         /// The media backends this build offers.
         static func list() -> TackyRequestFrame<[String]> {
             TackyRequestFrame<[String]>(module: "media", method: "list", args: [:])
+        }
+
+        /// The media backend open, the one asked for, whether the open one is the fallback (the other in-process backend, opened because the one asked for would not initialise) and why.
+        static func status() -> TackyRequestFrame<TackyTypes.MediaStatus> {
+            TackyRequestFrame<TackyTypes.MediaStatus>(module: "media", method: "status", args: [:])
         }
     }
 
@@ -10064,6 +10158,7 @@ enum TackyWire {
         "calls.setDevices": .request,
         "calls.setVideo": .request,
         "calls.start": .request,
+        "calls.status": .request,
         "caps.serverFeatures": .request,
         "caps.serverIdentities": .request,
         "caps.softwareVersion": .request,
@@ -10133,9 +10228,11 @@ enum TackyWire {
         "matrix.leave": .request,
         "matrix.status": .request,
         "media.backend": .request,
+        "media.backends": .request,
         "media.capabilities": .request,
         "media.hostEvent": .request,
         "media.list": .request,
+        "media.status": .request,
         "message.cancel": .notify,
         "message.chatState": .request,
         "message.clearHistory": .request,

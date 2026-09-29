@@ -9416,13 +9416,12 @@ enum TackyWire {
         }
 
         /// Set a device's trust: undecided, trusted or untrusted.
-        static func trust(acc: String, device: Int, jid: String, state: String, errorcode: String? = nil) -> TackyRequestFrame<String> {
+        static func trust(acc: String, device: Int, jid: String, state: String) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
             args["device"] = JSONValue.number(Double(device))
             args["jid"] = JSONValue.string(jid)
             args["state"] = JSONValue.string(state)
-            if let value = errorcode { args["errorcode"] = JSONValue.string(value) }
             return TackyRequestFrame<String>(module: "omemo", method: "trust", args: args)
         }
 
@@ -9632,12 +9631,14 @@ enum TackyWire {
         }
 
         /// Open a registration session with a server; events follow under -token.
-        static func connect(host: String, port: Int? = nil, token: String? = nil, url: String? = nil) -> TackyNotifyFrame {
+        static func connect(host: String, port: Int? = nil, secret: String? = nil, token: String? = nil, url: String? = nil, username: String? = nil) -> TackyNotifyFrame {
             var args: TackyArgs = [:]
             args["host"] = JSONValue.string(host)
             if let value = port { args["port"] = JSONValue.number(Double(value)) }
+            if let value = secret { args["secret"] = JSONValue.string(value) }
             if let value = token { args["token"] = JSONValue.string(value) }
             if let value = url { args["url"] = JSONValue.string(value) }
+            if let value = username { args["username"] = JSONValue.string(value) }
             return TackyNotifyFrame(module: "register", method: "connect", args: args)
         }
 

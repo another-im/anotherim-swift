@@ -56,6 +56,24 @@ final class CertificatesTests: XCTestCase {
         XCTAssertNil(env.pendingCertificate)
     }
 
+    func testAnAnswerClosesOnlyTheQuestionItAnswered() {
+        let env = AppEnvironment.makeForTesting(transport: FakeTransport())
+        let asked = UntrustedCertificate(event().args)
+        let other = UntrustedCertificate(event(["host": "upload.example.org"]).args)
+        let changed = UntrustedCertificate(event([
+            "sha256": .string(Array(repeating: "CD", count: 32).joined(separator: ":")),
+            "changed": true, "previous_sha256": .string(sha),
+        ]).args)
+        env.noteUntrustedCertificate(asked)
+        env.noteUntrustedCertificate(other)
+        // The reconnect the answer caused met a changed certificate before the answer returned.
+        env.noteUntrustedCertificate(changed)
+        env.finishAnsweredCertificate(asked)
+        XCTAssertEqual(env.pendingCertificate, changed)
+        env.finishAnsweredCertificate(changed)
+        XCTAssertEqual(env.pendingCertificate?.host, "upload.example.org")
+    }
+
     func testASignUpsQuestionIsTheDomainsAndKeepsItsToken() {
         guard case .certificateUntrusted(let c) = XMPPEvent(event(["acc": "example.org", "registration": true, "token": "t1"])).kind else {
             return XCTFail("not read as a refused certificate")

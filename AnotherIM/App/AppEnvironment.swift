@@ -1071,6 +1071,16 @@ extension AppEnvironment {
         pendingCertificate = certificateQueue.isEmpty ? nil : certificateQueue.removeFirst()
     }
 
+    /// The backend took the answer to `answered`: that question closes, and
+    /// only that one. The answer reconnects, and a report that came in the
+    /// meantime for the same host (a changed certificate, the loud case) has
+    /// replaced it as the pending one: it stays to be asked.
+    func finishAnsweredCertificate(_ answered: UntrustedCertificate) {
+        if pendingCertificate == answered {
+            dismissPendingCertificate()
+        }
+    }
+
     /// "Trust this certificate": pin exactly the pending one for its host.
     func trustPendingCertificate() async throws {
         guard let certificate = pendingCertificate else { return }
@@ -1080,7 +1090,7 @@ extension AppEnvironment {
             // A sign-up's is answered for its domain the same way.
             try await api().accountTrustCertificate(certificate.account, host: certificate.host, sha256: certificate.sha256)
         }
-        dismissPendingCertificate()
+        finishAnsweredCertificate(certificate)
     }
 
     /// "Ignore for 7 days": any failing certificate on the pending host, for a week.
@@ -1091,7 +1101,7 @@ extension AppEnvironment {
         } else {
             _ = try await api().accountIgnoreCertificateErrors(certificate.account, host: certificate.host)
         }
-        dismissPendingCertificate()
+        finishAnsweredCertificate(certificate)
     }
 }
 

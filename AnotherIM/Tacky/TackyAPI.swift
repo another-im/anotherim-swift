@@ -411,8 +411,7 @@ extension TackyAPI {
         thumbWidth: Int = 0,
         thumbHeight: Int = 0,
         kind: String? = nil,
-        durationMilliseconds: Int64 = 0,
-        webxdc: Bool = false
+        durationMilliseconds: Int64 = 0
     ) async {
         await backend.tell(TackyWire.Message.sendFile(
             acc: acc,
@@ -425,8 +424,7 @@ extension TackyAPI {
             thumb: thumb,
             thumbHeight: thumbHeight,
             thumbWidth: thumbWidth,
-            url: url,
-            webxdc: webxdc ? "1" : nil
+            url: url
         ))
     }
 
@@ -794,37 +792,6 @@ extension TackyAPI {
             acc: acc, jid: jid, node: node,
             action: action, form: form?.objectValue, sessionid: sessionID, values: values
         ))
-    }
-}
-
-// MARK: - WebXDC (XEP-0491)
-
-extension TackyAPI {
-    func webxdcSelf(_ acc: String, chat: String) async throws -> WebxdcSelf {
-        WebxdcSelf(try await backend.request(TackyWire.Webxdc.self_(acc: acc, chat: chat)))
-    }
-
-    func webxdcUpdates(_ acc: String, chat: String, instance: String, since: Int, limit: Int? = nil) async throws -> [WebxdcUpdate] {
-        try await backend.request(TackyWire.Webxdc.updates(acc: acc, chat: chat, instance: instance, limit: limit, since: since)).arrayValue.map(WebxdcUpdate.init)
-    }
-
-    /// Store and send an update; the app hears its own update through the listener.
-    func webxdcSend(_ acc: String, chat: String, instance: String, payload: String?, info: String?, document: String?, summary: String?) async {
-        // `payload` is required by the schema; a caller without one sends the
-        // frame without it, as before, rather than an empty payload.
-        var frame = TackyWire.Webxdc.send(acc: acc, chat: chat, instance: instance, payload: payload ?? "", document: document, info: info, summary: summary).asNotify
-        if payload == nil { frame.args["payload"] = nil }
-        await backend.notify(frame)
-    }
-
-    /// The manifest, the icon and the file list of an `.xdc` on disk.
-    func webxdcInfo(_ acc: String, path: String) async throws -> WebxdcInfo {
-        WebxdcInfo(try await backend.request(TackyWire.Webxdc.info(acc: acc, path: path)))
-    }
-
-    /// The same, with the files copied out under `dir` for a host that serves a directory.
-    func webxdcExtract(_ acc: String, path: String, dir: String) async throws -> WebxdcInfo {
-        WebxdcInfo(try await backend.request(TackyWire.Webxdc.extract(acc: acc, dir: dir, path: path)))
     }
 }
 

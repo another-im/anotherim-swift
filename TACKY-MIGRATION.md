@@ -388,7 +388,7 @@ assume anything unexecuted is broken.
 | `TackyTransport.swift` | the `TackyTransport` protocol; `LibraryTransport` over the three functions of `tacky.h` (module `CTacky`, the `AnotherTacky` package `ios.mk` generates; the emit callback copies and yields, never re-enters); `FakeTransport` for XCTest (frames out, `answer`/`fail`/`emit` in) |
 | `TackyBackend.swift` | the actor: integer tokens, one reply per request or `TackyError.backend(message)`, a 120 s timeout that names the frame, events fanned out in emitted order, `backend Dead` failing every pending request |
 | `TackyAPI.swift` | one typed method per frame, named as `another-im-web/ui/src/protocol/api.ts`; `acc` for the account, `chat` under `message`; notifies return nothing |
-| `Wire.swift` | the rows: `ChatEntry`, `TackyMessage`, `TackyAttachment`, `RosterItem`, `TackyPresence`, `OmemoTrustRow`, `CallRow`, `UploadSlot`, `DataForm`, `DeviceLink`, `StorageStatus`, `StorageLockInfo`, `WebxdcUpdate`, … -- microsecond stamps, `dateFromMicroseconds` |
+| `Wire.swift` | the rows: `ChatEntry`, `TackyMessage`, `TackyAttachment`, `RosterItem`, `TackyPresence`, `OmemoTrustRow`, `CallRow`, `UploadSlot`, `DataForm`, `DeviceLink`, `StorageStatus`, `StorageLockInfo`, … -- microsecond stamps, `dateFromMicroseconds` |
 | `TackyConfiguration.swift` | the argument list (`-transient 0 -app-name another-im-ios -config-dir … -media-backend host -client-name "another.im (iOS)" -client-form phone|tablet`) and the profile under `<app group>/tacky/another-im-ios/{config,data,cache}` |
 
 `AnotherIM/XMPP/` keeps its name and three files: `Runtime/XMPPRuntime.swift`
@@ -465,15 +465,9 @@ FFI crate's store is read (D1).
   code (CoreImage); the welcome screen's *Link this device* scans one
   (`AVCaptureMetadataOutput`) or pastes it and signs in with
   `account addFromUri` + `enable`.
-- **WebXDC** (`AnotherIM/Features/Webxdc/`): a `.xdc` attachment is a card
-  (icon, name, `document · summary`, Start); Start asks `webxdc extract`
-  into the cache and runs the app in a `WKWebView` behind a
-  `WKURLSchemeHandler` on `webxdc-<instance>://app/`, one origin per
-  instance, every response with the Qt client's CSP; `webxdc.js` talks to
-  the host over `WKScriptMessageHandler` (`sendUpdate` → `webxdc send`,
-  `setUpdateListener` → `webxdc updates` then `webxdc Update` events,
-  `sendToChat` fills the composer, a link out is asked about). The
-  composer sends a picked `.xdc` with `webxdc: 1`.
+- **WebXDC** is not on this branch: it left with the other
+  experimental modules (the superproject's docs/STABILIZE.md) and lives on
+  the branch `experimental`.
 - **Stickers**: there is no sticker picker in any client of the tree (the
   `stickers` module gates nothing, ROBOTS.md §10.115); what exists is the
   attachment `kind == "sticker"` a Telegram chat delivers, drawn as a

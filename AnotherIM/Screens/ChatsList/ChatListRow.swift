@@ -273,10 +273,6 @@ enum ChatMessagePreview {
         if first.kind == "video_note" {
             return String(localized: "ChatsList.preview.videoNote", defaultValue: "Video message")
         }
-        if first.isWebxdc {
-            let name = first.name.isEmpty ? String(localized: "ChatsList.preview.app", defaultValue: "app") : first.name
-            return String(localized: "ChatsList.preview.webxdc", defaultValue: "App: \(name)")
-        }
         if first.type == "image" {
             return String(localized: "ChatsList.preview.photo", defaultValue: "Photo")
         }

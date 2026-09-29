@@ -132,7 +132,7 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
     let jid: String
     let name: String
     let groupchat: Bool
-    /// `chat`, `muc`, `muc3`, `secret`; a backend from before channels sends none.
+    /// `chat`, `muc`, `secret`; a backend from before channels sends none.
     let kind: String
     let autojoin: Bool
     let lastActivity: Int64
@@ -434,11 +434,6 @@ struct TackyAttachment: Equatable, Sendable {
     /// `voice`, `video_note`, `sticker`, or `""`.
     let kind: String
     let durationMilliseconds: Int64
-    /// XEP-0491: the WebXDC instance this attachment is, `""` for any other file.
-    let webxdc: String
-    let document: String
-    let summary: String
-    let serial: Int
     let hash: String
     let localPath: String
     let thumbPath: String
@@ -458,10 +453,6 @@ struct TackyAttachment: Equatable, Sendable {
         thumbHeight = value["thumb_height"].intValue
         kind = value["kind"].stringValue
         durationMilliseconds = value["duration"].int64Value
-        webxdc = value["webxdc"].stringValue
-        document = value["document"].stringValue
-        summary = value["summary"].stringValue
-        serial = value["serial"].intValue
         hash = value["hash"].stringValue
         localPath = value["localpath"].stringValue
         thumbPath = value["thumbpath"].stringValue
@@ -491,7 +482,6 @@ struct TackyAttachment: Equatable, Sendable {
     var isVoiceNote: Bool { kind == "voice" || (isAudio && durationMilliseconds > 0) }
     var isVideoNote: Bool { kind == "video_note" }
     var isSticker: Bool { kind == "sticker" }
-    var isWebxdc: Bool { !webxdc.isEmpty }
 }
 
 /// `message goto` / `gotoReply`.
@@ -805,70 +795,5 @@ struct SoftwareVersion: Equatable, Sendable {
         version = value["version"].stringValue
         os = value["os"].stringValue
         error = value["error"].boolValue
-    }
-}
-
-// MARK: - WebXDC
-
-/// `webxdc self {acc, chat}`.
-struct WebxdcSelf: Equatable, Sendable {
-    let address: String
-    let name: String
-    let stable: Bool
-
-    init(_ value: JSONValue) {
-        address = value["addr"].stringValue
-        name = value["name"].stringValue
-        stable = value["stable"].bool ?? true
-    }
-}
-
-/// `webxdc_update`.
-struct WebxdcUpdate: Equatable, Sendable {
-    let serial: Int
-    let timestamp: Int64
-    let isOwn: Bool
-    /// The update's JSON payload, as text.
-    let payload: String
-    let info: String
-    let document: String
-    let summary: String
-    let sender: String
-
-    init(_ value: JSONValue) {
-        serial = value["serial"].intValue
-        timestamp = value["timestamp"].int64Value
-        isOwn = value["is_own"].boolValue
-        let payloadValue = value["payload"]
-        payload = payloadValue.string ?? (payloadValue.isNull ? "" : payloadValue.serialized())
-        info = value["info"].stringValue
-        document = value["document"].stringValue
-        summary = value["summary"].stringValue
-        sender = value["sender"].stringValue
-    }
-}
-
-/// `webxdc info` / `webxdc extract`: the manifest and the files.
-struct WebxdcInfo: Equatable, Sendable {
-    let name: String
-    /// A `data:` URI, or `""`.
-    let icon: String
-    let hasIndex: Bool
-    let files: [String]
-    let size: Int64
-    let sourceCodeURL: String
-    let raw: JSONValue
-
-    init(_ value: JSONValue) {
-        let manifest = value["manifest"]
-        let wireName = value["name"].stringValue
-        name = wireName.isEmpty ? manifest["name"].stringValue : wireName
-        icon = value["icon"].stringValue
-        hasIndex = value["has_index"].boolValue
-        files = value["files"].stringArray
-        size = value["size"].int64Value
-        let wireSource = value["source_code_url"].stringValue
-        sourceCodeURL = wireSource.isEmpty ? manifest["source_code_url"].stringValue : wireSource
-        raw = value
     }
 }

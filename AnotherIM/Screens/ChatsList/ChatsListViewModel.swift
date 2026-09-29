@@ -191,7 +191,7 @@ extension ChatsListViewModel {
     /// screen's forward picker applies the same rule.
     nonisolated static func isListed(_ entry: ChatEntry) -> Bool {
         guard !entry.jid.isEmpty else { return false }
-        return entry.kind != "muc" && entry.kind != "muc3" && !entry.groupchat
+        return entry.kind != "muc" && !entry.groupchat
     }
 }
 

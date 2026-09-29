@@ -115,7 +115,6 @@ private extension ChatReplyPreview {
     }
 
     func attachmentIconName(_ attachment: TackyAttachment) -> String {
-        if attachment.isWebxdc { return "app.badge" }
         if attachment.isVoiceNote { return "waveform" }
         if attachment.isImage { return "photo.fill" }
         if attachment.isVideo { return "video.fill" }

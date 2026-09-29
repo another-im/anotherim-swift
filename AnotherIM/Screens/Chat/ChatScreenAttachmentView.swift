@@ -249,7 +249,7 @@ private extension AttachmentBubbleView {
                     case .loading(let fraction):
                         AttachmentProgressRing(fraction: fraction, size: 28, lineWidth: 3)
                     default:
-                        Image(systemName: AttachmentFormatting.iconName(mediaType: AttachmentNaming.mediaType(for: attachment), isWebxdc: attachment.isWebxdc))
+                        Image(systemName: AttachmentFormatting.iconName(mediaType: AttachmentNaming.mediaType(for: attachment)))
                             .font(.title2)
                             .foregroundStyle(SharedStyle.Colors.Elements.active)
                     }
@@ -290,10 +290,6 @@ private extension AttachmentBubbleView {
         case .failed:
             return String(localized: "Chat.Attachments.downloadFailed", defaultValue: "Download failed") + " · " + String(localized: .globalRetry)
         case .loaded:
-            if attachment.isWebxdc {
-                let summary = attachment.summary.isEmpty ? "WebXDC" : attachment.summary
-                return attachment.document.isEmpty ? summary : "\(attachment.document) · \(summary)"
-            }
             return size.isEmpty ? AttachmentNaming.mediaType(for: attachment) : size
         }
     }
@@ -771,8 +767,7 @@ enum AttachmentFormatting {
         return String(format: "%d:%02d", minutes, seconds)
     }
 
-    static func iconName(mediaType: String, isWebxdc: Bool = false) -> String {
-        if isWebxdc { return "app.badge" }
+    static func iconName(mediaType: String) -> String {
         let mediaType = mediaType.lowercased()
         if mediaType.hasPrefix("image/") { return "photo.fill" }
         if mediaType.hasPrefix("video/") { return "video.fill" }

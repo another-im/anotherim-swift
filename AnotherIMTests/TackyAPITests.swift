@@ -88,7 +88,6 @@ final class TackyAPITests: XCTestCase {
         XCTAssertNil(frame.args.objectValue["thumb_width"])
         XCTAssertNil(frame.args.objectValue["kind"])
         XCTAssertNil(frame.args.objectValue["duration"])
-        XCTAssertNil(frame.args.objectValue["webxdc"])
 
         await api.messageSendFile("ann@example.org", chat: "reed@example.org", url: "https://x/v.ogg", kind: "voice", durationMilliseconds: 1500)
         let voice = try XCTUnwrap(transport.last("message", "sendFile"))
@@ -96,9 +95,6 @@ final class TackyAPITests: XCTestCase {
         XCTAssertEqual(voice.args["duration"], 1500)
         XCTAssertEqual(voice.args["size"], "")
         XCTAssertEqual(voice.args["thumb-width"], 0)
-
-        await api.messageSendFile("ann@example.org", chat: "reed@example.org", url: "https://x/app.xdc", webxdc: true)
-        XCTAssertEqual(transport.last("message", "sendFile")?.args["webxdc"], "1")
     }
 
     func testMessageHistoryLeavesTheWindowBoundsOutWhenNil() async throws {

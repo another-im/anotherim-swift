@@ -130,7 +130,7 @@ private extension AttachmentMediaInspector {
             return "application/pdf"
         }
         if bytes.starts(with: [0x50, 0x4B, 0x03, 0x04]) {
-            // A zip: a `.xdc` is one, and so is every Office document; the
+            // A zip: every Office document is one; the
             // name decides, this only rules out a picture.
             return nil
         }

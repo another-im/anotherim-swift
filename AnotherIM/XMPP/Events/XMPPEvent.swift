@@ -108,9 +108,6 @@ enum XMPPEventKind: Equatable, Sendable {
     /// `media HostCommand {op, pc, …}`: a verb for the app's peer connection (media_host.tcl).
     case mediaHostCommand(op: String, pc: String, args: JSONValue)
 
-    // -- WebXDC --
-    case webxdcUpdate(jid: String, instance: String, update: WebxdcUpdate, document: String, summary: String, maxSerial: Int)
-
     /// Anything not named above; `XMPPEvent.raw` has the frame.
     case other
 }
@@ -242,12 +239,6 @@ struct XMPPEvent: Equatable, Sendable {
 
         case ("calls", let name): return .call(name: name, sid: args["sid"].stringValue, args: args)
         case ("media", "HostCommand"): return .mediaHostCommand(op: args["op"].stringValue, pc: args["pc"].stringValue, args: args)
-
-        case ("webxdc", "Update"):
-            return .webxdcUpdate(
-                jid: jid, instance: args["instance"].stringValue, update: WebxdcUpdate(args["update"]),
-                document: args["document"].stringValue, summary: args["summary"].stringValue, maxSerial: args["max_serial"].intValue
-            )
 
         default:
             return .other

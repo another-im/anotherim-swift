@@ -3,9 +3,8 @@ import UIKit
 
 // MARK: - Row
 /// One message bubble: the reply quote, the attachments (drawn by
-/// `AttachmentBubbleView` / `WebxdcCardView`, the attachments and WebXDC
-/// people's views), the body, the meta row (time, edited, lock, delivery),
-/// the reaction chips, and the context menu with the quick reactions.
+/// `AttachmentBubbleView`, the attachments people's view), the body, the
+/// meta row (time, edited, lock, delivery), the reaction chips, and the context menu with the quick reactions.
 struct ChatScreenViewMessage: View {
     @ObservedObject var avatars: AvatarService
     @State private var replySwipeOffset: CGFloat = 0
@@ -230,11 +229,7 @@ private extension ChatScreenViewMessage {
             if !message.attachments.isEmpty {
                 VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
                     ForEach(Array(message.attachments.enumerated()), id: \.offset) { _, attachment in
-                        if attachment.isWebxdc {
-                            WebxdcCardView(attachment: attachment, message: message, owner: owner, chat: chat)
-                        } else {
-                            AttachmentBubbleView(attachment: attachment, message: message, owner: owner, chat: chat)
-                        }
+                        AttachmentBubbleView(attachment: attachment, message: message, owner: owner, chat: chat)
                     }
                 }
             }

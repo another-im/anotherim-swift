@@ -538,8 +538,7 @@ actor AttachmentService {
             thumbWidth: thumb?.width ?? 0,
             thumbHeight: thumb?.height ?? 0,
             kind: picked.isVoiceNote ? "voice" : nil,
-            durationMilliseconds: picked.voiceDurationMilliseconds ?? 0,
-            webxdc: picked.isWebxdc
+            durationMilliseconds: picked.voiceDurationMilliseconds ?? 0
         )
         logger.log("[attachment]", .debug, "sent", ["account": acc, "bytes": String(picked.size), "encrypted": slot.encrypt ? "1" : "0"])
     }

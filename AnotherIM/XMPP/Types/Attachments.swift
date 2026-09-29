@@ -194,11 +194,6 @@ struct PickedAttachment: Identifiable, Equatable, Sendable {
         voiceDurationMilliseconds != nil
     }
 
-    /// XEP-0491: a `.xdc` goes out as a WebXDC app.
-    var isWebxdc: Bool {
-        name.lowercased().hasSuffix(".xdc")
-    }
-
     var isImage: Bool {
         mime.hasPrefix("image/")
     }

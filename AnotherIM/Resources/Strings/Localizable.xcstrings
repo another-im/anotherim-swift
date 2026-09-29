@@ -1964,17 +1964,6 @@
         }
       }
     },
-    "ChatsList.preview.app" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "app"
-          }
-        }
-      }
-    },
     "ChatsList.preview.attachments" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2026,17 +2015,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Voice message"
-          }
-        }
-      }
-    },
-    "ChatsList.preview.webxdc" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "App: %@"
           }
         }
       }
@@ -7081,171 +7059,6 @@
     },
     "This Month" : {
 
-    },
-    "Webxdc.card.fetchAndStart" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Fetch and start"
-          }
-        }
-      }
-    },
-    "Webxdc.card.fetchFailed" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "The app could not be fetched."
-          }
-        }
-      }
-    },
-    "Webxdc.card.kind" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "App"
-          }
-        }
-      }
-    },
-    "Webxdc.card.start" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Start"
-          }
-        }
-      }
-    },
-    "Webxdc.dialog.cancel" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Cancel"
-          }
-        }
-      }
-    },
-    "Webxdc.dialog.ok" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "OK"
-          }
-        }
-      }
-    },
-    "Webxdc.error.noIndex" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "This app has no index.html."
-          }
-        }
-      }
-    },
-    "Webxdc.error.notAnApp" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "This file is not an app."
-          }
-        }
-      }
-    },
-    "Webxdc.link.cancel" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Cancel"
-          }
-        }
-      }
-    },
-    "Webxdc.link.open" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Open"
-          }
-        }
-      }
-    },
-    "Webxdc.link.title" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Open this link?"
-          }
-        }
-      }
-    },
-    "Webxdc.sheet.close" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Close"
-          }
-        }
-      }
-    },
-    "Webxdc.sheet.failed" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "The app could not be started."
-          }
-        }
-      }
-    },
-    "Webxdc.sheet.preparing" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Preparing the app…"
-          }
-        }
-      }
-    },
-    "Webxdc.sheet.retry" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Try again"
-          }
-        }
-      }
     },
     "Welcome.Btn.linkDevice" : {
       "extractionState" : "extracted_with_value",

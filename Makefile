@@ -16,10 +16,10 @@
 # from a clean clone"); none of it has run on one yet.
 
 # The backend checkout: the nested one, or another named on the command line
-# (TACKY=../another-tacky in the another-im workspace). Only read, with one
-# exception the backend's make does not yet let a caller move: its ios-lib
-# copies each slice's archive to <checkout>/dist/libtacky-<sdk>.a (ignored by
-# the backend's .gitignore) before platforms/ios.mk folds the two.
+# (TACKY=../another-tacky in the another-im workspace). Only read: every tree
+# the backend's make would put in the checkout (the slices' archives, its
+# _build/ for SQLCipher and LibreSSL) is moved under build/backend by the
+# variables below (review 2026-09-29, M5 and L13).
 TACKY_ROOT ?=
 TACKY      ?= $(or $(TACKY_ROOT),tacky)
 TACKY_ABS  := $(abspath $(TACKY))
@@ -33,9 +33,11 @@ XCODEBUILD ?= xcodebuild
 # Where it builds: build/backend. ios.mk's per-slice trees (LibreSSL,
 # libomemo-c, tacky-omemo, the Rust archive's cargo tree) under ios/, the
 # interpreter and the merged archive of each slice (the backend Makefile's
-# ios-lib, tcl.mk's BASEDIR) under tacky/ios-<sdk>, the Tcl, tcllib and
-# LibreSSL source tarballs under deps/ and dl/, and the xcframework with its
-# Package.swift under AnotherTacky/ -- the directory project.yml names.
+# ios-lib, tcl.mk's BASEDIR) under tacky/ios-<sdk>, each slice's
+# libtacky-<sdk>.a under dist/, the SQLCipher tarball and amalgamation under
+# sqlcipher/, the Tcl, tcllib and LibreSSL source tarballs under deps/ and
+# dl/, and the xcframework with its Package.swift under AnotherTacky/ -- the
+# directory project.yml names.
 BACKEND     ?= build/backend
 BACKEND_ABS := $(abspath $(BACKEND))
 PACKAGE_DIR := $(BACKEND_ABS)/AnotherTacky
@@ -55,13 +57,14 @@ IOS_MIN  ?= 18.1
 # the backend Makefile's tree for one slice, and LIBRESSL_TAR, which keeps the
 # backend's LibreSSL version. BUILDDIR is not passed: tcl.mk derives a tree
 # per slice from BASEDIR, and one BUILDDIR would make the two slices share it.
-#
-# The --eval: platforms/ios.mk's Package.swift rule names its own file as a
-# prerequisite by the bare name `ios.mk` (a leftover of its move from the
-# workspace root, where that name resolves); under -C <checkout> the file is
-# platforms/ios.mk, and the vpath says so without touching the checkout.
-IOS_MK = $(MAKE) -C $(TACKY_ABS) -f platforms/ios.mk --eval='vpath ios.mk platforms' \
+# IOS_LIB_OUT and SQLCIPHER_BUILD keep the slices' archives and SQLCipher out
+# of the checkout; platforms/ios.mk hands both, and its tclsh9.0 (HOST_TCLSH,
+# Homebrew's by default), on to ios-lib, and fetches SQLCipher itself with
+# shasum, which a stock Mac has.
+IOS_MK = $(MAKE) -C $(TACKY_ABS) -f platforms/ios.mk \
     IOS_OUT=$(BACKEND_ABS)/ios \
+    IOS_LIB_OUT=$(BACKEND_ABS)/dist \
+    SQLCIPHER_BUILD=$(BACKEND_ABS)/sqlcipher \
     XC_DIR=$(PACKAGE_DIR) \
     'IOS_BUILD=$(BACKEND_ABS)/tacky/ios-$$(IOS_SDK)' \
     DEPSDIR=$(BACKEND_ABS)/deps \
@@ -191,8 +194,7 @@ test: $(PACKAGE) project
 clean:
 	rm -rf $(PROJECT) $(DERIVED) $(ARCHIVE) $(RESULTS)
 
-## clean-backend: build/backend (the slices' archives the backend's ios-lib
-##   left in <checkout>/dist are the checkout's own; git -C tacky clean -fdX)
+## clean-backend: build/backend, every tree the backend build made
 clean-backend:
 	rm -rf $(BACKEND)
 

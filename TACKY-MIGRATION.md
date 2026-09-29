@@ -139,7 +139,8 @@ Makefile, one slice per SDK (`iphoneos` arm64, `iphonesimulator` arm64):
    iphoneos clang -arch arm64 -miphoneos-version-min=18.1"`. Expect
    configure's run-time probes to need cache variables under cross; the
    Windows and Android overlays show the shape. No Tk, no tkdnd, no Img.
-   `DEPS := tcllib tclwuffs` as today. Homebrew's `tclsh9.x` is the
+   `DEPS := tcllib` (tclwuffs left libtacky on 2026-09-29; thumbnails
+   are the host's, drawn here from the bytes `file read` returns). Homebrew's `tclsh9.x` is the
    `HOST_TCLSH` that bundles the script image.
 2. **Dependencies**, each from the same pinned sources the other targets
    use, for both SDKs: LibreSSL 4.3.2; a static HTTP-only libcurl over it;

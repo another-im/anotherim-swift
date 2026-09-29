@@ -436,9 +436,7 @@ struct TackyAttachment: Equatable, Sendable {
     let durationMilliseconds: Int64
     let hash: String
     let localPath: String
-    let thumbPath: String
     let encrypted: Bool
-    let hasThumb: Bool
     let downloaded: Bool
 
     init(_ value: JSONValue) {
@@ -455,9 +453,7 @@ struct TackyAttachment: Equatable, Sendable {
         durationMilliseconds = value["duration"].int64Value
         hash = value["hash"].stringValue
         localPath = value["localpath"].stringValue
-        thumbPath = value["thumbpath"].stringValue
         encrypted = value["encrypted"].boolValue
-        hasThumb = value["hasthumb"].boolValue
         downloaded = value["downloaded"].boolValue
     }
 

@@ -16,10 +16,9 @@
 # from a clean clone"); none of it has run on one yet.
 
 # The backend checkout: the nested one, or another named on the command line
-# (TACKY=../another-tacky in the another-im workspace). Only read, with one
-# exception the backend's make does not yet let a caller move: its ios-lib
-# copies each slice's archive to <checkout>/dist/libtacky-<sdk>.a (ignored by
-# the backend's .gitignore) before platforms/ios.mk folds the two.
+# (TACKY=../another-tacky in the another-im workspace). Only read: every tree
+# its make writes is named under build/backend below, the per-slice archives
+# its ios-lib leaves included (IOS_LIB_OUT).
 TACKY_ROOT ?=
 TACKY      ?= $(or $(TACKY_ROOT),tacky)
 TACKY_ABS  := $(abspath $(TACKY))
@@ -55,16 +54,12 @@ IOS_MIN  ?= 18.1
 # the backend Makefile's tree for one slice, and LIBRESSL_TAR, which keeps the
 # backend's LibreSSL version. BUILDDIR is not passed: tcl.mk derives a tree
 # per slice from BASEDIR, and one BUILDDIR would make the two slices share it.
-#
-# The --eval: platforms/ios.mk's Package.swift rule names its own file as a
-# prerequisite by the bare name `ios.mk` (a leftover of its move from the
-# workspace root, where that name resolves); under -C <checkout> the file is
-# platforms/ios.mk, and the vpath says so without touching the checkout.
-IOS_MK = $(MAKE) -C $(TACKY_ABS) -f platforms/ios.mk --eval='vpath ios.mk platforms' \
+IOS_MK = $(MAKE) -C $(TACKY_ABS) -f platforms/ios.mk \
     IOS_OUT=$(BACKEND_ABS)/ios \
+    IOS_LIB_OUT=$(BACKEND_ABS)/lib \
     XC_DIR=$(PACKAGE_DIR) \
     'IOS_BUILD=$(BACKEND_ABS)/tacky/ios-$$(IOS_SDK)' \
-    DEPSDIR=$(BACKEND_ABS)/deps \
+    DEPSDIR=$(BACKEND_ABS)/deps SQLCIPHER_BUILD=$(BACKEND_ABS)/sqlcipher \
     'LIBRESSL_TAR=$(BACKEND_ABS)/dl/libressl-$$(LIBRESSL_VER).tar.gz' \
     IOS_SDKS='$(IOS_SDKS)' IOS_MIN=$(IOS_MIN) \
     $(if $(JOBS),JOBS=$(JOBS))
@@ -191,8 +186,7 @@ test: $(PACKAGE) project
 clean:
 	rm -rf $(PROJECT) $(DERIVED) $(ARCHIVE) $(RESULTS)
 
-## clean-backend: build/backend (the slices' archives the backend's ios-lib
-##   left in <checkout>/dist are the checkout's own; git -C tacky clean -fdX)
+## clean-backend: build/backend, every tree the backend's make wrote for this client
 clean-backend:
 	rm -rf $(BACKEND)
 

@@ -47,6 +47,15 @@ final class AppEnvironment: ObservableObject {
     private var networkChangeMonitor: NetworkChangeMonitor?
     private var isForeground = false
     private var muteMirror = AppMuteMirror.load()
+    /// Whether the person has passed the PIN (or Face ID) since the store
+    /// was last locked. Kept apart from the store's own state (review
+    /// 2026-09-29, H2): a VoIP wake opens the store with the device key
+    /// alone, so the calls can ring, and that must not open the app -- the
+    /// UI stays behind the lock screen until someone passes it.
+    private(set) var pinGatePassed = false
+    /// While the person's own unlock runs: the `storage <Locked>` its relock
+    /// causes (`relockForThePerson`) must not undo what it is about to pass.
+    private var personUnlocking = false
 
     private init(rootState: RootState, runtime: XMPPRuntime?, runtimeCreationError: Error?, logger: AppLogger) {
         self.rootState = rootState
@@ -311,6 +320,12 @@ extension AppEnvironment {
             return .locked
 
         case .unlocked:
+            // Opened by a background wake, not by the person: the lock
+            // screen stays (H2).
+            guard pinGatePassed else {
+                lockInfo = try? await runtime.api.storageLockInfo()
+                return .locked
+            }
             lockInfo = nil
             let accounts = try await runtime.accounts()
             self.accounts = accounts
@@ -337,6 +352,7 @@ extension AppEnvironment {
             try await runtime.api.storageSetPin(pin, deviceKey: deviceKey)
             try await runtime.api.storageSetDeviceKey(deviceKey)
             try? await runtime.api.storageSetAutolock(seconds: 0)
+            pinGatePassed = true
             await onUnlocked()
             return nil
         } catch {
@@ -349,11 +365,17 @@ extension AppEnvironment {
     /// Open the locked store with the PIN. Returns the error text, or nil.
     @discardableResult
     func unlock(pin: String) async -> String? {
+        personUnlocking = true
+        defer { personUnlocking = false }
         do {
             let runtime = try xmppRuntime()
+            if let refusal = try await relockForThePerson(runtime) {
+                return refusal
+            }
             let info = try await runtime.api.storageLockInfo()
             let deviceKey = info.hardware.contains("pin") ? try AppDeviceKey.load() : nil
             try await runtime.api.storageUnlock(pin: pin, deviceKey: deviceKey)
+            pinGatePassed = true
             await onUnlocked()
             return nil
         } catch {
@@ -373,13 +395,19 @@ extension AppEnvironment {
     @discardableResult
     func unlockWithBiometrics() async -> String? {
         let context = LAContext()
+        personUnlocking = true
+        defer { personUnlocking = false }
         do {
             let reason = String(localized: "PinCode.biometrics.reason", defaultValue: "Unlock another.im")
             let granted = try await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: reason)
             guard granted else { return String(localized: .pinCodeWrong) }
             let runtime = try xmppRuntime()
             guard let deviceKey = try AppDeviceKey.load() else { return String(localized: .pinCodeWrong) }
+            if let refusal = try await relockForThePerson(runtime) {
+                return refusal
+            }
             try await runtime.api.storageUnlock(deviceKey: deviceKey)
+            pinGatePassed = true
             await onUnlocked()
             return nil
         } catch {
@@ -388,7 +416,36 @@ extension AppEnvironment {
         }
     }
 
+    /// The store a background wake opened is locked again before the person
+    /// unlocks it, since only an unlock checks the PIN -- unless a call is
+    /// live on it, which locking would drop: then the words to show, and
+    /// the store stays as it is until the call ends. Nil when the store was
+    /// locked already or has been locked now.
+    private func relockForThePerson(_ runtime: XMPPRuntime) async throws -> String? {
+        guard try await runtime.api.storageStatus() == .unlocked else { return nil }
+        if calls?.hasLiveCall == true {
+            return String(localized: "PinCode.callLive", defaultValue: "A call is on. Unlock when it has ended.")
+        }
+        try await runtime.api.storageLock()
+        return nil
+    }
+
+    /// A store a background wake opened, with nobody past the lock screen
+    /// and no call on it any more, is locked again: at rest it is as locked
+    /// as it was before the call came (H2).
+    private func relockAfterBackgroundWake() async {
+        guard !pinGatePassed, calls?.hasLiveCall != true, let runtime,
+              (try? await runtime.api.storageStatus()) == .unlocked
+        else { return }
+        do {
+            try await runtime.api.storageLock()
+        } catch {
+            logger.log("[storage]", .error, "relock after a background wake failed", ["error": error.localizedDescription])
+        }
+    }
+
     /// Open the store without the person, for a wake in the background.
+    /// `pinGatePassed` is left as it is: the UI does not open with it.
     private func unlockInBackground() async throws {
         let runtime = try xmppRuntime()
         let status = try await runtime.api.storageStatus()
@@ -411,6 +468,7 @@ extension AppEnvironment {
 
     /// Lock now: the backend drops every session and the key.
     func lock() async {
+        pinGatePassed = false
         await attachments?.lock()
         await calls?.terminateActiveCall()
         do {
@@ -861,12 +919,18 @@ extension AppEnvironment {
     private func handleRuntimeEvent(_ event: XMPPEvent) async {
         switch event.kind {
         case .storageLocked:
+            if !personUnlocking {
+                pinGatePassed = false
+            }
             avatars.removeAll()
             await refreshAppState()
             clientScopeRevision &+= 1
 
         case .storageUnlocked:
-            if rootState == .locked {
+            // A background wake's unlock (the device key alone) leaves the
+            // lock screen where it is: only the person passing it opens the
+            // app (review 2026-09-29, H2).
+            if rootState == .locked, pinGatePassed {
                 await onUnlocked()
             }
 
@@ -936,6 +1000,7 @@ extension AppEnvironment {
             isForeground = true
             calls?.setForeground(true)
             await bootstrap()
+            await relockAfterBackgroundWake()
             if let runtime {
                 await runtime.resumeAccounts()
                 await runtime.setApplicationActive(true)
@@ -945,6 +1010,7 @@ extension AppEnvironment {
         case .background:
             isForeground = false
             calls?.setForeground(false)
+            await relockAfterBackgroundWake()
             if let runtime {
                 await runtime.setApplicationActive(false)
                 let activeAccount = calls?.activeAccount

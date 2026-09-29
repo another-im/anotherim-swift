@@ -51,6 +51,36 @@ actor XMPPRuntime {
         }
     }
 
+    /// Whether the backend is up and answering: false after `backend Dead`.
+    var isBackendRunning: Bool {
+        get async { await backend.isRunning }
+    }
+
+    /// A fresh backend under the same subscribers, for Retry after `backend
+    /// Dead` (review 2026-09-29, L13): `start` did nothing once started, so
+    /// Retry asked the dead backend again and failed the same way. The
+    /// screens' event streams (this actor's) stay open; the backend's own is
+    /// replaced, and the per-account state goes with the old backend.
+    func restartBackend() async throws {
+        guard started else {
+            try await start()
+            return
+        }
+        pumpTask?.cancel()
+        pumpTask = nil
+        await backend.stop()
+        states.removeAll()
+        lastConnectionErrors.removeAll()
+        try await backend.start()
+        let events = await backend.events()
+        pumpTask = Task { [weak self] in
+            for await event in events {
+                guard let self else { return }
+                await self.consume(event)
+            }
+        }
+    }
+
     func stop() async {
         guard started else { return }
         started = false

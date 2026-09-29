@@ -243,16 +243,26 @@ actor TackyBackend {
 
     /// Argument names whose values never reach a log: the account password,
     /// the store's secrets, a registration form's answers, a sign-in URI
-    /// (it carries the credential).
-    static let secretKeys: Set<String> = ["password", "pin", "passphrase", "key", "deviceKey", "values", "uri"]
+    /// (it carries the credential), and the FAST token and secret an
+    /// account's fields carry (review 2026-09-29, L13: they were logged in
+    /// the clear in a DEBUG trace).
+    static let secretKeys: Set<String> = [
+        "password", "pin", "passphrase", "key", "deviceKey", "values", "uri", "fast_token", "secret"
+    ]
+
+    /// `token` is a secret in the account module only (a device-link or FAST
+    /// token); elsewhere it is the client's own key for a registration or a
+    /// transfer, which the trace needs.
+    static let accountSecretKeys: Set<String> = ["token"]
 
     /// The frame as the log shows it, with every secret value replaced, at any depth.
     static func loggable(_ module: String, _ method: String, _ args: TackyArgs, token: Int?) -> String {
+        let secret = module == "account" ? secretKeys.union(accountSecretKeys) : secretKeys
         func scrub(_ value: JSONValue) -> JSONValue {
             switch value {
             case .object(let fields):
                 return .object(fields.reduce(into: [:]) { out, pair in
-                    out[pair.key] = secretKeys.contains(pair.key) ? .string("<redacted>") : scrub(pair.value)
+                    out[pair.key] = secret.contains(pair.key) ? .string("<redacted>") : scrub(pair.value)
                 })
             case .array(let items):
                 return .array(items.map(scrub))

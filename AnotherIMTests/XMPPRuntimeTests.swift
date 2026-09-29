@@ -272,6 +272,33 @@ final class XMPPRuntimeTests: XCTestCase {
         XCTAssertLessThan(clock.now - started, .seconds(5))
     }
 
+    // Review 2026-09-29, L13: after `backend Dead`, Retry asked the dead
+    // backend again, since `start` does nothing once started.
+    func testRestartingTheBackendAfterItDiedAnswersAgainUnderTheSameSubscribers() async throws {
+        let (runtime, transport) = try await makeRuntime()
+        let stream = await runtime.events()
+        transport.emit("backend", "Dead", ["error": "init failed"])
+        await waitUntil { await runtime.isBackendRunning == false }
+
+        try await runtime.restartBackend()
+        let running = await runtime.isBackendRunning
+        XCTAssertTrue(running)
+        transport.answerRequests { frame in
+            frame.module == "account" && frame.method == "list" ? .array([]) : nil
+        }
+        let accounts = try await runtime.api.accountList()
+        XCTAssertEqual(accounts, [])
+
+        // The screens' stream is the same one, and still hears the new backend.
+        transport.emit("conn", "State", accArgs(["state": "connected"]))
+        var heard = false
+        for await event in stream where event.account == jid {
+            heard = true
+            break
+        }
+        XCTAssertTrue(heard)
+    }
+
     /// Asserts the intended verdict. As written, `waitForConnection` may
     /// report `.notRunning` here instead: cancelling the waiter ends its
     /// `for await` with `nil` (no `CancellationError` is thrown by an

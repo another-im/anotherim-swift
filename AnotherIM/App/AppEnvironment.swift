@@ -281,7 +281,18 @@ extension AppEnvironment {
         bootstrapTask = nil
     }
 
+    /// Retry from the failure screen. A backend that died (`backend Dead`)
+    /// is replaced first: bootstrapping over it asked the dead one again.
     func retryBootstrap() async {
+        if let runtime, await runtime.isStarted, !(await runtime.isBackendRunning) {
+            pinGatePassed = false
+            do {
+                try await runtime.restartBackend()
+            } catch {
+                rootState = .failed(error.localizedDescription)
+                return
+            }
+        }
         rootState = .loading
         await bootstrap()
     }

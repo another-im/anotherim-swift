@@ -35,24 +35,12 @@ func dateFromWireStamp(_ value: JSONValue) -> Date? {
 
 // MARK: - Accounts and connection
 
-/// `conn State` as connection.tcl reports it.
-enum TackyConnState: String, Equatable, Sendable {
-    case disconnected
-    case connecting
-    case authenticating
-    case binding
-    case connected
-    case waiting
-    case suspended
-    /// The host said there is no network (`conn setOnline 0`, LIVENESS.md §9):
-    /// held like `suspended`, but the session dials by itself when told the
-    /// network is back.
-    case offline
-
-    init(wire: String) {
-        self = TackyConnState(rawValue: wire) ?? .disconnected
-    }
-}
+/// `conn State` as connection.tcl reports it: the schema's `ConnState`
+/// (Generated/TackyWire.swift), whose `init(wire:)` reads a word it does not
+/// know as `.disconnected`. `.offline` is the host having said there is no
+/// network (`conn setOnline 0`, LIVENESS.md §9): held like `suspended`, but
+/// the session dials by itself when told the network is back.
+typealias TackyConnState = TackyTypes.ConnState
 
 /// `account get {acc}`.
 struct AccountInfo: Equatable, Sendable {
@@ -101,26 +89,11 @@ struct DeviceLink: Equatable, Sendable {
 
 // MARK: - Storage
 
-/// `storage status {}`, a bare string.
-enum StorageStatus: Equatable, Sendable {
-    case plaintext
-    case locked
-    case unlocked
-    case pendingEncrypt
-    case pendingDecrypt
-    case other(String)
+/// `storage status {}`, a bare string: the schema's open `StorageStatus`
+/// (Generated/TackyWire.swift), a word it does not list kept as `.other`.
+typealias StorageStatus = TackyTypes.StorageStatus
 
-    init(wire: String) {
-        switch wire {
-        case "plaintext": self = .plaintext
-        case "locked": self = .locked
-        case "unlocked": self = .unlocked
-        case "pending-encrypt": self = .pendingEncrypt
-        case "pending-decrypt": self = .pendingDecrypt
-        default: self = .other(wire)
-        }
-    }
-
+extension StorageStatus {
     /// Whether the store is open for use (accounts can be read).
     var isOpen: Bool {
         switch self {

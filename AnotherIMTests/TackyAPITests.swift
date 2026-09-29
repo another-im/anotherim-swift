@@ -98,7 +98,7 @@ final class TackyAPITests: XCTestCase {
         XCTAssertEqual(voice.args["thumb-width"], 0)
 
         await api.messageSendFile("ann@example.org", chat: "reed@example.org", url: "https://x/app.xdc", webxdc: true)
-        XCTAssertEqual(transport.last("message", "sendFile")?.args["webxdc"], 1)
+        XCTAssertEqual(transport.last("message", "sendFile")?.args["webxdc"], "1")
     }
 
     func testMessageHistoryLeavesTheWindowBoundsOutWhenNil() async throws {

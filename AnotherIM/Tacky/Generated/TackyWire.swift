@@ -647,13 +647,6 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings.
-    struct MatrixStatusReply: Equatable, Sendable {
-        var available: Bool?
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
     /// Which side holds the peer connection (`audio engine`).
     enum MediaEngine: String, CaseIterable, Equatable, Hashable, Sendable, TackyWireValue, Codable {
         case native
@@ -1530,105 +1523,6 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// `engine CallCandidate`: A Telegram call's ICE candidate.
-    struct EngineCallCandidateEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "engine", name: "CallCandidate")
-
-        /// The account the event is about.
-        var acc: String
-        var mid: String?
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// `engine CallIncoming`: A Telegram call is ringing.
-    struct EngineCallIncomingEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "engine", name: "CallIncoming")
-
-        /// The account the event is about.
-        var acc: String
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// `engine CallSdp`: A Telegram call's SDP.
-    struct EngineCallSdpEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "engine", name: "CallSdp")
-
-        /// The account the event is about.
-        var acc: String
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// `engine CallState`: A Telegram call's state changed.
-    struct EngineCallStateEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "engine", name: "CallState")
-
-        /// The account the event is about.
-        var acc: String
-        var reason: String?
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// `engine Error`: The engine reported an error.
-    struct EngineErrorEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "engine", name: "Error")
-
-        /// The account the event is about.
-        var acc: String
-        var message: String?
-        var what: String?
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// `engine Locked`: The engine's vault is locked.
-    struct EngineLockedEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "engine", name: "Locked")
-
-        /// The account the event is about.
-        var acc: String
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// `engine LoginToken`: A QR login token to show.
-    struct EngineLoginTokenEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "engine", name: "LoginToken")
-
-        /// The account the event is about.
-        var acc: String
-        var expires: Int?
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// `engine State`: The engine account's state changed.
-    struct EngineStateEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "engine", name: "State")
-
-        /// The account the event is about.
-        var acc: String
-        var state: String?
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// `engine Typing`: A Telegram contact is typing.
-    struct EngineTypingEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "engine", name: "Typing")
-
-        /// The account the event is about.
-        var acc: String
-        var jid: String?
-        var on: Bool?
-        var user: String?
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
     /// `error Background`: A background error.
     struct ErrorBackgroundEvent: Equatable, Sendable {
         static let event = TackyEventName(module: "error", name: "Background")
@@ -1705,17 +1599,6 @@ enum TackyTypes {
         /// The account the event is about.
         var acc: String
         var id: String?
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// `matrix Gateway`: The Matrix gateway was found.
-    struct MatrixGatewayEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "matrix", name: "Gateway")
-
-        /// The account the event is about.
-        var acc: String
-        var gateway: String?
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -3555,29 +3438,6 @@ extension TackyTypes.MamQueryReply: TackyWireValue, Codable {
         var out = raw.objectValue
         if let value = self.complete { out["complete"] = value.wireValue }
         if let value = self.messages { out["messages"] = value.wireValue }
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.MatrixStatusReply: TackyWireValue, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            available: value["available"].isNull ? nil : Bool(fromWire: value["available"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        if let value = self.available { out["available"] = value.wireValue }
         return .object(out)
     }
 
@@ -5442,231 +5302,6 @@ extension TackyTypes.DiscoEmptyEvent: TackyEventArgs, Codable {
     }
 }
 
-extension TackyTypes.EngineCallCandidateEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            acc: String(fromWire: value["acc"]),
-            mid: value["mid"].isNull ? nil : String(fromWire: value["mid"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["acc"] = self.acc.wireValue
-        if let value = self.mid { out["mid"] = value.wireValue }
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.EngineCallIncomingEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            acc: String(fromWire: value["acc"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["acc"] = self.acc.wireValue
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.EngineCallSdpEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            acc: String(fromWire: value["acc"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["acc"] = self.acc.wireValue
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.EngineCallStateEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            acc: String(fromWire: value["acc"]),
-            reason: value["reason"].isNull ? nil : String(fromWire: value["reason"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["acc"] = self.acc.wireValue
-        if let value = self.reason { out["reason"] = value.wireValue }
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.EngineErrorEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            acc: String(fromWire: value["acc"]),
-            message: value["message"].isNull ? nil : String(fromWire: value["message"]),
-            what: value["what"].isNull ? nil : String(fromWire: value["what"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["acc"] = self.acc.wireValue
-        if let value = self.message { out["message"] = value.wireValue }
-        if let value = self.what { out["what"] = value.wireValue }
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.EngineLockedEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            acc: String(fromWire: value["acc"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["acc"] = self.acc.wireValue
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.EngineLoginTokenEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            acc: String(fromWire: value["acc"]),
-            expires: value["expires"].isNull ? nil : Int(fromWire: value["expires"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["acc"] = self.acc.wireValue
-        if let value = self.expires { out["expires"] = value.wireValue }
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.EngineStateEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            acc: String(fromWire: value["acc"]),
-            state: value["state"].isNull ? nil : String(fromWire: value["state"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["acc"] = self.acc.wireValue
-        if let value = self.state { out["state"] = value.wireValue }
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.EngineTypingEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            acc: String(fromWire: value["acc"]),
-            jid: value["jid"].isNull ? nil : String(fromWire: value["jid"]),
-            on: value["on"].isNull ? nil : Bool(fromWire: value["on"]),
-            user: value["user"].isNull ? nil : String(fromWire: value["user"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["acc"] = self.acc.wireValue
-        if let value = self.jid { out["jid"] = value.wireValue }
-        if let value = self.on { out["on"] = value.wireValue }
-        if let value = self.user { out["user"] = value.wireValue }
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
 extension TackyTypes.ErrorBackgroundEvent: TackyEventArgs, Codable {
     init(fromWire value: JSONValue) {
         self.init(
@@ -5837,31 +5472,6 @@ extension TackyTypes.MamQueryEndEvent: TackyEventArgs, Codable {
         var out = raw.objectValue
         out["acc"] = self.acc.wireValue
         if let value = self.id { out["id"] = value.wireValue }
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.MatrixGatewayEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            acc: String(fromWire: value["acc"]),
-            gateway: value["gateway"].isNull ? nil : String(fromWire: value["gateway"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["acc"] = self.acc.wireValue
-        if let value = self.gateway { out["gateway"] = value.wireValue }
         return .object(out)
     }
 
@@ -8407,54 +8017,6 @@ enum TackyWire {
         }
     }
 
-    /// `engine`: An account of kind `engine` (Telegram through the amtd child): its login and the operations message.tcl routes to it.
-    enum Engine {
-        /// Lock the engine's vault.
-        static func lock(acc: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            return TackyRequestFrame<String>(module: "engine", method: "lock", args: args)
-        }
-
-        /// Answer the engine's two-factor password prompt.
-        static func password(acc: String, password: String) -> TackyNotifyFrame {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["password"] = JSONValue.string(password)
-            return TackyNotifyFrame(module: "engine", method: "password", args: args)
-        }
-
-        /// Create the vault under a secret and start the QR login (the gateway role).
-        static func register(acc: String, secret: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["secret"] = JSONValue.string(secret)
-            return TackyRequestFrame<String>(module: "engine", method: "register", args: args)
-        }
-
-        /// Remove the engine account's vault.
-        static func remove(acc: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            return TackyRequestFrame<String>(module: "engine", method: "remove", args: args)
-        }
-
-        /// The engine account's state.
-        static func status(acc: String) -> TackyRequestFrame<[String: JSONValue]> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            return TackyRequestFrame<[String: JSONValue]>(module: "engine", method: "status", args: args)
-        }
-
-        /// Unlock the engine's vault with its secret.
-        static func unlock(acc: String, secret: String) -> TackyNotifyFrame {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["secret"] = JSONValue.string(secret)
-            return TackyNotifyFrame(module: "engine", method: "unlock", args: args)
-        }
-    }
-
     /// `extdisco`: XEP-0215 external services (STUN/TURN) from our server.
     enum Extdisco {
         /// Ask our server for its XEP-0215 external services.
@@ -8603,9 +8165,9 @@ enum TackyWire {
         }
     }
 
-    /// `gateway`: On an account, `gateway resolve` (what an address means on this domain); in a taco run with -gateway, the transport role.
+    /// `gateway`: On an account, `gateway resolve`: what an address means on this domain.
     enum Gateway {
-        /// What a typed address means on the account's domain: which gateway, and the JID to chat with. Tcl: the `resolve` method (snit keeps `resolve` for itself). With -acc, the account's `search resolve`; without, the gateway role's own verbs (a taco run with -gateway), which no client calls.
+        /// What a typed address means on the account's domain: which gateway, and the JID to chat with. Tcl: the `resolve` method (snit keeps `resolve` for itself): the account's `search resolve`.
         static func resolve(acc: String, address: String) -> TackyRequestFrame<TackyTypes.GatewayResolution> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -8739,67 +8301,6 @@ enum TackyWire {
             if let value = to { args["to"] = JSONValue.string(value) }
             if let value = with { args["with"] = JSONValue.string(value) }
             return TackyRequestFrame<TackyTypes.MamQueryReply>(module: "mam", method: "query", args: args)
-        }
-    }
-
-    /// `matrix`: Matrix rooms and users through the server's Matrix gateway (§4.2).
-    enum Matrix {
-        /// Start a 1:1 with a Matrix user through the gateway and answer the chat JID.
-        static func chat(acc: String, id: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["id"] = JSONValue.string(id)
-            return TackyRequestFrame<String>(module: "matrix", method: "chat", args: args)
-        }
-
-        /// The Matrix gateway's JID on this domain, empty until discovered.
-        static func gateway(acc: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            return TackyRequestFrame<String>(module: "matrix", method: "gateway", args: args)
-        }
-
-        /// The Matrix id behind a gateway JID.
-        static func id(acc: String, jid: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            return TackyRequestFrame<String>(module: "matrix", method: "id", args: args)
-        }
-
-        /// The JID for a Matrix user, room alias or room id.
-        static func jid(acc: String, id: String, via: String? = nil) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["id"] = JSONValue.string(id)
-            if let value = via { args["via"] = JSONValue.string(value) }
-            return TackyRequestFrame<String>(module: "matrix", method: "jid", args: args)
-        }
-
-        /// Join a Matrix room through the gateway and answer the room JID.
-        static func join(acc: String, id: String, nick: String? = nil, via: String? = nil) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["id"] = JSONValue.string(id)
-            if let value = nick { args["nick"] = JSONValue.string(value) }
-            if let value = via { args["via"] = JSONValue.string(value) }
-            return TackyRequestFrame<String>(module: "matrix", method: "join", args: args)
-        }
-
-        /// Leave a Matrix room and turn autojoin off.
-        static func leave(acc: String, id: String, via: String? = nil) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["id"] = JSONValue.string(id)
-            if let value = via { args["via"] = JSONValue.string(value) }
-            return TackyRequestFrame<String>(module: "matrix", method: "leave", args: args)
-        }
-
-        /// Whether the domain has a Matrix gateway, and ours on it.
-        static func status(acc: String) -> TackyRequestFrame<TackyTypes.MatrixStatusReply> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            return TackyRequestFrame<TackyTypes.MatrixStatusReply>(module: "matrix", method: "status", args: args)
         }
     }
 
@@ -10360,12 +9861,6 @@ enum TackyWire {
         "debugtap.write": .notify,
         "disco.info": .request,
         "disco.items": .request,
-        "engine.lock": .request,
-        "engine.password": .notify,
-        "engine.register": .request,
-        "engine.remove": .request,
-        "engine.status": .request,
-        "engine.unlock": .notify,
         "extdisco.fetch": .request,
         "file.accept": .request,
         "file.cancel": .notify,
@@ -10396,13 +9891,6 @@ enum TackyWire {
         "mam.fulltextSupported": .request,
         "mam.metadata": .request,
         "mam.query": .request,
-        "matrix.chat": .request,
-        "matrix.gateway": .request,
-        "matrix.id": .request,
-        "matrix.jid": .request,
-        "matrix.join": .request,
-        "matrix.leave": .request,
-        "matrix.status": .request,
         "media.backend": .request,
         "media.backends": .request,
         "media.capabilities": .request,

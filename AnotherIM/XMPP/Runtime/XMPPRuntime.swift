@@ -214,18 +214,54 @@ actor XMPPRuntime {
 
     /// Sign in with the token an `xmpp:…?login` URI carries (the other side
     /// of `account linkDevice`); answers the bare JID once connected.
+    ///
+    /// A link for an account this install already has is refused before
+    /// anything is sent, as `login` refuses one (review 2026-09-29, M2):
+    /// `account addFromUri` writes the link's token over the existing row,
+    /// and a sign-in that then failed or timed out -- the account disabled,
+    /// a bad network -- removed the account, history and keys and all. A
+    /// link whose account cannot be read here is checked against the list
+    /// instead, and only an account this call created is removed again.
     func loginFromUri(_ uri: String, timeout: Duration = .seconds(45)) async throws -> BareJID {
+        if let named = Self.accountInLoginUri(uri), try await api.accountExists(named.rawValue) {
+            throw XMPPError.alreadyExists(named.rawValue)
+        }
+        let before = Set(try await api.accountList().map { $0.lowercased() })
         let stream = events()
         let jidText = try await api.accountAddFromUri(uri)
         let jid = try BareJID(jidText)
+        let created = !before.contains(jid.rawValue.lowercased())
         await api.accountEnable(jid.rawValue)
         do {
             try await waitForConnection(jid, stream: stream, timeout: timeout)
         } catch {
-            await removeAccount(jid)
+            if created {
+                await removeAccount(jid)
+            }
             throw error
         }
         return jid
+    }
+
+    /// The account an `xmpp:…?login` link names (account.tcl's `LoginUri
+    /// parse`, the address part only), or nil when it names none this can
+    /// read.
+    static func accountInLoginUri(_ uri: String) -> BareJID? {
+        var rest = uri.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let hash = rest.firstIndex(of: "#") {
+            rest = String(rest[..<hash])
+        }
+        guard rest.lowercased().hasPrefix("xmpp:") else { return nil }
+        rest = String(rest.dropFirst(5))
+        if rest.hasPrefix("//") {
+            let path = rest.dropFirst(2)
+            guard let slash = path.firstIndex(of: "/") else { return nil }
+            rest = String(path[path.index(after: slash)...])
+        }
+        let address = rest.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
+        guard let decoded = address.removingPercentEncoding else { return nil }
+        let bare = decoded.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
+        return try? BareJID(bare.lowercased())
     }
 
     /// Wait until the account is `ready`, or throw the error the session
@@ -236,6 +272,13 @@ actor XMPPRuntime {
         let waiter = Task { () throws -> Void in
             for await event in events {
                 guard event.account == jid else { continue }
+                // `account add` and `enable` are notifies: a refusal comes
+                // back as `error <MethodError>` for the account, and waiting
+                // out the whole timeout for it helped nobody (review
+                // 2026-09-29, L13).
+                if case .backendError(let message) = event.kind, event.raw.args["module"].stringValue == "account" {
+                    throw XMPPError(.invalidArgument, message)
+                }
                 switch event.kind {
                 case .connectionState(.ready):
                     return

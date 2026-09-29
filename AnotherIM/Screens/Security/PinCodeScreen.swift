@@ -3,6 +3,7 @@ import SwiftUI
 // MARK: - Screen
 struct PinCodeScreen: View {
     @StateObject private var viewModel: PinCodeViewModel
+    @State private var confirmingReset = false
 
     init(viewModel: PinCodeViewModel) {
         _viewModel = StateObject(wrappedValue: viewModel)
@@ -54,6 +55,14 @@ struct PinCodeScreen: View {
                     }
                 )
 
+                if viewModel.mode == .unlock {
+                    Button(String(localized: "PinCode.forgot", defaultValue: "Forgot PIN?")) {
+                        confirmingReset = true
+                    }
+                    .font(SharedStyle.Fonts.body2)
+                    .foregroundStyle(SharedStyle.Colors.Text.sub)
+                }
+
                 Spacer()
             }
             .padding(SharedStyle.Padding.default)
@@ -61,6 +70,22 @@ struct PinCodeScreen: View {
             .skeleton { viewModel.isBusy }
         }
         .navigationBarBackButtonHidden()
+        .confirmationDialog(
+            String(localized: "PinCode.reset.title", defaultValue: "Start over without the PIN?"),
+            isPresented: $confirmingReset,
+            titleVisibility: .visible
+        ) {
+            Button(String(localized: "PinCode.reset.confirm", defaultValue: "Delete everything on this phone"), role: .destructive) {
+                Task {
+                    await viewModel.resetStore()
+                }
+            }
+        } message: {
+            Text(String(
+                localized: "PinCode.reset.message",
+                defaultValue: "Without the PIN this phone's messages and keys cannot be opened. Starting over deletes them and every account here; the accounts stay on their servers and can be signed in to again."
+            ))
+        }
         .task {
             await viewModel.promptBiometricsOnce()
         }

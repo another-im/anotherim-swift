@@ -295,4 +295,19 @@ final class TackyBackendTests: XCTestCase {
         XCTAssertTrue(line.contains(#""token":"t1""#))
         XCTAssertTrue(line.hasSuffix(",7]"))
     }
+
+    // Review 2026-09-29, L13: an account's FAST token and secret, and its
+    // device-link token, reached the DEBUG trace in the clear.
+    func testTheLoggedFrameHidesAnAccountsTokensAndSecret() {
+        let line = TackyBackend.loggable("account", "set", [
+            "acc": "ann@example.org",
+            "token": "link-token",
+            "fast_token": "fast-token",
+            "secret": "s3cret",
+        ], token: nil)
+        XCTAssertFalse(line.contains("link-token"))
+        XCTAssertFalse(line.contains("fast-token"))
+        XCTAssertFalse(line.contains("s3cret"))
+        XCTAssertTrue(line.contains("ann@example.org"))
+    }
 }

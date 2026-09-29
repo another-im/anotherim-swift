@@ -80,6 +80,18 @@ final class PinCodeViewModel: ObservableObject {
         await unlockWithBiometrics()
     }
 
+    /// "Forgot PIN?": the store and every account on this phone go, and the
+    /// app starts over at the PIN setup (`AppEnvironment.resetStore`).
+    func resetStore() async {
+        guard mode == .unlock, !isBusy else { return }
+        isBusy = true
+        let err = await env.resetStore()
+        isBusy = false
+        if let err {
+            fail(err)
+        }
+    }
+
     private func submit() async {
         switch mode {
         case .unlock:

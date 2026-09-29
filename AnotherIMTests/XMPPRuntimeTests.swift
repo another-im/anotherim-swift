@@ -188,6 +188,117 @@ final class XMPPRuntimeTests: XCTestCase {
         XCTAssertEqual(transport.sentMethods, ["account exists"])
     }
 
+    // Review 2026-09-29, M2: a device link for an account already here used
+    // to overwrite its token and, when the sign-in then failed, remove it.
+    func testALinkForAnAccountAlreadyHereIsRefusedBeforeAnythingElseIsSent() async throws {
+        let (runtime, transport) = try await makeRuntime()
+        transport.answerRequests { frame in
+            frame.module == "account" && frame.method == "exists" ? 1 : nil
+        }
+        do {
+            _ = try await runtime.loginFromUri("xmpp:Ann@example.org?login;token=t;ua=u;mech=m", timeout: .seconds(5))
+            XCTFail("the link should have been refused")
+        } catch {
+            XCTAssertEqual((error as? XMPPError)?.kind, .alreadyExists)
+        }
+        XCTAssertEqual(transport.sentMethods, ["account exists"])
+        XCTAssertEqual(transport.last("account", "exists")?.args, accFrame())
+    }
+
+    func testAFailedLinkRemovesOnlyAnAccountItCreated() async throws {
+        let (runtime, transport) = try await makeRuntime()
+        let account = jid
+        transport.onSend = { [weak transport] frame in
+            guard let transport else { return }
+            switch (frame.module, frame.method) {
+            case ("account", "list"):
+                // The link's account could not be read here, and it is there.
+                if let token = frame.token { transport.answer(token, [.string(account.rawValue)]) }
+
+            case ("account", "addFromUri"):
+                if let token = frame.token { transport.answer(token, .string(account.rawValue)) }
+
+            case ("account", "enable"):
+                transport.emit("conn", "AuthError", ["acc": .string(account.rawValue), "message": "token expired"])
+
+            default:
+                break
+            }
+        }
+        do {
+            _ = try await runtime.loginFromUri("xmpp:?login", timeout: .seconds(5))
+            XCTFail("the sign-in should have failed")
+        } catch {
+            XCTAssertEqual((error as? XMPPError)?.kind, .authenticationFailed)
+        }
+        XCTAssertEqual(transport.calls("account", "remove").count, 0)
+    }
+
+    func testTheAccountALinkNamesIsReadAsTheBackendReadsIt() {
+        XCTAssertEqual(XMPPRuntime.accountInLoginUri("xmpp:ann%40example.org?login;token=x")?.rawValue, "ann@example.org")
+        XCTAssertEqual(XMPPRuntime.accountInLoginUri(" xmpp://me@here/Ann@Example.org/res?login ")?.rawValue, "ann@example.org")
+        XCTAssertNil(XMPPRuntime.accountInLoginUri("https://example.org"))
+        XCTAssertNil(XMPPRuntime.accountInLoginUri("xmpp:?login"))
+    }
+
+    // Review 2026-09-29, L13: `account add` and `enable` are notifies, so a
+    // refusal is an `error <MethodError>` -- which the wait used to sit out.
+    func testLoginStopsAtOnceWhenTheBackendRefusesTheAccount() async throws {
+        let (runtime, transport) = try await makeRuntime()
+        let account = jid
+        transport.onSend = { [weak transport] frame in
+            guard let transport else { return }
+            switch (frame.module, frame.method) {
+            case ("account", "exists"):
+                if let token = frame.token { transport.answer(token, 0) }
+
+            case ("account", "add"):
+                transport.emit("error", "MethodError", [
+                    "acc": .string(account.rawValue), "module": "account", "method": "add", "message": "Invalid JID"
+                ])
+
+            default:
+                break
+            }
+        }
+        let clock = ContinuousClock()
+        let started = clock.now
+        do {
+            try await runtime.login(jid, password: "secret", timeout: .seconds(30))
+            XCTFail("the login should have thrown")
+        } catch {
+            XCTAssertEqual((error as? XMPPError)?.kind, .invalidArgument)
+        }
+        XCTAssertLessThan(clock.now - started, .seconds(5))
+    }
+
+    // Review 2026-09-29, L13: after `backend Dead`, Retry asked the dead
+    // backend again, since `start` does nothing once started.
+    func testRestartingTheBackendAfterItDiedAnswersAgainUnderTheSameSubscribers() async throws {
+        let (runtime, transport) = try await makeRuntime()
+        let stream = await runtime.events()
+        transport.emit("backend", "Dead", ["error": "init failed"])
+        await waitUntil { await runtime.isBackendRunning == false }
+
+        try await runtime.restartBackend()
+        let running = await runtime.isBackendRunning
+        XCTAssertTrue(running)
+        transport.answerRequests { frame in
+            frame.module == "account" && frame.method == "list" ? .array([]) : nil
+        }
+        let accounts = try await runtime.api.accountList()
+        XCTAssertEqual(accounts, [])
+
+        // The screens' stream is the same one, and still hears the new backend.
+        transport.emit("conn", "State", accArgs(["state": "connected"]))
+        var heard = false
+        for await event in stream where event.account == jid {
+            heard = true
+            break
+        }
+        XCTAssertTrue(heard)
+    }
+
     /// Asserts the intended verdict. As written, `waitForConnection` may
     /// report `.notRunning` here instead: cancelling the waiter ends its
     /// `for await` with `nil` (no `CancellationError` is thrown by an

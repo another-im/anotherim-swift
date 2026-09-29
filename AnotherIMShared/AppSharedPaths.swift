@@ -2,17 +2,32 @@ import Foundation
 
 // MARK: - Shared paths
 /// Where the app and its Notification Service Extension keep files: the
-/// app-group container, so both see them.
+/// app-group container, so both see them -- except the backend's profile.
 ///
-/// `tacky/another-im-ios/{config,data,cache}` is the backend's profile
-/// (ONE-CLIENT.md §0.8, TackyConfiguration); `anotherim/` is the app's own
-/// (logs, the attachment cache, the mute mirror). The storage generation
+/// `anotherim/` in the container is the app's own (logs, the attachment
+/// cache, the mute mirror). The backend's profile,
+/// `libtacky/another-im-ios/{config,data,cache}` (ONE-CLIENT.md §0.8,
+/// TackyConfiguration), is in the app's **own** Application Support and not
+/// in the container (review 2026-09-29, H1): taco holds an exclusive lock on
+/// its config directory for its whole life and every SQLCipher connection
+/// keeps WAL `-shm` locks open, and iOS terminates a suspending process that
+/// holds file or SQLite locks in an app-group container (0xdead10cc) -- every
+/// trip to the background was a kill. The extension never reads the profile
+/// (TACKY-MIGRATION.md D6), so nothing is lost by it being private. A
+/// profile an older build left in the container is moved across once
+/// (`moveLegacyProfile`). The profile is also excluded from backups (review
+/// 2026-09-29, M3): its PIN slot is bound to a device key that never leaves
+/// this device (`AppDeviceKey`, `ThisDeviceOnly`), so a restored copy is a
+/// store no PIN can open. The storage generation
 /// marker wipes what an older app left: the FFI crate's per-account SQLCipher
 /// files and the vault are not read (TACKY-MIGRATION.md §5, D1), and a
 /// fresh backend store takes their place.
 enum AppSharedPaths {
     private static let applicationSupportDirectoryName = "anotherim"
-    private static let tackyDirectoryName = "tacky"
+    /// Where an older build kept the profile, in the container.
+    private static let legacyTackyDirectoryName = "tacky"
+    /// The profile's root in the app's own Application Support (appdirs' `libtacky`).
+    private static let tackyDirectoryName = "libtacky"
     private static let tackyProductName = "another-im-ios"
     private static let storageGeneration = "tacky-v1"
     private static let storageGenerationFileName = "storage-generation"
@@ -43,13 +58,61 @@ enum AppSharedPaths {
         return url
     }
 
-    /// The backend's profile root (`<container>/tacky/another-im-ios`).
-    static func tackyRootURL() throws -> URL {
-        let url = try containerURL()
-            .appendingPathComponent(tackyDirectoryName, isDirectory: true)
-            .appendingPathComponent(tackyProductName, isDirectory: true)
+    /// The app's own Application Support, which the extension cannot see.
+    static func privateApplicationSupportURL() throws -> URL {
+        try FileManager.default.url(
+            for: .applicationSupportDirectory,
+            in: .userDomainMask,
+            appropriateFor: nil,
+            create: true
+        )
+    }
+
+    /// The backend's profile root (`<the app's Application Support>/libtacky/another-im-ios`),
+    /// out of the backups.
+    static func tackyRootURL(base override: URL? = nil) throws -> URL {
+        let url = try profileURL(base: override ?? privateApplicationSupportURL())
         try createProtectedDirectory(at: url)
+        try excludeFromBackup(url)
         return url
+    }
+
+    private static func profileURL(base: URL) -> URL {
+        base.appendingPathComponent(tackyDirectoryName, isDirectory: true)
+            .appendingPathComponent(tackyProductName, isDirectory: true)
+    }
+
+    /// Move a profile an older build kept in the container
+    /// (`<container>/tacky/another-im-ios`) to the private one, once: only
+    /// when the private one does not exist yet, so a profile is never
+    /// overwritten. Returns whether it moved one.
+    @discardableResult
+    static func moveLegacyProfile(container: URL? = nil, base: URL? = nil) throws -> Bool {
+        let fileManager = FileManager.default
+        let legacy = try (container ?? containerURL())
+            .appendingPathComponent(legacyTackyDirectoryName, isDirectory: true)
+            .appendingPathComponent(tackyProductName, isDirectory: true)
+        let target = try profileURL(base: base ?? privateApplicationSupportURL())
+        guard fileManager.fileExists(atPath: legacy.path), !fileManager.fileExists(atPath: target.path) else {
+            return false
+        }
+        try fileManager.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try fileManager.moveItem(at: legacy, to: target)
+        try? protectItem(at: target)
+        try? excludeFromBackup(target)
+        // The empty `tacky/` it leaves goes too; anything else in it stays.
+        let parent = legacy.deletingLastPathComponent()
+        if (try? fileManager.contentsOfDirectory(atPath: parent.path))?.isEmpty == true {
+            try? fileManager.removeItem(at: parent)
+        }
+        return true
+    }
+
+    private static func excludeFromBackup(_ url: URL) throws {
+        var url = url
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try url.setResourceValues(values)
     }
 
     /// Where the app keeps the files it downloads (the attachment cache).
@@ -74,9 +137,11 @@ enum AppSharedPaths {
     /// bound to and lock the user out of their own history. Then only the
     /// marker is written.
     @discardableResult
-    static func prepareCurrentStorage(container override: URL? = nil) throws -> Bool {
+    static func prepareCurrentStorage(container override: URL? = nil, base: URL? = nil) throws -> Bool {
         let fileManager = FileManager.default
         let container = try override ?? containerURL()
+        let base = try base ?? privateApplicationSupportURL()
+        try moveLegacyProfile(container: container, base: base)
         let applicationSupportURL = container.appendingPathComponent(applicationSupportDirectoryName, isDirectory: true)
         let markerURL = applicationSupportURL.appendingPathComponent(storageGenerationFileName)
         let currentGeneration = try? String(contentsOf: markerURL, encoding: .utf8)
@@ -86,10 +151,7 @@ enum AppSharedPaths {
             return false
         }
 
-        let profileData = container
-            .appendingPathComponent(tackyDirectoryName, isDirectory: true)
-            .appendingPathComponent(tackyProductName, isDirectory: true)
-            .appendingPathComponent("data", isDirectory: true)
+        let profileData = profileURL(base: base).appendingPathComponent("data", isDirectory: true)
         if let held = try? fileManager.contentsOfDirectory(atPath: profileData.path), !held.isEmpty {
             try createProtectedDirectory(at: applicationSupportURL)
             try storageGeneration.write(to: markerURL, atomically: true, encoding: .utf8)

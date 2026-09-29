@@ -1694,6 +1694,8 @@ enum TackyTypes {
         var acc: String
         var count: Int?
         var jid: String?
+        /// Why the walk ended short of the server's `complete` (`repeating-last`, `page-cap`); absent on a normal end.
+        var reason: String?
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -5772,6 +5774,7 @@ extension TackyTypes.MessageCatchupDoneEvent: TackyEventArgs, Codable {
             acc: String(fromWire: value["acc"]),
             count: value["count"].isNull ? nil : Int(fromWire: value["count"]),
             jid: value["jid"].isNull ? nil : String(fromWire: value["jid"]),
+            reason: value["reason"].isNull ? nil : String(fromWire: value["reason"]),
             raw: value
         )
     }
@@ -5781,6 +5784,7 @@ extension TackyTypes.MessageCatchupDoneEvent: TackyEventArgs, Codable {
         out["acc"] = self.acc.wireValue
         if let value = self.count { out["count"] = value.wireValue }
         if let value = self.jid { out["jid"] = value.wireValue }
+        if let value = self.reason { out["reason"] = value.wireValue }
         return .object(out)
     }
 
@@ -8526,15 +8530,18 @@ enum TackyWire {
         }
 
         /// Query the archive directly.
-        static func query(acc: String, start: String, with: String, before: Int64? = nil, fieldVar: String? = nil, fulltext: String? = nil, to: String? = nil) -> TackyRequestFrame<TackyTypes.MamQueryReply> {
+        static func query(acc: String, after: String? = nil, before: String? = nil, end: String? = nil, fieldVar: String? = nil, fulltext: String? = nil, max: Int? = nil, start: String? = nil, to: String? = nil, with: String? = nil) -> TackyRequestFrame<TackyTypes.MamQueryReply> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
-            args["start"] = JSONValue.string(start)
-            args["with"] = JSONValue.string(with)
-            if let value = before { args["before"] = JSONValue.number(Double(value)) }
+            if let value = after { args["after"] = JSONValue.string(value) }
+            if let value = before { args["before"] = JSONValue.string(value) }
+            if let value = end { args["end"] = JSONValue.string(value) }
             if let value = fieldVar { args["field-var"] = JSONValue.string(value) }
             if let value = fulltext { args["fulltext"] = JSONValue.string(value) }
+            if let value = max { args["max"] = JSONValue.number(Double(value)) }
+            if let value = start { args["start"] = JSONValue.string(value) }
             if let value = to { args["to"] = JSONValue.string(value) }
+            if let value = with { args["with"] = JSONValue.string(value) }
             return TackyRequestFrame<TackyTypes.MamQueryReply>(module: "mam", method: "query", args: args)
         }
     }

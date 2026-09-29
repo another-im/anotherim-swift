@@ -33,6 +33,7 @@ struct AccountSettingsScreen: View {
                 presenceSection
                 accountSection(account)
                 encryptionSection(account)
+                AccountCertificatesSection(env: env, account: account.bareJID)
                 serverSection(account)
                 dangerSection(account)
             } else {

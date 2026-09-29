@@ -17,9 +17,8 @@
 
 # The backend checkout: the nested one, or another named on the command line
 # (TACKY=../another-tacky in the another-im workspace). Only read: every tree
-# the backend's make would put in the checkout (the slices' archives, its
-# _build/ for SQLCipher and LibreSSL) is moved under build/backend by the
-# variables below (review 2026-09-29, M5 and L13).
+# its make writes is named under build/backend below, the per-slice archives
+# its ios-lib leaves included (IOS_LIB_OUT).
 TACKY_ROOT ?=
 TACKY      ?= $(or $(TACKY_ROOT),tacky)
 TACKY_ABS  := $(abspath $(TACKY))
@@ -34,7 +33,7 @@ XCODEBUILD ?= xcodebuild
 # libomemo-c, tacky-omemo, the Rust archive's cargo tree) under ios/, the
 # interpreter and the merged archive of each slice (the backend Makefile's
 # ios-lib, tcl.mk's BASEDIR) under tacky/ios-<sdk>, each slice's
-# libtacky-<sdk>.a under dist/, the SQLCipher tarball and amalgamation under
+# libtacky-<sdk>.a under lib/, the SQLCipher tarball and amalgamation under
 # sqlcipher/, the Tcl, tcllib and LibreSSL source tarballs under deps/ and
 # dl/, and the xcframework with its Package.swift under AnotherTacky/ -- the
 # directory project.yml names.
@@ -57,17 +56,12 @@ IOS_MIN  ?= 18.1
 # the backend Makefile's tree for one slice, and LIBRESSL_TAR, which keeps the
 # backend's LibreSSL version. BUILDDIR is not passed: tcl.mk derives a tree
 # per slice from BASEDIR, and one BUILDDIR would make the two slices share it.
-# IOS_LIB_OUT and SQLCIPHER_BUILD keep the slices' archives and SQLCipher out
-# of the checkout; platforms/ios.mk hands both, and its tclsh9.0 (HOST_TCLSH,
-# Homebrew's by default), on to ios-lib, and fetches SQLCipher itself with
-# shasum, which a stock Mac has.
 IOS_MK = $(MAKE) -C $(TACKY_ABS) -f platforms/ios.mk \
     IOS_OUT=$(BACKEND_ABS)/ios \
-    IOS_LIB_OUT=$(BACKEND_ABS)/dist \
-    SQLCIPHER_BUILD=$(BACKEND_ABS)/sqlcipher \
+    IOS_LIB_OUT=$(BACKEND_ABS)/lib \
     XC_DIR=$(PACKAGE_DIR) \
     'IOS_BUILD=$(BACKEND_ABS)/tacky/ios-$$(IOS_SDK)' \
-    DEPSDIR=$(BACKEND_ABS)/deps \
+    DEPSDIR=$(BACKEND_ABS)/deps SQLCIPHER_BUILD=$(BACKEND_ABS)/sqlcipher \
     'LIBRESSL_TAR=$(BACKEND_ABS)/dl/libressl-$$(LIBRESSL_VER).tar.gz' \
     IOS_SDKS='$(IOS_SDKS)' IOS_MIN=$(IOS_MIN) \
     $(if $(JOBS),JOBS=$(JOBS))
@@ -194,7 +188,7 @@ test: $(PACKAGE) project
 clean:
 	rm -rf $(PROJECT) $(DERIVED) $(ARCHIVE) $(RESULTS)
 
-## clean-backend: build/backend, every tree the backend build made
+## clean-backend: build/backend, every tree the backend's make wrote for this client
 clean-backend:
 	rm -rf $(BACKEND)
 

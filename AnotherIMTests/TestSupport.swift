@@ -3,7 +3,7 @@ import XCTest
 @testable import AnotherIM
 
 // What every suite here shares: a backend over `FakeTransport` (the twin of
-// another-im-js's `test/fake-transport.ts`), a runtime over the same, and two
+// another-im-web's `test/fake-transport.ts`), a runtime over the same, and two
 // ways to wait that never sleep for long -- a 1 ms poll up to a deadline, and
 // a short settle for "nothing happened" assertions.
 

@@ -1,4 +1,4 @@
-# another-im-ios -- the Swift client over another-tacky (the Tacky JSON protocol).
+# another-im-swift -- the Swift client over another-tacky (the Tacky JSON protocol).
 #
 #   make help      what every target does
 #

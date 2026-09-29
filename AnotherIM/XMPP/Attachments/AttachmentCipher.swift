@@ -8,7 +8,7 @@ import Foundation
 /// the fragment of an `aesgcm://` URL -- a fragment is never sent to a
 /// server, and the URL itself rides inside the OMEMO body. The wire form is
 /// `another-tacky/lib/taco/modules/file.tcl`'s (`aesgcm_url`,
-/// `aesgcm_parse`), the same one `another-im-js/ui/src/protocol/media.ts`
+/// `aesgcm_parse`), the same one `another-im-web/ui/src/protocol/media.ts`
 /// speaks:
 ///
 ///     aesgcm://host/path/pic.png#<hex iv><hex key>

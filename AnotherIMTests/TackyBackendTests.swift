@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import AnotherIM
 
-/// `TackyBackend` over `FakeTransport`: the twin of another-im-js's
+/// `TackyBackend` over `FakeTransport`: the twin of another-im-web's
 /// `test/backend.test.ts`. A request is `["module","method",{args},token]`
 /// answered by `["result",token,data]` or refused by `["error",token,"msg"]`;
 /// a notify has no token and is never awaited; events fan out in the order

@@ -23,8 +23,8 @@ there, else the nested submodule `./another-tacky`.
 ### From this clone
 
 ```sh
-git clone --recursive ssh://git@dev.narayana.im/another-im/another-im-ios.git
-cd another-im-ios
+git clone --recursive ssh://git@dev.narayana.im/another-im/another-im-swift.git
+cd another-im-swift
 make deps       # fetches the nested another-tacky with its submodules
 make -C another-tacky -f ../ios.mk libtacky-ios   # CHECK: ios.mk lives in the workspace root today
 make project    # writes another-tacky/dist/ios into project.yml, runs xcodegen

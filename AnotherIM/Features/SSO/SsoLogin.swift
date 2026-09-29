@@ -48,8 +48,8 @@ enum SsoStage: String, Equatable, Sendable {
 
 // MARK: - The flow
 
-/// Signing in through the organisation's broker: `another-im-qt/backend/SsoLogin.cpp`
-/// in Swift, against the contract in `another-im-qt/docs/sso-broker.md`.
+/// Signing in through the organisation's broker: `another-im-desktop/backend/SsoLogin.cpp`
+/// in Swift, against the contract in `another-im-desktop/docs/sso-broker.md`.
 ///
 /// The phone never speaks OpenID Connect to the identity provider: the
 /// broker does that half and hands back an XMPP account. The shape is

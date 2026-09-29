@@ -2,7 +2,7 @@ import Foundation
 
 // The rows the backend sends, read off `JSONValue`s. The field names are the
 // wire's, transcribed from tackyd-json's typed table (`-types`, `-schemas`)
-// and another-im-js's `protocol/model.ts`; a field not in that table arrives
+// and another-im-web's `protocol/model.ts`; a field not in that table arrives
 // as a string, which the accessors of `JSONValue` take in their stride.
 //
 // Timestamps are **microseconds** everywhere (`clock microseconds` stamps a

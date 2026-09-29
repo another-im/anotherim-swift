@@ -3,7 +3,7 @@ import Foundation
 
 /// What carries frames between the app and a backend: the linked library
 /// (`LibraryTransport`, the three C functions of `tacky.h`) in the app, and
-/// `FakeTransport` under XCTest, the Swift twin of another-im-js's
+/// `FakeTransport` under XCTest, the Swift twin of another-im-web's
 /// `test/fake-transport.ts` -- frames out, events in.
 ///
 /// Every transport delivers frames through one sink, on any thread, one

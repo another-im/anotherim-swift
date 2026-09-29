@@ -15,7 +15,7 @@ enum RegistrationPhase: Equatable {
 
 // MARK: - Model
 /// One in-band sign-up (XEP-0077), the iOS twin of `RegistrationController`
-/// and of another-im-js's `state/registration.ts` (porting guide A4).
+/// and of another-im-web's `state/registration.ts` (porting guide A4).
 ///
 /// Everything is keyed by a token this client picks. `register connect`
 /// opens a throwaway session with the server and answers with an event:

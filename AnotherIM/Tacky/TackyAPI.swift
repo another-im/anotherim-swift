@@ -1,7 +1,7 @@
 import Foundation
 
 /// A typed face on the JSON protocol: one method per backend method, named
-/// as another-im-js's `protocol/api.ts` names it, sending the frames byte
+/// as another-im-web's `protocol/api.ts` names it, sending the frames byte
 /// for byte as the Qt client does (`another-tacky/tests/taco/qt_surface.tcl`)
 /// plus the ones the iOS port added (porting guide §O).
 ///

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Certificates that do not verify (another-tacky's account.tcl, CERTPIN).
+/// Certificates that do not verify (libtacky's account.tcl, CERTPIN).
 ///
 /// When an account's connection -- or one of its HTTPS transfers -- refuses
 /// the server's certificate (self-signed or from an unknown issuer, expired

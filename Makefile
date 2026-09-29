@@ -1,10 +1,10 @@
-# another-im-swift -- the Swift client over the Tacky backend (the Tacky JSON
+# anotherim-swift -- the Swift client over the Tacky backend (the Tacky JSON
 # protocol), built from a clone of this repository alone, on a Mac.
 #
 #   make help      what every target does
 #
 # The backend is the nested submodule tacky/ (.gitmodules): today's
-# another-tacky, pinned by this repository. `make backend` builds its iOS
+# libtacky, pinned by this repository. `make backend` builds its iOS
 # archive -- one static libtacky per slice (device, simulator) folded into
 # AnotherTacky.xcframework, with the Swift package around it -- through the
 # backend's own platforms/ios.mk, with every build tree under build/backend.

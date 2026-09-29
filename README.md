@@ -7,7 +7,7 @@ This is the source code for the another.im XMPP iOS app.
 The app is the fifth host of Tacky's JSON protocol (TACKY-MIGRATION.md §2,
 §8): it links the backend's iOS archive, `AnotherTacky.xcframework`, as a
 Swift package (`AnotherTacky`, C module `CTacky`). The backend is the nested
-submodule `tacky/` (today's another-tacky, pinned by this repository; its
+submodule `tacky/` (libtacky, pinned by this repository; its
 own submodules are third-party pins), so a clone of this repository alone
 has everything the build reads, and the build writes only under `build/`.
 
@@ -27,8 +27,8 @@ What the Mac needs:
   resolves the app's other Swift packages.
 
 ```sh
-git clone --recurse-submodules ssh://git@dev.narayana.im/another-im/another-im-swift.git
-cd another-im-swift
+git clone --recurse-submodules ssh://git@dev.another.im:3022/another-im/anotherim-swift.git
+cd anotherim-swift
 gmake deps        # only if the clone was not recursive: the nested backend
 gmake backend     # build/backend/AnotherTacky: the xcframework + Package.swift
 gmake app-ios     # xcodegen, then an unsigned simulator build
@@ -65,12 +65,15 @@ not yet let a caller move: its `ios-lib` copies each slice's archive to
 still lands in `build/backend`, so `project.yml` is the same:
 
 ```sh
-gmake -C another-im-swift app-ios TACKY=../another-tacky
+gmake -C anotherim-swift app-ios TACKY=../another-tacky
 ```
+
+or, with libtacky cloned beside this repository,
+`gmake app-ios TACKY=../libtacky`.
 
 From a Linux machine the workspace's `mac/run.sh` (`MAC_HOST=user@mac`)
 syncs the tree to a Mac and runs a command there, e.g.
-`mac/run.sh gmake -C another-im-swift backend app-ios TACKY=../another-tacky`.
+`mac/run.sh gmake -C anotherim-swift backend app-ios TACKY=../another-tacky`.
 
 ### What has run, and what has not
 

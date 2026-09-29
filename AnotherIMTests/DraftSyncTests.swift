@@ -3,7 +3,7 @@ import XCTest
 @testable import AnotherIM
 
 /// The draft rule (NOTIFY.md §3), the twin of the drafts tests in
-/// another-im-web's `test/quiet.test.ts` and of `state/draft-sync.ts`.
+/// anotherim-web's `test/quiet.test.ts` and of `state/draft-sync.ts`.
 ///
 /// The class under test is `AnotherIM/Screens/Chat/DraftSync.swift`; the
 /// tests drive it through `DraftSyncHarness` below, a thin facade that

@@ -5,7 +5,7 @@ import XCTest
 /// The mute rule (NOTIFY.md §2) as the app applies it twice: on the chat
 /// row (`ChatEntry.isMuted(at:)`, the expiry re-checked on the client) and in
 /// the mirror the Notification Service Extension reads (`AppMuteMirror`).
-/// The twin is `mute (NOTIFY.md §2)` in another-im-web's `test/quiet.test.ts`.
+/// The twin is `mute (NOTIFY.md §2)` in anotherim-web's `test/quiet.test.ts`.
 final class MuteTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_790_000_000)
     private let past = "2000-01-01T00:00:00Z"

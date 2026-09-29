@@ -1,4 +1,4 @@
-# Moving another-im-swift (another-im-ios until 2026-09-29) from the FFI crate to another-tacky
+# Moving anotherim-swift (another-im-ios until 2026-09-29) from the FFI crate to libtacky
 
 Written 2026-09-23 against `fmodf-uifixes2` (develop plus three commits:
 keyboard fix, wip, attachments fix). The repository now lives at
@@ -82,13 +82,13 @@ event    ["event",module,"Name",{args}]
 
 The iOS app becomes the **fifth host** of that protocol, beside anotherim-qt
 (links `libtacky.a`), the Tauri shell (links it through
-`another-im-web/src-tauri/src/lib.rs`), the browser worker (Tacky under
+`anotherim-web/src-tauri/src/lib.rs`), the browser worker (Tacky under
 Emscripten) and the Android apk (`libtacky-android.a` behind JNI). The
 closest existing analogue for the Swift side is the Tauri binding: a boxed
 sink, frames copied out of the callback, no re-entry, panics caught.
 
 The frames themselves are documented once, feature by feature, in
-`another-im-web/docs/porting-from-qt.md`; the request/notify split the Qt
+`anotherim-web/docs/porting-from-qt.md`; the request/notify split the Qt
 client relies on is recorded in `another-tacky/tests/taco/qt_surface.tcl`.
 Those two files are the specification this port codes against. Where they
 and the Tcl disagree, the Tcl wins and the doc is fixed.
@@ -119,7 +119,7 @@ produced an archive that boots on a device or simulator.
 ### Phase 0 -- `libtacky` for iOS (Mac only)
 
 **Written 2026-09-23, unexecuted; brought up to date 2026-09-29** (review
-2026-09-29, L13; ROBOTS.md §10.47, §10.160). The build is another-tacky's
+2026-09-29, L13; ROBOTS.md §10.47, §10.160). The build is libtacky's
 own `platforms/ios.mk`; this repository's `make backend` calls it over the
 nested `tacky/` with every tree under `build/backend`, and the workspace's
 `ios.mk` is a wrapper over the same file (`make -f ios.mk libtacky-ios`,
@@ -130,7 +130,7 @@ for the header), which `project.yml` links. The first run on a Mac will
 correct the recipes marked "CHECK ON THE MAC". What it does, per slice
 (`iphoneos` arm64, `iphonesimulator` arm64):
 
-1. **Tcl 9.0.3** cross-built by another-tacky's `tcl.mk` (the interpreter
+1. **Tcl 9.0.3** cross-built by libtacky's `tcl.mk` (the interpreter
    is built there since another-zippy was dissolved): the unix configure
    with `--host=arm64-apple-darwin --disable-shared --enable-zipfs`, no Tk.
    `DEPS := tcllib`; thumbnails are the host's (tclwuffs left libtacky on
@@ -186,14 +186,14 @@ New directory `AnotherIM/Tacky/`, no UI changes yet:
   `ui/src/protocol/backend.ts`.
 - `Wire.swift`, `JSONValue.swift` and the generated
   `Generated/TackyWire.swift` (one typed frame per schema method, from
-  another-tacky's `api/tacky.schema.json`): the request/reply/event
+  libtacky's `api/tacky.schema.json`): the request/reply/event
   envelopes; args as `[String: JSONValue]`.
 - `TackyAPI.swift`: one typed method per frame the app sends, named after
   `ui/src/protocol/api.ts`. The account key is `acc`, never `jid`. Timestamps
   are microseconds.
 - Configuration: `--transient 0`, `-app-name another-im-ios` (every host
   keeps its profile under `<base>/libtacky/<product>`, ONE-CLIENT.md §0.8
-  and another-tacky's appdirs); the explicit
+  and libtacky's appdirs); the explicit
   `--config-dir/--data-dir/--cache-dir` under the app's **own** Application
   Support, with the `completeUntilFirstUserAuthentication` protection the
   app sets and excluded from backups -- not the app-group container, where
@@ -203,7 +203,7 @@ New directory `AnotherIM/Tacky/`, no UI changes yet:
   `<app group>/tacky/another-im-ios` is moved across once
   (`AppSharedPaths.moveLegacyProfile`); `--media-backend host`.
 - A `FakeTransport` for XCTest, the Swift twin of
-  `another-im-web/test/fake-transport.ts`: frames out, events in.
+  `anotherim-web/test/fake-transport.ts`: frames out, events in.
 
 ### Phase 2 -- replace `XMPPRuntime` seam by seam
 
@@ -262,7 +262,7 @@ Delete `AnotherIM/XMPP/Runtime`, `Events/XMPPEventPump.swift`, the
   started): login, SM resume after backgrounding, OMEMO both directions
   with the Qt client, a call with the Qt client, a push after force-quit.
 
-## 4. Gaps in Tacky this port needs (work in another-tacky, not here)
+## 4. Gaps in Tacky this port needs (work in libtacky, not here)
 
 **Status 2026-09-23: every gap but G5 is closed and tested** (README.md
 §10.45). The frames as they landed:
@@ -330,9 +330,9 @@ written against it.
 
 ## 6. Layout and build glue
 
-- The clone sits at `another-im-swift` in the superproject, like
-  `another-im-desktop` and `another-im-web`, and is in its `.gitmodules`
-  (`ssh://git@dev.narayana.im/another-im/another-im-swift.git`; the
+- The clone sits at `anotherim-swift` in the superproject, like
+  `anotherim-desktop` and `anotherim-web`, and is in its `.gitmodules`
+  (`ssh://git@dev.another.im:3022/another-im/anotherim-swift.git`; the
   repository was `another-im-ios` until 2026-09-29).
 - `ios.mk` runs only on macOS; the Linux containers cannot produce Apple
   objects. The superproject's `mac-*` targets run it on a Mac over ssh
@@ -340,9 +340,9 @@ written against it.
   the way `android-lib` refuses without an NDK; today it has no such guard.
 - A clone alone builds (the user's rule of 2026-09-24, ROBOTS.md §10.103;
   the superproject's ARCHITECTURE.md §9, 2026-09-29): the backend is the
-  nested submodule `./tacky` (another-tacky today, libtacky/libtacky when
-  the forge moves), and the Makefile's `backend` drives its
-  `platforms/ios.mk libtacky-ios` with every build tree under
+  nested submodule `./tacky` (libtacky,
+  `ssh://git@dev.another.im:3022/another-im/libtacky.git`), and the
+  Makefile's `backend` drives its `platforms/ios.mk libtacky-ios` with every build tree under
   `build/backend`. `project.yml` links the package at
   `build/backend/AnotherTacky` whichever checkout built it (`TACKY=` names
   another); README.md, "Building from a clean clone", has the targets.
@@ -359,7 +359,7 @@ more), before anything has been executed:
 | 2 seams: lifecycle+login M, storage/vault M, chat list+messages L, OMEMO M, contacts+avatars M, attachments M, push S, calls L, registration+settings M | |
 | 3 remove the FFI crate | S |
 | 4 verification suites | M |
-| G1 in another-tacky and the session crate | L |
+| G1 in libtacky and the session crate | L |
 
 ---
 
@@ -380,7 +380,7 @@ assume anything unexecuted is broken.
 | `JSONValue.swift` | one JSON value, the three spellings of a boolean (`true`, `1`, `"1"`), a compact serialiser with sorted keys; `TackyArgs` = `[String: JSONValue]` |
 | `TackyTransport.swift` | the `TackyTransport` protocol; `LibraryTransport` over the three functions of `tacky.h` (module `CTacky`, the `AnotherTacky` package `ios.mk` generates; the emit callback copies and yields, never re-enters); `FakeTransport` for XCTest (frames out, `answer`/`fail`/`emit` in) |
 | `TackyBackend.swift` | the actor: integer tokens, one reply per request or `TackyError.backend(message)`, a 120 s timeout that names the frame, events fanned out in emitted order, `backend Dead` failing every pending request |
-| `TackyAPI.swift` | one typed method per frame, named as `another-im-web/ui/src/protocol/api.ts`; `acc` for the account, `chat` under `message`; notifies return nothing |
+| `TackyAPI.swift` | one typed method per frame, named as `anotherim-web/ui/src/protocol/api.ts`; `acc` for the account, `chat` under `message`; notifies return nothing |
 | `Wire.swift` | the rows: `ChatEntry`, `TackyMessage`, `TackyAttachment`, `RosterItem`, `TackyPresence`, `OmemoTrustRow`, `CallRow`, `UploadSlot`, `DataForm`, `DeviceLink`, `StorageStatus`, `StorageLockInfo`, … -- microsecond stamps, `dateFromMicroseconds` |
 | `TackyConfiguration.swift` | the argument list (`-transient 0 -app-name another-im-ios -config-dir … -media-backend host -client-name "another.im (iOS)" -client-form phone|tablet`) and the profile under `<Application Support>/libtacky/another-im-ios/{config,data,cache}` (out of the app group, out of backups) |
 

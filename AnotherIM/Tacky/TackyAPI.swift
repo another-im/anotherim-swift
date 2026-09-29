@@ -1,7 +1,7 @@
 import Foundation
 
 /// A typed face on the JSON protocol: one method per backend method, named
-/// as another-im-web's `protocol/api.ts` names it, sending the frames byte
+/// as anotherim-web's `protocol/api.ts` names it, sending the frames byte
 /// for byte as the Qt client does (`another-tacky/tests/taco/qt_surface.tcl`)
 /// plus the ones the iOS port added (porting guide §O).
 ///
@@ -97,7 +97,7 @@ extension TackyAPI {
         try await backend.request(TackyWire.Account.addFromUri(uri: uri)).stringValue
     }
 
-    // Certificates that do not verify (another-tacky's account.tcl, CERTPIN):
+    // Certificates that do not verify (libtacky's account.tcl, CERTPIN):
     // what the account holds, and the user's two answers to an
     // `account CertificateUntrusted`. Either answer reconnects an enabled
     // account; the backend does that.

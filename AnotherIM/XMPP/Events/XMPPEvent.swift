@@ -6,7 +6,7 @@ import Foundation
 /// here, and `.raw` carries the frame for the rest (`XMPPEvent.raw` is
 /// always there, whatever the kind, for a model that reads a field this
 /// enum does not name). Event names are bare, brackets stripped. The names
-/// and fields are the porting guide's (`another-im-web/docs/porting-from-qt.md`).
+/// and fields are the porting guide's (`anotherim-web/docs/porting-from-qt.md`).
 enum XMPPEventKind: Equatable, Sendable {
     // -- the backend and the store --
     case backendDead(String)

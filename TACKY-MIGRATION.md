@@ -118,60 +118,46 @@ produced an archive that boots on a device or simulator.
 
 ### Phase 0 -- `libtacky` for iOS (Mac only)
 
-**Written 2026-09-23, unexecuted** (ROBOTS.md §10.47): `ios.mk` at the
-superproject root, another-zippy's `ios.mk` overlay, another-tacky's
-`ios-lib`, and `mac/run.sh` behind the Makefile's `mac-*` targets. On the
-Mac: `make -f ios.mk libtacky-ios` then `make -f ios.mk another-im-swift`; from
-elsewhere: `MAC_HOST=user@mac make mac-libtacky-ios`. The result is
-`another-tacky/dist/ios/AnotherTacky.xcframework` with a `Package.swift`
-beside it (product `AnotherTacky`, module `CTacky` for the header). The
-first run will correct the recipes marked "CHECK ON THE MAC"; the plan
-below is what they implement.
+**Written 2026-09-23, unexecuted; brought up to date 2026-09-29** (review
+2026-09-29, L13; ROBOTS.md §10.47, §10.160). The build is another-tacky's
+own `platforms/ios.mk`; this repository's `make backend` calls it over the
+nested `tacky/` with every tree under `build/backend`, and the workspace's
+`ios.mk` is a wrapper over the same file (`make -f ios.mk libtacky-ios`,
+`make -f ios.mk another-im-swift`; from elsewhere `MAC_HOST=user@mac make
+mac-libtacky-ios`). The result is `build/backend/AnotherTacky/AnotherTacky.xcframework`
+with a `Package.swift` beside it (product `AnotherTacky`, module `CTacky`
+for the header), which `project.yml` links. The first run on a Mac will
+correct the recipes marked "CHECK ON THE MAC". What it does, per slice
+(`iphoneos` arm64, `iphonesimulator` arm64):
 
-Mirror `android.mk` + `another-tacky/Makefile`'s `android-lib` as `ios.mk`
-at the superproject root plus an `ios-lib` target in another-tacky's
-Makefile, one slice per SDK (`iphoneos` arm64, `iphonesimulator` arm64):
-
-1. **Tcl 9.0.3 cross-built by another-zippy** with a new `TARGET_OS=ios`
-   branch beside `windows`/`android`/`macos` in `zippy.mk`:
-   `unix/configure --host=arm64-apple-darwin --disable-shared --enable-zipfs
-   --disable-framework --with-system-libtommath=no`, `CC="xcrun -sdk
-   iphoneos clang -arch arm64 -miphoneos-version-min=18.1"`. Expect
-   configure's run-time probes to need cache variables under cross; the
-   Windows and Android overlays show the shape. No Tk, no tkdnd, no Img.
-   `DEPS := tcllib` (tclwuffs left libtacky on 2026-09-29; thumbnails
-   are the host's, drawn here from the bytes `file read` returns). Homebrew's `tclsh9.x` is the
-   `HOST_TCLSH` that bundles the script image.
-2. **Dependencies**, each from the same pinned sources the other targets
-   use, for both SDKs: LibreSSL 4.3.2; a static HTTP-only libcurl over it;
-   libomemo-c + protobuf-c + another-omemo (CMake with an iOS toolchain
-   file); the Rust FFI archive `cargo build --target aarch64-apple-ios` and
-   `aarch64-apple-ios-sim` (`another-xmpp-ffi`, `panic=abort` not required
-   here, `ring` builds for both).
-3. **TLS roots trap.** `another-xmpp-session` gets its anchors from
-   `rustls-native-certs`, which has **no iOS backend** (the Security
-   framework call it uses is macOS-only). Done: the session crate's
-   `bundled-roots` feature compiles Mozilla's store in (what the FFI crate did with
-   its embedded CA set), and `ios.mk` builds the FFI archive with it; the
-   desktop builds keep native roots. `-tls-ca` stays for private CAs. Also
-   done: the runner's wakeup was an `eventfd`, which Apple lacks; it is a
-   pipe on every Unix but Linux and Android now.
-4. **Our extensions** compiled against the cross Tcl's headers exactly as
-   `android-ext-libs` does: `aps`, `axs`, `aomemo`, `acurl`, `axcrypto`.
-   `acurl` uses `Tcl_CreateFileHandler`, which exists on Darwin, so unlike
-   Windows no port is needed.
-5. **No a/v.** Build `embed/tacky.c` with `-DTACKY_WITHOUT_AV`; the media
-   backend is `host`. That also removes the only C++ from the archive.
+1. **Tcl 9.0.3** cross-built by another-tacky's `tcl.mk` (the interpreter
+   is built there since another-zippy was dissolved): the unix configure
+   with `--host=arm64-apple-darwin --disable-shared --enable-zipfs`, no Tk.
+   `DEPS := tcllib`; thumbnails are the host's (tclwuffs left libtacky on
+   2026-09-29). Homebrew's `tclsh9.0` is the `HOST_TCLSH` that bundles the
+   script image and generates the SQLCipher amalgamation.
+2. **Dependencies**, from the pinned sources the other targets use:
+   LibreSSL 4.3.2; libomemo-c + protobuf-c + tacky-omemo (CMake,
+   `CMAKE_SYSTEM_NAME=iOS`); SQLCipher, the sqlite3 Tcl package's source,
+   over the LibreSSL provider (fetched and checked with `shasum`); the Rust
+   archive `tacky-core` (the keyring and the session) for
+   `aarch64-apple-ios` and `aarch64-apple-ios-sim`. No libcurl: HTTP is
+   Tcl's own (`lib/tackyhttp` over tackytls), and on iOS the attachments'
+   HTTP is URLSession's anyway (D5).
+3. **TLS roots.** `rustls-native-certs` has no iOS backend, so the session
+   is built with the `bundled-roots` feature (Mozilla's store compiled in);
+   `-tls-ca` adds private CAs.
+4. **Our extensions** compiled against the cross Tcl's headers, as the
+   Android build does.
+5. **No a/v.** `embed/tacky.c` with `-DTACKY_WITHOUT_AV`; the media backend
+   is `host`, so the archive carries no C++.
 6. **Merge and package.** `libtool -static` per slice, then
-   `xcodebuild -create-xcframework` with `tacky.h` and a `module.modulemap`
-   → `another-tacky/dist/ios/AnotherTacky.xcframework`. Exposed as a Swift
-   package (`Package.swift` generated beside it): `CTacky` is the
-   `binaryTarget` with the header, `AnotherTacky` wraps it with the link
-   settings (zlib, CoreFoundation) a binary target cannot name. In
-   `project.yml`: `packages.AnotherTacky: {path: ../another-tacky/dist/ios}`
-   and a `package: AnotherTacky` dependency, once Phase 1 begins.
+   `xcodebuild -create-xcframework` with `tacky.h` and a `module.modulemap`,
+   and the generated `Package.swift`: `CTacky` is the `binaryTarget` with
+   the header, `AnotherTacky` wraps it with the link settings (zlib,
+   CoreFoundation) a binary target cannot name.
 7. **Exit test**, on the simulator: a throwaway app calls `tacky_create`
-   with `--transient 0 --config-dir <app group container> --media-backend
+   with `--transient 0 --config-dir <Application Support>/libtacky/another-im-ios/config --media-backend
    host -client-name "another.im (iOS)" -client-form phone -app-name another-im-ios` (`tablet` on
    an iPad: the XMPP resource and the XEP-0030 client identity type the
    caps advertise, another-tacky/README.md), sends `["account","list",{},"1"]` and receives
@@ -198,8 +184,10 @@ New directory `AnotherIM/Tacky/`, no UI changes yet:
   continuation and a timeout; events fan out to subscribers by module. This
   is `src-tauri/src/lib.rs` plus the token bookkeeping of
   `ui/src/protocol/backend.ts`.
-- `Frames.swift`: `Codable` request/reply/event envelopes; args as
-  `[String: JSONValue]`.
+- `Wire.swift`, `JSONValue.swift` and the generated
+  `Generated/TackyWire.swift` (one typed frame per schema method, from
+  another-tacky's `api/tacky.schema.json`): the request/reply/event
+  envelopes; args as `[String: JSONValue]`.
 - `TackyAPI.swift`: one typed method per frame the app sends, named after
   `ui/src/protocol/api.ts`. The account key is `acc`, never `jid`. Timestamps
   are microseconds.
@@ -331,7 +319,7 @@ written against it.
 - **D4 The Server Capabilities screen is dropped** unless G4 is wanted.
   Superseded: G4 landed, the screen stays.
 - **D5 Attachments HTTP stays in Swift** (URLSession, background-capable),
-  Tacky's `acurl` path is unused on iOS. The upload slot comes from Tacky.
+  Tacky's own HTTP (`lib/tackyhttp`) is unused on iOS. The upload slot comes from Tacky.
 - **D6 The NSE never runs Tacky.** It has a 24 MB budget and only decrypts
   fpush envelopes with the Keychain key, as today; the excluded
   `NotificationExtensionSync*` files stay excluded.
@@ -562,7 +550,7 @@ comes back after the first working build, in this shape:
    runs the webpki check first and, when it fails, accepts a leaf whose
    SHA-256 is pinned for the account, else fails with the chain, the
    domain, the port and the reasons.
-2. `aps`/`axs`: the pins in, that failure out.
+2. tacky-core's session binding (the `tacky-xmpp` crate under Tcl): the pins in, that failure out.
 3. Tacky: event `conn CertUntrusted {acc, domain, port, fingerprint,
    subject, issuer, notAfter, problems}`; `account trustCert {acc,
    fingerprint}` (kept in the account's settings, reconnects at once) and

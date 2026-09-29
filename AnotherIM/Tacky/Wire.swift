@@ -44,6 +44,10 @@ enum TackyConnState: String, Equatable, Sendable {
     case connected
     case waiting
     case suspended
+    /// The host said there is no network (`conn setOnline 0`, LIVENESS.md §9):
+    /// held like `suspended`, but the session dials by itself when told the
+    /// network is back.
+    case offline
 
     init(wire: String) {
         self = TackyConnState(rawValue: wire) ?? .disconnected

@@ -189,6 +189,16 @@ final class TackyAPITests: XCTestCase {
         XCTAssertEqual(transport.last("storage", "status")?.args, [:])
     }
 
+    // Review 2026-09-29, M3: the way out of a store no PIN opens.
+    func testStorageDestroyIsARequestWithNoArguments() async throws {
+        let (api, transport) = try await makeAPI()
+        transport.answerRequests { _ in "" }
+        try await api.storageDestroy()
+        let sent = try XCTUnwrap(transport.last("storage", "destroy"))
+        XCTAssertNotNil(sent.token)
+        XCTAssertEqual(sent.args, [:])
+    }
+
     // MARK: - OMEMO and connection
 
     func testOmemoSetEnabledSendsValueAsZeroOrOne() async throws {

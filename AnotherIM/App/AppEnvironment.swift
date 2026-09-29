@@ -481,6 +481,35 @@ extension AppEnvironment {
         clientScopeRevision &+= 1
     }
 
+    /// Forgot the PIN: destroy the store -- every account, its history and
+    /// its keys on this phone; the accounts stay on their servers -- and
+    /// forget the device key its PIN slot was bound to, so the app starts
+    /// over at the PIN setup. The way out of a store no PIN opens, such as
+    /// one restored onto another phone from a backup made before the profile
+    /// was kept out of backups (review 2026-09-29, M3); `storage destroy`
+    /// had no caller. Returns the error text, or nil.
+    @discardableResult
+    func resetStore() async -> String? {
+        do {
+            let runtime = try xmppRuntime()
+            await calls?.terminateActiveCall()
+            try await runtime.api.storageDestroy()
+            AppDeviceKey.reset()
+            pinGatePassed = false
+            accounts = []
+            avatars.removeAll()
+            muteMirror = AppMuteMirror()
+            try? muteMirror.save()
+            clientScopeRevision &+= 1
+            accountsRevision &+= 1
+            await refreshAppState()
+            return nil
+        } catch {
+            logger.log("[storage]", .error, "store reset failed", ["error": error.localizedDescription])
+            return XMPPError.from(error).message
+        }
+    }
+
     /// The backend's inactivity timer: 0 turns it off.
     func setAutolock(seconds: Int) async -> String? {
         do {
@@ -933,6 +962,12 @@ extension AppEnvironment {
             if rootState == .locked, pinGatePassed {
                 await onUnlocked()
             }
+
+        case .storageDestroyed:
+            // Fresh and plaintext now: the PIN setup (resetStore, or a
+            // destroy from elsewhere).
+            pinGatePassed = false
+            await refreshAppState()
 
         case .accountAdded, .accountRemoved, .accountEnabled, .accountDisabled:
             _ = try? await reloadAccounts()

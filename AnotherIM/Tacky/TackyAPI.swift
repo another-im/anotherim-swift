@@ -211,6 +211,13 @@ extension TackyAPI {
         _ = try await backend.request(TackyWire.Storage.cancelPending())
     }
 
+    /// Destroy the whole store and every key that opened it, locked or not:
+    /// the "forgot the PIN" way out, after which the backend has a fresh,
+    /// empty store (`storage <Destroyed>`).
+    func storageDestroy() async throws {
+        _ = try await backend.request(TackyWire.Storage.destroy())
+    }
+
     func storageDecrypt() async throws {
         _ = try await backend.request(TackyWire.Storage.decrypt())
     }

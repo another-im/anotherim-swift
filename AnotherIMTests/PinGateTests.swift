@@ -65,4 +65,27 @@ final class PinGateTests: XCTestCase {
         XCTAssertEqual(transport.calls("storage", "lock").count, 1)
         XCTAssertEqual(env.rootState, .locked)
     }
+
+    // Review 2026-09-29, M3: a store no PIN opens (restored onto another
+    // phone) had no way out; "Forgot PIN?" destroys it and starts over.
+    func testForgettingThePinDestroysTheStoreAndStartsOverAtThePinSetup() async throws {
+        let status = StatusBox()
+        let (env, transport) = environment(status)
+        await env.bootstrap()
+        XCTAssertEqual(env.rootState, .locked)
+        transport.onSend = { [weak transport] frame in
+            guard let transport, let token = frame.token else { return }
+            if frame.module == "storage", frame.method == "destroy" {
+                status.value = "plaintext"
+                transport.answer(token, "")
+            } else if frame.module == "storage", frame.method == "status" {
+                transport.answer(token, .string(status.value))
+            } else {
+                transport.answer(token, .null)
+            }
+        }
+        XCTAssertNil(await env.resetStore())
+        XCTAssertEqual(transport.calls("storage", "destroy").count, 1)
+        XCTAssertEqual(env.rootState, .setupPin)
+    }
 }

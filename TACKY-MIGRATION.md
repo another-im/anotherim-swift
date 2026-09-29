@@ -344,15 +344,14 @@ written against it.
   objects. The superproject's `mac-*` targets run it on a Mac over ssh
   (`mac/run.sh`, `MAC_HOST=user@mac`). It should refuse loudly off Darwin
   the way `android-lib` refuses without an NDK; today it has no such guard.
-- Do not vendor another-tacky here (ROBOTS.md §10.20), but a clone alone
-  must build (the user's rule of 2026-09-24, ROBOTS.md §10.103): since
-  2026-09-24 another-tacky is the nested submodule `./another-tacky` with
-  `update = none`, which `make deps` fetches, and the package path in
-  `project.yml` is written by `make project` in the order every client
-  uses -- `TACKY_ROOT` (or `TACKY=`), else `../another-tacky`, else the
-  nested one (README.md). Today that path ends in `another-xmpp-ffi`; when
-  Phase 0 produces the archive it ends in `dist/ios` (the Makefile's
-  `PACKAGE_DIR`), resolved the same way.
+- A clone alone builds (the user's rule of 2026-09-24, ROBOTS.md §10.103;
+  the superproject's ARCHITECTURE.md §9, 2026-09-29): the backend is the
+  nested submodule `./tacky` (another-tacky today, libtacky/libtacky when
+  the forge moves), and the Makefile's `backend` drives its
+  `platforms/ios.mk libtacky-ios` with every build tree under
+  `build/backend`. `project.yml` links the package at
+  `build/backend/AnotherTacky` whichever checkout built it (`TACKY=` names
+  another); README.md, "Building from a clean clone", has the targets.
 
 ## 7. Sizes
 
@@ -487,8 +486,8 @@ FFI crate's store is read (D1).
 
 ### 8.6 What the Mac will have to do first
 
-1. `make -f ios.mk libtacky-ios` (Phase 0), then `make project` here (the
-   package path now ends in `dist/ios`), then build and read the errors.
+1. `gmake backend` here (Phase 0, the backend's `platforms/ios.mk` into
+   `build/backend`), then `gmake app-ios`, and read the errors.
 2. The Swift 6 strict-concurrency verdicts: the actors, the `@MainActor`
    view models and the `Sendable` wire rows were written to pass, but
    nothing checked them.

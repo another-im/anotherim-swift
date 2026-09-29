@@ -2,50 +2,84 @@
 
 This is the source code for the another.im XMPP iOS app.
 
-## Build
-
-xcodegen and swiftlint should be installed with:
-
-```sh
-brew install xcodegen swiftlint
-```
+## Building from a clean clone (on a Mac)
 
 The app is the fifth host of Tacky's JSON protocol (TACKY-MIGRATION.md §2,
-§8): it links `another-tacky/dist/ios/AnotherTacky.xcframework` as a Swift
-package (`AnotherTacky`, C module `CTacky`), produced by the workspace's
-`ios.mk` on a Mac (`make -f ios.mk libtacky-ios`, or `make mac-libtacky-ios`
-from elsewhere over ssh). The backend is its own repository, and where its
-checkout is decides one line of `project.yml`, the package's `path`;
-xcodegen has no fallback logic of its own, so the Makefile resolves it, in
-this order: `TACKY=` (or `TACKY_ROOT`), else `../another-tacky` when one is
-there, else the nested submodule `./another-tacky`.
+§8): it links the backend's iOS archive, `AnotherTacky.xcframework`, as a
+Swift package (`AnotherTacky`, C module `CTacky`). The backend is the nested
+submodule `tacky/` (today's another-tacky, pinned by this repository; its
+own submodules are third-party pins), so a clone of this repository alone
+has everything the build reads, and the build writes only under `build/`.
 
-### From this clone
+What the Mac needs:
+
+- Xcode 16.1 or later (the first with the iOS 18.1 SDK), simulator runtime included
+  (`xcode-select -p` pointing at it; the project is Swift 6, the backend's
+  `Package.swift` swift-tools 6.0);
+- Homebrew: `brew install make cmake ninja tcl-tk xcodegen swiftlint`
+  -- GNU make 4.3 or later is `gmake` (macOS's own `make` is 3.81, too old
+  for the backend's `platforms/ios.mk`), `tcl-tk` provides the `tclsh9.0`
+  that bundles the backend's script image;
+- Rust through rustup, with the two iOS targets:
+  `rustup target add aarch64-apple-ios aarch64-apple-ios-sim`;
+- the network on the first build: the backend's make fetches the Tcl,
+  tcllib and LibreSSL source tarballs (pinned by checksum), and xcodebuild
+  resolves the app's other Swift packages.
 
 ```sh
-git clone --recursive ssh://git@dev.narayana.im/another-im/another-im-swift.git
+git clone --recurse-submodules ssh://git@dev.narayana.im/another-im/another-im-swift.git
 cd another-im-swift
-make deps       # fetches the nested another-tacky with its submodules
-make -C another-tacky -f ../ios.mk libtacky-ios   # CHECK: ios.mk lives in the workspace root today
-make project    # writes another-tacky/dist/ios into project.yml, runs xcodegen
+gmake deps        # only if the clone was not recursive: the nested backend
+gmake backend     # build/backend/AnotherTacky: the xcframework + Package.swift
+gmake app-ios     # xcodegen, then an unsigned simulator build
+gmake test        # AnotherIMTests on a simulator
+gmake archive     # a Release device archive, signed as project.yml says
 ```
 
-`another-tacky` is a submodule of this repository with `update = none`, so
-the recursive clone does not fetch it; `make deps` does. `make project`
-rewrites the marked `path:` line of `project.yml` to the nested checkout and
-runs `xcodegen .`; that rewrite is a local change to a committed file and
-is not to be committed with the nested path. `make help` lists the targets.
+`gmake help` lists every target. What they are:
+
+| target | what it does |
+|---|---|
+| `backend` (`xcframework`) | `make -C tacky -f platforms/ios.mk libtacky-ios` with every tree under `build/backend`: per slice LibreSSL, libomemo-c, tacky-omemo, the Rust core (`ios/`), the interpreter and the merged archive (`tacky/ios-<sdk>`), tarballs (`deps/`, `dl/`), and the package `project.yml` links (`AnotherTacky/`) |
+| `project` | `xcodegen generate` from `project.yml` |
+| `app-ios` | simulator build (`IOS_DESTINATION`, `BUILD_SIGNING=CODE_SIGNING_ALLOWED=NO`, `CONFIG=Debug`) |
+| `app-macos` | the app on an Apple-silicon Mac, "Designed for iPad" (`MACOS_DESTINATION`); it runs the device slice, so it needs no macOS slice of the backend |
+| `app` | both of the above |
+| `archive` | `build/AnotherIM.xcarchive` (`ARCHIVE_DESTINATION=generic/platform=iOS`, `ARCHIVE_SIGNING`, e.g. `DEVELOPMENT_TEAM=…`) |
+| `test` | `xcodebuild test` on `TEST_DESTINATION` (`platform=iOS Simulator,name=iPhone 16`), results in `build/AnotherIM.xcresult` |
+| `clean`, `clean-backend`, `distclean` | the Xcode project and DerivedData; `build/backend`; both |
+
+`XCODEBUILD_FLAGS` goes on every xcodebuild line (`-allowProvisioningUpdates`,
+`-quiet`). `app-*`, `archive` and `test` build the backend first only when
+`build/backend/AnotherTacky/Package.swift` is missing; `gmake backend`
+rebuilds it on request.
+
+The nested checkout is only read, with one exception the backend's make does
+not yet let a caller move: its `ios-lib` copies each slice's archive to
+`tacky/dist/libtacky-<sdk>.a` (ignored by the backend's `.gitignore`) before
+`platforms/ios.mk` folds the two.
 
 ### From the another-im workspace
 
-The workspace pins another-tacky beside this repository, so `xcodegen .` on
-its own works (the committed path is `../another-tacky/dist/ios`), `make
-deps` fetches nothing, and `make project` leaves `project.yml` as committed.
+`TACKY=` names a backend checkout other than the nested one; the output
+still lands in `build/backend`, so `project.yml` is the same:
+
+```sh
+gmake -C another-im-swift app-ios TACKY=../another-tacky
+```
+
+From a Linux machine the workspace's `mac/run.sh` (`MAC_HOST=user@mac`)
+syncs the tree to a Mac and runs a command there, e.g.
+`mac/run.sh gmake -C another-im-swift backend app-ios TACKY=../another-tacky`.
 
 ### What has run, and what has not
 
-Nothing here has been compiled on a Mac (this tree was written on Linux,
-where there is no xcodegen, no Xcode and no Swift). What has run: the
+Nothing here has been compiled on a Mac, and none of the steps above has
+been run (this tree was written on Linux, where there is no xcodegen, no
+Xcode and no Swift): the Makefile, the backend's `platforms/ios.mk` it
+drives and the destinations it names are unexecuted. What has run: the
+nested checkout's completeness at its pin, `make -n backend` from a
+scratch recursive clone (every path resolves), and the
 backend side, in the workspace's Linux container -- `make check-ios-surface`
 (every frame the Swift sends is recorded in
 `another-tacky/tests/taco/ios_surface.tcl`) and

@@ -1,8 +1,11 @@
-[submodule "another-tacky"]
-	path = another-tacky
+# The backend, nested and pinned: today's another-tacky. When the backend
+# moves to its own organisation this URL becomes libtacky/libtacky (the
+# superproject's docs/ARCHITECTURE.md §9); the path stays tacky/.
+# Its submodules are third-party pins only (tacky-omemo's libomemo-c,
+# tacky-media's libdatachannel); a recursive clone brings them. The iOS
+# archive reads the first and not the second: on the phone media belongs to
+# WebRTC.xcframework under the backend's `host` media backend.
+[submodule "tacky"]
+	path = tacky
 	url = ssh://git@dev.narayana.im/another-im/another-tacky.git
 	branch = master
-	# For a clone of this repository alone: `make deps` fetches it. A recursive
-	# clone skips it, since the another-im workspace carries the same checkout
-	# beside this one and `make project` prefers that (README.md).
-	update = none

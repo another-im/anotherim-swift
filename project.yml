@@ -23,17 +23,14 @@ options:
     rm -rf ./AnotherIM.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
 
 packages:
-  # The backend: another-tacky's iOS archive as a Swift package
-  # (TACKY-MIGRATION.md Phase 0, ios.mk `libtacky-ios`: product AnotherTacky,
-  # C module CTacky with tacky.h). Where that checkout is: beside this
-  # repository -- the another-im workspace, the path committed here -- or the
-  # nested submodule ./another-tacky of a clone of this repository alone.
-  # xcodegen has no fallback logic, so `make project` resolves it (TACKY= or
-  # TACKY_ROOT, else ../another-tacky, else ./another-tacky; README.md) and
-  # rewrites the marked line below before running xcodegen. With the
-  # workspace layout the line is left as committed.
+  # The backend: the nested tacky/ checkout's iOS archive as a Swift package
+  # (product AnotherTacky, C module CTacky with tacky.h), which `make backend`
+  # builds through the backend's platforms/ios.mk into build/backend
+  # (README.md, "Building from a clean clone"). The path is fixed: a backend
+  # checkout elsewhere is named to the Makefile (TACKY=), not here, and its
+  # package lands at the same place.
   AnotherTacky:
-    path: ../another-tacky/dist/ios   # tacky-path: written by `make project`
+    path: build/backend/AnotherTacky
   SwiftfulRouting:
     url: https://github.com/SwiftfulThinking/SwiftfulRouting
     majorVersion: 5.3.5
@@ -52,7 +49,7 @@ packages:
 
 settings:
   DEVELOPMENT_TEAM: K78H7BT98L
-  # AnotherTacky.xcframework has arm64 slices only (ios.mk IOS_SDKS); an
+  # AnotherTacky.xcframework has arm64 slices only (platforms/ios.mk IOS_SDKS); an
   # x86_64 simulator link would find no archive to link.
   EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
 

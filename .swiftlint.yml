@@ -125,6 +125,10 @@ unused_declaration:
 
 # paths to ignore during linting. Takes precedence over `included`.
 excluded:
+  # the nested backend checkout and what `make backend` builds from it
+  # (third-party Package.swift files, the generated AnotherTacky package)
+  - tacky
+  - build
   - xmls
   - Legacy
   - Legacy2

@@ -96,4 +96,7 @@ the layout (2026-09-24): a module's repository is cloned and built with
 
 Copyright (c) 2024 Narayana OÜ
 
-Licensed under GPL License Version 3.
+Licensed under the Mozilla Public License 2.0 (`LICENSE`). The backend it
+embeds, libtacky (the nested `tacky/`), is GPL-3.0, so an app build that links
+it is distributed under the GPL-3.0 terms as a whole; MPL-2.0 is compatible
+with that.

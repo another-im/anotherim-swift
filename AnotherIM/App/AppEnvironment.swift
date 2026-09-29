@@ -31,6 +31,10 @@ final class AppEnvironment: ObservableObject {
     @Published private(set) var lockInfo: StorageLockInfo?
     /// Every configured account, as last read from the backend.
     @Published private(set) var accounts: [AccountRecord] = []
+    /// The refused certificate the root screen asks about now (CERTPIN,
+    /// Features/Certificates); the rest wait in `certificateQueue`.
+    @Published private(set) var pendingCertificate: UntrustedCertificate?
+    var certificateQueue: [UntrustedCertificate] = []
 
     let logger: AppLogger
     private var bootstrapTask: Task<Void, Never>?
@@ -886,6 +890,9 @@ extension AppEnvironment {
                 saveMuteMirror(mirror)
             }
 
+        case .certificateUntrusted(let certificate):
+            noteUntrustedCertificate(certificate)
+
         case .backendDead(let reason):
             rootState = .failed(reason.isEmpty ? "The backend stopped." : reason)
 
@@ -925,6 +932,44 @@ extension AppEnvironment {
     /// Whether a chat is muted, as the app last saw it.
     func isMuted(account: BareJID, jid: String) -> Bool {
         muteMirror.isMuted(account: account.rawValue, jid: ChatEntry.stripJoin(jid))
+    }
+}
+
+// MARK: - Certificates that do not verify (CERTPIN)
+extension AppEnvironment {
+    /// Queue a refused certificate for the root screen's sheet. The same
+    /// server asked about again (the connection and a transfer at once)
+    /// replaces its question rather than adding one.
+    func noteUntrustedCertificate(_ certificate: UntrustedCertificate) {
+        certificateQueue.removeAll { $0.account == certificate.account && $0.host == certificate.host }
+        if let current = pendingCertificate, current.account == certificate.account, current.host == certificate.host {
+            pendingCertificate = certificate
+            return
+        }
+        if pendingCertificate == nil {
+            pendingCertificate = certificate
+        } else {
+            certificateQueue.append(certificate)
+        }
+    }
+
+    /// Close the question with nothing stored; the next one, if any, follows.
+    func dismissPendingCertificate() {
+        pendingCertificate = certificateQueue.isEmpty ? nil : certificateQueue.removeFirst()
+    }
+
+    /// "Trust this certificate": pin exactly the pending one for its host.
+    func trustPendingCertificate() async throws {
+        guard let certificate = pendingCertificate else { return }
+        try await api().accountTrustCertificate(certificate.account, host: certificate.host, sha256: certificate.sha256)
+        dismissPendingCertificate()
+    }
+
+    /// "Ignore for 7 days": any failing certificate on the pending host, for a week.
+    func ignorePendingCertificate() async throws {
+        guard let certificate = pendingCertificate else { return }
+        _ = try await api().accountIgnoreCertificateErrors(certificate.account, host: certificate.host)
+        dismissPendingCertificate()
     }
 }
 

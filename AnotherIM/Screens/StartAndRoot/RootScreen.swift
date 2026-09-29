@@ -13,8 +13,10 @@ enum RootState: Equatable {
 
 /// The root switch over `AppEnvironment.rootState`: the storage gate (PIN
 /// setup or unlock), the welcome card, the tabs. The certificate-approval
-/// sheet of the FFI app is gone (TACKY-MIGRATION.md §5, D3): the backend's
-/// TLS policy decides and reports a failure as `conn ConnError`.
+/// sheet of the FFI app went with it (TACKY-MIGRATION.md §5, D3) and came
+/// back as the backend's: a certificate its TLS refused arrives as `account
+/// CertificateUntrusted` and is asked about here (CertificatePromptSheet,
+/// Features/Certificates), the user's answer stored by the backend.
 struct RootScreen: View {
     @EnvironmentObject private var env: AppEnvironment
 
@@ -24,6 +26,13 @@ struct RootScreen: View {
             if let calls = env.calls {
                 CallOverlay(calls: calls)
             }
+        }
+        .sheet(item: Binding(
+            get: { env.pendingCertificate },
+            set: { if $0 == nil { env.dismissPendingCertificate() } }
+        )) { certificate in
+            CertificatePromptSheet(certificate: certificate)
+                .environmentObject(env)
         }
     }
 

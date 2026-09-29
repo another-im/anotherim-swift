@@ -96,6 +96,31 @@ extension TackyAPI {
     func accountAddFromUri(_ uri: String) async throws -> String {
         try await backend.request(TackyWire.Account.addFromUri(uri: uri)).stringValue
     }
+
+    // Certificates that do not verify (another-tacky's account.tcl, CERTPIN):
+    // what the account holds, and the user's two answers to an
+    // `account CertificateUntrusted`. Either answer reconnects an enabled
+    // account; the backend does that.
+
+    /// The pins and exceptions of the account, one entry per host.
+    func accountCertificates(_ acc: String) async throws -> [TackyTypes.CertificateTrust] {
+        try await backend.request(TackyWire.Account.certificates(acc: acc)).arrayValue.map(TackyTypes.CertificateTrust.init(fromWire:))
+    }
+
+    /// Pin exactly this certificate (its SHA-256, as the event gave it) for the host.
+    func accountTrustCertificate(_ acc: String, host: String, sha256: String) async throws {
+        _ = try await backend.request(TackyWire.Account.trustCertificate(acc: acc, host: host, sha256: sha256))
+    }
+
+    /// Accept any failing certificate on the host for seven days; answers the end (seconds since the epoch).
+    func accountIgnoreCertificateErrors(_ acc: String, host: String) async throws -> Int64 {
+        try await backend.request(TackyWire.Account.ignoreCertificateErrors(acc: acc, host: host)).int64Value
+    }
+
+    /// Forget the pin and the exception for the host.
+    func accountUntrustCertificate(_ acc: String, host: String) async throws {
+        _ = try await backend.request(TackyWire.Account.untrustCertificate(acc: acc, host: host))
+    }
 }
 
 // MARK: - Connection lifecycle

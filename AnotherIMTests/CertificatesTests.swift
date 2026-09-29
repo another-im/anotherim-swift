@@ -1,0 +1,58 @@
+@testable import AnotherIM
+import XCTest
+
+/// `account CertificateUntrusted` read into the app's vocabulary (CERTPIN,
+/// Features/Certificates): the facts the prompt shows, and the queue the
+/// root screen asks from.
+@MainActor
+final class CertificatesTests: XCTestCase {
+    private let sha = Array(repeating: "AB", count: 32).joined(separator: ":")
+
+    private func event(_ extra: [String: JSONValue] = [:]) -> TackyEvent {
+        var args: [String: JSONValue] = [
+            "acc": "me@example.org", "source": "xmpp", "host": "example.org",
+            "reason": "self_signed", "sha256": .string(sha),
+            "subject": "CN=example.org", "issuer": "CN=example.org",
+            "not_before": 1_700_000_000, "not_after": 1_800_000_000,
+            "detail": "invalid peer certificate: UnknownIssuer",
+            "changed": false, "previous_sha256": "", "exception_ended": false,
+        ]
+        for (k, v) in extra { args[k] = v }
+        return TackyEvent(module: "account", name: "<CertificateUntrusted>", args: .object(args))
+    }
+
+    func testTheEventCarriesWhatTheUserNeedsToDecide() {
+        guard case .certificateUntrusted(let c) = XMPPEvent(event()).kind else {
+            return XCTFail("not read as a refused certificate")
+        }
+        XCTAssertEqual(c.account, "me@example.org")
+        XCTAssertEqual(c.host, "example.org")
+        XCTAssertEqual(c.sha256, sha)
+        XCTAssertEqual(c.notAfter, 1_800_000_000)
+        XCTAssertFalse(c.changed)
+        XCTAssertTrue(c.reasonText.contains("self-signed"))
+    }
+
+    func testAChangedCertificateNamesThePinItReplaced() {
+        guard case .certificateUntrusted(let c) = XMPPEvent(event(["changed": true, "previous_sha256": "CD:CD"])).kind else {
+            return XCTFail("not read as a refused certificate")
+        }
+        XCTAssertTrue(c.changed)
+        XCTAssertEqual(c.previousSha256, "CD:CD")
+    }
+
+    func testTheSameServerAskedTwiceIsOneQuestionAndDismissGoesToTheNext() {
+        let env = AppEnvironment.makeForTesting(transport: FakeTransport())
+        let first = UntrustedCertificate(event().args)
+        let again = UntrustedCertificate(event(["reason": "expired"]).args)
+        let other = UntrustedCertificate(event(["host": "upload.example.org"]).args)
+        env.noteUntrustedCertificate(first)
+        env.noteUntrustedCertificate(other)
+        env.noteUntrustedCertificate(again)
+        XCTAssertEqual(env.pendingCertificate?.reason, "expired")
+        env.dismissPendingCertificate()
+        XCTAssertEqual(env.pendingCertificate?.host, "upload.example.org")
+        env.dismissPendingCertificate()
+        XCTAssertNil(env.pendingCertificate)
+    }
+}

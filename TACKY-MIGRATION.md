@@ -203,12 +203,17 @@ New directory `AnotherIM/Tacky/`, no UI changes yet:
 - `TackyAPI.swift`: one typed method per frame the app sends, named after
   `ui/src/protocol/api.ts`. The account key is `acc`, never `jid`. Timestamps
   are microseconds.
-- Configuration: `--transient 0`, `-app-name another-im-ios` (since 0.14 every
-  host keeps its profile under `<base>/tacky/<product>`, ONE-CLIENT.md §0.8;
-  the explicit `--config-dir/--data-dir/--cache-dir`
-  under the app-group container so files get the same
-  `completeUntilFirstUserAuthentication` protection the app sets today,
-  `--media-backend host`.
+- Configuration: `--transient 0`, `-app-name another-im-ios` (every host
+  keeps its profile under `<base>/libtacky/<product>`, ONE-CLIENT.md §0.8
+  and another-tacky's appdirs); the explicit
+  `--config-dir/--data-dir/--cache-dir` under the app's **own** Application
+  Support, with the `completeUntilFirstUserAuthentication` protection the
+  app sets and excluded from backups -- not the app-group container, where
+  taco's profile lock and SQLite's WAL locks got the app killed on every
+  suspend (0xdead10cc; review 2026-09-29, H1), and not in a backup, whose
+  copy no PIN could open on another phone (M3). An older build's
+  `<app group>/tacky/another-im-ios` is moved across once
+  (`AppSharedPaths.moveLegacyProfile`); `--media-backend host`.
 - A `FakeTransport` for XCTest, the Swift twin of
   `another-im-web/test/fake-transport.ts`: frames out, events in.
 
@@ -389,7 +394,7 @@ assume anything unexecuted is broken.
 | `TackyBackend.swift` | the actor: integer tokens, one reply per request or `TackyError.backend(message)`, a 120 s timeout that names the frame, events fanned out in emitted order, `backend Dead` failing every pending request |
 | `TackyAPI.swift` | one typed method per frame, named as `another-im-web/ui/src/protocol/api.ts`; `acc` for the account, `chat` under `message`; notifies return nothing |
 | `Wire.swift` | the rows: `ChatEntry`, `TackyMessage`, `TackyAttachment`, `RosterItem`, `TackyPresence`, `OmemoTrustRow`, `CallRow`, `UploadSlot`, `DataForm`, `DeviceLink`, `StorageStatus`, `StorageLockInfo`, … -- microsecond stamps, `dateFromMicroseconds` |
-| `TackyConfiguration.swift` | the argument list (`-transient 0 -app-name another-im-ios -config-dir … -media-backend host -client-name "another.im (iOS)" -client-form phone|tablet`) and the profile under `<app group>/tacky/another-im-ios/{config,data,cache}` |
+| `TackyConfiguration.swift` | the argument list (`-transient 0 -app-name another-im-ios -config-dir … -media-backend host -client-name "another.im (iOS)" -client-form phone|tablet`) and the profile under `<Application Support>/libtacky/another-im-ios/{config,data,cache}` (out of the app group, out of backups) |
 
 `AnotherIM/XMPP/` keeps its name and three files: `Runtime/XMPPRuntime.swift`
 (the actor over `TackyBackend`: `start/stop`, `events() -> AsyncStream<XMPPEvent>`,

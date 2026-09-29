@@ -7,11 +7,13 @@ import UIKit
 /// `-transient 0` is the one that matters: `taco_type`'s default is 1, and
 /// then nothing is persisted. `-app-name another-im-ios` names the product
 /// (ONE-CLIENT.md §0.8: every client keeps its profile under
-/// `<base>/tacky/<product>`); the three directories are still passed
-/// explicitly so they land in the app-group container, where the files get
-/// the `completeUntilFirstUserAuthentication` protection the app sets, and
-/// where the Notification Service Extension can read what the app leaves
-/// for it (the mute mirror, `AppSharedPaths.muteMirrorURL`).
+/// `<base>/libtacky/<product>`); the three directories are still passed
+/// explicitly so they land in the app's own Application Support, where the
+/// files get the `completeUntilFirstUserAuthentication` protection the app
+/// sets and stay out of backups -- and not in the app-group container,
+/// whose locks iOS kills a suspending app for (`AppSharedPaths`, review
+/// 2026-09-29, H1). What the Notification Service Extension reads (the mute
+/// mirror, `AppSharedPaths.muteMirrorURL`) is still in the container.
 ///
 /// `-media-backend host`: media belongs to WebRTC.xcframework in the app
 /// (media_host.tcl); the archive is built without libdatachannel.
@@ -31,7 +33,7 @@ enum TackyConfiguration {
         let cache: URL
     }
 
-    /// `<app group container>/tacky/another-im-ios/{config,data,cache}`.
+    /// `<the app's Application Support>/libtacky/another-im-ios/{config,data,cache}`.
     static func directories() throws -> Directories {
         let base = try AppSharedPaths.tackyRootURL()
         let dirs = Directories(

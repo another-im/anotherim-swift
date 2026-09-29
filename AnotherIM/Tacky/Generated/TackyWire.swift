@@ -204,9 +204,8 @@ enum TackyTypes {
         /// A note's length, in milliseconds.
         var duration: Int?
         var encrypted: Bool?
-        /// What `message media` adds to a row's attachments (MEDIA.md §4, `file describe`): the file's hash, where the backend has a plaintext copy on disk, whether it holds the file as ciphertext instead, whether a thumbnail exists, and whether it is on disk at all.
+        /// What `message media` adds to a row's attachments (MEDIA.md §4, `file describe`): the file's hash, where the backend has a plaintext copy on disk, whether it holds the file as ciphertext instead, and whether it is on disk at all. Thumbnails are the host's own, decoded from the bytes `file read` hands it.
         var hash: String?
-        var hasthumb: Bool?
         /// `voice` or `video_note` for a recorded note, '' for any other file.
         var kind: String?
         var localpath: String?
@@ -226,7 +225,6 @@ enum TackyTypes {
         var thumbHeight: Int
         /// The thumbnail's size, as XEP-0264 defines those attributes.
         var thumbWidth: Int
-        var thumbpath: String?
         var type: String
         var url: String
         /// The object as it came, with the fields the schema does not name.
@@ -529,9 +527,7 @@ enum TackyTypes {
         var downloaded: Bool?
         var encrypted: Bool?
         var hash: String?
-        var hasthumb: Bool?
         var localpath: String?
-        var thumbpath: String?
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -1607,14 +1603,12 @@ enum TackyTypes {
         var direction: String?
         var encrypted: Bool?
         var error: String?
-        var hasthumb: Bool?
         var id: Int?
         var loaded: Int?
         var localpath: String?
         var message: Int?
         var peer: String?
         var state: String?
-        var thumbpath: String?
         var total: Int?
         var transport: String?
         var url: String?
@@ -2497,7 +2491,6 @@ extension TackyTypes.Attachment: TackyWireValue, Codable {
             duration: value["duration"].isNull ? nil : Int(fromWire: value["duration"]),
             encrypted: value["encrypted"].isNull ? nil : Bool(fromWire: value["encrypted"]),
             hash: value["hash"].isNull ? nil : String(fromWire: value["hash"]),
-            hasthumb: value["hasthumb"].isNull ? nil : Bool(fromWire: value["hasthumb"]),
             kind: value["kind"].isNull ? nil : String(fromWire: value["kind"]),
             localpath: value["localpath"].isNull ? nil : String(fromWire: value["localpath"]),
             mime: String(fromWire: value["mime"]),
@@ -2511,7 +2504,6 @@ extension TackyTypes.Attachment: TackyWireValue, Codable {
             thumb: String(fromWire: value["thumb"]),
             thumbHeight: Int(fromWire: value["thumb_height"]),
             thumbWidth: Int(fromWire: value["thumb_width"]),
-            thumbpath: value["thumbpath"].isNull ? nil : String(fromWire: value["thumbpath"]),
             type: String(fromWire: value["type"]),
             url: String(fromWire: value["url"]),
             raw: value
@@ -2524,7 +2516,6 @@ extension TackyTypes.Attachment: TackyWireValue, Codable {
         if let value = self.duration { out["duration"] = value.wireValue }
         if let value = self.encrypted { out["encrypted"] = value.wireValue }
         if let value = self.hash { out["hash"] = value.wireValue }
-        if let value = self.hasthumb { out["hasthumb"] = value.wireValue }
         if let value = self.kind { out["kind"] = value.wireValue }
         if let value = self.localpath { out["localpath"] = value.wireValue }
         out["mime"] = self.mime.wireValue
@@ -2538,7 +2529,6 @@ extension TackyTypes.Attachment: TackyWireValue, Codable {
         out["thumb"] = self.thumb.wireValue
         out["thumb_height"] = self.thumbHeight.wireValue
         out["thumb_width"] = self.thumbWidth.wireValue
-        if let value = self.thumbpath { out["thumbpath"] = value.wireValue }
         out["type"] = self.type.wireValue
         out["url"] = self.url.wireValue
         return .object(out)
@@ -3159,9 +3149,7 @@ extension TackyTypes.FileDescribeReply: TackyWireValue, Codable {
             downloaded: value["downloaded"].isNull ? nil : Bool(fromWire: value["downloaded"]),
             encrypted: value["encrypted"].isNull ? nil : Bool(fromWire: value["encrypted"]),
             hash: value["hash"].isNull ? nil : String(fromWire: value["hash"]),
-            hasthumb: value["hasthumb"].isNull ? nil : Bool(fromWire: value["hasthumb"]),
             localpath: value["localpath"].isNull ? nil : String(fromWire: value["localpath"]),
-            thumbpath: value["thumbpath"].isNull ? nil : String(fromWire: value["thumbpath"]),
             raw: value
         )
     }
@@ -3171,9 +3159,7 @@ extension TackyTypes.FileDescribeReply: TackyWireValue, Codable {
         if let value = self.downloaded { out["downloaded"] = value.wireValue }
         if let value = self.encrypted { out["encrypted"] = value.wireValue }
         if let value = self.hash { out["hash"] = value.wireValue }
-        if let value = self.hasthumb { out["hasthumb"] = value.wireValue }
         if let value = self.localpath { out["localpath"] = value.wireValue }
-        if let value = self.thumbpath { out["thumbpath"] = value.wireValue }
         return .object(out)
     }
 
@@ -5555,14 +5541,12 @@ extension TackyTypes.FileUpdateEvent: TackyEventArgs, Codable {
             direction: value["direction"].isNull ? nil : String(fromWire: value["direction"]),
             encrypted: value["encrypted"].isNull ? nil : Bool(fromWire: value["encrypted"]),
             error: value["error"].isNull ? nil : String(fromWire: value["error"]),
-            hasthumb: value["hasthumb"].isNull ? nil : Bool(fromWire: value["hasthumb"]),
             id: value["id"].isNull ? nil : Int(fromWire: value["id"]),
             loaded: value["loaded"].isNull ? nil : Int(fromWire: value["loaded"]),
             localpath: value["localpath"].isNull ? nil : String(fromWire: value["localpath"]),
             message: value["message"].isNull ? nil : Int(fromWire: value["message"]),
             peer: value["peer"].isNull ? nil : String(fromWire: value["peer"]),
             state: value["state"].isNull ? nil : String(fromWire: value["state"]),
-            thumbpath: value["thumbpath"].isNull ? nil : String(fromWire: value["thumbpath"]),
             total: value["total"].isNull ? nil : Int(fromWire: value["total"]),
             transport: value["transport"].isNull ? nil : String(fromWire: value["transport"]),
             url: value["url"].isNull ? nil : String(fromWire: value["url"]),
@@ -5576,14 +5560,12 @@ extension TackyTypes.FileUpdateEvent: TackyEventArgs, Codable {
         if let value = self.direction { out["direction"] = value.wireValue }
         if let value = self.encrypted { out["encrypted"] = value.wireValue }
         if let value = self.error { out["error"] = value.wireValue }
-        if let value = self.hasthumb { out["hasthumb"] = value.wireValue }
         if let value = self.id { out["id"] = value.wireValue }
         if let value = self.loaded { out["loaded"] = value.wireValue }
         if let value = self.localpath { out["localpath"] = value.wireValue }
         if let value = self.message { out["message"] = value.wireValue }
         if let value = self.peer { out["peer"] = value.wireValue }
         if let value = self.state { out["state"] = value.wireValue }
-        if let value = self.thumbpath { out["thumbpath"] = value.wireValue }
         if let value = self.total { out["total"] = value.wireValue }
         if let value = self.transport { out["transport"] = value.wireValue }
         if let value = self.url { out["url"] = value.wireValue }
@@ -8199,7 +8181,7 @@ enum TackyWire {
         }
     }
 
-    /// `file`: Attachments on disk: downloads, reads, thumbnails, exports, and the direct (Jingle) file offers of JINGLE-FT.md.
+    /// `file`: Attachments on disk: downloads, reads, exports, and the direct (Jingle) file offers of JINGLE-FT.md.
     enum File {
         /// Accept a direct file offer (JINGLE-FT.md §3.3).
         static func accept(acc: String, id: Int) -> TackyRequestFrame<String> {
@@ -8227,25 +8209,23 @@ enum TackyWire {
             return TackyRequestFrame<String>(module: "file", method: "decline", args: args)
         }
 
-        /// What is on disk for a source, without transferring or rendering anything.
-        static func describe(acc: String, path: String, thumbmax: Int, url: String) -> TackyRequestFrame<TackyTypes.FileDescribeReply> {
+        /// What is on disk for a source, without transferring anything.
+        static func describe(acc: String, path: String, url: String) -> TackyRequestFrame<TackyTypes.FileDescribeReply> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
             args["path"] = JSONValue.string(path)
-            args["thumbmax"] = JSONValue.number(Double(thumbmax))
             args["url"] = JSONValue.string(url)
             return TackyRequestFrame<TackyTypes.FileDescribeReply>(module: "file", method: "describe", args: args)
         }
 
         /// Fetch a source to disk and answer the local path; empty on failure.
-        static func download(acc: String, url: String, auto: Bool? = nil, from: String? = nil, path: String? = nil, thumbmax: Int? = nil) -> TackyRequestFrame<String> {
+        static func download(acc: String, url: String, auto: Bool? = nil, from: String? = nil, path: String? = nil) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
             args["url"] = JSONValue.string(url)
             if let value = auto { args["auto"] = JSONValue.number(value ? 1 : 0) }
             if let value = from { args["from"] = JSONValue.string(value) }
             if let value = path { args["path"] = JSONValue.string(value) }
-            if let value = thumbmax { args["thumbmax"] = JSONValue.number(Double(value)) }
             return TackyRequestFrame<String>(module: "file", method: "download", args: args)
         }
 
@@ -8296,16 +8276,6 @@ enum TackyWire {
             args["personal"] = JSONValue.number(personal ? 1 : 0)
             args["size"] = JSONValue.number(Double(size))
             return TackyRequestFrame<String>(module: "file", method: "slot", args: args)
-        }
-
-        /// The PNG thumbnail of a source at -max pixels.
-        static func thumb(acc: String, max: Int, path: String? = nil, url: String? = nil) -> TackyRequestFrame<Data> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["max"] = JSONValue.number(Double(max))
-            if let value = path { args["path"] = JSONValue.string(value) }
-            if let value = url { args["url"] = JSONValue.string(value) }
-            return TackyRequestFrame<Data>(module: "file", method: "thumb", args: args)
         }
 
         /// The host finished a `file <Transfer>` (the host transfer backend). Tcl: the `done` method (snit keeps `transferDone` for itself). No -acc: the taco routes it to its transfer object (`_routeToClient`).
@@ -8677,14 +8647,13 @@ enum TackyWire {
         }
 
         /// A chat's messages with media of one kind, newest first.
-        static func media(acc: String, chat: String, kind: String, before: Int64? = nil, limit: Int? = nil, thumbmax: Int? = nil) -> TackyRequestFrame<[TackyTypes.Message]> {
+        static func media(acc: String, chat: String, kind: String, before: Int64? = nil, limit: Int? = nil) -> TackyRequestFrame<[TackyTypes.Message]> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
             args["chat"] = JSONValue.string(chat)
             args["kind"] = JSONValue.string(kind)
             if let value = before { args["before"] = JSONValue.number(Double(value)) }
             if let value = limit { args["limit"] = JSONValue.number(Double(value)) }
-            if let value = thumbmax { args["thumbmax"] = JSONValue.number(Double(value)) }
             return TackyRequestFrame<[TackyTypes.Message]>(module: "message", method: "media", args: args)
         }
 
@@ -10105,7 +10074,6 @@ enum TackyWire {
         "file.plainCopy": .request,
         "file.read": .request,
         "file.slot": .request,
-        "file.thumb": .request,
         "file.transferDone": .notify,
         "file.transferProgress": .notify,
         "file.uncache": .notify,

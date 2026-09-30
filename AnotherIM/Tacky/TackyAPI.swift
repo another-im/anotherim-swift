@@ -721,8 +721,12 @@ extension TackyAPI {
     }
 
     /// Publish this account's own picture (XEP-0084); the new one arrives as an `avatar Update`.
-    func avatarPublish(_ acc: String, data: Data, type: String = "image/png", width: Int, height: Int) async throws {
-        _ = try await backend.request(TackyWire.Avatar.publish(acc: acc, data: data, height: height, type: type, width: width))
+    /// A `type` other than `image/png` needs `png` beside it (every XEP-0084
+    /// avatar offers a PNG, and its hash names the avatar): the backend
+    /// refuses the publish without one. Both callers encode a PNG, so they
+    /// send `data` alone.
+    func avatarPublish(_ acc: String, data: Data, type: String = "image/png", png: Data? = nil, width: Int, height: Int) async throws {
+        _ = try await backend.request(TackyWire.Avatar.publish(acc: acc, data: data, height: height, png: png, type: type, width: width))
     }
 
     func avatarDisable(_ acc: String) async throws {

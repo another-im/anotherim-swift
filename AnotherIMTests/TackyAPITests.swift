@@ -309,6 +309,25 @@ final class TackyAPITests: XCTestCase {
         }
     }
 
+    func testAvatarPublishSendsAPngAloneAndAPngBesideAnotherType() async throws {
+        let (api, transport) = try await makeAPI()
+        transport.answerRequests { _ in "" }
+        try await api.avatarPublish("ann@example.org", data: Data([1, 2, 3]), width: 128, height: 128)
+        let png = try XCTUnwrap(transport.last("avatar", "publish"))
+        XCTAssertNotNil(png.token)
+        XCTAssertEqual(png.args, ["acc": "ann@example.org", "data": "AQID", "type": "image/png", "width": 128, "height": 128])
+        XCTAssertNil(png.args.objectValue["png"])
+
+        // libtacky refuses a JPEG without its PNG; the PNG rides as base64.
+        try await api.avatarPublish(
+            "ann@example.org", data: Data([4, 5, 6]), type: "image/jpeg", png: Data([1, 2, 3]), width: 128, height: 128
+        )
+        let jpeg = try XCTUnwrap(transport.last("avatar", "publish"))
+        XCTAssertEqual(jpeg.args["type"], "image/jpeg")
+        XCTAssertEqual(jpeg.args["data"], "BAUG")
+        XCTAssertEqual(jpeg.args["png"], "AQID")
+    }
+
     // MARK: - Server capabilities
 
     func testCapsSoftwareVersionReadsTheReplyAndThrowsARefusal() async throws {

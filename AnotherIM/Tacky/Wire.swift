@@ -604,7 +604,8 @@ struct TackyPresence: Equatable, Sendable {
     }
 }
 
-/// `vcard fetch` / `vcard get`.
+/// `vcard fetch` (a VcardCard) / `vcard get` (a VcardGetReply, with `fetched`):
+/// the four name fields, the only ones a screen shows yet.
 struct VCardInfo: Equatable, Sendable {
     let fullName: String
     let given: String
@@ -618,6 +619,15 @@ struct VCardInfo: Equatable, Sendable {
         family = value["family"].stringValue
         nickname = value["nickname"].stringValue
         fetched = value["fetched"].bool ?? true
+    }
+
+    /// `vcard fetch`'s VcardCard: a contact's card, fetched by definition.
+    init(card: TackyTypes.VcardCard) {
+        fullName = card.fn ?? ""
+        given = card.given ?? ""
+        family = card.family ?? ""
+        nickname = card.nickname ?? ""
+        fetched = true
     }
 }
 

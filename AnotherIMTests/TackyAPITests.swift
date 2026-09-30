@@ -310,4 +310,30 @@ final class TackyAPITests: XCTestCase {
             XCTAssertEqual(error as? TackyError, .backend("service-unavailable"))
         }
     }
+
+    // MARK: - vCards
+
+    func testVcardFetchReadsTheNameFieldsOfAWholeCard() async throws {
+        let (api, transport) = try await makeAPI()
+        transport.answerRequests { _ in
+            [
+                "fn": "Reed Richards", "given": "Reed", "family": "Richards", "nickname": "reed",
+                "email": ["reed@example.org", "r@work.example"], "tel": ["+372 555 0100"],
+                "url": "", "org": "", "orgunit": "", "title": "", "role": "", "bday": "", "desc": ""
+            ]
+        }
+        let card = try await api.vcardFetch("ann@example.org", jid: "reed@example.org")
+        XCTAssertEqual(card.fullName, "Reed Richards")
+        XCTAssertEqual(card.given, "Reed")
+        XCTAssertEqual(card.family, "Richards")
+        XCTAssertEqual(card.nickname, "reed")
+        XCTAssertTrue(card.fetched)
+        XCTAssertEqual(transport.last("vcard", "fetch")?.args, ["acc": "ann@example.org", "jid": "reed@example.org"])
+
+        // A card without a name reads as empty fields, not as a failure.
+        transport.answerRequests { _ in ["email": [], "tel": []] }
+        let empty = try await api.vcardFetch("ann@example.org", jid: "lena@example.org")
+        XCTAssertEqual(empty.fullName, "")
+        XCTAssertEqual(empty.nickname, "")
+    }
 }

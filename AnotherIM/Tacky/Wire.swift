@@ -779,17 +779,17 @@ struct ServerIdentity: Equatable, Sendable {
     }
 }
 
-/// `caps software_version {acc, to}`.
+/// `caps software_version {acc, to}`: the schema's CapsSoftwareVersionReply,
+/// `{name, os, version}`. A refusal or a timeout is an error reply, which
+/// `TackyAPI.capsSoftwareVersion` throws; there is no `error` field any more.
 struct SoftwareVersion: Equatable, Sendable {
     let name: String
     let version: String
     let os: String
-    let error: Bool
 
     init(_ value: JSONValue) {
         name = value["name"].stringValue
         version = value["version"].stringValue
         os = value["os"].stringValue
-        error = value["error"].boolValue
     }
 }

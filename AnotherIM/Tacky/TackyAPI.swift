@@ -829,7 +829,7 @@ extension TackyAPI {
         try await backend.request(TackyWire.Caps.serverIdentities(acc: acc)).arrayValue.map(ServerIdentity.init)
     }
 
-    /// `jabber:iq:version` of a JID.
+    /// `jabber:iq:version` of a JID; a refusal (or no answer) throws the backend's words.
     func capsSoftwareVersion(_ acc: String, to: String) async throws -> SoftwareVersion {
         SoftwareVersion(try await backend.request(TackyWire.Caps.softwareVersion(acc: acc, to: to)))
     }

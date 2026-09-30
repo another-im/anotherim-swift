@@ -284,4 +284,30 @@ final class TackyAPITests: XCTestCase {
             XCTAssertEqual(error as? TackyError, .badReply("avatar data is not base64"))
         }
     }
+
+    // MARK: - Server capabilities
+
+    func testCapsSoftwareVersionReadsTheReplyAndThrowsARefusal() async throws {
+        let (api, transport) = try await makeAPI()
+        transport.answerRequests { _ in ["name": "Prosody", "version": "13.0", "os": "Linux"] }
+        let version = try await api.capsSoftwareVersion("ann@example.org", to: "example.org")
+        XCTAssertEqual(version.name, "Prosody")
+        XCTAssertEqual(version.version, "13.0")
+        XCTAssertEqual(version.os, "Linux")
+        let frame = try XCTUnwrap(transport.last("caps", "software_version"))
+        XCTAssertNotNil(frame.token)
+        XCTAssertEqual(frame.args, ["acc": "ann@example.org", "to": "example.org"])
+
+        // No `error` field any more: a server that refuses is an error reply.
+        transport.onSend = { [weak transport] frame in
+            guard let token = frame.token else { return }
+            transport?.fail(token, "service-unavailable")
+        }
+        do {
+            _ = try await api.capsSoftwareVersion("ann@example.org", to: "example.org")
+            XCTFail("a refusal should have thrown")
+        } catch {
+            XCTAssertEqual(error as? TackyError, .backend("service-unavailable"))
+        }
+    }
 }

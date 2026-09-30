@@ -51,7 +51,7 @@ private extension ServerCapabilitiesScreen {
                 value: viewModel.account.domain
             )
 
-            if let software = viewModel.software, !software.error {
+            if let software = viewModel.software {
                 if !software.name.isEmpty {
                     LabeledContent(
                         String(localized: "Settings.Account.capabilities.software"),
@@ -241,11 +241,10 @@ private extension ServerCapabilitiesViewModel {
         guard !softwareRequested, isOnline else { return }
         softwareRequested = true
         do {
-            let version = try await runtime.api.capsSoftwareVersion(account.rawValue, to: account.domain)
-            software = version
-            if version.error {
-                softwareRequested = false
-            }
+            // A server that refuses or does not answer is an error reply
+            // (caps software_version has no `error` field): asked again on
+            // the next reload.
+            software = try await runtime.api.capsSoftwareVersion(account.rawValue, to: account.domain)
         } catch {
             softwareRequested = false
             software = nil

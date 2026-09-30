@@ -96,7 +96,7 @@ and the Tcl disagree, the Tcl wins and the doc is fixed.
 Three things Tacky already carries **for iOS specifically**, so they are
 not new work:
 
-- `lib/taco/modules/push.tcl`: XEP-0357 with `setTarget`/`removeTarget`
+- `lib/taco/modules/push.tcl`: XEP-0357 with `set_target`/`remove_target`
   that persist intent and re-send every target in one c2s session, written
   for exactly the APNs-token-then-PushKit-token race; `fpushEncryptionPublicKey`
   and `pushModule` cross as plain publish-options fields, so the app's own
@@ -105,9 +105,9 @@ not new work:
   Jingle, call state and SDP, and the app drives its own peer connection --
   the file names WebRTC.xcframework as the intended user. Every media verb
   leaves as a `media <HostCommand>` event and every answer returns through
-  `media hostEvent`. Tested by `tests/taco/test_media_host.tcl`.
+  `media host_event`. Tested by `tests/taco/test_media_host.tcl`.
 - `lib/taco/modules/storage.tcl`: a keyring with `passphrase`, `pin` and
-  `device` slots over one DEK; `setPin -pin -deviceKey` (32 host-held
+  `device` slots over one DEK; `set_pin -pin -deviceKey` (32 host-held
   bytes, two-factor) and `unlock -key` (a raw 32-byte device slot) are what
   the PIN screen and a Keychain/Secure Enclave key map onto.
 
@@ -215,23 +215,23 @@ shapes survive; change what is behind them. Mapping, the FFI crate → Tacky:
 | runtime and client lifecycle | `axc_runtime_*`, `axc_client_create/start/destroy`, lifecycle snapshots | `account add {acc,password}` + `enable` / `disable` / `remove` (notifies); `conn pull {acc,event:"State"}`; events `conn State`, `conn AuthError`, `conn ConnError`, `account Added/Enabled/...` |
 | login probe (`XMPPClientPurpose.login`) | a throwaway client that must reach `ready` | `account add` + `enable`, wait for `conn State connected` or `AuthError`; on failure `account remove` |
 | registration | `registration_select/submit_fields/cancel`, flows and challenge events | `register connect {token,host,port?}`, events `Form`/`MediaReady`, requests `form`/`media`, `submit`, `cancel`, events `Success`/`Error` (porting guide A4) |
-| change password / unregister | `registration_change_password`, `registration_unregister` | `account changePassword {acc, password}`; `account unregister {acc}` (gap G6, done) |
+| change password / unregister | `registration_change_password`, `registration_unregister` | `account change_password {acc, password}`; `account unregister {acc}` (gap G6, done) |
 | roster, presence, subscriptions | roster/presence snapshots, `presence_subscribe/approve/deny/unsubscribe` | `chatlist get {acc}` rows carry `subscription`/`ask`; `roster add/item/remove`, `roster approve/deny`; event `roster Subscribe {acc,jid,type,...}`, `chatlist Item/Remove/Changed`; presence show per contact: `presence get {acc, jid}`, `presence resources`, event `presence Changed` (gap G8 was already covered) |
-| chats and messages | chat snapshot, `message_page`, `message_send*`, `edit`, `retract`, `reply`, `set_reactions`, `mark_read`, `archive_fetch_older`, `message_changed` events | `chatlist get`; `message history {acc,chat,limit,tag,before?/after?}`, `goto`, `search`, `cancel`; `message send {acc,chat,body,reply_to_ts?}`, `edit`, `retract`, `react`/`reactClear`, `markOwnRead`, `markDisplayed`, `resend {plaintext}`; events `message New/Edited/Status/Reactions/Retracted/OwnRead/Tail/CatchupStarted/CatchupDone` (porting guide C1-C12) |
-| chat states (typing) | `message_send_chat_state`, `message_chat_state` event | `message chatState {acc, chat, state}`; event `message ChatState` (gap G9, done) |
-| OMEMO | `omemo_snapshot`, `set_trust`, `sync_peer`, `reset_peer`, `resume_encrypted`, `confirm_plaintext`, `fallback_to_plaintext` | `omemo trustList/trust/blindTrust/setBlindTrust/own_fingerprint/device_id/isEnabled/setEnabled/prepareChat`; events `TrustList`, `Enabled`, `BlindTrust`, `FingerprintChanged`, `DecryptFailed` (F1, F2). The plaintext-fallback dialogue becomes `resend {plaintext:1}` |
-| avatars, nick, vCard | `avatar_snapshot/publish/clear/refresh`, `avatar_http_request` events, `nick_get/set`, `vcard_get/set` | `avatar visible/data/publish/disable/refresh`, event `avatar Update {acc,jid,hash}`; `nick get/set`; `vcard fetch/setName/clearName` (A2, D2, D6, I1). Tacky fetches avatars itself, the HTTP-request event goes away |
-| blocking | `blocking_snapshot`, `block/unblock/unblock_all` | `blocking list`, `blocking supported`, `blocking block/unblock/unblockAll {acc, jid}` (confirmed in blocking.tcl, gap G7) |
+| chats and messages | chat snapshot, `message_page`, `message_send*`, `edit`, `retract`, `reply`, `set_reactions`, `mark_read`, `archive_fetch_older`, `message_changed` events | `chatlist get`; `message history {acc,chat,limit,tag,before?/after?}`, `goto`, `search`, `cancel`; `message send {acc,chat,body,reply_to_ts?}`, `edit`, `retract`, `react`/`react_clear`, `mark_own_read`, `mark_displayed`, `resend {plaintext}`; events `message New/Edited/Status/Reactions/Retracted/OwnRead/Tail/CatchupStarted/CatchupDone` (porting guide C1-C12) |
+| chat states (typing) | `message_send_chat_state`, `message_chat_state` event | `message chat_state {acc, chat, state}`; event `message ChatState` (gap G9, done) |
+| OMEMO | `omemo_snapshot`, `set_trust`, `sync_peer`, `reset_peer`, `resume_encrypted`, `confirm_plaintext`, `fallback_to_plaintext` | `omemo trust_list/trust/blind_trust/set_blind_trust/own_fingerprint/device_id/is_enabled/set_enabled/prepare_chat`; events `TrustList`, `Enabled`, `BlindTrust`, `FingerprintChanged`, `DecryptFailed` (F1, F2). The plaintext-fallback dialogue becomes `resend {plaintext:1}` |
+| avatars, nick, vCard | `avatar_snapshot/publish/clear/refresh`, `avatar_http_request` events, `nick_get/set`, `vcard_get/set` | `avatar visible/data/publish/disable/refresh`, event `avatar Update {acc,jid,hash}`; `nick get/set`; `vcard fetch/set_name/clear_name` (A2, D2, D6, I1). Tacky fetches avatars itself, the HTTP-request event goes away |
+| blocking | `blocking_snapshot`, `block/unblock/unblock_all` | `blocking list`, `blocking supported`, `blocking block/unblock/unblock_all {acc, jid}` (confirmed in blocking.tcl, gap G7) |
 | bookmarks | `bookmarks_snapshot`, `bookmark_set/remove` | `bookmarks request/item/remove` -- the app has no MUC UI, so this may simply be dropped |
-| server capabilities screen, software version | `server_capabilities_snapshot`, `software_version_request` | `caps serverFeatures {acc}`, `caps serverIdentities {acc}` (gap G4, done); `caps softwareVersion {acc, to}` existed |
+| server capabilities screen, software version | `server_capabilities_snapshot`, `software_version_request` | `caps server_features {acc}`, `caps server_identities {acc}` (gap G4, done); `caps software_version {acc, to}` existed |
 | certificate approval sheet | `certificate_untrusted` event, `approve/reject_certificate_challenge` | **none**; rustls decides, `-tls-ca` adds anchors. Drop the sheet (decision D3) |
-| push | `push_enable/disable` with options | `push setTarget {acc,serviceJid,node,options}` / `removeTarget`, one per token (APNs, PushKit); `pushModule` and `fpushEncryptionPublicKey` in `options`; `push supported`. `AppPushEncryption`, PushKit handling and the NSE stay in Swift unchanged |
-| background, network | `client_suspend/resume`, `set_activity` (CSI), `network_changed` | `conn suspend` / `conn resume` / `conn setActive {active}` / `conn networkChanged`, with or without `-acc` (gap G1, done) |
-| calls | `call_start/respond/end`, `set_local_description`, `add_ice_candidate`, `report_media_state`, `call` events; Jingle↔SDP inside the FFI crate | `calls start {acc,to,video}`, `accept/reject/hangup {acc,sid}`, `setVideo`; events `calls Outgoing/Incoming/Ringing/Active/Ended/Failed/Warning`; **media**: events `media <HostCommand> {op,pc,...}` → `WebRTCWrapper` → `media hostEvent {pc,type,...}` (`localDescription`, `iceCandidate`, `gatheringState`, `connectionState`, `track`, `error`). `CallsModel` shrinks: state, ringing and SDP negotiation are Tacky's |
+| push | `push_enable/disable` with options | `push set_target {acc,serviceJid,node,options}` / `remove_target`, one per token (APNs, PushKit); `pushModule` and `fpushEncryptionPublicKey` in `options`; `push supported`. `AppPushEncryption`, PushKit handling and the NSE stay in Swift unchanged |
+| background, network | `client_suspend/resume`, `set_activity` (CSI), `network_changed` | `conn suspend` / `conn resume` / `conn set_active {active}` / `conn network_changed`, with or without `-acc` (gap G1, done) |
+| calls | `call_start/respond/end`, `set_local_description`, `add_ice_candidate`, `report_media_state`, `call` events; Jingle↔SDP inside the FFI crate | `calls start {acc,to,video}`, `accept/reject/hangup {acc,sid}`, `set_video`; events `calls Outgoing/Incoming/Ringing/Active/Ended/Failed/Warning`; **media**: events `media <HostCommand> {op,pc,...}` → `WebRTCWrapper` → `media host_event {pc,type,...}` (`localDescription`, `iceCandidate`, `gatheringState`, `connectionState`, `track`, `error`). `CallsModel` shrinks: state, ringing and SDP negotiation are Tacky's |
 | call history list | `call_history_page`, `mark_seen`, `hide` | `calls history {acc, limit?, before?}` (gap G3, done); no seen flag: the chat's unread tally covers the missed-call badge |
-| attachments | `attachment_encrypt/decrypt`, `upload_request_slot`, `set_remote_uri`, `discard`; app does HTTP and disk | keep `AttachmentStore`; follow the browser: `message uploadSlot {acc,filename,size,mime}` → PUT → `message sendFile {acc,chat,url,...}`, the PUT and the GET made by the backend (`http upload` / `http download` with `http <Progress>` and `http cancel`, `Tacky/TackyTransfers.swift`; D5); `file Update` events for Tacky-side transfers are unused. XEP-0447/0448 are read and sent since gap G2 closed; an encrypted share's row carries the `aesgcm://` url, so the app decrypts as for XEP-0454 |
-| clear history | `message_clear_history` | `message clearHistory {acc, chat?}` (gap G7, done); `blocking block/unblock/unblockAll {acc, jid}` exist |
-| storage and vault | the FFI crate's DB per account + the app's `accounts.sqlite3` + `AccountsVault` | Tacky's store owns accounts and history. `storage status/lockInfo/unlock/lock/setPin/clearPin/setDeviceKey/touch`, `storage encrypt/requestEncrypt`; events `storage Unlocked/Locked`. The PIN screen drives `setPin -pin -deviceKey` with a 32-byte Keychain key, `unlock -pin -deviceKey`; biometrics can unlock through the `device` slot alone. `swift-sqlcipher` and `AccountsStore` go |
+| attachments | `attachment_encrypt/decrypt`, `upload_request_slot`, `set_remote_uri`, `discard`; app does HTTP and disk | keep `AttachmentStore`; follow the browser: `message upload_slot {acc,filename,size,mime}` → PUT → `message send_file {acc,chat,url,...}`, the PUT and the GET made by the backend (`http upload` / `http download` with `http <Progress>` and `http cancel`, `Tacky/TackyTransfers.swift`; D5); `file Update` events for Tacky-side transfers are unused. XEP-0447/0448 are read and sent since gap G2 closed; an encrypted share's row carries the `aesgcm://` url, so the app decrypts as for XEP-0454 |
+| clear history | `message_clear_history` | `message clear_history {acc, chat?}` (gap G7, done); `blocking block/unblock/unblock_all {acc, jid}` exist |
+| storage and vault | the FFI crate's DB per account + the app's `accounts.sqlite3` + `AccountsVault` | Tacky's store owns accounts and history. `storage status/lock_info/unlock/lock/set_pin/clear_pin/set_device_key/touch`, `storage encrypt/request_encrypt`; events `storage Unlocked/Locked`. The PIN screen drives `set_pin -pin -deviceKey` with a 32-byte Keychain key, `unlock -pin -deviceKey`; biometrics can unlock through the `device` slot alone. `swift-sqlcipher` and `AccountsStore` go |
 
 Do the seams in this order, each ending with the app building and the
 affected screens working against a real server: **lifecycle and login →
@@ -269,33 +269,33 @@ Delete `AnotherIM/XMPP/Runtime`, `Events/XMPPEventPump.swift`, the
 
 | Need | Frame |
 |---|---|
-| going to the background | `conn suspend {acc?}` (no footer; the server keeps the session), then `conn setActive {active:0}` a moment before |
-| coming back | `conn resume {acc?}`, `conn setActive {active:1}` |
-| a network change | `conn networkChanged {acc?}` (waiting → dial now; live → `<r/>` probe, 5 s, then a resume) |
-| what the stream offers | event `conn Features {acc, features}`; `conn setActive` is silent on a server without `urn:xmpp:csi:0` |
+| going to the background | `conn suspend {acc?}` (no footer; the server keeps the session), then `conn set_active {active:0}` a moment before |
+| coming back | `conn resume {acc?}`, `conn set_active {active:1}` |
+| a network change | `conn network_changed {acc?}` (waiting → dial now; live → `<r/>` probe, 5 s, then a resume) |
+| what the stream offers | event `conn Features {acc, features}`; `conn set_active` is silent on a server without `urn:xmpp:csi:0` |
 | the call history screen | `calls history {acc, limit?, before?}` → message rows with `content.type == "call"` |
-| the server capabilities screen | `caps serverFeatures {acc}`, `caps serverIdentities {acc}`, event `caps ServerFeatures` |
+| the server capabilities screen | `caps server_features {acc}`, `caps server_identities {acc}`, event `caps ServerFeatures` |
 | delete account at the server | `account unregister {acc}`, then `account remove {acc}` |
-| clear history | `message clearHistory {acc, chat?}`; events `message Cleared`, `chatlist Changed` |
-| typing indicators | `message chatState {acc, chat, state}`; event `message ChatState {acc, jid, state}` |
+| clear history | `message clear_history {acc, chat?}`; events `message Cleared`, `chatlist Changed` |
+| typing indicators | `message chat_state {acc, chat, state}`; event `message ChatState {acc, jid, state}` |
 | SFS | read and sent (plain beside OOB/SIMS; encrypted inside the OMEMO 2 envelope); attachment rows unchanged |
-| displayed sync | XEP-0490 published from `markDisplayed`, siblings' items applied; no new frame |
+| displayed sync | XEP-0490 published from `mark_displayed`, siblings' items applied; no new frame |
 
 All `conn` lifecycle methods take `-acc` for one account or none for every
 live one, and reply with how many they reached.
 
 | # | Gap | Size | Notes |
 |---|---|---|---|
-| G1 | **Background lifecycle**: `conn suspend {acc}` (drop the socket, keep the SM state so the server hibernates the session and pushes), `conn resume {acc}` (reconnect and XEP-0198 resume now), `conn networkChanged` (nudge the runner off a dead socket), and XEP-0352 CSI `active`/`inactive` after `Ready` when the stream advertised it | L | **done**: the runner exposes `axs_suspend`, `axs_network_changed`, `axs_set_active`, `ready` carries `features` and `status` reports `csi`/`active`; connection.tcl's `suspend`/`resume`/`networkChanged`/`setActive` sit on them. (Before this the `Ready` event carried only `jid` and `resumed`, and the destructor path's stream footer *ended* the session.) |
+| G1 | **Background lifecycle**: `conn suspend {acc}` (drop the socket, keep the SM state so the server hibernates the session and pushes), `conn resume {acc}` (reconnect and XEP-0198 resume now), `conn network_changed` (nudge the runner off a dead socket), and XEP-0352 CSI `active`/`inactive` after `Ready` when the stream advertised it | L | **done**: the runner exposes `axs_suspend`, `axs_network_changed`, `axs_set_active`, `ready` carries `features` and `status` reports `csi`/`active`; connection.tcl's `suspend`/`resume`/`network_changed`/`set_active` sit on them. (Before this the `Ready` event carried only `jid` and `resumed`, and the destructor path's stream footer *ended* the session.) |
 | G2 | **XEP-0447/0448 SFS** send and receive beside `aesgcm://` | M | **done** (message.tcl); without it the app would regress to XEP-0454 with every other client |
 | G3 | `calls history {acc, limit, before?}` over the storage `call` column, plus `markSeen` | S | **done** without `markSeen`: the chat's unread tally covers the badge |
-| G4 | `client features {acc}` (the negotiated and disco'd server features) for the Server Capabilities screen; a `jabber:iq:version` *request* | S | **done** as `caps serverFeatures` / `caps serverIdentities`; `caps softwareVersion` existed. The screen stays (D4 moot) |
+| G4 | `client features {acc}` (the negotiated and disco'd server features) for the Server Capabilities screen; a `jabber:iq:version` *request* | S | **done** as `caps server_features` / `caps server_identities`; `caps software_version` existed. The screen stays (D4 moot) |
 | G5 | XEP-0389 extensible registration | M | **not done, deliberately**: register.tcl does XEP-0077 with the XEP-0158 hashcash the servers here use, and neither Prosody nor ejabberd deploys XEP-0389, so there is nothing to test a reader against. The Swift registration screen keeps only its XEP-0077 path |
-| G6 | `account unregister {acc}` (XEP-0077 `<remove/>`) | S | **done** (account.tcl, beside `changePassword`) |
-| G7 | Confirm frames for `blocking block/unblock`, `message clearHistory`; add what is missing | S | **done**: `blocking block/unblock/unblockAll` were there, `message clearHistory` added |
+| G6 | `account unregister {acc}` (XEP-0077 `<remove/>`) | S | **done** (account.tcl, beside `change_password`) |
+| G7 | Confirm frames for `blocking block/unblock`, `message clear_history`; add what is missing | S | **done**: `blocking block/unblock/unblock_all` were there, `message clear_history` added |
 | G8 | Presence `show`/status per contact resource on the chat row or a `presence get {acc,jid}` | S | already covered: `presence get`, `presence resources` (presencemod.tcl) |
-| G9 | Chat states (XEP-0085) | S | **done** (`message chatState`); the Qt client has none |
-| G10 | XEP-0490 displayed-sync | S | **done**: published from `markDisplayed`, no new frame |
+| G9 | Chat states (XEP-0085) | S | **done** (`message chat_state`); the Qt client has none |
+| G10 | XEP-0490 displayed-sync | S | **done**: published from `mark_displayed`, no new frame |
 
 G1 was the one that decided whether the port is usable at all on a phone; it
 was built first, in the container, with the fake peer, before any Swift is
@@ -332,8 +332,8 @@ written against it.
   fpush envelopes with the Keychain key, as today; the excluded
   `NotificationExtensionSync*` files stay excluded.
 - **D7 Push key stays app-side.** The app's X25519 key (`AppPushEncryption`)
-  goes into `push setTarget`'s options; Tacky's own
-  `encryptionPublicKeyBase64` is not used, so the NSE can keep decrypting
+  goes into `push set_target`'s options; Tacky's own
+  `encryption_public_key_base64` is not used, so the NSE can keep decrypting
   without the store.
 
 ## 6. Layout and build glue
@@ -413,7 +413,7 @@ The backend's keyring is the vault (storage.tcl). A fresh install shows the
 PIN screen (`RootState.setupPin`): `storage encrypt -pin`, then `setPin -pin
 -deviceKey` binds the slot to `AppDeviceKey` (32 bytes in the Keychain,
 `AfterFirstUnlockThisDeviceOnly`, shared with the extension's access group),
-then `setDeviceKey -key` adds the `device` slot a biometric prompt
+then `set_device_key -key` adds the `device` slot a biometric prompt
 (`AppEnvironment.unlockWithBiometrics`) and a VoIP wake in the background
 (`unlockInBackground`) open the store with. `storage status` decides the
 root screen; `storage lock` is "lock now"; `storage touch` on every
@@ -457,15 +457,15 @@ FFI crate's store is read (D1).
   `NWListener` (the embedded path of docs/sso-broker.md), the token POST by
   the backend (`http request`; URLSession until 2026-09-30), a non-`password` credential refused, `error_description`
   shown verbatim; the account is added with the secret as its password and
-  the profile sheet (D6: `vcard setName`, `nick publish`, `avatar publish`)
+  the profile sheet (D6: `vcard set_name`, `nick publish`, `avatar publish`)
   follows. The broker address is the `sso_broker_url` setting over the
   build's default (`SSO_BROKER_URL` in Info.plist, `https://sso.gosplan.ee`),
   https only.
 - **Device linking** (`AnotherIM/Features/DeviceLink/`): *Link a device* on
-  the account page asks `account linkDevice` and draws the `uri` as a QR
+  the account page asks `account link_device` and draws the `uri` as a QR
   code (CoreImage); the welcome screen's *Link this device* scans one
   (`AVCaptureMetadataOutput`) or pastes it and signs in with
-  `account addFromUri` + `enable`.
+  `account add_from_uri` + `enable`.
 - **WebXDC** is not on this branch: it left with the other
   experimental modules (the superproject's docs/STABILIZE.md) and lives on
   the branch `experimental`.
@@ -524,7 +524,7 @@ Linux tclsh this workspace did not have.
   PIN unlock), `lockedBy`, a reply schema for `chats drafts`, `omemo pull`
   with its `event`, `vcard get` only for the own card (it has no `-jid`;
   chats were being named after their owner), `setting get/set -acc` scoped
-  to the account in Tacky, `conn setActive -active` read by name, a
+  to the account in Tacky, `conn set_active -active` read by name, a
   cancelled history page no longer waits out the timeout, secrets masked in
   the trace log, a stamp of 0 is no date, a group call's peer refused.
   `test_ios_surface.tcl` now demands a reply schema for every structured

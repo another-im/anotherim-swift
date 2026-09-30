@@ -243,11 +243,11 @@ actor XMPPRuntime {
     }
 
     /// Sign in with the token an `xmpp:…?login` URI carries (the other side
-    /// of `account linkDevice`); answers the bare JID once connected.
+    /// of `account link_device`); answers the bare JID once connected.
     ///
     /// A link for an account this install already has is refused before
     /// anything is sent, as `login` refuses one (review 2026-09-29, M2):
-    /// `account addFromUri` writes the link's token over the existing row,
+    /// `account add_from_uri` writes the link's token over the existing row,
     /// and a sign-in that then failed or timed out -- the account disabled,
     /// a bad network -- removed the account, history and keys and all. A
     /// link whose account cannot be read here is checked against the list

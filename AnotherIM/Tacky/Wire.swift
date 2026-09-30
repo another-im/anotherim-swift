@@ -38,7 +38,7 @@ func dateFromWireStamp(_ value: JSONValue) -> Date? {
 /// `conn State` as connection.tcl reports it: the schema's `ConnState`
 /// (Generated/TackyWire.swift), whose `init(wire:)` reads a word it does not
 /// know as `.disconnected`. `.offline` is the host having said there is no
-/// network (`conn setOnline 0`, LIVENESS.md §9): held like `suspended`, but
+/// network (`conn set_online 0`, LIVENESS.md §9): held like `suspended`, but
 /// the session dials by itself when told the network is back.
 typealias TackyConnState = TackyTypes.ConnState
 
@@ -67,7 +67,7 @@ struct AccountInfo: Equatable, Sendable {
     }
 }
 
-/// `account linkDevice {acc}`: the sign-in code another device scans.
+/// `account link_device {acc}`: the sign-in code another device scans.
 struct DeviceLink: Equatable, Sendable {
     let jid: String
     let token: String
@@ -480,7 +480,7 @@ struct TackyAttachment: Equatable, Sendable {
     var isSticker: Bool { kind == "sticker" }
 }
 
-/// `message goto` / `gotoReply`.
+/// `message goto` / `goto_reply`.
 struct GotoResult: Equatable, Sendable {
     let messages: [TackyMessage]
     /// The stamp landed on; 0 when the target was not found.
@@ -520,7 +520,7 @@ struct SearchPage: Equatable, Sendable {
     }
 }
 
-/// `message uploadSlot`: a XEP-0363 slot and whether to encrypt into it.
+/// `message upload_slot`: a XEP-0363 slot and whether to encrypt into it.
 struct UploadSlot: Equatable, Sendable {
     let putURL: String
     let getURL: String
@@ -766,7 +766,7 @@ struct TackyService: Equatable, Sendable, Identifiable {
     var isGateway: Bool { category == "gateway" || identities.contains { $0.category == "gateway" } }
 }
 
-/// `caps serverIdentities` rows.
+/// `caps server_identities` rows.
 struct ServerIdentity: Equatable, Sendable {
     let category: String
     let type: String
@@ -779,7 +779,7 @@ struct ServerIdentity: Equatable, Sendable {
     }
 }
 
-/// `caps softwareVersion {acc, to}`.
+/// `caps software_version {acc, to}`.
 struct SoftwareVersion: Equatable, Sendable {
     let name: String
     let version: String

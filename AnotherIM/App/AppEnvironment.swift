@@ -13,7 +13,7 @@ import UserNotifications
 /// The backend is Tacky (TACKY-MIGRATION.md §2): one process-wide store that
 /// holds every account, its history and its keys. The app's own SQLCipher
 /// vault of before is gone; the PIN drives the backend's keyring instead
-/// (`storage encrypt -pin`, `setPin -deviceKey`, `unlock`), with the 32
+/// (`storage encrypt -pin`, `set_pin -deviceKey`, `unlock`), with the 32
 /// bytes of `AppDeviceKey` as the second factor and as the `device` slot a
 /// biometric prompt or a VoIP wake opens the store with.
 @MainActor

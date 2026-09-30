@@ -29,7 +29,7 @@ enum OMEMOTrustState: Equatable, Hashable, Sendable {
     case undecided
     /// The identity key changed under us; `newFingerprint` is the key the
     /// device claims now. The state is sticky (omemo.tcl: nothing clears it
-    /// but `acceptIdentity`), so no picker is offered.
+    /// but `accept_identity`), so no picker is offered.
     case compromised(newFingerprint: String)
 
     init(wire: String, newFingerprint: String) {
@@ -176,10 +176,10 @@ extension Array where Element == OMEMODevice {
 // MARK: - The chat's security line
 
 /// What the line under a chat's header says (the FFI app's dialog states,
-/// rebuilt from `omemo isEnabled` and `omemo trustList`): hidden once the
+/// rebuilt from `omemo is_enabled` and `omemo trust_list`): hidden once the
 /// chat is encrypted to devices that need nothing from the reader.
 enum ChatSecurityState: Equatable, Sendable {
-    /// `omemo isEnabled` has not answered.
+    /// `omemo is_enabled` has not answered.
     case loading
     /// The chat sends plaintext.
     case disabled

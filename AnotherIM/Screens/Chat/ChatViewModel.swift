@@ -53,9 +53,9 @@ final class ChatViewModel: ObservableObject {
     @Published private(set) var isBlocked = false
     @Published private(set) var canSend = false
     @Published private(set) var canCall = false
-    /// `nil` while `omemo isEnabled` has not answered; the padlock is drawn once known.
+    /// `nil` while `omemo is_enabled` has not answered; the padlock is drawn once known.
     @Published private(set) var omemoEnabled: Bool?
-    /// The peer's devices as `omemo trustList` reports them; `nil` until it answers.
+    /// The peer's devices as `omemo trust_list` reports them; `nil` until it answers.
     @Published private(set) var omemoDevices: [OmemoTrustRow]?
     @Published private(set) var subtitle = String(localized: .chatStatusInactive)
     @Published private(set) var peerDisplayName: String?
@@ -77,7 +77,7 @@ final class ChatViewModel: ObservableObject {
     private var runtime: XMPPRuntime?
     private var eventsTask: Task<Void, Never>?
     /// Files on their way out of this chat, oldest first: the upload runs
-    /// until `message sendFile`, then the row arrives as `message New` and
+    /// until `message send_file`, then the row arrives as `message New` and
     /// the entry leaves. A failed one stays for Retry or Remove.
     @Published private(set) var pendingUploads: [PendingUpload] = []
     private var uploadsTask: Task<Void, Never>?
@@ -611,7 +611,7 @@ final class ChatViewModel: ObservableObject {
 
     /// Move the read point to the newest row whenever the chat is being
     /// read: visible, the app active, the list at its newest row. Forward
-    /// only, never at or below the last one sent. `markDisplayed` is the
+    /// only, never at or below the last one sent. `mark_displayed` is the
     /// wire half, 1:1 only (XEP-0333). The chat's delivered notifications
     /// are withdrawn by the list model on `message OwnRead`.
     func markReadIfReading() {
@@ -790,7 +790,7 @@ final class ChatViewModel: ObservableObject {
         Task { await api.messageRetract(owner.rawValue, chat: chatJID, timestamp: message.timestamp) }
     }
 
-    /// Send a failed row again (C6): a failed upload through `retryUpload`, the rest through `resend`.
+    /// Send a failed row again (C6): a failed upload through `retry_upload`, the rest through `resend`.
     func retry(_ message: TackyMessage) {
         guard canRetry(message), let api = try? appEnv.api() else { return }
         if let first = message.attachments.first, first.url.isEmpty, !first.path.isEmpty {

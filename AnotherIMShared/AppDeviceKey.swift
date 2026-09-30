@@ -4,7 +4,7 @@ import Security
 // MARK: - The device key
 /// The 32 bytes this device holds for the backend's keyring
 /// (`lib/taco/modules/storage.tcl`): the second factor of the `pin` slot
-/// (`storage setPin -pin -deviceKey`, `unlock -pin -deviceKey`) and the whole
+/// (`storage set_pin -pin -deviceKey`, `unlock -pin -deviceKey`) and the whole
 /// of the `device` slot (`unlock -key`), which is what a biometric prompt
 /// and a VoIP wake in the background open the store with.
 ///

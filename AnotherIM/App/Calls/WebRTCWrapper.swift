@@ -39,7 +39,7 @@ struct WebRTCFailure: Error, CustomStringConvertible {
 /// the backend expects -- `localDescription {sdp, sdpType}`, `iceCandidate
 /// {candidate, mid}`, `gatheringState {state}`, `connectionState {state}`,
 /// `track {track, kind, mid}`, `error {op, reason, fatal}` -- as
-/// `Event.host`, which the model sends as `media hostEvent`.
+/// `Event.host`, which the model sends as `media host_event`.
 ///
 /// Handles: the backend names the tracks it adds (`addTrack {track}`), and
 /// those handles are what `attachAudio` / `attachVideoSender` /

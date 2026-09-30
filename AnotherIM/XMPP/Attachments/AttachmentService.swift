@@ -6,8 +6,8 @@ import Foundation
 /// D5; porting guide C15/C16).
 ///
 /// The division of labour is the JS client's: every step that is XMPP is
-/// the backend's -- the XEP-0363 slot (`message uploadSlot`), the share
-/// and its row (`message sendFile`), every status after -- and so are the
+/// the backend's -- the XEP-0363 slot (`message upload_slot`), the share
+/// and its row (`message send_file`), every status after -- and so are the
 /// PUT and the GET (`http upload` / `http download` through
 /// `TackyTransfers`: Tacky's client over rustls, with the account's
 /// certificate answers and its redirect rules). The app keeps the crypto
@@ -382,7 +382,7 @@ actor AttachmentService {
     // MARK: - Uploading
 
     /// Ask for a slot, encrypt if the chat says so, PUT, and hand the URL to
-    /// the backend to send (`message sendFile`). Returns once the share is
+    /// the backend to send (`message send_file`). Returns once the share is
     /// sent; throws with the upload kept as a failed `PendingUpload` the
     /// chat can retry or dismiss. The caption, if any, is the chat's to
     /// send as a text message after this returns.

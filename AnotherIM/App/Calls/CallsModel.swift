@@ -8,8 +8,8 @@ import Foundation
 /// the history row; this model reads its events (`Outgoing`, `Incoming`,
 /// `Ringing`, `Active`, `Ended`, `Failed`, `Warning`, `Security`, the video
 /// ones) into `activeCall`, sends the four notifies back (`calls accept`,
-/// `reject`, `hangup`, `setVideo`), forwards every `media HostCommand` to
-/// `WebRTCWrapper` and every one of its answers to `media hostEvent`, and
+/// `reject`, `hangup`, `set_video`), forwards every `media HostCommand` to
+/// `WebRTCWrapper` and every one of its answers to `media host_event`, and
 /// keeps CallKit and the VoIP pushes in step with all of it.
 ///
 /// One call at a time (`CXProviderConfiguration.maximumCallGroups = 1`): a
@@ -332,7 +332,7 @@ final class CallsModel: ObservableObject {
         }
     }
 
-    /// The camera on or off: `calls setVideo`, which the backend answers
+    /// The camera on or off: `calls set_video`, which the backend answers
     /// with a `setVideoEnabled` command for the peer connection.
     func toggleVideo() {
         guard var call = activeCall, call.isLive, call.video else { return }

@@ -4,7 +4,7 @@ import UIKit
 
 /// "Link this device" on the welcome screen (porting guide A1): scan the QR
 /// code another device shows, or paste its text, and sign in with it
-/// (`AppEnvironment.loginFromUri`: `account addFromUri` + `enable`, waited
+/// (`AppEnvironment.loginFromUri`: `account add_from_uri` + `enable`, waited
 /// for). An invitation URI (`?roster;preauth=`) is told apart and named,
 /// nothing else is done with it here. On success the sheet closes; the
 /// environment's root state moves to main by itself.

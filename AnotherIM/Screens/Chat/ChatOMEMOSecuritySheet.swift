@@ -9,7 +9,7 @@ import SwiftUI
 /// the contact sees.
 ///
 /// Everything is read through the pair's shared `OMEMODevicesModel`, which
-/// asks `omemo trustList` / `isEnabled` / `blindTrust` / `own_fingerprint` /
+/// asks `omemo trust_list` / `is_enabled` / `blind_trust` / `own_fingerprint` /
 /// `device_id`, re-reads on `omemo TrustList`, `TrustChanged`,
 /// `FingerprintChanged` and on the account becoming `ready`, and has the
 /// backend repeat its state (`omemo pull`) when the sheet attaches.

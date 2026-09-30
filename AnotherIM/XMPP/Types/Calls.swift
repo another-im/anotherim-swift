@@ -123,7 +123,7 @@ struct ActiveCall: Equatable, Identifiable, Sendable {
     var sas: [CallSASEmoji] = []
     var isMuted = false
     var isSpeakerEnabled = false
-    /// The camera is meant to be on (the toggle; `calls setVideo`).
+    /// The camera is meant to be on (the toggle; `calls set_video`).
     var isVideoEnabled = false
     /// A local video track exists and captures.
     var isLocalVideoAvailable = false

@@ -77,7 +77,7 @@ final class PinGateTests: XCTestCase {
         await env.handleScenePhase(.active)
         XCTAssertEqual(transport.calls("setting", "set").count, 0)
         XCTAssertEqual(transport.calls("conn", "resume").count, 0)
-        XCTAssertEqual(transport.calls("conn", "setActive").count, 0)
+        XCTAssertEqual(transport.calls("conn", "set_active").count, 0)
         XCTAssertEqual(transport.calls("log", "setlevel").count, 0)
 
         status.value = "unlocked"
@@ -85,7 +85,7 @@ final class PinGateTests: XCTestCase {
         XCTAssertEqual(Set(transport.calls("setting", "set").map { $0.args["key"].stringValue }),
                        ["send_chat_states", "send_chat_markers"])
         XCTAssertEqual(transport.calls("conn", "resume").count, 1)
-        XCTAssertEqual(transport.calls("conn", "setActive").last?.args["active"], .number(1))
+        XCTAssertEqual(transport.calls("conn", "set_active").last?.args["active"], .number(1))
         XCTAssertEqual(transport.calls("log", "setlevel").count, 1)
     }
 

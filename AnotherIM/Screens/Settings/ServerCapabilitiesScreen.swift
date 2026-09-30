@@ -2,7 +2,7 @@ import SwiftfulRouting
 import SwiftUI
 
 /// What the account's server says about itself: its disco identities and
-/// features (`caps serverFeatures` / `serverIdentities`, re-read on every
+/// features (`caps server_features` / `server_identities`, re-read on every
 /// `caps ServerFeatures`), its software (`jabber:iq:version`, porting guide
 /// §O) and whether it can push to this device (`push supported`).
 struct ServerCapabilitiesScreen: View {
@@ -252,7 +252,7 @@ private extension ServerCapabilitiesViewModel {
         }
     }
 
-    /// `caps serverFeatures` and `caps serverIdentities`: the backend's cached
+    /// `caps server_features` and `caps server_identities`: the backend's cached
     /// answer, filled once the session is up.
     func reloadCapabilities(runtime: XMPPRuntime) async {
         do {

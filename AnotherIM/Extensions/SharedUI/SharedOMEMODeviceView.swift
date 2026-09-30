@@ -222,7 +222,7 @@ struct SharedOMEMODeviceListView: View {
 // MARK: - The account's own devices
 
 /// The account page's view of its own keys (`aim-trust-list` with `own`):
-/// this device apart -- its name with Rename (`omemo setDeviceLabel`), its
+/// this device apart -- its name with Rename (`omemo set_device_label`), its
 /// id and its fingerprint -- then "Other devices" with the account's "Trust
 /// new devices automatically" switch and a picker per device; this device
 /// is left out of that list. Two sections, for a `Form` or a `List`.

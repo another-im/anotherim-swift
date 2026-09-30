@@ -187,7 +187,7 @@ final class OMEMODevicesModel: ObservableObject {
         await api.omemoSetEnabled(owner.rawValue, jid: peer.rawValue, enabled: enabled)
     }
 
-    /// "Reset sessions": `omemo resetSessions`, a request, so a refusal is shown.
+    /// "Reset sessions": `omemo reset_sessions`, a request, so a refusal is shown.
     func resetSessions() async {
         guard !isOwn, let api = self.api() else { return }
         do {
@@ -206,7 +206,7 @@ final class OMEMODevicesModel: ObservableObject {
         await api.omemoSetBlindTrust(owner.rawValue, enabled: enabled)
     }
 
-    /// Rename this device: `omemo setDeviceLabel`, optimistic here, confirmed
+    /// Rename this device: `omemo set_device_label`, optimistic here, confirmed
     /// by the `omemo TrustList` that follows the republished device list.
     func setOwnLabel(_ label: String) async {
         guard let api = self.api() else { return }

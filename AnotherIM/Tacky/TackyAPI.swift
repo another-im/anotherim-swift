@@ -261,7 +261,7 @@ extension TackyAPI {
     }
 
     func storageLockInfo() async throws -> StorageLockInfo {
-        // `info` on the wire (storage.tcl routes it to lockInfo, a name snit
+        // `info` on the wire (storage.tcl routes it to lock_info, a name snit
         // keeps for itself); only `storage/info` has a reply schema, and any
         // other spelling brings the dict back as one JSON string.
         StorageLockInfo(try await backend.request(TackyWire.Storage.info()))

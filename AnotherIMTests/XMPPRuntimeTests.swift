@@ -215,7 +215,7 @@ final class XMPPRuntimeTests: XCTestCase {
                 // The link's account could not be read here, and it is there.
                 if let token = frame.token { transport.answer(token, [.string(account.rawValue)]) }
 
-            case ("account", "addFromUri"):
+            case ("account", "add_from_uri"):
                 if let token = frame.token { transport.answer(token, .string(account.rawValue)) }
 
             case ("account", "enable"):

@@ -4,7 +4,7 @@ import UIKit
 
 /// "Media, files and links" of one chat (MEDIA.md §5.1, porting guide A3a):
 /// four tabs over `message media`, newest first in month sections, 60 rows
-/// a page, with the counts from `message mediaCounts` on the tabs. What a
+/// a page, with the counts from `message media_counts` on the tabs. What a
 /// cell shows comes from `AttachmentService`, as in a bubble.
 struct ContactAttachmentsScreen: View {
     @Environment(\.router) private var router
@@ -444,7 +444,7 @@ enum ContactAttachmentsTab: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// The key of `message mediaCounts` for the tab's count.
+    /// The key of `message media_counts` for the tab's count.
     var countKey: String {
         queryKind
     }

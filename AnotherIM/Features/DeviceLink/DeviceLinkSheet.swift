@@ -4,7 +4,7 @@ import SwiftUI
 import UIKit
 
 /// "Link a device" on the account page (porting guide A1, `DeviceLink.cpp`):
-/// asks `account linkDevice {acc}` -- a request that takes as long as a
+/// asks `account link_device {acc}` -- a request that takes as long as a
 /// connect -- and draws the answer's `uri` as a QR code with its text and
 /// Copy. The code leaves with the sheet; the token it carries stays valid
 /// on the server until it is used or expires (XEP-0484 FAST).

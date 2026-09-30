@@ -3,7 +3,7 @@ import SwiftfulRouting
 import SwiftUI
 
 /// The app lock (porting guide A6, TACKY-MIGRATION.md §8.2): the backend's
-/// inactivity timer (`storage setAutolock`), *Lock now* (`storage lock`) and
+/// inactivity timer (`storage set_autolock`), *Lock now* (`storage lock`) and
 /// a note on Face ID / Touch ID, which opens the store through the device
 /// slot. The per-account OMEMO devices moved to the account page. Below
 /// them, the certificates accepted app-wide (AccountCertificatesSection with
@@ -145,7 +145,7 @@ private extension SecuritySettingsScreen {
         )
     }
 
-    /// `storage lockInfo` carries the timer in force.
+    /// `storage lock_info` carries the timer in force.
     func load() async {
         defer { isLoaded = true }
         guard let api = try? env.api(), let info = try? await api.storageLockInfo() else { return }

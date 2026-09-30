@@ -5,7 +5,7 @@ import UIKit
 /// After a broker sign-in: this is you (porting guide D6, `ProfileSetupSheet.qml`).
 /// A picture (the broker's, or one picked here), the name the sign-in
 /// stated, and whether to be listed in the directory. Nothing is published
-/// before Save; Save is `vcard setName` (or `vcard clearName`), `nick publish`
+/// before Save; Save is `vcard set_name` (or `vcard clear_name`), `nick publish`
 /// and `avatar publish`, all requests, and the sheet closes once every one
 /// has answered. Offered once per account: `profile_answered`.
 struct ProfileSetupSheet: View {

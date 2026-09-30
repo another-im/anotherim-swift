@@ -125,7 +125,7 @@ final class TackyAPITests: XCTestCase {
             thumbWidth: 120,
             thumbHeight: 80
         )
-        let frame = try XCTUnwrap(transport.last("message", "sendFile"))
+        let frame = try XCTUnwrap(transport.last("message", "send_file"))
         XCTAssertNil(frame.token)
         XCTAssertEqual(frame.args["acc"], "ann@example.org")
         XCTAssertEqual(frame.args["chat"], "reed@example.org")
@@ -138,7 +138,7 @@ final class TackyAPITests: XCTestCase {
         XCTAssertNil(frame.args.objectValue["duration"])
 
         await api.messageSendFile("ann@example.org", chat: "reed@example.org", url: "https://x/v.ogg", kind: "voice", durationMilliseconds: 1500)
-        let voice = try XCTUnwrap(transport.last("message", "sendFile"))
+        let voice = try XCTUnwrap(transport.last("message", "send_file"))
         XCTAssertEqual(voice.args["kind"], "voice")
         XCTAssertEqual(voice.args["duration"], 1500)
         XCTAssertEqual(voice.args["size"], "")
@@ -252,21 +252,21 @@ final class TackyAPITests: XCTestCase {
     func testOmemoSetEnabledSendsValueAsZeroOrOne() async throws {
         let (api, transport) = try await makeAPI()
         await api.omemoSetEnabled("ann@example.org", jid: "reed@example.org", enabled: true)
-        let on = try XCTUnwrap(transport.last("omemo", "setEnabled"))
+        let on = try XCTUnwrap(transport.last("omemo", "set_enabled"))
         XCTAssertNil(on.token)
         XCTAssertEqual(on.args, ["acc": "ann@example.org", "jid": "reed@example.org", "value": 1])
         XCTAssertEqual(on.args["value"], .number(1))
 
         await api.omemoSetEnabled("ann@example.org", jid: "reed@example.org", enabled: false)
-        XCTAssertEqual(transport.last("omemo", "setEnabled")?.args["value"], .number(0))
+        XCTAssertEqual(transport.last("omemo", "set_enabled")?.args["value"], .number(0))
     }
 
     func testConnSetActiveSendsActiveAsZeroOrOne() async throws {
         let (api, transport) = try await makeAPI()
         await api.connSetActive(false)
-        XCTAssertEqual(transport.last("conn", "setActive")?.args, ["active": 0])
+        XCTAssertEqual(transport.last("conn", "set_active")?.args, ["active": 0])
         await api.connSetActive(true, acc: "ann@example.org")
-        XCTAssertEqual(transport.last("conn", "setActive")?.args, ["active": 1, "acc": "ann@example.org"])
+        XCTAssertEqual(transport.last("conn", "set_active")?.args, ["active": 1, "acc": "ann@example.org"])
     }
 
     func testAvatarDataDecodesBase64AndRefusesWhatIsNot() async throws {

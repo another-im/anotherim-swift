@@ -4,7 +4,7 @@ import UIKit
 
 /// The account page (porting guide A1): what `account get` and `nick get`
 /// say, saved field by field -- `account set` for the endpoint, `account
-/// changePassword` (XEP-0077) at the server, `nick set` as a request -- and
+/// change_password` (XEP-0077) at the server, `nick set` as a request -- and
 /// the actions of the rail menu (A8): enable, disable, remove, and the
 /// XEP-0077 removal at the server.
 @MainActor
@@ -166,7 +166,7 @@ final class AccountSettingsViewModel: ObservableObject {
         }
     }
 
-    /// `message clearHistory {acc}`: every chat of the account, on this device.
+    /// `message clear_history {acc}`: every chat of the account, on this device.
     func clearMessageHistory() async -> Bool {
         await perform(requireOnline: false) { runtime in
             try await runtime.api.messageClearHistory(self.bareJID.rawValue)

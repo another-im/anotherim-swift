@@ -10,7 +10,7 @@ struct AttachmentThumbnail: Equatable, Sendable {
     let width: Int
     let height: Int
 
-    /// The `data:` URI `message sendFile` takes as `thumb`.
+    /// The `data:` URI `message send_file` takes as `thumb`.
     var dataURI: String {
         AttachmentDataURI.encode(jpeg, mediaType: "image/jpeg")
     }

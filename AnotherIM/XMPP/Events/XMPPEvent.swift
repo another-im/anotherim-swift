@@ -97,6 +97,11 @@ enum XMPPEventKind: Equatable, Sendable {
     case omemoBlindTrust(Bool)
     case omemoTrustChanged(jid: String, device: Int)
     case omemoFingerprintChanged(jid: String, device: Int)
+    /// A message OMEMO could not open. The event's `reason` is a code word
+    /// (not_for_us, crypto, payload, malformed, untrusted, downgrade, sce,
+    /// unknown_sender) and its `text` the placeholder; nothing here reads
+    /// either, since the backend writes that text as the body of the row the
+    /// `message New` after it carries, and the bubble shows it as any body.
     case omemoDecryptFailed(jid: String, device: Int)
 
     // -- registration (keyed by the client's token) --

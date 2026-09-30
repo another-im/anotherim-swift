@@ -409,6 +409,34 @@ final class XMPPRuntimeTests: XCTestCase {
         XCTAssertEqual(seen[3].kind, .storageLocked(reason: "autolock"))
     }
 
+    func testADecryptFailureIsShownByTheRowWhoseBodyIsItsPlaceholder() async throws {
+        let (runtime, transport) = try await makeRuntime()
+        let stream = await runtime.events()
+        let placeholder = "This message was not encrypted for this device."
+        transport.emit("omemo", "DecryptFailed", accArgs([
+            "jid": "reed@example.org", "device": 4242, "reason": "not_for_us", "text": .string(placeholder)
+        ]))
+        transport.emit("message", "New", accArgs([
+            "jid": "reed@example.org",
+            "message": ["timestamp": 1_695_600_000_123_456, "encryption": "omemo", "content": ["type": "text", "body": .string(placeholder)]]
+        ]))
+
+        var seen: [XMPPEvent] = []
+        for await event in stream {
+            seen.append(event)
+            if seen.count == 2 { break }
+        }
+
+        // The reason is a code word now; the event itself changes nothing.
+        XCTAssertEqual(seen[0].kind, .omemoDecryptFailed(jid: "reed@example.org", device: 4242))
+        guard case .messageNew(let chat, let message) = seen[1].kind else {
+            return XCTFail("the row should arrive as message New, not \(seen[1].kind)")
+        }
+        XCTAssertEqual(chat, "reed@example.org")
+        XCTAssertEqual(message.body, placeholder)
+        XCTAssertTrue(message.isEncrypted)
+    }
+
     func testStopEndsTheEventStreams() async throws {
         let (runtime, _) = try await makeRuntime()
         let stream = await runtime.events()

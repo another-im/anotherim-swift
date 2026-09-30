@@ -778,10 +778,27 @@ final class ChatViewModel: ObservableObject {
 
     // MARK: - Message actions
 
-    /// Toggle one emoji on a row; the outcome is `message Reactions`.
+    /// Toggle one emoji on a row; the outcome is `message Reactions`. A
+    /// refusal (not one emoji -- a peer's chip can be text -- or a secret
+    /// chat) is said in a toast and the row stays as it was.
     func react(_ emoji: String, on message: TackyMessage) {
         guard canReact(message), !emoji.isEmpty, let api = try? appEnv.api() else { return }
-        Task { await api.messageReact(owner.rawValue, chat: chatJID, timestamp: message.timestamp, emoji: emoji) }
+        let acc = owner.rawValue
+        let chat = chatJID
+        let timestamp = message.timestamp
+        Task { [weak self] in
+            do {
+                try await api.messageReact(acc, chat: chat, timestamp: timestamp, emoji: emoji)
+            } catch {
+                self?.reactionRefused(error)
+            }
+        }
+    }
+
+    private func reactionRefused(_ error: any Error) {
+        let reason = XMPPError.from(error).message
+        lastError = String(localized: "Chat.Error.reactionNotSent", defaultValue: "Reaction not sent: \(reason)")
+        appEnv.logChatError(operation: "message.react", owner: owner, dialog: peer, error: error)
     }
 
     /// A tombstone; the view confirms first.

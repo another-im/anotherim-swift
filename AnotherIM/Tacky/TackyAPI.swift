@@ -483,9 +483,12 @@ extension TackyAPI {
         await backend.tell(TackyWire.Message.retract(acc: acc, chat: chat, timestamp: timestamp))
     }
 
-    /// Toggle one emoji on a row; the outcome is `message Reactions`.
-    func messageReact(_ acc: String, chat: String, timestamp: Int64, emoji: String) async {
-        await backend.tell(TackyWire.Message.react(acc: acc, chat: chat, emoji: emoji, timestamp: timestamp))
+    /// Toggle one emoji on a row; the outcome is `message Reactions`. A
+    /// request, not a notify: the backend refuses anything that is not one
+    /// emoji (XEP-0444: text, two emoji) and a secret chat's reaction, and
+    /// the refusal is its reply, thrown here in its words.
+    func messageReact(_ acc: String, chat: String, timestamp: Int64, emoji: String) async throws {
+        _ = try await backend.request(TackyWire.Message.react(acc: acc, chat: chat, emoji: emoji, timestamp: timestamp))
     }
 
     func messageReactClear(_ acc: String, chat: String, timestamp: Int64) async {

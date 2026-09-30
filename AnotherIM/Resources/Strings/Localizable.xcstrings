@@ -1711,6 +1711,17 @@
         }
       }
     },
+    "Chat.Error.reactionNotSent" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Reaction not sent: %@"
+          }
+        }
+      }
+    },
     "Chat.forward.send" : {
       "extractionState" : "manual",
       "localizations" : {

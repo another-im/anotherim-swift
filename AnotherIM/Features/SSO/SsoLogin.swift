@@ -400,18 +400,31 @@ final class SsoLogin: ObservableObject {
         state = ""
         verifier = ""
         let thisRun = run
+        let api: TackyAPI
+        do {
+            api = try env.api()
+        } catch {
+            fail(error.localizedDescription)
+            return
+        }
+        // The backend makes the POST (`http request`: Tacky's client over
+        // rustls, with the app's certificate answers -- a broker behind a
+        // certificate the user pinned is reached, one they did not is asked
+        // about as `setting CertificateUntrusted`); the app has no HTTP
+        // client of its own. `SsoLogin::exchange` gives the broker 30 s.
         exchangeTask = Task { [weak self] in
-            var request = URLRequest(url: url)
-            request.httpMethod = "POST"
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.setValue("application/json", forHTTPHeaderField: "Accept")
-            request.timeoutInterval = 30
             do {
-                request.httpBody = try JSONEncoder().encode(body)
-                let (data, response) = try await URLSession.shared.data(for: request)
+                let json = String(decoding: try JSONEncoder().encode(body), as: UTF8.self)
+                let reply = try await api.httpRequest(
+                    method: "POST",
+                    url: url.absoluteString,
+                    body: json,
+                    contentType: "application/json",
+                    headers: ["Accept": "application/json"],
+                    timeoutMilliseconds: 30_000
+                )
                 guard !Task.isCancelled, let self, self.run == thisRun else { return }
-                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-                let answer = try Self.readToken(status: status, data: data)
+                let answer = try Self.readToken(status: reply.status, data: Data(reply.body.utf8))
                 await self.store(answer, run: thisRun)
             } catch is CancellationError {
                 return

@@ -47,7 +47,7 @@ The FFI crate's model, which the app is shaped around:
 - an `operation_id` per asynchronous command, correlated with a later
   `*_result` event (`XMPPRuntime.pendingOperations`);
 - the FFI crate owns OMEMO, MAM, SM, push registration, Jingle/SDP for calls and the
-  attachment cipher; the app owns HTTP (URLSession), files on disk
+  attachment cipher; the app owns HTTP (URLSession; Tacky's since 2026-09-30, D5), files on disk
   (`AttachmentStore`), the vault/PIN, CallKit and WebRTC.
 
 Beside the FFI crate the app also has its own SQLCipher database
@@ -142,8 +142,8 @@ correct the recipes marked "CHECK ON THE MAC". What it does, per slice
    over the LibreSSL provider (fetched and checked with `shasum`); the Rust
    archive `tacky-core` (the keyring and the session) for
    `aarch64-apple-ios` and `aarch64-apple-ios-sim`. No libcurl: HTTP is
-   Tcl's own (`lib/tackyhttp` over tackytls), and on iOS the attachments'
-   HTTP is URLSession's anyway (D5).
+   Tcl's own (`lib/tackyhttp` over tackytls), and since 2026-09-30 the
+   attachments' HTTP and the broker's token POST are that client's too (D5).
 3. **TLS roots.** `rustls-native-certs` has no iOS backend, so the session
    is built with the `bundled-roots` feature (Mozilla's store compiled in);
    `-tls-ca` adds private CAs.
@@ -229,7 +229,7 @@ shapes survive; change what is behind them. Mapping, the FFI crate → Tacky:
 | background, network | `client_suspend/resume`, `set_activity` (CSI), `network_changed` | `conn suspend` / `conn resume` / `conn setActive {active}` / `conn networkChanged`, with or without `-acc` (gap G1, done) |
 | calls | `call_start/respond/end`, `set_local_description`, `add_ice_candidate`, `report_media_state`, `call` events; Jingle↔SDP inside the FFI crate | `calls start {acc,to,video}`, `accept/reject/hangup {acc,sid}`, `setVideo`; events `calls Outgoing/Incoming/Ringing/Active/Ended/Failed/Warning`; **media**: events `media <HostCommand> {op,pc,...}` → `WebRTCWrapper` → `media hostEvent {pc,type,...}` (`localDescription`, `iceCandidate`, `gatheringState`, `connectionState`, `track`, `error`). `CallsModel` shrinks: state, ringing and SDP negotiation are Tacky's |
 | call history list | `call_history_page`, `mark_seen`, `hide` | `calls history {acc, limit?, before?}` (gap G3, done); no seen flag: the chat's unread tally covers the missed-call badge |
-| attachments | `attachment_encrypt/decrypt`, `upload_request_slot`, `set_remote_uri`, `discard`; app does HTTP and disk | keep URLSession and `AttachmentStore`; follow the browser: `message uploadSlot {acc,filename,size,mime}` → PUT → `message sendFile {acc,chat,url,...}`; downloads by the app from the URL in the row's attachment; `file Update` events for Tacky-side transfers are unused. XEP-0447/0448 are read and sent since gap G2 closed; an encrypted share's row carries the `aesgcm://` url, so the app decrypts as for XEP-0454 |
+| attachments | `attachment_encrypt/decrypt`, `upload_request_slot`, `set_remote_uri`, `discard`; app does HTTP and disk | keep `AttachmentStore`; follow the browser: `message uploadSlot {acc,filename,size,mime}` → PUT → `message sendFile {acc,chat,url,...}`, the PUT and the GET made by the backend (`http upload` / `http download` with `http <Progress>` and `http cancel`, `Tacky/TackyTransfers.swift`; D5); `file Update` events for Tacky-side transfers are unused. XEP-0447/0448 are read and sent since gap G2 closed; an encrypted share's row carries the `aesgcm://` url, so the app decrypts as for XEP-0454 |
 | clear history | `message_clear_history` | `message clearHistory {acc, chat?}` (gap G7, done); `blocking block/unblock/unblockAll {acc, jid}` exist |
 | storage and vault | the FFI crate's DB per account + the app's `accounts.sqlite3` + `AccountsVault` | Tacky's store owns accounts and history. `storage status/lockInfo/unlock/lock/setPin/clearPin/setDeviceKey/touch`, `storage encrypt/requestEncrypt`; events `storage Unlocked/Locked`. The PIN screen drives `setPin -pin -deviceKey` with a 32-byte Keychain key, `unlock -pin -deviceKey`; biometrics can unlock through the `device` slot alone. `swift-sqlcipher` and `AccountsStore` go |
 
@@ -320,6 +320,14 @@ written against it.
   Superseded: G4 landed, the screen stays.
 - **D5 Attachments HTTP stays in Swift** (URLSession, background-capable),
   Tacky's own HTTP (`lib/tackyhttp`) is unused on iOS. The upload slot comes from Tacky.
+  Superseded 2026-09-30 (the user: "route all http downloads/uploads through
+  libtacky"): the PUT and the GET are `http upload` / `http download` and the
+  broker's token POST `http request`, all Tacky's client over rustls with the
+  account's (or the app's) certificate answers and its redirect rules, under
+  the default `builtin` transfer backend; `AttachmentHTTPClient` and
+  `SsoLogin`'s `URLSession` are gone. The session they replaced was an
+  ephemeral one, not a background session, so a suspended app loses no
+  transfer it would have kept before.
 - **D6 The NSE never runs Tacky.** It has a 24 MB budget and only decrypts
   fpush envelopes with the Keychain key, as today; the excluded
   `NotificationExtensionSync*` files stay excluded.
@@ -447,7 +455,7 @@ FFI crate's store is read (D1).
   `client_id=another-im-qt`, the broker's page in a `WKWebView` sheet, the
   redirect `http://127.0.0.1:<port>/callback` answered by a loopback
   `NWListener` (the embedded path of docs/sso-broker.md), the token POST by
-  URLSession, a non-`password` credential refused, `error_description`
+  the backend (`http request`; URLSession until 2026-09-30), a non-`password` credential refused, `error_description`
   shown verbatim; the account is added with the secret as its password and
   the profile sheet (D6: `vcard setName`, `nick publish`, `avatar publish`)
   follows. The broker address is the `sso_broker_url` setting over the

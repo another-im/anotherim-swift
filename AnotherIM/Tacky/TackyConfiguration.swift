@@ -17,6 +17,12 @@ import UIKit
 ///
 /// `-media-backend host`: media belongs to WebRTC.xcframework in the app
 /// (media_host.tcl); the archive is built without libdatachannel.
+///
+/// `-transfer builtin`: Tacky moves the bytes of every HTTP transfer itself,
+/// over rustls with the account's certificate answers -- its own and the
+/// app's (`http upload` / `http download` through `TackyTransfers`, the
+/// broker's token through `http request`). It is the taco's default; named
+/// so the app does not depend on that, since it has no HTTP client left.
 enum TackyConfiguration {
     static let appName = "another-im-ios"
     static let clientName = "another.im (iOS)"
@@ -60,6 +66,7 @@ enum TackyConfiguration {
             "-data-dir", directories.data.path,
             "-cache-dir", directories.cache.path,
             "-media-backend", "host",
+            "-transfer", "builtin",
             "-client-name", clientName,
             "-client-form", clientForm
         ]

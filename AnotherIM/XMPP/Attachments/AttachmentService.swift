@@ -7,11 +7,13 @@ import Foundation
 ///
 /// The division of labour is the JS client's: every step that is XMPP is
 /// the backend's -- the XEP-0363 slot (`message uploadSlot`), the share
-/// and its row (`message sendFile`), every status after -- and every step
-/// that is HTTPS or crypto is the app's: the PUT and the GET
-/// (`AttachmentHTTPClient`), the XEP-0454 cipher (`AttachmentCipher`), the
-/// on-disk cache (`AttachmentStore`) and the policy about which files to
-/// fetch without being asked. The FFI crate's transaction log is gone: an
+/// and its row (`message sendFile`), every status after -- and so are the
+/// PUT and the GET (`http upload` / `http download` through
+/// `TackyTransfers`: Tacky's client over rustls, with the account's
+/// certificate answers and its redirect rules). The app keeps the crypto
+/// and the files: the XEP-0454 cipher (`AttachmentCipher`), the on-disk
+/// cache (`AttachmentStore`) and the policy about which files to fetch
+/// without being asked. The FFI crate's transaction log is gone: an
 /// upload that dies with the app is a `PendingUpload` that never comes
 /// back, as in the JS client, and the reader picks the file again.
 ///
@@ -51,7 +53,7 @@ actor AttachmentService {
     private let runtime: XMPPRuntime
     private let logger: AppLogger
     private let store: AttachmentStore
-    private let http = AttachmentHTTPClient()
+    private let http: TackyTransfers
 
     private var policy: AttachmentAutomaticDownloadPolicy
     private var network: AttachmentAutomaticDownloadNetwork = .cellular
@@ -70,6 +72,7 @@ actor AttachmentService {
         automaticDownloadPolicy: AttachmentAutomaticDownloadPolicy
     ) {
         self.runtime = runtime
+        http = TackyTransfers(api: runtime.api)
         self.logger = logger
         self.store = store
         policy = automaticDownloadPolicy
@@ -296,7 +299,13 @@ actor AttachmentService {
         do {
             let downloadURL = try await store.temporaryURL(account: key.account)
             temporaryURLs.append(downloadURL)
-            try await http.download(from: httpsURL, to: downloadURL, maximumByteCount: maximumByteCount) { [weak self] fraction in
+            try await http.download(
+                from: httpsURL,
+                to: downloadURL,
+                maximumByteCount: maximumByteCount,
+                account: key.account,
+                automatic: automatic
+            ) { [weak self] fraction in
                 Task { await self?.downloadProgressed(key, id: id, url: url, fraction: fraction) }
             }
             try Task.checkCancellation()
@@ -333,6 +342,10 @@ actor AttachmentService {
             outcome = .notLoaded
         } catch AttachmentHTTPError.tooLarge where automatic {
             // The cap is a policy, not a failure: the row waits for a tap.
+            outcome = .notLoaded
+        } catch AttachmentHTTPError.refused where automatic {
+            // So is the backend keeping an automatic fetch (or its redirect)
+            // to the account's domain.
             outcome = .notLoaded
         } catch {
             logger.log("[attachment]", .warn, "download failed", ["account": key.account.rawValue], ("error", error))
@@ -518,7 +531,8 @@ actor AttachmentService {
             fileURL: uploadURL,
             to: putURL,
             headers: slot.headers,
-            contentType: contentType
+            contentType: contentType,
+            account: key.account
         ) { [weak self] fraction in
             Task { await self?.uploadProgressed(key, fraction: fraction) }
         }

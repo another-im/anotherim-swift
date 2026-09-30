@@ -46,6 +46,54 @@ final class TackyAPITests: XCTestCase {
         )
     }
 
+    // MARK: - HTTP (TRANSFER.md §10)
+
+    func testHttpUploadAndDownloadNameThePathTheAccountAndTheId() async throws {
+        let (api, transport) = try await makeAPI()
+        transport.answerRequests { frame in
+            frame.method == "upload"
+                ? ["status": 201, "body": "", "url": "https://up.example/s"]
+                : ["status": 200, "size": 3, "url": "https://up.example/g", "path": "/tmp/x", "data": ""]
+        }
+
+        let up = try await api.httpUpload(
+            id: "ios-1", url: "https://up.example/s", path: "/tmp/plain",
+            headers: ["Authorization": "Bearer x"], contentType: "image/png", acc: "ann@example.org"
+        )
+        XCTAssertEqual(up.status, 201)
+        XCTAssertEqual(
+            transport.last("http", "upload")?.args,
+            ["id": "ios-1", "url": "https://up.example/s", "path": "/tmp/plain", "type": "image/png",
+             "headers": ["Authorization": "Bearer x"], "acc": "ann@example.org"]
+        )
+
+        let down = try await api.httpDownload(
+            id: "ios-2", url: "https://up.example/g", path: "/tmp/x", maxBytes: 0, acc: "ann@example.org", automatic: true
+        )
+        XCTAssertEqual(down.path, "/tmp/x")
+        // No cap is no key; an automatic fetch is the integer 1.
+        XCTAssertEqual(
+            transport.last("http", "download")?.args,
+            ["id": "ios-2", "url": "https://up.example/g", "path": "/tmp/x", "acc": "ann@example.org", "auto": 1]
+        )
+
+        await api.httpCancel("ios-2")
+        let cancel = try XCTUnwrap(transport.last("http", "cancel"))
+        XCTAssertNil(cancel.token)
+        XCTAssertEqual(cancel.args, ["id": "ios-2"])
+    }
+
+    func testTheBackendsTransferReasonsMapToTheAttachmentErrors() {
+        XCTAssertEqual(TackyTransfers.mapped(.backend("too large")) as? AttachmentHTTPError, .tooLarge)
+        XCTAssertEqual(TackyTransfers.mapped(.backend("cancelled")) as? AttachmentHTTPError, .cancelled)
+        XCTAssertEqual(
+            TackyTransfers.mapped(.backend("redirect refused: https://elsewhere.example/x")) as? AttachmentHTTPError,
+            .refused
+        )
+        XCTAssertEqual(TackyTransfers.mapped(.backend("stalled")) as? AttachmentHTTPError, .failed("stalled"))
+        XCTAssertEqual(TackyTransfers.mapped(.notRunning) as? TackyError, .notRunning)
+    }
+
     // MARK: - Messages
 
     func testMessageSendKeysTheChatAsChatAndOmitsReplyToWhenNil() async throws {

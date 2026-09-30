@@ -606,10 +606,42 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings.
+    /// The answer to `http download`. Other fields may arrive, as strings.
+    struct HttpDownloadReply: Equatable, Sendable {
+        /// The body, when no `path` was named and the status is 2xx; else empty.
+        var data: Data
+        /// Where the body was written: the `path` asked for, when the status is 2xx; else empty.
+        var path: String
+        /// The body's size in bytes; 0 for a status outside 2xx.
+        var size: Int
+        /// The HTTP status.
+        var status: Int
+        /// The URL that answered: the request's, or the last redirect's.
+        var url: String
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// The answer to `http request`. Other fields may arrive, as strings.
     struct HttpRequestReply: Equatable, Sendable {
-        var body: String?
-        var status: Int?
+        /// The response body as text, a mebibyte at most.
+        var body: String
+        /// The HTTP status.
+        var status: Int
+        /// The URL that answered: the request's, or the last redirect's.
+        var url: String?
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// The answer to `http upload`. Other fields may arrive, as strings.
+    struct HttpUploadReply: Equatable, Sendable {
+        /// The response body as text (a POST's answer); often empty.
+        var body: String
+        /// The HTTP status: XEP-0363 wants 200 or 201.
+        var status: Int
+        /// The URL that answered.
+        var url: String
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -1592,6 +1624,20 @@ enum TackyTypes {
         var total: Int?
         var transport: String?
         var url: String?
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// `http Progress`: Bytes moved by an `http upload` or `http download`, a few times a second at most and once at the end.
+    struct HttpProgressEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "http", name: "Progress")
+
+        /// The id the host gave the transfer.
+        var id: String
+        /// Bytes sent (an upload) or received (a download) so far.
+        var loaded: Int
+        /// The size, when known; 0 while it is not.
+        var total: Int
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -3359,19 +3405,79 @@ extension TackyTypes.GotoResult: TackyWireValue, Codable {
     }
 }
 
-extension TackyTypes.HttpRequestReply: TackyWireValue, Codable {
+extension TackyTypes.HttpDownloadReply: TackyWireValue, Codable {
     init(fromWire value: JSONValue) {
         self.init(
-            body: value["body"].isNull ? nil : String(fromWire: value["body"]),
-            status: value["status"].isNull ? nil : Int(fromWire: value["status"]),
+            data: Data(fromWire: value["data"]),
+            path: String(fromWire: value["path"]),
+            size: Int(fromWire: value["size"]),
+            status: Int(fromWire: value["status"]),
+            url: String(fromWire: value["url"]),
             raw: value
         )
     }
 
     var wireValue: JSONValue {
         var out = raw.objectValue
-        if let value = self.body { out["body"] = value.wireValue }
-        if let value = self.status { out["status"] = value.wireValue }
+        out["data"] = self.data.wireValue
+        out["path"] = self.path.wireValue
+        out["size"] = self.size.wireValue
+        out["status"] = self.status.wireValue
+        out["url"] = self.url.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.HttpRequestReply: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            body: String(fromWire: value["body"]),
+            status: Int(fromWire: value["status"]),
+            url: value["url"].isNull ? nil : String(fromWire: value["url"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["body"] = self.body.wireValue
+        out["status"] = self.status.wireValue
+        if let value = self.url { out["url"] = value.wireValue }
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.HttpUploadReply: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            body: String(fromWire: value["body"]),
+            status: Int(fromWire: value["status"]),
+            url: String(fromWire: value["url"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["body"] = self.body.wireValue
+        out["status"] = self.status.wireValue
+        out["url"] = self.url.wireValue
         return .object(out)
     }
 
@@ -5487,6 +5593,33 @@ extension TackyTypes.FileUpdateEvent: TackyEventArgs, Codable {
         if let value = self.total { out["total"] = value.wireValue }
         if let value = self.transport { out["transport"] = value.wireValue }
         if let value = self.url { out["url"] = value.wireValue }
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.HttpProgressEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            id: String(fromWire: value["id"]),
+            loaded: Int(fromWire: value["loaded"]),
+            total: Int(fromWire: value["total"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["id"] = self.id.wireValue
+        out["loaded"] = self.loaded.wireValue
+        out["total"] = self.total.wireValue
         return .object(out)
     }
 
@@ -8261,18 +8394,56 @@ enum TackyWire {
         }
     }
 
-    /// `http`: Small HTTP exchanges a host asks Tacky to make, over its own client (TRANSFER.md §8).
+    /// `http`: The HTTP a host asks Tacky to make -- uploads, downloads and plain requests -- over lib/tackyhttp and rustls, with the account's or the installation's certificate answers and Tacky's redirect rules (TRANSFER.md §8, §10). Every host but the browser tab: its worker has no sockets, and the page keeps its own fetch.
     enum Http {
-        /// Make one HTTP request and answer {status body}.
-        static func request(method: String, url: String, body: String? = nil, headers: [String: String]? = nil, timeoutMs: Int? = nil, type: String? = nil) -> TackyRequestFrame<TackyTypes.HttpRequestReply> {
+        /// Stop the upload, download or request with this id: its request answers with the error `cancelled`.
+        static func cancel(id: String) -> TackyNotifyFrame {
+            var args: TackyArgs = [:]
+            args["id"] = JSONValue.string(id)
+            return TackyNotifyFrame(module: "http", method: "cancel", args: args)
+        }
+
+        /// Fetch a URL to a file or into the answer, with progress (`http <Progress>`), a size cap and cancel, and answer {status size url path data}. A status outside 2xx keeps nothing: the answer says the status and `size` is 0. Anything that did not complete is an error frame with the reason (`too large`, `cancelled`, `stalled`, `timeout`, `redirect refused: URL`, `autofetch refused: ...`, a TLS or network error), and nothing is left at `path`.
+        static func download(id: String, url: String, acc: String? = nil, auto: Bool? = nil, headers: [String: String]? = nil, maxBytes: Int? = nil, path: String? = nil, timeoutMs: Int? = nil) -> TackyRequestFrame<TackyTypes.HttpDownloadReply> {
+            var args: TackyArgs = [:]
+            args["id"] = JSONValue.string(id)
+            args["url"] = JSONValue.string(url)
+            if let value = acc { args["acc"] = JSONValue.string(value) }
+            if let value = auto { args["auto"] = JSONValue.number(value ? 1 : 0) }
+            if let value = headers { args["headers"] = JSONValue.object(value.mapValues { e0 in JSONValue.string(e0) }) }
+            if let value = maxBytes { args["max_bytes"] = JSONValue.number(Double(value)) }
+            if let value = path { args["path"] = JSONValue.string(value) }
+            if let value = timeoutMs { args["timeout_ms"] = JSONValue.number(Double(value)) }
+            return TackyRequestFrame<TackyTypes.HttpDownloadReply>(module: "http", method: "download", args: args)
+        }
+
+        /// Make one HTTP request with a text body and answer {status body url}: any completed exchange, any status. The answer's body is text, a mebibyte at most. Anything that did not complete (no route, TLS, the deadline, a cancel) is an error frame with the reason. Redirects are followed ten deep, never from https to http.
+        static func request(method: String, url: String, acc: String? = nil, body: String? = nil, headers: [String: String]? = nil, id: String? = nil, timeoutMs: Int? = nil, type: String? = nil) -> TackyRequestFrame<TackyTypes.HttpRequestReply> {
             var args: TackyArgs = [:]
             args["method"] = JSONValue.string(method)
             args["url"] = JSONValue.string(url)
+            if let value = acc { args["acc"] = JSONValue.string(value) }
             if let value = body { args["body"] = JSONValue.string(value) }
             if let value = headers { args["headers"] = JSONValue.object(value.mapValues { e0 in JSONValue.string(e0) }) }
+            if let value = id { args["id"] = JSONValue.string(value) }
             if let value = timeoutMs { args["timeout_ms"] = JSONValue.number(Double(value)) }
             if let value = type { args["type"] = JSONValue.string(value) }
             return TackyRequestFrame<TackyTypes.HttpRequestReply>(module: "http", method: "request", args: args)
+        }
+
+        /// Send a file or bytes with PUT or POST, with progress (`http <Progress>`), and answer {status body url}: any completed exchange, any status. A redirect is followed only within the URL's origin. Anything that did not complete is an error frame with the reason (`cancelled`, `stalled`, `timeout`, `redirect refused: URL`, a TLS or network error).
+        static func upload(id: String, url: String, acc: String? = nil, data: Data? = nil, headers: [String: String]? = nil, method: String? = nil, path: String? = nil, timeoutMs: Int? = nil, type: String? = nil) -> TackyRequestFrame<TackyTypes.HttpUploadReply> {
+            var args: TackyArgs = [:]
+            args["id"] = JSONValue.string(id)
+            args["url"] = JSONValue.string(url)
+            if let value = acc { args["acc"] = JSONValue.string(value) }
+            if let value = data { args["data"] = JSONValue.string(value.base64EncodedString()) }
+            if let value = headers { args["headers"] = JSONValue.object(value.mapValues { e0 in JSONValue.string(e0) }) }
+            if let value = method { args["method"] = JSONValue.string(value) }
+            if let value = path { args["path"] = JSONValue.string(value) }
+            if let value = timeoutMs { args["timeout_ms"] = JSONValue.number(Double(value)) }
+            if let value = type { args["type"] = JSONValue.string(value) }
+            return TackyRequestFrame<TackyTypes.HttpUploadReply>(module: "http", method: "upload", args: args)
         }
     }
 
@@ -9987,7 +10158,10 @@ enum TackyWire {
         "file.uncache": .notify,
         "file.upload": .request,
         "gateway.resolve": .request,
+        "http.cancel": .notify,
+        "http.download": .request,
         "http.request": .request,
+        "http.upload": .request,
         "log.getfile": .request,
         "log.getlevel": .request,
         "log.getnativelevel": .request,

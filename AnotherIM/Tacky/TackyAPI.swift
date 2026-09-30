@@ -147,6 +147,82 @@ extension TackyAPI {
     }
 }
 
+// MARK: - HTTP (TRANSFER.md §10)
+
+// The app makes no HTTP request of its own: an attachment's PUT and GET and
+// the sign-in broker's token exchange are the backend's (lib/tackyhttp over
+// rustls, with the account's certificate answers or the app's), through
+// `TackyTransfers` for the attachments and `httpRequest` for the broker.
+
+extension TackyAPI {
+    /// An upload or a download is bounded by the backend (its stall watch, a
+    /// `timeoutMs`, `http cancel`), so the request's own clock is a day: a
+    /// large file on a slow link is not a backend that stopped answering.
+    static let transferTimeout: Duration = .seconds(24 * 3600)
+
+    /// PUT (or POST) the file at `path` to `url`; any completed exchange answers, with its status.
+    func httpUpload(
+        id: String,
+        url: String,
+        path: String,
+        headers: [String: String],
+        contentType: String,
+        acc: String?
+    ) async throws -> TackyTypes.HttpUploadReply {
+        try await backend.call(
+            TackyWire.Http.upload(id: id, url: url, acc: acc, headers: headers, path: path, type: contentType),
+            timeout: Self.transferTimeout
+        )
+    }
+
+    /// GET `url` into the file at `path`; `maxBytes` 0 is no cap, `automatic`
+    /// keeps the URL and its redirects within the account's domain.
+    func httpDownload(
+        id: String,
+        url: String,
+        path: String,
+        maxBytes: Int64,
+        acc: String?,
+        automatic: Bool
+    ) async throws -> TackyTypes.HttpDownloadReply {
+        try await backend.call(
+            TackyWire.Http.download(
+                id: id,
+                url: url,
+                acc: acc,
+                auto: automatic && acc != nil ? true : nil,
+                maxBytes: maxBytes > 0 ? Int(maxBytes) : nil,
+                path: path
+            ),
+            timeout: Self.transferTimeout
+        )
+    }
+
+    /// One exchange with a text body (the broker's token), answered with any status.
+    func httpRequest(
+        method: String,
+        url: String,
+        body: String? = nil,
+        contentType: String? = nil,
+        headers: [String: String]? = nil,
+        timeoutMilliseconds: Int? = nil
+    ) async throws -> TackyTypes.HttpRequestReply {
+        try await backend.call(TackyWire.Http.request(
+            method: method,
+            url: url,
+            body: body,
+            headers: headers,
+            timeoutMs: timeoutMilliseconds,
+            type: contentType
+        ))
+    }
+
+    /// Stop the transfer named `id`: its request fails with `cancelled`.
+    func httpCancel(_ id: String) async {
+        await backend.notify(TackyWire.Http.cancel(id: id))
+    }
+}
+
 // MARK: - Connection lifecycle
 
 extension TackyAPI {

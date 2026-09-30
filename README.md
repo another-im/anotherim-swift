@@ -40,7 +40,7 @@ gmake archive     # a Release device archive, signed as project.yml says
 
 | target | what it does |
 |---|---|
-| `backend` (`xcframework`) | `make -C tacky -f platforms/ios.mk libtacky-ios` with every tree under `build/backend`: per slice LibreSSL, libomemo-c, tacky-omemo, the Rust core (`ios/`), the interpreter and the merged archive (`tacky/ios-<sdk>`), tarballs (`deps/`, `dl/`), and the package `project.yml` links (`AnotherTacky/`) |
+| `backend` (`xcframework`) | `make -C tacky -f platforms/ios.mk libtacky-ios` with every tree under `build/backend`: per slice LibreSSL, libomemo-c, tacky-omemo, the Rust core (`ios/`), the interpreter, its Tcl sources and the merged archive (`tacky/ios-<sdk>`), the LibreSSL tarball (`dl/`), and the package `project.yml` links (`AnotherTacky/`) |
 | `project` | `xcodegen generate` from `project.yml` |
 | `app-ios` | simulator build (`IOS_DESTINATION`, `BUILD_SIGNING=CODE_SIGNING_ALLOWED=NO`, `CONFIG=Debug`) |
 | `app-macos` | the app on an Apple-silicon Mac, "Designed for iPad" (`MACOS_DESTINATION`); it runs the device slice, so it needs no macOS slice of the backend |

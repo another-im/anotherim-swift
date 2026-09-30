@@ -66,6 +66,29 @@ final class PinGateTests: XCTestCase {
         XCTAssertEqual(env.rootState, .locked)
     }
 
+    // A locked store has no log, setting, account or conn module yet: a frame
+    // for one of them was a backend bgerror and was lost (run-2.log, the
+    // privacy settings and `conn resume` at launch). They wait for the store
+    // to open, and go out once it does.
+    func testNothingForTheStoresModulesGoesOutBeforeItOpens() async throws {
+        let status = StatusBox()
+        let (env, transport) = environment(status)
+        await env.bootstrap()
+        await env.handleScenePhase(.active)
+        XCTAssertEqual(transport.calls("setting", "set").count, 0)
+        XCTAssertEqual(transport.calls("conn", "resume").count, 0)
+        XCTAssertEqual(transport.calls("conn", "setActive").count, 0)
+        XCTAssertEqual(transport.calls("log", "setlevel").count, 0)
+
+        status.value = "unlocked"
+        await env.refreshAppState()
+        XCTAssertEqual(Set(transport.calls("setting", "set").map { $0.args["key"].stringValue }),
+                       ["send_chat_states", "send_chat_markers"])
+        XCTAssertEqual(transport.calls("conn", "resume").count, 1)
+        XCTAssertEqual(transport.calls("conn", "setActive").last?.args["active"], .number(1))
+        XCTAssertEqual(transport.calls("log", "setlevel").count, 1)
+    }
+
     // Review 2026-09-29, M3: a store no PIN opens (restored onto another
     // phone) had no way out; "Forgot PIN?" destroys it and starts over.
     func testForgettingThePinDestroysTheStoreAndStartsOverAtThePinSetup() async throws {

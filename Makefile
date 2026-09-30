@@ -32,11 +32,11 @@ XCODEBUILD ?= xcodebuild
 # Where it builds: build/backend. ios.mk's per-slice trees (LibreSSL,
 # libomemo-c, tacky-omemo, the Rust archive's cargo tree) under ios/, the
 # interpreter and the merged archive of each slice (the backend Makefile's
-# ios-lib, tcl.mk's BASEDIR) under tacky/ios-<sdk>, each slice's
+# ios-lib, tcl.mk's BASEDIR) under tacky/ios-<sdk>, with that slice's Tcl
+# and tcllib sources and tarballs in tacky/ios-<sdk>/deps, each slice's
 # libtacky-<sdk>.a under lib/, the SQLCipher tarball and amalgamation under
-# sqlcipher/, the Tcl, tcllib and LibreSSL source tarballs under deps/ and
-# dl/, and the xcframework with its Package.swift under AnotherTacky/ -- the
-# directory project.yml names.
+# sqlcipher/, the LibreSSL tarball under dl/, and the xcframework with its
+# Package.swift under AnotherTacky/ -- the directory project.yml names.
 BACKEND     ?= build/backend
 BACKEND_ABS := $(abspath $(BACKEND))
 PACKAGE_DIR := $(BACKEND_ABS)/AnotherTacky
@@ -51,17 +51,21 @@ IOS_MIN  ?= 18.1
 # What platforms/ios.mk is told, on the command line: its XC_DIR is assigned
 # with := and only a command-line value outranks that, and command-line values
 # reach every recursive make below it (the backend Makefile's ios-lib and
-# tcl.mk's passes) through MAKEFLAGS. Two are left for the sub-makes to expand
-# -- the quoted $$(...) -- because each is per slice or per pin: IOS_BUILD,
-# the backend Makefile's tree for one slice, and LIBRESSL_TAR, which keeps the
-# backend's LibreSSL version. BUILDDIR is not passed: tcl.mk derives a tree
-# per slice from BASEDIR, and one BUILDDIR would make the two slices share it.
+# tcl.mk's passes) through MAKEFLAGS. Three are left for the sub-makes to
+# expand -- the quoted $$(...) -- because each is per slice or per pin:
+# IOS_BUILD, the backend Makefile's tree for one slice; DEPSDIR, because
+# tcl.mk configures and builds Tcl for iOS inside its source tree, so one
+# DEPSDIR had the simulator link the device's tclAppInit.o ("building for
+# 'iOS-simulator', but linking in object file ... built for 'iOS'"); and
+# LIBRESSL_TAR, which keeps the backend's LibreSSL version. BUILDDIR is not
+# passed: tcl.mk derives a tree per slice from BASEDIR, and one BUILDDIR
+# would make the two slices share it.
 IOS_MK = $(MAKE) -C $(TACKY_ABS) -f platforms/ios.mk \
     IOS_OUT=$(BACKEND_ABS)/ios \
     IOS_LIB_OUT=$(BACKEND_ABS)/lib \
     XC_DIR=$(PACKAGE_DIR) \
     'IOS_BUILD=$(BACKEND_ABS)/tacky/ios-$$(IOS_SDK)' \
-    DEPSDIR=$(BACKEND_ABS)/deps SQLCIPHER_BUILD=$(BACKEND_ABS)/sqlcipher \
+    'DEPSDIR=$(BACKEND_ABS)/tacky/ios-$$(IOS_SDK)/deps' SQLCIPHER_BUILD=$(BACKEND_ABS)/sqlcipher \
     'LIBRESSL_TAR=$(BACKEND_ABS)/dl/libressl-$$(LIBRESSL_VER).tar.gz' \
     IOS_SDKS='$(IOS_SDKS)' IOS_MIN=$(IOS_MIN) \
     $(if $(JOBS),JOBS=$(JOBS))

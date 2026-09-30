@@ -272,8 +272,6 @@ extension AppEnvironment {
                 try await runtime.start()
                 avatars.start()
                 startRuntimeEventConsumer(runtime: runtime)
-                await runtime.api.settingSet("send_chat_states", value: privacySettings.typingStatus ? "1" : "0")
-                await runtime.api.settingSet("send_chat_markers", value: privacySettings.deliveryReceipts ? "1" : "0")
                 await refreshAppState()
             } catch {
                 await calls?.stop()
@@ -306,10 +304,39 @@ extension AppEnvironment {
 extension AppEnvironment {
     /// Read the storage gate and the accounts, and choose the root screen.
     func refreshAppState() async {
+        let wasOpen = isStoreOpen
         do {
             rootState = try await resolveRootState()
         } catch {
             rootState = .failed(error.localizedDescription)
+        }
+        if !wasOpen, isStoreOpen {
+            await storeOpened()
+        }
+    }
+
+    /// The backend builds its log, setting, account and conn modules when the
+    /// store opens; a frame for one of them before that is a Tcl bgerror
+    /// ("delegates method ... to undefined component"), and is lost.
+    private var isStoreOpen: Bool {
+        storageStatus?.isOpen == true
+    }
+
+    /// What a closed store could not take: the backend's log level, the
+    /// privacy settings, and for an app on screen the sessions' resume and
+    /// XEP-0352 state.
+    private func storeOpened() async {
+        guard let runtime else { return }
+        #if DEBUG
+            // The backend logs warnings only by default; a debug build wants
+            // its MAM pages and OMEMO decisions in the console.
+            await runtime.api.logSetLevel("debug")
+        #endif
+        await runtime.api.settingSet("send_chat_states", value: privacySettings.typingStatus ? "1" : "0")
+        await runtime.api.settingSet("send_chat_markers", value: privacySettings.deliveryReceipts ? "1" : "0")
+        if isForeground {
+            await runtime.resumeAccounts()
+            await runtime.setApplicationActive(true)
         }
     }
 
@@ -1114,7 +1141,7 @@ extension AppEnvironment {
             calls?.setForeground(true)
             await bootstrap()
             await relockAfterBackgroundWake()
-            if let runtime {
+            if let runtime, isStoreOpen {
                 await runtime.resumeAccounts()
                 await runtime.setApplicationActive(true)
             }
@@ -1124,7 +1151,7 @@ extension AppEnvironment {
             isForeground = false
             calls?.setForeground(false)
             await relockAfterBackgroundWake()
-            if let runtime {
+            if let runtime, isStoreOpen {
                 await runtime.setApplicationActive(false)
                 let activeAccount = calls?.activeAccount
                 if calls?.hasLiveCall != true || activeAccount != nil {
@@ -1141,7 +1168,7 @@ extension AppEnvironment {
     }
 
     private func handleNetworkPathChange(_ change: NetworkPathChange) async {
-        guard isForeground || calls?.hasLiveCall == true, let runtime else { return }
+        guard isForeground || calls?.hasLiveCall == true, isStoreOpen, let runtime else { return }
         logger.log("[network]", .trace, "path changed", ["from": change.previous.description, "to": change.current.description])
         await runtime.networkChanged()
     }

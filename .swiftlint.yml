@@ -129,6 +129,8 @@ excluded:
   # (third-party Package.swift files, the generated AnotherTacky package)
   - tacky
   - build
+  # written by the backend's tools/api/gen_swift.py, not by hand
+  - AnotherIM/Tacky/Generated
   - xmls
   - Legacy
   - Legacy2

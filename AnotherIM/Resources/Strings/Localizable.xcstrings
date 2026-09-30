@@ -974,6 +974,391 @@
         }
       }
     },
+    "Certificates.cancel" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Cancel"
+          }
+        }
+      }
+    },
+    "Certificates.changed.before" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Trusted before:"
+          }
+        }
+      }
+    },
+    "Certificates.changed.body" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Someone may be intercepting the connection. Do not continue unless you know the server’s certificate was replaced."
+          }
+        }
+      }
+    },
+    "Certificates.changed.heading" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Certificate changed"
+          }
+        }
+      }
+    },
+    "Certificates.changed.title" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Warning: this is not the certificate you trusted for this server."
+          }
+        }
+      }
+    },
+    "Certificates.compare" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Compare the fingerprint with the one the server’s administrator gives you before you trust it."
+          }
+        }
+      }
+    },
+    "Certificates.ended" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The seven days you chose to ignore certificate errors for this server are over."
+          }
+        }
+      }
+    },
+    "Certificates.heading" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Untrusted certificate"
+          }
+        }
+      }
+    },
+    "Certificates.ignore" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Ignore for 7 days"
+          }
+        }
+      }
+    },
+    "Certificates.issuer" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Issued by"
+          }
+        }
+      }
+    },
+    "Certificates.lead.app" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "another.im could not verify the certificate of %@."
+          }
+        }
+      }
+    },
+    "Certificates.lead.https" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "A file transfer of %1$@ could not verify the certificate of %2$@."
+          }
+        }
+      }
+    },
+    "Certificates.lead.registration" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Signing up at %1$@ could not connect securely to %2$@."
+          }
+        }
+      }
+    },
+    "Certificates.lead.xmpp" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ could not connect securely to %2$@."
+          }
+        }
+      }
+    },
+    "Certificates.none" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "None."
+          }
+        }
+      }
+    },
+    "Certificates.reason.expired" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The certificate has expired."
+          }
+        }
+      }
+    },
+    "Certificates.reason.hostname" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The certificate is for a different server name."
+          }
+        }
+      }
+    },
+    "Certificates.reason.notYetValid" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The certificate is not valid yet."
+          }
+        }
+      }
+    },
+    "Certificates.reason.other" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The certificate could not be verified."
+          }
+        }
+      }
+    },
+    "Certificates.reason.revoked" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The certificate has been revoked."
+          }
+        }
+      }
+    },
+    "Certificates.reason.selfSigned" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The certificate is self-signed: no authority your system trusts vouches for it."
+          }
+        }
+      }
+    },
+    "Certificates.reason.unknownIssuer" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The certificate was issued by an authority your system does not trust."
+          }
+        }
+      }
+    },
+    "Certificates.remove" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Remove"
+          }
+        }
+      }
+    },
+    "Certificates.remove.body" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The next time the server is connected to, its certificate is checked as any other."
+          }
+        }
+      }
+    },
+    "Certificates.remove.title" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Stop trusting this certificate?"
+          }
+        }
+      }
+    },
+    "Certificates.section" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Certificates"
+          }
+        }
+      }
+    },
+    "Certificates.section.footer" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Server certificates you chose to accept although they could not be verified."
+          }
+        }
+      }
+    },
+    "Certificates.section.footer.app" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Server certificates you chose to accept for sign-in and directory lookups although they could not be verified. Each account keeps its own in its settings."
+          }
+        }
+      }
+    },
+    "Certificates.server" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Server"
+          }
+        }
+      }
+    },
+    "Certificates.subject" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Issued to"
+          }
+        }
+      }
+    },
+    "Certificates.summary.ended" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Ignoring errors ended %@"
+          }
+        }
+      }
+    },
+    "Certificates.summary.pinned" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Trusted certificate %@"
+          }
+        }
+      }
+    },
+    "Certificates.summary.until" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Errors ignored until %@"
+          }
+        }
+      }
+    },
+    "Certificates.trust" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Trust this certificate"
+          }
+        }
+      }
+    },
+    "Certificates.valid" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Valid"
+          }
+        }
+      }
+    },
     "Chat.Attachments.attach" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -1102,6 +1487,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This chat allows up to %d attachments"
+          }
+        }
+      }
+    },
+    "Chat.attachments.error.refused" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The file is on a server outside your account's domain; tap to load it anyway."
           }
         }
       }
@@ -4507,6 +4903,17 @@
         }
       }
     },
+    "PinCode.callLive" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "A call is on. Unlock when it has ended."
+          }
+        }
+      }
+    },
     "PinCode.confirm" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4536,6 +4943,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Enter PIN"
+          }
+        }
+      }
+    },
+    "PinCode.forgot" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Forgot PIN?"
           }
         }
       }
@@ -4580,6 +4998,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Repeat PIN"
+          }
+        }
+      }
+    },
+    "PinCode.reset.confirm" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Delete everything on this phone"
+          }
+        }
+      }
+    },
+    "PinCode.reset.message" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Without the PIN this phone's messages and keys cannot be opened. Starting over deletes them and every account here; the accounts stay on their servers and can be signed in to again."
+          }
+        }
+      }
+    },
+    "PinCode.reset.title" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Start over without the PIN?"
           }
         }
       }
@@ -6789,6 +7240,9 @@
           }
         }
       }
+    },
+    "SHA-256" : {
+
     },
     "Sso.broker.custom" : {
       "extractionState" : "manual",

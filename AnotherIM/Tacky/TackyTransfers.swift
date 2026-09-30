@@ -38,9 +38,11 @@ actor TackyTransfers {
         account: BareJID,
         onProgress: @escaping @Sendable (Double) -> Void
     ) async throws {
-        var named: [String: String] = [:]
-        for header in headers where header.name.caseInsensitiveCompare("Content-Type") != .orderedSame {
-            named[header.name] = header.value
+        // A `let`: the closure below is @Sendable, and Swift 6 refuses a captured `var`.
+        let named: [String: String] = headers.reduce(into: [:]) { named, header in
+            if header.name.caseInsensitiveCompare("Content-Type") != .orderedSame {
+                named[header.name] = header.value
+            }
         }
         let reply = try await run(onProgress) { [api] id in
             try await api.httpUpload(

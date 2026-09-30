@@ -241,6 +241,19 @@ final class XMPPRuntimeTests: XCTestCase {
         XCTAssertNil(XMPPRuntime.accountInLoginUri("xmpp:?login"))
     }
 
+    // libtacky's UriDecode no longer turns + into a space and refuses a
+    // malformed % or bytes that are not UTF-8, which is what Foundation's
+    // removingPercentEncoding does too: a link read here is one tacky reads.
+    func testALinksAddressDecodesAsTackysUriDecodeDoes() {
+        XCTAssertEqual(XMPPRuntime.accountInLoginUri("xmpp:ann+work%40example.org?login;token=a+b=c")?.rawValue, "ann+work@example.org")
+        XCTAssertEqual(XMPPRuntime.accountInLoginUri("xmpp:%C3%A4nn@example.org?login")?.rawValue, "änn@example.org")
+        for bad in ["%zz", "%", "%4", "%FF", "%C3"] {
+            XCTAssertNil(XMPPRuntime.accountInLoginUri("xmpp:ann\(bad)@example.org?login"), bad)
+        }
+        XCTAssertEqual(DeviceLinkURI.classify("xmpp:ann@example.org?login;token=a+b%3D="), .login)
+        XCTAssertEqual(DeviceLinkURI.classify("xmpp:reed@example.org?roster;preauth=a+b"), .invitation)
+    }
+
     // Review 2026-09-29, L13: `account add` and `enable` are notifies, so a
     // refusal is an `error <MethodError>` -- which the wait used to sit out.
     func testLoginStopsAtOnceWhenTheBackendRefusesTheAccount() async throws {

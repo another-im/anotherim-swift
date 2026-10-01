@@ -237,6 +237,8 @@ enum TackyTypes {
         var thumbWidth: Int
         var type: String
         var url: String
+        /// Whether the file's bytes on disk were checked: true when a hash its sender gave, in a function Tacky computes, matched them (a share's XEP-0300 hash for an HTTP or SFS download, a direct offer's or <checksum/>'s for a Jingle file), when an OMEMO (aesgcm) or JET file's GCM tag held, or for our own file; false when the file is not on disk, or was kept with nothing to check it by (an HTTP or SFS share with no hash, or only hashes in functions Tacky lacks; a direct file whose sender gave no hash in a function Tacky computes). A file that fails a check is never kept. On the attachments `message media` returns (the `file describe` fact), and on a direct file's row once it is received; absent elsewhere.
+        var verified: Bool?
         /// The original's width in pixels as its share states it (XEP-0446 <width/>), 0 when unknown -- not the thumbnail's.
         var width: Int?
         /// The object as it came, with the fields the schema does not name.
@@ -610,6 +612,8 @@ enum TackyTypes {
         var encrypted: Bool?
         var hash: String?
         var localpath: String?
+        /// Whether the bytes on disk were checked when they were kept, as `Attachment.verified` defines it; false when nothing is on disk.
+        var verified: Bool?
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -1041,6 +1045,8 @@ enum TackyTypes {
         var jid: String?
         /// The device's own name for itself (an OMEMO 2 device list's label), when its signature verified; empty otherwise.
         var label: String?
+        /// When the device was last heard from: the time of its latest message that decrypted on this device (the server's or the archive's stamp when there is one we can vouch for, else when it arrived), to within an hour; 0 when none has. What a host shows as "last used". Our own other devices that go 90 days with none, and were seen no later than that, are taken off our device lists.
+        var lastActive: Int64?
         /// For a `compromised` device, the fingerprint of the key it now claims (what accept_identity would accept); empty otherwise.
         var newFingerprint: String?
         /// The OMEMO versions the device speaks, newest first: `v2` (urn:xmpp:omemo:2) and `legacy` (eu.siacs.conversations.axolotl, OMEMO 0.3). From its device lists this connection and, kept for good, from a bundle that verified or a message that decrypted under that version. A message goes out under `v2` when any device of the chat speaks it, so a device that speaks only `legacy` does not read such a chat.
@@ -1055,7 +1061,7 @@ enum TackyTypes {
     struct OmemoUnreachableMember: Equatable, Sendable {
         /// The member's bare JID.
         var jid: String
-        /// `no_devices` (no OMEMO device on either device list), `no_common_profile` (its devices speak only OMEMO 0.3 while another member's speak only OMEMO 2, so no one version reaches the room), `no_usable_device` (its devices are untrusted, compromised, undecided with blind trust off or beside a verified one, or their keys could not be fetched: trust one, or fix what trust_list shows), `downgrade` (its devices are proven to speak OMEMO 2 and the room would have to go out under 0.3 -- its OMEMO 2 keys are missing, or another member speaks only 0.3 -- and a device proven to speak OMEMO 2 is never sent 0.3).
+        /// `no_devices` (no OMEMO device on either device list), `no_common_profile` (its devices speak only OMEMO 0.3 while another member's speak only OMEMO 2, so no one version reaches the room), `no_usable_device` (its devices are untrusted, compromised, undecided with blind trust off or beside a verified one, or their keys could not be fetched: trust one, or fix what trust_list shows), `downgrade` (its devices are proven to speak OMEMO 2 and the room would have to go out under 0.3 because some member's OMEMO 2 keys are missing -- its own or another's -- while no member speaks only 0.3; such a device is not sent 0.3 in place of the OMEMO 2 keys a server may be withholding. Where a member speaks only 0.3 the room goes out under 0.3 to every member's devices, those proven to speak OMEMO 2 included, and this reason does not arise).
         var reason: String
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
@@ -1960,7 +1966,7 @@ enum TackyTypes {
         var acc: String
         var direction: String?
         var encrypted: Bool?
-        /// Why a `failed` transfer failed, '' otherwise. For an upload whose slot the service refused, the texts of `file slot`'s notes (`slot refused: ...`); `hash mismatch` for a download whose bytes do not hash to what its share advertised; `decrypt: ...` for an OMEMO file whose tag fails; for a direct transfer `checksum mismatch`, `no hash to verify the file with`, `more bytes than announced` or `unconfirmed` (the receiver never confirmed a file we sent).
+        /// Why a `failed` transfer failed, '' otherwise. For an upload whose slot the service refused, the texts of `file slot`'s notes (`slot refused: ...`); `hash mismatch` for a download whose bytes do not hash to what its share advertised; `decrypt: ...` for an OMEMO file whose tag fails; for a direct transfer `checksum mismatch`, `more bytes than announced` or `unconfirmed` (the receiver never confirmed a file we sent). A direct file whose sender gave no hash Tacky computes (none at all, or only in functions Tacky lacks) is not a failure: it ends `done` with `verified` false.
         var error: String?
         var id: Int?
         var loaded: Int?
@@ -1971,6 +1977,8 @@ enum TackyTypes {
         var total: Int?
         var transport: String?
         var url: String?
+        /// On a download or direct receive that ended `done`: whether its bytes were checked, as `Attachment.verified` defines it. A direct file with no hash Tacky computes in its offer waits after its last byte up to ten seconds, or until the sender ends the session, for the sender's <checksum/>; with none it is kept and this is false. False on every other update and on an upload.
+        var verified: Bool?
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -2501,11 +2509,11 @@ enum TackyTypes {
         var acc: String
         /// The sending device's id.
         var device: Int?
-        /// The sender's bare JID (our own for a message from another of our devices). In a room, the real JID the room gave for the occupant, or the occupant's room/nick when it gave none (`unknown_sender`).
+        /// The sender's bare JID (our own for a message from another of our devices). In a room, and for a room's private message, the real JID the room gave for the occupant (a private message is read with the occupant's own sessions, as a 1:1 message), or the occupant's room/nick when it gave none (`unknown_sender`).
         var jid: String?
-        /// Why, as one word: `not_for_us` (it carries no key for this device: the sender's copy of our device list is stale), `crypto` (the session with the device is broken; tacky re-keys it, so later messages read), `payload` (the key opened and the body failed authentication: altered on the way; the session is fine), `malformed` (it decrypted to something that is not a message), `untrusted` (the device's identity key has just changed: it is `compromised` until the user accepts the new key), `downgrade` (an OMEMO 0.3 message from a device proven to speak OMEMO 2, refused and not shown: whoever made the sender fall back is who the refusal is for), `sce` (an OMEMO 2 envelope whose <from/>, <to/> or <time/> contradicts the stanza that carried it, refused: a message replayed from another conversation), `unknown_sender` (a room message from an occupant whose real JID the room did not give -- no presence under that nick carrying one, a nick whose presence carried another occupant-id, or an archived message without an occupant-id the room vouched for -- so there is no one to read it as; never guessed from the nick).
+        /// Why, as one word: `not_for_us` (it carries no key for this device: the sender's copy of our device list is stale), `crypto` (the session with the device is broken; tacky re-keys it, so later messages read), `payload` (the key opened and the body failed authentication: altered on the way; the session is fine), `malformed` (it decrypted to something that is not a message), `untrusted` (the device's identity key has just changed: it is `compromised` until the user accepts the new key), `downgrade` (an OMEMO 0.3 message from a device proven to speak OMEMO 2, refused and not shown: whoever made the sender fall back is who the refusal is for; in a room only when no member speaks only 0.3, since such a room is written in 0.3 by everyone), `sce` (an OMEMO 2 envelope whose <from/>, <to/> or <time/> contradicts the stanza that carried it, refused: a message replayed from another conversation), `unknown_sender` (a room message, or a room's private message, from an occupant whose real JID the room did not give -- no presence under that nick carrying one, a nick whose presence carried another occupant-id, or an archived message without an occupant-id the room vouched for -- so there is no one to read it as; never guessed from the nick).
         var reason: String?
-        /// For a message in a room, the room's bare JID; absent for a 1:1 chat.
+        /// For a message in a room, and for a room's private message whose sender the room did not name, the room's bare JID; absent for a 1:1 chat.
         var room: String?
         /// The placeholder the chat shows for it, in words for the user.
         var text: String?
@@ -2534,6 +2542,20 @@ enum TackyTypes {
         var device: Int?
         var fingerprint: String?
         var jid: String?
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// `omemo IdentityReady`: A new OMEMO identity was made for the account: device_id and own_fingerprint answer it from now on. Sent once, when a new account (or one restored from a backup, which makes a new device) has read both of our own device lists; an identity kept in the store is there from the start and sends none.
+    struct OmemoIdentityReadyEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "omemo", name: "IdentityReady")
+
+        /// The account the event is about.
+        var acc: String
+        /// Our new device id, what device_id now answers.
+        var device: Int?
+        /// Its identity key fingerprint, hex, what own_fingerprint now answers.
+        var fingerprint: String?
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -2970,6 +2992,7 @@ extension TackyTypes.Attachment: TackyWireValue, Codable {
             thumbWidth: Int(fromWire: value["thumb_width"]),
             type: String(fromWire: value["type"]),
             url: String(fromWire: value["url"]),
+            verified: value["verified"].isNull ? nil : Bool(fromWire: value["verified"]),
             width: value["width"].isNull ? nil : Int(fromWire: value["width"]),
             raw: value
         )
@@ -3000,6 +3023,7 @@ extension TackyTypes.Attachment: TackyWireValue, Codable {
         out["thumb_width"] = self.thumbWidth.wireValue
         out["type"] = self.type.wireValue
         out["url"] = self.url.wireValue
+        if let value = self.verified { out["verified"] = value.wireValue }
         if let value = self.width { out["width"] = value.wireValue }
         return .object(out)
     }
@@ -3733,6 +3757,7 @@ extension TackyTypes.FileDescribeReply: TackyWireValue, Codable {
             encrypted: value["encrypted"].isNull ? nil : Bool(fromWire: value["encrypted"]),
             hash: value["hash"].isNull ? nil : String(fromWire: value["hash"]),
             localpath: value["localpath"].isNull ? nil : String(fromWire: value["localpath"]),
+            verified: value["verified"].isNull ? nil : Bool(fromWire: value["verified"]),
             raw: value
         )
     }
@@ -3743,6 +3768,7 @@ extension TackyTypes.FileDescribeReply: TackyWireValue, Codable {
         if let value = self.encrypted { out["encrypted"] = value.wireValue }
         if let value = self.hash { out["hash"] = value.wireValue }
         if let value = self.localpath { out["localpath"] = value.wireValue }
+        if let value = self.verified { out["verified"] = value.wireValue }
         return .object(out)
     }
 
@@ -4568,6 +4594,7 @@ extension TackyTypes.OmemoTrust: TackyWireValue, Codable {
             fingerprint: value["fingerprint"].isNull ? nil : String(fromWire: value["fingerprint"]),
             jid: value["jid"].isNull ? nil : String(fromWire: value["jid"]),
             label: value["label"].isNull ? nil : String(fromWire: value["label"]),
+            lastActive: value["last_active"].isNull ? nil : Int64(fromWire: value["last_active"]),
             newFingerprint: value["new_fingerprint"].isNull ? nil : String(fromWire: value["new_fingerprint"]),
             profiles: value["profiles"].isNull ? nil : [String](fromWire: value["profiles"]),
             trust: value["trust"].isNull ? nil : String(fromWire: value["trust"]),
@@ -4583,6 +4610,7 @@ extension TackyTypes.OmemoTrust: TackyWireValue, Codable {
         if let value = self.fingerprint { out["fingerprint"] = value.wireValue }
         if let value = self.jid { out["jid"] = value.wireValue }
         if let value = self.label { out["label"] = value.wireValue }
+        if let value = self.lastActive { out["last_active"] = value.wireValue }
         if let value = self.newFingerprint { out["new_fingerprint"] = value.wireValue }
         if let value = self.profiles { out["profiles"] = value.wireValue }
         if let value = self.trust { out["trust"] = value.wireValue }
@@ -6502,6 +6530,7 @@ extension TackyTypes.FileUpdateEvent: TackyEventArgs, Codable {
             total: value["total"].isNull ? nil : Int(fromWire: value["total"]),
             transport: value["transport"].isNull ? nil : String(fromWire: value["transport"]),
             url: value["url"].isNull ? nil : String(fromWire: value["url"]),
+            verified: value["verified"].isNull ? nil : Bool(fromWire: value["verified"]),
             raw: value
         )
     }
@@ -6521,6 +6550,7 @@ extension TackyTypes.FileUpdateEvent: TackyEventArgs, Codable {
         if let value = self.total { out["total"] = value.wireValue }
         if let value = self.transport { out["transport"] = value.wireValue }
         if let value = self.url { out["url"] = value.wireValue }
+        if let value = self.verified { out["verified"] = value.wireValue }
         return .object(out)
     }
 
@@ -7739,6 +7769,33 @@ extension TackyTypes.OmemoFingerprintChangedEvent: TackyEventArgs, Codable {
         if let value = self.device { out["device"] = value.wireValue }
         if let value = self.fingerprint { out["fingerprint"] = value.wireValue }
         if let value = self.jid { out["jid"] = value.wireValue }
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.OmemoIdentityReadyEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            device: value["device"].isNull ? nil : Int(fromWire: value["device"]),
+            fingerprint: value["fingerprint"].isNull ? nil : String(fromWire: value["fingerprint"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        if let value = self.device { out["device"] = value.wireValue }
+        if let value = self.fingerprint { out["fingerprint"] = value.wireValue }
         return .object(out)
     }
 
@@ -10442,7 +10499,7 @@ enum TackyWire {
             return TackyRequestFrame<Bool>(module: "omemo", method: "blind_trust", args: args)
         }
 
-        /// Our own OMEMO device id.
+        /// Our own OMEMO device id, or 0 while the account has no OMEMO identity yet (0 is never a device id: XEP-0384's are 1 to 2^31-1). An identity kept in the account's store answers from the start. A new account (or a backup import, which makes a new device) makes its identity only once both of our own device lists have answered, so that its device id is on neither; that can be after message <CatchupDone>, and omemo <IdentityReady> says when it is there.
         static func deviceId(acc: String) -> TackyRequestFrame<Int> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -10474,7 +10531,7 @@ enum TackyWire {
             return TackyRequestFrame<Bool>(module: "omemo", method: "is_enabled", args: args)
         }
 
-        /// Our own identity key fingerprint, hex.
+        /// Our own identity key fingerprint, hex; empty while the account has no OMEMO identity yet (see device_id and <IdentityReady>).
         static func ownFingerprint(acc: String) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)

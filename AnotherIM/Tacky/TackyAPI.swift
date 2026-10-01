@@ -770,6 +770,12 @@ extension TackyAPI {
         try await backend.request(TackyWire.Omemo.deviceId(acc: acc)).intValue
     }
 
+    /// A device's label; for this device, the one `omemo set_device_label`
+    /// kept (the client's name when none was set), OMEMO 2 on or off.
+    func omemoDeviceLabel(_ acc: String, jid: String, device: Int) async throws -> String {
+        try await backend.request(TackyWire.Omemo.deviceLabel(acc: acc, device: device, jid: jid)).stringValue
+    }
+
     /// `trusted`, `untrusted`, `undecided`; one notify per device.
     func omemoTrust(_ acc: String, jid: String, device: Int, state: String) async {
         await backend.tell(TackyWire.Omemo.trust(acc: acc, device: device, jid: jid, state: state))

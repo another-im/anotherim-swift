@@ -152,12 +152,6 @@ final class OMEMODevicesModel: ObservableObject {
         if let blind = try? await api.omemoBlindTrust(owner.rawValue), current == epoch {
             blindTrust = blind
         }
-        // The label as set_device_label kept it. Only the OMEMO 2 device list
-        // carries labels, and while libtacky has OMEMO 2 switched off no row
-        // of the trust list has one, ours included, so this is where it is.
-        if let label = try? await api.settingGet(Self.labelSettingKey, acc: owner.rawValue), current == epoch {
-            ownLabelRaw = label
-        }
         if let fingerprint = try? await api.omemoOwnFingerprint(owner.rawValue), current == epoch {
             ownFingerprint = fingerprint
         }
@@ -166,6 +160,14 @@ final class OMEMODevicesModel: ObservableObject {
             // The list may have come first and still hold our own row.
             devices = visible(all)
             readOwnLabel()
+        }
+        // The label as set_device_label kept it: while OMEMO 2 is switched off
+        // no row of the trust list carries one, ours included, and
+        // device_label answers this device's own from libtacky's keeping.
+        if ownDeviceID != 0,
+           let label = try? await api.omemoDeviceLabel(owner.rawValue, jid: owner.rawValue, device: ownDeviceID),
+           current == epoch {
+            ownLabelRaw = label
         }
         if !isOwn, let enabled = try? await api.omemoIsEnabled(owner.rawValue, jid: peer.rawValue), current == epoch {
             isEnabled = enabled
@@ -214,10 +216,9 @@ final class OMEMODevicesModel: ObservableObject {
     }
 
     /// Rename this device: `omemo set_device_label`, optimistic here. libtacky
-    /// keeps the label in the account's settings (`labelSettingKey`) and
-    /// publishes it on the OMEMO 2 device list, so while OMEMO 2 is switched
-    /// off no `omemo TrustList` carries it back and the setting is what
-    /// `refresh` reads.
+    /// keeps the label and publishes it on the OMEMO 2 device list, so while
+    /// OMEMO 2 is switched off no `omemo TrustList` carries it back and
+    /// `refresh` reads it with `omemo device_label`.
     func setOwnLabel(_ label: String) async {
         guard let api = self.api() else { return }
         let trimmed = label.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -228,10 +229,6 @@ final class OMEMODevicesModel: ObservableObject {
     }
 
     // MARK: - Private
-
-    /// Where libtacky keeps this device's label, per account (taco_omemo's
-    /// `OwnLabel`); `""` goes back to the client's name.
-    static let labelSettingKey = "omemo.device_label"
 
     private func api() -> TackyAPI? {
         do {

@@ -92,6 +92,40 @@ first `xcodebuild` will find what a compiler finds. The user's rule behind
 the layout (2026-09-24): a module's repository is cloned and built with
 `make` from it, without the superproject's contents.
 
+## Push
+
+The app holds two APNs tokens and registers each with the server's push
+service (`push.another.im`, XEP-0357 through libtacky's `push set_target`)
+under its own fpush module name, `AppPushConfiguration`:
+
+| token | `pushModule` (Debug / Release) | fpush module | wakes |
+|---|---|---|---|
+| APNs (`registerForRemoteNotifications`) | `anotherimIOSdev` / `anotherimIOSprod` | `pushType: alert`, topic `im.narayana.anotherim.ios` | the notification service extension, for a message |
+| PushKit (`PKPushRegistry`, `.voIP`) | `anotherimIOSVoipdev` / `anotherimIOSVoipprod` | `pushType: voip`, topic `im.narayana.anotherim.ios.voip` | the app, for a call (CallKit) |
+
+Two names because an fpush module has one topic and one delivery class, so
+a PushKit token can only be delivered through a `voip` module, and because
+ejabberd's `mod_fpush` routes a call to a registration by its module name:
+the modules in `voip_push_modules` get calls only, those in
+`shared_push_modules` both, and every other one messages only. The PushKit
+registration also carries `call-push: exclusive` (urn:xmpp:call-push:0) for
+a server that implements that; `mod_fpush` ignores it. Both registrations
+carry the app's own X25519 key (`fpushEncryptionPublicKey`,
+TACKY-MIGRATION.md D7), so the payloads of both are decrypted here.
+
+Whoever deploys the server configures both halves, or calls never reach the
+device and the PushKit token gets message pushes it cannot show:
+
+- fpush (`another-fpush`, `settings.json` `pushModules`): four `apple`
+  modules, `anotherimIOSdev` and `anotherimIOSprod` with `"pushType":
+  "alert"` and the bundle id as `topic`, `anotherimIOSVoipdev` and
+  `anotherimIOSVoipprod` with `"pushType": "voip"` and the bundle id plus
+  `.voip` as `topic`; the `dev` pair against the APNs sandbox, the `prod`
+  pair against production. One token-auth key covers all four.
+- ejabberd (`another-xmpp-server`, `mod_fpush`'s `conf/mod_fpush.yml`):
+  `voip_push_modules` lists `anotherimIOSVoipdev` and `anotherimIOSVoipprod`;
+  the APNs modules go in neither list.
+
 # License
 
 Copyright (c) 2024 Narayana OÜ

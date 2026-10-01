@@ -838,7 +838,10 @@ extension AppEnvironment {
     /// Declare both targets (APNs, PushKit) to the backend's push module,
     /// which persists the intent and re-sends them together on every fresh
     /// session so the server correlates them (push.tcl, D7: the app's own
-    /// X25519 key rides along and the extension keeps decrypting).
+    /// X25519 key rides along and the extension keeps decrypting). Each
+    /// target names its own fpush module (`AppPushConfiguration`): the
+    /// PushKit token can only be delivered through a `voip` module, and
+    /// mod_fpush sends calls only to the modules it lists as such.
     private func syncPushRegistration(for account: BareJID) async {
         guard let runtime else { return }
         var registrations: [(token: String, isVoIP: Bool)] = []
@@ -859,13 +862,7 @@ extension AppEnvironment {
         }
 
         for registration in registrations {
-            var options = [
-                "fpushEncryptionPublicKey": publicKey,
-                "pushModule": AppPushConfiguration.pushModule
-            ]
-            if registration.isVoIP {
-                options["call-push"] = "exclusive"
-            }
+            let options = AppPushConfiguration.registrationOptions(voIP: registration.isVoIP, encryptionPublicKey: publicKey)
             await runtime.api.pushSetTarget(
                 account.rawValue,
                 serviceJID: AppPushConfiguration.serviceJID,
@@ -879,7 +876,12 @@ extension AppEnvironment {
                 "[push]",
                 .trace,
                 "push target declared",
-                ["call_push": registration.isVoIP ? "exclusive" : "<none>", "jid": account.rawValue, "token": registration.token]
+                [
+                    "call_push": registration.isVoIP ? "exclusive" : "<none>",
+                    "jid": account.rawValue,
+                    "push_module": AppPushConfiguration.module(voIP: registration.isVoIP),
+                    "token": registration.token
+                ]
             )
         }
     }
@@ -908,6 +910,7 @@ extension AppEnvironment {
                 voIPToken: Self.shortPushToken(voIPPushTokenHex),
                 serviceJID: AppPushConfiguration.serviceJID,
                 pushModule: AppPushConfiguration.pushModule,
+                voipPushModule: AppPushConfiguration.voipPushModule,
                 regularCallPush: "<none> (normal-only)",
                 voIPCallPush: "exclusive (call-only)",
                 publicKeyFingerprint: (try? AppPushEncryption.publicKeyFingerprint()) ?? "unavailable",
@@ -960,6 +963,7 @@ extension AppEnvironment {
         let voIPToken: String
         let serviceJID: String
         let pushModule: String
+        let voipPushModule: String
         let regularCallPush: String
         let voIPCallPush: String
         let publicKeyFingerprint: String

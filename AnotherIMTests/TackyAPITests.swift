@@ -271,6 +271,55 @@ final class TackyAPITests: XCTestCase {
         XCTAssertEqual(sent.args, [:])
     }
 
+    // MARK: - Push (XEP-0357)
+
+    func testPushSetTargetNamesOneModulePerTokenAndCallPushOnThePushKitOne() async throws {
+        let (api, transport) = try await makeAPI()
+        await api.pushSetTarget(
+            "ann@example.org", serviceJID: AppPushConfiguration.serviceJID, node: "a1b2",
+            options: AppPushConfiguration.registrationOptions(voIP: false, encryptionPublicKey: "KEY=")
+        )
+        await api.pushSetTarget(
+            "ann@example.org", serviceJID: AppPushConfiguration.serviceJID, node: "c3d4",
+            options: AppPushConfiguration.registrationOptions(voIP: true, encryptionPublicKey: "KEY=")
+        )
+
+        let frames = transport.calls("push", "set_target")
+        XCTAssertEqual(frames.count, 2)
+        let apns = try XCTUnwrap(frames.first)
+        XCTAssertNil(apns.token)
+        XCTAssertEqual(
+            apns.args,
+            ["acc": "ann@example.org", "serviceJid": "push.another.im", "node": "a1b2",
+             "options": ["fpushEncryptionPublicKey": "KEY=", "pushModule": .string(AppPushConfiguration.pushModule)]]
+        )
+        XCTAssertTrue(apns.args["options"]["call-push"].isNull)
+
+        let pushKit = try XCTUnwrap(frames.last)
+        XCTAssertNil(pushKit.token)
+        XCTAssertEqual(
+            pushKit.args,
+            ["acc": "ann@example.org", "serviceJid": "push.another.im", "node": "c3d4",
+             "options": ["fpushEncryptionPublicKey": "KEY=", "pushModule": .string(AppPushConfiguration.voipPushModule),
+                         "call-push": "exclusive"]]
+        )
+
+        // A module has one APNs topic and one delivery class, so the two
+        // tokens never share one; the PushKit token's is the `voip` module
+        // mod_fpush lists under `voip_push_modules`.
+        XCTAssertNotEqual(apns.args["options"]["pushModule"], pushKit.args["options"]["pushModule"])
+        XCTAssertTrue(["anotherimIOSdev", "anotherimIOSprod"].contains(apns.args["options"]["pushModule"].stringValue))
+        XCTAssertTrue(["anotherimIOSVoipdev", "anotherimIOSVoipprod"].contains(pushKit.args["options"]["pushModule"].stringValue))
+    }
+
+    func testPushRemoveTargetNamesTheTokenAloneBecauseTheBackendKeysTargetsByNode() async throws {
+        let (api, transport) = try await makeAPI()
+        await api.pushRemoveTarget("ann@example.org", serviceJID: AppPushConfiguration.serviceJID, node: "c3d4")
+        let frame = try XCTUnwrap(transport.last("push", "remove_target"))
+        XCTAssertNil(frame.token)
+        XCTAssertEqual(frame.args, ["acc": "ann@example.org", "serviceJid": "push.another.im", "node": "c3d4"])
+    }
+
     // MARK: - OMEMO and connection
 
     func testOmemoSetEnabledSendsValueAsZeroOrOne() async throws {

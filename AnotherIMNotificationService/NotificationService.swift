@@ -1,8 +1,10 @@
 import UserNotifications
 
 /// The Notification Service Extension: decrypts the fpush envelope with the
-/// app's X25519 key (AppPushEncryption) and fills in the sender and the
-/// body. It never runs the backend (TACKY-MIGRATION.md §5, D6: a 24 MB
+/// app's X25519 key (AppPushEncryption) and fills in the sender and how
+/// many messages from them are waiting ("alice" / "3 new messages",
+/// `AppPushNotice`) -- never a message text, which the push does not
+/// carry. It never runs the backend (TACKY-MIGRATION.md §5, D6: a 24 MB
 /// budget), so what it knows about muting comes from the mute mirror the
 /// app writes into the app-group container (NOTIFY.md §2, `AppMuteMirror`):
 /// a muted chat's notice is delivered **silent** -- no sound, passive
@@ -71,12 +73,11 @@ final class NotificationService: UNNotificationServiceExtension {
             return
         }
 
-        if let sender = summary.sender {
-            content.title = sender
-        }
-        if let body = summary.body {
-            content.body = body
-        }
+        // Sender and count only: the summary carries no message text, and a
+        // body from an older server is never shown.
+        let notice = AppPushNotice.text(for: summary)
+        content.title = notice.title
+        content.body = notice.body
 
         // The chat is the sender's bare JID (a 1:1 push); a room's push
         // would name the room.

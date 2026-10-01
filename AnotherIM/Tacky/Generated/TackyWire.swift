@@ -444,7 +444,7 @@ enum TackyTypes {
         var groupchat: Bool
         var groups: [String]
         var jid: String
-        /// What kind of conversation the row is: `muc` for a XEP-0045 room, `secret` for an OTR secret chat, `chat` for anyone else.
+        /// What kind of conversation the row is: `muc` for a XEP-0045 room, `chat` for anyone else.
         var kind: String?
         var lastActivity: Int64
         /// The chat's newest message, whole, in the shape `message/history` returns; absent when the chat has no history.
@@ -452,9 +452,6 @@ enum TackyTypes {
         var mutedUntil: String?
         var name: String?
         var notify: String?
-        /// Secret chats (GROUPCALLS.md §4.3): a `kind secret` row is an OTR session with one resource, its `jid` the peer's full JID; where the session stands and whether its fingerprint has been verified.
-        var otrState: String?
-        var otrTrust: String?
         /// The chat's 1-based place among the chats pinned to the top of the list, 0 for the rest (`chatlist pin` / `unpin`).
         var pinned: Int?
         /// CHATLIST.md §4: a 1:1 contact's best show (`available`, `chat`, `away`, `xa`, `dnd`), `""` offline and always for a room -- the dot on the row's avatar; tacky re-emits the row when it moves.
@@ -805,7 +802,7 @@ enum TackyTypes {
         var content: TackyTypes.MessageContent?
         var edited: Bool
         var editedTs: Int64
-        /// How the row is protected: `omemo` (OMEMO, either version), `otr`, empty for cleartext, or `unreadable:<namespace>` for a message encrypted with a method tacky cannot read (XEP-0380; e.g. `unreadable:urn:xmpp:openpgp:0`), whose body is then tacky's notice naming the method, not the sender's fallback text.
+        /// How the row is protected: `omemo` (OMEMO, either version), empty for cleartext, or `unreadable:<namespace>` for a message encrypted with a method tacky cannot read (XEP-0380; e.g. `unreadable:urn:xmpp:openpgp:0`), whose body is then tacky's notice naming the method, not the sender's fallback text.
         var encryption: String?
         /// What tacky said about a failed send, in words for the user; absent when it said nothing.
         var error: String?
@@ -2661,69 +2658,6 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// `otr Ended`: A secret chat ended.
-    struct OtrEndedEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "otr", name: "Ended")
-
-        /// The account the event is about.
-        var acc: String
-        var by: String?
-        var jid: String?
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// `otr Error`: A secret chat error.
-    struct OtrErrorEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "otr", name: "Error")
-
-        /// The account the event is about.
-        var acc: String
-        var jid: String?
-        var text: String?
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// `otr SmpRequest`: The peer asks an SMP question.
-    struct OtrSmpRequestEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "otr", name: "SmpRequest")
-
-        /// The account the event is about.
-        var acc: String
-        var jid: String?
-        var question: String?
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// `otr SmpResult`: An SMP verification finished.
-    struct OtrSmpResultEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "otr", name: "SmpResult")
-
-        /// The account the event is about.
-        var acc: String
-        var jid: String?
-        var result: String?
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
-    /// `otr State`: A secret chat's state changed.
-    struct OtrStateEvent: Equatable, Sendable {
-        static let event = TackyEventName(module: "otr", name: "State")
-
-        /// The account the event is about.
-        var acc: String
-        var emoji: String?
-        var fingerprint: String?
-        var jid: String?
-        var state: String?
-        var trust: String?
-        /// The object as it came, with the fields the schema does not name.
-        var raw: JSONValue = .null
-    }
-
     /// `presence Changed`: A contact's presence changed.
     struct PresenceChangedEvent: Equatable, Sendable {
         static let event = TackyEventName(module: "presence", name: "Changed")
@@ -3490,8 +3424,6 @@ extension TackyTypes.ChatEntry: TackyWireValue, Codable {
             mutedUntil: value["muted_until"].isNull ? nil : String(fromWire: value["muted_until"]),
             name: value["name"].isNull ? nil : String(fromWire: value["name"]),
             notify: value["notify"].isNull ? nil : String(fromWire: value["notify"]),
-            otrState: value["otr_state"].isNull ? nil : String(fromWire: value["otr_state"]),
-            otrTrust: value["otr_trust"].isNull ? nil : String(fromWire: value["otr_trust"]),
             pinned: value["pinned"].isNull ? nil : Int(fromWire: value["pinned"]),
             presence: value["presence"].isNull ? nil : String(fromWire: value["presence"]),
             roomReason: value["room_reason"].isNull ? nil : String(fromWire: value["room_reason"]),
@@ -3523,8 +3455,6 @@ extension TackyTypes.ChatEntry: TackyWireValue, Codable {
         if let value = self.mutedUntil { out["muted_until"] = value.wireValue }
         if let value = self.name { out["name"] = value.wireValue }
         if let value = self.notify { out["notify"] = value.wireValue }
-        if let value = self.otrState { out["otr_state"] = value.wireValue }
-        if let value = self.otrTrust { out["otr_trust"] = value.wireValue }
         if let value = self.pinned { out["pinned"] = value.wireValue }
         if let value = self.presence { out["presence"] = value.wireValue }
         if let value = self.roomReason { out["room_reason"] = value.wireValue }
@@ -8059,147 +7989,6 @@ extension TackyTypes.OmemoTrustListEvent: TackyEventArgs, Codable {
     }
 }
 
-extension TackyTypes.OtrEndedEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            acc: String(fromWire: value["acc"]),
-            by: value["by"].isNull ? nil : String(fromWire: value["by"]),
-            jid: value["jid"].isNull ? nil : String(fromWire: value["jid"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["acc"] = self.acc.wireValue
-        if let value = self.by { out["by"] = value.wireValue }
-        if let value = self.jid { out["jid"] = value.wireValue }
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.OtrErrorEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            acc: String(fromWire: value["acc"]),
-            jid: value["jid"].isNull ? nil : String(fromWire: value["jid"]),
-            text: value["text"].isNull ? nil : String(fromWire: value["text"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["acc"] = self.acc.wireValue
-        if let value = self.jid { out["jid"] = value.wireValue }
-        if let value = self.text { out["text"] = value.wireValue }
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.OtrSmpRequestEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            acc: String(fromWire: value["acc"]),
-            jid: value["jid"].isNull ? nil : String(fromWire: value["jid"]),
-            question: value["question"].isNull ? nil : String(fromWire: value["question"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["acc"] = self.acc.wireValue
-        if let value = self.jid { out["jid"] = value.wireValue }
-        if let value = self.question { out["question"] = value.wireValue }
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.OtrSmpResultEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            acc: String(fromWire: value["acc"]),
-            jid: value["jid"].isNull ? nil : String(fromWire: value["jid"]),
-            result: value["result"].isNull ? nil : String(fromWire: value["result"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["acc"] = self.acc.wireValue
-        if let value = self.jid { out["jid"] = value.wireValue }
-        if let value = self.result { out["result"] = value.wireValue }
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
-extension TackyTypes.OtrStateEvent: TackyEventArgs, Codable {
-    init(fromWire value: JSONValue) {
-        self.init(
-            acc: String(fromWire: value["acc"]),
-            emoji: value["emoji"].isNull ? nil : String(fromWire: value["emoji"]),
-            fingerprint: value["fingerprint"].isNull ? nil : String(fromWire: value["fingerprint"]),
-            jid: value["jid"].isNull ? nil : String(fromWire: value["jid"]),
-            state: value["state"].isNull ? nil : String(fromWire: value["state"]),
-            trust: value["trust"].isNull ? nil : String(fromWire: value["trust"]),
-            raw: value
-        )
-    }
-
-    var wireValue: JSONValue {
-        var out = raw.objectValue
-        out["acc"] = self.acc.wireValue
-        if let value = self.emoji { out["emoji"] = value.wireValue }
-        if let value = self.fingerprint { out["fingerprint"] = value.wireValue }
-        if let value = self.jid { out["jid"] = value.wireValue }
-        if let value = self.state { out["state"] = value.wireValue }
-        if let value = self.trust { out["trust"] = value.wireValue }
-        return .object(out)
-    }
-
-    init(from decoder: Decoder) throws {
-        self.init(fromWire: try JSONValue(from: decoder))
-    }
-
-    func encode(to encoder: Encoder) throws {
-        try wireValue.encode(to: encoder)
-    }
-}
-
 extension TackyTypes.PresenceChangedEvent: TackyEventArgs, Codable {
     init(fromWire value: JSONValue) {
         self.init(
@@ -10781,101 +10570,6 @@ enum TackyWire {
         }
     }
 
-    /// `otr`: Secret chats: OTRv3 sessions with one full JID, and SMP verification.
-    enum Otr {
-        /// End the secret chat; the entry stays, finished.
-        static func end(acc: String, jid: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            return TackyRequestFrame<String>(module: "otr", method: "end", args: args)
-        }
-
-        /// Our OTR fingerprint, 40 hex in five groups.
-        static func fingerprint(acc: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            return TackyRequestFrame<String>(module: "otr", method: "fingerprint", args: args)
-        }
-
-        /// Forget a secret chat: its session, entry and history.
-        static func forget(acc: String, jid: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            return TackyRequestFrame<String>(module: "otr", method: "forget", args: args)
-        }
-
-        /// Re-emit a secret chat's <State>.
-        static func pull(acc: String, event: String, jid: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["event"] = JSONValue.string(event)
-            args["jid"] = JSONValue.string(jid)
-            return TackyRequestFrame<String>(module: "otr", method: "pull", args: args)
-        }
-
-        /// The full JIDs of a contact that are online, for the start picker.
-        static func resources(acc: String, jid: String) -> TackyRequestFrame<[String]> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            return TackyRequestFrame<[String]>(module: "otr", method: "resources", args: args)
-        }
-
-        /// Abort an SMP verification.
-        static func smpAbort(acc: String, jid: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            return TackyRequestFrame<String>(module: "otr", method: "smp_abort", args: args)
-        }
-
-        /// Answer the peer's SMP question.
-        static func smpAnswer(acc: String, jid: String, secret: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            args["secret"] = JSONValue.string(secret)
-            return TackyRequestFrame<String>(module: "otr", method: "smp_answer", args: args)
-        }
-
-        /// Start an SMP verification, with an optional question.
-        static func smpStart(acc: String, jid: String, secret: String, question: String? = nil) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            args["secret"] = JSONValue.string(secret)
-            if let value = question { args["question"] = JSONValue.string(value) }
-            return TackyRequestFrame<String>(module: "otr", method: "smp_start", args: args)
-        }
-
-        /// Start a secret chat with a full JID.
-        static func start(acc: String, jid: String) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            return TackyRequestFrame<String>(module: "otr", method: "start", args: args)
-        }
-
-        /// A secret chat's state, fingerprint and trust.
-        static func state(acc: String, jid: String) -> TackyRequestFrame<[String: JSONValue]> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            return TackyRequestFrame<[String: JSONValue]>(module: "otr", method: "state", args: args)
-        }
-
-        /// Mark the peer's fingerprint verified (1) or not (0).
-        static func verify(acc: String, jid: String, value: Bool) -> TackyRequestFrame<String> {
-            var args: TackyArgs = [:]
-            args["acc"] = JSONValue.string(acc)
-            args["jid"] = JSONValue.string(jid)
-            args["value"] = JSONValue.number(value ? 1 : 0)
-            return TackyRequestFrame<String>(module: "otr", method: "verify", args: args)
-        }
-    }
-
     /// `presence`: Presence: ours, and what we know of our contacts'.
     enum Presence {
         /// A JID's best resource's presence, or the offline shape.
@@ -11712,17 +11406,6 @@ enum TackyWire {
         "omemo.trust_list": .request,
         "omemo.wipe_own_device": .request,
         "omemo.wipe_own_devices": .request,
-        "otr.end": .request,
-        "otr.fingerprint": .request,
-        "otr.forget": .request,
-        "otr.pull": .request,
-        "otr.resources": .request,
-        "otr.smp_abort": .request,
-        "otr.smp_answer": .request,
-        "otr.smp_start": .request,
-        "otr.start": .request,
-        "otr.state": .request,
-        "otr.verify": .request,
         "presence.get": .request,
         "presence.is_online": .request,
         "presence.own": .request,

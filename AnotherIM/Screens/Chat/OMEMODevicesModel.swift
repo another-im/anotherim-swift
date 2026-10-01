@@ -28,11 +28,12 @@ final class OMEMODevicesModel: ObservableObject {
     @Published private(set) var isEnabled: Bool?
     /// "Trust new devices automatically" (BTBV), per account.
     @Published private(set) var blindTrust = false
-    /// This device's key, hex; `""` before the account first connected.
+    /// This device's key, hex; `""` until the account has an OMEMO identity
+    /// (a new account's comes after its first connect: `omemo IdentityReady`).
     @Published private(set) var ownFingerprint = ""
-    /// This device's OMEMO id; 0 before the account first connected.
+    /// This device's OMEMO id; 0 until the account has an OMEMO identity.
     @Published private(set) var ownDeviceID = 0
-    /// This device's published label as the account's list carries it; `""` when none.
+    /// This device's label as the user set it; `""` when none.
     @Published private(set) var ownLabelRaw = ""
     @Published private(set) var connection: XMPPConnectionState = .stopped
     @Published private(set) var isLoading = false
@@ -151,6 +152,12 @@ final class OMEMODevicesModel: ObservableObject {
         if let blind = try? await api.omemoBlindTrust(owner.rawValue), current == epoch {
             blindTrust = blind
         }
+        // The label as set_device_label kept it. Only the OMEMO 2 device list
+        // carries labels, and while libtacky has OMEMO 2 switched off no row
+        // of the trust list has one, ours included, so this is where it is.
+        if let label = try? await api.settingGet(Self.labelSettingKey, acc: owner.rawValue), current == epoch {
+            ownLabelRaw = label
+        }
         if let fingerprint = try? await api.omemoOwnFingerprint(owner.rawValue), current == epoch {
             ownFingerprint = fingerprint
         }
@@ -206,8 +213,11 @@ final class OMEMODevicesModel: ObservableObject {
         await api.omemoSetBlindTrust(owner.rawValue, enabled: enabled)
     }
 
-    /// Rename this device: `omemo set_device_label`, optimistic here, confirmed
-    /// by the `omemo TrustList` that follows the republished device list.
+    /// Rename this device: `omemo set_device_label`, optimistic here. libtacky
+    /// keeps the label in the account's settings (`labelSettingKey`) and
+    /// publishes it on the OMEMO 2 device list, so while OMEMO 2 is switched
+    /// off no `omemo TrustList` carries it back and the setting is what
+    /// `refresh` reads.
     func setOwnLabel(_ label: String) async {
         guard let api = self.api() else { return }
         let trimmed = label.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -218,6 +228,10 @@ final class OMEMODevicesModel: ObservableObject {
     }
 
     // MARK: - Private
+
+    /// Where libtacky keeps this device's label, per account (taco_omemo's
+    /// `OwnLabel`); `""` goes back to the client's name.
+    static let labelSettingKey = "omemo.device_label"
 
     private func api() -> TackyAPI? {
         do {
@@ -252,6 +266,14 @@ final class OMEMODevicesModel: ObservableObject {
 
         case .omemoBlindTrust(let enabled):
             blindTrust = enabled
+
+        case .omemoIdentityReady(let device, let fingerprint):
+            // A new account's identity, made after the connection was ready
+            // and the refresh that followed read 0 and "".
+            ownDeviceID = device
+            ownFingerprint = fingerprint
+            devices = visible(all)
+            readOwnLabel()
 
         case .omemoTrustChanged(let jid, _) where isPeer(jid),
              .omemoFingerprintChanged(let jid, _) where isPeer(jid):
@@ -288,10 +310,13 @@ final class OMEMODevicesModel: ObservableObject {
         readOwnLabel()
     }
 
-    /// Our own row is dropped from the rows, but its label is ours to show.
+    /// Our own row is dropped from the rows, but its label is ours to show:
+    /// the verified one our OMEMO 2 list carries. An empty one says nothing
+    /// (no row has a label while OMEMO 2 is switched off), so the label the
+    /// user set, read from the setting, stays.
     private func readOwnLabel() {
         guard isOwn, ownDeviceID != 0 else { return }
-        if let mine = all.first(where: { $0.id == ownDeviceID }) {
+        if let mine = all.first(where: { $0.id == ownDeviceID }), !mine.label.isEmpty {
             ownLabelRaw = mine.label
         }
     }

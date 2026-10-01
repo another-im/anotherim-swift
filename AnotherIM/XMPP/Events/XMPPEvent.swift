@@ -103,6 +103,11 @@ enum XMPPEventKind: Equatable, Sendable {
     /// either, since the backend writes that text as the body of the row the
     /// `message New` after it carries, and the bubble shows it as any body.
     case omemoDecryptFailed(jid: String, device: Int)
+    /// `omemo IdentityReady {device, fingerprint}`: the account's OMEMO
+    /// identity was just made (a new account's first connect, a backup
+    /// import, a wipe that renewed this device), after the connection was
+    /// ready; until then `device_id` answers 0 and `own_fingerprint` "".
+    case omemoIdentityReady(device: Int, fingerprint: String)
 
     // -- registration (keyed by the client's token) --
     case registerForm(token: String)
@@ -243,6 +248,8 @@ struct XMPPEvent: Equatable, Sendable {
         case ("omemo", "TrustChanged"): return .omemoTrustChanged(jid: jid, device: args["device"].intValue)
         case ("omemo", "FingerprintChanged"): return .omemoFingerprintChanged(jid: jid, device: args["device"].intValue)
         case ("omemo", "DecryptFailed"): return .omemoDecryptFailed(jid: jid, device: args["device"].intValue)
+        case ("omemo", "IdentityReady"):
+            return .omemoIdentityReady(device: args["device"].intValue, fingerprint: args["fingerprint"].stringValue)
 
         case ("register", "Form"): return .registerForm(token: args["token"].stringValue)
         case ("register", "MediaReady"): return .registerMediaReady(token: args["token"].stringValue, variable: args["var"].stringValue)

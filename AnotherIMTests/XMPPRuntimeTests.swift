@@ -450,6 +450,21 @@ final class XMPPRuntimeTests: XCTestCase {
         XCTAssertTrue(message.isEncrypted)
     }
 
+    func testANewOMEMOIdentityIsAnnouncedWithItsDeviceAndFingerprint() async throws {
+        let (runtime, transport) = try await makeRuntime()
+        let stream = await runtime.events()
+        transport.emit("omemo", "<IdentityReady>", accArgs(["device": 1_234_567, "fingerprint": "05ab12"]))
+
+        var seen: [XMPPEvent] = []
+        for await event in stream {
+            seen.append(event)
+            if seen.count == 1 { break }
+        }
+
+        XCTAssertEqual(seen[0].account, jid)
+        XCTAssertEqual(seen[0].kind, .omemoIdentityReady(device: 1_234_567, fingerprint: "05ab12"))
+    }
+
     func testStopEndsTheEventStreams() async throws {
         let (runtime, _) = try await makeRuntime()
         let stream = await runtime.events()

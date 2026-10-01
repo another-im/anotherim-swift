@@ -1009,6 +1009,24 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
+    /// One identity our account has published (omemo own_devices): a device id on one of our device lists, or with a bundle on the server, under either OMEMO version -- OMEMO 2's too, which tacky neither reads nor writes while it is switched off (as it is for now) but which 0.9.9-alpha1 published and wipe_own_device can remove.
+    struct OmemoOwnDevice: Equatable, Sendable {
+        /// The versions it has a bundle (its public keys) published under, `legacy` and/or `v2`.
+        var bundles: [String]
+        /// The device id.
+        var device: Int
+        /// Its identity key's fingerprint, lowercase hex, as trust_list shows it: this device's own, else the key of its OMEMO 0.3 bundle, else the key on record for it; empty when none is known (a device with an OMEMO 2 bundle alone and never met).
+        var fingerprint: String
+        /// The name the OMEMO 2 list gives it, as published and unverified; empty when it has none.
+        var label: String
+        /// Our device lists that name it, `legacy` and/or `v2`; empty for a bundle no list names any more.
+        var lists: [String]
+        /// It is this device. Listed whatever the server holds of it.
+        var this: Bool
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
     /// What OMEMO can do in one room, and what it did last (omemo room_status, <RoomStatus>). A room can use OMEMO when it is members-only and non-anonymous (XEP-0384 §5.7): only then does the room tell us every reader's real JID. A message to it is encrypted to every device of every member and to our own devices, under one profile every member lists a device under, `v2` first; a member none of whose devices can be encrypted to stops the send (it fails closed, as Conversations does) rather than being left out of it.
     struct OmemoRoomStatus: Equatable, Sendable {
         /// Whether the room can use OMEMO: `reasons` is empty.
@@ -1037,19 +1055,19 @@ enum TackyTypes {
         var active: Bool
         /// The device id.
         var device: Int
-        /// The device is proven to speak `v2` but its OMEMO 2 device list, as fetched, no longer names it (or names it with no bundle to be had and no session): tacky does not fall back to OMEMO 0.3 for it, so nothing reaches it until its OMEMO 2 keys are back. A server withholding them is the attack this refuses; show it as a warning.
+        /// The device is proven to speak `v2` but its OMEMO 2 device list, as fetched, no longer names it (or names it with no bundle to be had and no session): tacky does not fall back to OMEMO 0.3 for it, so nothing reaches it until its OMEMO 2 keys are back. A server withholding them is the attack this refuses; show it as a warning. Always false while OMEMO 2 is switched off (as it is for now: tacky speaks OMEMO 0.3 alone), when such a device is written in 0.3 like any other.
         var downgrade: Bool?
         /// The identity key's fingerprint, lowercase hex; empty while no key has been seen.
         var fingerprint: String?
         /// The bare JID the device belongs to: the peer asked about, or for a room's list (trust_list with a room's JID) the member it is a device of.
         var jid: String?
-        /// The device's own name for itself (an OMEMO 2 device list's label), when its signature verified; empty otherwise.
+        /// The device's own name for itself (an OMEMO 2 device list's label), when its signature verified; empty otherwise, and always empty while OMEMO 2 is switched off (as it is for now), since no OMEMO 2 list is read.
         var label: String?
         /// When the device was last heard from: the time of its latest message that decrypted on this device (the server's or the archive's stamp when there is one we can vouch for, else when it arrived), to within an hour; 0 when none has. What a host shows as "last used". Our own other devices that go 90 days with none, and were seen no later than that, are taken off our device lists.
         var lastActive: Int64?
         /// For a `compromised` device, the fingerprint of the key it now claims (what accept_identity would accept); empty otherwise.
         var newFingerprint: String?
-        /// The OMEMO versions the device speaks, newest first: `v2` (urn:xmpp:omemo:2) and `legacy` (eu.siacs.conversations.axolotl, OMEMO 0.3). From its device lists this connection and, kept for good, from a bundle that verified or a message that decrypted under that version. A message goes out under `v2` when any device of the chat speaks it, so a device that speaks only `legacy` does not read such a chat.
+        /// The OMEMO versions the device speaks, newest first: `v2` (urn:xmpp:omemo:2) and `legacy` (eu.siacs.conversations.axolotl, OMEMO 0.3). From its device lists this connection and, kept for good, from a bundle that verified or a message that decrypted under that version. A message goes out under `v2` when any device of the chat speaks it, so a device that speaks only `legacy` does not read such a chat. While OMEMO 2 is switched off (as it is for now: tacky speaks OMEMO 0.3 alone, both ways) this is `legacy` alone or empty, whatever the device was once proven to speak.
         var profiles: [String]?
         /// `undecided`, `trusted`, `untrusted`, or `compromised` (its identity key changed; only accept_identity clears it).
         var trust: String?
@@ -1063,6 +1081,36 @@ enum TackyTypes {
         var jid: String
         /// `no_devices` (no OMEMO device on either device list), `no_common_profile` (its devices speak only OMEMO 0.3 while another member's speak only OMEMO 2, so no one version reaches the room), `no_usable_device` (its devices are untrusted, compromised, undecided with blind trust off or beside a verified one, or their keys could not be fetched: trust one, or fix what trust_list shows), `downgrade` (its devices are proven to speak OMEMO 2 and the room would have to go out under 0.3 because some member's OMEMO 2 keys are missing -- its own or another's -- while no member speaks only 0.3; such a device is not sent 0.3 in place of the OMEMO 2 keys a server may be withholding. Where a member speaks only 0.3 the room goes out under 0.3 to every member's devices, those proven to speak OMEMO 2 included, and this reason does not arise).
         var reason: String
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// What a wipe of our own identities did (omemo wipe_own_device, wipe_own_devices).
+    struct OmemoWipe: Equatable, Sendable {
+        /// This device's id after the wipe: a new one when `renewed`.
+        var device: Int
+        /// Every change went through: no row has an error.
+        var ok: Bool
+        /// This device was wiped under a version it speaks, so its identity was replaced by a fresh one, published under a new device id (<IdentityReady> tells it too). Its sessions went with the old identity; what is known of contacts' keys and trust stays.
+        var renewed: Bool
+        /// One row per device and version wiped, by device id.
+        var results: [TackyTypes.OmemoWipeRow]
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// What a wipe did to one of our devices under one OMEMO version. `list` and `bundle` are each `removed`, `absent` (nothing there to remove: not on the list, no bundle, or the server had none) or the error condition the server answered (`forbidden`, ...), when that change did not happen.
+    struct OmemoWipeRow: Equatable, Sendable {
+        /// Its bundle: the legacy node of the device deleted, or its item on the OMEMO 2 bundles node retracted (the node deleted when nothing else is on it).
+        var bundle: String
+        /// The device id.
+        var device: Int
+        /// Our device list under that version, republished without the device and every other entry and label as they were (its node deleted when nothing is left on it).
+        var list: String
+        /// `legacy` or `v2`.
+        var profile: String
+        /// It was this device.
+        var this: Bool
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -2511,7 +2559,7 @@ enum TackyTypes {
         var device: Int?
         /// The sender's bare JID (our own for a message from another of our devices). In a room, and for a room's private message, the real JID the room gave for the occupant (a private message is read with the occupant's own sessions, as a 1:1 message), or the occupant's room/nick when it gave none (`unknown_sender`).
         var jid: String?
-        /// Why, as one word: `not_for_us` (it carries no key for this device: the sender's copy of our device list is stale), `crypto` (the session with the device is broken; tacky re-keys it, so later messages read), `payload` (the key opened and the body failed authentication: altered on the way; the session is fine), `malformed` (it decrypted to something that is not a message), `untrusted` (the device's identity key has just changed: it is `compromised` until the user accepts the new key), `downgrade` (an OMEMO 0.3 message from a device proven to speak OMEMO 2, refused and not shown: whoever made the sender fall back is who the refusal is for; in a room only when no member speaks only 0.3, since such a room is written in 0.3 by everyone), `sce` (an OMEMO 2 envelope whose <from/>, <to/> or <time/> contradicts the stanza that carried it, refused: a message replayed from another conversation), `unknown_sender` (a room message, or a room's private message, from an occupant whose real JID the room did not give -- no presence under that nick carrying one, a nick whose presence carried another occupant-id, or an archived message without an occupant-id the room vouched for -- so there is no one to read it as; never guessed from the nick).
+        /// Why, as one word: `not_for_us` (it carries no key for this device: the sender's copy of our device list is stale; also an OMEMO 2 message while OMEMO 2 is switched off, as it is for now, which tacky does not decrypt), `crypto` (the session with the device is broken; tacky re-keys it, so later messages read), `payload` (the key opened and the body failed authentication: altered on the way; the session is fine), `malformed` (it decrypted to something that is not a message), `untrusted` (the device's identity key has just changed: it is `compromised` until the user accepts the new key), `downgrade` (an OMEMO 0.3 message from a device proven to speak OMEMO 2, refused and not shown: whoever made the sender fall back is who the refusal is for; in a room only when no member speaks only 0.3, since such a room is written in 0.3 by everyone), `sce` (an OMEMO 2 envelope whose <from/>, <to/> or <time/> contradicts the stanza that carried it, refused: a message replayed from another conversation), `unknown_sender` (a room message, or a room's private message, from an occupant whose real JID the room did not give -- no presence under that nick carrying one, a nick whose presence carried another occupant-id, or an archived message without an occupant-id the room vouched for -- so there is no one to read it as; never guessed from the nick).
         var reason: String?
         /// For a message in a room, and for a room's private message whose sender the room did not name, the room's bare JID; absent for a 1:1 chat.
         var room: String?
@@ -4548,6 +4596,39 @@ extension TackyTypes.OccupantCaps: TackyWireValue, Codable {
     }
 }
 
+extension TackyTypes.OmemoOwnDevice: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            bundles: [String](fromWire: value["bundles"]),
+            device: Int(fromWire: value["device"]),
+            fingerprint: String(fromWire: value["fingerprint"]),
+            label: String(fromWire: value["label"]),
+            lists: [String](fromWire: value["lists"]),
+            this: Bool(fromWire: value["this"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["bundles"] = self.bundles.wireValue
+        out["device"] = self.device.wireValue
+        out["fingerprint"] = self.fingerprint.wireValue
+        out["label"] = self.label.wireValue
+        out["lists"] = self.lists.wireValue
+        out["this"] = self.this.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
 extension TackyTypes.OmemoRoomStatus: TackyWireValue, Codable {
     init(fromWire value: JSONValue) {
         self.init(
@@ -4639,6 +4720,66 @@ extension TackyTypes.OmemoUnreachableMember: TackyWireValue, Codable {
         var out = raw.objectValue
         out["jid"] = self.jid.wireValue
         out["reason"] = self.reason.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.OmemoWipe: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            device: Int(fromWire: value["device"]),
+            ok: Bool(fromWire: value["ok"]),
+            renewed: Bool(fromWire: value["renewed"]),
+            results: [TackyTypes.OmemoWipeRow](fromWire: value["results"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["device"] = self.device.wireValue
+        out["ok"] = self.ok.wireValue
+        out["renewed"] = self.renewed.wireValue
+        out["results"] = self.results.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.OmemoWipeRow: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            bundle: String(fromWire: value["bundle"]),
+            device: Int(fromWire: value["device"]),
+            list: String(fromWire: value["list"]),
+            profile: String(fromWire: value["profile"]),
+            this: Bool(fromWire: value["this"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["bundle"] = self.bundle.wireValue
+        out["device"] = self.device.wireValue
+        out["list"] = self.list.wireValue
+        out["profile"] = self.profile.wireValue
+        out["this"] = self.this.wireValue
         return .object(out)
     }
 
@@ -10531,6 +10672,13 @@ enum TackyWire {
             return TackyRequestFrame<Bool>(module: "omemo", method: "is_enabled", args: args)
         }
 
+        /// Every identity our account has published, read from the server now: each device id on our OMEMO 0.3 or OMEMO 2 device list or with a bundle under either, and this device. Both versions whether or not OMEMO 2 is switched off (it is for now), so that what 0.9.9-alpha1 published can be seen and wiped. Fails when a device list or bundle node cannot be read (anything but its absence).
+        static func ownDevices(acc: String) -> TackyRequestFrame<[TackyTypes.OmemoOwnDevice]> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            return TackyRequestFrame<[TackyTypes.OmemoOwnDevice]>(module: "omemo", method: "own_devices", args: args)
+        }
+
         /// Our own identity key fingerprint, hex; empty while the account has no OMEMO identity yet (see device_id and <IdentityReady>).
         static func ownFingerprint(acc: String) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
@@ -10579,7 +10727,7 @@ enum TackyWire {
             return TackyRequestFrame<Bool>(module: "omemo", method: "set_blind_trust", args: args)
         }
 
-        /// Name this device in the device list; empty goes back to the client's name.
+        /// Name this device in the device list; empty goes back to the client's name. Only the OMEMO 2 list carries labels, so while OMEMO 2 is switched off (as it is for now) the label is kept in the account's settings and published nowhere.
         static func setDeviceLabel(acc: String, label: String? = nil) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -10612,6 +10760,24 @@ enum TackyWire {
             args["acc"] = JSONValue.string(acc)
             args["jid"] = JSONValue.string(jid)
             return TackyRequestFrame<[TackyTypes.OmemoTrust]>(module: "omemo", method: "trust_list", args: args)
+        }
+
+        /// Wipe one of our published identities: take the device off our device list and delete its bundle, under one OMEMO version or both, OMEMO 2 included while it is switched off. Nothing is wiped on its own; this is the user's call (own_devices shows what there is). Read from the server first, so the reply comes once it has answered; refused, with nothing changed, while another wipe runs, before the identity exists, or for a device none of our lists names and with no bundle under the versions given. Wiping this device under OMEMO 0.3, the version it speaks, is a reinstall: its identity is replaced by a fresh one under a new device id, published at once (`renewed`, <IdentityReady>). Another client still running under a wiped id puts itself back when it next connects.
+        static func wipeOwnDevice(acc: String, device: Int, profile: String? = nil) -> TackyRequestFrame<TackyTypes.OmemoWipe> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["device"] = JSONValue.number(Double(device))
+            if let value = profile { args["profile"] = JSONValue.string(value) }
+            return TackyRequestFrame<TackyTypes.OmemoWipe>(module: "omemo", method: "wipe_own_device", args: args)
+        }
+
+        /// Wipe every identity our account has published under one OMEMO version or both (the default): each device on our lists or with a bundle is taken off them and its bundle deleted, as wipe_own_device does one. This device is kept under the version it speaks unless `include_self`, when it is renewed as wipe_own_device says; its OMEMO 2 publication, a version it does not speak while OMEMO 2 is switched off, goes like any other.
+        static func wipeOwnDevices(acc: String, includeSelf: Bool? = nil, profile: String? = nil) -> TackyRequestFrame<TackyTypes.OmemoWipe> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            if let value = includeSelf { args["include_self"] = JSONValue.number(value ? 1 : 0) }
+            if let value = profile { args["profile"] = JSONValue.string(value) }
+            return TackyRequestFrame<TackyTypes.OmemoWipe>(module: "omemo", method: "wipe_own_devices", args: args)
         }
     }
 
@@ -11533,6 +11699,7 @@ enum TackyWire {
         "omemo.device_label": .request,
         "omemo.devicelist": .request,
         "omemo.is_enabled": .request,
+        "omemo.own_devices": .request,
         "omemo.own_fingerprint": .request,
         "omemo.prepare_chat": .request,
         "omemo.pull": .request,
@@ -11543,6 +11710,8 @@ enum TackyWire {
         "omemo.set_enabled": .request,
         "omemo.trust": .request,
         "omemo.trust_list": .request,
+        "omemo.wipe_own_device": .request,
+        "omemo.wipe_own_devices": .request,
         "otr.end": .request,
         "otr.fingerprint": .request,
         "otr.forget": .request,

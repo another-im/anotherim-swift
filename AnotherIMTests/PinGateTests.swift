@@ -78,7 +78,7 @@ final class PinGateTests: XCTestCase {
         XCTAssertEqual(transport.calls("setting", "set").count, 0)
         XCTAssertEqual(transport.calls("conn", "resume").count, 0)
         XCTAssertEqual(transport.calls("conn", "set_active").count, 0)
-        XCTAssertEqual(transport.calls("log", "setlevel").count, 0)
+        XCTAssertEqual(transport.calls("log", "set_level").count, 0)
 
         status.value = "unlocked"
         await env.refreshAppState()
@@ -86,7 +86,7 @@ final class PinGateTests: XCTestCase {
                        ["send_chat_states", "send_chat_markers"])
         XCTAssertEqual(transport.calls("conn", "resume").count, 1)
         XCTAssertEqual(transport.calls("conn", "set_active").last?.args["active"], .number(1))
-        XCTAssertEqual(transport.calls("log", "setlevel").count, 1)
+        XCTAssertEqual(transport.calls("log", "set_level").count, 1)
     }
 
     // Review 2026-09-29, M3: a store no PIN opens (restored onto another

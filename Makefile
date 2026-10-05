@@ -130,9 +130,9 @@ tacky-checkout:
 	    else \
 	        echo "$(TACKY) is not a backend checkout (no Makefile there)." >&2; exit 1; \
 	    fi; \
-	elif [ "$(TACKY)" = tacky ] && [ ! -f tacky/tacky-omemo/third_party/libomemo-c/CMakeLists.txt ]; then \
+	elif [ "$(TACKY)" = tacky ] && [ ! -f tacky/native/tacky-omemo/third_party/libomemo-c/CMakeLists.txt ]; then \
 	    echo "==> fetching the backend's libomemo-c"; \
-	    git -C tacky submodule update --init tacky-omemo/third_party/libomemo-c; \
+	    git -C tacky submodule update --init native/tacky-omemo/third_party/libomemo-c; \
 	fi
 
 # platforms/ios.mk uses grouped targets (&:), GNU make 4.3 and later; macOS's

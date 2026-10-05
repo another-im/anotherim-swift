@@ -360,6 +360,8 @@ enum TackyTypes {
         var category: TackyTypes.ContentCategory?
         /// `none`, or `omemo` once the peer's DTLS fingerprint was opened with OMEMO.
         var encryption: String?
+        /// For one leg of a group call (see `groupcall`) the call's room; `""` for a one-to-one call. A leg never rings: it has no <Outgoing> or <Incoming>, and its <Active>, <Ended>, <Failed>, <Warning>, <VideoTrack>, <VideoPreview> and <VideoEnded> are the group call's, by the sid `groupcall <PeerJoined>` gave. Leave legs out of one-to-one call screens.
+        var group: String?
         /// We put the call on hold (set_hold).
         var held: Bool
         /// The sealing device's trust (`undecided|trusted|...`) when `encryption` is `omemo`.
@@ -462,8 +464,10 @@ enum TackyTypes {
         var groups: [String]
         /// A 1:1 contact's XEP-0319 idle time across their resources (`presence idle`), 0 for none and always for a room; tacky re-emits the row when it moves.
         var idleSince: Int64?
+        /// A group chat we are not in (no `autojoin`) that holds an invite still `pending`: usually why an unjoined room is listed at all.
+        var invited: Bool?
         var jid: String
-        /// What kind of conversation the row is: `muc` for a XEP-0045 room, `chat` for anyone else.
+        /// What kind of conversation the row is: `muc` for a XEP-0045 room, `chat` for anyone else. Reserved at 0.9.9-alpha6, never set yet: `secret` for an OTR v3 secret chat (module `otr`), a row of its own beside the contact's `chat` row, its `jid` the peer's full JID.
         var kind: String?
         var lastActivity: Int64
         /// The chat's newest message, whole, in the shape `message/history` returns; absent when the chat has no history.
@@ -471,6 +475,10 @@ enum TackyTypes {
         var mutedUntil: String?
         var name: String?
         var notify: String?
+        /// A `kind secret` row's OTR session state (`otr state`); absent on other rows. Reserved at 0.9.9-alpha6 (module `otr`, OTR v3 secret chats; the implementation is on branch otr-v3-secret-chats): never set yet.
+        var otrState: TackyTypes.OtrState?
+        /// A `kind secret` row's trust in the peer's fingerprint, the lock a host draws: `untrusted`, `smp` or `manual`; absent on other rows. Reserved at 0.9.9-alpha6 (module `otr`, OTR v3 secret chats; the implementation is on branch otr-v3-secret-chats): never set yet.
+        var otrTrust: TackyTypes.OtrTrust?
         /// The chat's 1-based place among the chats pinned to the top of the list, 0 for the rest (`chatlist pin` / `unpin`).
         var pinned: Int?
         /// CHATLIST.md §4: a 1:1 contact's best show (`available`, `chat`, `away`, `xa`, `dnd`), `""` offline and always for a room -- the dot on the row's avatar; tacky re-emits the row when it moves.
@@ -754,6 +762,70 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
+    /// A group call we are in. Other fields may arrive, as strings.
+    struct GroupcallCall: Equatable, Sendable {
+        /// The chat the call belongs to: the chat a hosted call was started from or invited in (bare, no `?join`), or the room itself for a call held in a group chat; `""` when unknown.
+        var chat: String?
+        /// Participants announcing the call, us included.
+        var count: Int
+        /// The call has a room of its own (made for it, hidden from the chat list), rather than being held in a group chat.
+        var hosted: Bool
+        /// The call's room: the id every groupcall method and event uses.
+        var jid: String
+        /// `mesh`.
+        var mode: String
+        /// Our self-view for the whole call, empty until it is up or without the backend's `preview` capability (then each leg's `calls <VideoPreview>` is the self-view).
+        var preview: TackyTypes.GroupcallPreview?
+        /// We joined with video.
+        var video: Bool
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// One occupant announcing the call in its room presence (XEP-0272 <muji/>). Other fields may arrive, as strings.
+    struct GroupcallParticipant: Equatable, Sendable {
+        /// They announced an audio content.
+        var audio: Bool
+        /// Their real full JID as the room shows it; `""` in a room that hides it, and then no session can be made with them.
+        var jid: String?
+        /// Their nick in the call's room.
+        var nick: String
+        /// They are still preparing (<preparing/>), not yet announced.
+        var preparing: Bool
+        /// The calls sid of our leg with them; `""` when there is none (yet).
+        var sid: String?
+        /// `none` (we are not in the call), `expected` (no leg yet, or it ended), the leg's `calls` state (`proceeded`, `new`, `connecting`, `active`), or `ended`.
+        var state: String
+        /// They announced a video content.
+        var video: Bool
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// The whole call's self-view: a video channel, as `calls <VideoPreview>` names one; empty when there is none. Other fields may arrive, as strings.
+    struct GroupcallPreview: Equatable, Sendable {
+        /// A host-rendered channel's id (the host backend: the preview's name, as `media <HostCommand> openPreview` gave it).
+        var id: String?
+        /// A frame stream's name (a backend writing rtc-mv streams).
+        var name: String?
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// A room's group call as we see it, in it or not. Other fields may arrive, as strings.
+    struct GroupcallStatus: Equatable, Sendable {
+        /// Someone is in the call (count > 0).
+        var active: Bool
+        /// Occupants announcing the call (not merely preparing), us included.
+        var count: Int
+        /// We are in it and have announced ourselves (past preparing).
+        var joined: Bool
+        /// How the media flows: `mesh` (one session per pair of participants), the only mode.
+        var mode: String
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
     /// The answer to `http download`. Other fields may arrive, as strings.
     struct HttpDownloadReply: Equatable, Sendable {
         /// The body, when no `path` was named and the status is 2xx; else empty.
@@ -811,6 +883,28 @@ enum TackyTypes {
         var reusable: Bool
         /// The token, what revoke_invite takes.
         var token: String
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// A XEP-0518 invoice held for the account (payment invoices, get_invoice). Reserved at 0.9.9-alpha6; nothing returns it yet. Other fields may arrive, as strings.
+    struct Invoice: Equatable, Sendable {
+        /// The invoice's longer description, '' when none.
+        var description: String?
+        /// When it lapses, 0 when it names no expiry.
+        var expires: Int64
+        /// The entity that issued it.
+        var from: String
+        /// The refused stanza's kind (message, presence or iq), '' for a get_invoice answer.
+        var kind: String
+        /// The ways to pay, in the invoice's order.
+        var options: [TackyTypes.PaymentOption]
+        /// What it is for, as the service words it; '' when none.
+        var purpose: String
+        /// The service's session id, what pay and dismiss take.
+        var session: String
+        /// The JID the refused stanza went to, or get_invoice's target.
+        var target: String
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -901,11 +995,11 @@ enum TackyTypes {
     struct MediaStatus: Equatable, Sendable {
         /// The backend open, "" when none opened.
         var backend: String
-        /// 1 when the open backend is the fallback.
+        /// Always 0: one native backend per build, and a backend that will not open is an error, never a switch to another (webrtc and datachannel were each other's fallback until 2026-10-05). Kept so a host that reads it still finds it.
         var fallback: Bool
-        /// Why the requested backend would not initialise, "" when it did.
+        /// Why the backend would not initialise, "" when it did.
         var reason: String
-        /// The backend -media-backend named.
+        /// The backend -media-backend named: webrtc, fartc, host, remote or auto (whichever of webrtc and fartc this build carries; `backend` says which opened). The old names datachannel and rtc are reported as fartc, which they are read as.
         var requested: String
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
@@ -965,7 +1059,7 @@ enum TackyTypes {
         var content: TackyTypes.MessageContent?
         var edited: Bool
         var editedTs: Int64
-        /// How the row is protected: `omemo` (OMEMO, either version), empty for cleartext, or `unreadable:<namespace>` for a message encrypted with a method tacky cannot read (XEP-0380; e.g. `unreadable:urn:xmpp:openpgp:0`), whose body is then tacky's notice naming the method, not the sender's fallback text.
+        /// How the row is protected: `omemo` (OMEMO, either version), `otr` (reserved at 0.9.9-alpha6, never set yet: a row of an OTR v3 secret chat, kept on this device only), empty for cleartext, or `unreadable:<namespace>` for a message encrypted with a method tacky cannot read (XEP-0380; e.g. `unreadable:urn:xmpp:openpgp:0`), whose body is then tacky's notice naming the method, not the sender's fallback text.
         var encryption: String?
         /// What tacky said about a failed send, in words for the user; absent when it said nothing.
         var error: String?
@@ -1019,13 +1113,15 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// What a row carries besides the text: a call record, search matches, attachments. Other fields may arrive, as strings.
+    /// What a row carries besides the text: a call record, a room invite, a group-call invite, search matches, attachments. Switch on `type` and tolerate kinds you do not know. Other fields may arrive, as strings.
     struct MessageContent: Equatable, Sendable {
         /// `location` only (reserved, XEP-0080): horizontal accuracy in metres, absent when not known.
         var accuracy: Double?
+        /// `call_invite`: whether we are in that call right now.
+        var active: Bool?
         /// `media` only.
         var attachments: [TackyTypes.Attachment]?
-        /// `text` only.
+        /// `text`; and on `invite` and `call_invite` the text that reads as the invitation for anything not drawing it (the sender's body, or one tacky wrote for a bodyless invite).
         var body: String?
         /// `media` only.
         var caption: String?
@@ -1033,10 +1129,16 @@ enum TackyTypes {
         var direction: String?
         /// `call` only: milliseconds connected, 0 unless `state` is `ended`.
         var durationMs: Int?
+        /// `call_invite`: the XEP-0482 invite id the answers to it name.
+        var id: String?
+        /// `invite` and `call_invite`: who invites, as a bare JID; `""` when unknown (a relayed invite that does not say, a room occupant whose real JID the room hides). For a relayed (XEP-0045) invite it is only the room's word.
+        var inviter: String?
         /// `contact` only (reserved): the shared contact's bare JID.
         var jid: String?
         /// `location` only (reserved, XEP-0080): latitude in decimal degrees, WGS84.
         var lat: Double?
+        /// `call_invite`: whether anyone is in the call, as its room last said (a hosted call's room is gone once empty). Only the chat's newest call invite is asked about, older ones read `false`; absent while the room has not answered, and the row comes again as `message <Edited>` once it has.
+        var live: Bool?
         /// `location` only (reserved, XEP-0080): longitude in decimal degrees, WGS84.
         var lon: Double?
         /// Only on a search hit.
@@ -1045,17 +1147,19 @@ enum TackyTypes {
         var name: String?
         /// `poll` only (reserved): the poll as it stands, votes folded in.
         var poll: TackyTypes.Poll?
-        /// `call` only: the backend's reason text, often empty.
+        /// `call`: the backend's reason text, often empty. `invite`: the inviter's reason, often empty.
         var reason: String?
+        /// `invite`: the room invited to (a bare JID; its chat is `room?join`). `call_invite`: the call's room, what `groupcall` methods take as `jid`.
+        var room: String?
         /// `call` only: the Jingle sid.
         var sid: String?
-        /// `call` only: how it ended.
+        /// `call`: how it ended. `invite`: `pending`, `joined` (the room is bookmarked with autojoin, through this invite or not) or `declined`. `call_invite`: `pending`, `joined` (we went into the call, here or by this invite), `declined` (we turned it down, here or on another device of ours), `missed` (the inviter took it back before anyone answered), `elsewhere` (another device of ours answered it) or `ended` (the call was over when we tried to join). A change arrives as `message <Edited>` with the whole row.
         var state: String?
         /// `location` only (reserved, XEP-0080): a description of the place, '' for none.
         var text: String?
-        /// `text`, `media`, or `call` for a call that ended (see {@link messageCall}). Reserved at 0.9.9-alpha6, sent and stored by nothing yet: `location` (XEP-0080; lat, lon, accuracy, text), `poll` (urn:libtacky:poll:0; poll) and `contact` (urn:libtacky:contact:0; jid, name). A host shows an unknown type as its fallback body.
+        /// `text`; `media`; `call` for a one-to-one call that ended (see {@link messageCall}); `invite` for an invitation to a group chat (XEP-0045 mediated or XEP-0249 direct; `room`, `inviter`, `reason`, `state`, `body`), answered with `muc accept_invite` / `muc decline_invite`; `call_invite` for an invitation to a group call (XEP-0482 with XEP-0272 Muji; `room`, `id`, `inviter`, `video`, `state`, `active`, `live`, `body`), answered with `groupcall join` / `groupcall decline`. A `call_invite` is never a `call`: `call` stays the record of a finished one-to-one call. Reserved at 0.9.9-alpha6, sent and stored by nothing yet: `location` (XEP-0080; lat, lon, accuracy, text), `poll` (urn:libtacky:poll:0; poll) and `contact` (urn:libtacky:contact:0; jid, name). A host shows an unknown type as its fallback body.
         var type: String
-        /// `call` only.
+        /// `call`; and `call_invite`: whether the inviter started it as a video call.
         var video: Bool?
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
@@ -1159,6 +1263,30 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
+    /// One subscriber of a room (MUC/Sub).
+    struct MucSubscriber: Equatable, Sendable {
+        /// The event nodes, by their last part: presence, messages, affiliations, subscribers, config, subject, system.
+        var events: [String]
+        /// The subscriber's bare JID.
+        var jid: String
+        /// The nick of the subscription.
+        var nick: String
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// One of the account's MUC/Sub subscriptions.
+    struct MucSubscription: Equatable, Sendable {
+        /// The event nodes, by their last part: presence, messages, affiliations, subscribers, config, subject, system.
+        var events: [String]
+        /// The room's bare JID.
+        var jid: String
+        /// The nick of the subscription.
+        var nick: String
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
     /// A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings.
     struct NotifyGetReply: Equatable, Sendable {
         var mentions: Bool?
@@ -1219,6 +1347,34 @@ enum TackyTypes {
         var reason: String
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
+    }
+
+    /// Which OMEMO profiles a chat speaks (omemo set_mode; reserved at 0.9.9-alpha6): legacy is OMEMO 0.3 alone, modern OMEMO 2 with XEP-0420 alone, auto both as the peer's devices demand.
+    enum OmemoMode: String, CaseIterable, Equatable, Hashable, Sendable, TackyWireValue, Codable {
+        case legacy
+        case modern
+        case auto
+
+        /// A word the schema does not list reads as `.legacy`, the first it lists.
+        init(wire: String) {
+            self = OmemoMode(rawValue: wire) ?? .legacy
+        }
+
+        var wire: String { rawValue }
+
+        init(fromWire value: JSONValue) {
+            self.init(wire: value.stringValue)
+        }
+
+        var wireValue: JSONValue { .string(wire) }
+
+        init(from decoder: Decoder) throws {
+            self.init(fromWire: try JSONValue(from: decoder))
+        }
+
+        func encode(to encoder: Encoder) throws {
+            try wireValue.encode(to: encoder)
+        }
     }
 
     /// One identity our account has published (omemo own_devices): a device id on one of our device lists, or with a bundle on the server, under either OMEMO version -- OMEMO 2's too, which tacky neither reads nor writes while it is switched off (as it is for now) but which 0.9.9-alpha1 published and wipe_own_device can remove.
@@ -1331,6 +1487,109 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
+    /// How an SMP run of a secret chat ended (otr <SmpResult>): `succeeded` (both knew the secret; the fingerprint's trust becomes `smp`), `failed` (the secrets differed) or `aborted` (either side gave up). Reserved at 0.9.9-alpha6; nothing emits it yet.
+    enum OtrSmpResult: String, CaseIterable, Equatable, Hashable, Sendable, TackyWireValue, Codable {
+        case succeeded
+        case failed
+        case aborted
+
+        /// A word the schema does not list reads as `.succeeded`, the first it lists.
+        init(wire: String) {
+            self = OtrSmpResult(rawValue: wire) ?? .succeeded
+        }
+
+        var wire: String { rawValue }
+
+        init(fromWire value: JSONValue) {
+            self.init(wire: value.stringValue)
+        }
+
+        var wireValue: JSONValue { .string(wire) }
+
+        init(from decoder: Decoder) throws {
+            self.init(fromWire: try JSONValue(from: decoder))
+        }
+
+        func encode(to encoder: Encoder) throws {
+            try wireValue.encode(to: encoder)
+        }
+    }
+
+    /// Where a secret chat's OTR v3 session stands: `plaintext` (the chat is known, no session: nothing can be sent until `otr start`), `awaiting` (the AKE is under way), `encrypted`, or `finished` (ended by either side). Reserved at 0.9.9-alpha6; nothing returns it yet.
+    enum OtrState: String, CaseIterable, Equatable, Hashable, Sendable, TackyWireValue, Codable {
+        case plaintext
+        case awaiting
+        case encrypted
+        case finished
+
+        /// A word the schema does not list reads as `.plaintext`, the first it lists.
+        init(wire: String) {
+            self = OtrState(rawValue: wire) ?? .plaintext
+        }
+
+        var wire: String { rawValue }
+
+        init(fromWire value: JSONValue) {
+            self.init(wire: value.stringValue)
+        }
+
+        var wireValue: JSONValue { .string(wire) }
+
+        init(from decoder: Decoder) throws {
+            self.init(fromWire: try JSONValue(from: decoder))
+        }
+
+        func encode(to encoder: Encoder) throws {
+            try wireValue.encode(to: encoder)
+        }
+    }
+
+    /// A secret chat's state (`otr state`, and the args of otr <State>). Reserved at 0.9.9-alpha6; nothing returns it yet.
+    struct OtrStateReply: Equatable, Sendable {
+        /// The peer's fingerprint as the seven SAS emoji the calls use, space-separated; empty while no fingerprint is known.
+        var emoji: String
+        /// The peer's fingerprint, 40 hex in five groups of eight; empty while none is known.
+        var fingerprint: String
+        /// The session id, 16 hex, while encrypted or finished; empty otherwise.
+        var ssid: String
+        /// Which half of the ssid an OTR client shows bold, `first` or `second`; empty with no ssid.
+        var ssidBold: String
+        /// Where the session stands.
+        var state: TackyTypes.OtrState
+        /// The trust of the peer's fingerprint: `untrusted` while none is known.
+        var trust: TackyTypes.OtrTrust
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// The trust of a secret chat's peer fingerprint, kept per fingerprint, the lock's three states: `untrusted` (unverified: a new fingerprint, or `otr verify -value 0`), `smp` (an SMP run succeeded: both knew the secret) or `manual` (the user compared the fingerprint, `otr verify -value 1`), so SMP and manual verification stay distinct. SMP is the stronger: an SMP success writes smp, also over manual; a manual verification writes manual only over untrusted and leaves smp as it is. Reserved at 0.9.9-alpha6; nothing returns it yet.
+    enum OtrTrust: String, CaseIterable, Equatable, Hashable, Sendable, TackyWireValue, Codable {
+        case untrusted
+        case smp
+        case manual
+
+        /// A word the schema does not list reads as `.untrusted`, the first it lists.
+        init(wire: String) {
+            self = OtrTrust(rawValue: wire) ?? .untrusted
+        }
+
+        var wire: String { rawValue }
+
+        init(fromWire value: JSONValue) {
+            self.init(wire: value.stringValue)
+        }
+
+        var wireValue: JSONValue { .string(wire) }
+
+        init(from decoder: Decoder) throws {
+            self.init(fromWire: try JSONValue(from: decoder))
+        }
+
+        func encode(to encoder: Encoder) throws {
+            try wireValue.encode(to: encoder)
+        }
+    }
+
     /// The XEP-0115 entity capabilities this client advertises in its presence.
     struct OwnCaps: Equatable, Sendable {
         /// Our disco#info features, sorted.
@@ -1343,6 +1602,20 @@ enum TackyTypes {
         var node: String
         /// The verification string.
         var ver: String
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// One way to pay a XEP-0518 invoice (its <option/>). Reserved at 0.9.9-alpha6; nothing returns it yet. Other fields may arrive, as strings.
+    struct PaymentOption: Equatable, Sendable {
+        /// Its display name, '' when none.
+        var label: String
+        /// The proof type the service expects back, what pay's proof_type takes; '' when none.
+        var proof: String
+        /// A QR payload to show in place of the URI, '' when the URI is it.
+        var qr: String
+        /// The payment URI (the option's text), opened by the host.
+        var uri: String
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -1437,6 +1710,18 @@ enum TackyTypes {
     struct Reaction: Equatable, Sendable {
         var mine: Bool?
         var reactors: [String]?
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// A XEP-0518 payment receipt (payment <Receipt>). Reserved at 0.9.9-alpha6; nothing returns it yet.
+    struct Receipt: Equatable, Sendable {
+        /// The payment network's reference, '' when none.
+        var reference: String
+        /// The invoice's session.
+        var session: String
+        /// When it settled, 0 when none is named.
+        var settled: Int64
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -1638,6 +1923,18 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
+    /// A XEP-0065 SOCKS5 bytestream proxy (streamhost) on the account's server (jinglefile proxies). Reserved at 0.9.9-alpha6; nothing returns it yet.
+    struct Socks5Proxy: Equatable, Sendable {
+        /// The host its streamhost answer names.
+        var host: String
+        /// The proxy's JID, what set_proxy takes.
+        var jid: String
+        /// The port its streamhost answer names.
+        var port: Int
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
     /// A XEP-0503 server-side space: a named group of rooms on the account's server. Reserved at 0.9.9-alpha6; nothing returns it yet. Other fields may arrive, as strings.
     struct Space: Equatable, Sendable {
         /// The URL of the space's avatar image, empty when it has none.
@@ -1803,7 +2100,7 @@ enum TackyTypes {
         var accounts: [String]?
         /// Only chats whose roster item is in at least one of these roster groups.
         var groups: [String]?
-        /// A glob the chat's bare JID must match, case-insensitively: `*@example.com`, `*@conference.*`, `alice@*`.
+        /// A glob the chat's bare JID must match, case-insensitively: `*@example.com`, `*@conference.*`, `alice@*`. Only `*` (any run) and `?` (any one character) are wildcards; every other character, `[`, `]` and `\` among them, stands for itself.
         var jid: String?
         /// `chat` for private chats (a contact or a room PM), `muc` for group chats; absent for both.
         var kind: String?
@@ -2239,7 +2536,43 @@ enum TackyTypes {
         var acc: String
         var data: Bool?
         var iceServers: [TackyTypes.IceServer]?
+        /// For a group-call leg, the participant's full JID; absent otherwise.
+        var participant: String?
+        /// For a group-call leg, the call's room, on this and every other event to the page for that pc (MediaRemote, MediaCandidate, MediaClose): one microphone and camera capture can feed every leg of the room. Absent for a one-to-one call or a file transfer.
+        var room: String?
         var video: Bool?
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// `calls MediaPreviewClose`: The page should stop showing the self-view it opened under `preview` and let go of the camera once no preview or call holds it (the remote media backend, tacky::media closePreview). Nothing is answered.
+    struct CallsMediaPreviewCloseEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "calls", name: "MediaPreviewClose")
+
+        /// The account the event is about.
+        var acc: String
+        /// Our own full JID in that room's call, beside `room`.
+        var participant: String?
+        /// The preview's name, as its <MediaPreviewOpen> gave it.
+        var preview: String
+        /// The room whose call the preview is for, when the caller named one (a group call).
+        var room: String?
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// `calls MediaPreviewOpen`: The page should show the camera as a self-view under `preview`, with no peer connection (a group call's own tile, which outlives every leg), until <MediaPreviewClose> with that name (the remote media backend, tacky::media openPreview). It is the one camera every call's sender also uses (a clone of its track each), so a call ending does not stop it; the page picks the camera. Nothing is answered: the page renders the self-view and shows a camera that will not open itself. An open for a name already open is not sent again.
+    struct CallsMediaPreviewOpenEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "calls", name: "MediaPreviewOpen")
+
+        /// The account the event is about.
+        var acc: String
+        /// Our own full JID in that room's call, beside `room`.
+        var participant: String?
+        /// The preview's name, unique across previews and calls; <MediaPreviewClose> names it again.
+        var preview: String
+        /// The room whose call the preview is for, when the caller named one (a group call), so the page files it under that room's call view.
+        var room: String?
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -2662,10 +2995,181 @@ enum TackyTypes {
         var peer: String?
         var state: String?
         var total: Int?
+        /// Which transport carries a direct transfer: p2p (the XEP-0343 data channel) or ibb (XEP-0261); socks5 (XEP-0260) is reserved for when that transport exists, and is never set yet. '' for a download or upload.
         var transport: String?
         var url: String?
         /// On a download or direct receive that ended `done`: whether its bytes were checked, as `Attachment.verified` defines it. A direct file with no hash Tacky computes in its offer waits after its last byte up to ten seconds, or until the sender ends the session, for the sender's <checksum/>; with none it is kept and this is false. False on every other update and on an upload.
         var verified: Bool?
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// `groupcall Changed`: A room's call changed: someone came, went or finished preparing. Room-level, for every room we are in, in the call or not: what a "call in progress, join" banner watches.
+    struct GroupcallChangedEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "groupcall", name: "Changed")
+
+        /// The account the event is about.
+        var acc: String
+        /// Someone is in the call.
+        var active: Bool
+        /// The chat the call belongs to (see GroupcallCall.chat); absent when none.
+        var chat: String?
+        /// Participants, us included.
+        var count: Int
+        /// The call's room.
+        var jid: String
+        /// We are in it.
+        var joined: Bool
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// `groupcall Invited`: Someone else's call invite just arrived, live (never for our own, for room history or for the archive): the moment to ring. The `call_invite` message stored at `chat`/`timestamp` is the lasting record; answer it with `join` or `decline`.
+    struct GroupcallInvitedEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "groupcall", name: "Invited")
+
+        /// The account the event is about.
+        var acc: String
+        /// The chat the invite is stored in (`room?join` for a group chat).
+        var chat: String
+        /// The inviter's bare JID, `""` when the room hides it.
+        var from: String
+        /// The call's room.
+        var jid: String
+        /// The invite message's timestamp.
+        var timestamp: Int64
+        /// Whether it is a video call.
+        var video: Bool
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// `groupcall Joined`: We are in the call: our presence announces it, and legs to everyone already in are on their way.
+    struct GroupcallJoinedEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "groupcall", name: "Joined")
+
+        /// The account the event is about.
+        var acc: String
+        /// The chat the call belongs to (see GroupcallCall.chat); absent when none.
+        var chat: String?
+        /// The call's room.
+        var jid: String
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// `groupcall Left`: We are out of the call, or never got in: also after a join that failed, so a host showing "joining" always hears the end.
+    struct GroupcallLeftEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "groupcall", name: "Left")
+
+        /// The account the event is about.
+        var acc: String
+        /// The chat the call belongs to (see GroupcallCall.chat); absent when none.
+        var chat: String?
+        /// The call's room.
+        var jid: String
+        /// `left`, `left the room`, `disconnected`, or why the join failed: `not connected`, `you are not on this call's guest list`, `the call has ended`, `you are not allowed into this call`, `the room never showed our call presence`, `media backend failed: ...`, ...
+        var reason: String
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// `groupcall PeerJoined`: A leg to a participant exists: the sid every per-leg `calls` event of theirs carries.
+    struct GroupcallPeerJoinedEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "groupcall", name: "PeerJoined")
+
+        /// The account the event is about.
+        var acc: String
+        /// The call's room.
+        var jid: String
+        /// Their nick in the call's room.
+        var nick: String
+        /// Their real full JID.
+        var peer: String
+        /// The leg's calls sid.
+        var sid: String
+        /// Whether we send video on this leg.
+        var video: Bool
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// `groupcall PeerLeft`: A participant's leg is gone.
+    struct GroupcallPeerLeftEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "groupcall", name: "PeerLeft")
+
+        /// The account the event is about.
+        var acc: String
+        /// The call's room.
+        var jid: String
+        /// Their nick.
+        var nick: String
+        /// Their real full JID, `""` when the room hid it.
+        var peer: String
+        /// `left the call` when they are out of it; anything else (`session ended`, a failure's reason) means the leg ended while they still announce the call.
+        var reason: String
+        /// The leg's sid, `""` when there was none.
+        var sid: String
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// `groupcall StartFailed`: `start` could not make a room for the call; nothing was joined.
+    struct GroupcallStartFailedEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "groupcall", name: "StartFailed")
+
+        /// The account the event is about.
+        var acc: String
+        /// The chat it was started from.
+        var chat: String
+        /// Why, in words for the user.
+        var reason: String
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// `groupcall Started`: A call `start` made is up: its room exists and we are entering it.
+    struct GroupcallStartedEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "groupcall", name: "Started")
+
+        /// The account the event is about.
+        var acc: String
+        /// The chat it was started from.
+        var chat: String
+        /// The call's room.
+        var jid: String
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// `groupcall VideoPreview`: Our self-view for the whole call is up (a backend with the `preview` capability): it runs while we are alone in the call and outlives every leg. Without the capability each leg's `calls <VideoPreview>` is the self-view.
+    struct GroupcallVideoPreviewEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "groupcall", name: "VideoPreview")
+
+        /// The account the event is about.
+        var acc: String
+        /// The chat the call belongs to (see GroupcallCall.chat); absent when none.
+        var chat: String?
+        /// A host-rendered channel's id.
+        var id: String?
+        /// The call's room.
+        var jid: String
+        /// A frame stream's name.
+        var name: String?
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// `groupcall Warning`: Something about the call the user should know; the call goes on.
+    struct GroupcallWarningEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "groupcall", name: "Warning")
+
+        /// The account the event is about.
+        var acc: String
+        /// The call's room.
+        var jid: String
+        /// In words for the user: a participant whose JID the room hides (no session can be made with them), a camera that did not open, ...
+        var reason: String
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -3004,7 +3508,7 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// `muc Invite`: An invitation to a room: mediated (XEP-0045, relayed by a room we know or one the stranger rule admits) or direct (XEP-0249, from a contact). Accept it with `muc join`, decline it with `muc decline`.
+    /// `muc Invite`: An invitation to a room: mediated (XEP-0045, relayed by a room we know or one the stranger rule admits) or direct (XEP-0249, from a contact). Since 1.0.0-beta2 the invite is also stored as a message (content type `invite`): in the inviter's chat for a direct one, in `room?join` for a relayed one, where it counts as a mention. Answer the stored message with `muc accept_invite` / `muc decline_invite`; this event stays for hosts that act on it directly (`muc join` / `muc decline`).
     struct MucInviteEvent: Equatable, Sendable {
         static let event = TackyEventName(module: "muc", name: "Invite")
 
@@ -3162,6 +3666,66 @@ enum TackyTypes {
         var from: String?
         var jid: String?
         var nick: String?
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// `mucsub Changed`: A stored subscription was added, replaced (the reconcile with the server's list) or dropped, whatever the cause; one event for a listener that only re-reads the room (chatlist).
+    struct MucsubChangedEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "mucsub", name: "Changed")
+
+        /// The account the event is about.
+        var acc: String
+        /// The room.
+        var jid: String
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// `mucsub Subscribed`: The account is subscribed to a room: by `subscribe`, or found on the server's list (another device subscribed).
+    struct MucsubSubscribedEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "mucsub", name: "Subscribed")
+
+        /// The account the event is about.
+        var acc: String
+        /// The event nodes, by their last part: presence, messages, affiliations, subscribers, config, subject, system.
+        var events: [String]
+        /// The room.
+        var jid: String
+        /// Our nick there.
+        var nick: String
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// `mucsub SubscriberChanged`: Someone subscribed to or unsubscribed from a room we follow on its subscribers node.
+    struct MucsubSubscriberChangedEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "mucsub", name: "SubscriberChanged")
+
+        /// The account the event is about.
+        var acc: String
+        /// The room.
+        var jid: String
+        /// Their nick, "" when the room gave none.
+        var nick: String
+        /// True for a subscription, false for its end.
+        var subscribed: Bool
+        /// The subscriber's bare JID.
+        var userJid: String
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// `mucsub Unsubscribed`: The account is no longer subscribed to a room.
+    struct MucsubUnsubscribedEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "mucsub", name: "Unsubscribed")
+
+        /// The account the event is about.
+        var acc: String
+        /// The room.
+        var jid: String
+        /// requested (`unsubscribe`), removed (the room took us off its list), server (the server's list no longer has it), or muc's word for a room that is gone for us (destroyed, kicked, banned).
+        var reason: String
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -3340,6 +3904,138 @@ enum TackyTypes {
         var acc: String
         var jid: String?
         var trustList: [TackyTypes.OmemoTrust]?
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// `otr Ended`: A secret chat ended; its entry stays, finished. No Tacky module emits it today.
+    struct OtrEndedEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "otr", name: "Ended")
+
+        /// The account the event is about.
+        var acc: String
+        /// `peer` or `us`.
+        var by: String
+        /// The secret chat's full JID.
+        var jid: String
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// `otr Error`: An OTR error in a secret chat (an error message from the peer, a message that could not be decrypted). No Tacky module emits it today.
+    struct OtrErrorEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "otr", name: "Error")
+
+        /// The account the event is about.
+        var acc: String
+        /// The secret chat's full JID.
+        var jid: String
+        /// What went wrong, for the user.
+        var text: String
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// `otr SmpRequest`: The peer started an SMP verification; `otr smp_answer` is wanted. No Tacky module emits it today.
+    struct OtrSmpRequestEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "otr", name: "SmpRequest")
+
+        /// The account the event is about.
+        var acc: String
+        /// The secret chat's full JID.
+        var jid: String
+        /// The peer's question, empty for none.
+        var question: String
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// `otr SmpResult`: An SMP verification finished. No Tacky module emits it today.
+    struct OtrSmpResultEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "otr", name: "SmpResult")
+
+        /// The account the event is about.
+        var acc: String
+        /// The secret chat's full JID.
+        var jid: String
+        /// How it ended.
+        var result: TackyTypes.OtrSmpResult
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// `otr State`: A secret chat's session state or its fingerprint's trust changed (also on `otr start`, `end`, `verify` and an SMP success); pullable with `otr pull`. No Tacky module emits it today.
+    struct OtrStateEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "otr", name: "State")
+
+        /// The account the event is about.
+        var acc: String
+        /// The peer's fingerprint as the seven SAS emoji, space-separated; empty while none is known.
+        var emoji: String
+        /// The peer's fingerprint, 40 hex in five groups of eight; empty while none is known.
+        var fingerprint: String
+        /// The secret chat's full JID.
+        var jid: String
+        /// Where the session stands.
+        var state: TackyTypes.OtrState
+        /// The trust of the peer's fingerprint: `untrusted` while none is known.
+        var trust: TackyTypes.OtrTrust
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// `payment InvoiceRequired`: A service refused one of the account's stanzas with <payment-required/> and an invoice; the stanza is held under the session for `pay`. No Tacky module emits it today.
+    struct PaymentInvoiceRequiredEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "payment", name: "InvoiceRequired")
+
+        /// The account the event is about.
+        var acc: String
+        /// When the invoice lapses, 0 when it names no expiry.
+        var expires: Int64?
+        /// The refused stanza's kind: message, presence or iq.
+        var kind: String
+        /// The ways to pay, in the invoice's order.
+        var options: [TackyTypes.PaymentOption]
+        /// What the payment is for, as the service words it; '' when none.
+        var purpose: String?
+        /// The <payment-required/> reason: payment-required, invalid-session, payment-expired, verification-failed or payment-insufficient.
+        var reason: String?
+        /// Seconds the service asks us to wait before retrying, 0 when it names none.
+        var retryAfter: Int?
+        /// The invoice's session, as the service named it.
+        var session: String
+        /// The JID the refused stanza went to.
+        var target: String
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// `payment PaymentPending`: A paid stanza was answered payment-pending (an error of type wait): the payment is still settling, and the stanza is retried after retry_after. No Tacky module emits it today.
+    struct PaymentPaymentPendingEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "payment", name: "PaymentPending")
+
+        /// The account the event is about.
+        var acc: String
+        /// Seconds until the retry, 0 when the service names none.
+        var retryAfter: Int?
+        /// The invoice's session, as the service named it.
+        var session: String
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// `payment Receipt`: A service confirmed a payment (<receipt/>); the invoice is no longer held. No Tacky module emits it today.
+    struct PaymentReceiptEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "payment", name: "Receipt")
+
+        /// The account the event is about.
+        var acc: String
+        /// The payment network's reference for it, '' when none.
+        var reference: String?
+        /// The invoice's session, as the service named it.
+        var session: String
+        /// When it settled, 0 when the receipt names no time.
+        var settled: Int64?
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -3994,6 +4690,7 @@ extension TackyTypes.CallRow: TackyWireValue, Codable {
             audioMuted: Bool(fromWire: value["audio_muted"]),
             category: value["category"].isNull ? nil : TackyTypes.ContentCategory(fromWire: value["category"]),
             encryption: value["encryption"].isNull ? nil : String(fromWire: value["encryption"]),
+            group: value["group"].isNull ? nil : String(fromWire: value["group"]),
             held: Bool(fromWire: value["held"]),
             omemoTrust: value["omemo_trust"].isNull ? nil : String(fromWire: value["omemo_trust"]),
             peer: value["peer"].isNull ? nil : String(fromWire: value["peer"]),
@@ -4018,6 +4715,7 @@ extension TackyTypes.CallRow: TackyWireValue, Codable {
         out["audio_muted"] = self.audioMuted.wireValue
         if let value = self.category { out["category"] = value.wireValue }
         if let value = self.encryption { out["encryption"] = value.wireValue }
+        if let value = self.group { out["group"] = value.wireValue }
         out["held"] = self.held.wireValue
         if let value = self.omemoTrust { out["omemo_trust"] = value.wireValue }
         if let value = self.peer { out["peer"] = value.wireValue }
@@ -4197,6 +4895,7 @@ extension TackyTypes.ChatEntry: TackyWireValue, Codable {
             groupchat: Bool(fromWire: value["groupchat"]),
             groups: [String](fromWire: value["groups"]),
             idleSince: value["idle_since"].isNull ? nil : Int64(fromWire: value["idle_since"]),
+            invited: value["invited"].isNull ? nil : Bool(fromWire: value["invited"]),
             jid: String(fromWire: value["jid"]),
             kind: value["kind"].isNull ? nil : String(fromWire: value["kind"]),
             lastActivity: Int64(fromWire: value["last_activity"]),
@@ -4204,6 +4903,8 @@ extension TackyTypes.ChatEntry: TackyWireValue, Codable {
             mutedUntil: value["muted_until"].isNull ? nil : String(fromWire: value["muted_until"]),
             name: value["name"].isNull ? nil : String(fromWire: value["name"]),
             notify: value["notify"].isNull ? nil : String(fromWire: value["notify"]),
+            otrState: value["otr_state"].isNull ? nil : TackyTypes.OtrState(fromWire: value["otr_state"]),
+            otrTrust: value["otr_trust"].isNull ? nil : TackyTypes.OtrTrust(fromWire: value["otr_trust"]),
             pinned: value["pinned"].isNull ? nil : Int(fromWire: value["pinned"]),
             presence: value["presence"].isNull ? nil : String(fromWire: value["presence"]),
             roomReason: value["room_reason"].isNull ? nil : String(fromWire: value["room_reason"]),
@@ -4231,6 +4932,7 @@ extension TackyTypes.ChatEntry: TackyWireValue, Codable {
         out["groupchat"] = self.groupchat.wireValue
         out["groups"] = self.groups.wireValue
         if let value = self.idleSince { out["idle_since"] = value.wireValue }
+        if let value = self.invited { out["invited"] = value.wireValue }
         out["jid"] = self.jid.wireValue
         if let value = self.kind { out["kind"] = value.wireValue }
         out["last_activity"] = self.lastActivity.wireValue
@@ -4238,6 +4940,8 @@ extension TackyTypes.ChatEntry: TackyWireValue, Codable {
         if let value = self.mutedUntil { out["muted_until"] = value.wireValue }
         if let value = self.name { out["name"] = value.wireValue }
         if let value = self.notify { out["notify"] = value.wireValue }
+        if let value = self.otrState { out["otr_state"] = value.wireValue }
+        if let value = self.otrTrust { out["otr_trust"] = value.wireValue }
         if let value = self.pinned { out["pinned"] = value.wireValue }
         if let value = self.presence { out["presence"] = value.wireValue }
         if let value = self.roomReason { out["room_reason"] = value.wireValue }
@@ -4739,6 +5443,130 @@ extension TackyTypes.GotoResult: TackyWireValue, Codable {
     }
 }
 
+extension TackyTypes.GroupcallCall: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            chat: value["chat"].isNull ? nil : String(fromWire: value["chat"]),
+            count: Int(fromWire: value["count"]),
+            hosted: Bool(fromWire: value["hosted"]),
+            jid: String(fromWire: value["jid"]),
+            mode: String(fromWire: value["mode"]),
+            preview: value["preview"].isNull ? nil : TackyTypes.GroupcallPreview(fromWire: value["preview"]),
+            video: Bool(fromWire: value["video"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        if let value = self.chat { out["chat"] = value.wireValue }
+        out["count"] = self.count.wireValue
+        out["hosted"] = self.hosted.wireValue
+        out["jid"] = self.jid.wireValue
+        out["mode"] = self.mode.wireValue
+        if let value = self.preview { out["preview"] = value.wireValue }
+        out["video"] = self.video.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.GroupcallParticipant: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            audio: Bool(fromWire: value["audio"]),
+            jid: value["jid"].isNull ? nil : String(fromWire: value["jid"]),
+            nick: String(fromWire: value["nick"]),
+            preparing: Bool(fromWire: value["preparing"]),
+            sid: value["sid"].isNull ? nil : String(fromWire: value["sid"]),
+            state: String(fromWire: value["state"]),
+            video: Bool(fromWire: value["video"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["audio"] = self.audio.wireValue
+        if let value = self.jid { out["jid"] = value.wireValue }
+        out["nick"] = self.nick.wireValue
+        out["preparing"] = self.preparing.wireValue
+        if let value = self.sid { out["sid"] = value.wireValue }
+        out["state"] = self.state.wireValue
+        out["video"] = self.video.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.GroupcallPreview: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            id: value["id"].isNull ? nil : String(fromWire: value["id"]),
+            name: value["name"].isNull ? nil : String(fromWire: value["name"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        if let value = self.id { out["id"] = value.wireValue }
+        if let value = self.name { out["name"] = value.wireValue }
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.GroupcallStatus: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            active: Bool(fromWire: value["active"]),
+            count: Int(fromWire: value["count"]),
+            joined: Bool(fromWire: value["joined"]),
+            mode: String(fromWire: value["mode"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["active"] = self.active.wireValue
+        out["count"] = self.count.wireValue
+        out["joined"] = self.joined.wireValue
+        out["mode"] = self.mode.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
 extension TackyTypes.HttpDownloadReply: TackyWireValue, Codable {
     init(fromWire value: JSONValue) {
         self.init(
@@ -4866,6 +5694,43 @@ extension TackyTypes.Invite: TackyWireValue, Codable {
         out["expires"] = self.expires.wireValue
         out["reusable"] = self.reusable.wireValue
         out["token"] = self.token.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.Invoice: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            description: value["description"].isNull ? nil : String(fromWire: value["description"]),
+            expires: Int64(fromWire: value["expires"]),
+            from: String(fromWire: value["from"]),
+            kind: String(fromWire: value["kind"]),
+            options: [TackyTypes.PaymentOption](fromWire: value["options"]),
+            purpose: String(fromWire: value["purpose"]),
+            session: String(fromWire: value["session"]),
+            target: String(fromWire: value["target"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        if let value = self.description { out["description"] = value.wireValue }
+        out["expires"] = self.expires.wireValue
+        out["from"] = self.from.wireValue
+        out["kind"] = self.kind.wireValue
+        out["options"] = self.options.wireValue
+        out["purpose"] = self.purpose.wireValue
+        out["session"] = self.session.wireValue
+        out["target"] = self.target.wireValue
         return .object(out)
     }
 
@@ -5174,18 +6039,23 @@ extension TackyTypes.MessageContent: TackyWireValue, Codable {
     init(fromWire value: JSONValue) {
         self.init(
             accuracy: value["accuracy"].isNull ? nil : Double(fromWire: value["accuracy"]),
+            active: value["active"].isNull ? nil : Bool(fromWire: value["active"]),
             attachments: value["attachments"].isNull ? nil : [TackyTypes.Attachment](fromWire: value["attachments"]),
             body: value["body"].isNull ? nil : String(fromWire: value["body"]),
             caption: value["caption"].isNull ? nil : String(fromWire: value["caption"]),
             direction: value["direction"].isNull ? nil : String(fromWire: value["direction"]),
             durationMs: value["duration_ms"].isNull ? nil : Int(fromWire: value["duration_ms"]),
+            id: value["id"].isNull ? nil : String(fromWire: value["id"]),
+            inviter: value["inviter"].isNull ? nil : String(fromWire: value["inviter"]),
             jid: value["jid"].isNull ? nil : String(fromWire: value["jid"]),
             lat: value["lat"].isNull ? nil : Double(fromWire: value["lat"]),
+            live: value["live"].isNull ? nil : Bool(fromWire: value["live"]),
             lon: value["lon"].isNull ? nil : Double(fromWire: value["lon"]),
             matches: value["matches"].isNull ? nil : [TackyTypes.TextRange](fromWire: value["matches"]),
             name: value["name"].isNull ? nil : String(fromWire: value["name"]),
             poll: value["poll"].isNull ? nil : TackyTypes.Poll(fromWire: value["poll"]),
             reason: value["reason"].isNull ? nil : String(fromWire: value["reason"]),
+            room: value["room"].isNull ? nil : String(fromWire: value["room"]),
             sid: value["sid"].isNull ? nil : String(fromWire: value["sid"]),
             state: value["state"].isNull ? nil : String(fromWire: value["state"]),
             text: value["text"].isNull ? nil : String(fromWire: value["text"]),
@@ -5198,18 +6068,23 @@ extension TackyTypes.MessageContent: TackyWireValue, Codable {
     var wireValue: JSONValue {
         var out = raw.objectValue
         if let value = self.accuracy { out["accuracy"] = value.wireValue }
+        if let value = self.active { out["active"] = value.wireValue }
         if let value = self.attachments { out["attachments"] = value.wireValue }
         if let value = self.body { out["body"] = value.wireValue }
         if let value = self.caption { out["caption"] = value.wireValue }
         if let value = self.direction { out["direction"] = value.wireValue }
         if let value = self.durationMs { out["duration_ms"] = value.wireValue }
+        if let value = self.id { out["id"] = value.wireValue }
+        if let value = self.inviter { out["inviter"] = value.wireValue }
         if let value = self.jid { out["jid"] = value.wireValue }
         if let value = self.lat { out["lat"] = value.wireValue }
+        if let value = self.live { out["live"] = value.wireValue }
         if let value = self.lon { out["lon"] = value.wireValue }
         if let value = self.matches { out["matches"] = value.wireValue }
         if let value = self.name { out["name"] = value.wireValue }
         if let value = self.poll { out["poll"] = value.wireValue }
         if let value = self.reason { out["reason"] = value.wireValue }
+        if let value = self.room { out["room"] = value.wireValue }
         if let value = self.sid { out["sid"] = value.wireValue }
         if let value = self.state { out["state"] = value.wireValue }
         if let value = self.text { out["text"] = value.wireValue }
@@ -5405,6 +6280,60 @@ extension TackyTypes.MucRoomInfo: TackyWireValue, Codable {
         out["password_protected"] = self.passwordProtected.wireValue
         out["persistent"] = self.persistent.wireValue
         out["public"] = self.`public`.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.MucSubscriber: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            events: [String](fromWire: value["events"]),
+            jid: String(fromWire: value["jid"]),
+            nick: String(fromWire: value["nick"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["events"] = self.events.wireValue
+        out["jid"] = self.jid.wireValue
+        out["nick"] = self.nick.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.MucSubscription: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            events: [String](fromWire: value["events"]),
+            jid: String(fromWire: value["jid"]),
+            nick: String(fromWire: value["nick"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["events"] = self.events.wireValue
+        out["jid"] = self.jid.wireValue
+        out["nick"] = self.nick.wireValue
         return .object(out)
     }
 
@@ -5770,6 +6699,39 @@ extension TackyTypes.OmemoWipeRow: TackyWireValue, Codable {
     }
 }
 
+extension TackyTypes.OtrStateReply: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            emoji: String(fromWire: value["emoji"]),
+            fingerprint: String(fromWire: value["fingerprint"]),
+            ssid: String(fromWire: value["ssid"]),
+            ssidBold: String(fromWire: value["ssid_bold"]),
+            state: TackyTypes.OtrState(fromWire: value["state"]),
+            trust: TackyTypes.OtrTrust(fromWire: value["trust"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["emoji"] = self.emoji.wireValue
+        out["fingerprint"] = self.fingerprint.wireValue
+        out["ssid"] = self.ssid.wireValue
+        out["ssid_bold"] = self.ssidBold.wireValue
+        out["state"] = self.state.wireValue
+        out["trust"] = self.trust.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
 extension TackyTypes.OwnCaps: TackyWireValue, Codable {
     init(fromWire value: JSONValue) {
         self.init(
@@ -5789,6 +6751,35 @@ extension TackyTypes.OwnCaps: TackyWireValue, Codable {
         out["identities"] = self.identities.wireValue
         out["node"] = self.node.wireValue
         out["ver"] = self.ver.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.PaymentOption: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            label: String(fromWire: value["label"]),
+            proof: String(fromWire: value["proof"]),
+            qr: String(fromWire: value["qr"]),
+            uri: String(fromWire: value["uri"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["label"] = self.label.wireValue
+        out["proof"] = self.proof.wireValue
+        out["qr"] = self.qr.wireValue
+        out["uri"] = self.uri.wireValue
         return .object(out)
     }
 
@@ -6013,6 +7004,33 @@ extension TackyTypes.Reaction: TackyWireValue, Codable {
         var out = raw.objectValue
         if let value = self.mine { out["mine"] = value.wireValue }
         if let value = self.reactors { out["reactors"] = value.wireValue }
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.Receipt: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            reference: String(fromWire: value["reference"]),
+            session: String(fromWire: value["session"]),
+            settled: Int64(fromWire: value["settled"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["reference"] = self.reference.wireValue
+        out["session"] = self.session.wireValue
+        out["settled"] = self.settled.wireValue
         return .object(out)
     }
 
@@ -6379,6 +7397,33 @@ extension TackyTypes.Service: TackyWireValue, Codable {
         var out = raw.objectValue
         if let value = self.features { out["features"] = value.wireValue }
         if let value = self.identities { out["identities"] = value.wireValue }
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.Socks5Proxy: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            host: String(fromWire: value["host"]),
+            jid: String(fromWire: value["jid"]),
+            port: Int(fromWire: value["port"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["host"] = self.host.wireValue
+        out["jid"] = self.jid.wireValue
+        out["port"] = self.port.wireValue
         return .object(out)
     }
 
@@ -7546,6 +8591,8 @@ extension TackyTypes.CallsMediaOpenEvent: TackyEventArgs, Codable {
             acc: String(fromWire: value["acc"]),
             data: value["data"].isNull ? nil : Bool(fromWire: value["data"]),
             iceServers: value["ice_servers"].isNull ? nil : [TackyTypes.IceServer](fromWire: value["ice_servers"]),
+            participant: value["participant"].isNull ? nil : String(fromWire: value["participant"]),
+            room: value["room"].isNull ? nil : String(fromWire: value["room"]),
             video: value["video"].isNull ? nil : Bool(fromWire: value["video"]),
             raw: value
         )
@@ -7556,7 +8603,67 @@ extension TackyTypes.CallsMediaOpenEvent: TackyEventArgs, Codable {
         out["acc"] = self.acc.wireValue
         if let value = self.data { out["data"] = value.wireValue }
         if let value = self.iceServers { out["ice_servers"] = value.wireValue }
+        if let value = self.participant { out["participant"] = value.wireValue }
+        if let value = self.room { out["room"] = value.wireValue }
         if let value = self.video { out["video"] = value.wireValue }
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.CallsMediaPreviewCloseEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            participant: value["participant"].isNull ? nil : String(fromWire: value["participant"]),
+            preview: String(fromWire: value["preview"]),
+            room: value["room"].isNull ? nil : String(fromWire: value["room"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        if let value = self.participant { out["participant"] = value.wireValue }
+        out["preview"] = self.preview.wireValue
+        if let value = self.room { out["room"] = value.wireValue }
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.CallsMediaPreviewOpenEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            participant: value["participant"].isNull ? nil : String(fromWire: value["participant"]),
+            preview: String(fromWire: value["preview"]),
+            room: value["room"].isNull ? nil : String(fromWire: value["room"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        if let value = self.participant { out["participant"] = value.wireValue }
+        out["preview"] = self.preview.wireValue
+        if let value = self.room { out["room"] = value.wireValue }
         return .object(out)
     }
 
@@ -8448,6 +9555,306 @@ extension TackyTypes.FileUpdateEvent: TackyEventArgs, Codable {
         if let value = self.transport { out["transport"] = value.wireValue }
         if let value = self.url { out["url"] = value.wireValue }
         if let value = self.verified { out["verified"] = value.wireValue }
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.GroupcallChangedEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            active: Bool(fromWire: value["active"]),
+            chat: value["chat"].isNull ? nil : String(fromWire: value["chat"]),
+            count: Int(fromWire: value["count"]),
+            jid: String(fromWire: value["jid"]),
+            joined: Bool(fromWire: value["joined"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        out["active"] = self.active.wireValue
+        if let value = self.chat { out["chat"] = value.wireValue }
+        out["count"] = self.count.wireValue
+        out["jid"] = self.jid.wireValue
+        out["joined"] = self.joined.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.GroupcallInvitedEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            chat: String(fromWire: value["chat"]),
+            from: String(fromWire: value["from"]),
+            jid: String(fromWire: value["jid"]),
+            timestamp: Int64(fromWire: value["timestamp"]),
+            video: Bool(fromWire: value["video"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        out["chat"] = self.chat.wireValue
+        out["from"] = self.from.wireValue
+        out["jid"] = self.jid.wireValue
+        out["timestamp"] = self.timestamp.wireValue
+        out["video"] = self.video.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.GroupcallJoinedEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            chat: value["chat"].isNull ? nil : String(fromWire: value["chat"]),
+            jid: String(fromWire: value["jid"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        if let value = self.chat { out["chat"] = value.wireValue }
+        out["jid"] = self.jid.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.GroupcallLeftEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            chat: value["chat"].isNull ? nil : String(fromWire: value["chat"]),
+            jid: String(fromWire: value["jid"]),
+            reason: String(fromWire: value["reason"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        if let value = self.chat { out["chat"] = value.wireValue }
+        out["jid"] = self.jid.wireValue
+        out["reason"] = self.reason.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.GroupcallPeerJoinedEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            jid: String(fromWire: value["jid"]),
+            nick: String(fromWire: value["nick"]),
+            peer: String(fromWire: value["peer"]),
+            sid: String(fromWire: value["sid"]),
+            video: Bool(fromWire: value["video"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        out["jid"] = self.jid.wireValue
+        out["nick"] = self.nick.wireValue
+        out["peer"] = self.peer.wireValue
+        out["sid"] = self.sid.wireValue
+        out["video"] = self.video.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.GroupcallPeerLeftEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            jid: String(fromWire: value["jid"]),
+            nick: String(fromWire: value["nick"]),
+            peer: String(fromWire: value["peer"]),
+            reason: String(fromWire: value["reason"]),
+            sid: String(fromWire: value["sid"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        out["jid"] = self.jid.wireValue
+        out["nick"] = self.nick.wireValue
+        out["peer"] = self.peer.wireValue
+        out["reason"] = self.reason.wireValue
+        out["sid"] = self.sid.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.GroupcallStartFailedEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            chat: String(fromWire: value["chat"]),
+            reason: String(fromWire: value["reason"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        out["chat"] = self.chat.wireValue
+        out["reason"] = self.reason.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.GroupcallStartedEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            chat: String(fromWire: value["chat"]),
+            jid: String(fromWire: value["jid"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        out["chat"] = self.chat.wireValue
+        out["jid"] = self.jid.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.GroupcallVideoPreviewEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            chat: value["chat"].isNull ? nil : String(fromWire: value["chat"]),
+            id: value["id"].isNull ? nil : String(fromWire: value["id"]),
+            jid: String(fromWire: value["jid"]),
+            name: value["name"].isNull ? nil : String(fromWire: value["name"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        if let value = self.chat { out["chat"] = value.wireValue }
+        if let value = self.id { out["id"] = value.wireValue }
+        out["jid"] = self.jid.wireValue
+        if let value = self.name { out["name"] = value.wireValue }
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.GroupcallWarningEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            jid: String(fromWire: value["jid"]),
+            reason: String(fromWire: value["reason"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        out["jid"] = self.jid.wireValue
+        out["reason"] = self.reason.wireValue
         return .object(out)
     }
 
@@ -9529,6 +10936,118 @@ extension TackyTypes.MucVoiceRequestEvent: TackyEventArgs, Codable {
     }
 }
 
+extension TackyTypes.MucsubChangedEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            jid: String(fromWire: value["jid"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        out["jid"] = self.jid.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.MucsubSubscribedEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            events: [String](fromWire: value["events"]),
+            jid: String(fromWire: value["jid"]),
+            nick: String(fromWire: value["nick"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        out["events"] = self.events.wireValue
+        out["jid"] = self.jid.wireValue
+        out["nick"] = self.nick.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.MucsubSubscriberChangedEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            jid: String(fromWire: value["jid"]),
+            nick: String(fromWire: value["nick"]),
+            subscribed: Bool(fromWire: value["subscribed"]),
+            userJid: String(fromWire: value["user_jid"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        out["jid"] = self.jid.wireValue
+        out["nick"] = self.nick.wireValue
+        out["subscribed"] = self.subscribed.wireValue
+        out["user_jid"] = self.userJid.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.MucsubUnsubscribedEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            jid: String(fromWire: value["jid"]),
+            reason: String(fromWire: value["reason"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        out["jid"] = self.jid.wireValue
+        out["reason"] = self.reason.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
 extension TackyTypes.NickChangedEvent: TackyEventArgs, Codable {
     init(fromWire value: JSONValue) {
         self.init(
@@ -9886,6 +11405,242 @@ extension TackyTypes.OmemoTrustListEvent: TackyEventArgs, Codable {
         out["acc"] = self.acc.wireValue
         if let value = self.jid { out["jid"] = value.wireValue }
         if let value = self.trustList { out["trustList"] = value.wireValue }
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.OtrEndedEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            by: String(fromWire: value["by"]),
+            jid: String(fromWire: value["jid"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        out["by"] = self.by.wireValue
+        out["jid"] = self.jid.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.OtrErrorEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            jid: String(fromWire: value["jid"]),
+            text: String(fromWire: value["text"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        out["jid"] = self.jid.wireValue
+        out["text"] = self.text.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.OtrSmpRequestEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            jid: String(fromWire: value["jid"]),
+            question: String(fromWire: value["question"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        out["jid"] = self.jid.wireValue
+        out["question"] = self.question.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.OtrSmpResultEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            jid: String(fromWire: value["jid"]),
+            result: TackyTypes.OtrSmpResult(fromWire: value["result"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        out["jid"] = self.jid.wireValue
+        out["result"] = self.result.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.OtrStateEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            emoji: String(fromWire: value["emoji"]),
+            fingerprint: String(fromWire: value["fingerprint"]),
+            jid: String(fromWire: value["jid"]),
+            state: TackyTypes.OtrState(fromWire: value["state"]),
+            trust: TackyTypes.OtrTrust(fromWire: value["trust"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        out["emoji"] = self.emoji.wireValue
+        out["fingerprint"] = self.fingerprint.wireValue
+        out["jid"] = self.jid.wireValue
+        out["state"] = self.state.wireValue
+        out["trust"] = self.trust.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.PaymentInvoiceRequiredEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            expires: value["expires"].isNull ? nil : Int64(fromWire: value["expires"]),
+            kind: String(fromWire: value["kind"]),
+            options: [TackyTypes.PaymentOption](fromWire: value["options"]),
+            purpose: value["purpose"].isNull ? nil : String(fromWire: value["purpose"]),
+            reason: value["reason"].isNull ? nil : String(fromWire: value["reason"]),
+            retryAfter: value["retry_after"].isNull ? nil : Int(fromWire: value["retry_after"]),
+            session: String(fromWire: value["session"]),
+            target: String(fromWire: value["target"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        if let value = self.expires { out["expires"] = value.wireValue }
+        out["kind"] = self.kind.wireValue
+        out["options"] = self.options.wireValue
+        if let value = self.purpose { out["purpose"] = value.wireValue }
+        if let value = self.reason { out["reason"] = value.wireValue }
+        if let value = self.retryAfter { out["retry_after"] = value.wireValue }
+        out["session"] = self.session.wireValue
+        out["target"] = self.target.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.PaymentPaymentPendingEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            retryAfter: value["retry_after"].isNull ? nil : Int(fromWire: value["retry_after"]),
+            session: String(fromWire: value["session"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        if let value = self.retryAfter { out["retry_after"] = value.wireValue }
+        out["session"] = self.session.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.PaymentReceiptEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            reference: value["reference"].isNull ? nil : String(fromWire: value["reference"]),
+            session: String(fromWire: value["session"]),
+            settled: value["settled"].isNull ? nil : Int64(fromWire: value["settled"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        if let value = self.reference { out["reference"] = value.wireValue }
+        out["session"] = self.session.wireValue
+        if let value = self.settled { out["settled"] = value.wireValue }
         return .object(out)
     }
 
@@ -11736,6 +13491,96 @@ enum TackyWire {
         }
     }
 
+    /// `groupcall`: Group calls (XEP-0272 Muji, XEP-0482 call invites): a call is a MUC room -- a room of its own for a call started here (hosted), or a group chat for one started in it (in-room) -- and every participant holds one Jingle session (a `calls` leg) with every other: a mesh. This module decides who calls whom and when; the media of each leg is the calls module's.
+    enum Groupcall {
+        /// Turn down a stored call invite: the chat hears an XEP-0482 reject, the row reads `declined`. Does nothing for a row that is not a pending call invite.
+        static func decline(acc: String, chat: String, timestamp: Int64) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["chat"] = JSONValue.string(chat)
+            args["timestamp"] = JSONValue.number(Double(timestamp))
+            return TackyRequestFrame<String>(module: "groupcall", method: "decline", args: args)
+        }
+
+        /// Whether we are in (or joining) the room's call.
+        static func inCall(acc: String, jid: String) -> TackyRequestFrame<Bool> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            return TackyRequestFrame<Bool>(module: "groupcall", method: "in_call", args: args)
+        }
+
+        /// Invite someone to a call (XEP-0482, a message to their bare JID; a courtesy, not a ring). For a hosted call they are first made a member of its room, which only works while we may (we started it).
+        static func invite(acc: String, jid: String, to: String) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            args["to"] = JSONValue.string(to)
+            return TackyRequestFrame<String>(module: "groupcall", method: "invite", args: args)
+        }
+
+        /// Join a group call: one held in a group chat we are in (`jid` the room), a hosted call's room (`jid`, entered hidden under a random nick of this device's), or the call a stored `call_invite` message points at (`chat` and `timestamp`, which also settle that row and answer the inviter's chat with an XEP-0482 accept). We announce <preparing/>, then the payload types the room agrees on, and set up one session with every participant: <Joined>, <PeerJoined> per participant. A failure is <Left> with the reason (not on the guest list, the call has ended, not connected, ...). An error when neither `jid` nor a call invite at `chat`/`timestamp` names a call. Joining a call we are in or entering does nothing.
+        static func join(acc: String, chat: String? = nil, id: String? = nil, jid: String? = nil, timestamp: Int64? = nil, video: Bool? = nil) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            if let value = chat { args["chat"] = JSONValue.string(value) }
+            if let value = id { args["id"] = JSONValue.string(value) }
+            if let value = jid { args["jid"] = JSONValue.string(value) }
+            if let value = timestamp { args["timestamp"] = JSONValue.number(Double(value)) }
+            if let value = video { args["video"] = JSONValue.number(value ? 1 : 0) }
+            return TackyRequestFrame<String>(module: "groupcall", method: "join", args: args)
+        }
+
+        /// Leave a call: our room presence loses its <muji/> first (XEP-0272 §4), then every leg is hung up; a hosted call's room is left and its chat told (XEP-0482 left, or retract for a call we started that nobody came to). <Left> reason `left`. Leaving while still entering stops there.
+        static func leave(acc: String, jid: String) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            return TackyRequestFrame<String>(module: "groupcall", method: "leave", args: args)
+        }
+
+        /// Every call we are in (past preparing).
+        static func list(acc: String) -> TackyRequestFrame<[TackyTypes.GroupcallCall]> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            return TackyRequestFrame<[TackyTypes.GroupcallCall]>(module: "groupcall", method: "list", args: args)
+        }
+
+        /// Every occupant announcing the room's call, with our leg to each.
+        static func participants(acc: String, jid: String) -> TackyRequestFrame<[TackyTypes.GroupcallParticipant]> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            return TackyRequestFrame<[TackyTypes.GroupcallParticipant]>(module: "groupcall", method: "participants", args: args)
+        }
+
+        /// Turn our camera off or on in every leg of the call (the peers hear a <mute/>). Video is set up at join; this does not add it to a call joined without.
+        static func setVideo(acc: String, jid: String, on: Bool) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            args["on"] = JSONValue.number(on ? 1 : 0)
+            return TackyRequestFrame<String>(module: "groupcall", method: "set_video", args: args)
+        }
+
+        /// Start a group call from a chat: a room of its own is made for it (members-only, real JIDs shown, not persistent, not public; on the chat's own MUC service, else ours), everyone in the chat is admitted as a member, an XEP-0482 invite is posted to the chat, and we join it as `join` does: <Started>, then <Joined>. <StartFailed> when no room could be made, or when offline. If the chat's newest call invite points at a room that is still there (asked with disco#info), that call is joined instead, with no <Started>.
+        static func start(acc: String, chat: String, video: Bool? = nil) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["chat"] = JSONValue.string(chat)
+            if let value = video { args["video"] = JSONValue.number(value ? 1 : 0) }
+            return TackyRequestFrame<String>(module: "groupcall", method: "start", args: args)
+        }
+
+        /// The room's call: whether anyone is in it, whether we are, and how many.
+        static func status(acc: String, jid: String) -> TackyRequestFrame<TackyTypes.GroupcallStatus> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            return TackyRequestFrame<TackyTypes.GroupcallStatus>(module: "groupcall", method: "status", args: args)
+        }
+    }
+
     /// `http`: The HTTP a host asks Tacky to make -- uploads, downloads and plain requests -- over lib/tackyhttp and rustls, with the account's or the installation's certificate answers and Tacky's redirect rules (TRANSFER.md §8, §10). Every host but the browser tab: its worker has no sockets, and the page keeps its own fetch.
     enum Http {
         /// Stop the upload, download or request with this id: its request answers with the error `cancelled`.
@@ -11787,6 +13632,46 @@ enum TackyWire {
             if let value = timeoutMs { args["timeout_ms"] = JSONValue.number(Double(value)) }
             if let value = type { args["type"] = JSONValue.string(value) }
             return TackyRequestFrame<TackyTypes.HttpUploadReply>(module: "http", method: "upload", args: args)
+        }
+    }
+
+    /// `jinglefile`: XEP-0234 file transfer sessions behind `file accept/decline/cancel`; with the reserved XEP-0065/XEP-0260 SOCKS5 proxy and transport-order methods (`proxies`, `set_proxy`, `proxy`, `set_transports`, `transports`), which answer "not implemented: jinglefile <method> (XEP-0065 or XEP-0260; reserved in the API at 0.9.9-alpha6)", send nothing and advertise no bytestreams or s5b feature.
+    enum Jinglefile {
+        /// The XEP-0065 SOCKS5 bytestream proxies (streamhosts) the account's server lists in its disco items, asked of each for its host and port: the relays a XEP-0260 transfer uses when no direct or data-channel transport connects. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: jinglefile proxies (XEP-0065; reserved in the API at 0.9.9-alpha6)" and sends nothing.
+        static func proxies(acc: String) -> TackyRequestFrame<[TackyTypes.Socks5Proxy]> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            return TackyRequestFrame<[TackyTypes.Socks5Proxy]>(module: "jinglefile", method: "proxies", args: args)
+        }
+
+        /// The proxy the account's SOCKS5 candidates name: the one `set_proxy` picked, else the first `proxies` finds, '' when the server lists none. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: jinglefile proxy (XEP-0065; reserved in the API at 0.9.9-alpha6)" and sends nothing.
+        static func proxy(acc: String) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            return TackyRequestFrame<String>(module: "jinglefile", method: "proxy", args: args)
+        }
+
+        /// Pick the proxy the account's SOCKS5 candidates name (kept in its store); '' goes back to the first one `proxies` finds. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: jinglefile set_proxy (XEP-0065; reserved in the API at 0.9.9-alpha6)" and sends nothing.
+        static func setProxy(acc: String, jid: String) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            return TackyRequestFrame<String>(module: "jinglefile", method: "set_proxy", args: args)
+        }
+
+        /// Order the transports the account's direct transfers try (kept in its store): an offer names the first the peer supports, and one that fails is replaced (transport-replace) by the next. A name left out is not used; an empty list goes back to the default order. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: jinglefile set_transports (XEP-0260; reserved in the API at 0.9.9-alpha6)" and sends nothing.
+        static func setTransports(acc: String, transports: [String]) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["transports"] = JSONValue.array(transports.map { e0 in JSONValue.string(e0) })
+            return TackyRequestFrame<String>(module: "jinglefile", method: "set_transports", args: args)
+        }
+
+        /// The account's transport order for direct transfers, as `set_transports` takes it. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: jinglefile transports (XEP-0260; reserved in the API at 0.9.9-alpha6)" and sends nothing.
+        static func transports(acc: String) -> TackyRequestFrame<[String]> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            return TackyRequestFrame<[String]>(module: "jinglefile", method: "transports", args: args)
         }
     }
 
@@ -11911,7 +13796,7 @@ enum TackyWire {
         }
     }
 
-    /// `media`: The media backend calls run on (rtc, webrtc, host or remote) and the host backend's event channel.
+    /// `media`: The media backend calls run on (webrtc, fartc, host or remote, one per process; taco_type's -media-backend also takes auto) and the host backend's event channel.
     enum Media {
         /// The media backend's name.
         static func backend() -> TackyRequestFrame<String> {
@@ -11941,7 +13826,7 @@ enum TackyWire {
             TackyRequestFrame<[String]>(module: "media", method: "list", args: [:])
         }
 
-        /// The media backend open, the one asked for, whether the open one is the fallback (the other in-process backend, opened because the one asked for would not initialise) and why.
+        /// The media backend open, the one asked for (auto, when the build picked it) and why it would not open; fallback is always 0.
         static func status() -> TackyRequestFrame<TackyTypes.MediaStatus> {
             TackyRequestFrame<TackyTypes.MediaStatus>(module: "media", method: "status", args: [:])
         }
@@ -12294,6 +14179,15 @@ enum TackyWire {
 
     /// `muc`: XEP-0045 group chats: join, leave, moderation, configuration and occupants.
     enum Muc {
+        /// Accept the group chat invite stored as a message (content type `invite`), named by its chat and timestamp: the room is bookmarked with autojoin and the password the invite carried (which never reaches the host), so it is joined. Accepting one declined earlier takes the decline back. Every invite to the room then reads `joined` and comes again as `message <Edited>`. Does nothing for a row that is not an invite.
+        static func acceptInvite(acc: String, chat: String, timestamp: Int64) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["chat"] = JSONValue.string(chat)
+            args["timestamp"] = JSONValue.number(Double(timestamp))
+            return TackyRequestFrame<String>(module: "muc", method: "accept_invite", args: args)
+        }
+
         /// Set an occupant's affiliation in a room.
         static func affiliation(acc: String, affiliation: String, jid: String, target: String, nick: String? = nil, reason: String? = nil) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
@@ -12368,6 +14262,16 @@ enum TackyWire {
             args["to"] = JSONValue.string(to)
             if let value = reason { args["reason"] = JSONValue.string(value) }
             return TackyNotifyFrame(module: "muc", method: "decline", args: args)
+        }
+
+        /// Turn down the group chat invite stored as a message, named by its chat and timestamp. A relayed (XEP-0045) invite sends its inviter a decline through the room; a direct (XEP-0249) one has no decline to send and is only marked. The row reads `declined` (`message <Edited>`), unless that leaves a room's `room?join` chat holding nothing but declined invites -- a room never joined -- which is dropped whole (`chatlist <Remove>`). Does nothing for a row that is not an invite.
+        static func declineInvite(acc: String, chat: String, timestamp: Int64, reason: String? = nil) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["chat"] = JSONValue.string(chat)
+            args["timestamp"] = JSONValue.number(Double(timestamp))
+            if let value = reason { args["reason"] = JSONValue.string(value) }
+            return TackyRequestFrame<String>(module: "muc", method: "decline_invite", args: args)
         }
 
         /// Destroy a room we own.
@@ -12666,6 +14570,78 @@ enum TackyWire {
         }
     }
 
+    /// `mucsub`: ejabberd's MUC/Sub (urn:xmpp:mucsub:0, https://docs.ejabberd.im/developer/xmpp-clients-bots/extensions/muc-sub/): a user subscribes to a room and is sent its messages without joining it (no presence), so the room's messages reach the user's own archive and push, which is what always-on groups need on ejabberd. The subscriptions are kept in the account's store and reconciled with the server's list after each connect's domain walk; a room's events are believed only from a room in that list, and its messages are filed as the room's as if joined.
+    enum Mucsub {
+        /// Subscribe to a room: its events are sent to the account without a join. Answers once the room has accepted; <Subscribed> says which events it took.
+        static func subscribe(acc: String, jid: String, nick: String, events: [String]? = nil, password: String? = nil) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            args["nick"] = JSONValue.string(nick)
+            if let value = events { args["events"] = JSONValue.array(value.map { e0 in JSONValue.string(e0) }) }
+            if let value = password { args["password"] = JSONValue.string(value) }
+            return TackyRequestFrame<String>(module: "mucsub", method: "subscribe", args: args)
+        }
+
+        /// A room admin's form: subscribe another user to the room, to the default events.
+        static func subscribeUser(acc: String, jid: String, nick: String, userJid: String) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            args["nick"] = JSONValue.string(nick)
+            args["user_jid"] = JSONValue.string(userJid)
+            return TackyRequestFrame<String>(module: "mucsub", method: "subscribe_user", args: args)
+        }
+
+        /// Whether the room is among the account's stored subscriptions.
+        static func subscribed(acc: String, jid: String) -> TackyRequestFrame<Bool> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            return TackyRequestFrame<Bool>(module: "mucsub", method: "subscribed", args: args)
+        }
+
+        /// A room's subscribers, which its admins may read.
+        static func subscribers(acc: String, jid: String) -> TackyRequestFrame<[TackyTypes.MucSubscriber]> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            return TackyRequestFrame<[TackyTypes.MucSubscriber]>(module: "mucsub", method: "subscribers", args: args)
+        }
+
+        /// The account's subscriptions, after asking every MUC/Sub conference service of the account's domain; their answer replaces the stored rows on those services (a room on another domain's service stays as stored). With no such service known yet, the stored rows.
+        static func subscriptions(acc: String) -> TackyRequestFrame<[TackyTypes.MucSubscription]> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            return TackyRequestFrame<[TackyTypes.MucSubscription]>(module: "mucsub", method: "subscriptions", args: args)
+        }
+
+        /// Whether the room, or a conference service, advertises urn:xmpp:mucsub:0 in its disco#info: a service from the domain walk and a room muc has asked are answered from what they said, anything else is asked.
+        static func supported(acc: String, jid: String) -> TackyRequestFrame<Bool> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            return TackyRequestFrame<Bool>(module: "mucsub", method: "supported", args: args)
+        }
+
+        /// Unsubscribe from a room.
+        static func unsubscribe(acc: String, jid: String) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            return TackyRequestFrame<String>(module: "mucsub", method: "unsubscribe", args: args)
+        }
+
+        /// A room admin's form: unsubscribe another user from the room.
+        static func unsubscribeUser(acc: String, jid: String, userJid: String) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            args["user_jid"] = JSONValue.string(userJid)
+            return TackyRequestFrame<String>(module: "mucsub", method: "unsubscribe_user", args: args)
+        }
+    }
+
     /// `nick`: XEP-0172 nicknames: ours and the cache of everyone else's.
     enum Nick {
         /// Fetch a JID's nick from its PEP node.
@@ -12788,6 +14764,14 @@ enum TackyWire {
             return TackyRequestFrame<Bool>(module: "omemo", method: "is_enabled", args: args)
         }
 
+        /// The chat's OMEMO mode: legacy, modern or auto (see set_mode). Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: omemo mode (XEP-0384; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. What it will do: pick, per chat, which OMEMO profiles are spoken -- legacy (OMEMO 0.3, eu.siacs.conversations.axolotl, for devices that have nothing else), modern (OMEMO 2, urn:xmpp:omemo:2 with XEP-0420 stanza content encryption, so reactions, markers and replies are encrypted too; a 0.3-only device is refused) or auto (the double envelope: sealed for both profiles as the peer's devices demand, the default). OmemoTrust.profiles and downgrade already say per device what is spoken.
+        static func mode(acc: String, jid: String) -> TackyRequestFrame<TackyTypes.OmemoMode> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            return TackyRequestFrame<TackyTypes.OmemoMode>(module: "omemo", method: "mode", args: args)
+        }
+
         /// Every identity our account has published, read from the server now: each device id on our OMEMO 0.3 or OMEMO 2 device list or with a bundle under either, and this device. Both versions whether or not OMEMO 2 is switched off (it is for now), so that what 0.9.9-alpha1 published can be seen and wiped. Fails when a device list or bundle node cannot be read (anything but its absence).
         static func ownDevices(acc: String) -> TackyRequestFrame<[TackyTypes.OmemoOwnDevice]> {
             var args: TackyArgs = [:]
@@ -12860,6 +14844,15 @@ enum TackyWire {
             return TackyRequestFrame<Bool>(module: "omemo", method: "set_enabled", args: args)
         }
 
+        /// Choose the chat's OMEMO mode: legacy (OMEMO 0.3 only), modern (OMEMO 2 with XEP-0420, 0.3-only devices refused) or auto (both, as the peer's devices demand). Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: omemo set_mode (XEP-0384; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. What it will do: pick, per chat, which OMEMO profiles are spoken -- legacy (OMEMO 0.3, eu.siacs.conversations.axolotl, for devices that have nothing else), modern (OMEMO 2, urn:xmpp:omemo:2 with XEP-0420 stanza content encryption, so reactions, markers and replies are encrypted too; a 0.3-only device is refused) or auto (the double envelope: sealed for both profiles as the peer's devices demand, the default). OmemoTrust.profiles and downgrade already say per device what is spoken.
+        static func setMode(acc: String, jid: String, mode: TackyTypes.OmemoMode) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            args["mode"] = JSONValue.string(mode.wire)
+            return TackyRequestFrame<String>(module: "omemo", method: "set_mode", args: args)
+        }
+
         /// Set a device's trust: undecided, trusted or untrusted.
         static func trust(acc: String, device: Int, jid: String, state: String) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
@@ -12894,6 +14887,139 @@ enum TackyWire {
             if let value = includeSelf { args["include_self"] = JSONValue.number(value ? 1 : 0) }
             if let value = profile { args["profile"] = JSONValue.string(value) }
             return TackyRequestFrame<TackyTypes.OmemoWipe>(module: "omemo", method: "wipe_own_devices", args: args)
+        }
+    }
+
+    /// `otr`: OTR v3 secret chats (XEP-0364, OTR version 3 with SMP): a secret chat is a chat of its own in the chat list (ChatEntry.kind `secret`), bound to the peer's full JID, beside the ordinary 1:1; every stanza of it carries the XEP-0334 no-copy, no-store and no-permanent-store hints and the carbons <private/>, so neither the server's archive nor a carbon keeps it, and its history is kept on this device only (Message.encryption `otr`). Its lock has three states (OtrTrust): untrusted, verified by SMP (`smp`) and verified manually by fingerprint (`manual`), smp ranking over manual. Reserved in the API at 0.9.9-alpha6, not implemented: every method answers "not implemented: otr <method> (OTR v3 secret chats; reserved in the API at 0.9.9-alpha6)", nothing is sent or stored, no event is emitted and no disco feature is advertised; an OTR message that arrives is the foreign-encryption notice. The working implementation (otr.tcl over the tclotr extension), removed from develop by de90b3d, is on branch otr-v3-secret-chats.
+    enum Otr {
+        /// End the secret chat (OTR TLV 1 to the peer); the entry stays, finished, until `otr start` again. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: otr end (OTR v3 secret chats; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing.
+        static func end(acc: String, jid: String) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            return TackyRequestFrame<String>(module: "otr", method: "end", args: args)
+        }
+
+        /// Our own OTR fingerprint for the account, 40 hex in five groups of eight. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: otr fingerprint (OTR v3 secret chats; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing.
+        static func fingerprint(acc: String) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            return TackyRequestFrame<String>(module: "otr", method: "fingerprint", args: args)
+        }
+
+        /// Forget a secret chat: its session, its chat-list entry and its history on this device. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: otr forget (OTR v3 secret chats; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing.
+        static func forget(acc: String, jid: String) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            return TackyRequestFrame<String>(module: "otr", method: "forget", args: args)
+        }
+
+        /// Re-emit a secret chat's <State>. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: otr pull (OTR v3 secret chats; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing.
+        static func pull(acc: String, event: String, jid: String) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["event"] = JSONValue.string(event)
+            args["jid"] = JSONValue.string(jid)
+            return TackyRequestFrame<String>(module: "otr", method: "pull", args: args)
+        }
+
+        /// The full JIDs of a contact that are online now, for a "start a secret chat with..." picker. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: otr resources (OTR v3 secret chats; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing.
+        static func resources(acc: String, jid: String) -> TackyRequestFrame<[String]> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            return TackyRequestFrame<[String]>(module: "otr", method: "resources", args: args)
+        }
+
+        /// Abort an SMP verification under way; <SmpResult> says `aborted`. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: otr smp_abort (OTR v3 secret chats; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing.
+        static func smpAbort(acc: String, jid: String) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            return TackyRequestFrame<String>(module: "otr", method: "smp_abort", args: args)
+        }
+
+        /// Answer the peer's SMP question (otr <SmpRequest>) with the shared secret. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: otr smp_answer (OTR v3 secret chats; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing.
+        static func smpAnswer(acc: String, jid: String, secret: String) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            args["secret"] = JSONValue.string(secret)
+            return TackyRequestFrame<String>(module: "otr", method: "smp_answer", args: args)
+        }
+
+        /// Start an SMP verification of the peer with a shared secret and an optional question; a success raises the fingerprint's trust to `smp`. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: otr smp_start (OTR v3 secret chats; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing.
+        static func smpStart(acc: String, jid: String, secret: String, question: String? = nil) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            args["secret"] = JSONValue.string(secret)
+            if let value = question { args["question"] = JSONValue.string(value) }
+            return TackyRequestFrame<String>(module: "otr", method: "smp_start", args: args)
+        }
+
+        /// Start a secret chat with one of the peer's resources: a chat-list entry of `kind secret` for the full JID, and the ?OTRv3? query. Replies with the full JID. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: otr start (OTR v3 secret chats; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. A room, a channel or a bare JID will be refused.
+        static func start(acc: String, jid: String) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            return TackyRequestFrame<String>(module: "otr", method: "start", args: args)
+        }
+
+        /// A secret chat's session state, the peer's fingerprint and its trust. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: otr state (OTR v3 secret chats; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing.
+        static func state(acc: String, jid: String) -> TackyRequestFrame<TackyTypes.OtrStateReply> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            return TackyRequestFrame<TackyTypes.OtrStateReply>(module: "otr", method: "state", args: args)
+        }
+
+        /// Mark the peer's current fingerprint verified by the user's own comparison (1: trust `manual` over `untrusted`, while `smp`, the stronger, stays `smp`) or back to `untrusted` from either (0). Replies with the trust now. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: otr verify (OTR v3 secret chats; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing.
+        static func verify(acc: String, jid: String, value: Bool) -> TackyRequestFrame<TackyTypes.OtrTrust> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            args["value"] = JSONValue.number(value ? 1 : 0)
+            return TackyRequestFrame<TackyTypes.OtrTrust>(module: "otr", method: "verify", args: args)
+        }
+    }
+
+    /// `payment`: XEP-0518 Payment Required (Experimental, urn:xmpp:payment:0): a service that charges for something -- a room's entry fee, a bot's per-message charge, a server's anti-spam deposit or registration cost -- refuses the stanza with an invoice; the user pays out of band through one of its options, and the stanza is retried carrying the proof. Reserved in the API at 0.9.9-alpha6, not implemented: every method answers "not implemented: payment <method> (XEP-0518; reserved in the API at 0.9.9-alpha6)", nothing is sent or held and no disco feature (urn:xmpp:payment:0, #invoice-request, #receipt) is advertised.
+    enum Payment {
+        /// Drop a held invoice unpaid; the stanza it refused is not retried. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: payment dismiss (XEP-0518; reserved in the API at 0.9.9-alpha6)" and sends nothing.
+        static func dismiss(acc: String, session: String) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["session"] = JSONValue.string(session)
+            return TackyRequestFrame<String>(module: "payment", method: "dismiss", args: args)
+        }
+
+        /// Ask an entity for an invoice before anything is refused (<get-invoice service target/>, an IQ get to an entity advertising urn:xmpp:payment:0#invoice-request); the answer is held as the others are. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: payment get_invoice (XEP-0518; reserved in the API at 0.9.9-alpha6)" and sends nothing.
+        static func getInvoice(acc: String, jid: String, service: String, target: String? = nil) -> TackyRequestFrame<TackyTypes.Invoice> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            args["service"] = JSONValue.string(service)
+            if let value = target { args["target"] = JSONValue.string(value) }
+            return TackyRequestFrame<TackyTypes.Invoice>(module: "payment", method: "get_invoice", args: args)
+        }
+
+        /// The invoices held for the account, still unpaid: each refused stanza waiting for `pay` or `dismiss`, and each `get_invoice` answer. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: payment invoices (XEP-0518; reserved in the API at 0.9.9-alpha6)" and sends nothing.
+        static func invoices(acc: String) -> TackyRequestFrame<[TackyTypes.Invoice]> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            return TackyRequestFrame<[TackyTypes.Invoice]>(module: "payment", method: "invoices", args: args)
+        }
+
+        /// Retry the stanza the invoice refused, carrying <payment session><proof type>...</proof></payment> once the user has paid through one of its options; the invoice is held until the service grants it (a <Receipt> may follow) or answers payment-pending (<PaymentPending>). Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: payment pay (XEP-0518; reserved in the API at 0.9.9-alpha6)" and sends nothing.
+        static func pay(acc: String, session: String, proof: String? = nil, proofType: String? = nil) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["session"] = JSONValue.string(session)
+            if let value = proof { args["proof"] = JSONValue.string(value) }
+            if let value = proofType { args["proof_type"] = JSONValue.string(value) }
+            return TackyRequestFrame<String>(module: "payment", method: "pay", args: args)
         }
     }
 
@@ -13876,10 +16002,25 @@ enum TackyWire {
         "gateway.prompt": .request,
         "gateway.resolve": .request,
         "gateway.translate": .request,
+        "groupcall.decline": .request,
+        "groupcall.in_call": .request,
+        "groupcall.invite": .request,
+        "groupcall.join": .request,
+        "groupcall.leave": .request,
+        "groupcall.list": .request,
+        "groupcall.participants": .request,
+        "groupcall.set_video": .request,
+        "groupcall.start": .request,
+        "groupcall.status": .request,
         "http.cancel": .notify,
         "http.download": .request,
         "http.request": .request,
         "http.upload": .request,
+        "jinglefile.proxies": .request,
+        "jinglefile.proxy": .request,
+        "jinglefile.set_proxy": .request,
+        "jinglefile.set_transports": .request,
+        "jinglefile.transports": .request,
         "log.getfile": .request,
         "log.getlevel": .request,
         "log.getnativelevel": .request,
@@ -13933,6 +16074,7 @@ enum TackyWire {
         "message.threads": .request,
         "message.upload_slot": .request,
         "message.uploaded": .request,
+        "muc.accept_invite": .request,
         "muc.affiliation": .request,
         "muc.answer_voice_request": .notify,
         "muc.config_cancel": .request,
@@ -13941,6 +16083,7 @@ enum TackyWire {
         "muc.create_instant": .request,
         "muc.create_invite_link": .request,
         "muc.decline": .notify,
+        "muc.decline_invite": .request,
         "muc.destroy_room": .request,
         "muc.direct_invite": .notify,
         "muc.discover_rooms": .request,
@@ -13974,6 +16117,14 @@ enum TackyWire {
         "muc.set_avatar": .request,
         "muc.status": .notify,
         "muc.subject": .notify,
+        "mucsub.subscribe": .request,
+        "mucsub.subscribe_user": .request,
+        "mucsub.subscribed": .request,
+        "mucsub.subscribers": .request,
+        "mucsub.subscriptions": .request,
+        "mucsub.supported": .request,
+        "mucsub.unsubscribe": .request,
+        "mucsub.unsubscribe_user": .request,
         "nick.fetch": .request,
         "nick.get": .request,
         "nick.publish": .request,
@@ -13988,6 +16139,7 @@ enum TackyWire {
         "omemo.device_label": .request,
         "omemo.devicelist": .request,
         "omemo.is_enabled": .request,
+        "omemo.mode": .request,
         "omemo.own_devices": .request,
         "omemo.own_fingerprint": .request,
         "omemo.prepare_chat": .request,
@@ -13997,10 +16149,26 @@ enum TackyWire {
         "omemo.set_blind_trust": .request,
         "omemo.set_device_label": .request,
         "omemo.set_enabled": .request,
+        "omemo.set_mode": .request,
         "omemo.trust": .request,
         "omemo.trust_list": .request,
         "omemo.wipe_own_device": .request,
         "omemo.wipe_own_devices": .request,
+        "otr.end": .request,
+        "otr.fingerprint": .request,
+        "otr.forget": .request,
+        "otr.pull": .request,
+        "otr.resources": .request,
+        "otr.smp_abort": .request,
+        "otr.smp_answer": .request,
+        "otr.smp_start": .request,
+        "otr.start": .request,
+        "otr.state": .request,
+        "otr.verify": .request,
+        "payment.dismiss": .request,
+        "payment.get_invoice": .request,
+        "payment.invoices": .request,
+        "payment.pay": .request,
         "polls.close": .request,
         "polls.send": .request,
         "polls.vote": .request,

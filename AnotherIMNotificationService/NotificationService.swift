@@ -71,17 +71,17 @@ final class NotificationService: UNNotificationServiceExtension {
             return
         }
 
+        let mirror = AppMuteMirror.load()
         if let sender = summary.sender {
-            content.title = sender
+            content.title = AppPushTitle.title(forSender: sender, isRoom: mirror.isRoom)
         }
         if let body = summary.body {
             content.body = body
         }
 
-        // The chat is the sender's bare JID (a 1:1 push); a room's push
-        // would name the room.
+        // The chat is the sender's bare JID: a contact, or for a room's push
+        // (`room@service/nick`) the room, which the mute mirror keys the same way.
         let chat = Self.bareJID(summary.sender ?? "")
-        let mirror = AppMuteMirror.load()
         let mutedIn = mirror.accounts.keys.sorted().first { mirror.isMuted(account: $0, jid: chat) }
         content.threadIdentifier = "\(mutedIn ?? "")|\(chat)"
         if mutedIn != nil {

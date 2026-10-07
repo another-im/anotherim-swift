@@ -176,6 +176,35 @@ final class ChatsListViewModel: ObservableObject {
         await MuteActions.unmute(api: api, owner: item.owner, jid: item.entry.jid)
     }
 
+    /// Leave a group and hide its row (web's "Leave and close", GROUPCHATS-SPEC.md §3.2).
+    func leaveRoom(_ item: ChatListItem) async {
+        guard item.entry.isRoom, let peer = item.peer, let api = try? appEnv.api() else { return }
+        let service = RoomService(api: api, account: item.owner.rawValue, room: peer.rawValue)
+        let followed = (try? await api.mucsubSubscribed(item.owner.rawValue, jid: peer.rawValue)) ?? false
+        await service.leave(unsubscribe: followed)
+    }
+
+    /// The invite an `invited` row holds is its newest message (§3.3); a row
+    /// without one is joined through its bookmark.
+    func acceptRoomInvite(_ item: ChatListItem) async {
+        guard let peer = item.peer, let api = try? appEnv.api() else { return }
+        if let last = item.entry.lastMessage, last.invite != nil {
+            guard (try? await api.mucAcceptInvite(item.owner.rawValue, chat: item.entry.jid, timestamp: last.timestamp)) != nil else { return }
+        } else {
+            await api.bookmarksJoin(item.owner.rawValue, jid: peer.rawValue)
+        }
+        await RoomService(api: api, account: item.owner.rawValue, room: peer.rawValue).followAfterJoin(preferredNick: nil)
+    }
+
+    func declineRoomInvite(_ item: ChatListItem) async {
+        guard let api = try? appEnv.api() else { return }
+        if let last = item.entry.lastMessage, last.invite != nil {
+            try? await api.mucDeclineInvite(item.owner.rawValue, chat: item.entry.jid, timestamp: last.timestamp)
+        } else {
+            await api.chatClose(item.owner.rawValue, jid: item.entry.jid)
+        }
+    }
+
     func setPinned(_ item: ChatListItem, pinned: Bool) async {
         guard let api = try? appEnv.api() else { return }
         if pinned {
@@ -187,11 +216,12 @@ final class ChatsListViewModel: ObservableObject {
 }
 
 extension ChatsListViewModel {
-    /// Rooms are not listed: this app has no group chat screen. The chat
-    /// screen's forward picker applies the same rule.
+    /// Which rows the list draws: every chat, rooms included, except one the
+    /// user closed (`chatlist close`, as web's "Leave and close"); it comes
+    /// back with its next message. The chat screen's forward picker applies
+    /// the same rule.
     nonisolated static func isListed(_ entry: ChatEntry) -> Bool {
-        guard !entry.jid.isEmpty else { return false }
-        return entry.kind != "muc" && !entry.groupchat
+        RoomPresentation.isListed(entry)
     }
 }
 

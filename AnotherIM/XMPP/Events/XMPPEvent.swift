@@ -60,7 +60,8 @@ enum XMPPEventKind: Equatable, Sendable {
     case messageReactions(jid: String, timestamp: Int64, reactions: [String: TackyReaction])
     /// Re-key the row when `newTimestamp` differs.
     case messageConfirmed(jid: String, timestamp: Int64, newTimestamp: Int64, serverStatus: String)
-    case messageRetracted(jid: String, timestamp: Int64)
+    /// `moderatedBy` and `reason` are set for a room moderator's retraction (XEP-0425), `""` otherwise.
+    case messageRetracted(jid: String, timestamp: Int64, moderatedBy: String, reason: String)
     /// The chat's read point moved (from this or another device).
     case messageOwnRead(jid: String, timestamp: Int64)
     /// The chat's newest timestamp; rejoin the live tail when reached.
@@ -68,7 +69,8 @@ enum XMPPEventKind: Equatable, Sendable {
     /// An empty `jid` is the account-wide bracket.
     case messageCatchupStarted(jid: String)
     case messageCatchupDone(jid: String, count: Int)
-    case messageChatState(jid: String, state: String)
+    /// `nick` names the room occupant; `""` in a 1:1 or a private message.
+    case messageChatState(jid: String, state: String, nick: String)
     case messageCleared(jid: String)
     /// A stranger's message the stranger rule dropped.
     case messageBlocked(from: String, reason: String)
@@ -122,6 +124,16 @@ enum XMPPEventKind: Equatable, Sendable {
     case call(name: String, sid: String, args: JSONValue)
     /// `media HostCommand {op, pc, …}`: a verb for the app's peer connection (media_host.tcl).
     case mediaHostCommand(op: String, pc: String, args: JSONValue)
+
+    // -- group chats (GROUPCHATS-SPEC.md) --
+    /// Every `muc`, `bookmarks`, `mucsub` event and the room-scoped `omemo` ones.
+    case room(RoomEvent)
+    /// Every `groupcall` event.
+    case groupCall(GroupCallEvent)
+    /// `author Changed {chat, from, name}`: how a chat names one of its authors now.
+    case authorChanged(chat: String, from: String, name: String)
+    /// `captcha Challenge`: a room (or a server) wants a CAPTCHA answered.
+    case captchaChallenge(TackyTypes.CaptchaChallengeEvent)
 
     /// Anything not named above; `XMPPEvent.raw` has the frame.
     case other
@@ -216,12 +228,17 @@ struct XMPPEvent: Equatable, Sendable {
                 jid: jid, timestamp: args["timestamp"].int64Value,
                 newTimestamp: args["newtimestamp"].int64Value, serverStatus: args["server_status"].stringValue
             )
-        case ("message", "Retracted"): return .messageRetracted(jid: jid, timestamp: args["timestamp"].int64Value)
+        case ("message", "Retracted"):
+            return .messageRetracted(
+                jid: jid, timestamp: args["timestamp"].int64Value,
+                moderatedBy: args["moderated_by"].stringValue, reason: args["reason"].stringValue
+            )
         case ("message", "OwnRead"): return .messageOwnRead(jid: jid, timestamp: args["timestamp"].int64Value)
         case ("message", "Tail"): return .messageTail(jid: jid, timestamp: args["timestamp"].int64Value)
         case ("message", "CatchupStarted"): return .messageCatchupStarted(jid: jid)
         case ("message", "CatchupDone"): return .messageCatchupDone(jid: jid, count: args["count"].intValue)
-        case ("message", "ChatState"): return .messageChatState(jid: jid, state: args["state"].stringValue)
+        case ("message", "ChatState"):
+            return .messageChatState(jid: jid, state: args["state"].stringValue, nick: args["nick"].stringValue)
         case ("message", "Cleared"): return .messageCleared(jid: jid)
         case ("message", "Blocked"): return .messageBlocked(from: args["from"].stringValue, reason: args["reason"].stringValue)
         case ("file", "Update"): return .fileUpdate(args)
@@ -258,6 +275,15 @@ struct XMPPEvent: Equatable, Sendable {
 
         case ("calls", let name): return .call(name: name, sid: args["sid"].stringValue, args: args)
         case ("media", "HostCommand"): return .mediaHostCommand(op: args["op"].stringValue, pc: args["pc"].stringValue, args: args)
+
+        case ("muc", _), ("bookmarks", _), ("mucsub", _), ("omemo", "RoomStatus"), ("omemo", "MembersUnreachable"):
+            return RoomEvent.from(event).map(XMPPEventKind.room) ?? .other
+        case ("groupcall", _):
+            return GroupCallEvent.from(event).map(XMPPEventKind.groupCall) ?? .other
+        case ("author", "Changed"):
+            return .authorChanged(chat: jid.isEmpty ? args["chat"].stringValue : jid, from: args["from"].stringValue, name: args["name"].stringValue)
+        case ("captcha", "Challenge"):
+            return event.decode(TackyTypes.CaptchaChallengeEvent.self).map(XMPPEventKind.captchaChallenge) ?? .other
 
         default:
             return .other

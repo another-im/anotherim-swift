@@ -33,6 +33,20 @@ struct ChatScreenViewMessage: View {
     let onRetract: () -> Void
     let onPlaintextFallback: () -> Void
     let onCopy: () -> Void
+    // Group chats (GROUPCHATS-SPEC.md §5.4). Names, colours and avatars come
+    // from the authors model, never through the row's config (§0 p. 2).
+    @ObservedObject var authors: RoomAuthorsModel = RoomAuthorsModel.none
+    var isGroupChat = false
+    var canModerate = false
+    var canMessagePrivately = false
+    var onMention: () -> Void = {}
+    var onMessagePrivately: () -> Void = {}
+    var onModerate: () -> Void = {}
+    var onOpenAuthor: () -> Void = {}
+    var onAcceptInvite: () -> Void = {}
+    var onDeclineInvite: () -> Void = {}
+    var onJoinCall: (Bool) -> Void = { _ in }
+    var onDeclineCall: () -> Void = {}
 
     private var message: TackyMessage { container.message }
 
@@ -53,7 +67,7 @@ struct ChatScreenViewMessage: View {
         .background(
             container.config.isHighlighted
                 ? SharedStyle.Colors.Elements.active.opacity(0.14)
-                : Color.clear
+                : (mentionsMe ? SharedStyle.Colors.Elements.active.opacity(0.06) : Color.clear)
         )
         .animation(.easeOut(duration: 0.4), value: container.config.isHighlighted)
     }
@@ -176,9 +190,9 @@ private extension ChatScreenViewMessage {
     @ViewBuilder
     var senderNameView: some View {
         if container.config.showsSenderName && !isOwn {
-            Text(container.config.senderDisplayName)
+            Text(isGroupChat ? authors.name(for: message, fallback: container.config.senderDisplayName) : container.config.senderDisplayName)
                 .font(SharedStyle.Fonts.body3)
-                .foregroundStyle(SharedStyle.Colors.Chat.inboundAttr.opacity(0.7))
+                .foregroundStyle(authors.color(forNick: message.nick) ?? SharedStyle.Colors.Chat.inboundAttr.opacity(0.7))
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .padding(.leading, 10)
@@ -221,10 +235,14 @@ private extension ChatScreenViewMessage {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Image(systemName: "trash")
                     .font(SharedStyle.Fonts.body4)
-                Text(String(localized: .chatMessageDeleted))
+                Text(tombstoneText)
                     .font(SharedStyle.Fonts.body3)
             }
             .foregroundStyle(SharedStyle.Colors.Chat.systemText)
+        } else if let invite = message.invite {
+            RoomInviteCard(invite: invite, isOwn: isOwn, onAccept: onAcceptInvite, onDecline: onDeclineInvite)
+        } else if let callInvite = message.callInvite {
+            RoomCallInviteCard(invite: callInvite, isOwn: isOwn, onJoin: onJoinCall, onDecline: onDeclineCall)
         } else {
             if !message.attachments.isEmpty {
                 VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
@@ -234,7 +252,7 @@ private extension ChatScreenViewMessage {
                 }
             }
             if !message.body.isEmpty {
-                Text(message.body)
+                Text(message.mentions.isEmpty ? AttributedString(message.body) : MentionText.attributed(message.body, mentions: message.mentions, tint: SharedStyle.Colors.Elements.active))
                     .font(SharedStyle.Fonts.body2)
                     .foregroundStyle(SharedStyle.Colors.Text.main)
                     .multilineTextAlignment(.leading)
@@ -248,6 +266,31 @@ private extension ChatScreenViewMessage {
                     .lineLimit(nil)
             }
         }
+    }
+
+    /// "Message deleted", or who moderated it and why (XEP-0425).
+    var tombstoneText: String {
+        let moderator = message.moderatedBy
+        guard !moderator.isEmpty else { return String(localized: .chatMessageDeleted) }
+        let who = RoomAddress.nick(ofOccupant: moderator) ?? moderator
+        let base = String(localized: "Rooms.message.moderated", defaultValue: "Deleted by moderator \(who)")
+        let reason = message.moderationReason
+        return reason.isEmpty ? base : "\(base): \(reason)"
+    }
+
+    var mentionsMe: Bool {
+        isGroupChat && authors.mentionsMe(message)
+    }
+
+    /// Read from the authors model, so a demotion takes the item off rows
+    /// already on screen (a cell is configured once, §0 p. 2).
+    var offersModeration: Bool {
+        guard isGroupChat else { return canModerate }
+        return authors.canModerate && !isOwn && !message.retracted && message.call == nil
+    }
+
+    var offersPrivateMessage: Bool {
+        isGroupChat ? authors.realJID(forNick: message.nick) != nil : canMessagePrivately
     }
 
     /// A row with neither body nor attachment: the backend's word for why (a decrypt failure), or nothing.
@@ -285,7 +328,8 @@ private extension ChatScreenViewMessage {
             if isOwn && !message.retracted {
                 SharedMessageDeliveryIndicator(
                     serverStatus: message.serverStatus,
-                    remoteStatus: message.remoteStatus,
+                    // A room has no read receipts: "sent" (its echo) is all there is (§3.5).
+                    remoteStatus: isGroupChat ? "" : message.remoteStatus,
                     paleColor: metaColor,
                     brightColor: metaColor
                 )
@@ -297,11 +341,24 @@ private extension ChatScreenViewMessage {
 
 // MARK: - Avatar and menu
 private extension ChatScreenViewMessage {
+    @ViewBuilder
     var avatarView: some View {
-        SharedAvatarView(
-            iconType: avatars.iconType(for: chat, account: owner),
-            iconSize: .extraSmall
-        )
+        if isGroupChat {
+            // A room author: their own avatar where the room shows their JID, else letters by nick.
+            if let jid = authors.realJID(forNick: message.nick) {
+                SharedAvatarView(iconType: avatars.iconType(for: jid, account: owner), iconSize: .extraSmall, letterSource: message.nick)
+                    .task { await avatars.request(jid, account: owner) }
+                    .onTapGesture(perform: onOpenAuthor)
+            } else if let key = authors.letterKey(forNick: message.nick) {
+                SharedAvatarView(iconType: .charCircle(key), iconSize: .extraSmall, letterSource: message.nick)
+                    .onTapGesture(perform: onOpenAuthor)
+            }
+        } else {
+            SharedAvatarView(
+                iconType: avatars.iconType(for: chat, account: owner),
+                iconSize: .extraSmall
+            )
+        }
     }
 
     @ViewBuilder
@@ -325,6 +382,14 @@ private extension ChatScreenViewMessage {
 
         if canReply {
             Button(String(localized: .chatMessageActionsReply), systemImage: "arrowshape.turn.up.left", action: onReply)
+        }
+
+        if isGroupChat, !isOwn, !message.nick.isEmpty {
+            Button(String(localized: "Rooms.message.mention", defaultValue: "Mention"), systemImage: "at", action: onMention)
+            if offersPrivateMessage {
+                Button(String(localized: "Rooms.message.private", defaultValue: "Message privately"), systemImage: "bubble.left", action: onMessagePrivately)
+            }
+            Button(String(localized: "Rooms.message.author", defaultValue: "About \(message.nick)"), systemImage: "person.crop.circle", action: onOpenAuthor)
         }
 
         if canRetry {
@@ -362,6 +427,16 @@ private extension ChatScreenViewMessage {
                 systemImage: "trash",
                 role: .destructive,
                 action: onRetract
+            )
+        }
+
+        if offersModeration {
+            Divider()
+            Button(
+                String(localized: "Rooms.message.moderate", defaultValue: "Delete for everyone"),
+                systemImage: "trash.slash",
+                role: .destructive,
+                action: onModerate
             )
         }
     }

@@ -32,14 +32,14 @@ enum ChatScreenLayout {
                 items.append(.daySeparator(makeDaySeparator(for: current.date)))
             }
 
-            let groupPosition = makeGroupPosition(previous: previous, current: current, next: next)
+            let groupPosition = makeGroupPosition(previous: previous, current: current, next: next, isGroupChat: isGroupChat)
             let isOwn = current.isOutgoing
 
             items.append(.message(
                 ChatMessageContainerItem(
                     message: current,
                     config: .init(
-                        senderDisplayName: senderDisplayName(for: current),
+                        senderDisplayName: senderDisplayName(for: current, isGroupChat: isGroupChat),
                         showsSenderName: shouldShowSenderName(isGroupChat: isGroupChat, isOwn: isOwn, groupPosition: groupPosition),
                         showsAvatar: shouldShowAvatar(isGroupChat: isGroupChat, isOwn: isOwn, groupPosition: groupPosition),
                         reservesAvatarSpace: isGroupChat,
@@ -92,10 +92,11 @@ enum ChatScreenLayout {
     private static func makeGroupPosition(
         previous: TackyMessage?,
         current: TackyMessage,
-        next: TackyMessage?
+        next: TackyMessage?,
+        isGroupChat: Bool
     ) -> GroupPosition {
-        let joinsPrevious = canGroup(lhs: previous, rhs: current)
-        let joinsNext = canGroup(lhs: current, rhs: next)
+        let joinsPrevious = canGroup(lhs: previous, rhs: current, isGroupChat: isGroupChat)
+        let joinsNext = canGroup(lhs: current, rhs: next, isGroupChat: isGroupChat)
 
         switch (joinsPrevious, joinsNext) {
         case (false, false):
@@ -112,22 +113,32 @@ enum ChatScreenLayout {
         }
     }
 
-    private static func canGroup(lhs: TackyMessage?, rhs: TackyMessage?) -> Bool {
+    private static func canGroup(lhs: TackyMessage?, rhs: TackyMessage?, isGroupChat: Bool) -> Bool {
         guard let lhs, let rhs else { return false }
-        guard senderKey(for: lhs) == senderKey(for: rhs) else { return false }
+        guard senderKey(for: lhs, isGroupChat: isGroupChat) == senderKey(for: rhs, isGroupChat: isGroupChat) else { return false }
         return calendar.isDate(lhs.date, inSameDayAs: rhs.date)
     }
 
-    private static func senderKey(for message: TackyMessage) -> String {
+    /// Who wrote a row, for running one author's rows together: the bare
+    /// JID in a 1:1; in a room every author shares the room's bare JID, so
+    /// the room's stable occupant id (XEP-0421, unmoved by a nick change),
+    /// else the full `room/nick`.
+    static func senderKey(for message: TackyMessage, isGroupChat: Bool) -> String {
         if message.isOutgoing { return "me" }
         let sender = message.fromJID.isEmpty ? message.jid : message.fromJID
+        if isGroupChat {
+            if !message.occupantID.isEmpty { return "id:\(message.occupantID)" }
+            return sender.contains("/") ? sender : "nick:\(message.nick)"
+        }
         return String(sender.split(separator: "/", maxSplits: 1).first ?? Substring(sender))
     }
 
-    private static func senderDisplayName(for message: TackyMessage) -> String {
+    private static func senderDisplayName(for message: TackyMessage, isGroupChat: Bool) -> String {
         if !message.nick.isEmpty { return message.nick }
-        let sender = senderKey(for: message)
-        return String(sender.split(separator: "@", maxSplits: 1).first ?? Substring(sender))
+        let sender = message.fromJID.isEmpty ? message.jid : message.fromJID
+        if isGroupChat, let nick = RoomAddress.nick(ofOccupant: sender) { return nick }
+        let bare = String(sender.split(separator: "/", maxSplits: 1).first ?? Substring(sender))
+        return String(bare.split(separator: "@", maxSplits: 1).first ?? Substring(bare))
     }
 
     private static func shouldShowAvatar(isGroupChat: Bool, isOwn: Bool, groupPosition: GroupPosition) -> Bool {

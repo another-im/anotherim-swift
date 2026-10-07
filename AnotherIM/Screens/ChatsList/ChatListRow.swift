@@ -16,6 +16,9 @@ struct ChatListRow: View {
     let onPin: (Bool) -> Void
     let onBlock: (() -> Void)?
     let onUnblock: (() -> Void)?
+    var onLeaveRoom: (() -> Void)?
+    var onAcceptInvite: (() -> Void)?
+    var onDeclineInvite: (() -> Void)?
 
     private var entry: ChatEntry { item.entry }
     private var isMuted: Bool { entry.isMuted() }
@@ -31,9 +34,17 @@ struct ChatListRow: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
                     Text(displayName)
-                        .foregroundStyle(SharedStyle.Colors.Text.main)
+                        .foregroundStyle(nameColor)
                         .font(SharedStyle.Fonts.title2semibold)
+                        .italic(entry.isRoom && entry.roomState == "joining")
                         .lineLimit(1)
+
+                    if entry.isRoom {
+                        Image(systemName: "person.3.fill")
+                            .font(SharedStyle.Fonts.sub1)
+                            .foregroundStyle(SharedStyle.Colors.Text.sub)
+                            .accessibilityLabel(String(localized: "ChatsList.group", defaultValue: "Group"))
+                    }
 
                     if entry.pinned > 0 {
                         Image(systemName: "pin.fill")
@@ -54,7 +65,19 @@ struct ChatListRow: View {
                 }
 
                 HStack(spacing: 6) {
-                    if hasDraft {
+                    if entry.invited, let onAcceptInvite, let onDeclineInvite {
+                        Text(String(localized: "Rooms.invite.title", defaultValue: "Group invitation"))
+                            .foregroundStyle(SharedStyle.Colors.Elements.active)
+                            .font(SharedStyle.Fonts.body2)
+                            .lineLimit(1)
+                        Spacer()
+                        Button(String(localized: "Rooms.invite.accept", defaultValue: "Join"), action: onAcceptInvite)
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                        Button(String(localized: "Rooms.invite.decline", defaultValue: "Decline"), role: .destructive, action: onDeclineInvite)
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                    } else if hasDraft {
                         draftLine
                     } else {
                         encryptionStatusView
@@ -133,7 +156,16 @@ struct ChatListRow: View {
             MuteMenuContent(isMuted: isMuted, onMute: onMute, onUnmute: onUnmute)
         }
 
-        if let onUnblock, isBlocked {
+        if entry.isRoom {
+            if let onLeaveRoom {
+                Button(
+                    String(localized: "Rooms.leave", defaultValue: "Leave group"),
+                    systemImage: "rectangle.portrait.and.arrow.right",
+                    role: .destructive,
+                    action: onLeaveRoom
+                )
+            }
+        } else if let onUnblock, isBlocked {
             Button(
                 String(localized: "ChatsList.actions.unblock", defaultValue: "Unblock contact"),
                 systemImage: "hand.raised.slash",
@@ -187,6 +219,18 @@ struct ChatListRow: View {
     private var firstDraftLine: String {
         let trimmed = entry.draft.trimmingCharacters(in: .whitespacesAndNewlines)
         return String(trimmed.split(whereSeparator: \.isNewline).first ?? Substring(trimmed))
+    }
+
+    /// A room's join state on its name, as web colours it: refused red,
+    /// cut off orange, not (yet) in grey.
+    private var nameColor: Color {
+        guard entry.isRoom else { return SharedStyle.Colors.Text.main }
+        switch entry.roomState {
+        case "error": return SharedStyle.Colors.Status.red
+        case "disconnected": return SharedStyle.Colors.Status.orange
+        case "idle", "joining": return SharedStyle.Colors.Text.sub
+        default: return SharedStyle.Colors.Text.main
+        }
     }
 
     private var iconType: SharedListRowIconType {

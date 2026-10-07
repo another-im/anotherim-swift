@@ -1,0 +1,427 @@
+import Foundation
+
+/// Where we stand with the room: `ChatEntry.room_state`'s words, kept current
+/// by the `muc` and `bookmarks` events.
+enum RoomPresenceState: Equatable, Sendable {
+    case unknown
+    case joining
+    case joined
+    /// A bookmark without autojoin, or we left.
+    case idle
+    case disconnected
+    /// The room refused us, in its words.
+    case error(String)
+
+    init(wire state: String, reason: String) {
+        switch state.lowercased() {
+        case "joined": self = .joined
+        case "joining": self = .joining
+        case "idle", "left": self = .idle
+        case "disconnected": self = .disconnected
+        case "error": self = .error(reason)
+        default: self = .unknown
+        }
+    }
+}
+
+/// Why we are out of the room against our will (XEP-0045 status codes).
+enum RoomExit: Equatable, Sendable {
+    case kicked(actor: String, reason: String)
+    case banned(actor: String, reason: String)
+    case destroyed(reason: String, altRoom: String)
+    /// 321: our membership was taken away in a members-only room.
+    case membershipRevoked
+    /// 322: the room became members-only and we are not one.
+    case becameMembersOnly
+    /// 332: the service is shutting down.
+    case serviceShutdown
+
+    init?(codes: [Int]) {
+        // 333: a technical removal (the service lost us), not anyone's act: we just rejoin.
+        if codes.contains(333) { return nil }
+        if codes.contains(301) { self = .banned(actor: "", reason: "") }
+        else if codes.contains(307) { self = .kicked(actor: "", reason: "") }
+        else if codes.contains(321) { self = .membershipRevoked }
+        else if codes.contains(322) { self = .becameMembersOnly }
+        else if codes.contains(332) { self = .serviceShutdown }
+        else { return nil }
+    }
+}
+
+/// Something worth a toast, once; `id` tells a repeat from the same one seen again.
+struct RoomNotice: Equatable, Sendable {
+    enum Kind: Equatable, Sendable {
+        case declined(from: String, reason: String)
+        case subjectChanged(by: String)
+        case callFailed(reason: String)
+        case callWarning(reason: String)
+        /// A refusal while we stay in the room (a nick taken, a presence refused).
+        case refused(String)
+    }
+
+    let id: Int
+    let kind: Kind
+}
+
+struct RoomVoiceRequest: Equatable, Sendable, Identifiable {
+    let nick: String
+    /// The requester's real JID, when the room named it.
+    let from: String
+
+    var id: String { nick }
+}
+
+/// The room's group call as the room events show it.
+struct RoomCallState: Equatable, Sendable {
+    /// The call's own room (a hosted call has one apart from the chat).
+    var room = ""
+    var active = false
+    var count = 0
+    var joined = false
+}
+
+/// Everything a group chat screen draws about its room, folded from the
+/// backend's answers and events (GROUPCHATS-SPEC.md §2). A plain value: the
+/// view model owns one, feeds it, and publishes it; nothing here talks to
+/// the backend or touches the message list (§0: a room event never rebuilds
+/// the rows).
+struct RoomState: Equatable, Sendable {
+    /// The room's bare JID.
+    let room: String
+    /// Our account's bare JID, to tell our own affiliation change from others'.
+    let account: String
+
+    var me = RoomSelf()
+    var presence: RoomPresenceState = .unknown
+    var exit: RoomExit?
+    var info: TackyTypes.MucRoomInfo?
+    var subject = ""
+    /// The subject arrived once: a later change is news.
+    var subjectKnown = false
+    /// Present occupants by nick.
+    var occupants: [String: TackyTypes.Occupant] = [:]
+    /// Everyone with an affiliation; `nil` until `muc members` answered.
+    var members: [TackyTypes.MucMember]?
+    /// The ban list; `nil` until `muc get_list outcast` answered.
+    var outcasts: [RoomListItem]?
+    var omemo: TackyTypes.OmemoRoomStatus?
+    /// The reasons an encrypted room stopped being encrypted, until it is again.
+    var encryptionLost: [String]?
+    var call = RoomCallState()
+    /// The MUC/Sub nick we follow the room under; `nil` when not subscribed.
+    var subscription: String?
+    var bookmarked: Bool?
+    var voiceRequests: [RoomVoiceRequest] = []
+    /// Who is typing, and since when (XEP-0085 `composing`).
+    var typing: [String: Date] = [:]
+    var notice: RoomNotice?
+    /// What the view model should read again: an event said it changed without saying how.
+    var stale: Set<Stale> = []
+
+    enum Stale: Hashable, Sendable {
+        case members
+        case outcasts
+        case subscription
+    }
+
+    static let typingTimeout: TimeInterval = 30
+
+    init(room: String, account: String) {
+        self.room = RoomAddress.room(room)
+        self.account = account.lowercased()
+    }
+
+    // MARK: Derived
+
+    var abilities: RoomAbilities {
+        RoomAbilities(me: me, info: exit == nil ? info : nil)
+    }
+
+    /// Occupants, highest rank first, then by nick.
+    var sortedOccupants: [TackyTypes.Occupant] {
+        occupants.values.sorted { lhs, rhs in
+            let left = RoomRank(affiliation: lhs.affiliation ?? "", role: lhs.role ?? "")
+            let right = RoomRank(affiliation: rhs.affiliation ?? "", role: rhs.role ?? "")
+            if left != right { return left > right }
+            return lhs.nick.localizedCaseInsensitiveCompare(rhs.nick) == .orderedAscending
+        }
+    }
+
+    /// Who is typing now, oldest first, ourselves left out.
+    func typingNicks(now: Date) -> [String] {
+        typing.filter { $0.key != me.nick && now.timeIntervalSince($0.value) < Self.typingTimeout }
+            .sorted { $0.value < $1.value }
+            .map(\.key)
+    }
+
+    /// The occupant whose messages carry `nick`, when present.
+    func occupant(nick: String) -> TackyTypes.Occupant? {
+        occupants[nick]
+    }
+
+    /// Everyone the `@` autocomplete can offer.
+    var mentionCandidates: [MentionCandidate] {
+        var out = occupants.values.map {
+            MentionCandidate(nick: $0.nick, jid: bare($0.jid ?? ""), rank: RoomRank(affiliation: $0.affiliation ?? "", role: $0.role ?? ""), isPresent: true)
+        }
+        let present = Set(out.map(\.jid).filter { !$0.isEmpty })
+        for member in members ?? [] where !present.contains(member.jid.lowercased()) {
+            guard let nick = member.nick, !nick.isEmpty, occupants[nick] == nil else { continue }
+            out.append(MentionCandidate(nick: nick, jid: member.jid.lowercased(), rank: RoomRank(affiliation: member.affiliation, role: ""), isPresent: false))
+        }
+        return out
+    }
+
+    // MARK: Folding
+
+    /// Fold one room event in; whether anything changed.
+    @discardableResult
+    mutating func apply(_ event: RoomEvent, now: Date = Date()) -> Bool {
+        guard event.room == room else { return false }
+        let before = self
+        switch event {
+        case .joining:
+            presence = .joining
+        case .joined(_, let nick):
+            presence = .joined
+            exit = nil
+            if !nick.isEmpty { me.nick = nick }
+            // Our own presence may have come in before the room said it took us.
+            if let mine = occupants[me.nick] { adoptOwnPresence(mine) }
+        case .left(_, _, let involuntary, let codes):
+            if involuntary, exit == nil {
+                exit = RoomExit(codes: codes)
+            }
+            leaveRoom()
+        case .error(_, let text):
+            // muc says <Error> for any refused presence, a nick change in a
+            // room we stay in too: that is news, not an exit.
+            if isInRoom {
+                notify(.refused(text))
+            } else {
+                presence = .error(text)
+            }
+        case .presence(_, let occupant):
+            applyPresence(occupant)
+        case .unavailable(_, let nick, let codes, _):
+            if codes.contains(110) || (!me.nick.isEmpty && nick == me.nick) {
+                if exit == nil { exit = RoomExit(codes: codes) }
+                leaveRoom()
+            } else {
+                occupants[nick] = nil
+                typing[nick] = nil
+            }
+        case .nickChanged(_, let old, let new, let isSelf):
+            renameOccupant(old: old, new: new)
+            if isSelf || (!me.nick.isEmpty && old == me.nick) {
+                me.nick = new
+            }
+        case .kicked(_, let nick, let actor, let reason):
+            if nick == me.nick, !nick.isEmpty {
+                exit = .kicked(actor: actor, reason: reason)
+                leaveRoom()
+            } else {
+                occupants[nick] = nil
+                typing[nick] = nil
+            }
+        case .banned(_, let nick, let actor, let reason):
+            if nick == me.nick, !nick.isEmpty {
+                exit = .banned(actor: actor, reason: reason)
+                leaveRoom()
+            } else {
+                occupants[nick] = nil
+                typing[nick] = nil
+                if members != nil { stale.insert(.members) }
+                if outcasts != nil { stale.insert(.outcasts) }
+            }
+        case .affiliationChanged(_, let target, let affiliation):
+            applyAffiliation(target: target, affiliation: affiliation, nick: nil)
+        case .subject(_, let nick, let subject):
+            if subjectKnown, subject != self.subject, !nick.isEmpty {
+                notify(.subjectChanged(by: nick))
+            }
+            self.subject = subject
+            subjectKnown = true
+        case .configChanged:
+            break
+        case .info(_, let info):
+            self.info = info
+        case .created, .invite, .subscriberChanged:
+            break
+        case .destroyed(_, let altRoom, let reason):
+            exit = .destroyed(reason: reason, altRoom: altRoom)
+            bookmarked = false
+            leaveRoom()
+        case .decline(_, let from, let reason):
+            notify(.declined(from: from, reason: reason))
+        case .voiceRequest(_, let nick, let from):
+            if !voiceRequests.contains(where: { $0.nick == nick }) {
+                voiceRequests.append(RoomVoiceRequest(nick: nick, from: from))
+            }
+        case .bookmarkChanged(_, let action):
+            bookmarked = !["remove", "removed", "retract", "retracted", "delete", "deleted"].contains(action.lowercased())
+        case .bookmarkState(_, let state, let reason):
+            let mapped = RoomPresenceState(wire: state, reason: reason)
+            if case .error = mapped, isInRoom { break }
+            if mapped != .unknown { presence = mapped }
+            if mapped == .joined { exit = nil }
+        case .subscribed(_, let nick, _):
+            subscription = nick
+        case .unsubscribed:
+            subscription = nil
+        case .subscriptionChanged:
+            stale.insert(.subscription)
+        case .omemoStatus(_, let status):
+            applyOMEMO(status)
+        case .omemoUnreachable(_, let unreachable):
+            omemo?.unreachable = unreachable
+        }
+        return self != before
+    }
+
+    /// Fold a `groupcall` event about this room (or a call started from it).
+    @discardableResult
+    mutating func apply(_ event: GroupCallEvent) -> Bool {
+        // A hosted call's own events name only its room, not the chat it came from.
+        guard event.concerns(chat: room) || (!call.room.isEmpty && event.concerns(chat: call.room)) else { return false }
+        let before = self
+        switch event {
+        case .changed(let callRoom, _, let active, let count, let joined):
+            call = RoomCallState(room: callRoom, active: active, count: count, joined: joined)
+        case .started(let callRoom, _):
+            call.room = callRoom
+        case .joined(let callRoom, _):
+            call.room = callRoom
+            call.joined = true
+            call.active = true
+            call.count = max(call.count, 1)
+        case .left:
+            call.joined = false
+        case .startFailed(_, let reason):
+            notify(.callFailed(reason: reason))
+        case .warning(_, let reason):
+            notify(.callWarning(reason: reason))
+        case .invited, .peerJoined, .peerLeft, .videoPreview:
+            break
+        }
+        return self != before
+    }
+
+    /// The chat row's word on the join (`room_state`, `room_reason`).
+    @discardableResult
+    mutating func apply(entry: ChatEntry) -> Bool {
+        let mapped = RoomPresenceState(wire: entry.roomState, reason: entry.roomReason)
+        guard mapped != .unknown, mapped != presence else { return false }
+        if case .error = mapped, isInRoom { return false }
+        presence = mapped
+        if mapped == .joined { exit = nil }
+        return true
+    }
+
+    /// `message ChatState` from an occupant.
+    @discardableResult
+    mutating func noteChatState(nick: String, state: String, now: Date = Date()) -> Bool {
+        guard !nick.isEmpty, nick != me.nick else { return false }
+        let before = typing
+        if state == "composing" {
+            typing[nick] = now
+        } else {
+            typing[nick] = nil
+        }
+        return typing != before
+    }
+
+    /// We are in the room now: joined, with a role.
+    var isInRoom: Bool {
+        presence == .joined && me.isPresent && exit == nil
+    }
+
+    /// Answered or withdrawn: the request leaves the list.
+    mutating func resolveVoiceRequest(nick: String) {
+        voiceRequests.removeAll { $0.nick == nick }
+    }
+
+    // MARK: Private
+
+    private mutating func notify(_ kind: RoomNotice.Kind) {
+        notice = RoomNotice(id: (notice?.id ?? 0) + 1, kind: kind)
+    }
+
+    private mutating func leaveRoom() {
+        presence = .idle
+        occupants.removeAll()
+        typing.removeAll()
+        voiceRequests.removeAll()
+        me.role = ""
+    }
+
+    private mutating func applyPresence(_ occupant: TackyTypes.Occupant) {
+        let nick = occupant.nick
+        guard !nick.isEmpty else { return }
+        occupants[nick] = occupant
+        if nick == me.nick {
+            adoptOwnPresence(occupant)
+            if presence != .joined, me.isPresent { presence = .joined }
+        } else if let jid = occupant.jid, !jid.isEmpty, let affiliation = occupant.affiliation {
+            applyAffiliation(target: bare(jid), affiliation: affiliation, nick: nick)
+        }
+    }
+
+    private mutating func adoptOwnPresence(_ occupant: TackyTypes.Occupant) {
+        if let role = occupant.role, !role.isEmpty { me.role = role }
+        if let affiliation = occupant.affiliation, !affiliation.isEmpty { me.affiliation = affiliation }
+        if let occupantID = occupant.occupantId, !occupantID.isEmpty { me.occupantID = occupantID }
+    }
+
+    private mutating func applyAffiliation(target: String, affiliation: String, nick: String?) {
+        let target = target.lowercased()
+        let word = affiliation.lowercased()
+        guard !target.isEmpty else { return }
+        if target == account {
+            me.affiliation = word
+        }
+        if var list = members {
+            let index = list.firstIndex { $0.jid.lowercased() == target }
+            if ["owner", "admin", "member"].contains(word) {
+                let entry = TackyTypes.MucMember(affiliation: word, jid: target, nick: nick ?? index.flatMap { list[$0].nick })
+                if let index { list[index] = entry } else { list.append(entry) }
+            } else if let index {
+                list.remove(at: index)
+            }
+            members = list
+        }
+        if var list = outcasts {
+            list.removeAll { $0.jid == target }
+            if word == "outcast" { list.append(RoomListItem(jid: target, affiliation: "outcast")) }
+            outcasts = list
+        }
+    }
+
+    private mutating func renameOccupant(old: String, new: String) {
+        guard !old.isEmpty, !new.isEmpty, old != new else { return }
+        if var occupant = occupants.removeValue(forKey: old) {
+            occupant.nick = new
+            occupants[new] = occupant
+        }
+        if let since = typing.removeValue(forKey: old) {
+            typing[new] = since
+        }
+        if let index = voiceRequests.firstIndex(where: { $0.nick == old }) {
+            voiceRequests[index] = RoomVoiceRequest(nick: new, from: voiceRequests[index].from)
+        }
+    }
+
+    private mutating func applyOMEMO(_ status: TackyTypes.OmemoRoomStatus) {
+        let wasEnabled = omemo?.enabled ?? false
+        omemo = status
+        if status.enabled {
+            encryptionLost = nil
+        } else if wasEnabled, !status.eligible {
+            encryptionLost = status.reasons
+        }
+    }
+
+    private func bare(_ jid: String) -> String {
+        String(jid.split(separator: "/", maxSplits: 1).first ?? Substring(jid)).lowercased()
+    }
+}

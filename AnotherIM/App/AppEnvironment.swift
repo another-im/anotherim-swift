@@ -1057,6 +1057,7 @@ extension AppEnvironment {
         for entry in entries where entry.isMuted() {
             mirror.set(account: account.rawValue, jid: entry.bareJID, until: entry.mutedUntil)
         }
+        mirror.setRooms(account: account.rawValue, entries.filter(\.isRoom).map(\.bareJID))
         saveMuteMirror(mirror)
     }
 

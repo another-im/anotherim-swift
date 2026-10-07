@@ -1,0 +1,102 @@
+import Foundation
+import XCTest
+@testable import AnotherIM
+
+/// The history rows in a room (GROUPCHATS-SPEC.md §0, §3.5): stable ids,
+/// rows that depend on the messages alone, one author's run grouped by who
+/// wrote it -- never by the room's bare JID, which every author shares.
+final class ChatScreenLayoutGroupTests: XCTestCase {
+    private let base: Int64 = 1_760_000_000_000_000
+
+    private func row(_ offset: Int64, nick: String, occupant: String = "", outgoing: Bool = false, body: String = "x") -> TackyMessage {
+        TackyMessage([
+            "timestamp": .number(Double(base + offset)), "is_outgoing": .bool(outgoing),
+            "from_jid": .string(outgoing ? "room@conf/me" : "room@conf/\(nick)"), "nick": .string(nick),
+            "occupant_id": .string(occupant), "content": ["type": "text", "body": .string(body)]
+        ])
+    }
+
+    private func configs(_ items: [ChatScreenItem]) -> [ChatMessageContainerItem.Config] {
+        items.compactMap { if case .message(let container) = $0 { return container.config } else { return nil } }
+    }
+
+    func testEachAuthorIsTheirOwnRunInARoom() {
+        let messages = [row(1, nick: "ann"), row(2, nick: "ann"), row(3, nick: "bob"), row(4, nick: "ann")]
+        let rows = configs(ChatScreenLayout.buildItems(messages, isGroupChat: true))
+        XCTAssertEqual(rows.map(\.showsSenderName), [true, false, true, true])
+        XCTAssertEqual(rows.map(\.showsAvatar), [false, true, true, true])
+        XCTAssertEqual(rows.map(\.senderDisplayName), ["ann", "ann", "bob", "ann"])
+        XCTAssertTrue(rows.allSatisfy(\.reservesAvatarSpace))
+    }
+
+    func testTheOccupantIDHoldsARunTogetherAcrossANickChange() {
+        let messages = [row(1, nick: "ann", occupant: "o1"), row(2, nick: "anna", occupant: "o1"), row(3, nick: "ann", occupant: "o2")]
+        let rows = configs(ChatScreenLayout.buildItems(messages, isGroupChat: true))
+        XCTAssertEqual(rows.map(\.showsSenderName), [true, false, true], "same id, one run; another id with the old nick, a new one")
+        XCTAssertEqual(rows.map(\.senderDisplayName), ["ann", "anna", "ann"], "each row keeps the nick it was sent under")
+    }
+
+    func testOurOwnRowsShowNoNameOrAvatar() {
+        let rows = configs(ChatScreenLayout.buildItems([row(1, nick: "me", outgoing: true), row(2, nick: "me", outgoing: true)], isGroupChat: true))
+        XCTAssertEqual(rows.map(\.showsSenderName), [false, false])
+        XCTAssertEqual(rows.map(\.showsAvatar), [false, false])
+    }
+
+    func testANicklessRowIsNamedFromItsOccupantJID() {
+        let message = TackyMessage(["timestamp": .number(Double(base)), "from_jid": "room@conf/Zed", "content": ["type": "text", "body": "x"]])
+        XCTAssertEqual(configs(ChatScreenLayout.buildItems([message], isGroupChat: true)).first?.senderDisplayName, "Zed")
+        XCTAssertEqual(ChatScreenLayout.senderKey(for: message, isGroupChat: true), "room@conf/Zed")
+        let bare = TackyMessage(["timestamp": 1, "from_jid": "room@conf", "nick": "x"])
+        XCTAssertEqual(ChatScreenLayout.senderKey(for: bare, isGroupChat: true), "nick:x", "a row with no resource falls back on its nick")
+    }
+
+    func testAOneToOneChatStillGroupsByTheBareJID() {
+        let one = TackyMessage(["timestamp": .number(Double(base + 1)), "from_jid": "ann@x/phone", "content": ["type": "text", "body": "a"]])
+        let two = TackyMessage(["timestamp": .number(Double(base + 2)), "from_jid": "ann@x/laptop", "content": ["type": "text", "body": "b"]])
+        XCTAssertEqual(ChatScreenLayout.senderKey(for: one, isGroupChat: false), "ann@x")
+        XCTAssertEqual(ChatScreenLayout.senderKey(for: one, isGroupChat: false), ChatScreenLayout.senderKey(for: two, isGroupChat: false))
+        let rows = configs(ChatScreenLayout.buildItems([one, two], isGroupChat: false))
+        XCTAssertEqual(rows.map(\.showsSenderName), [false, false], "no names in a 1:1")
+        XCTAssertEqual(rows.map(\.senderDisplayName), ["ann", "ann"])
+    }
+
+    // MARK: §0 -- what ScrollEngine leans on
+
+    func testRowsDependOnTheMessagesAlone() {
+        let messages = (0 ..< 20).map { row(Int64($0) * 1_000_000, nick: $0 % 3 == 0 ? "ann" : "bob", occupant: $0 % 3 == 0 ? "a" : "b") }
+        XCTAssertEqual(ChatScreenLayout.buildItems(messages, isGroupChat: true), ChatScreenLayout.buildItems(messages, isGroupChat: true))
+    }
+
+    func testIdsAreStableAsRowsArriveAndChange() {
+        var messages = [row(1, nick: "ann"), row(2, nick: "bob")]
+        let before = ChatScreenLayout.buildItems(messages, isGroupChat: true).map(\.id)
+        messages.append(row(3, nick: "ann"))
+        let after = ChatScreenLayout.buildItems(messages, isGroupChat: true).map(\.id)
+        XCTAssertEqual(Array(after.prefix(before.count)), before, "an arrival at the tail moves no id")
+        XCTAssertEqual(after.last, ChatScreenItem.messageID(base + 3))
+
+        // An invite card settled, a tombstone: the same row, the same id.
+        var edited = messages
+        edited[1] = TackyMessage(edited[1].raw.objectValue.merging(["retracted": true, "content": .null]) { _, new in new }.asJSON)
+        XCTAssertEqual(ChatScreenLayout.buildItems(edited, isGroupChat: true).map(\.id), after)
+    }
+
+    func testOlderRowsArePrependsAndNewerOnesAppends() {
+        let page = [row(10, nick: "a"), row(11, nick: "b")]
+        let older = [row(5, nick: "c")] + page
+        let newer = page + [row(12, nick: "d")]
+        let source = ChatScreenLayout.buildItems(page, isGroupChat: true).map(\.id)
+        let prepended = ScrollEngineDataUpdatePolicy.resolve(
+            sourceIDs: source, targetIDs: ChatScreenLayout.buildItems(older, isGroupChat: true).map(\.id), wasAtBottom: true, isUserScrolling: false
+        )
+        XCTAssertFalse(prepended.didPrependAtTop, "same day: the separator stays first, so a page above reads as growth below it")
+        let appended = ScrollEngineDataUpdatePolicy.resolve(
+            sourceIDs: source, targetIDs: ChatScreenLayout.buildItems(newer, isGroupChat: true).map(\.id), wasAtBottom: true, isUserScrolling: false
+        )
+        XCTAssertTrue(appended.shouldStickToBottom)
+    }
+}
+
+private extension Dictionary where Key == String, Value == JSONValue {
+    var asJSON: JSONValue { .object(self) }
+}

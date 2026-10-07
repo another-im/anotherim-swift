@@ -1,0 +1,640 @@
+import Combine
+import Foundation
+
+/// What a room's model needs from the app, injected so the model runs (and
+/// is tested) over any runtime: the app builds it from `AppEnvironment`
+/// (`RoomViewModel+App.swift`), the tests from a fake transport.
+struct RoomEnvironment {
+    let api: @MainActor () -> TackyAPI?
+    let runtime: @MainActor () -> XMPPRuntime?
+    /// The call model, asked whether another call holds the line.
+    let audio: @MainActor () -> GroupCallAudio?
+    let log: @MainActor (_ operation: String, _ owner: BareJID, _ room: BareJID, _ error: any Error) -> Void
+}
+
+/// What a group call needs to know of the calls on the device: a live 1:1
+/// call holds the audio session, so a group call is refused meanwhile. The
+/// group call's own session follows its `groupcall` events (`CallsModel`).
+@MainActor
+protocol GroupCallAudio: AnyObject {
+    var hasLiveOneToOneCall: Bool { get }
+}
+
+/// What a history cell needs to draw a room author, kept apart from the
+/// room's state so a presence storm redraws no row (GROUPCHATS-SPEC.md §0,
+/// p. 2-3): the authors' display names, their XEP-0392 colours, the real
+/// JIDs the room shows (for avatars), and our own nick (for the mention tint).
+@MainActor
+final class RoomAuthorsModel: ObservableObject {
+    /// `author get`: `from_jid` → display name.
+    @Published private(set) var names: [String: String] = [:]
+    /// nick → `#rrggbb`.
+    @Published private(set) var colors: [String: String] = [:]
+    /// nick → real bare JID, where the room shows it.
+    @Published private(set) var realJIDs: [String: String] = [:]
+    @Published private(set) var myNick = ""
+    /// We may retract others' messages (a moderator, in a room that supports it).
+    @Published private(set) var canModerate = false
+    let room: String
+    let account: String
+
+    init(room: String = "", account: String = "") {
+        self.room = room
+        self.account = account
+    }
+
+    /// The model of a 1:1 chat: empty, and never publishes.
+    static let none = RoomAuthorsModel()
+
+    func name(for message: TackyMessage, fallback: String) -> String {
+        if let name = names[message.fromJID], !name.isEmpty { return name }
+        return fallback
+    }
+
+    /// `#rrggbb` (or `rrggbb`) as red, green, blue in 0...1; `nil` for anything else.
+    nonisolated static func rgb(hex: String) -> (red: Double, green: Double, blue: Double)? {
+        let digits = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
+        guard digits.count == 6, digits.allSatisfy(\.isHexDigit), let value = UInt32(digits, radix: 16) else { return nil }
+        return (Double((value >> 16) & 0xFF) / 255, Double((value >> 8) & 0xFF) / 255, Double(value & 0xFF) / 255)
+    }
+
+    func realJID(forNick nick: String) -> BareJID? {
+        realJIDs[nick].flatMap { try? BareJID($0) }
+    }
+
+    /// A stable key for a nick's letter avatar when the room hides the JID.
+    func letterKey(forNick nick: String) -> BareJID? {
+        var hash: UInt64 = 14_695_981_039_346_656_037
+        for byte in nick.utf8 {
+            hash ^= UInt64(byte)
+            hash &*= 1_099_511_628_211
+        }
+        let domain = (try? BareJID(room))?.domain ?? "room.invalid"
+        return try? BareJID("n\(String(hash, radix: 16))@\(domain)")
+    }
+
+    func mentionsMe(_ message: TackyMessage) -> Bool {
+        !room.isEmpty && RoomMentions.mentionsMe(message, room: room, myNick: myNick, myJID: account)
+    }
+
+    func setNames(_ names: [String: String]) {
+        if self.names != names { self.names = names }
+    }
+
+    func setName(_ name: String, for from: String) {
+        if names[from] != name { names[from] = name }
+    }
+
+    func mergeColors(_ colors: [String: String]) {
+        let merged = self.colors.merging(colors) { _, new in new }
+        if merged != self.colors { self.colors = merged }
+    }
+
+    func setRealJIDs(_ jids: [String: String]) {
+        if realJIDs != jids { realJIDs = jids }
+    }
+
+    func setMyNick(_ nick: String) {
+        if myNick != nick { myNick = nick }
+    }
+
+    func setCanModerate(_ allowed: Bool) {
+        if canModerate != allowed { canModerate = allowed }
+    }
+}
+
+/// One open group chat: the `RoomState` folded from the backend's events,
+/// and the room's actions through `RoomService` (GROUPCHATS-SPEC.md §2, §3).
+/// The chat screen, the group info page, the member list and the settings
+/// share one instance; none of them touches the history rows.
+@MainActor
+final class RoomViewModel: ObservableObject {
+    @Published private(set) var state: RoomState
+    /// Ticks while someone is typing, so a stale `composing` falls away.
+    @Published private(set) var now = Date()
+    @Published private(set) var isOnline = false
+    @Published private(set) var entry: ChatEntry?
+    @Published private(set) var notificationMode: RoomPresentation.NotificationMode?
+    @Published private(set) var subscribers: [TackyTypes.MucSubscriber]?
+    @Published private(set) var mucsubSupported = false
+    @Published private(set) var captcha: TackyTypes.CaptchaChallengeEvent?
+    @Published private(set) var isWorking = false
+    @Published private(set) var didForget = false
+    /// A refusal, in the server's words; the screen shows it once and clears it.
+    @Published var lastError: String?
+    /// A one-time line for a toast (a decline, a subject change, a call problem).
+    @Published var toast: String?
+
+    let owner: BareJID
+    let room: BareJID
+    let authors: RoomAuthorsModel
+
+    private let environment: RoomEnvironment
+    private var eventsTask: Task<Void, Never>?
+    private var tickTask: Task<Void, Never>?
+    private var startCount = 0
+    private var lastNoticeID = 0
+    /// Events held while `reload` reads the room; `nil` when not reloading.
+    private var buffered: [XMPPEvent]?
+    /// How often a `composing` is checked for staleness.
+    var typingTick: Duration = .seconds(5)
+
+    init(environment: RoomEnvironment, owner: BareJID, room: BareJID, entry: ChatEntry? = nil) {
+        self.environment = environment
+        self.owner = owner
+        self.room = room
+        self.entry = entry
+        state = RoomState(room: room.rawValue, account: owner.rawValue)
+        authors = RoomAuthorsModel(room: room.rawValue, account: owner.rawValue)
+        if let entry { state.apply(entry: entry) }
+    }
+
+    deinit {
+        eventsTask?.cancel()
+        tickTask?.cancel()
+    }
+
+    var roomJID: String { room.rawValue }
+    var chatJID: String { RoomAddress.chat(room.rawValue) }
+
+    private var service: RoomService? {
+        guard let api = environment.api() else { return nil }
+        return RoomService(api: api, account: owner.rawValue, room: room.rawValue)
+    }
+
+    // MARK: Derived
+
+    var title: String {
+        if let name = entry?.name.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty { return name }
+        if let name = state.info?.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty { return name }
+        return room.localpart ?? room.rawValue
+    }
+
+    var subtitle: String {
+        RoomPresentation.subtitle(state, now: now, isOnline: isOnline)
+    }
+
+    var banner: RoomPresentation.Banner? {
+        RoomPresentation.banner(state)
+    }
+
+    var abilities: RoomAbilities {
+        state.abilities
+    }
+
+    var canSend: Bool {
+        isOnline && state.exit == nil && abilities.canSend
+    }
+
+    var isMembersOnly: Bool {
+        state.info?.membersOnly ?? true
+    }
+
+    /// The display name of a bare JID for the encryption lines: a present occupant's nick, else the JID.
+    func displayName(ofJID jid: String) -> String {
+        let bare = jid.lowercased()
+        if let occupant = state.occupants.values.first(where: { ($0.jid ?? "").lowercased().hasPrefix(bare + "/") || ($0.jid ?? "").lowercased() == bare }) {
+            return occupant.nick
+        }
+        if let nick = state.members?.first(where: { $0.jid.lowercased() == bare })?.nick, !nick.isEmpty {
+            return nick
+        }
+        return jid
+    }
+
+    // MARK: Lifecycle
+
+    /// Every screen of the room calls this while it is up; the backend is
+    /// listened to while one of them is.
+    func start() async {
+        startCount += 1
+        guard eventsTask == nil else { return }
+        guard let runtime = environment.runtime() else { return }
+        isOnline = await runtime.state(for: owner).permitsOnlineActions
+        let events = await runtime.events()
+        eventsTask = Task { [weak self] in
+            for await event in events {
+                guard !Task.isCancelled else { return }
+                await self?.handle(event)
+            }
+        }
+        await reload()
+    }
+
+    func stop() {
+        startCount = max(0, startCount - 1)
+        guard startCount == 0 else { return }
+        eventsTask?.cancel()
+        eventsTask = nil
+        tickTask?.cancel()
+        tickTask = nil
+    }
+
+    /// Read the room again (on open and on every reconnect). The events that
+    /// land while the answers come in are held and folded in after the
+    /// snapshot, so a join seen meanwhile is not undone by an older answer.
+    func reload() async {
+        guard let service, buffered == nil else { return }
+        buffered = []
+        var loaded = await service.load()
+        // A hosted call is known only from its events; the room's own status does not name it.
+        if loaded.call == RoomCallState(), state.call.room != roomJID {
+            loaded.call = state.call
+        }
+        // What the events already said about lists and the chat row is kept.
+        loaded.members = state.members
+        loaded.outcasts = state.outcasts
+        if let entry { loaded.apply(entry: entry) }
+        if loaded.presence == .unknown { loaded.presence = state.presence }
+        loaded.exit = state.exit
+        loaded.bookmarked = state.bookmarked
+        set(loaded)
+        let held = buffered ?? []
+        buffered = nil
+        for event in held {
+            await handle(event)
+        }
+        if state.info?.membersOnly == true || state.me.isAdminOrOwner {
+            await loadMembers()
+        }
+        await loadAuthors()
+        await loadNotificationMode()
+        mucsubSupported = (try? await service.api.mucsubSupported(owner.rawValue, jid: roomJID)) ?? false
+    }
+
+    // MARK: Lists
+
+    func loadMembers() async {
+        guard let service, let members = await service.members() else { return }
+        var next = state
+        next.members = members
+        next.stale.remove(.members)
+        set(next)
+        await prepareEncryption()
+    }
+
+    /// Bundles fetched ahead of the first encrypted send (§4 p. 9), once per
+    /// member and session, at most `prepareLimit` at a time.
+    private func prepareEncryption() async {
+        guard state.omemo?.enabled == true, let api = environment.api() else { return }
+        let pending = (state.members ?? []).map { $0.jid.lowercased() }
+            .filter { $0 != owner.rawValue && !prepared.contains($0) }
+            .prefix(Self.prepareLimit)
+        for jid in pending {
+            prepared.insert(jid)
+            await api.omemoPrepareChat(owner.rawValue, jid: jid)
+        }
+    }
+
+    static let prepareLimit = 20
+    private var prepared = Set<String>()
+
+    func loadOutcasts() async {
+        guard let service else { return }
+        do {
+            let list = try await service.outcasts()
+            var next = state
+            next.outcasts = list
+            next.stale.remove(.outcasts)
+            set(next)
+        } catch {
+            report(error)
+        }
+    }
+
+    func loadSubscribers() async {
+        guard let service else { return }
+        subscribers = try? await service.api.mucsubSubscribers(owner.rawValue, jid: roomJID)
+    }
+
+    private func loadAuthors() async {
+        guard let api = environment.api() else { return }
+        if let names = try? await api.authorGet(owner.rawValue, chat: chatJID) {
+            authors.setNames(names)
+        }
+        await refreshColors()
+    }
+
+    private func refreshColors() async {
+        let nicks = Set(state.occupants.keys).union(state.members?.compactMap(\.nick) ?? []).filter { !$0.isEmpty && authors.colors[$0] == nil }
+        authors.setMyNick(state.me.nick)
+        var jids: [String: String] = [:]
+        for occupant in state.occupants.values {
+            if let jid = occupant.jid, !jid.isEmpty {
+                jids[occupant.nick] = String(jid.split(separator: "/", maxSplits: 1).first ?? Substring(jid)).lowercased()
+            }
+        }
+        authors.setRealJIDs(jids)
+        guard !nicks.isEmpty, let api = environment.api() else { return }
+        if let colors = try? await api.colorBatch(jids: [], nicks: Array(nicks)) {
+            authors.mergeColors(colors)
+        }
+    }
+
+    private func loadNotificationMode() async {
+        guard let api = environment.api() else { return }
+        if let word = try? await api.bookmarksNotification(owner.rawValue, jid: roomJID) {
+            notificationMode = .init(wire: word, membersOnly: isMembersOnly)
+        }
+    }
+
+    // MARK: Events
+
+    private func handle(_ event: XMPPEvent) async {
+        guard event.account == owner else { return }
+        if buffered != nil, Self.foldsIntoState(event.kind) {
+            buffered?.append(event)
+            return
+        }
+        switch event.kind {
+        case .room(let roomEvent):
+            guard roomEvent.room == roomJID else { return }
+            var next = state
+            guard next.apply(roomEvent) else { return }
+            set(next)
+            await afterChange(roomEvent)
+
+        case .groupCall(let callEvent):
+            var next = state
+            if next.apply(callEvent) { set(next) }
+
+        case .chatListItem(let row) where RoomAddress.sameChat(row.jid, chatJID):
+            entry = row
+            var next = state
+            if next.apply(entry: row) { set(next) }
+
+        case .chatListRemove(let jid) where RoomAddress.sameChat(jid, chatJID):
+            entry = nil
+
+        case .messageChatState(let jid, let chatState, let nick) where RoomAddress.room(jid) == roomJID && !nick.isEmpty:
+            var next = state
+            if next.noteChatState(nick: nick, state: chatState, now: Date()) {
+                set(next)
+                startTicking()
+            }
+
+        case .authorChanged(let chat, let from, let name) where RoomAddress.room(chat) == roomJID:
+            authors.setName(name, for: from)
+
+        case .captchaChallenge(let challenge) where RoomAddress.room(challenge.from) == roomJID:
+            captcha = challenge
+
+        case .connectionState(let connection):
+            let wasOnline = isOnline
+            isOnline = connection.permitsOnlineActions
+            if case .ready = connection, !wasOnline {
+                await reload()
+            }
+
+        default:
+            break
+        }
+    }
+
+    private static func foldsIntoState(_ kind: XMPPEventKind) -> Bool {
+        switch kind {
+        case .room, .groupCall, .chatListItem, .messageChatState: return true
+        default: return false
+        }
+    }
+
+    private func afterChange(_ event: RoomEvent) async {
+        if state.stale.contains(.members) { await loadMembers() }
+        if state.stale.contains(.outcasts) { await loadOutcasts() }
+        if state.stale.contains(.subscription), let api = environment.api() {
+            var next = state
+            next.subscription = (try? await api.mucsubSubscribed(owner.rawValue, jid: roomJID)) == true ? state.me.nick : nil
+            next.stale.remove(.subscription)
+            set(next)
+        }
+        switch event {
+        case .presence, .nickChanged, .joined:
+            await refreshColors()
+        case .info:
+            if notificationMode == nil { await loadNotificationMode() }
+        default:
+            break
+        }
+    }
+
+    private func set(_ next: RoomState) {
+        guard next != state else { return }
+        state = next
+        authors.setCanModerate(next.abilities.canModerateMessages)
+        authors.setMyNick(next.me.nick)
+        if let notice = next.notice, notice.id != lastNoticeID {
+            lastNoticeID = notice.id
+            toast = Self.text(of: notice.kind)
+        }
+    }
+
+    private func startTicking() {
+        guard tickTask == nil else { return }
+        tickTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let tick = self?.typingTick else { return }
+                try? await Task.sleep(for: tick)
+                guard let self, !Task.isCancelled else { return }
+                now = Date()
+                if state.typingNicks(now: now).isEmpty {
+                    tickTask = nil
+                    return
+                }
+            }
+        }
+    }
+
+    static func text(of notice: RoomNotice.Kind) -> String {
+        switch notice {
+        case .declined(let from, let reason):
+            let who = from.split(separator: "@").first.map(String.init) ?? from
+            let base = String(localized: "Rooms.notice.declined", defaultValue: "\(who) declined the invitation.")
+            return reason.isEmpty ? base : "\(base) \(reason)"
+        case .subjectChanged(let nick):
+            return String(localized: "Rooms.notice.subject", defaultValue: "\(nick) changed the topic.")
+        case .callFailed(let reason):
+            return String(localized: "Rooms.notice.callFailed", defaultValue: "The call could not start: \(reason)")
+        case .callWarning(let reason):
+            return reason
+        case .refused(let text):
+            return RoomJoinError(text).message
+        }
+    }
+
+    // MARK: Actions (§3)
+
+    func perform(_ action: OccupantAction, nick: String, jid: String, reason: String? = nil) async {
+        await run { try await $0.perform(action, nick: nick, jid: jid, reason: reason) }
+    }
+
+    func unban(_ jid: String) async {
+        await run { try await $0.unban(jid) }
+    }
+
+    func setSubject(_ subject: String) async {
+        guard let api = environment.api() else { return }
+        await api.mucSetSubject(owner.rawValue, jid: roomJID, subject: subject)
+    }
+
+    /// Admit and invite; the refused ones come back with the room's words.
+    func invite(_ jids: [String], reason: String? = nil) async -> [String: String] {
+        guard let service else { return [:] }
+        isWorking = true
+        defer { isWorking = false }
+        // Only an admin or owner may name members; anyone else's invite to a
+        // members-only room (where it allows invites) is admitted by the room itself.
+        return await service.invite(jids, membersOnly: isMembersOnly && state.me.isAdminOrOwner, reason: reason)
+    }
+
+    func leave() async {
+        await service?.leave(unsubscribe: state.subscription != nil)
+        didForget = true
+    }
+
+    func remove(clearHistory: Bool) async {
+        await service?.remove(unsubscribe: state.subscription != nil, clearHistory: clearHistory)
+        didForget = true
+    }
+
+    func destroy(reason: String?) async {
+        let destroyed = await run { try await $0.destroy(reason: reason) }
+        if destroyed { didForget = true }
+    }
+
+    /// Back into the room: with a new nick or password when the refusal asked for one.
+    func rejoin(nick: String? = nil, password: String? = nil) async {
+        guard let api = environment.api() else { return }
+        if nick != nil || password != nil {
+            await api.bookmarksJoin(owner.rawValue, jid: roomJID, nick: nick ?? state.me.nick, password: password ?? "")
+        } else if state.bookmarked == false || entry?.autojoin == false {
+            await api.bookmarksJoin(owner.rawValue, jid: roomJID, nick: state.me.nick)
+        } else {
+            await api.bookmarksForceJoin(owner.rawValue, jid: roomJID)
+        }
+        await api.chatReopen(owner.rawValue, jid: chatJID)
+    }
+
+    func setNick(_ nick: String) async {
+        let trimmed = nick.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != state.me.nick, let api = environment.api() else { return }
+        await api.bookmarksNick(owner.rawValue, jid: roomJID, nick: trimmed)
+    }
+
+    func setRoomAvatar(_ data: Data?) async {
+        await run { try await $0.api.mucSetAvatar(self.owner.rawValue, jid: self.roomJID, data: data) }
+    }
+
+    /// The checked switch: an ineligible room's refusal is shown, not hidden.
+    func setEncryption(_ enabled: Bool) async {
+        await run { try await $0.api.omemoSetEnabledChecked(self.owner.rawValue, jid: self.roomJID, enabled: enabled) }
+        if let status = try? await service?.api.omemoRoomStatus(owner.rawValue, jid: roomJID) {
+            var next = state
+            next.apply(.omemoStatus(room: roomJID, status: status))
+            set(next)
+        }
+    }
+
+    func setNotificationMode(_ mode: RoomPresentation.NotificationMode) async {
+        let previous = notificationMode
+        notificationMode = mode
+        let stored = await run { try await $0.api.bookmarksSetNotification(self.owner.rawValue, jid: self.roomJID, value: mode.wire) }
+        if !stored { notificationMode = previous }
+    }
+
+    func setFollowed(_ followed: Bool) async {
+        guard let service else { return }
+        if followed {
+            if await service.subscribeIfSupported(nick: state.me.nick) {
+                var next = state
+                next.subscription = state.me.nick
+                set(next)
+            } else {
+                lastError = String(localized: "Rooms.follow.error", defaultValue: "The server did not let this device follow the group.")
+            }
+        } else {
+            await run { try await $0.api.mucsubUnsubscribe(self.owner.rawValue, jid: self.roomJID) }
+            var next = state
+            next.subscription = nil
+            set(next)
+        }
+    }
+
+    func requestVoice() async {
+        guard let api = environment.api() else { return }
+        await api.mucRequestVoice(owner.rawValue, jid: roomJID)
+        toast = String(localized: "Rooms.voice.requested", defaultValue: "Asked the moderators for permission to write.")
+    }
+
+    func answer(_ request: RoomVoiceRequest, allow: Bool) async {
+        guard let api = environment.api() else { return }
+        await api.mucAnswerVoiceRequest(owner.rawValue, jid: roomJID, nick: request.nick, requester: request.from, allow: allow)
+        var next = state
+        next.resolveVoiceRequest(nick: request.nick)
+        set(next)
+    }
+
+    func answerCaptcha(_ values: TackyArgs) async {
+        guard let challenge = captcha else { return }
+        let accepted = await run { try await $0.api.captchaAnswer(self.owner.rawValue, id: challenge.id, values: values) }
+        if accepted { captcha = nil }
+    }
+
+    func cancelCaptcha() async {
+        guard let challenge = captcha, let api = environment.api() else { return }
+        await api.captchaCancel(owner.rawValue, id: challenge.id)
+        captcha = nil
+    }
+
+    // MARK: Group calls (§3.7)
+
+    /// Whether a group call may start now; says why not when it may not.
+    private func lineIsFree() -> Bool {
+        guard environment.audio()?.hasLiveOneToOneCall == true else { return true }
+        lastError = String(localized: "Rooms.call.busy", defaultValue: "Finish the current call first.")
+        return false
+    }
+
+    @discardableResult
+    func startCall(video: Bool) async -> Bool {
+        guard lineIsFree() else { return false }
+        return await run { try await $0.api.groupcallStart(self.owner.rawValue, chat: self.roomJID, video: video) }
+    }
+
+    @discardableResult
+    func joinCall(video: Bool) async -> Bool {
+        guard lineIsFree() else { return false }
+        let callRoom = state.call.room.isEmpty ? roomJID : state.call.room
+        return await run { try await $0.api.groupcallJoin(self.owner.rawValue, room: callRoom, video: video) }
+    }
+
+    func leaveCall() async {
+        guard !state.call.room.isEmpty, state.call.joined || state.call.active else { return }
+        await run { try await $0.api.groupcallLeave(self.owner.rawValue, room: self.state.call.room) }
+    }
+
+    // MARK: Errors
+
+    /// One action: whether it went through. A failure is said once in
+    /// `lastError`; success is never judged by an older error still shown.
+    @discardableResult
+    private func run(_ body: @escaping (RoomService) async throws -> Void) async -> Bool {
+        guard let service else {
+            lastError = XMPPError.notRunning.message
+            return false
+        }
+        isWorking = true
+        defer { isWorking = false }
+        do {
+            try await body(service)
+            return true
+        } catch {
+            report(error)
+            return false
+        }
+    }
+
+    private func report(_ error: any Error) {
+        lastError = XMPPError.from(error).message
+        environment.log("room", owner, room, error)
+    }
+}

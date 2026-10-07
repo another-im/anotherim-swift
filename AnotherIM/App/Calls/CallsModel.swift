@@ -100,7 +100,12 @@ final class CallsModel: ObservableObject {
         return call.account
     }
 
+    /// A call in flight, a 1:1 or a group call: a second is refused as busy.
     var hasLiveCall: Bool {
+        hasLiveOneToOneCall || isInGroupCall
+    }
+
+    var hasLiveOneToOneCall: Bool {
         if pendingVoIPPushes.values.contains(where: { !$0.isEnded }) { return true }
         if pendingOutgoing != nil { return true }
         return activeCall?.isLive ?? false
@@ -304,6 +309,71 @@ final class CallsModel: ObservableObject {
         notice = nil
     }
 
+    // MARK: - Group calls (GROUPCHATS-SPEC.md §3.7)
+
+    /// Whether a group call holds the audio session. Its legs are `calls`
+    /// sessions with a `room` (no `Incoming`/`Outgoing`, no `activeCall`);
+    /// their media goes through the same `media HostCommand`s, so only the
+    /// session, CallKit's job in a 1:1 call, is the app's to open here.
+    @Published private(set) var isInGroupCall = false
+    @Published private(set) var isGroupCallMuted = false
+    @Published private(set) var isGroupCallSpeakerOn = true
+    /// The room of the group call holding the session.
+    private var groupCallRoom: String?
+
+    /// The session follows the backend's word, wherever the call was started
+    /// or answered from and whether a room screen is open: `Joined` opens it,
+    /// that call's `Left` closes it (a failed start never got past `Joined`).
+    func handleGroupCall(_ event: GroupCallEvent) {
+        switch event {
+        case .joined(let room, _):
+            guard !hasLiveOneToOneCall else { return }
+            groupCallRoom = room
+            beginGroupCall()
+        case .left(let room, _, _):
+            guard room == groupCallRoom else { return }
+            groupCallRoom = nil
+            endGroupCall()
+        default:
+            break
+        }
+    }
+
+    func beginGroupCall() {
+        guard !isInGroupCall, !hasLiveOneToOneCall else { return }
+        isInGroupCall = true
+        isGroupCallMuted = false
+        let speaker = isGroupCallSpeakerOn
+        Task { [rtc] in
+            await rtc.setAudioActiveWithoutCallKit(true)
+            await rtc.setMuted(false)
+            _ = await rtc.setSpeaker(speaker)
+        }
+    }
+
+    func endGroupCall() {
+        guard isInGroupCall else { return }
+        isInGroupCall = false
+        Task { [rtc] in
+            await rtc.setMuted(false)
+            await rtc.setAudioActiveWithoutCallKit(false)
+        }
+    }
+
+    func toggleGroupCallMute() {
+        guard isInGroupCall else { return }
+        isGroupCallMuted.toggle()
+        let muted = isGroupCallMuted
+        Task { [rtc] in await rtc.setMuted(muted) }
+    }
+
+    func toggleGroupCallSpeaker() {
+        guard isInGroupCall else { return }
+        isGroupCallSpeakerOn.toggle()
+        let enabled = isGroupCallSpeakerOn
+        Task { [rtc] in _ = await rtc.setSpeaker(enabled) }
+    }
+
     // MARK: - In-call controls
 
     func toggleMute() {
@@ -359,6 +429,9 @@ private extension CallsModel {
         case .call(let name, let sid, let args):
             guard let account = event.account else { return }
             await handleCallEvent(name, sid: sid, args: args, account: account)
+
+        case .groupCall(let groupEvent):
+            handleGroupCall(groupEvent)
 
         case .mediaHostCommand(let op, let pc, let args):
             if op == "createPeer", args["room"].stringValue.isEmpty, let call = activeCall, call.isLive, call.state != .connected {

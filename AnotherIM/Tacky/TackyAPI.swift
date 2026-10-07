@@ -540,8 +540,9 @@ extension TackyAPI {
 
     /// A notify: delivery is reported later as `message Status`; `replyTo`
     /// makes it a XEP-0461 reply, the body stays unquoted.
-    func messageSend(_ acc: String, chat: String, body: String, replyToTimestamp: Int64? = nil) async {
-        await backend.notify(TackyWire.Message.send(acc: acc, body: body, chat: chat, replyToTs: replyToTimestamp))
+    /// `mentions`: XEP-0372 references into `body`, code-point offsets (`RoomMentions`); left out when empty.
+    func messageSend(_ acc: String, chat: String, body: String, replyToTimestamp: Int64? = nil, mentions: [TackyTypes.Mention] = []) async {
+        await backend.notify(TackyWire.Message.send(acc: acc, body: body, chat: chat, mentions: mentions.isEmpty ? nil : mentions, replyToTs: replyToTimestamp))
     }
 
     func messageEdit(_ acc: String, chat: String, timestamp: Int64, body: String) async {

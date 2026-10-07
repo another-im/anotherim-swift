@@ -21,12 +21,21 @@ struct ChatScreen: View {
     @State private var replyingToMessage: TackyMessage?
     @State private var reactionPickerMessage: TackyMessage?
     @State private var forwardingMessage: TackyMessage?
+    @State private var moderatingMessage: TackyMessage?
+    @State private var moderationReason = ""
+    @State private var openOccupant: OccupantReference?
+    @State private var rejoinPrompt: RoomJoinError?
+    @State private var rejoinText = ""
 
     init(viewModel: ChatViewModel) {
         _viewModel = StateObject(wrappedValue: viewModel)
     }
 
     var body: some View {
+        roomPresentation(chatBody)
+    }
+
+    private var chatBody: some View {
         ScrollEngineListView(
             items: viewModel.items,
             cellContent: cellContent,
@@ -59,9 +68,12 @@ struct ChatScreen: View {
                 jumpButton
             }
         }
+        .overlay(alignment: .bottom) {
+            mentionOverlay
+        }
         .sharedTopBar(
             title: viewModel.title,
-            subtitle: viewModel.subtitle,
+            subtitle: viewModel.room?.subtitle ?? viewModel.subtitle,
             titleAction: showConversationInfo,
             background: .material(.ultraThinMaterial),
             leading: {
@@ -76,7 +88,7 @@ struct ChatScreen: View {
                 headerTrailing
             },
             expandable: { _ in
-                securityStatusSurface
+                topSurface
             }
         )
         .overlay {
@@ -84,8 +96,8 @@ struct ChatScreen: View {
                 ProgressView()
             }
         }
-        .animation(.spring(response: 0.32, dampingFraction: 0.9), value: showsSecurityStatus)
-        .onChange(of: showsSecurityStatus) { _, isVisible in
+        .animation(.spring(response: 0.32, dampingFraction: 0.9), value: showsTopSurface)
+        .onChange(of: showsTopSurface) { _, isVisible in
             guard !isVisible else { return }
             securityStatusHeight = 0
         }
@@ -138,6 +150,92 @@ struct ChatScreen: View {
         .onDisappear {
             viewModel.stop()
         }
+    }
+}
+
+// MARK: - Group chat presentation
+private extension ChatScreen {
+    /// What a group chat adds to the page (GROUPCHATS-SPEC.md §5.4): its
+    /// toasts, the CAPTCHA and occupant sheets, the rejoin and moderation
+    /// prompts. Apart from the page's own chain, so neither grows too long
+    /// for the type checker.
+    func roomPresentation(_ content: some View) -> some View {
+        content
+            .onChange(of: viewModel.room?.lastError) { _, error in
+                guard let error else { return }
+                router.showStatusToast(.warning(title: error))
+                viewModel.room?.lastError = nil
+            }
+            .onChange(of: viewModel.room?.toast) { _, toast in
+                guard let toast else { return }
+                router.showStatusToast(.normal(iconName: "person.3", title: toast))
+                viewModel.room?.toast = nil
+            }
+            .onChange(of: viewModel.room?.didForget) { _, forgot in
+                if forgot == true { router.dismissScreen() }
+            }
+            .sheet(isPresented: captchaBinding) {
+                if let room = viewModel.room, let challenge = room.captcha {
+                    RoomCaptchaSheet(challenge: challenge, onAnswer: { values in
+                        Task { await room.answerCaptcha(values) }
+                    }, onCancel: {
+                        Task { await room.cancelCaptcha() }
+                    })
+                }
+            }
+            .sheet(item: $openOccupant) { reference in
+                if let room = viewModel.room {
+                    OccupantSheet(room: room, nick: reference.nick, onMessage: { jid in
+                        openOccupant = nil
+                        openPrivateChat(jid)
+                    })
+                    .presentationDetents([.medium, .large])
+                }
+            }
+            .alert(
+                rejoinPrompt == .passwordRequired
+                    ? String(localized: "Rooms.join.password", defaultValue: "Password")
+                    : String(localized: "Rooms.nick.title", defaultValue: "Your nickname in this group"),
+                isPresented: Binding(get: { rejoinPrompt != nil }, set: { if !$0 { rejoinPrompt = nil } })
+            ) {
+                if rejoinPrompt == .passwordRequired {
+                    SecureField(String(localized: "Rooms.join.password", defaultValue: "Password"), text: $rejoinText)
+                } else {
+                    TextField(String(localized: "Rooms.nick.placeholder", defaultValue: "Nickname"), text: $rejoinText)
+                }
+                Button(.globalCancel, role: .cancel) {}
+                Button(String(localized: "Rooms.gate.join", defaultValue: "Join")) {
+                    guard let room = viewModel.room else { return }
+                    let text = rejoinText.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let isPassword = rejoinPrompt == .passwordRequired
+                    Task {
+                        if isPassword {
+                            await room.rejoin(password: text)
+                        } else if !text.isEmpty {
+                            await room.rejoin(nick: text)
+                        }
+                    }
+                }
+            } message: {
+                Text(rejoinPrompt?.message ?? "")
+            }
+            .alert(
+                String(localized: "Rooms.message.moderate", defaultValue: "Delete for everyone"),
+                isPresented: Binding(get: { moderatingMessage != nil }, set: { if !$0 { moderatingMessage = nil } })
+            ) {
+                TextField(String(localized: "Rooms.reason.placeholder", defaultValue: "Reason (optional)"), text: $moderationReason)
+                Button(.globalCancel, role: .cancel) {
+                    moderationReason = ""
+                }
+                Button(String(localized: "Rooms.message.moderate", defaultValue: "Delete for everyone"), role: .destructive) {
+                    if let message = moderatingMessage {
+                        viewModel.moderate(message, reason: moderationReason)
+                    }
+                    moderationReason = ""
+                }
+            } message: {
+                Text(String(localized: "Rooms.message.moderate.message", defaultValue: "The message will be removed for everyone in the group."))
+            }
     }
 }
 
@@ -199,6 +297,40 @@ private extension ChatScreen {
                 },
                 onCopy: {
                     viewModel.copyBody(message)
+                },
+                authors: viewModel.room?.authors ?? RoomAuthorsModel.none,
+                isGroupChat: viewModel.isGroupChat,
+                canModerate: viewModel.canModerate(message),
+                canMessagePrivately: viewModel.room?.authors.realJID(forNick: message.nick) != nil,
+                onMention: {
+                    viewModel.mention(message.nick)
+                    isInputFocused = true
+                },
+                onMessagePrivately: {
+                    if let jid = viewModel.room?.authors.realJID(forNick: message.nick) {
+                        openPrivateChat(jid)
+                    }
+                },
+                onModerate: {
+                    moderatingMessage = message
+                },
+                onOpenAuthor: {
+                    guard viewModel.isGroupChat, !message.nick.isEmpty else { return }
+                    openOccupant = OccupantReference(nick: message.nick)
+                },
+                onAcceptInvite: {
+                    viewModel.acceptInvite(message)
+                },
+                onDeclineInvite: {
+                    viewModel.declineInvite(message)
+                },
+                onJoinCall: { video in
+                    if viewModel.joinCall(from: message, video: video) {
+                        showGroupCall()
+                    }
+                },
+                onDeclineCall: {
+                    viewModel.declineCall(message)
                 }
             )
 
@@ -216,6 +348,14 @@ private extension ChatScreen {
             if viewModel.isBlocked {
                 ChatBlockedGate {
                     Task { await viewModel.unblock() }
+                }
+            } else if let room = viewModel.room, let gate = roomGate {
+                RoomComposerGate(kind: gate) {
+                    if gate == .visitor {
+                        Task { await room.requestVoice() }
+                    } else {
+                        rejoin(room)
+                    }
                 }
             } else {
                 VStack(spacing: SharedStyle.Spacing.small) {
@@ -236,7 +376,9 @@ private extension ChatScreen {
                         attachmentLimit: 8,
                         editingMessage: editingMessage,
                         replyingToMessage: replyingToMessage,
-                        replyAuthorName: { _ in viewModel.title },
+                        replyAuthorName: { message in
+                            viewModel.isGroupChat && !message.nick.isEmpty ? message.nick : viewModel.title
+                        },
                         encryptionEnabled: viewModel.encryptionSwitch,
                         onToggleEncryption: viewModel.toggleEncryption,
                         onOpenSecurity: showEncryptionDetails,
@@ -275,6 +417,17 @@ private extension ChatScreen {
 
     var headerTrailing: some View {
         HStack(spacing: SharedStyle.Spacing.small) {
+            if let room = viewModel.room, room.isOnline, room.state.me.isPresent, !room.state.call.joined {
+                SharedTopBarButton(image: Image(systemName: "phone")) {
+                    Task {
+                        let started = room.state.call.active
+                            ? await room.joinCall(video: false)
+                            : await room.startCall(video: false)
+                        if started { showGroupCall() }
+                    }
+                }
+                .accessibilityLabel(String(localized: "Rooms.call.start", defaultValue: "Group call"))
+            }
             if viewModel.canCall {
                 SharedTopBarButton(image: Image(systemName: "phone")) {
                     viewModel.startCall(video: false)
@@ -301,6 +454,45 @@ private extension ChatScreen {
     /// The chat header's menu: the same Mute / Unmute entries as the row's (NOTIFY.md §2).
     @ViewBuilder
     var headerMenu: some View {
+        if let room = viewModel.room {
+            roomMenu(room)
+        } else {
+            contactMenu
+        }
+    }
+
+    /// A group's header menu (§5.4).
+    @ViewBuilder
+    func roomMenu(_ room: RoomViewModel) -> some View {
+        Button(String(localized: "Rooms.info.title", defaultValue: "Group info"), systemImage: "info.circle", action: showConversationInfo)
+        Button(String(localized: "Rooms.members.title", defaultValue: "Members"), systemImage: "person.3") {
+            router.showScreen(.push) { _ in RoomMembersScreen(room: room) }
+        }
+        if room.state.call.joined {
+            Button(String(localized: "Rooms.call.open", defaultValue: "Return to the call"), systemImage: "phone.arrow.up.right", action: showGroupCall)
+        }
+        Button(
+            viewModel.isPinned
+                ? String(localized: "ChatsList.actions.unpin", defaultValue: "Unpin")
+                : String(localized: "ChatsList.actions.pin", defaultValue: "Pin"),
+            systemImage: viewModel.isPinned ? "pin.slash" : "pin"
+        ) {
+            Task { await viewModel.setPinned(!viewModel.isPinned) }
+        }
+        MuteMenuContent(
+            isMuted: viewModel.isMuted,
+            onMute: { choice in Task { await viewModel.mute(choice) } },
+            onUnmute: { Task { await viewModel.unmute() } }
+        )
+        Button(String(localized: .omemoSecurityTitle), systemImage: "key", action: showEncryptionDetails)
+        Divider()
+        Button(String(localized: "Rooms.leave", defaultValue: "Leave group"), systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+            confirmLeave(room)
+        }
+    }
+
+    @ViewBuilder
+    var contactMenu: some View {
         Button(
             viewModel.isSelfChat
                 ? String(localized: "Chat.header.account", defaultValue: "Account")
@@ -357,13 +549,42 @@ private extension ChatScreen {
         viewModel.securityState?.isShown == true
     }
 
+    var roomBanner: RoomPresentation.Banner? {
+        viewModel.room?.banner
+    }
+
+    var showsTopSurface: Bool {
+        showsSecurityStatus || roomBanner != nil
+    }
+
+    /// Everything above the history in one measured stack: its height is the
+    /// list's top inset, so ScrollEngine keeps the reader's place whenever a
+    /// banner comes or goes (GROUPCHATS-SPEC.md §0 p. 4).
     @ViewBuilder
-    var securityStatusSurface: some View {
-        if showsSecurityStatus, let state = viewModel.securityState {
-            ChatScreenSecurityStatusView(
-                state: state,
-                action: showEncryptionDetails
-            )
+    var topSurface: some View {
+        if showsTopSurface {
+            VStack(spacing: 0) {
+                if showsSecurityStatus, let state = viewModel.securityState {
+                    ChatScreenSecurityStatusView(
+                        state: state,
+                        action: showEncryptionDetails
+                    )
+                }
+                if let banner = roomBanner, let room = viewModel.room {
+                    RoomBannerView(
+                        banner: banner,
+                        nameOfJID: room.displayName(ofJID:),
+                        onRejoin: { rejoin(room) },
+                        onJoinCall: {
+                            Task {
+                                if await room.joinCall(video: false) { showGroupCall() }
+                            }
+                        },
+                        onShowEncryption: showEncryptionDetails,
+                        onShowInfo: showConversationInfo
+                    )
+                }
+            }
             .transition(.move(edge: .top).combined(with: .opacity))
             .onGeometryChange(for: CGFloat.self) { geometry in
                 geometry.size.height
@@ -371,6 +592,51 @@ private extension ChatScreen {
                 securityStatusHeight = newHeight
             }
         }
+    }
+
+    /// What replaces the composer in a room we cannot write in; `nil` to write.
+    var roomGate: RoomComposerGate.Kind? {
+        guard let room = viewModel.room else { return nil }
+        if room.state.exit != nil { return .notJoined }
+        switch room.state.presence {
+        case .error:
+            return .notJoined
+        case .idle where room.entry?.autojoin != true:
+            // An autojoin room reads `idle` between a disconnect and the
+            // rejoin: the composer stays, so the bottom inset does not jump
+            // on every reconnect (§0 p. 4).
+            return .notJoined
+        default:
+            break
+        }
+        return room.abilities.canRequestVoice ? .visitor : nil
+    }
+
+    /// `@…` suggestions floating over the composer.
+    @ViewBuilder
+    var mentionOverlay: some View {
+        if let room = viewModel.room, roomGate == nil, let query = RoomMentions.activeQuery(in: viewModel.draftText) {
+            let candidates = RoomMentions.suggestions(for: query.text, candidates: room.state.mentionCandidates, excluding: room.state.me.nick, limit: 6)
+            if !candidates.isEmpty {
+                MentionSuggestionsView(candidates: candidates, colorOf: room.authors.color(forNick:)) { candidate in
+                    viewModel.setDraftText(RoomMentions.complete(viewModel.draftText, query: query, nick: candidate.nick))
+                }
+                .padding(.horizontal, SharedStyle.Padding.default)
+                .padding(.bottom, inputHeight + SharedStyle.Padding.small)
+                .transition(.opacity)
+            }
+        }
+    }
+
+    var captchaBinding: Binding<Bool> {
+        Binding(
+            get: { viewModel.room?.captcha != nil },
+            set: { shown in
+                if !shown, let room = viewModel.room, room.captcha != nil {
+                    Task { await room.cancelCaptcha() }
+                }
+            }
+        )
     }
 
     /// C1: the "older" pill -- Loading, Offline, or the error with Retry.
@@ -434,6 +700,13 @@ private extension ChatScreen {
     func showConversationInfo() {
         isInputFocused = false
 
+        if let room = viewModel.room {
+            router.showScreen(.push) { _ in
+                RoomInfoScreen(room: room)
+            }
+            return
+        }
+
         if viewModel.isSelfChat {
             guard let account = env.accounts.first(where: { $0.bareJID == viewModel.owner }) else { return }
             router.showScreen(.push) { _ in
@@ -454,6 +727,10 @@ private extension ChatScreen {
     }
 
     func showEncryptionDetails() {
+        if let room = viewModel.room {
+            router.showScreen(.push) { _ in RoomEncryptionScreen(room: room) }
+            return
+        }
         guard viewModel.supportsOMEMO else { return }
         router.showScreen(.fullScreenCover) { _ in
             ChatOMEMOSecuritySheet(
@@ -461,6 +738,61 @@ private extension ChatScreen {
                 owner: viewModel.owner,
                 peer: viewModel.peer
             )
+        }
+    }
+
+    /// Back into the room: a refusal that wants a password or another nick asks for it first (§3.2).
+    func rejoin(_ room: RoomViewModel) {
+        if case .error(let text) = room.state.presence {
+            let reason = RoomJoinError(text)
+            switch reason {
+            case .passwordRequired:
+                rejoinText = ""
+                rejoinPrompt = reason
+                return
+            case .nickConflict:
+                rejoinText = RoomJoinError.suggestedNick(after: room.state.me.nick.isEmpty ? viewModel.owner.localpart ?? "" : room.state.me.nick)
+                rejoinPrompt = reason
+                return
+            default:
+                break
+            }
+        }
+        Task { await room.rejoin() }
+    }
+
+    func showGroupCall() {
+        guard let room = viewModel.room else { return }
+        router.showScreen(.fullScreenCover) { _ in
+            GroupCallScreen(room: room)
+        }
+    }
+
+    /// A 1:1 chat with an occupant whose real JID the room shows.
+    func openPrivateChat(_ jid: BareJID) {
+        router.showScreen(.push) { _ in
+            ChatScreen(viewModel: ChatViewModel(appEnv: env, owner: viewModel.owner, peer: jid))
+        }
+    }
+
+    /// Leaving is confirmed; the owner is told when the room would lose its last one (§3.2).
+    func confirmLeave(_ room: RoomViewModel) {
+        let lastOwner = RoomOwnership.isLastOwner(viewModel.owner.rawValue, members: room.state.members)
+        router.showAlert(
+            .alert,
+            title: String(localized: "Rooms.leave", defaultValue: "Leave group"),
+            subtitle: lastOwner
+                ? String(localized: "Rooms.leave.lastOwner", defaultValue: "You are the group's only owner: name another owner first, or nobody will be able to manage it.")
+                : String(localized: "Rooms.leave.message", defaultValue: "You will stop getting messages from this group. Its history stays on this device.")
+        ) {
+            Button(role: .cancel) {} label: {
+                Text(String(localized: .globalCancel))
+            }
+            Button(role: .destructive) {
+                Task { await room.leave() }
+            } label: {
+                Text(String(localized: "Rooms.leave", defaultValue: "Leave group"))
+            }
         }
     }
 
@@ -499,6 +831,12 @@ private extension ChatScreen {
             }
         }
     }
+}
+
+/// The occupant a sheet is about.
+struct OccupantReference: Identifiable, Equatable {
+    let nick: String
+    var id: String { nick }
 }
 
 // MARK: - Forward picker

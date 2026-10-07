@@ -192,6 +192,23 @@ enum AppSharedPaths {
 struct AppMuteMirror: Codable, Equatable, Sendable {
     /// account → chat → `never` or an RFC 3339 instant.
     var accounts: [String: [String: String]] = [:]
+    /// account → the bare JIDs of its group chats, so a push from
+    /// `room@service/nick` is told from a contact's full JID; `nil` in a
+    /// file written before rooms were listed.
+    var rooms: [String: [String]]?
+
+    /// Whether a bare JID is one of the accounts' group chats.
+    func isRoom(_ jid: String) -> Bool {
+        let bare = jid.lowercased()
+        return rooms?.values.contains { $0.contains(bare) } ?? false
+    }
+
+    mutating func setRooms(account: String, _ jids: [String]) {
+        var all = rooms ?? [:]
+        let list = Array(Set(jids.map { $0.lowercased() })).sorted()
+        all[account.lowercased()] = list.isEmpty ? nil : list
+        rooms = all.isEmpty ? nil : all
+    }
 
     static func load() -> AppMuteMirror {
         guard let url = try? AppSharedPaths.muteMirrorURL(),

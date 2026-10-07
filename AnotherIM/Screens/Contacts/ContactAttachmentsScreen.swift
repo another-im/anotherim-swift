@@ -497,7 +497,11 @@ final class ContactAttachmentsViewModel: ObservableObject {
     private var generation = 0
     private var eventsTask: Task<Void, Never>?
 
-    init(appEnv: AppEnvironment, owner: BareJID, peerJID: BareJID) {
+    /// The `chat` of the media queries: the peer's bare JID, or a room's `?join` chat.
+    let chatJID: String
+
+    init(appEnv: AppEnvironment, owner: BareJID, peerJID: BareJID, chatJID: String? = nil) {
+        self.chatJID = chatJID ?? peerJID.rawValue
         self.appEnv = appEnv
         self.owner = owner
         self.peerJID = peerJID
@@ -563,7 +567,7 @@ final class ContactAttachmentsViewModel: ObservableObject {
             let runtime = try appEnv.xmppRuntime()
             let rows = try await runtime.api.messageMedia(
                 owner.rawValue,
-                chat: peerJID.rawValue,
+                chat: chatJID,
                 kind: tab.queryKind,
                 limit: Self.pageSize,
                 before: before
@@ -709,7 +713,7 @@ private extension ContactAttachmentsViewModel {
 
     func loadCounts() async {
         guard let runtime = try? appEnv.xmppRuntime() else { return }
-        if let counts = try? await runtime.api.messageMediaCounts(owner.rawValue, chat: peerJID.rawValue) {
+        if let counts = try? await runtime.api.messageMediaCounts(owner.rawValue, chat: chatJID) {
             self.counts = counts
         }
     }

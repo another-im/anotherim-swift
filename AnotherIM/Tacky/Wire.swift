@@ -157,6 +157,12 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
     let pinned: Int
     let callable: Bool
     let blocked: Bool
+    /// A room we are not in that holds an invite still `pending`.
+    let invited: Bool
+    /// The user closed the chat (`chatlist close`); it comes back with a new message.
+    let closed: Bool
+    /// A room's bookmark notification word (`all`, `mentions`, `none`, …); `""` when unsaid.
+    let notify: String
     let raw: JSONValue
 
     var id: String { jid }
@@ -185,7 +191,15 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
         pinned = value["pinned"].intValue
         callable = value["callable"].boolValue
         blocked = value["blocked"].boolValue
+        invited = value["invited"].boolValue
+        closed = value["closed"].boolValue
+        notify = value["notify"].stringValue
         raw = value
+    }
+
+    /// A XEP-0045 room's row (its `jid` ends in `?join`).
+    var isRoom: Bool {
+        kind == "muc" || groupchat
     }
 
     /// The bare JID without a room's `?join` suffix.
@@ -260,6 +274,10 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
     /// Seconds, not microseconds.
     let forwardDate: Int64
     let forwardFrom: String
+    /// XEP-0421: the room's stable id for the author, `""` outside a room or where it does not vouch.
+    let occupantID: String
+    /// XEP-0372 references, offsets in code points into `body`.
+    let mentions: [TackyTypes.Mention]
     let styled: JSONValue
     let raw: JSONValue
 
@@ -294,6 +312,8 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
         forwardAuthor = value["forward_author"].stringValue
         forwardDate = value["forward_date"].int64Value
         forwardFrom = value["forward_from"].stringValue
+        occupantID = value["occupant_id"].stringValue
+        mentions = value["mentions"].arrayValue.map(TackyTypes.Mention.init(fromWire:))
         styled = value["styled"]
         raw = value
     }
@@ -305,8 +325,21 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
     /// The text a bubble shows: a `text` content's body, a `media` one's
     /// caption, nothing for a tombstone or a call (`ChatModel::bodyOf`).
     var body: String {
+        // `invite`, `call_invite` and kinds not drawn here carry their text in `body` too.
         guard !retracted, let content, content.type != .call else { return "" }
         return content.type == .media ? content.caption : content.body
+    }
+
+    /// A room invite (`content.type == "invite"`), answered with `muc accept_invite` / `decline_invite`.
+    var invite: TackyRoomInvite? {
+        guard !retracted, let content, content.type == .invite else { return nil }
+        return TackyRoomInvite(content)
+    }
+
+    /// A group-call invite (`content.type == "call_invite"`), answered with `groupcall join` / `decline`.
+    var callInvite: TackyCallInvite? {
+        guard !retracted, let content, content.type == .callInvite else { return nil }
+        return TackyCallInvite(content)
     }
 
     var attachments: [TackyAttachment] {
@@ -330,6 +363,16 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
     var isEncrypted: Bool {
         encryption == "omemo"
     }
+
+    /// A room moderator's retraction (XEP-0425): who, as the room names them
+    /// (`room/nick`), set on the row when `message Retracted` said so.
+    var moderatedBy: String {
+        raw["moderated_by"].stringValue
+    }
+
+    var moderationReason: String {
+        raw["moderation_reason"].stringValue
+    }
 }
 
 struct TackyReaction: Equatable, Sendable {
@@ -349,6 +392,10 @@ enum TackyContentType: String, Equatable, Sendable {
     case text
     case media
     case call
+    case invite
+    case callInvite = "call_invite"
+    /// A kind this app does not draw (`location`, `poll`, …): its `body` is the fallback text.
+    case other
 }
 
 struct TackyMessageContent: Equatable, Sendable {
@@ -365,9 +412,18 @@ struct TackyMessageContent: Equatable, Sendable {
     let video: Bool
     let sid: String
     let reason: String
+    // `invite` and `call_invite`.
+    let room: String
+    let inviter: String
+    // `call_invite` only.
+    let inviteID: String
+    let active: Bool
+    /// `nil` while the call's room has not answered.
+    let live: Bool?
 
     init(_ value: JSONValue) {
-        type = TackyContentType(rawValue: value["type"].stringValue) ?? .text
+        let wireType = value["type"].stringValue
+        type = wireType.isEmpty ? .text : (TackyContentType(rawValue: wireType) ?? .other)
         body = value["body"].stringValue
         caption = value["caption"].stringValue
         attachments = value["attachments"].arrayValue.map(TackyAttachment.init)
@@ -377,7 +433,13 @@ struct TackyMessageContent: Equatable, Sendable {
         durationMilliseconds = value["duration_ms"].int64Value
         video = value["video"].boolValue
         sid = value["sid"].stringValue
-        reason = value["lockedBy"].stringValue
+        reason = value["reason"].stringValue
+        room = value["room"].stringValue
+        inviter = value["inviter"].stringValue
+        inviteID = value["id"].stringValue
+        active = value["active"].boolValue
+        // `.null` reads as false through `bool`: absent means "not asked yet", not "over".
+        live = value["live"].isNull ? nil : value["live"].bool
     }
 
     static func == (lhs: TackyMessageContent, rhs: TackyMessageContent) -> Bool {
@@ -388,6 +450,66 @@ struct TackyMessageContent: Equatable, Sendable {
             && lhs.state == rhs.state && lhs.direction == rhs.direction
             && lhs.durationMilliseconds == rhs.durationMilliseconds && lhs.video == rhs.video
             && lhs.sid == rhs.sid && lhs.reason == rhs.reason
+            && lhs.room == rhs.room && lhs.inviter == rhs.inviter && lhs.inviteID == rhs.inviteID
+            && lhs.active == rhs.active && lhs.live == rhs.live
+    }
+}
+
+/// A stored room invite (`content.type == "invite"`).
+struct TackyRoomInvite: Equatable, Sendable {
+    enum State: String, Sendable {
+        case pending
+        case joined
+        case declined
+    }
+
+    /// The room's bare JID; its chat is `room?join`.
+    let room: String
+    /// Who invites, bare; `""` when the room did not say.
+    let inviter: String
+    let reason: String
+    let state: State
+
+    init(_ content: TackyMessageContent) {
+        room = content.room
+        inviter = content.inviter
+        reason = content.reason
+        state = State(rawValue: content.state) ?? .pending
+    }
+}
+
+/// A stored group-call invite (`content.type == "call_invite"`).
+struct TackyCallInvite: Equatable, Sendable {
+    enum State: String, Sendable {
+        case pending
+        case joined
+        case declined
+        /// Any other word the backend has for an invite no longer answerable (`ended`, `left`, …).
+        case other
+    }
+
+    /// The call's room: what `groupcall` methods take as `jid`.
+    let room: String
+    let inviter: String
+    let video: Bool
+    let state: State
+    /// We are in that call now.
+    let active: Bool
+    /// Someone is in the call; `nil` while unknown.
+    let live: Bool?
+
+    init(_ content: TackyMessageContent) {
+        room = content.room
+        inviter = content.inviter
+        video = content.video
+        state = State(rawValue: content.state) ?? .other
+        active = content.active
+        live = content.live
+    }
+
+    /// Whether Join is still worth offering.
+    var isJoinable: Bool {
+        !active && state != .declined && live != false
     }
 }
 
@@ -642,10 +764,13 @@ struct OmemoTrustRow: Equatable, Sendable, Identifiable {
     /// `trusted`, `untrusted`, `undecided`, `compromised`, `blind`.
     let trust: String
     let label: String
+    /// The member the device belongs to, in a room's list (`trust_list` with the room's JID).
+    let jid: String
 
     var id: Int { device }
 
     init(_ value: JSONValue) {
+        jid = value["jid"].stringValue.lowercased()
         device = value["device"].intValue
         active = value["active"].boolValue
         fingerprint = value["fingerprint"].stringValue

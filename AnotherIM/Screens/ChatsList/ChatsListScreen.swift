@@ -6,6 +6,8 @@ struct ChatsListScreen: View {
     @Environment(\.router) private var router
     @ObservedObject private var viewModel: ChatsListViewModel
     private let onNewChat: () -> Void
+    @State private var showsNewGroup = false
+    @State private var showsJoinGroup = false
 
     init(viewModel: ChatsListViewModel, onNewChat: @escaping () -> Void) {
         self.viewModel = viewModel
@@ -45,14 +47,51 @@ struct ChatsListScreen: View {
             title: String(localized: .chatsListTitle),
             subtitle: topBarSubtitle,
             trailing: {
-                SharedTopBarButton(
-                    image: Image(systemName: "square.and.pencil"),
-                    action: onNewChat
-                )
+                Menu {
+                    Button(String(localized: .chatsListNewChat), systemImage: "person", action: onNewChat)
+                    Button(String(localized: "Rooms.new.title", defaultValue: "New group"), systemImage: "person.3") {
+                        showsNewGroup = true
+                    }
+                    Button(String(localized: "Rooms.join.title", defaultValue: "Join a group"), systemImage: "rectangle.portrait.and.arrow.forward") {
+                        showsJoinGroup = true
+                    }
+                } label: {
+                    Image(systemName: "square.and.pencil")
+                        .font(SharedStyle.Fonts.icon)
+                        .symbolRenderingMode(.hierarchical)
+                        .foregroundStyle(SharedStyle.Colors.Elements.active)
+                        .frame(width: SharedStyle.TopBar.actionsHeight, height: SharedStyle.TopBar.actionsHeight)
+                        .background {
+                            Circle()
+                                .fill(SharedStyle.Colors.Background.light)
+                                .shadow(color: .black.opacity(0.08), radius: 10, x: 0, y: 4)
+                        }
+                }
                 .accessibilityLabel(String(localized: .chatsListNewChat))
             }
         )
         .background(SharedStyle.Colors.Background.light)
+        .sheet(isPresented: $showsNewGroup) {
+            NewGroupSheet(onCreated: openRoom)
+                .environmentObject(env)
+        }
+        .sheet(isPresented: $showsJoinGroup) {
+            JoinRoomSheet(onJoined: openRoom)
+                .environmentObject(env)
+        }
+    }
+
+    /// A room just made or joined: straight into its chat.
+    private func openRoom(owner: BareJID, room: BareJID) {
+        router.showScreen(.push) { _ in
+            ChatScreen(viewModel: ChatViewModel(
+                appEnv: env,
+                owner: owner,
+                peer: room,
+                entry: viewModel.entry(owner: owner, jid: RoomAddress.chat(room.rawValue)),
+                isRoom: true
+            ))
+        }
     }
 
     private var topBarSubtitle: String? {
@@ -89,12 +128,39 @@ struct ChatsListScreen: View {
                         onUnblock: item.isSelfChat ? nil : {
                             // Typed: inside the ternary the Task initialisers are ambiguous.
                             Task<Void, Never> { await viewModel.unblock(item) }
+                        },
+                        onLeaveRoom: {
+                            confirmLeave(item)
+                        },
+                        onAcceptInvite: {
+                            Task { await viewModel.acceptRoomInvite(item) }
+                        },
+                        onDeclineInvite: {
+                            Task { await viewModel.declineRoomInvite(item) }
                         }
                     )
                 }
             }
         }
         .background(SharedStyle.Colors.Background.light)
+    }
+
+    /// Leaving a group from its row (web's "Leave and close"): confirmed.
+    private func confirmLeave(_ item: ChatListItem) {
+        router.showAlert(
+            .alert,
+            title: String(localized: "Rooms.leave", defaultValue: "Leave group"),
+            subtitle: String(localized: "Rooms.leave.message", defaultValue: "You will stop getting messages from this group. Its history stays on this device.")
+        ) {
+            Button(role: .cancel) {} label: {
+                Text(String(localized: .globalCancel))
+            }
+            Button(role: .destructive) {
+                Task { await viewModel.leaveRoom(item) }
+            } label: {
+                Text(String(localized: "Rooms.leave", defaultValue: "Leave group"))
+            }
+        }
     }
 
     /// NOTIFY.md §4: Block is confirmed.

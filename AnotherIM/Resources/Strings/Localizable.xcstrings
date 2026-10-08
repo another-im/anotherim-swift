@@ -52,6 +52,9 @@
         }
       }
     },
+    "%lld" : {
+
+    },
     "+%lld" : {
 
     },
@@ -2268,6 +2271,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Unable to load chats"
+          }
+        }
+      }
+    },
+    "ChatsList.group" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Group"
           }
         }
       }
@@ -5826,6 +5840,2613 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Username can contain letters,\nnumbers, dots, dashes and underscores,\nbut not @, slashes or spaces"
+          }
+        }
+      }
+    },
+    "Rooms.account" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Account"
+          }
+        }
+      }
+    },
+    "Rooms.action.ban" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Ban…"
+          }
+        }
+      }
+    },
+    "Rooms.action.ban.hint" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "A ban keeps them out until it is lifted."
+          }
+        }
+      }
+    },
+    "Rooms.action.grantMembership" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Make a member"
+          }
+        }
+      }
+    },
+    "Rooms.action.grantVoice" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Allow to write"
+          }
+        }
+      }
+    },
+    "Rooms.action.kick" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Remove from the group…"
+          }
+        }
+      }
+    },
+    "Rooms.action.kick.hint" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "A removal only lasts until they come back in."
+          }
+        }
+      }
+    },
+    "Rooms.action.makeAdmin" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Make admin"
+          }
+        }
+      }
+    },
+    "Rooms.action.makeModerator" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Make moderator"
+          }
+        }
+      }
+    },
+    "Rooms.action.makeOwner" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Make owner"
+          }
+        }
+      }
+    },
+    "Rooms.action.removeAdmin" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Remove admin"
+          }
+        }
+      }
+    },
+    "Rooms.action.revokeMembership" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Remove membership…"
+          }
+        }
+      }
+    },
+    "Rooms.action.revokeMembership.hint" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "In a members-only group they will be put out."
+          }
+        }
+      }
+    },
+    "Rooms.action.revokeModerator" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Remove moderator"
+          }
+        }
+      }
+    },
+    "Rooms.action.revokeVoice" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Make a reader"
+          }
+        }
+      }
+    },
+    "Rooms.avatar.change" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Change the group's picture"
+          }
+        }
+      }
+    },
+    "Rooms.avatar.remove" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Remove picture"
+          }
+        }
+      }
+    },
+    "Rooms.banned" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Banned"
+          }
+        }
+      }
+    },
+    "Rooms.banned.lift" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Lift"
+          }
+        }
+      }
+    },
+    "Rooms.banned.none" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Nobody is banned."
+          }
+        }
+      }
+    },
+    "Rooms.banner.call" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Call in progress · %lld in it"
+          }
+        }
+      }
+    },
+    "Rooms.banner.encryptionLost" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Encryption in this group is off: %@"
+          }
+        }
+      }
+    },
+    "Rooms.banner.joinCall" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Join"
+          }
+        }
+      }
+    },
+    "Rooms.banner.rejoin" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Rejoin"
+          }
+        }
+      }
+    },
+    "Rooms.call.busy" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Finish the current call first."
+          }
+        }
+      }
+    },
+    "Rooms.call.camera" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Camera"
+          }
+        }
+      }
+    },
+    "Rooms.call.ended" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The call has ended"
+          }
+        }
+      }
+    },
+    "Rooms.call.inCall" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "In the call · %lld people"
+          }
+        }
+      }
+    },
+    "Rooms.call.joining" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Joining…"
+          }
+        }
+      }
+    },
+    "Rooms.call.leave" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Leave the call"
+          }
+        }
+      }
+    },
+    "Rooms.call.leg.active" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Connected"
+          }
+        }
+      }
+    },
+    "Rooms.call.leg.connecting" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Connecting…"
+          }
+        }
+      }
+    },
+    "Rooms.call.leg.ended" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Left"
+          }
+        }
+      }
+    },
+    "Rooms.call.leg.hidden" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Address hidden: no connection"
+          }
+        }
+      }
+    },
+    "Rooms.call.leg.preparing" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Getting ready"
+          }
+        }
+      }
+    },
+    "Rooms.call.leg.waiting" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Waiting"
+          }
+        }
+      }
+    },
+    "Rooms.call.mute" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Mute"
+          }
+        }
+      }
+    },
+    "Rooms.call.open" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Return to the call"
+          }
+        }
+      }
+    },
+    "Rooms.call.speaker" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Speaker"
+          }
+        }
+      }
+    },
+    "Rooms.call.start" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Group call"
+          }
+        }
+      }
+    },
+    "Rooms.call.unmute" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Unmute"
+          }
+        }
+      }
+    },
+    "Rooms.call.video" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Camera on"
+          }
+        }
+      }
+    },
+    "Rooms.callInvite.audio" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Group call"
+          }
+        }
+      }
+    },
+    "Rooms.callInvite.ended" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The call has ended"
+          }
+        }
+      }
+    },
+    "Rooms.callInvite.inCall" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "You are in this call"
+          }
+        }
+      }
+    },
+    "Rooms.callInvite.join" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Join"
+          }
+        }
+      }
+    },
+    "Rooms.callInvite.video" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Group video call"
+          }
+        }
+      }
+    },
+    "Rooms.captcha.send" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Send"
+          }
+        }
+      }
+    },
+    "Rooms.captcha.title" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Prove you are human"
+          }
+        }
+      }
+    },
+    "Rooms.contacts.none" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "No contacts to pick."
+          }
+        }
+      }
+    },
+    "Rooms.create.error.address" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The address may not contain spaces or \" & ' / : < > @."
+          }
+        }
+      }
+    },
+    "Rooms.create.error.config" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The server refused the group's settings: %@"
+          }
+        }
+      }
+    },
+    "Rooms.create.error.membersOnly" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "the server cannot make a members-only group"
+          }
+        }
+      }
+    },
+    "Rooms.create.error.name" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Give the group a name."
+          }
+        }
+      }
+    },
+    "Rooms.create.error.service" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your server offers no group chat service."
+          }
+        }
+      }
+    },
+    "Rooms.create.error.taken" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ is already taken."
+          }
+        }
+      }
+    },
+    "Rooms.destroy" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Delete group"
+          }
+        }
+      }
+    },
+    "Rooms.destroy.message" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The group is deleted for everyone, for good. Type its name to confirm."
+          }
+        }
+      }
+    },
+    "Rooms.destroy.mismatch" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The name did not match; nothing was deleted."
+          }
+        }
+      }
+    },
+    "Rooms.directory" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Directory"
+          }
+        }
+      }
+    },
+    "Rooms.directory.asking" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Asking %@…"
+          }
+        }
+      }
+    },
+    "Rooms.directory.browse" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Browse"
+          }
+        }
+      }
+    },
+    "Rooms.directory.empty" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "That service lists no groups."
+          }
+        }
+      }
+    },
+    "Rooms.directory.failed" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Could not list the groups: %@"
+          }
+        }
+      }
+    },
+    "Rooms.edit" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Edit group"
+          }
+        }
+      }
+    },
+    "Rooms.edit.all" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "All server settings"
+          }
+        }
+      }
+    },
+    "Rooms.edit.allowInvites" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Members may invite"
+          }
+        }
+      }
+    },
+    "Rooms.edit.changeSubject" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Members may change the topic"
+          }
+        }
+      }
+    },
+    "Rooms.edit.encryption.message" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "An open or anonymous group cannot be end-to-end encrypted. New messages will go out unencrypted."
+          }
+        }
+      }
+    },
+    "Rooms.edit.encryption.title" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Encryption will be turned off"
+          }
+        }
+      }
+    },
+    "Rooms.edit.membersOnly" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Invited people only"
+          }
+        }
+      }
+    },
+    "Rooms.edit.moderated" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Only people with a voice may write"
+          }
+        }
+      }
+    },
+    "Rooms.edit.passwordProtected" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Needs a password"
+          }
+        }
+      }
+    },
+    "Rooms.edit.public" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Listed in the directory"
+          }
+        }
+      }
+    },
+    "Rooms.edit.saved" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Saved"
+          }
+        }
+      }
+    },
+    "Rooms.edit.whois" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Who sees addresses"
+          }
+        }
+      }
+    },
+    "Rooms.edit.whois.anyone" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Everyone"
+          }
+        }
+      }
+    },
+    "Rooms.edit.whois.moderators" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Moderators"
+          }
+        }
+      }
+    },
+    "Rooms.error.notPresent" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "They are not in the group now."
+          }
+        }
+      }
+    },
+    "Rooms.error.unknownJID" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The group does not show their address."
+          }
+        }
+      }
+    },
+    "Rooms.exit.banned" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "You were banned from the group."
+          }
+        }
+      }
+    },
+    "Rooms.exit.bannedBy" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ banned you from the group."
+          }
+        }
+      }
+    },
+    "Rooms.exit.destroyed" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The group was deleted."
+          }
+        }
+      }
+    },
+    "Rooms.exit.kicked" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "You were removed from the group."
+          }
+        }
+      }
+    },
+    "Rooms.exit.kickedBy" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ removed you from the group."
+          }
+        }
+      }
+    },
+    "Rooms.exit.membershipRevoked" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "You are no longer a member of this group."
+          }
+        }
+      }
+    },
+    "Rooms.exit.membersOnly" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The group is now for members only."
+          }
+        }
+      }
+    },
+    "Rooms.exit.shutdown" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The group service is shutting down."
+          }
+        }
+      }
+    },
+    "Rooms.follow" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Get messages in the background"
+          }
+        }
+      }
+    },
+    "Rooms.follow.error" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The server did not let this device follow the group."
+          }
+        }
+      }
+    },
+    "Rooms.follow.footer" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The server keeps this device subscribed, so messages arrive as notifications even while the app is closed."
+          }
+        }
+      }
+    },
+    "Rooms.gate.join" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Join"
+          }
+        }
+      }
+    },
+    "Rooms.gate.notJoined" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "You are not in this group."
+          }
+        }
+      }
+    },
+    "Rooms.gate.requestVoice" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Ask to write"
+          }
+        }
+      }
+    },
+    "Rooms.gate.visitor" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Only members with a voice can write here."
+          }
+        }
+      }
+    },
+    "Rooms.info.title" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Group info"
+          }
+        }
+      }
+    },
+    "Rooms.invite.accept" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Join"
+          }
+        }
+      }
+    },
+    "Rooms.invite.action" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Invite"
+          }
+        }
+      }
+    },
+    "Rooms.invite.decline" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Decline"
+          }
+        }
+      }
+    },
+    "Rooms.invite.declined" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Declined"
+          }
+        }
+      }
+    },
+    "Rooms.invite.failed" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Not invited"
+          }
+        }
+      }
+    },
+    "Rooms.invite.historyNote" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "New members cannot read encrypted messages sent before they joined."
+          }
+        }
+      }
+    },
+    "Rooms.invite.joined" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Joined"
+          }
+        }
+      }
+    },
+    "Rooms.invite.send" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Invite"
+          }
+        }
+      }
+    },
+    "Rooms.invite.sent" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Invitations sent."
+          }
+        }
+      }
+    },
+    "Rooms.invite.title" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Group invitation"
+          }
+        }
+      }
+    },
+    "Rooms.join.address" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "room@conference.example.org or xmpp: link"
+          }
+        }
+      }
+    },
+    "Rooms.join.error.banned" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "You are banned from this group."
+          }
+        }
+      }
+    },
+    "Rooms.join.error.generic" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Could not join the group."
+          }
+        }
+      }
+    },
+    "Rooms.join.error.membersOnly" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This group is for members only."
+          }
+        }
+      }
+    },
+    "Rooms.join.error.nick" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Someone in this group already uses that nickname."
+          }
+        }
+      }
+    },
+    "Rooms.join.error.notAllowed" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The server does not allow this."
+          }
+        }
+      }
+    },
+    "Rooms.join.error.notFound" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This group does not exist."
+          }
+        }
+      }
+    },
+    "Rooms.join.error.password" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This group needs a password."
+          }
+        }
+      }
+    },
+    "Rooms.join.error.timeout" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The group did not answer."
+          }
+        }
+      }
+    },
+    "Rooms.join.error.unavailable" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The group is not taking anyone right now."
+          }
+        }
+      }
+    },
+    "Rooms.join.error.withReason" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Could not join: %@"
+          }
+        }
+      }
+    },
+    "Rooms.join.flag.archived" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "history kept"
+          }
+        }
+      }
+    },
+    "Rooms.join.flag.membersOnly" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "members only"
+          }
+        }
+      }
+    },
+    "Rooms.join.flag.password" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "password"
+          }
+        }
+      }
+    },
+    "Rooms.join.invalid" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "That is not a group address."
+          }
+        }
+      }
+    },
+    "Rooms.join.password" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Password"
+          }
+        }
+      }
+    },
+    "Rooms.join.people" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%lld people"
+          }
+        }
+      }
+    },
+    "Rooms.join.title" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Join a group"
+          }
+        }
+      }
+    },
+    "Rooms.leave" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Leave group"
+          }
+        }
+      }
+    },
+    "Rooms.leave.lastOwner" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "You are the group's only owner: name another owner first, or nobody will be able to manage it."
+          }
+        }
+      }
+    },
+    "Rooms.leave.message" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "You will stop getting messages from this group. Its history stays on this device."
+          }
+        }
+      }
+    },
+    "Rooms.management" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Management"
+          }
+        }
+      }
+    },
+    "Rooms.media" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Media, files and links"
+          }
+        }
+      }
+    },
+    "Rooms.members.all" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "All members"
+          }
+        }
+      }
+    },
+    "Rooms.members.count" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Members (%lld)"
+          }
+        }
+      }
+    },
+    "Rooms.members.found" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%lld found"
+          }
+        }
+      }
+    },
+    "Rooms.members.title" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Members"
+          }
+        }
+      }
+    },
+    "Rooms.members.you" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "You"
+          }
+        }
+      }
+    },
+    "Rooms.mention.accessibility" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Mention %@"
+          }
+        }
+      }
+    },
+    "Rooms.message.author" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "About %@"
+          }
+        }
+      }
+    },
+    "Rooms.message.mention" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Mention"
+          }
+        }
+      }
+    },
+    "Rooms.message.moderate" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Delete for everyone"
+          }
+        }
+      }
+    },
+    "Rooms.message.moderate.message" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The message will be removed for everyone in the group."
+          }
+        }
+      }
+    },
+    "Rooms.message.moderated" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Deleted by moderator %@"
+          }
+        }
+      }
+    },
+    "Rooms.message.private" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Message privately"
+          }
+        }
+      }
+    },
+    "Rooms.new.address" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Address, e.g. news"
+          }
+        }
+      }
+    },
+    "Rooms.new.advanced" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Advanced"
+          }
+        }
+      }
+    },
+    "Rooms.new.back" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Back"
+          }
+        }
+      }
+    },
+    "Rooms.new.channel" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Public channel"
+          }
+        }
+      }
+    },
+    "Rooms.new.channel.footer" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Anyone can find and join it. End-to-end encryption is not available, and only moderators see addresses."
+          }
+        }
+      }
+    },
+    "Rooms.new.create" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Create"
+          }
+        }
+      }
+    },
+    "Rooms.new.created" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Group created"
+          }
+        }
+      }
+    },
+    "Rooms.new.description" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Description (optional)"
+          }
+        }
+      }
+    },
+    "Rooms.new.inviting" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%lld people will be invited."
+          }
+        }
+      }
+    },
+    "Rooms.new.kind" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Kind"
+          }
+        }
+      }
+    },
+    "Rooms.new.name" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Group name"
+          }
+        }
+      }
+    },
+    "Rooms.new.next" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Next"
+          }
+        }
+      }
+    },
+    "Rooms.new.notInvited" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Not invited:"
+          }
+        }
+      }
+    },
+    "Rooms.new.password" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Password (optional)"
+          }
+        }
+      }
+    },
+    "Rooms.new.private" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Private group"
+          }
+        }
+      }
+    },
+    "Rooms.new.private.footer" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Only invited people can join. Messages are end-to-end encrypted, and members see each other's addresses."
+          }
+        }
+      }
+    },
+    "Rooms.new.service" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Service"
+          }
+        }
+      }
+    },
+    "Rooms.new.skip" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Skip"
+          }
+        }
+      }
+    },
+    "Rooms.new.step.configuring" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Setting it up…"
+          }
+        }
+      }
+    },
+    "Rooms.new.step.creating" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Creating the group…"
+          }
+        }
+      }
+    },
+    "Rooms.new.step.inviting" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Inviting (%1$lld of %2$lld)…"
+          }
+        }
+      }
+    },
+    "Rooms.new.step.saving" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Saving it to your devices…"
+          }
+        }
+      }
+    },
+    "Rooms.new.step.service" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Finding the group service…"
+          }
+        }
+      }
+    },
+    "Rooms.new.title" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "New group"
+          }
+        }
+      }
+    },
+    "Rooms.nick.placeholder" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Nickname"
+          }
+        }
+      }
+    },
+    "Rooms.nick.title" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your nickname in this group"
+          }
+        }
+      }
+    },
+    "Rooms.notice.callFailed" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The call could not start: %@"
+          }
+        }
+      }
+    },
+    "Rooms.notice.declined" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ declined the invitation."
+          }
+        }
+      }
+    },
+    "Rooms.notice.subject" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ changed the topic."
+          }
+        }
+      }
+    },
+    "Rooms.notifications" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Notifications"
+          }
+        }
+      }
+    },
+    "Rooms.notifications.all" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "All messages"
+          }
+        }
+      }
+    },
+    "Rooms.notifications.mentions" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Mentions only"
+          }
+        }
+      }
+    },
+    "Rooms.notifications.none" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Nothing"
+          }
+        }
+      }
+    },
+    "Rooms.omemo.accept" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Accept the new key"
+          }
+        }
+      }
+    },
+    "Rooms.omemo.blocked" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The last message was not sent"
+          }
+        }
+      }
+    },
+    "Rooms.omemo.checking" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Checking the group…"
+          }
+        }
+      }
+    },
+    "Rooms.omemo.disabled" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "You turned encryption off for this group."
+          }
+        }
+      }
+    },
+    "Rooms.omemo.encrypted" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Messages are end-to-end encrypted for %lld members."
+          }
+        }
+      }
+    },
+    "Rooms.omemo.list.none" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The server does not show the member list."
+          }
+        }
+      }
+    },
+    "Rooms.omemo.list.partial" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The server did not show the whole member list: some members may not be able to read your messages."
+          }
+        }
+      }
+    },
+    "Rooms.omemo.list.pending" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The member list is still being fetched."
+          }
+        }
+      }
+    },
+    "Rooms.omemo.list.presence" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The member list was taken from who is in the group now."
+          }
+        }
+      }
+    },
+    "Rooms.omemo.metadata" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The server still sees who is in the group, when messages are sent, their size, and the group's name, topic and picture: those are not encrypted."
+          }
+        }
+      }
+    },
+    "Rooms.omemo.mode" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "OMEMO version"
+          }
+        }
+      }
+    },
+    "Rooms.omemo.mode.auto" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Automatic"
+          }
+        }
+      }
+    },
+    "Rooms.omemo.mode.legacy" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "OMEMO 0.3"
+          }
+        }
+      }
+    },
+    "Rooms.omemo.mode.modern" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "OMEMO 2"
+          }
+        }
+      }
+    },
+    "Rooms.omemo.notSent" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Not sent: it could not be encrypted for %@."
+          }
+        }
+      }
+    },
+    "Rooms.omemo.off" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Turn off"
+          }
+        }
+      }
+    },
+    "Rooms.omemo.off.message" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "New messages in this group will go out unencrypted."
+          }
+        }
+      }
+    },
+    "Rooms.omemo.off.title" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Turn encryption off?"
+          }
+        }
+      }
+    },
+    "Rooms.omemo.reason.anonymous" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The group hides its members' addresses."
+          }
+        }
+      }
+    },
+    "Rooms.omemo.reason.notMembersOnly" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Anyone may join, so the readers are not known."
+          }
+        }
+      }
+    },
+    "Rooms.omemo.reason.unknown" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The group has not said what it is yet."
+          }
+        }
+      }
+    },
+    "Rooms.omemo.toggle" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "End-to-end encryption"
+          }
+        }
+      }
+    },
+    "Rooms.omemo.unavailable" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Open group: end-to-end encryption is not available."
+          }
+        }
+      }
+    },
+    "Rooms.omemo.unreachable.downgrade" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "a device stopped announcing OMEMO 2"
+          }
+        }
+      }
+    },
+    "Rooms.omemo.unreachable.noCommonProfile" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "uses an incompatible encryption version"
+          }
+        }
+      }
+    },
+    "Rooms.omemo.unreachable.noDevices" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "has no device with encryption"
+          }
+        }
+      }
+    },
+    "Rooms.omemo.unreachable.noUsableDevice" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "trust one of their keys"
+          }
+        }
+      }
+    },
+    "Rooms.rank.admin" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Admin"
+          }
+        }
+      }
+    },
+    "Rooms.rank.moderator" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Moderator"
+          }
+        }
+      }
+    },
+    "Rooms.rank.owner" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Owner"
+          }
+        }
+      }
+    },
+    "Rooms.rank.visitor" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Reader"
+          }
+        }
+      }
+    },
+    "Rooms.reason.placeholder" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Reason (optional)"
+          }
+        }
+      }
+    },
+    "Rooms.remove" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Leave and delete"
+          }
+        }
+      }
+    },
+    "Rooms.remove.clearHistory" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Leave and clear history"
+          }
+        }
+      }
+    },
+    "Rooms.remove.keepHistory" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Leave, keep history"
+          }
+        }
+      }
+    },
+    "Rooms.remove.message" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The group is removed from all your devices."
+          }
+        }
+      }
+    },
+    "Rooms.save" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Save"
+          }
+        }
+      }
+    },
+    "Rooms.section.admins" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Admins"
+          }
+        }
+      }
+    },
+    "Rooms.section.moderators" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Moderators"
+          }
+        }
+      }
+    },
+    "Rooms.section.offline" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Not here"
+          }
+        }
+      }
+    },
+    "Rooms.section.owners" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Owners"
+          }
+        }
+      }
+    },
+    "Rooms.section.participants" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Members"
+          }
+        }
+      }
+    },
+    "Rooms.section.visitors" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Readers"
+          }
+        }
+      }
+    },
+    "Rooms.send.notAllowed" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "You cannot write in this group right now."
+          }
+        }
+      }
+    },
+    "Rooms.share" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Share link"
+          }
+        }
+      }
+    },
+    "Rooms.status.error" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Not joined"
+          }
+        }
+      }
+    },
+    "Rooms.status.joining" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Joining…"
+          }
+        }
+      }
+    },
+    "Rooms.status.members" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld members, %2$lld online"
+          }
+        }
+      }
+    },
+    "Rooms.status.notJoined" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "You are not in this group"
+          }
+        }
+      }
+    },
+    "Rooms.status.offline" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Not connected"
+          }
+        }
+      }
+    },
+    "Rooms.status.online" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%lld online"
+          }
+        }
+      }
+    },
+    "Rooms.status.people" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%lld people"
+          }
+        }
+      }
+    },
+    "Rooms.subject.none" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "No topic"
+          }
+        }
+      }
+    },
+    "Rooms.subject.placeholder" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "What the group is about now"
+          }
+        }
+      }
+    },
+    "Rooms.subject.title" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Topic"
+          }
+        }
+      }
+    },
+    "Rooms.subscribers" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Subscribers"
+          }
+        }
+      }
+    },
+    "Rooms.typing.many" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%lld people are typing…"
+          }
+        }
+      }
+    },
+    "Rooms.typing.one" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ is typing…"
+          }
+        }
+      }
+    },
+    "Rooms.typing.two" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ and %2$@ are typing…"
+          }
+        }
+      }
+    },
+    "Rooms.voice.allow" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Allow"
+          }
+        }
+      }
+    },
+    "Rooms.voice.deny" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Deny"
+          }
+        }
+      }
+    },
+    "Rooms.voice.requested" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Asked the moderators for permission to write."
+          }
+        }
+      }
+    },
+    "Rooms.voice.requests" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Asking to write"
           }
         }
       }

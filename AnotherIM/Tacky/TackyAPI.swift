@@ -1349,4 +1349,5 @@ extension TackyAPI {
     func logWrite(level: String, text: String) async {
         await backend.tell(TackyWire.Log.write(text: text, level: level, obj: "ios"))
     }
+//swiftlint:disable:next file_length
 }

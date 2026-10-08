@@ -60,6 +60,10 @@ final class AppEnvironment: ObservableObject {
     /// While the person's own unlock runs: the `storage <Locked>` its relock
     /// causes (`relockForThePerson`) must not undo what it is about to pass.
     private var personUnlocking = false
+    /// When the person last left an open app for the background: the app's
+    /// auto-lock counts from here (`autolockIfAway`). A continuous clock, so
+    /// neither a sleep nor a change of the wall clock shortens the delay.
+    private var backgroundedAt: ContinuousClock.Instant?
 
     private init(rootState: RootState, runtime: XMPPRuntime?, runtimeCreationError: Error?, logger: AppLogger) {
         self.rootState = rootState
@@ -552,7 +556,8 @@ extension AppEnvironment {
         }
     }
 
-    /// The backend's inactivity timer: 0 turns it off.
+    /// The auto-lock delay, kept by the backend and run by the app
+    /// (`autolockIfAway`): 0 turns it off.
     func setAutolock(seconds: Int) async -> String? {
         do {
             try await runtime?.api.storageSetAutolock(seconds: seconds)
@@ -1144,17 +1149,18 @@ extension AppEnvironment {
         case .active:
             isForeground = true
             calls?.setForeground(true)
+            await autolockIfAway()
             await bootstrap()
             await relockAfterBackgroundWake()
             if let runtime, isStoreOpen {
                 await runtime.resumeAccounts()
                 await runtime.setApplicationActive(true)
             }
-            await runtime?.api.storageTouch()
 
         case .background:
             isForeground = false
             calls?.setForeground(false)
+            if pinGatePassed { backgroundedAt = .now }
             await relockAfterBackgroundWake()
             if let runtime, isStoreOpen {
                 await runtime.setApplicationActive(false)
@@ -1170,6 +1176,24 @@ extension AppEnvironment {
         @unknown default:
             break
         }
+    }
+
+    /// The app lock's timer, the app's own since libtacky alpha8 runs none:
+    /// back from the background after at least the stored delay, the app is
+    /// locked as by *Lock now* -- unless a call is live, which locking would
+    /// drop. A suspended app runs no timer, so the check is made on return; an
+    /// app killed in the background starts locked anyway.
+    // ponytail: background time only, not idle time in the foreground; add an
+    // idle timer if the foreground case is asked for. The delay is trusted
+    // even when `storage info` says it is not vouched for (autolockVerified).
+    private func autolockIfAway() async {
+        guard let since = backgroundedAt else { return }
+        backgroundedAt = nil
+        guard pinGatePassed, calls?.hasLiveCall != true, let runtime,
+              let seconds = try? await runtime.api.storageLockInfo().autolockSeconds,
+              seconds > 0, ContinuousClock.now - since >= .seconds(seconds)
+        else { return }
+        await lock()
     }
 
     private func handleNetworkPathChange(_ change: NetworkPathChange) async {

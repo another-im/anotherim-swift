@@ -405,7 +405,7 @@ final class XMPPRuntimeTests: XCTestCase {
         transport.emit("conn", "State", accArgs(["state": "connected"]))
         transport.emit("chats", "<Draft>", accArgs(["jid": "reed@example.org", "text": "hi", "ts": "2026-09-25T10:00:00Z"]))
         transport.emit("notify", "Settings", accArgs(["jid": "reed@example.org", "muted": "1", "mentions": 0, "until": "never"]))
-        transport.emit("storage", "Locked", ["reason": "autolock"])
+        transport.emit("storage", "Locked", ["reason": "manual"])
 
         var seen: [XMPPEvent] = []
         for await event in stream {
@@ -419,7 +419,7 @@ final class XMPPRuntimeTests: XCTestCase {
         XCTAssertEqual(seen[1].raw.name, "Draft")
         XCTAssertEqual(seen[2].kind, .notifySettings(jid: "reed@example.org", muted: true, mentions: false, until: "never"))
         XCTAssertNil(seen[3].account)
-        XCTAssertEqual(seen[3].kind, .storageLocked(reason: "autolock"))
+        XCTAssertEqual(seen[3].kind, .storageLocked(reason: "manual"))
     }
 
     func testADecryptFailureIsShownByTheRowWhoseBodyIsItsPlaceholder() async throws {

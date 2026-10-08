@@ -339,11 +339,6 @@ extension TackyAPI {
         _ = try await backend.request(TackyWire.Storage.lock())
     }
 
-    /// Reset the inactivity timer for a tap that caused no request.
-    func storageTouch() async {
-        await backend.tell(TackyWire.Storage.touch())
-    }
-
     func storageRequestEncrypt() async throws {
         _ = try await backend.request(TackyWire.Storage.requestEncrypt())
     }

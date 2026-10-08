@@ -2,8 +2,8 @@ import LocalAuthentication
 import SwiftfulRouting
 import SwiftUI
 
-/// The app lock (porting guide A6, TACKY-MIGRATION.md §8.2): the backend's
-/// inactivity timer (`storage set_autolock`), *Lock now* (`storage lock`) and
+/// The app lock (porting guide A6, TACKY-MIGRATION.md §8.2): the auto-lock
+/// delay (`storage set_autolock`; the app runs the timer), *Lock now* (`storage lock`) and
 /// a note on Face ID / Touch ID, which opens the store through the device
 /// slot. The per-account OMEMO devices moved to the account page. Below
 /// them, the certificates accepted app-wide (AccountCertificatesSection with
@@ -83,7 +83,7 @@ private extension SecuritySettingsScreen {
         } footer: {
             Text(String(
                 localized: "Security.autolock.footer",
-                defaultValue: "The PIN is asked again after this long without activity. The vault is also locked whenever you choose Lock now."
+                defaultValue: "The PIN is asked again when you come back after this long in the background. The vault is also locked whenever you choose Lock now."
             ))
         }
     }

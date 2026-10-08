@@ -109,8 +109,10 @@ struct StorageLockInfo: Equatable, Sendable {
     let slots: [String]
     /// The slots that also need the device's 32 bytes.
     let hardware: [String]
+    /// The app's own delay, which libtacky only stores (alpha8): the app
+    /// runs the timer and calls `storage lock` (AppEnvironment.autolockIfAway).
     let autolockSeconds: Int
-    /// Why the store is locked (`lockedBy`): `startup`, `manual`, `autolock`, or empty.
+    /// Why the store is locked (`lockedBy`): `startup`, `manual`, or empty.
     let reason: String
 
     init(_ value: JSONValue) {

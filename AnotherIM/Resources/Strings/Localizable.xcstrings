@@ -8482,7 +8482,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The PIN is asked again after this long without activity. The vault is also locked whenever you choose Lock now."
+            "value" : "The PIN is asked again when you come back after this long in the background. The vault is also locked whenever you choose Lock now."
           }
         }
       }

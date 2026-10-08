@@ -233,9 +233,11 @@ extension TackyAPI {
         _ = try await backend.request(TackyWire.Omemo.setMode(acc: acc, jid: jid, mode: mode))
     }
 
-    /// Forget a `compromised` device's old key and take the one it now claims.
-    func omemoAcceptIdentity(_ acc: String, jid: String, device: Int) async throws {
-        _ = try await backend.request(TackyWire.Omemo.acceptIdentity(acc: acc, device: device, jid: jid))
+    /// Forget a `compromised` device's old key and take the one it now claims,
+    /// only if that is still `fingerprint`, the one the user was shown
+    /// (OMEMO FINGERPRINT_MISMATCH otherwise; libtacky alpha8).
+    func omemoAcceptIdentity(_ acc: String, jid: String, device: Int, fingerprint: String) async throws {
+        _ = try await backend.request(TackyWire.Omemo.acceptIdentity(acc: acc, device: device, jid: jid, fingerprint: fingerprint))
     }
 }
 

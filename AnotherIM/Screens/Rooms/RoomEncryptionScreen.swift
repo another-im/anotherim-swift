@@ -38,7 +38,7 @@ struct RoomEncryptionScreen: View {
                         }
                         if case .compromised = device.trust {
                             Button(String(localized: "Rooms.omemo.accept", defaultValue: "Accept the new key")) {
-                                Task { await accept(member, row.device) }
+                                Task { await accept(member, row.device, row.newFingerprint) }
                             }
                         }
                     }
@@ -123,10 +123,10 @@ struct RoomEncryptionScreen: View {
         await load()
     }
 
-    private func accept(_ member: String, _ device: Int) async {
+    private func accept(_ member: String, _ device: Int, _ fingerprint: String) async {
         guard let api = try? env.api() else { return }
         do {
-            try await api.omemoAcceptIdentity(room.owner.rawValue, jid: member, device: device)
+            try await api.omemoAcceptIdentity(room.owner.rawValue, jid: member, device: device, fingerprint: fingerprint)
         } catch {
             room.lastError = XMPPError.from(error).message
         }

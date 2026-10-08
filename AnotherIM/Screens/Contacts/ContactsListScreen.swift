@@ -83,16 +83,15 @@ struct ContactsListScreen: View {
                     SharedSectionTitle(text: owner.rawValue)
                 }
 
+                // One ForEach: a lazy stack keys its rows by ID across
+                // sibling ForEach, so a request approved into the roster
+                // moved down with its old content, grey and still offering
+                // Approve, until the app restarted (BUG_84
+                // contacts_list_stale_after_approve).
                 ForEach(
                     viewModel.requestOnlyJIDs(for: owner).map { jid in
                         ContactListRowItem(owner: owner, jid: jid, item: nil)
-                    }
-                ) { row in
-                    contactRow(owner: owner, jid: row.jid, item: row.item)
-                }
-
-                ForEach(
-                    (viewModel.contacts[owner] ?? []).map { item in
+                    } + (viewModel.contacts[owner] ?? []).map { item in
                         ContactListRowItem(owner: owner, jid: item.jid, item: item)
                     }
                 ) { row in

@@ -306,6 +306,11 @@ private extension ContactInfoViewModel {
     func reloadRoster(runtime: XMPPRuntime, generation: UInt64) async {
         guard let rows = try? await runtime.api.rosterGet(owner.rawValue), generation == loadGeneration else { return }
         applyRoster(RosterSnapshot(rows))
+        // Approved elsewhere (another device): they see our presence now.
+        if sharesPresence, hasIncomingRequest {
+            hasIncomingRequest = false
+            await runtime.forgetSubscriptionRequest(peerJID, account: owner)
+        }
     }
 
     func reloadNick(runtime: XMPPRuntime, generation: UInt64) async {

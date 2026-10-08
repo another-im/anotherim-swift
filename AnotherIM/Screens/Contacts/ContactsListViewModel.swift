@@ -278,10 +278,16 @@ private extension ContactsListViewModel {
         guard isCurrent(generation, owner: owner) else { return }
         let items = RosterSnapshot(rows).items.filter { $0.jid != owner }
         updateContacts(items: items, for: owner)
+        // Approved elsewhere (another device): they see our presence now.
+        for item in items where item.subscription == .from || item.subscription == .both {
+            if subscriptionRequests[owner]?.remove(item.jid) != nil {
+                await runtime.forgetSubscriptionRequest(item.jid, account: owner)
+            }
+        }
     }
 
     /// The runtime's list replaces ours: every event this screen heard went
-    /// through it first.
+    /// through it first, and `loadRoster` has dropped the ones approved elsewhere.
     func loadSubscriptionRequests(for owner: BareJID, runtime: XMPPRuntime, generation: UInt64) async {
         let requests = await runtime.subscriptionRequests(for: owner)
         guard isCurrent(generation, owner: owner) else { return }

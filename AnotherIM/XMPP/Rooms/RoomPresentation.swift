@@ -79,7 +79,7 @@ enum RoomPresentation {
         if let reasons = state.encryptionLost {
             return .encryptionLost(reasons: reasons)
         }
-        //swiftlint:disable:next empty_count
+        // swiftlint:disable:next empty_count
         if state.call.active, state.call.count > 0 {
             return .call(count: state.call.count, joined: state.call.joined)
         }

@@ -191,7 +191,8 @@ actor XMPPRuntime {
         subscriptionRequests[account] ?? [:]
     }
 
-    /// A request answered here (`roster approve` or `roster deny`).
+    /// A request answered: here (`roster approve` or `roster deny`), or
+    /// elsewhere, as a roster item now `from` or `both` says.
     func forgetSubscriptionRequest(_ jid: BareJID, account: BareJID) {
         subscriptionRequests[account]?.removeValue(forKey: jid)
     }

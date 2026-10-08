@@ -94,7 +94,6 @@ struct XMPPError: Error, Equatable, Sendable, CustomStringConvertible, Localized
             case .notRunning: return .notRunning
             case .timeout(let module, let method): return XMPPError(.timeout, "No reply to \(module) \(method).")
             case .badReply(let what): return XMPPError(.internalError, "Unexpected reply: \(what).")
-            case .cancelled: return .cancelled
             }
         }
         if error is CancellationError { return .cancelled }

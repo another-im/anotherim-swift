@@ -45,7 +45,6 @@ enum TackyError: Error, Equatable, LocalizedError, Sendable {
     case timeout(module: String, method: String)
     /// A reply that is not the shape the caller expected.
     case badReply(String)
-    case cancelled
 
     var errorDescription: String? {
         switch self {
@@ -54,7 +53,6 @@ enum TackyError: Error, Equatable, LocalizedError, Sendable {
         case .notRunning: return "The backend is not running."
         case .timeout(let module, let method): return "No reply from the backend to \(module) \(method)."
         case .badReply(let what): return "Unexpected reply from the backend: \(what)."
-        case .cancelled: return "Cancelled."
         }
     }
 
@@ -313,7 +311,8 @@ actor TackyBackend {
     private func cancel(_ token: Int) {
         guard let request = pending.removeValue(forKey: token) else { return }
         request.timeoutTask.cancel()
-        request.continuation.resume(throwing: TackyError.cancelled)
+        // What `catch is CancellationError` expects of a cancelled task.
+        request.continuation.resume(throwing: CancellationError())
     }
 
     private func failAllPending(with error: TackyError) {

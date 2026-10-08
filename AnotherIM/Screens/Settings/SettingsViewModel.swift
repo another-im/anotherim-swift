@@ -37,6 +37,8 @@ final class SettingsViewModel: ObservableObject {
             let runtime = try appEnv.xmppRuntime()
             await startEventsIfNeeded(runtime: runtime)
             await reloadAccounts(runtime: runtime)
+        } catch is CancellationError {
+            // A cancelled task (a restarted `.task`) is not the person's error.
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -70,6 +72,8 @@ final class SettingsViewModel: ObservableObject {
             if let runtime = try? appEnv.xmppRuntime() {
                 await reloadAccounts(runtime: runtime)
             }
+        } catch is CancellationError {
+            // A cancelled task (a restarted `.task`) is not the person's error.
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -117,6 +121,8 @@ private extension SettingsViewModel {
             accounts = values
             let identifiers = Set(values.map(\.id))
             enabledOverrides = enabledOverrides.filter { identifiers.contains($0.key) }
+        } catch is CancellationError {
+            // A cancelled task (a restarted `.task`) is not the person's error.
         } catch {
             errorMessage = error.localizedDescription
         }

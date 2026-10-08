@@ -68,6 +68,8 @@ final class AccountSettingsViewModel: ObservableObject {
             let runtime = try appEnv.xmppRuntime()
             await startEventsIfNeeded(runtime: runtime)
             await reload(runtime: runtime)
+        } catch is CancellationError {
+            // A cancelled task (a restarted `.task`) is not the person's error.
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -240,6 +242,8 @@ private extension AccountSettingsViewModel {
             if let own = try? await runtime.api.presenceOwn(bareJID.rawValue) {
                 savedStatusMessage = own["status"].stringValue
             }
+        } catch is CancellationError {
+            // A cancelled task (a restarted `.task`) is not the person's error.
         } catch {
             errorMessage = XMPPError.from(error).message
         }

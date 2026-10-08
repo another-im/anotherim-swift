@@ -236,6 +236,7 @@ final class ContactInfoViewModel: ObservableObject {
         let succeeded = await perform { runtime in
             await runtime.api.rosterApprove(self.owner.rawValue, jid: self.peerJID.rawValue)
             await runtime.api.rosterAdd(self.owner.rawValue, jid: self.peerJID.rawValue, name: name)
+            await runtime.forgetSubscriptionRequest(self.peerJID, account: self.owner)
         }
         if succeeded {
             hasIncomingRequest = false
@@ -246,6 +247,7 @@ final class ContactInfoViewModel: ObservableObject {
     func denySubscription() async {
         let succeeded = await perform { runtime in
             await runtime.api.rosterDeny(self.owner.rawValue, jid: self.peerJID.rawValue)
+            await runtime.forgetSubscriptionRequest(self.peerJID, account: self.owner)
         }
         if succeeded {
             hasIncomingRequest = false
@@ -288,6 +290,11 @@ private extension ContactInfoViewModel {
         loadGeneration &+= 1
         let generation = loadGeneration
         connection = await runtime.state(for: owner)
+        // A request said before this screen opened (BUG_84).
+        let request = await runtime.subscriptionRequests(for: owner)[peerJID]
+        if generation == loadGeneration {
+            hasIncomingRequest = request != nil
+        }
 
         await reloadRoster(runtime: runtime, generation: generation)
         await reloadNick(runtime: runtime, generation: generation)

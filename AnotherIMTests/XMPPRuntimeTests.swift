@@ -397,6 +397,47 @@ final class XMPPRuntimeTests: XCTestCase {
         XCTAssertTrue(active.isEmpty)
     }
 
+    // MARK: - Subscription requests
+
+    /// BUG_84: the requests said at login, before any screen listens, are
+    /// still there for a screen opened later.
+    func testSubscriptionRequestsAreKeptUntilAnsweredWithdrawnOrDestroyed() async throws {
+        let (runtime, transport) = try await makeRuntime()
+        let account = jid
+        let reed = try BareJID("reed@example.org")
+        let lee = try BareJID("lee@example.org")
+        let preapproved = try BareJID("pre@example.org")
+        func subscribe(_ from: BareJID, _ type: String, nick: String = "", preauth: Bool = false) {
+            transport.emit("roster", "Subscribe", accArgs([
+                "jid": .string(from.rawValue), "type": .string(type), "nick": .string(nick), "status": "", "preauth": .bool(preauth),
+            ]))
+        }
+
+        subscribe(reed, "subscribe", nick: " Reed ")
+        subscribe(lee, "subscribe")
+        subscribe(account, "subscribe")
+        subscribe(preapproved, "subscribe", preauth: true)
+        await waitUntil { await runtime.subscriptionRequests(for: account).count == 2 }
+        await settle()
+        let open = await runtime.subscriptionRequests(for: account)
+        XCTAssertEqual(open, [reed: "Reed", lee: ""])
+
+        subscribe(lee, "unsubscribe")
+        await waitUntil { await runtime.subscriptionRequests(for: account) == [reed: "Reed"] }
+        await runtime.forgetSubscriptionRequest(reed, account: account)
+        let answered = await runtime.subscriptionRequests(for: account)
+        XCTAssertTrue(answered.isEmpty)
+
+        subscribe(reed, "subscribe")
+        await waitUntil { await runtime.subscriptionRequests(for: account).count == 1 }
+        transport.emit("storage", "Locked", ["reason": "manual"])
+        await settle()
+        let locked = await runtime.subscriptionRequests(for: account)
+        XCTAssertEqual(locked, [reed: ""])
+        transport.emit("storage", "Destroyed", [:])
+        await waitUntil { await runtime.subscriptionRequests(for: account).isEmpty }
+    }
+
     // MARK: - Events
 
     func testEventsFoldFramesIntoXMPPEventsInOrder() async throws {

@@ -7,8 +7,8 @@ import Foundation
 /// There is one backend for every account (Tacky's `taco`), where the FFI
 /// crate had a client per account; the account is an argument (`acc`) of
 /// every frame, never a handle. So this actor keeps per-account state only
-/// where the backend reports it -- `conn State` -- and everything else is a
-/// request through `api`.
+/// where the backend reports it (`conn State`) or keeps nothing to ask
+/// (`roster Subscribe`); everything else is a request through `api`.
 actor XMPPRuntime {
     let backend: TackyBackend
     let api: TackyAPI
@@ -16,6 +16,7 @@ actor XMPPRuntime {
 
     private var states: [BareJID: XMPPConnectionState] = [:]
     private var lastConnectionErrors: [BareJID: XMPPError] = [:]
+    private var subscriptionRequests: [BareJID: [BareJID: String]] = [:]
     private var subscribers: [UUID: AsyncStream<XMPPEvent>.Continuation] = [:]
     private var pumpTask: Task<Void, Never>?
     private var started = false
@@ -71,6 +72,7 @@ actor XMPPRuntime {
         await backend.stop()
         states.removeAll()
         lastConnectionErrors.removeAll()
+        subscriptionRequests.removeAll()
         try await backend.start()
         let events = await backend.events()
         pumpTask = Task { [weak self] in
@@ -88,6 +90,7 @@ actor XMPPRuntime {
         pumpTask?.cancel()
         pumpTask = nil
         states.removeAll()
+        subscriptionRequests.removeAll()
         for continuation in subscribers.values {
             continuation.finish()
         }
@@ -111,6 +114,20 @@ actor XMPPRuntime {
         subscribers.removeValue(forKey: id)
     }
 
+    /// A pre-approved subscribe (`preauth`) asks nothing; `unsubscribe` and
+    /// `unsubscribed` close the question, as the screens always had it.
+    private func noteSubscription(account: BareJID, jidText: String, type: String, nick: String, preauth: Bool) {
+        guard let jid = try? BareJID(jidText), jid != account else { return }
+        switch type {
+        case "subscribe" where !preauth:
+            subscriptionRequests[account, default: [:]][jid] = nick.trimmingCharacters(in: .whitespacesAndNewlines)
+        case "unsubscribe", "unsubscribed":
+            subscriptionRequests[account]?.removeValue(forKey: jid)
+        default:
+            break
+        }
+    }
+
     private func consume(_ raw: TackyEvent) {
         let event = XMPPEvent(raw)
         if let account = event.account {
@@ -124,12 +141,20 @@ actor XMPPRuntime {
                 lastConnectionErrors[account] = XMPPError(.authenticationFailed, message.isEmpty ? "Sign-in failed." : message)
             case .connError(let message), .disconnected(let message):
                 lastConnectionErrors[account] = XMPPError(.connectionFailed, message.isEmpty ? "Connection failed." : message)
+            case .rosterSubscribe(let jidText, let type, let nick, _, let preauth):
+                noteSubscription(account: account, jidText: jidText, type: type, nick: nick, preauth: preauth)
             case .accountRemoved, .accountDisabled:
                 states.removeValue(forKey: account)
                 lastConnectionErrors.removeValue(forKey: account)
+                subscriptionRequests.removeValue(forKey: account)
             default:
                 break
             }
+        }
+        // Kept across a lock: the unlock only reconnects, and the backend
+        // keeps quiet about a request it said less than 60 s before.
+        if case .storageDestroyed = event.kind {
+            subscriptionRequests.removeAll()
         }
         for continuation in subscribers.values {
             continuation.yield(event)
@@ -155,6 +180,20 @@ actor XMPPRuntime {
 
     func lastConnectionError(for account: BareJID) -> XMPPError? {
         lastConnectionErrors[account]
+    }
+
+    /// The open requests to see an account's presence, contact -> the nick
+    /// they gave. The backend keeps no list of them and says each once per
+    /// login, right after the unlock and before a screen may listen (BUG_84:
+    /// the contacts screen subscribed when its tab was first opened), so they
+    /// are kept here, filled in `consume` before any subscriber hears the event.
+    func subscriptionRequests(for account: BareJID) -> [BareJID: String] {
+        subscriptionRequests[account] ?? [:]
+    }
+
+    /// A request answered here (`roster approve` or `roster deny`).
+    func forgetSubscriptionRequest(_ jid: BareJID, account: BareJID) {
+        subscriptionRequests[account]?.removeValue(forKey: jid)
     }
 
     /// The accounts the session has reported a state for.

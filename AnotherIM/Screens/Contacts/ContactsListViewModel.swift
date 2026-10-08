@@ -16,8 +16,10 @@ enum ContactsListScreenChangingPhase: Equatable {
 /// `ready`; presence is `presence get` per contact, one contact re-read on
 /// `presence Changed {jid}`, all of them on an empty `jid`, all forgotten on
 /// `action == "clear"`. Subscription requests are only ever heard: the
-/// backend re-sends the open ones at login (porting guide D2). Every write
-/// is a notify; a refusal comes back as an `error` event.
+/// backend re-sends the open ones at login (porting guide D2), before this
+/// screen may listen, so the runtime keeps them from launch and `load`
+/// starts from its list (BUG_84). Every write is a notify; a refusal comes
+/// back as an `error` event.
 @MainActor
 final class ContactsListViewModel: ObservableObject {
     @Published private(set) var contacts: [BareJID: [RosterContactSnapshot]] = [:]
@@ -187,6 +189,7 @@ extension ContactsListViewModel {
         let succeeded = await perform(owner: owner) { runtime in
             await runtime.api.rosterApprove(owner.rawValue, jid: jid.rawValue)
             await runtime.api.rosterAdd(owner.rawValue, jid: jid.rawValue, name: name)
+            await runtime.forgetSubscriptionRequest(jid, account: owner)
         }
         if succeeded {
             subscriptionRequests[owner]?.remove(jid)
@@ -198,6 +201,7 @@ extension ContactsListViewModel {
     func rejectSubscription(owner: BareJID, jid: BareJID) async {
         let succeeded = await perform(owner: owner) { runtime in
             await runtime.api.rosterDeny(owner.rawValue, jid: jid.rawValue)
+            await runtime.forgetSubscriptionRequest(jid, account: owner)
         }
         if succeeded {
             subscriptionRequests[owner]?.remove(jid)
@@ -252,6 +256,7 @@ private extension ContactsListViewModel {
             try Task.checkCancellation()
             let owner = account.bareJID
             try await loadRoster(for: owner, runtime: runtime, generation: generation)
+            await loadSubscriptionRequests(for: owner, runtime: runtime, generation: generation)
             hasLoaded = true
             await loadBlocking(for: owner, runtime: runtime, generation: generation)
             await refreshAllPresences(for: owner, runtime: runtime, generation: generation)
@@ -273,6 +278,20 @@ private extension ContactsListViewModel {
         guard isCurrent(generation, owner: owner) else { return }
         let items = RosterSnapshot(rows).items.filter { $0.jid != owner }
         updateContacts(items: items, for: owner)
+    }
+
+    /// The runtime's list replaces ours: every event this screen heard went
+    /// through it first.
+    func loadSubscriptionRequests(for owner: BareJID, runtime: XMPPRuntime, generation: UInt64) async {
+        let requests = await runtime.subscriptionRequests(for: owner)
+        guard isCurrent(generation, owner: owner) else { return }
+        subscriptionRequests[owner] = Set(requests.keys)
+        for (jid, nick) in requests {
+            let key = ContactKey(owner: owner, jid: jid)
+            if nicks[key] == nil, let nick = normalized(nick) {
+                nicks[key] = nick
+            }
+        }
     }
 
     func loadBlocking(for owner: BareJID, runtime: XMPPRuntime, generation: UInt64) async {

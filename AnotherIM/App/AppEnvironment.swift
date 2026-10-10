@@ -762,7 +762,7 @@ extension AppEnvironment {
             let payload = try AppPushEncryption.decryptPayload(encryptedEnvelope)
             guard case .call(let callPush) = payload else {
                 #if DEBUG
-                    AppPushDiagnosticsStore.recordVoIPDecrypt("wrong payload kind=summary")
+                    AppPushDiagnosticsStore.recordVoIPDecrypt("wrong payload kind=\(payload)")
                 #endif
                 logger.log("[push]", .error, "summary payload received on VoIP push channel")
                 await reportFailedIncomingVoIPPush()
@@ -785,7 +785,7 @@ extension AppEnvironment {
                 ["id": callPush.sessionID, "media": media, "reported": String(reported), "sender": callPush.sender]
             )
             if !reported {
-                await reportFailedIncomingVoIPPush(name: callPush.sender, video: callPush.media.contains(.video))
+                await reportFailedIncomingVoIPPush(name: callPush.name ?? callPush.sender, video: callPush.media.contains(.video))
             }
         } catch {
             #if DEBUG
@@ -865,9 +865,9 @@ extension AppEnvironment {
     /// which persists the intent and re-sends them together on every fresh
     /// session so the server correlates them (push.tcl, D7: the app's own
     /// X25519 key rides along and the extension keeps decrypting). Each
-    /// target names its own fpush module (`AppPushConfiguration`): the
+    /// target names its own apushd module (`AppPushConfiguration`): the
     /// PushKit token can only be delivered through a `voip` module, and
-    /// mod_fpush sends calls only to the modules it lists as such.
+    /// mod_apush sends it calls only (`apushCalls: only`).
     private func syncPushRegistration(for account: BareJID) async {
         guard let runtime else { return }
         var registrations: [(token: String, isVoIP: Bool)] = []

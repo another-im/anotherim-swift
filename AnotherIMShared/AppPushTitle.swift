@@ -15,4 +15,29 @@ enum AppPushTitle {
         let name = room.split(separator: "@", maxSplits: 1).first.map(String.init) ?? room
         return nick.isEmpty ? name : "\(nick) · \(name)"
     }
+
+    /// A message push's title (mod_apush's summary): in a room "nick · room",
+    /// the room by its bookmark name; else the roster's name for the
+    /// contact, or the address's local part, as the web client's notice does.
+    static func title(for summary: AppPushSummary, isRoom: (String) -> Bool) -> String {
+        if let nick = summary.nick {
+            let room = summary.name ?? localPart(summary.chat)
+            return "\(nick) · \(room)"
+        }
+        if let name = summary.name { return name }
+        if summary.chat.contains("/") { return title(forSender: summary.chat, isRoom: isRoom) }
+        return localPart(summary.chat)
+    }
+
+    /// "1 new message", "3 new messages": what came, never what it said.
+    static func body(count: Int) -> String {
+        count <= 1
+            ? String(localized: "Push.newMessage", defaultValue: "1 new message")
+            : String(localized: "Push.newMessages", defaultValue: "\(count) new messages")
+    }
+
+    private static func localPart(_ jid: String) -> String {
+        let bare = jid.split(separator: "/", maxSplits: 1).first.map(String.init) ?? jid
+        return bare.split(separator: "@", maxSplits: 1).first.map(String.init) ?? bare
+    }
 }

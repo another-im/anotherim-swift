@@ -1,8 +1,9 @@
 import UserNotifications
 
-/// The Notification Service Extension: decrypts the fpush envelope with the
-/// app's X25519 key (AppPushEncryption) and fills in the sender and the
-/// body. It never runs the backend (TACKY-MIGRATION.md §5, D6: a 24 MB
+/// The Notification Service Extension: opens mod_apush's envelope
+/// (`apushEncrypted`) with the app's X25519 key (AppPushEncryption) and
+/// fills in who wrote and how many messages came -- never what they said,
+/// which the server does not send. It never runs the backend (TACKY-MIGRATION.md §5, D6: a 24 MB
 /// budget), so what it knows about muting comes from the mute mirror the
 /// app writes into the app-group container (NOTIFY.md §2, `AppMuteMirror`):
 /// a muted chat's notice is delivered **silent** -- no sound, passive
@@ -13,9 +14,7 @@ import UserNotifications
 /// thread identifier `<account>|<chat>`, so the app can withdraw a chat's
 /// notices when its read point moves (the chat screen removes delivered
 /// notifications whose identifier starts with `<account>|<chat>|`). The
-/// XEP-0357 summary names only the sender, not the account, so the chat is
-/// matched across every account of the mirror and the account part is the
-/// first one it is muted in, else empty.
+/// summary names the account and the chat.
 final class NotificationService: UNNotificationServiceExtension {
     private let logger = AppLogger()
 
@@ -32,7 +31,7 @@ final class NotificationService: UNNotificationServiceExtension {
             ["identifier": request.identifier]
         )
 
-        guard let envelope = request.content.userInfo["fpushEncrypted"] as? String else {
+        guard let envelope = request.content.userInfo["apushEncrypted"] as? String else {
             #if DEBUG
                 AppPushDiagnosticsStore.recordRegularDecrypt("missing envelope")
             #endif
@@ -46,9 +45,9 @@ final class NotificationService: UNNotificationServiceExtension {
             let payload = try AppPushEncryption.decryptPayload(envelope)
             guard case .summary(let value) = payload else {
                 #if DEBUG
-                    AppPushDiagnosticsStore.recordRegularDecrypt("wrong payload kind=call")
+                    AppPushDiagnosticsStore.recordRegularDecrypt("wrong payload kind=\(payload)")
                 #endif
-                logger.log("[nse]", .error, "call payload received on regular push channel")
+                logger.log("[nse]", .error, "a push other than a message on the alert channel")
                 contentHandler(request.content)
                 return
             }
@@ -72,19 +71,15 @@ final class NotificationService: UNNotificationServiceExtension {
         }
 
         let mirror = AppMuteMirror.load()
-        if let sender = summary.sender {
-            content.title = AppPushTitle.title(forSender: sender, isRoom: mirror.isRoom)
-        }
-        if let body = summary.body {
-            content.body = body
-        }
+        content.title = AppPushTitle.title(for: summary, isRoom: mirror.isRoom)
+        content.body = AppPushTitle.body(count: summary.count)
 
-        // The chat is the sender's bare JID: a contact, or for a room's push
-        // (`room@service/nick`) the room, which the mute mirror keys the same way.
-        let chat = Self.bareJID(summary.sender ?? "")
-        let mutedIn = mirror.accounts.keys.sorted().first { mirror.isMuted(account: $0, jid: chat) }
-        content.threadIdentifier = "\(mutedIn ?? "")|\(chat)"
-        if mutedIn != nil {
+        // The chat is a contact's or a room's bare JID, or for a room's
+        // private message `room@service/nick`, whose room the mute mirror keys.
+        let chat = Self.bareJID(summary.chat)
+        let account = summary.account.lowercased()
+        content.threadIdentifier = "\(account)|\(chat)"
+        if mirror.isMuted(account: account, jid: chat) {
             content.sound = nil
             content.interruptionLevel = .passive
             logger.log("[nse]", .trace, "muted chat: silent notice", ["chat": chat])

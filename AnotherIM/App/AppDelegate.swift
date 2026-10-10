@@ -84,7 +84,7 @@ extension AppDelegate: @preconcurrency PKPushRegistryDelegate {
             ["payload": String(describing: payload.dictionaryPayload)]
         )
         await env.handleIncomingVoIPPush(
-            payload.dictionaryPayload["fpushEncrypted"] as? String
+            payload.dictionaryPayload["apushEncrypted"] as? String
         )
     }
 }

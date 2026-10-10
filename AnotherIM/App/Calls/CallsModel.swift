@@ -220,7 +220,7 @@ final class CallsModel: ObservableObject {
         var pending = PendingVoIPPush(callKitID: UUID(), peer: peer, isVideo: push.media.contains(.video))
         pendingVoIPPushes[sid] = pending
         do {
-            try await callKit.reportIncoming(callID: pending.callKitID, name: peer.rawValue, video: pending.isVideo)
+            try await callKit.reportIncoming(callID: pending.callKitID, name: push.name ?? peer.rawValue, video: pending.isVideo)
         } catch {
             pendingVoIPPushes.removeValue(forKey: sid)
             log("incoming push CallKit report failed", sid: sid, error: error)

@@ -331,7 +331,8 @@ written against it.
   ephemeral one, not a background session, so a suspended app loses no
   transfer it would have kept before.
 - **D6 The NSE never runs Tacky.** It has a 24 MB budget and only decrypts
-  fpush envelopes with the Keychain key, as today; the excluded
+  push envelopes with the Keychain key (mod_apush's `apushEncrypted` since
+  2026-10-10, fpush's before); the excluded
   `NotificationExtensionSync*` files stay excluded.
 - **D7 Push key stays app-side.** The app's X25519 key (`AppPushEncryption`)
   goes into `push set_target`'s options; Tacky's own

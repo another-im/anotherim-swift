@@ -1,0 +1,78 @@
+import CryptoKit
+import Foundation
+import XCTest
+@testable import AnotherIM
+
+/// The push envelope as anotherim-server's mod_apush seals it (`seal/2`:
+/// version 1, HKDF-SHA256 with 32 zero bytes of salt and `apush-v2` as the
+/// info, AES-256-GCM with `apush-v2` as the associated data), and as
+/// libtacky's box seals version 2; the JSON summary inside; what the
+/// notification says; the publish-options mod_apush reads.
+final class PushEnvelopeTests: XCTestCase {
+    private let label = Data("apush-v2".utf8)
+
+    private func seal(_ json: String, version: UInt8 = 1) throws -> String {
+        let recipient = try Curve25519.KeyAgreement.PublicKey(
+            rawRepresentation: XCTUnwrap(Data(base64Encoded: AppPushEncryption.publicKeyBase64()))
+        )
+        let ephemeral = Curve25519.KeyAgreement.PrivateKey()
+        let shared = try ephemeral.sharedSecretFromKeyAgreement(with: recipient)
+        let info = version == 1 ? label : label + ephemeral.publicKey.rawRepresentation + recipient.rawRepresentation
+        let key = shared.hkdfDerivedSymmetricKey(using: SHA256.self, salt: Data(repeating: 0, count: 32), sharedInfo: info, outputByteCount: 32)
+        let box = try AES.GCM.seal(Data(json.utf8), using: key, authenticating: label)
+        var envelope = Data([version])
+        envelope += ephemeral.publicKey.rawRepresentation
+        envelope += Data(box.nonce)
+        envelope += box.tag
+        envelope += box.ciphertext
+        return envelope.base64EncodedString()
+    }
+
+    func testAMessageSummaryOpens() throws {
+        let json = #"{"v":2,"kind":"message","account":"ann@example.org","chat":"bob@example.org","name":"Bob","count":3,"id":"m1"}"#
+        let payload = try AppPushEncryption.decryptPayload(seal(json))
+        XCTAssertEqual(payload, .summary(AppPushSummary(account: "ann@example.org", chat: "bob@example.org", name: "Bob", nick: nil, count: 3)))
+    }
+
+    func testACallSummaryOpensWithItsSessionAndMedia() throws {
+        let json = #"{"v":2,"kind":"call","account":"ann@example.org","chat":"bob@example.org","id":"sid-1","media":["audio","video"],"name":"Bob"}"#
+        guard case .call(let call) = try AppPushEncryption.decryptPayload(seal(json)) else {
+            return XCTFail("not read as a call")
+        }
+        XCTAssertEqual(call.sender, "bob@example.org")
+        XCTAssertEqual(call.sessionID, "sid-1")
+        XCTAssertEqual(call.media, [.audio, .video])
+        XCTAssertEqual(call.name, "Bob")
+        XCTAssertEqual(call.account, "ann@example.org")
+    }
+
+    func testVersionTwoOpensAndAWakeIsAWake() throws {
+        XCTAssertEqual(try AppPushEncryption.decryptPayload(seal(#"{"v":2,"kind":"wake","account":"ann@example.org"}"#, version: 2)), .wake)
+    }
+
+    func testAnEnvelopeUnderAnotherLabelOrForgedDoesNotOpen() throws {
+        let json = #"{"v":2,"kind":"wake"}"#
+        var bytes = try XCTUnwrap(Data(base64Encoded: seal(json)))
+        bytes[bytes.count - 1] ^= 1
+        XCTAssertThrowsError(try AppPushEncryption.decryptPayload(bytes.base64EncodedString()))
+        XCTAssertThrowsError(try AppPushEncryption.decryptPayload(seal(#"{"kind":"nonsense"}"#)))
+        XCTAssertThrowsError(try AppPushEncryption.decryptPayload(seal(json, version: 3)))
+    }
+
+    func testTheNoticeSaysWhoAndHowManyNeverWhat() {
+        let contact = AppPushSummary(account: "ann@x", chat: "bob@x", name: "Bob", nick: nil, count: 1)
+        XCTAssertEqual(AppPushTitle.title(for: contact, isRoom: { _ in false }), "Bob")
+        let unnamed = AppPushSummary(account: "ann@x", chat: "bob@x", name: nil, nick: nil, count: 3)
+        XCTAssertEqual(AppPushTitle.title(for: unnamed, isRoom: { _ in false }), "bob")
+        let room = AppPushSummary(account: "ann@x", chat: "room@conf.x", name: "Team", nick: "carol", count: 2)
+        XCTAssertEqual(AppPushTitle.title(for: room, isRoom: { _ in true }), "carol · Team")
+        XCTAssertEqual(AppPushTitle.body(count: 1), "1 new message")
+        XCTAssertEqual(AppPushTitle.body(count: 3), "3 new messages")
+    }
+
+    func testTheRegistrationAsksMod_apushForCallsOnlyOnPushKit() {
+        XCTAssertEqual(AppPushConfiguration.registrationOptions(voIP: true, encryptionPublicKey: "K")["apushCalls"], "only")
+        XCTAssertNil(AppPushConfiguration.registrationOptions(voIP: false, encryptionPublicKey: "K")["apushCalls"])
+        XCTAssertEqual(AppPushConfiguration.registrationOptions(voIP: false, encryptionPublicKey: "K")["apushEncryptionPublicKey"], "K")
+    }
+}

@@ -2,8 +2,21 @@ import CryptoKit
 import Foundation
 import Security
 
+/// The push envelope (anotherim-server's mod_apush, delivered by apushd as
+/// `apushEncrypted`): the summary of what woke the device, sealed to the
+/// X25519 key this device registered as `apushEncryptionPublicKey`.
+///
+///     1 || ephemeral X25519 key (32) || nonce (12) || AES-256-GCM tag (16) || ciphertext
+///
+/// keyed by HKDF-SHA256 of the shared secret (32 zero bytes of salt) with
+/// `apush-v2` as the info and as the associated data. Version 2, which
+/// libtacky's box writes (info: the label, the ephemeral key and ours), is
+/// read too. The plaintext is JSON (`AppPushPayload`). The key lives in the
+/// shared Keychain group, because the Notification Service Extension opens
+/// the envelope without the backend (D6); its Keychain name is fpush's, as
+/// the key itself did not change.
 enum AppPushEncryption {
-    private static let authenticatedData = Data("anotherim-fpush-encrypted-v1".utf8)
+    private static let label = Data("apush-v2".utf8)
     private static let keychainAccount = "fpush-x25519-v1"
     private static let keychainService = "im.narayana.anotherim.push"
     private static let keyLock = NSLock()
@@ -34,35 +47,32 @@ enum AppPushEncryption {
         guard let envelope = Data(base64Encoded: encodedEnvelope), envelope.count >= 61 else {
             throw AppPushEncryptionError.invalidEnvelope
         }
-        guard envelope[0] == 1 else {
+        let version = envelope[envelope.startIndex]
+        guard version == 1 || version == 2 else {
             throw AppPushEncryptionError.unsupportedEnvelopeVersion
         }
-
-        let ephemeralKey = try Curve25519.KeyAgreement.PublicKey(
-            rawRepresentation: envelope.subdata(in: 1 ..< 33)
-        )
-        let nonce = try AES.GCM.Nonce(data: envelope.subdata(in: 33 ..< 45))
-        let tag = envelope.subdata(in: 45 ..< 61)
-        let ciphertext = envelope.subdata(in: 61 ..< envelope.count)
-        let sharedSecret = try privateKey(createIfMissing: false)
-            .sharedSecretFromKeyAgreement(with: ephemeralKey)
+        let bytes = Data(envelope)
+        let ephemeralPublic = bytes.subdata(in: 1 ..< 33)
+        let ephemeralKey = try Curve25519.KeyAgreement.PublicKey(rawRepresentation: ephemeralPublic)
+        let nonce = try AES.GCM.Nonce(data: bytes.subdata(in: 33 ..< 45))
+        let tag = bytes.subdata(in: 45 ..< 61)
+        let ciphertext = bytes.subdata(in: 61 ..< bytes.count)
+        let privateKey: Curve25519.KeyAgreement.PrivateKey = try {
+            keyLock.lock()
+            defer { keyLock.unlock() }
+            return try self.privateKey(createIfMissing: false)
+        }()
+        let sharedSecret = try privateKey.sharedSecretFromKeyAgreement(with: ephemeralKey)
+        let info = version == 1 ? label : label + ephemeralPublic + privateKey.publicKey.rawRepresentation
         let symmetricKey = sharedSecret.hkdfDerivedSymmetricKey(
             using: SHA256.self,
             salt: Data(repeating: 0, count: 32),
-            sharedInfo: authenticatedData,
+            sharedInfo: info,
             outputByteCount: 32
         )
-        let sealedBox = try AES.GCM.SealedBox(
-            nonce: nonce,
-            ciphertext: ciphertext,
-            tag: tag
-        )
-        let plaintext = try AES.GCM.open(
-            sealedBox,
-            using: symmetricKey,
-            authenticating: authenticatedData
-        )
-        return try AppPushPayload(xml: plaintext)
+        let sealedBox = try AES.GCM.SealedBox(nonce: nonce, ciphertext: ciphertext, tag: tag)
+        let plaintext = try AES.GCM.open(sealedBox, using: symmetricKey, authenticating: label)
+        return try AppPushPayload(json: plaintext)
     }
 
     private static func privateKey(createIfMissing: Bool) throws -> Curve25519.KeyAgreement.PrivateKey {
@@ -88,34 +98,63 @@ enum AppPushEncryption {
     }
 }
 
-enum AppPushPayload {
+/// What a push says (mod_apush's summary, `"v": 2`): a message, a call,
+/// or a wake with nothing to show. Never a message's text.
+enum AppPushPayload: Equatable {
     case summary(AppPushSummary)
     case call(AppCallPush)
+    case wake
 
-    init(xml: Data) throws {
-        let delegate = AppPushPayloadParser()
-        let parser = XMLParser(data: xml)
-        parser.shouldProcessNamespaces = true
-        parser.delegate = delegate
-        guard parser.parse() else {
+    init(json: Data) throws {
+        guard let object = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
+              let kind = object["kind"] as? String
+        else {
             throw AppPushEncryptionError.invalidPayload
         }
-        self = try delegate.payload()
+        let account = object["account"] as? String ?? ""
+        let chat = object["chat"] as? String ?? ""
+        let name = (object["name"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        switch kind {
+        case "message":
+            let count = (object["count"] as? NSNumber)?.intValue ?? 1
+            self = .summary(AppPushSummary(
+                account: account,
+                chat: chat,
+                name: name,
+                nick: (object["nick"] as? String).flatMap { $0.isEmpty ? nil : $0 },
+                count: max(count, 1)
+            ))
+
+        case "call":
+            guard let id = object["id"] as? String, !id.isEmpty, !chat.isEmpty else {
+                throw AppPushEncryptionError.invalidPayload
+            }
+            let media = (object["media"] as? [String] ?? []).compactMap(AppCallPush.Media.init(rawValue:))
+            self = .call(AppCallPush(sender: chat, sessionID: id, media: Set(media), name: name, account: account))
+
+        case "wake":
+            self = .wake
+
+        default:
+            throw AppPushEncryptionError.invalidPayload
+        }
     }
 }
 
-struct AppPushSummary {
-    let fields: [String: String]
-
-    var sender: String? {
-        fields["last-message-sender"]
-    }
-
-    var body: String? {
-        fields["last-message-body"]
-    }
+/// A message push: which chat, and how many came since the user last read
+/// or wrote there. `chat` is the contact's bare JID, a room's, or for a
+/// room's private message `room@service/nick`.
+struct AppPushSummary: Equatable {
+    let account: String
+    let chat: String
+    /// The roster's name for the contact, or the room's in the bookmarks.
+    let name: String?
+    /// In a room, who wrote.
+    let nick: String?
+    let count: Int
 }
 
+/// A call push: the caller, the Jingle session it proposed, audio or video.
 struct AppCallPush: Equatable {
     enum Media: String, Hashable {
         case audio
@@ -125,6 +164,9 @@ struct AppCallPush: Equatable {
     let sender: String
     let sessionID: String
     let media: Set<Media>
+    /// The roster's name for the caller, when there is one.
+    var name: String?
+    var account = ""
 }
 
 enum AppPushEncryptionError: Error {
@@ -133,128 +175,4 @@ enum AppPushEncryptionError: Error {
     case missingAccessGroup
     case missingPrivateKey
     case invalidPayload
-}
-
-private final class AppPushPayloadParser: NSObject, XMLParserDelegate {
-    private enum Kind {
-        case summary
-        case call
-    }
-
-    private static let callNamespace = "urn:xmpp:call-push:0"
-    private static let dataFormNamespace = "jabber:x:data"
-    private static let summaryFormType = "urn:xmpp:push:summary"
-
-    private var kind: Kind?
-    private var depth = 0
-    private var fields: [String: String] = [:]
-    private var currentField: String?
-    private var currentValue = ""
-    private var readingValue = false
-    private var callID: String?
-    private var callSender: String?
-    private var callMedia: Set<AppCallPush.Media> = []
-
-    func payload() throws -> AppPushPayload {
-        switch kind {
-        case .summary:
-            guard fields["FORM_TYPE"] == Self.summaryFormType else {
-                throw AppPushEncryptionError.invalidPayload
-            }
-            return .summary(AppPushSummary(fields: fields))
-
-        case .call:
-            guard
-                let callID,
-                !callID.isEmpty,
-                let callSender,
-                !callSender.isEmpty
-            else {
-                throw AppPushEncryptionError.invalidPayload
-            }
-            return .call(
-                AppCallPush(
-                    sender: callSender,
-                    sessionID: callID,
-                    media: callMedia
-                )
-            )
-
-        case nil:
-            throw AppPushEncryptionError.invalidPayload
-        }
-    }
-
-    func parser(
-        _: XMLParser,
-        didStartElement elementName: String,
-        namespaceURI: String?,
-        qualifiedName _: String?,
-        attributes attributeDict: [String: String] = [:]
-    ) {
-        if depth == 0 {
-            if elementName == "x", namespaceURI == Self.dataFormNamespace {
-                kind = .summary
-            } else if elementName == "call", namespaceURI == Self.callNamespace {
-                kind = .call
-                callID = attributeDict["id"]
-                callSender = attributeDict["from"]
-            }
-        } else if kind == .summary {
-            if depth == 1, elementName == "field", namespaceURI == Self.dataFormNamespace {
-                currentField = attributeDict["var"]
-            } else if depth == 2, elementName == "value", namespaceURI == Self.dataFormNamespace, currentField != nil {
-                currentValue = ""
-                readingValue = true
-            }
-        } else if
-            kind == .call,
-            depth == 1,
-            elementName == "media",
-            namespaceURI == Self.callNamespace,
-            let value = attributeDict["type"],
-            let media = AppCallPush.Media(rawValue: value)
-        {
-            callMedia.insert(media)
-        }
-        depth += 1
-    }
-
-    func parser(_: XMLParser, foundCharacters string: String) {
-        if readingValue {
-            currentValue += string
-        }
-    }
-
-    func parser(_: XMLParser, foundCDATA data: Data) {
-        if readingValue, let string = String(data: data, encoding: .utf8) {
-            currentValue += string
-        }
-    }
-
-    func parser(
-        _: XMLParser,
-        didEndElement elementName: String,
-        namespaceURI: String?,
-        qualifiedName _: String?
-    ) {
-        depth -= 1
-        if
-            kind == .summary,
-            depth == 2,
-            elementName == "value",
-            namespaceURI == Self.dataFormNamespace,
-            let currentField
-        {
-            fields[currentField] = currentValue
-            readingValue = false
-        } else if
-            kind == .summary,
-            depth == 1,
-            elementName == "field",
-            namespaceURI == Self.dataFormNamespace
-        {
-            currentField = nil
-        }
-    }
 }

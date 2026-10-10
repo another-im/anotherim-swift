@@ -291,22 +291,22 @@ final class TackyAPITests: XCTestCase {
         XCTAssertEqual(
             apns.args,
             ["acc": "ann@example.org", "serviceJid": "push.another.im", "node": "a1b2",
-             "options": ["fpushEncryptionPublicKey": "KEY=", "pushModule": .string(AppPushConfiguration.pushModule)]]
+             "options": ["apushEncryptionPublicKey": "KEY=", "pushModule": .string(AppPushConfiguration.pushModule)]]
         )
-        XCTAssertTrue(apns.args["options"]["call-push"].isNull)
+        XCTAssertTrue(apns.args["options"]["apushCalls"].isNull, "the APNs token takes messages only")
 
         let pushKit = try XCTUnwrap(frames.last)
         XCTAssertNil(pushKit.token)
         XCTAssertEqual(
             pushKit.args,
             ["acc": "ann@example.org", "serviceJid": "push.another.im", "node": "c3d4",
-             "options": ["fpushEncryptionPublicKey": "KEY=", "pushModule": .string(AppPushConfiguration.voipPushModule),
-                         "call-push": "exclusive"]]
+             "options": ["apushEncryptionPublicKey": "KEY=", "pushModule": .string(AppPushConfiguration.voipPushModule),
+                         "apushCalls": "only"]]
         )
 
         // A module has one APNs topic and one delivery class, so the two
-        // tokens never share one; the PushKit token's is the `voip` module
-        // mod_fpush lists under `voip_push_modules`.
+        // tokens never share one; the PushKit token's is the `voip` module,
+        // which mod_apush sends calls only.
         XCTAssertNotEqual(apns.args["options"]["pushModule"], pushKit.args["options"]["pushModule"])
         XCTAssertTrue(["anotherimIOSdev", "anotherimIOSprod"].contains(apns.args["options"]["pushModule"].stringValue))
         XCTAssertTrue(["anotherimIOSVoipdev", "anotherimIOSVoipprod"].contains(pushKit.args["options"]["pushModule"].stringValue))

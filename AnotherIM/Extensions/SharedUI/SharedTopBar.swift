@@ -125,6 +125,13 @@ private struct SharedTopBarView<Leading: View, Trailing: View, Expandable: View>
 
             expandable($scrollGeometry)
         }
+        // The bar takes the width it is given, never its content's: the
+        // room for the window buttons below is worked out from where the
+        // bar sits, and a bar sized by its content (the desktop list's,
+        // wider than its column with that room in it) was centred, moved
+        // by the room it made and hung the Mac app re-laying itself out
+        // (2026-10-10, a sample of it at 100% CPU).
+        .frame(maxWidth: .infinity)
         .background {
             background.view.ignoresSafeArea(edges: .top)
         }
@@ -136,7 +143,8 @@ private struct SharedTopBarView<Leading: View, Trailing: View, Expandable: View>
             }
         }
         .onGeometryChange(for: CGRect.self) { proxy in
-            proxy.frame(in: .global)
+            // Whole points: a sub-point wobble is no reason to lay out again.
+            proxy.frame(in: .global).integral
         } action: { frame in
             frameInWindow = frame
         }

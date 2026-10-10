@@ -1,9 +1,9 @@
 # The backend, nested and pinned: libtacky (the repository was another-tacky
 # until 2026-09-29; the superproject's docs/ARCHITECTURE.md §9); the path stays tacky/.
-# Its submodules are third-party pins only (tacky-omemo's libomemo-c,
-# tacky-media's libdatachannel); a recursive clone brings them. The iOS
-# archive reads the first and not the second: on the phone media belongs to
-# WebRTC.xcframework under the backend's `host` media backend.
+# Its one submodule is a third-party pin (tacky-media's libdatachannel), which
+# the iOS archive does not read: on the phone media belongs to
+# WebRTC.xcframework under the backend's `host` media backend. OMEMO is the
+# backend's own Rust (tacky-omemo) since libomemo-c left it on 2026-10-07.
 [submodule "tacky"]
 	path = tacky
 	url = ssh://git@dev.another.im:3022/another-im/libtacky.git

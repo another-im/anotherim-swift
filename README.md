@@ -16,10 +16,12 @@ What the Mac needs:
 - Xcode 16.1 or later (the first with the iOS 18.1 SDK), simulator runtime included
   (`xcode-select -p` pointing at it; the project is Swift 6, the backend's
   `Package.swift` swift-tools 6.0);
-- Homebrew: `brew install make cmake ninja tcl-tk xcodegen swiftlint`
+- Homebrew: `brew install make cmake ninja xcodegen swiftlint`
   -- GNU make 4.3 or later is `gmake` (macOS's own `make` is 3.81, too old
-  for the backend's `platforms/ios.mk`), `tcl-tk` provides the `tclsh9.0`
-  that bundles the backend's script image;
+  for the backend's `platforms/ios.mk`). No Tcl is needed: the `tclsh9.0`
+  that bundles the backend's script image is one on PATH or, failing that,
+  built by `gmake backend` from the backend's pinned Tcl 9.0 under
+  `build/backend/host` (Homebrew's `tcl-tk` is 9.1);
 - Rust through rustup, with the two iOS targets:
   `rustup target add aarch64-apple-ios aarch64-apple-ios-sim`;
 - the network on the first build: the backend's make fetches the Tcl,
@@ -40,7 +42,7 @@ gmake archive     # a Release device archive, signed as project.yml says
 
 | target | what it does |
 |---|---|
-| `backend` (`xcframework`) | `make -C tacky -f platforms/ios.mk libtacky-ios` with every tree under `build/backend`: per slice LibreSSL, libomemo-c, tacky-omemo, the Rust core (`ios/`), the interpreter, its Tcl sources and the merged archive (`tacky/ios-<sdk>`), the LibreSSL tarball (`dl/`), and the package `project.yml` links (`AnotherTacky/`) |
+| `backend` (`xcframework`) | `make -C tacky -f platforms/ios.mk libtacky-ios` with every tree under `build/backend`: per slice LibreSSL and the Rust archives -- tacky-core, tacky-crypto, tacky-omemo (`ios/`), the interpreter, its Tcl sources and the merged archive (`tacky/ios-<sdk>`), the LibreSSL tarball (`dl/`), and the package `project.yml` links (`AnotherTacky/`) |
 | `project` | `xcodegen generate` from `project.yml` |
 | `app-ios` | simulator build (`IOS_DESTINATION`, `BUILD_SIGNING=CODE_SIGNING_ALLOWED=NO`, `CONFIG=Debug`) |
 | `app-macos` | the app on an Apple-silicon Mac, "Designed for iPad" (`MACOS_DESTINATION`); it runs the device slice, so it needs no macOS slice of the backend |
@@ -77,20 +79,17 @@ syncs the tree to a Mac and runs a command there, e.g.
 
 ### What has run, and what has not
 
-Nothing here has been compiled on a Mac, and none of the steps above has
-been run (this tree was written on Linux, where there is no xcodegen, no
-Xcode and no Swift): the Makefile, the backend's `platforms/ios.mk` it
-drives and the destinations it names are unexecuted. What has run: the
-nested checkout's completeness at its pin, `make -n backend` from a
-scratch recursive clone (every path resolves), and the
-backend side, in the workspace's Linux container -- `make check-ios-surface`
-(every frame the Swift sends is recorded in
-`another-tacky/tests/taco/ios_surface.tcl`) and
-`another-tacky/tests/taco/test_ios_surface.tcl` (every request answered).
-The Swift phases of TACKY-MIGRATION.md are written (§8 is the map), and the
-first `xcodebuild` will find what a compiler finds. The user's rule behind
-the layout (2026-09-24): a module's repository is cloned and built with
-`make` from it, without the superproject's contents.
+On 2026-10-10 the steps above ran on an Apple-silicon Mac with Xcode 27.0
+(iOS 27.0 SDK and simulator), from a clean `build/` and with no Homebrew
+Tcl: `gmake backend` (with its host tclsh9.0), `gmake app-ios`,
+`gmake app-macos` (unsigned), and `gmake test` on
+`TEST_DESTINATION='platform=iOS Simulator,name=iPhone 17'` (Xcode 27 has no
+iPhone 16 simulator) -- 339 tests, no failure. The app was installed on that
+simulator and opens on its PIN screen. Not run yet: `gmake archive` and a
+signed `app-macos` (both need the team's signing identities), the app on a
+device, and the app past its PIN screen. The user's rule behind the layout
+(2026-09-24): a module's repository is cloned and built with `make` from
+it, without the superproject's contents.
 
 ## Push
 

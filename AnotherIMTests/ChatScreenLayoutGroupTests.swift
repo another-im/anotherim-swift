@@ -63,7 +63,10 @@ final class ChatScreenLayoutGroupTests: XCTestCase {
     // MARK: §0 -- what ScrollEngine leans on
 
     func testRowsDependOnTheMessagesAlone() {
-        let messages = (0 ..< 20).map { row(Int64($0) * 1_000_000, nick: $0 % 3 == 0 ? "ann" : "bob", occupant: $0 % 3 == 0 ? "a" : "b") }
+        let messages = (0 ..< 20).map { (i: Int) -> TackyMessage in
+            let ann = i % 3 == 0
+            return row(Int64(i) * 1_000_000, nick: ann ? "ann" : "bob", occupant: ann ? "a" : "b")
+        }
         XCTAssertEqual(ChatScreenLayout.buildItems(messages, isGroupChat: true), ChatScreenLayout.buildItems(messages, isGroupChat: true))
     }
 

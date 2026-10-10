@@ -134,11 +134,13 @@ correct the recipes marked "CHECK ON THE MAC". What it does, per slice
    is built there since another-zippy was dissolved): the unix configure
    with `--host=arm64-apple-darwin --disable-shared --enable-zipfs`, no Tk.
    `DEPS := tcllib`; thumbnails are the host's (tclwuffs left libtacky on
-   2026-09-29). Homebrew's `tclsh9.0` is the `HOST_TCLSH` that bundles the
-   script image and generates the SQLCipher amalgamation.
+   2026-09-29). A host `tclsh9.0` is the `HOST_TCLSH` that bundles the
+   script image and generates the SQLCipher amalgamation: one on PATH, or
+   the backend's own Tcl 9.0 built under `build/backend/host` (Homebrew's
+   `tcl-tk` is 9.1).
 2. **Dependencies**, from the pinned sources the other targets use:
-   LibreSSL 4.3.2; libomemo-c + protobuf-c + tacky-omemo (CMake,
-   `CMAKE_SYSTEM_NAME=iOS`); SQLCipher, the sqlite3 Tcl package's source,
+   LibreSSL 4.3.2; tacky-omemo, the OMEMO ratchet in Rust (libomemo-c
+   and protobuf-c left the backend on 2026-10-07); SQLCipher, the sqlite3 Tcl package's source,
    over the LibreSSL provider (fetched and checked with `shasum`); the Rust
    archive `tacky-core` (the keyring and the session) for
    `aarch64-apple-ios` and `aarch64-apple-ios-sim`. No libcurl: HTTP is

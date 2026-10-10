@@ -29,14 +29,15 @@ XCODEBUILD ?= xcodebuild
 # ---------------------------------------------------------------------------
 # The backend.
 #
-# Where it builds: build/backend. ios.mk's per-slice trees (LibreSSL,
-# libomemo-c, tacky-omemo, the Rust archive's cargo tree) under ios/, the
+# Where it builds: build/backend. ios.mk's per-slice trees (LibreSSL and
+# the cargo tree of the Rust archives: tacky-core, tacky-crypto, tacky-omemo) under ios/, the
 # interpreter and the merged archive of each slice (the backend Makefile's
 # ios-lib, tcl.mk's BASEDIR) under tacky/ios-<sdk>, with that slice's Tcl
 # and tcllib sources and tarballs in tacky/ios-<sdk>/deps, each slice's
 # libtacky-<sdk>.a under lib/, the SQLCipher tarball and amalgamation under
 # sqlcipher/, the LibreSSL tarball under dl/, and the xcframework with its
 # Package.swift under AnotherTacky/ -- the directory project.yml names.
+# A host tclsh9.0, when the Mac has none on PATH, under host/.
 BACKEND     ?= build/backend
 BACKEND_ABS := $(abspath $(BACKEND))
 PACKAGE_DIR := $(BACKEND_ABS)/AnotherTacky
@@ -60,7 +61,15 @@ IOS_MIN  ?= 18.1
 # LIBRESSL_TAR, which keeps the backend's LibreSSL version. BUILDDIR is not
 # passed: tcl.mk derives a tree per slice from BASEDIR, and one BUILDDIR
 # would make the two slices share it.
+# The tclsh that runs on the Mac (it bundles the script image and generates
+# the SQLCipher amalgamation) is the backend's own Tcl, 9.0: a tclsh9.0 on
+# PATH, or else one built from the backend's pinned Tcl source by its tcl.mk
+# under build/backend/host (Homebrew's tcl-tk is 9.1 now, with no 9.0 formula).
+HOST_TCL_DIR := $(BACKEND_ABS)/host
+HOST_TCLSH   ?= $(or $(shell command -v tclsh9.0),$(HOST_TCL_DIR)/_build/local/bin/tclsh9.0)
+
 IOS_MK = $(MAKE) -C $(TACKY_ABS) -f platforms/ios.mk \
+    HOST_TCLSH=$(HOST_TCLSH) \
     IOS_OUT=$(BACKEND_ABS)/ios \
     IOS_LIB_OUT=$(BACKEND_ABS)/lib \
     XC_DIR=$(PACKAGE_DIR) \
@@ -119,20 +128,18 @@ all: app-ios
 ## deps: the nested backend and its third-party pins, when the clone was not
 ##   recursive (the one target besides the backend's source tarballs that
 ##   touches the network). With TACKY= naming another checkout nothing is
-##   fetched.
+##   fetched. The backend's one submodule (tacky-media's libdatachannel) is
+##   not read by the iOS archive, so only tacky/ itself is fetched.
 deps: tacky-checkout
 
 tacky-checkout:
 	@if [ ! -f $(TACKY)/Makefile ]; then \
 	    if [ "$(TACKY)" = tacky ]; then \
 	        echo "==> fetching the nested backend (tacky)"; \
-	        git submodule update --init --recursive tacky; \
+	        git submodule update --init tacky; \
 	    else \
 	        echo "$(TACKY) is not a backend checkout (no Makefile there)." >&2; exit 1; \
 	    fi; \
-	elif [ "$(TACKY)" = tacky ] && [ ! -f tacky/native/tacky-omemo/third_party/libomemo-c/CMakeLists.txt ]; then \
-	    echo "==> fetching the backend's libomemo-c"; \
-	    git -C tacky submodule update --init native/tacky-omemo/third_party/libomemo-c; \
 	fi
 
 # platforms/ios.mk uses grouped targets (&:), GNU make 4.3 and later; macOS's
@@ -146,11 +153,15 @@ check-make:
 ##   xcframework (a device and a simulator slice) and the Swift package
 ##   project.yml links -- through the backend's platforms/ios.mk libtacky-ios.
 ##   Every build tree is under build/backend. Needs a Mac with Xcode, cmake,
-##   ninja, a Homebrew tclsh9.0 and a Rust with the two iOS targets.
+##   ninja and a Rust with the two iOS targets; the tclsh9.0 is built here
+##   when PATH has none (HOST_TCLSH above).
 ##   Rebuilds every time it is asked (the archive merge is not incremental);
 ##   `make app` asks only when the package is missing.
-backend: check-make tacky-checkout
+backend: check-make tacky-checkout $(filter $(HOST_TCL_DIR)/%,$(HOST_TCLSH))
 	+$(IOS_MK) libtacky-ios
+
+$(HOST_TCL_DIR)/_build/local/bin/tclsh9.0: | tacky-checkout
+	+$(MAKE) -C $(TACKY_ABS) BASEDIR=$(HOST_TCL_DIR) DEPSDIR=$(HOST_TCL_DIR)/deps $@
 
 ## xcframework: the same as backend
 xcframework: backend

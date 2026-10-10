@@ -107,7 +107,8 @@ final class PinGateTests: XCTestCase {
                 transport.answer(token, .null)
             }
         }
-        XCTAssertNil(await env.resetStore())
+        let resetError = await env.resetStore()
+        XCTAssertNil(resetError)
         XCTAssertEqual(transport.calls("storage", "destroy").count, 1)
         XCTAssertEqual(env.rootState, .setupPin)
     }

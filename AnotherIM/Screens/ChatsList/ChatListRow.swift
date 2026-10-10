@@ -6,6 +6,8 @@ import SwiftUI
 struct ChatListRow: View {
     @EnvironmentObject private var env: AppEnvironment
     @Environment(\.router) private var router
+    @Environment(\.chatPane) private var chatPane
+    @Environment(\.openChatKey) private var openChatKey
     @ObservedObject var avatars: AvatarService
 
     let item: ChatListItem
@@ -122,7 +124,15 @@ struct ChatListRow: View {
         }
         .padding(.horizontal, SharedStyle.Padding.default)
         .padding(.vertical, SharedStyle.Spacing.default)
-        .background(SharedStyle.Colors.Background.light)
+        .background {
+            ZStack {
+                SharedStyle.Colors.Background.light
+                // The chat open beside the list (the desktop layout).
+                if let peer = item.peer, openChatKey == ChatPaneModel.ChatKey(owner: item.owner, peer: peer) {
+                    SharedStyle.Colors.Elements.active.opacity(0.12)
+                }
+            }
+        }
         .contentShape(Rectangle())
         .onTapGesture(perform: openChat)
         .task {
@@ -248,7 +258,7 @@ struct ChatListRow: View {
 
     private func openChat() {
         guard let peer = item.peer else { return }
-        router.showScreen(.push) { _ in
+        router.showChat(in: chatPane, owner: item.owner, peer: peer) {
             ChatScreen(viewModel: ChatViewModel(
                 appEnv: env,
                 owner: item.owner,

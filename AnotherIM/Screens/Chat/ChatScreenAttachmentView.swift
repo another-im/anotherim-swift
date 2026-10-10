@@ -149,9 +149,7 @@ private extension AttachmentBubbleView {
 
                 mediaOverlay
             }
-            .frame(maxWidth: Self.mediaMaximumWidth)
-            .aspectRatio(mediaAspectRatio, contentMode: .fit)
-            .frame(maxHeight: Self.mediaMaximumHeight)
+            .frame(width: mediaSize.width, height: mediaSize.height)
             .clipShape(RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default))
             .contentShape(RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default))
         }
@@ -216,6 +214,16 @@ private extension AttachmentBubbleView {
                 }
             }
         }
+    }
+
+    /// The picture's own shape within the media box: as wide as it may be,
+    /// narrower when that would make it too tall. A fixed size, so the
+    /// bubble around it holds the picture and nothing more (on the Mac a
+    /// wide screenshot sat in a tall empty bubble).
+    var mediaSize: CGSize {
+        let ratio = max(mediaAspectRatio, 0.01)
+        let width = min(Self.mediaMaximumWidth, Self.mediaMaximumHeight * ratio)
+        return CGSize(width: width.rounded(), height: (width / ratio).rounded())
     }
 
     var mediaAspectRatio: CGFloat {

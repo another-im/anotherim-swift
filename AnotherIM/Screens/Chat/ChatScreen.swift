@@ -8,6 +8,8 @@ import UIKit
 /// button, the older-page pill, and the sheets (reactions, forward).
 struct ChatScreen: View {
     @Environment(\.router) private var router
+    @Environment(\.chatPane) private var chatPane
+    @Environment(\.isChatPaneRoot) private var isChatPaneRoot
     @EnvironmentObject private var env: AppEnvironment
     @StateObject private var viewModel: ChatViewModel
     @FocusState private var isInputFocused: Bool
@@ -77,12 +79,15 @@ struct ChatScreen: View {
             titleAction: showConversationInfo,
             background: .material(.ultraThinMaterial),
             leading: {
-                SharedTopBarButton(
-                    image: Image(systemName: "chevron.left"),
-                    action: {
-                        router.dismissScreen()
-                    }
-                )
+                // The desktop chat pane's own chat has nothing to go back to.
+                if !isChatPaneRoot {
+                    SharedTopBarButton(
+                        image: Image(systemName: "chevron.left"),
+                        action: {
+                            router.dismissScreen()
+                        }
+                    )
+                }
             },
             trailing: {
                 headerTrailing
@@ -777,7 +782,7 @@ private extension ChatScreen {
 
     /// A 1:1 chat with an occupant whose real JID the room shows.
     func openPrivateChat(_ jid: BareJID) {
-        router.showScreen(.push) { _ in
+        router.showChat(in: chatPane, owner: viewModel.owner, peer: jid) {
             ChatScreen(viewModel: ChatViewModel(appEnv: env, owner: viewModel.owner, peer: jid))
         }
     }

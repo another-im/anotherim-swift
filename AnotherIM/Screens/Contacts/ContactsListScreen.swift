@@ -2,11 +2,15 @@ import SwiftUI
 
 struct ContactsListScreen: View {
     @Environment(\.router) private var router
+    @Environment(\.chatPane) private var chatPane
     @EnvironmentObject private var env: AppEnvironment
     @ObservedObject private var viewModel: ContactsListViewModel
+    /// Set when pushed in the desktop list pane (DesktopScreen), which it goes back from.
+    private let onBack: (() -> Void)?
 
-    init(viewModel: ContactsListViewModel) {
+    init(viewModel: ContactsListViewModel, onBack: (() -> Void)? = nil) {
         self.viewModel = viewModel
+        self.onBack = onBack
     }
 
     var body: some View {
@@ -36,6 +40,11 @@ struct ContactsListScreen: View {
         .sharedTopBar(
             title: String(localized: .contactsTitle),
             subtitle: nil,
+            leading: {
+                if let onBack {
+                    SharedTopBarButton(image: Image(systemName: "chevron.left"), action: onBack)
+                }
+            },
             trailing: {
                 HStack(spacing: SharedStyle.Spacing.default) {
                     SharedTopBarButton(
@@ -153,7 +162,7 @@ struct ContactsListScreen: View {
     }
 
     private func openSelfChat(owner: BareJID) {
-        router.showScreen(.push) { _ in
+        router.showChat(in: chatPane, owner: owner, peer: owner) {
             ChatScreen(viewModel: .init(
                 appEnv: env,
                 owner: owner,

@@ -1,17 +1,18 @@
 import SwiftUI
 
+/// The phone layout: the four tabs, each list's model MainScreen's.
 struct MainTabScreen: View {
     @ObservedObject private var appEnv: AppEnvironment
-    @StateObject private var contactsViewModel: ContactsListViewModel
-    @StateObject private var chatsListViewModel: ChatsListViewModel
-    @StateObject private var callsListViewModel: CallsListViewModel
+    @ObservedObject private var contactsViewModel: ContactsListViewModel
+    @ObservedObject private var chatsListViewModel: ChatsListViewModel
+    @ObservedObject private var callsListViewModel: CallsListViewModel
     @State private var selectedTab: MainTab = .chats
 
-    init(appEnv: AppEnvironment) {
+    init(appEnv: AppEnvironment, lists: MainListModels) {
         _appEnv = ObservedObject(wrappedValue: appEnv)
-        _contactsViewModel = StateObject(wrappedValue: ContactsListViewModel(appEnv: appEnv))
-        _chatsListViewModel = StateObject(wrappedValue: ChatsListViewModel(appEnv: appEnv))
-        _callsListViewModel = StateObject(wrappedValue: CallsListViewModel(appEnv: appEnv))
+        contactsViewModel = lists.contacts
+        chatsListViewModel = lists.chats
+        callsListViewModel = lists.calls
     }
 
     var body: some View {
@@ -56,9 +57,6 @@ struct MainTabScreen: View {
                 }
             }
         )
-        .task {
-            await callsListViewModel.activate()
-        }
         .task(id: selectedTab) {
             switch selectedTab {
             case .chats:
@@ -69,17 +67,6 @@ struct MainTabScreen: View {
 
             case .calls, .settings:
                 break
-            }
-        }
-        .onChange(of: appEnv.accountsRevision) { _, _ in
-            Task {
-                await chatsListViewModel.accountsDidChange()
-            }
-            Task {
-                await contactsViewModel.accountsDidChange()
-            }
-            Task {
-                await callsListViewModel.accountsDidChange()
             }
         }
     }

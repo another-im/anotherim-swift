@@ -6,6 +6,7 @@ import SwiftUI
 /// are out; a search over nicks and JIDs; a tap opens the occupant card.
 struct RoomMembersScreen: View {
     @Environment(\.router) private var router
+    @Environment(\.chatPane) private var chatPane
     @EnvironmentObject private var env: AppEnvironment
     @ObservedObject var room: RoomViewModel
 
@@ -75,7 +76,7 @@ struct RoomMembersScreen: View {
         .sheet(item: $selected) { row in
             OccupantSheet(room: room, nick: row.occupant != nil ? row.nick : "", memberJID: row.member?.jid, onMessage: { jid in
                 selected = nil
-                router.showScreen(.push) { _ in
+                router.showChat(in: chatPane, owner: room.owner, peer: jid) {
                     ChatScreen(viewModel: ChatViewModel(appEnv: env, owner: room.owner, peer: jid))
                 }
             })

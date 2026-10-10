@@ -5,6 +5,8 @@ import UIKit
 enum SettingsPresentation: Equatable {
     case tab
     case welcome
+    /// Pushed in the desktop layout's list pane, from the chat list's menu.
+    case pane
 }
 
 struct SettingsScreen: View {
@@ -44,7 +46,7 @@ struct SettingsScreen: View {
             title: String(localized: .settingsMainTitle),
             subtitle: nil,
             leading: {
-                if presentation == .welcome {
+                if presentation != .tab {
                     SharedTopBarButton(
                         image: Image(systemName: "chevron.left"),
                         action: {
@@ -421,7 +423,7 @@ private extension SettingsScreen {
             LoginScreen(
                 viewModel: LoginViewModel(appEnv: env),
                 onCompleted: { _ in
-                    guard presentation == .tab else { return }
+                    guard presentation != .welcome else { return }
                     router.dismissScreenStack()
                 }
             )
@@ -433,7 +435,7 @@ private extension SettingsScreen {
             RegistrationScreen(
                 viewModel: RegistrationViewModel(appEnv: env),
                 onCompleted: { _ in
-                    guard presentation == .tab else { return }
+                    guard presentation != .welcome else { return }
                     router.dismissScreenStack()
                 }
             )
@@ -497,7 +499,7 @@ private struct SettingsActivityView: UIViewControllerRepresentable {
     func updateUIViewController(_: UIActivityViewController, context _: Context) {}
 }
 
-private extension XMPPConnectionState {
+extension XMPPConnectionState {
     func label(enabled: Bool) -> String {
         guard enabled else { return String(localized: .settingsAccountsStatusDisabled) }
 

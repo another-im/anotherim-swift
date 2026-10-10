@@ -506,8 +506,10 @@ private extension ChatScreenViewMessage {
         message.isOutgoing
     }
 
+    /// 70% of a phone's width; on a desk no wider than the web client's
+    /// bubbles (message-row.ts, `min(72ch, 78%)`), not 70% of the display.
     var maxWidth: CGFloat {
-        UIScreen.main.bounds.width * 0.70
+        min(UIScreen.main.bounds.width * 0.70, 560)
     }
 
     var metaColor: Color {

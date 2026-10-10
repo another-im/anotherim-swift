@@ -8,6 +8,7 @@ import UIKit
 /// unblock, remove.
 struct ContactInfoScreen: View {
     @Environment(\.router) private var router
+    @Environment(\.chatPane) private var chatPane
     @EnvironmentObject private var env: AppEnvironment
     @EnvironmentObject private var avatars: AvatarService
     @StateObject private var viewModel: ContactInfoViewModel
@@ -397,7 +398,7 @@ private extension ContactInfoScreen {
     }
 
     func openChat() {
-        router.showScreen(.push) { _ in
+        router.showChat(in: chatPane, owner: viewModel.owner, peer: viewModel.peerJID) {
             ChatScreen(viewModel: .init(
                 appEnv: env,
                 owner: viewModel.owner,

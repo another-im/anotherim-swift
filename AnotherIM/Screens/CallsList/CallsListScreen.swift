@@ -6,10 +6,13 @@ struct CallsListScreen: View {
     @ObservedObject private var viewModel: CallsListViewModel
 
     private let isActive: Bool
+    /// Set when pushed in the desktop list pane (DesktopScreen), which it goes back from.
+    private let onBack: (() -> Void)?
 
-    init(viewModel: CallsListViewModel, isActive: Bool) {
+    init(viewModel: CallsListViewModel, isActive: Bool, onBack: (() -> Void)? = nil) {
         self.viewModel = viewModel
         self.isActive = isActive
+        self.onBack = onBack
     }
 
     var body: some View {
@@ -18,7 +21,12 @@ struct CallsListScreen: View {
                 title: String(localized: .tabsNameCalls),
                 subtitle: viewModel.loadError == nil
                     ? nil
-                    : String(localized: .callsListErrorRefreshFailed)
+                    : String(localized: .callsListErrorRefreshFailed),
+                leading: {
+                    if let onBack {
+                        SharedTopBarButton(image: Image(systemName: "chevron.left"), action: onBack)
+                    }
+                }
             )
             .background(SharedStyle.Colors.Background.light)
             .onChange(of: isActive, initial: true) { _, active in

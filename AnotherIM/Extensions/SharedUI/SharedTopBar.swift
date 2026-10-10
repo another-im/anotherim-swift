@@ -92,26 +92,33 @@ private struct SharedTopBarView<Leading: View, Trailing: View, Expandable: View>
 
     @Binding var scrollGeometry: ScrollGeometry?
 
+    @ObservedObject private var chrome = MacWindowChrome.shared
+    /// Where this bar sits in the window, for the Mac's window buttons.
+    @State private var frameInWindow: CGRect = .zero
+
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: SharedStyle.Spacing.small) {
                 HStack(spacing: SharedStyle.Spacing.small) {
                     leading()
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: hasTitle ? .infinity : nil, alignment: .leading)
 
-                titleView
-                    .frame(maxWidth: .infinity)
+                if hasTitle {
+                    titleView
+                        .frame(maxWidth: .infinity)
+                } else {
+                    Spacer(minLength: 0)
+                }
 
                 HStack(spacing: SharedStyle.Spacing.small) {
                     trailing()
                 }
-                .frame(maxWidth: .infinity, alignment: .trailing)
-
-                //
+                .frame(maxWidth: hasTitle ? .infinity : nil, alignment: .trailing)
             }
             .frame(height: SharedStyle.TopBar.height)
             .padding(.horizontal, SharedStyle.Padding.default)
+            .padding(.leading, windowControlsRoom)
             .padding(.bottom, SharedStyle.Spacing.small)
 
             expandable($scrollGeometry)
@@ -126,6 +133,27 @@ private struct SharedTopBarView<Leading: View, Trailing: View, Expandable: View>
                     .frame(height: 1)
             }
         }
+        .onGeometryChange(for: CGRect.self) { proxy in
+            proxy.frame(in: .global)
+        } action: { frame in
+            frameInWindow = frame
+        }
+    }
+
+    /// Without a title the leading items keep to their content and the
+    /// trailing ones go to the far end (the desktop chat list's header).
+    private var hasTitle: Bool {
+        title != nil || subtitle != nil
+    }
+
+    /// On the Mac, a bar whose start is under the floating window buttons
+    /// (the window's top left; MacWindowChrome) begins after them; any
+    /// other bar -- the chat pane's, a sheet's -- and every bar on iOS has
+    /// `leadingInset` 0 or starts clear of them.
+    private var windowControlsRoom: CGFloat {
+        let inset = chrome.leadingInset
+        guard inset > 0, frameInWindow.minY < chrome.rowHeight else { return 0 }
+        return max(0, inset - frameInWindow.minX - SharedStyle.Padding.default)
     }
 
     private var titleView: some View {

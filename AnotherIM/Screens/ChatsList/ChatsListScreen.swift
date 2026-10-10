@@ -4,13 +4,18 @@ import SwiftUI
 struct ChatsListScreen: View {
     @EnvironmentObject private var env: AppEnvironment
     @Environment(\.router) private var router
+    @Environment(\.chatPane) private var chatPane
     @ObservedObject private var viewModel: ChatsListViewModel
     private let onNewChat: () -> Void
+    /// The desktop layout's header (DesktopScreen); nil on the phone, with its tabs.
+    private let desktop: DesktopListActions?
     @State private var showsNewGroup = false
     @State private var showsJoinGroup = false
+    @State private var showsSearchField = false
 
-    init(viewModel: ChatsListViewModel, onNewChat: @escaping () -> Void) {
+    init(viewModel: ChatsListViewModel, desktop: DesktopListActions? = nil, onNewChat: @escaping () -> Void) {
         self.viewModel = viewModel
+        self.desktop = desktop
         self.onNewChat = onNewChat
     }
 
@@ -43,33 +48,13 @@ struct ChatsListScreen: View {
         .refreshable {
             await viewModel.refresh()
         }
-        .sharedTopBar(
-            title: String(localized: .chatsListTitle),
+        .modifier(ChatsListTopBar(
+            desktop: desktop,
             subtitle: topBarSubtitle,
-            trailing: {
-                Menu {
-                    Button(String(localized: .chatsListNewChat), systemImage: "person", action: onNewChat)
-                    Button(String(localized: "Rooms.new.title", defaultValue: "New group"), systemImage: "person.3") {
-                        showsNewGroup = true
-                    }
-                    Button(String(localized: "Rooms.join.title", defaultValue: "Join a group"), systemImage: "rectangle.portrait.and.arrow.forward") {
-                        showsJoinGroup = true
-                    }
-                } label: {
-                    Image(systemName: "square.and.pencil")
-                        .font(SharedStyle.Fonts.icon)
-                        .symbolRenderingMode(.hierarchical)
-                        .foregroundStyle(SharedStyle.Colors.Elements.active)
-                        .frame(width: SharedStyle.TopBar.actionsHeight, height: SharedStyle.TopBar.actionsHeight)
-                        .background {
-                            Circle()
-                                .fill(SharedStyle.Colors.Background.light)
-                                .shadow(color: .black.opacity(0.08), radius: 10, x: 0, y: 4)
-                        }
-                }
-                .accessibilityLabel(String(localized: .chatsListNewChat))
-            }
-        )
+            showsSearchField: $showsSearchField,
+            searchString: $viewModel.searchString,
+            composeMenu: { composeMenu }
+        ))
         .background(SharedStyle.Colors.Background.light)
         .sheet(isPresented: $showsNewGroup) {
             NewGroupSheet(onCreated: openRoom)
@@ -81,9 +66,45 @@ struct ChatsListScreen: View {
         }
     }
 
+    /// New chat, new group, join a group: the pencil's menu; on a desk
+    /// also Saved messages, as the web client's pencil has it.
+    private var composeMenu: some View {
+        Menu {
+            Button(String(localized: .chatsListNewChat), systemImage: "person", action: onNewChat)
+            if let desktop, let owner = desktop.account()?.id {
+                Button(String(localized: "ChatsList.savedMessages", defaultValue: "Saved messages"), systemImage: "bookmark") {
+                    desktop.openSavedMessages(owner)
+                }
+            }
+            Button(String(localized: "Rooms.new.title", defaultValue: "New group"), systemImage: "person.3") {
+                showsNewGroup = true
+            }
+            Button(String(localized: "Rooms.join.title", defaultValue: "Join a group"), systemImage: "rectangle.portrait.and.arrow.forward") {
+                showsJoinGroup = true
+            }
+        } label: {
+            if desktop != nil {
+                DesktopHeaderTool { Image(systemName: "square.and.pencil") }
+            } else {
+                Image(systemName: "square.and.pencil")
+                    .font(SharedStyle.Fonts.icon)
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(SharedStyle.Colors.Elements.active)
+                    .frame(width: SharedStyle.TopBar.actionsHeight, height: SharedStyle.TopBar.actionsHeight)
+                    .background {
+                        Circle()
+                            .fill(SharedStyle.Colors.Background.light)
+                            .shadow(color: .black.opacity(0.08), radius: 10, x: 0, y: 4)
+                    }
+            }
+        }
+        .menuIndicator(.hidden)
+        .accessibilityLabel(String(localized: .chatsListNewChat))
+    }
+
     /// A room just made or joined: straight into its chat.
     private func openRoom(owner: BareJID, room: BareJID) {
-        router.showScreen(.push) { _ in
+        router.showChat(in: chatPane, owner: owner, peer: room) {
             ChatScreen(viewModel: ChatViewModel(
                 appEnv: env,
                 owner: owner,
@@ -216,5 +237,60 @@ struct ChatsListScreen: View {
             .buttonStyle(.borderedProminent)
         }
         .containerRelativeFrame([.horizontal, .vertical])
+    }
+}
+
+/// The list's header: "Chats" with the pencil on the phone; on a desk, the
+/// web client's row -- us (the account menu), then search and the pencil -- with
+/// the search field under it while the glass has it out.
+private struct ChatsListTopBar<Compose: View>: ViewModifier {
+    @EnvironmentObject private var env: AppEnvironment
+    let desktop: DesktopListActions?
+    let subtitle: String?
+    @Binding var showsSearchField: Bool
+    @Binding var searchString: String
+    @ViewBuilder let composeMenu: () -> Compose
+
+    func body(content: Content) -> some View {
+        if let desktop {
+            content.sharedTopBar(
+                title: nil,
+                subtitle: nil,
+                leading: {
+                    DesktopListHeaderMe(avatars: env.avatars, account: desktop.account(), actions: desktop)
+                },
+                trailing: {
+                    HStack(spacing: 0) {
+                        Button {
+                            showsSearchField.toggle()
+                            if !showsSearchField {
+                                searchString = ""
+                            }
+                        } label: {
+                            DesktopHeaderTool { Image(systemName: "magnifyingglass") }
+                        }
+                        .buttonStyle(.plain)
+                        .keyboardShortcut("f", modifiers: .command)
+                        .accessibilityLabel(String(localized: "ChatsList.search", defaultValue: "Search"))
+
+                        composeMenu()
+                    }
+                },
+                expandable: { _ in
+                    if showsSearchField {
+                        SharedSearchBar(text: $searchString)
+                            .frame(height: SharedStyle.SearchBar.height)
+                    }
+                }
+            )
+        } else {
+            content.sharedTopBar(
+                title: String(localized: .chatsListTitle),
+                subtitle: subtitle,
+                trailing: {
+                    composeMenu()
+                }
+            )
+        }
     }
 }

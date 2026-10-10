@@ -27,6 +27,11 @@ struct RootScreen: View {
                 CallOverlay(calls: calls)
             }
         }
+        // The Mac's window: no title bar, the buttons over the header (MacWindowChrome).
+        .background {
+            MacWindowChromeAttacher()
+                .frame(width: 0, height: 0)
+        }
         .sheet(item: Binding(
             get: { env.pendingCertificate },
             set: { if $0 == nil { env.dismissPendingCertificate() } }
@@ -54,10 +59,8 @@ struct RootScreen: View {
             }
 
         case .main:
-            RouterView { _ in
-                MainTabScreen(appEnv: env)
-                    .id(env.clientScopeRevision)
-            }
+            MainScreen(appEnv: env)
+                .id(env.clientScopeRevision)
 
         case .failed(let reason):
             VStack(spacing: 16) {

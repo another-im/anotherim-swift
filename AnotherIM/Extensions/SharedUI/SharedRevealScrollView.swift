@@ -1,5 +1,11 @@
 import SwiftUI
 
+/// A scroll view with a field (search) pulled down from above its top, as
+/// on the phone. On a desk (AppLayout.desktop) there is no pull: the field
+/// stands above the list, and nothing follows the scroll offset, which on
+/// the Mac re-laid the hidden field out against the header without end and
+/// hung the app ("Observation tracking feedback loop detected", a
+/// UIFieldEditor; 2026-10-10).
 struct SharedRevealScrollView<Reveal: View, Content: View>: View {
     private let showsIndicators: Bool
     private let revealHeight: CGFloat
@@ -12,6 +18,7 @@ struct SharedRevealScrollView<Reveal: View, Content: View>: View {
     @State private var progress: CGFloat = 0
     @State private var isInteracting = false
     @State private var isPinned = false
+    @Environment(\.appLayout) private var layout
 
     init(
         showsIndicators: Bool = true,
@@ -30,6 +37,26 @@ struct SharedRevealScrollView<Reveal: View, Content: View>: View {
     }
 
     var body: some View {
+        if layout == .desktop || revealHeight <= 0 {
+            fixedBody
+        } else {
+            revealingBody
+        }
+    }
+
+    private var fixedBody: some View {
+        VStack(spacing: 0) {
+            if revealHeight > 0 {
+                reveal()
+                    .frame(height: revealHeight)
+            }
+            ScrollView(.vertical, showsIndicators: showsIndicators) {
+                content()
+            }
+        }
+    }
+
+    private var revealingBody: some View {
         ScrollView(.vertical, showsIndicators: showsIndicators) {
             content()
                 .offset(y: isPinned ? revealHeight * progress : 0)

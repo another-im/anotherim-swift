@@ -3,13 +3,17 @@ import UIKit
 
 /// The quote of the message a row answers (XEP-0461): the author, the first
 /// lines of the body, and the thumbnail of its first attachment when the
-/// message carried one (XEP-0264, a `data:` URI in `thumb`).
+/// message carried one (XEP-0264, a `data:` URI in `thumb`). In a bubble
+/// it is anotherim-js's quote: a bar at the left, the author over one line
+/// of the body, no card (`quoteInk`, the body's colour); over the composer,
+/// a card.
 struct ChatReplyPreview: View {
     let author: String
     let quotedBody: String?
     let retracted: Bool
     let attachments: [TackyAttachment]
     let accentColor: Color
+    var quoteInk: Color?
     let action: (() -> Void)?
 
     var body: some View {
@@ -27,7 +31,44 @@ struct ChatReplyPreview: View {
 }
 
 private extension ChatReplyPreview {
+    @ViewBuilder
     var content: some View {
+        if let quoteInk {
+            quote(ink: quoteInk)
+        } else {
+            card
+        }
+    }
+
+    func quote(ink: Color) -> some View {
+        HStack(alignment: .center, spacing: 8) {
+            if let attachment = previewAttachment {
+                attachmentPreview(attachment)
+            }
+
+            VStack(alignment: .leading, spacing: 0) {
+                Text(author)
+                    .font(SharedStyle.Fonts.body1semibold)
+                    .foregroundStyle(accentColor)
+                    .lineLimit(1)
+
+                Text(previewText)
+                    .font(SharedStyle.Fonts.body1)
+                    .foregroundStyle(ink)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+        }
+        .padding(.leading, 8)
+        .overlay(alignment: .leading) {
+            Rectangle()
+                .fill(accentColor)
+                .frame(width: 3)
+        }
+        .contentShape(Rectangle())
+    }
+
+    var card: some View {
         HStack(alignment: .center, spacing: SharedStyle.Spacing.small) {
             if let attachment = previewAttachment {
                 attachmentPreview(attachment)

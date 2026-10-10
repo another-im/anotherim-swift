@@ -567,7 +567,8 @@ private extension ChatScreenViewMessage {
             quotedBody: message.replyBody,
             retracted: false,
             attachments: [],
-            accentColor: metaColor,
+            accentColor: isOwn ? bodyInk : SharedStyle.Colors.Elements.active,
+            quoteInk: isOwn ? metaColor : SharedStyle.Colors.Text.sub,
             action: message.replyID.isEmpty ? nil : onOpenReply
         )
     }

@@ -125,7 +125,8 @@ targets:
       groups:
         - sharedVersioning
       base:
-        TARGETED_DEVICE_FAMILY: 1
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: true
         DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
         PRODUCT_BUNDLE_IDENTIFIER: im.narayana.anotherim.ios
         CODE_SIGN_ENTITLEMENTS: AnotherIM/AnotherIM.entitlements
@@ -243,6 +244,7 @@ targets:
         CODE_SIGN_ENTITLEMENTS: AnotherIMNotificationService/AnotherIMNotificationService.entitlements
         SWIFT_VERSION: "6"
         APPLICATION_EXTENSION_API_ONLY: true
+        SUPPORTS_MACCATALYST: true
     dependencies:
       - sdk: Security.framework
       - sdk: CryptoKit.framework

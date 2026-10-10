@@ -46,7 +46,8 @@ XCFRAMEWORK := $(PACKAGE_DIR)/AnotherTacky.xcframework
 
 # The slices and the deployment target. project.yml's deploymentTarget is the
 # same 18.1; the simulator slice is arm64 only (project.yml's EXCLUDED_ARCHS).
-IOS_SDKS ?= iphoneos iphonesimulator
+# maccatalyst (EXPERIMENTAL): the Mac Catalyst slice, for app-catalyst.
+IOS_SDKS ?= iphoneos iphonesimulator maccatalyst
 IOS_MIN  ?= 18.1
 
 # What platforms/ios.mk is told, on the command line: its XC_DIR is assigned
@@ -99,6 +100,8 @@ IOS_DESTINATION   ?= generic/platform=iOS Simulator
 # `xcodebuild -project AnotherIM.xcodeproj -scheme AnotherIM -showdestinations`
 # prints the spelling the installed Xcode takes.
 MACOS_DESTINATION ?= platform=macOS,arch=arm64,variant=Designed for iPad
+# Mac Catalyst (EXPERIMENTAL): the app as a Mac app, over the backend's maccatalyst slice.
+CATALYST_DESTINATION ?= platform=macOS,arch=arm64,variant=Mac Catalyst
 # The device archive.
 ARCHIVE_DESTINATION ?= generic/platform=iOS
 # The tests: a named simulator (xcodebuild test wants a concrete one).
@@ -120,7 +123,7 @@ XCODEBUILD_FLAGS ?=
 XCB = $(XCODEBUILD) -project $(PROJECT) -scheme $(SCHEME) -derivedDataPath $(DERIVED) $(XCODEBUILD_FLAGS)
 
 .PHONY: help all deps tacky-checkout check-make backend xcframework project \
-        app app-ios app-macos archive test clean clean-backend distclean
+        app app-ios app-macos app-catalyst archive test clean clean-backend distclean
 
 .DEFAULT_GOAL := help
 
@@ -189,6 +192,11 @@ app-ios: $(PACKAGE) project
 ##   (MACOS_DESTINATION, BUILD_SIGNING, CONFIG)
 app-macos: $(PACKAGE) project
 	$(XCB) -configuration $(CONFIG) -destination '$(MACOS_DESTINATION)' $(BUILD_SIGNING) build
+
+## app-catalyst: the app as a Mac Catalyst app (EXPERIMENTAL; CATALYST_DESTINATION,
+##   BUILD_SIGNING, CONFIG)
+app-catalyst: $(PACKAGE) project
+	$(XCB) -configuration $(CONFIG) -destination '$(CATALYST_DESTINATION)' $(BUILD_SIGNING) build
 
 ## archive: a Release device archive at build/AnotherIM.xcarchive, signed as
 ##   project.yml says unless ARCHIVE_SIGNING says otherwise (ARCHIVE,

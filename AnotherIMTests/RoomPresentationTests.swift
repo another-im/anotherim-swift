@@ -94,7 +94,7 @@ final class RoomPresentationTests: XCTestCase {
         state.apply(.omemoStatus(room: roomJID, status: status(enabled: false, eligible: false, reasons: ["anonymous"])))
         XCTAssertEqual(RoomPresentation.banner(state), .encryptionLost(reasons: ["anonymous"]))
         state.apply(.omemoStatus(room: roomJID, status: status(unreachable: [TackyTypes.OmemoUnreachableMember(jid: "b@x", reason: "no_devices")])))
-        if case .notSent(let members)? = RoomPresentation.banner(state) { XCTAssertEqual(members.map(\.jid), ["b@x"]) } else { XCTFail() }
+        if case .notSent(let members)? = RoomPresentation.banner(state) { XCTAssertEqual(members.map(\.jid), ["b@x"]) } else { XCTFail("no notSent banner") }
         state.apply(.error(room: roomJID, text: "forbidden"))
         if case .notSent? = RoomPresentation.banner(state) {} else { XCTFail("a refusal while we are in is a toast, not the join banner") }
         state.apply(.left(room: roomJID, nick: "me", involuntary: false, codes: []))
@@ -219,8 +219,11 @@ final class ChatListRuleTests: XCTestCase {
     func testARoomNeedsSomethingToIt() {
         let bare: [String: JSONValue] = ["jid": "r@c?join", "kind": "muc"]
         XCTAssertFalse(RoomPresentation.isListed(ChatEntry(.object(bare))), "a bookmark alone")
-        for (key, value) in [("last_activity", JSONValue.number(5)), ("autojoin", .bool(true)), ("invited", .bool(true)),
-                             ("room_state", .string("joining")), ("room_state", .string("joined")), ("draft", .string("hi"))] {
+        let activity: [(String, JSONValue)] = [
+            ("last_activity", .number(5)), ("autojoin", .bool(true)), ("invited", .bool(true)),
+            ("room_state", .string("joining")), ("room_state", .string("joined")), ("draft", .string("hi"))
+        ]
+        for (key, value) in activity {
             var args = bare
             args[key] = value
             XCTAssertTrue(RoomPresentation.isListed(ChatEntry(.object(args))), key)

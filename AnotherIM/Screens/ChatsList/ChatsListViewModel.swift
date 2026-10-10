@@ -564,13 +564,13 @@ enum ChatNotificationWithdrawal {
 
     static func withdraw(account: BareJID, chat: String) {
         let prefix = identifierPrefix(account: account, chat: chat)
-        let center = UNUserNotificationCenter.current()
-        center.getDeliveredNotifications { delivered in
+        UNUserNotificationCenter.current().getDeliveredNotifications { delivered in
             let identifiers = delivered
                 .map(\.request.identifier)
                 .filter { $0.hasPrefix(prefix) }
             guard !identifiers.isEmpty else { return }
-            center.removeDeliveredNotifications(withIdentifiers: identifiers)
+            // The shared center again rather than one captured: it is not Sendable.
+            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: identifiers)
         }
     }
 }

@@ -245,6 +245,8 @@ struct ICEServerSpec: Equatable, Sendable {
 /// One logged call for the history screen: a `calls history` row (or a
 /// `message New` whose `content.type == "call"`) with the chat it lives in.
 struct CallHistoryEntry: Equatable, Sendable, Identifiable {
+    // ID is the name Identifiable gives it.
+    // swiftlint:disable:next type_name
     struct ID: Hashable, Sendable {
         let owner: BareJID
         let timestamp: Int64

@@ -273,7 +273,7 @@ final class OMEMODevicesModel: ObservableObject {
             readOwnLabel()
 
         case .omemoTrustChanged(let jid, _) where isPeer(jid),
-             .omemoFingerprintChanged(let jid, _) where isPeer(jid):
+            .omemoFingerprintChanged(let jid, _) where isPeer(jid):
             await reloadList()
 
         case .connectionState(let state):

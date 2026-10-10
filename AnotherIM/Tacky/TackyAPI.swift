@@ -23,10 +23,6 @@ import Foundation
 /// request hangs a screen with nothing logged.
 struct TackyAPI: Sendable {
     let backend: TackyBackend
-
-    init(backend: TackyBackend) {
-        self.backend = backend
-    }
 }
 
 // MARK: - Accounts
@@ -1080,7 +1076,7 @@ extension TackyAPI {
 
     /// A CAPTCHA's bytes, once `register MediaReady` has named the field.
     func registerMedia(token: String, variable: String) async throws -> Data {
-        guard let data = try await backend.request(TackyWire.Register.media(`var`: variable, token: token)).base64Data else {
+        guard let data = try await backend.request(TackyWire.Register.media(var: variable, token: token)).base64Data else {
             throw TackyError.badReply("registration media is not base64")
         }
         return data
@@ -1281,9 +1277,16 @@ extension TackyAPI {
         try await backend.request(TackyWire.Search.submit(acc: acc, service: service, values: values, form: form.raw.objectValue))["rows"].arrayValue.map { ($0["jid"].stringValue, $0["fields"].objectValue.mapValues(\.stringValue)) }
     }
 
-    func adhocList(_ acc: String, jid: String) async throws -> [(node: String, name: String, jid: String)] {
+    /// One command of `adhoc list`.
+    struct AdhocCommand: Sendable {
+        let node: String
+        let name: String
+        let jid: String
+    }
+
+    func adhocList(_ acc: String, jid: String) async throws -> [AdhocCommand] {
         try await backend.request(TackyWire.Adhoc.list(acc: acc, jid: jid)).arrayValue.map {
-            ($0["node"].stringValue, $0["name"].stringValue, $0["jid"].stringValue)
+            AdhocCommand(node: $0["node"].stringValue, name: $0["name"].stringValue, jid: $0["jid"].stringValue)
         }
     }
 

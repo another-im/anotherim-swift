@@ -16,9 +16,8 @@ import Foundation
 ///
 /// One call at a time (`CXProviderConfiguration.maximumCallGroups = 1`): a
 /// second `Incoming` is refused as busy.
-// swiftlint:disable:next type_body_length
 @MainActor
-final class CallsModel: ObservableObject {
+final class CallsModel: ObservableObject { // swiftlint:disable:this type_body_length
     /// A VoIP push reported to CallKit before the backend saw the call;
     /// matched to the `calls Incoming` by sid.
     fileprivate struct PendingVoIPPush {

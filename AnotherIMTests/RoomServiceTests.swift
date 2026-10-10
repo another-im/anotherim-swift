@@ -326,7 +326,11 @@ final class RoomServiceTests: XCTestCase {
 
         transport.onSend = { [weak transport] frame in
             guard let transport, let token = frame.token else { return }
-            frame.method == "supported" ? transport.answer(token, true) : transport.fail(token, "forbidden")
+            if frame.method == "supported" {
+                transport.answer(token, true)
+            } else {
+                transport.fail(token, "forbidden")
+            }
         }
         let refused = await service.subscribeIfSupported(nick: "me")
         XCTAssertFalse(refused)

@@ -231,7 +231,9 @@ struct NewGroupSheet: View {
         }
     }
 
-    private var detailsForm: some View {
+    @ViewBuilder private var detailsForm: some View {
+        // Read here, on the main actor: the picker's label closure is not.
+        let avatarImage = avatar.flatMap { UIImage(data: $0) }
         Form {
             if accounts.count > 1 {
                 Picker(String(localized: "Rooms.account", defaultValue: "Account"), selection: Binding(get: { owner ?? accounts[0] }, set: { owner = $0 })) {
@@ -242,7 +244,7 @@ struct NewGroupSheet: View {
                 HStack(spacing: SharedStyle.Spacing.default) {
                     PhotosPicker(selection: $avatarItem, matching: .images) {
                         Group {
-                            if let avatar, let image = UIImage(data: avatar) {
+                            if let image = avatarImage {
                                 Image(uiImage: image).resizable().scaledToFill()
                             } else {
                                 Image(systemName: "camera.circle.fill").resizable()

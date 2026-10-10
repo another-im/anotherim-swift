@@ -62,12 +62,12 @@ struct ChatScreen: View {
         }
         .gradientBackground()
         .overlay(alignment: .top) {
-            historyPill
+            ChatHistoryPill(viewModel: viewModel)
                 .padding(.top, SharedStyle.TopBar.height + securityStatusHeight + SharedStyle.Padding.small)
         }
         .overlay {
             if showsJumpButton {
-                jumpButton
+                ChatJumpButton(bottomPadding: inputHeight + SharedStyle.Padding.small, action: jumpToLatest)
             }
         }
         .overlay(alignment: .bottom) {
@@ -633,57 +633,19 @@ private extension ChatScreen {
     }
 
     /// C1: the "older" pill -- Loading, Offline, or the error with Retry.
-    @ViewBuilder
-    var historyPill: some View {
-        if let error = viewModel.historyError {
-            HStack(spacing: SharedStyle.Spacing.small) {
-                Image(systemName: "exclamationmark.triangle")
-                Text(error)
-                    .lineLimit(1)
-                Button(String(localized: .globalRetry), action: viewModel.retry)
-                    .buttonStyle(.borderless)
-            }
-            .font(SharedStyle.Fonts.sub1)
-            .foregroundStyle(SharedStyle.Colors.Text.main)
-            .padding(.horizontal, SharedStyle.Padding.medium)
-            .padding(.vertical, 6)
-            .materialBackground(cornerRadius: SharedStyle.CornerRadius.big)
-        } else if viewModel.isLoadingOlder, !viewModel.items.isEmpty {
-            ProgressView()
-                .controlSize(.small)
-                .padding(8)
-                .materialBackground(cornerRadius: SharedStyle.CornerRadius.big)
-        }
-    }
-
     var showsJumpButton: Bool {
         !isAtBottom || !viewModel.atTail
     }
 
     /// Jump to latest: a scroll when the window holds the tail, a reload from the newest page when it left it.
-    var jumpButton: some View {
-        VStack {
-            Spacer()
-            HStack {
-                Spacer()
-                Button {
-                    if viewModel.atTail {
-                        scrollCommand = .scrollToBottom(animated: true)
-                        scrollCommandToken &+= 1
-                    } else {
-                        viewModel.resetToBottom()
-                        scrollCommand = .scrollToBottom(animated: false)
-                        scrollCommandToken &+= 1
-                    }
-                } label: {
-                    Image(systemName: "arrow.down")
-                        .foregroundStyle(SharedStyle.Colors.Elements.active)
-                        .frame(width: 44, height: 44)
-                        .materialBackground(cornerRadius: SharedStyle.CornerRadius.big)
-                }
-                .padding(.trailing, SharedStyle.Padding.medium)
-                .padding(.bottom, inputHeight + SharedStyle.Padding.small)
-            }
+    func jumpToLatest() {
+        if viewModel.atTail {
+            scrollCommand = .scrollToBottom(animated: true)
+            scrollCommandToken &+= 1
+        } else {
+            viewModel.resetToBottom()
+            scrollCommand = .scrollToBottom(animated: false)
+            scrollCommandToken &+= 1
         }
     }
 }
@@ -825,99 +787,5 @@ private extension ChatScreen {
                 Text(String(localized: "ChatsList.actions.block"))
             }
         }
-    }
-}
-
-/// The occupant a sheet is about.
-struct OccupantReference: Identifiable, Equatable {
-    let nick: String
-    var id: String { nick }
-}
-
-// MARK: - Forward picker
-/// C7: the account's chats, Saved messages first, with a search; every
-/// ticked chat gets one `message forward` in list order.
-struct ChatForwardPicker: View {
-    @Environment(\.dismiss) private var dismiss
-
-    let owner: BareJID
-    let loadTargets: @MainActor () async -> [ChatEntry]
-    let onForward: ([String]) -> Void
-
-    @State private var entries: [ChatEntry] = []
-    @State private var selected: Set<String> = []
-    @State private var query = ""
-    @State private var isLoading = true
-
-    var body: some View {
-        NavigationStack {
-            Group {
-                if isLoading {
-                    ProgressView()
-                } else if filtered.isEmpty {
-                    ContentUnavailableView(String(localized: .chatsListSearchEmptyTitle), systemImage: "magnifyingglass")
-                } else {
-                    List(filtered) { entry in
-                        Button {
-                            if selected.contains(entry.jid) {
-                                selected.remove(entry.jid)
-                            } else {
-                                selected.insert(entry.jid)
-                            }
-                        } label: {
-                            HStack {
-                                Text(name(of: entry))
-                                    .foregroundStyle(SharedStyle.Colors.Text.main)
-                                    .lineLimit(1)
-                                Spacer()
-                                if selected.contains(entry.jid) {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .foregroundStyle(SharedStyle.Colors.Elements.active)
-                                } else {
-                                    Image(systemName: "circle")
-                                        .foregroundStyle(SharedStyle.Colors.Elements.inactive)
-                                }
-                            }
-                        }
-                    }
-                    .listStyle(.plain)
-                }
-            }
-            .searchable(text: $query)
-            .navigationTitle(String(localized: "Chat.message.actions.forward", defaultValue: "Forward…"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(String(localized: .globalCancel)) {
-                        dismiss()
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(String(localized: "Chat.forward.send", defaultValue: "Send")) {
-                        onForward(entries.map(\.jid).filter { selected.contains($0) })
-                        dismiss()
-                    }
-                    .disabled(selected.isEmpty)
-                }
-            }
-        }
-        .task {
-            entries = await loadTargets()
-            isLoading = false
-        }
-    }
-
-    private var filtered: [ChatEntry] {
-        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !needle.isEmpty else { return entries }
-        return entries.filter { name(of: $0).lowercased().contains(needle) || $0.jid.lowercased().contains(needle) }
-    }
-
-    private func name(of entry: ChatEntry) -> String {
-        if entry.selfChat || entry.bareJID == owner.rawValue {
-            return String(localized: .chatsListSelfNotes)
-        }
-        if !entry.name.isEmpty { return entry.name }
-        return (try? BareJID(chat: entry.jid))?.localpart ?? entry.bareJID
     }
 }

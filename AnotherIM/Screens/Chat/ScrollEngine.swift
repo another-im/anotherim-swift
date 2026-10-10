@@ -187,7 +187,13 @@ private struct ScrollEngineDiffItem<Base: Identifiable & Equatable>: Differentia
     private var isInterruptingScroll = false
     private var isScrollingToTop = false
     private var hasTriggeredTopLoad = false
-    private var pendingViewportState: (isAtBottom: Bool, topID: Item.ID?, bottomID: Item.ID?)?
+    private struct ViewportState {
+        let isAtBottom: Bool
+        let topID: Item.ID?
+        let bottomID: Item.ID?
+    }
+
+    private var pendingViewportState: ViewportState?
     private var isViewportPublicationScheduled = false
 
     private let reuseIdentifier = "ChatLayoutListHostingCell"
@@ -716,7 +722,7 @@ private extension ScrollEngineCoordinator {
     func publishViewportSignals(_ scrollView: UIScrollView) {
         let atBottom = isAtBottom(scrollView)
         let visibleIDs = visibleItemIDs(in: scrollView)
-        pendingViewportState = (atBottom, visibleIDs.top, visibleIDs.bottom)
+        pendingViewportState = ViewportState(isAtBottom: atBottom, topID: visibleIDs.top, bottomID: visibleIDs.bottom)
 
         guard !isViewportPublicationScheduled else { return }
         isViewportPublicationScheduled = true
@@ -771,35 +777,5 @@ private extension Array {
     subscript(safe index: Int) -> Element? {
         guard indices.contains(index) else { return nil }
         return self[index]
-    }
-}
-
-// MARK: - Self sizing cell
-@MainActor final class ScrollEngineHostingCell: UICollectionViewCell {
-    weak var collectionView: UICollectionView?
-
-    override func preferredLayoutAttributesFitting(_ layoutAttributes: UICollectionViewLayoutAttributes) -> UICollectionViewLayoutAttributes {
-        // swiftlint:disable:next force_cast
-        let fittedAttributes = layoutAttributes.copy() as! UICollectionViewLayoutAttributes
-
-        setNeedsLayout()
-        layoutIfNeeded()
-
-        let availableWidth = collectionView?.bounds.width ?? layoutAttributes.size.width
-
-        let targetSize = CGSize(
-            width: availableWidth,
-            height: UIView.layoutFittingCompressedSize.height
-        )
-
-        let fittedSize = contentView.systemLayoutSizeFitting(
-            targetSize,
-            withHorizontalFittingPriority: .required,
-            verticalFittingPriority: .fittingSizeLevel
-        )
-
-        fittedAttributes.size.width = availableWidth
-        fittedAttributes.size.height = ceil(fittedSize.height)
-        return fittedAttributes
     }
 }

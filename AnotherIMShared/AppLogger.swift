@@ -211,7 +211,7 @@ struct AppLogger: Sendable {
 
             let timestamp = timestampFormatter.string(from: Date())
             let process = Bundle.main.bundleIdentifier ?? "process"
-            guard let data = "\(timestamp) [\(process)] \(line)\n".data(using: .utf8) else { return }
+            let data = Data("\(timestamp) [\(process)] \(line)\n".utf8)
 
             let handle = try FileHandle(forWritingTo: fileURL)
             defer { try? handle.close() }

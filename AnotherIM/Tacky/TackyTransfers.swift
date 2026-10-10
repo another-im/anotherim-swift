@@ -171,7 +171,8 @@ enum AttachmentHTTPError: Error, LocalizedError, Equatable {
         case .tooLarge: String(localized: .chatAttachmentsErrorTooLarge)
         case .cancelled: String(localized: .globalCancel)
 
-        case .refused: String(
+        case .refused:
+            String(
                 localized: "Chat.attachments.error.refused",
                 defaultValue: "The file is on a server outside your account's domain; tap to load it anyway."
             )

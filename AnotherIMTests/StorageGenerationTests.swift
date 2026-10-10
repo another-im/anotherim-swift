@@ -6,17 +6,15 @@ import XCTest
 // files go once, and the backend's profile -- accounts and history -- is
 // never what is wiped.
 final class StorageGenerationTests: XCTestCase {
-    private var root: URL!
+    /// XCTest makes a fresh instance for every test, so each has its own.
+    private let root = FileManager.default.temporaryDirectory
+        .appendingPathComponent("storage-generation-\(UUID().uuidString)", isDirectory: true)
     /// The app-group container.
-    private var container: URL!
+    private var container: URL { root.appendingPathComponent("group", isDirectory: true) }
     /// The app's own Application Support, where the profile lives now.
-    private var base: URL!
+    private var base: URL { root.appendingPathComponent("private", isDirectory: true) }
 
     override func setUpWithError() throws {
-        root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("storage-generation-\(UUID().uuidString)", isDirectory: true)
-        container = root.appendingPathComponent("group", isDirectory: true)
-        base = root.appendingPathComponent("private", isDirectory: true)
         try FileManager.default.createDirectory(at: container, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
     }

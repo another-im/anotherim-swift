@@ -4948,7 +4948,7 @@ extension TackyTypes.Attachment: TackyWireValue, Codable {
 extension TackyTypes.AudioDevice: TackyWireValue, Codable {
     init(fromWire value: JSONValue) {
         self.init(
-            `default`: Bool(fromWire: value["default"]),
+            default: Bool(fromWire: value["default"]),
             id: value["id"].isNull ? nil : String(fromWire: value["id"]),
             name: value["name"].isNull ? nil : String(fromWire: value["name"]),
             raw: value
@@ -5819,7 +5819,7 @@ extension TackyTypes.FormField: TackyWireValue, Codable {
             required: Bool(fromWire: value["required"]),
             type: String(fromWire: value["type"]),
             value: [String](fromWire: value["value"]),
-            `var`: value["var"].isNull ? nil : String(fromWire: value["var"]),
+            var: value["var"].isNull ? nil : String(fromWire: value["var"]),
             raw: value
         )
     }
@@ -6923,7 +6923,7 @@ extension TackyTypes.MucRoomInfo: TackyWireValue, Codable {
             occupants: value["occupants"].isNull ? nil : Int(fromWire: value["occupants"]),
             passwordProtected: Bool(fromWire: value["password_protected"]),
             persistent: Bool(fromWire: value["persistent"]),
-            `public`: Bool(fromWire: value["public"]),
+            public: Bool(fromWire: value["public"]),
             raw: value
         )
     }
@@ -11576,7 +11576,7 @@ extension TackyTypes.MucInviteEvent: TackyEventArgs, Codable {
     init(fromWire value: JSONValue) {
         self.init(
             acc: String(fromWire: value["acc"]),
-            `continue`: value["continue"].isNull ? nil : String(fromWire: value["continue"]),
+            continue: value["continue"].isNull ? nil : String(fromWire: value["continue"]),
             from: value["from"].isNull ? nil : String(fromWire: value["from"]),
             jid: value["jid"].isNull ? nil : String(fromWire: value["jid"]),
             password: value["password"].isNull ? nil : String(fromWire: value["password"]),
@@ -13049,8 +13049,7 @@ extension TackyTypes.StorageDestroyedEvent: TackyEventArgs, Codable {
     }
 
     var wireValue: JSONValue {
-        var out = raw.objectValue
-        return .object(out)
+        .object(raw.objectValue)
     }
 
     init(from decoder: Decoder) throws {
@@ -13170,8 +13169,7 @@ extension TackyTypes.StorageUnlockedEvent: TackyEventArgs, Codable {
     }
 
     var wireValue: JSONValue {
-        var out = raw.objectValue
-        return .object(out)
+        .object(raw.objectValue)
     }
 
     init(from decoder: Decoder) throws {

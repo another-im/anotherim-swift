@@ -124,35 +124,37 @@ private extension ContactInfoScreen {
                         iconName: "document.on.document",
                         title: String(localized: .contactInfoCopyJidConfirmation)
                     ))
-                }
-            ) {
-                SharedAvatarView(
-                    iconType: avatars.iconType(for: viewModel.peerJID, account: viewModel.owner),
-                    iconSize: .profile,
-                    letterSource: viewModel.displayName
-                )
-                .contextMenu {
-                    Button(String(localized: "Contacts.Action.refreshAvatar", defaultValue: "Refresh avatar"), systemImage: "arrow.clockwise") {
-                        Task {
-                            await avatars.refresh(viewModel.peerJID, account: viewModel.owner)
+                },
+                avatar: {
+                    SharedAvatarView(
+                        iconType: avatars.iconType(for: viewModel.peerJID, account: viewModel.owner),
+                        iconSize: .profile,
+                        letterSource: viewModel.displayName
+                    )
+                    .contextMenu {
+                        Button(String(localized: "Contacts.Action.refreshAvatar", defaultValue: "Refresh avatar"), systemImage: "arrow.clockwise") {
+                            Task {
+                                await avatars.refresh(viewModel.peerJID, account: viewModel.owner)
+                            }
                         }
                     }
-                }
-            } actions: {
-                VStack(spacing: SharedStyle.Spacing.small) {
-                    if let own = viewModel.selfDescribedName {
-                        Text(String(localized: "ContactInfo.selfName", defaultValue: "Calls themselves \(own)"))
-                            .font(SharedStyle.Fonts.body3)
-                            .foregroundStyle(SharedStyle.Colors.Text.sub)
+                },
+                actions: {
+                    VStack(spacing: SharedStyle.Spacing.small) {
+                        if let own = viewModel.selfDescribedName {
+                            Text(String(localized: "ContactInfo.selfName", defaultValue: "Calls themselves \(own)"))
+                                .font(SharedStyle.Fonts.body3)
+                                .foregroundStyle(SharedStyle.Colors.Text.sub)
+                        }
+                        if viewModel.isBlocked {
+                            Label(String(localized: "Contacts.Status.blocked", defaultValue: "Blocked"), systemImage: "hand.raised.fill")
+                                .font(SharedStyle.Fonts.body3)
+                                .foregroundStyle(SharedStyle.Colors.Status.red)
+                        }
+                        headerActions
                     }
-                    if viewModel.isBlocked {
-                        Label(String(localized: "Contacts.Status.blocked", defaultValue: "Blocked"), systemImage: "hand.raised.fill")
-                            .font(SharedStyle.Fonts.body3)
-                            .foregroundStyle(SharedStyle.Colors.Status.red)
-                    }
-                    headerActions
                 }
-            }
+            )
         }
         .listRowBackground(Color.clear)
     }

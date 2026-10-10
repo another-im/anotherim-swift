@@ -1,3 +1,4 @@
+import SwiftfulRouting
 import SwiftUI
 
 struct ContactsListScreen: View {
@@ -191,6 +192,8 @@ struct ContactsListScreen: View {
 }
 
 private struct ContactListRowItem: Identifiable {
+    // ID is the name Identifiable gives it.
+    // swiftlint:disable:next type_name
     struct ID: Hashable {
         let owner: BareJID
         let jid: BareJID

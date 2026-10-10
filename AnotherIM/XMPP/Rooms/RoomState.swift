@@ -231,24 +231,10 @@ struct RoomState: Equatable, Sendable {
             }
 
         case .kicked(_, let nick, let actor, let reason):
-            if nick == me.nick, !nick.isEmpty {
-                exit = .kicked(actor: actor, reason: reason)
-                leaveRoom()
-            } else {
-                occupants[nick] = nil
-                typing[nick] = nil
-            }
+            removeOccupant(nick, exit: .kicked(actor: actor, reason: reason))
 
         case .banned(_, let nick, let actor, let reason):
-            if nick == me.nick, !nick.isEmpty {
-                exit = .banned(actor: actor, reason: reason)
-                leaveRoom()
-            } else {
-                occupants[nick] = nil
-                typing[nick] = nil
-                if members != nil { stale.insert(.members) }
-                if outcasts != nil { stale.insert(.outcasts) }
-            }
+            removeOccupant(nick, exit: .banned(actor: actor, reason: reason), changesLists: true)
 
         case .affiliationChanged(_, let target, let affiliation):
             applyAffiliation(target: target, affiliation: affiliation, nick: nil)
@@ -381,6 +367,23 @@ struct RoomState: Equatable, Sendable {
 
     private mutating func notify(_ kind: RoomNotice.Kind) {
         notice = RoomNotice(id: (notice?.id ?? 0) + 1, kind: kind)
+    }
+
+    /// `nick` put out by a moderator: when it is us we leave with `removal`;
+    /// anyone else goes from the list, and a ban (`changesLists`) leaves the
+    /// member and outcast lists we hold stale.
+    private mutating func removeOccupant(_ nick: String, exit removal: RoomExit, changesLists: Bool = false) {
+        if nick == me.nick, !nick.isEmpty {
+            exit = removal
+            leaveRoom()
+        } else {
+            occupants[nick] = nil
+            typing[nick] = nil
+            if changesLists {
+                if members != nil { stale.insert(.members) }
+                if outcasts != nil { stale.insert(.outcasts) }
+            }
+        }
     }
 
     private mutating func leaveRoom() {

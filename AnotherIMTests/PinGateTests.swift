@@ -82,8 +82,10 @@ final class PinGateTests: XCTestCase {
 
         status.value = "unlocked"
         await env.refreshAppState()
-        XCTAssertEqual(Set(transport.calls("setting", "set").map { $0.args["key"].stringValue }),
-                       ["send_chat_states", "send_chat_markers"])
+        XCTAssertEqual(
+            Set(transport.calls("setting", "set").map { $0.args["key"].stringValue }),
+            ["send_chat_states", "send_chat_markers"]
+        )
         XCTAssertEqual(transport.calls("conn", "resume").count, 1)
         XCTAssertEqual(transport.calls("conn", "set_active").last?.args["active"], .number(1))
         XCTAssertEqual(transport.calls("log", "set_level").count, 1)

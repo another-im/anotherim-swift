@@ -91,6 +91,9 @@ final class LibraryTransport: TackyTransport, @unchecked Sendable {
                 guard let userData, let json else { return }
                 let emitSink = Unmanaged<EmitSink>.fromOpaque(userData).takeUnretainedValue()
                 let bytes = UnsafeRawBufferPointer(start: json, count: length)
+                // Lenient on purpose: a malformed event still reaches the
+                // parser (U+FFFD in it), which refuses and logs it.
+                // swiftlint:disable:next optional_data_string_conversion
                 emitSink.deliver(String(decoding: bytes, as: UTF8.self))
             }, sink.toOpaque())
         }

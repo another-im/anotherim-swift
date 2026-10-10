@@ -4,8 +4,10 @@ import XCTest
 // The line under a chat's header, from `omemo is_enabled` and `omemo trust_list`.
 final class ChatSecurityStateTests: XCTestCase {
     private func row(_ device: Int, _ trust: String, active: Bool = true, newFingerprint: String = "") -> OmemoTrustRow {
-        OmemoTrustRow(["device": .number(Double(device)), "trust": .string(trust), "active": .bool(active),
-                       "fingerprint": "ab", "new_fingerprint": .string(newFingerprint)])
+        OmemoTrustRow([
+            "device": .number(Double(device)), "trust": .string(trust), "active": .bool(active),
+            "fingerprint": "ab", "new_fingerprint": .string(newFingerprint)
+        ])
     }
 
     func testTheSwitchComesFirst() {

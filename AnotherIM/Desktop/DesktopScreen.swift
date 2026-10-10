@@ -58,7 +58,6 @@ struct DesktopScreen: View {
         if let chat = pane.chat {
             RouterView { _ in
                 chat.make()
-                    .environment(\.isChatPaneRoot, true)
             }
             .id(chat.id)
         } else {

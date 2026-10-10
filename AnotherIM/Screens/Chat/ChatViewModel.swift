@@ -63,6 +63,9 @@ final class ChatViewModel: ObservableObject {
     @Published private(set) var lastError: String?
     @Published private(set) var scrollRequest: ChatScrollRequest?
     @Published private(set) var highlightedTimestamp: Int64?
+    /// The chat's pinned messages in pinning order (chatsync.tcl's urn:tacky:pins:0,
+    /// synced across the account's devices); `timestamp` 0 for one not stored here.
+    @Published private(set) var pinnedMessages: [TackyTypes.PinnedMessage] = []
     /// The composer's words; edited through `setDraftText` so the draft rule hears it.
     @Published private(set) var draftText = ""
 
@@ -243,6 +246,7 @@ final class ChatViewModel: ObservableObject {
             await refreshEntryIfNeeded()
             await refreshOMEMO()
             await refreshPeerDisplayName()
+            await refreshPinnedMessages()
         } catch {
             setError(error, operation: "start")
         }
@@ -660,7 +664,104 @@ final class ChatViewModel: ObservableObject {
     }
 
     private func rebuildItems() {
-        items = ChatScreenLayout.buildItems(messages, isGroupChat: isGroupChat, highlightedTimestamp: highlightedTimestamp)
+        items = ChatScreenLayout.buildItems(
+            messages,
+            isGroupChat: isGroupChat,
+            highlightedTimestamp: highlightedTimestamp,
+            pinnedTimestamps: Set(pinnedMessages.map(\.timestamp).filter { $0 > 0 })
+        )
+    }
+
+    // MARK: - Pinned messages
+
+    /// The account's own pins, as anotherim-js's state/pins.ts keeps them:
+    /// read when the chat opens and on every reconnect, then kept current by
+    /// `chats <PinnedMessages>`, here or from another device. Nothing is
+    /// told to the chat's peer.
+    func refreshPinnedMessages() async {
+        guard let api = try? appEnv.api() else { return }
+        do {
+            applyPinnedMessages(try await api.chatPinnedMessages(owner.rawValue, jid: chatJID))
+        } catch is CancellationError {
+        } catch {
+            setError(error, operation: "chats.pinnedMessages")
+        }
+    }
+
+    func isPinned(_ message: TackyMessage) -> Bool {
+        message.timestamp > 0 && pinnedMessages.contains { $0.timestamp == message.timestamp }
+    }
+
+    /// A retracted message, or one not stored yet, has nothing to pin.
+    func canPin(_ message: TackyMessage) -> Bool {
+        !message.retracted && message.timestamp > 0 && !message.isUnreadableRun
+    }
+
+    func togglePin(_ message: TackyMessage) {
+        guard canPin(message), let api = try? appEnv.api() else { return }
+        let pinned = isPinned(message)
+        Task {
+            do {
+                applyPinnedMessages(pinned
+                    ? try await api.chatUnpinMessage(owner.rawValue, jid: chatJID, timestamp: message.timestamp)
+                    : try await api.chatPinMessage(owner.rawValue, jid: chatJID, timestamp: message.timestamp))
+            } catch {
+                setError(error, operation: pinned ? "chats.unpinMessage" : "chats.pinMessage")
+            }
+        }
+    }
+
+    func unpin(timestamp: Int64) {
+        guard let api = try? appEnv.api() else { return }
+        Task {
+            do {
+                applyPinnedMessages(try await api.chatUnpinMessage(owner.rawValue, jid: chatJID, timestamp: timestamp))
+            } catch {
+                setError(error, operation: "chats.unpinMessage")
+            }
+        }
+    }
+
+    /// Land on a pinned message: in the window already, or the page around
+    /// it (`message goto`, as history.ts `gotoTimestamp`).
+    func gotoMessage(timestamp: Int64) {
+        guard timestamp > 0 else { return }
+        if messages.contains(where: { $0.timestamp == timestamp }) {
+            announce(anchor: timestamp)
+            return
+        }
+        guard let api = try? appEnv.api() else { return }
+        cancelAll()
+        let gen = begin(.goto)
+        let tag = self.tag(.goto)
+        inflightTasks[.goto] = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let result = try await api.messageGoto(owner.rawValue, chat: chatJID, date: timestamp, limit: ChatViewModel.pageSize, tag: tag)
+                guard inflight[.goto] == gen else { return }
+                finish(.goto)
+                let anchor = result.anchor
+                if anchor > 0, !messages.contains(where: { $0.timestamp == anchor }) {
+                    // A goto slice may not reach the tail, so it is not claimed.
+                    messages = []
+                    synced = 0
+                    atTail = false
+                    olderExhausted = false
+                    apply(result.messages)
+                }
+                announce(anchor: anchor)
+            } catch {
+                guard inflight[.goto] == gen else { return }
+                finish(.goto)
+                setError(error, operation: "message.goto")
+            }
+        }
+    }
+
+    private func applyPinnedMessages(_ pins: [TackyTypes.PinnedMessage]) {
+        guard pins != pinnedMessages else { return }
+        pinnedMessages = pins
+        rebuildItems()
     }
 
     // MARK: - Read markers (C12)
@@ -1254,6 +1355,7 @@ final class ChatViewModel: ObservableObject {
                 retry()
                 await refreshBlocking()
                 await refreshOMEMO()
+                await refreshPinnedMessages()
                 if !wasOnline { await refreshPeerDisplayName() }
             }
 
@@ -1363,6 +1465,10 @@ final class ChatViewModel: ObservableObject {
             guard isThisChat(jid) else { return }
             entry = nil
             updateCanSend()
+
+        case .pinnedMessages(let jid, let pins):
+            guard isThisChat(jid) else { return }
+            applyPinnedMessages(pins)
 
         case .draft(let jid, let text, let stamp):
             guard isThisChat(jid) else { return }

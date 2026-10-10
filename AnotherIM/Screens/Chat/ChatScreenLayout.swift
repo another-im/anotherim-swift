@@ -16,7 +16,8 @@ enum ChatScreenLayout {
     static func buildItems(
         _ messages: [TackyMessage],
         isGroupChat: Bool = false,
-        highlightedTimestamp: Int64? = nil
+        highlightedTimestamp: Int64? = nil,
+        pinnedTimestamps: Set<Int64> = []
     ) -> [ChatScreenItem] {
         guard !messages.isEmpty else { return [] }
 
@@ -50,7 +51,8 @@ enum ChatScreenLayout {
                         showsSenderName: shouldShowSenderName(isGroupChat: isGroupChat, isOwn: isOwn, groupPosition: groupPosition),
                         showsAvatar: shouldShowAvatar(isGroupChat: isGroupChat, isOwn: isOwn, groupPosition: groupPosition),
                         reservesAvatarSpace: isGroupChat,
-                        isHighlighted: highlightedTimestamp == current.timestamp
+                        isHighlighted: highlightedTimestamp == current.timestamp,
+                        isPinned: pinnedTimestamps.contains(current.timestamp)
                     )
                 )
             ))

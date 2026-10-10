@@ -22,7 +22,9 @@ final class MacWindowChrome: ObservableObject {
 
     /// From the window's left edge to the end of the zoom button plus air.
     @Published private(set) var leadingInset: CGFloat = 0
-    /// How far down from the window's top the buttons' row reaches.
+    /// How far down from the window's top the buttons' row reaches, in
+    /// this app's points; `leadingInset` is in them too. AppKit's are
+    /// `SharedStyle.Platform.scale` of these (Catalyst draws the app at 77%).
     let rowHeight: CGFloat = SharedStyle.TopBar.height
 
     #if targetEnvironment(macCatalyst)
@@ -83,8 +85,8 @@ final class MacWindowChrome: ObservableObject {
                     inset = max(inset ?? 0, placed)
                 }
             }
-            if let inset, inset != leadingInset {
-                leadingInset = inset
+            if let inset, inset / SharedStyle.Platform.scale != leadingInset {
+                leadingInset = inset / SharedStyle.Platform.scale
             }
         }
 
@@ -124,7 +126,7 @@ final class MacWindowChrome: ObservableObject {
                   let container = bar.value(forKey: "superview") as? NSObject,
                   let windowFrame = frame(of: window)
             else { return nil }
-            let height = MacWindowChrome.shared.rowHeight
+            let height = MacWindowChrome.shared.rowHeight * SharedStyle.Platform.scale
 
             // The container is in the window's non-flipped theme frame: its
             // origin at the bottom, so the top is the window's height less its own.

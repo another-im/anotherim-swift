@@ -21,10 +21,12 @@ enum SharedListRowIconSize {
             return 24.0
 
         case .small:
-            return 36.0
+            // The desktop list header's, anotherim-js's 36px.
+            return SharedStyle.Platform.pick(36, mac: 36)
 
         case .medium:
-            return 44.0
+            // A list row's and the chat header's, anotherim-js's 40px.
+            return SharedStyle.Platform.pick(44, mac: 40)
 
         case .large:
             return 100.0

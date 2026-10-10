@@ -523,7 +523,7 @@ enum TackyTypes {
         var otrState: TackyTypes.OtrState?
         /// A `kind secret` row's trust in the peer's fingerprint, the lock a host draws: `untrusted`, `smp` or `manual`; absent on other rows. Reserved at 0.9.9-alpha6 (module `otr`, OTR v3 secret chats; the implementation is on branch otr-v3-secret-chats): never set yet.
         var otrTrust: TackyTypes.OtrTrust?
-        /// The chat's 1-based place among the chats pinned to the top of the list, 0 for the rest (`chatlist pin` / `unpin`).
+        /// The chat's 1-based place among the chats pinned to the top of the list, 0 for the rest (`chatlist pin` / `unpin`). The order is synced across the account's devices, and a place may skip a number while a chat pinned on another device has no row on this one yet.
         var pinned: Int?
         /// Whether the row is a XEP-0045 private message with a room's occupant: its `jid` is `room@muc/nick`, the only chat JID with a resource, and `room`, `nick` and `room_name` say whose and where.
         var pm: Bool?
@@ -14120,7 +14120,7 @@ enum TackyWire {
             return TackyRequestFrame<[TackyTypes.ChatEntry]>(module: "chatlist", method: "get", args: args)
         }
 
-        /// Pin a chat to the foot of the pinned run.
+        /// Pin a chat to the foot of the pinned run. The pin order is the account's and synced to its other devices through the private PEP node urn:tacky:chatpins:0, sealed to the account's own devices and signed as drafts are (chatpinsync.tcl); a newer list from another device replaces it whole, and without an OMEMO identity it stays on this device. Pinning a pinned chat changes nothing. Fails on a chat the list has no row for.
         static func pin(acc: String, jid: String) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -14136,7 +14136,7 @@ enum TackyWire {
             return TackyRequestFrame<String>(module: "chatlist", method: "reopen", args: args)
         }
 
-        /// Unpin a chat.
+        /// Unpin a chat; the chats behind it move up. Synced as `pin` is; unpinning a chat that is not pinned changes nothing.
         static func unpin(acc: String, jid: String) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)

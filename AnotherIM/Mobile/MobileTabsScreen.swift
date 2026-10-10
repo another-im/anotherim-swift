@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The phone layout: the four tabs, each list's model MainScreen's.
-struct MainTabScreen: View {
+/// The mobile layout (AppLayout.mobile): the four tabs, each list's model MainScreen's.
+struct MobileTabsScreen: View {
     @ObservedObject private var appEnv: AppEnvironment
     @ObservedObject private var contactsViewModel: ContactsListViewModel
     @ObservedObject private var chatsListViewModel: ChatsListViewModel

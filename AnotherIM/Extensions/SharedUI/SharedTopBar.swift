@@ -92,6 +92,7 @@ private struct SharedTopBarView<Leading: View, Trailing: View, Expandable: View>
 
     @Binding var scrollGeometry: ScrollGeometry?
 
+    @Environment(\.appLayout) private var layout
     @ObservedObject private var chrome = MacWindowChrome.shared
     /// Where this bar sits in the window, for the Mac's window buttons.
     @State private var frameInWindow: CGRect = .zero
@@ -117,9 +118,10 @@ private struct SharedTopBarView<Leading: View, Trailing: View, Expandable: View>
                 .frame(maxWidth: hasTitle ? .infinity : nil, alignment: .trailing)
             }
             .frame(height: SharedStyle.TopBar.height)
-            .padding(.horizontal, SharedStyle.Padding.default)
+            .padding(.horizontal, SharedStyle.TopBar.gutter)
             .padding(.leading, windowControlsRoom)
-            .padding(.bottom, SharedStyle.Spacing.small)
+            // On a desk the row is the header, the web's 52px with no more under it.
+            .padding(.bottom, layout == .desktop ? 0 : SharedStyle.Spacing.small)
 
             expandable($scrollGeometry)
         }
@@ -153,7 +155,7 @@ private struct SharedTopBarView<Leading: View, Trailing: View, Expandable: View>
     private var windowControlsRoom: CGFloat {
         let inset = chrome.leadingInset
         guard inset > 0, frameInWindow.minY < chrome.rowHeight else { return 0 }
-        return max(0, inset - frameInWindow.minX - SharedStyle.Padding.default)
+        return max(0, inset - frameInWindow.minX - SharedStyle.TopBar.gutter)
     }
 
     private var titleView: some View {
@@ -195,7 +197,19 @@ struct SharedTopBarButton: View {
         self.action = action
     }
 
+    @Environment(\.appLayout) private var layout
+
     var body: some View {
+        switch layout {
+        case .desktop:
+            DesktopTopBarButton(image: image, isEnabled: isEnabled, action: action)
+
+        case .mobile:
+            mobileBody
+        }
+    }
+
+    private var mobileBody: some View {
         Button {
             action()
         } label: {

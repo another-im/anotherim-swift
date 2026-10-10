@@ -2,12 +2,15 @@ import SwiftUI
 
 /// One chat row: avatar, name, the last message (or the draft, NOTIFY.md §3),
 /// the unread badge with the crossed bell of a muted chat (NOTIFY.md §2), and
-/// the context menu with Mute / Unmute, Pin, Block / Unblock.
+/// the context menu with Mute / Unmute, Pin, Block / Unblock. Its measures
+/// are the layout's (ChatListRowStyle: MobileChatListRowStyle,
+/// DesktopChatListRowStyle).
 struct ChatListRow: View {
     @EnvironmentObject private var env: AppEnvironment
     @Environment(\.router) private var router
     @Environment(\.chatPane) private var chatPane
     @Environment(\.openChatKey) private var openChatKey
+    @Environment(\.appLayout) private var layout
     @ObservedObject var avatars: AvatarService
 
     let item: ChatListItem
@@ -24,16 +27,18 @@ struct ChatListRow: View {
 
     private var entry: ChatEntry { item.entry }
     private var isMuted: Bool { entry.isMuted() }
+    private var style: ChatListRowStyle { layout == .desktop ? .desktop : .mobile }
+    @State private var isHovered = false
 
     var body: some View {
-        HStack(spacing: SharedStyle.Spacing.default) {
+        HStack(spacing: style.avatarGap) {
             SharedAvatarView(
                 iconType: iconType,
                 iconSize: .medium,
                 letterSource: item.isSelfChat ? nil : displayName
             )
 
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: style.lineSpacing) {
                 HStack(spacing: 6) {
                     Text(displayName)
                         .foregroundStyle(nameColor)
@@ -82,10 +87,12 @@ struct ChatListRow: View {
                     } else if hasDraft {
                         draftLine
                     } else {
-                        encryptionStatusView
+                        if style.showsPadlock {
+                            encryptionStatusView
+                        }
                         Text(previewText)
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
-                            .font(SharedStyle.Fonts.body2)
+                            .font(style.previewFont)
                             .lineLimit(1)
                     }
 
@@ -122,11 +129,14 @@ struct ChatListRow: View {
                 }
             }
         }
-        .padding(.horizontal, SharedStyle.Padding.default)
-        .padding(.vertical, SharedStyle.Spacing.default)
+        .padding(.horizontal, style.horizontalPadding)
+        .padding(.vertical, style.verticalPadding)
         .background {
             ZStack {
                 SharedStyle.Colors.Background.light
+                if style.hoverTint, isHovered {
+                    SharedStyle.Colors.Text.sub.opacity(0.08)
+                }
                 // The chat open beside the list (the desktop layout).
                 if let peer = item.peer, openChatKey == ChatPaneModel.ChatKey(owner: item.owner, peer: peer) {
                     SharedStyle.Colors.Elements.active.opacity(0.12)
@@ -134,6 +144,7 @@ struct ChatListRow: View {
             }
         }
         .contentShape(Rectangle())
+        .onHover { isHovered = $0 }
         .onTapGesture(perform: openChat)
         .task {
             if let peer = item.peer {
@@ -144,9 +155,11 @@ struct ChatListRow: View {
             menuContent
         }
         .overlay(alignment: .bottom) {
-            Rectangle()
-                .frame(height: 1)
-                .foregroundStyle(SharedStyle.Colors.Background.dark)
+            if style.separators {
+                Rectangle()
+                    .frame(height: 1)
+                    .foregroundStyle(SharedStyle.Colors.Background.dark)
+            }
         }
     }
 
@@ -218,7 +231,7 @@ struct ChatListRow: View {
             Text(firstDraftLine)
                 .foregroundStyle(SharedStyle.Colors.Text.sub)
         }
-        .font(SharedStyle.Fonts.body2)
+        .font(style.previewFont)
         .lineLimit(1)
     }
 
@@ -268,6 +281,21 @@ struct ChatListRow: View {
             ))
         }
     }
+}
+
+/// A chat row's measures, the layout's own.
+struct ChatListRowStyle {
+    let avatarGap: CGFloat
+    let lineSpacing: CGFloat
+    let horizontalPadding: CGFloat
+    let verticalPadding: CGFloat
+    let previewFont: Font
+    /// A hairline under each row.
+    let separators: Bool
+    /// A tint under the pointer.
+    let hoverTint: Bool
+    /// The last message's padlock before its preview.
+    let showsPadlock: Bool
 }
 
 // MARK: - Preview text

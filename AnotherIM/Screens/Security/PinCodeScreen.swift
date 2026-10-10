@@ -113,7 +113,7 @@ private struct PinDotView: View {
 private enum Style {
     static let buttonSize: CGFloat = 80
     static let buttonSpacing: CGFloat = 24
-    static let buttonFont: Font = .system(size: 32, weight: .semibold, design: .rounded)
+    static let buttonFont: Font = .system(size: 32, weight: .semibold, design: SharedStyle.Fonts.design)
 }
 
 // MARK: - Keyboard

@@ -31,6 +31,8 @@ final class ChatsListViewModel: ObservableObject {
     /// The rows on screen, per account, filtered and sorted.
     @Published private(set) var chats: [BareJID: [ChatListItem]] = [:]
     @Published private(set) var totalUnreadCount: UInt64 = 0
+    /// The count last put on the app icon; -1 before the first.
+    private var appBadge = -1
     @Published private(set) var hasLoaded = false
     @Published private(set) var isRefreshing = false
     @Published private(set) var isSynchronizing = false
@@ -222,6 +224,20 @@ extension ChatsListViewModel {
     /// the same rule.
     nonisolated static func isListed(_ entry: ChatEntry) -> Bool {
         RoomPresentation.isListed(entry)
+    }
+
+    /// Pinned rows first, the first pinned on top (place 1, as anotherim-js's
+    /// `byPin`, so a pin order synced from another device reads the same),
+    /// then by the last activity, newest first.
+    nonisolated static func sorted(_ items: [ChatListItem]) -> [ChatListItem] {
+        items.sorted { lhs, rhs in
+            let lhsPinned = lhs.entry.pinned > 0
+            let rhsPinned = rhs.entry.pinned > 0
+            if lhsPinned != rhsPinned { return lhsPinned }
+            if lhsPinned, lhs.entry.pinned != rhs.entry.pinned { return lhs.entry.pinned < rhs.entry.pinned }
+            if lhs.entry.lastActivity != rhs.entry.lastActivity { return lhs.entry.lastActivity > rhs.entry.lastActivity }
+            return lhs.entry.jid < rhs.entry.jid
+        }
     }
 }
 
@@ -483,22 +499,27 @@ private extension ChatsListViewModel {
             }
         }
         totalUnreadCount = total
+        updateAppBadge()
+    }
+
+    /// The app icon's count -- the Dock's on the Mac, the Home Screen's on
+    /// an iPhone or iPad -- anotherim-js's rule (state/unread.ts): the rows'
+    /// unread over the accounts shown, a muted chat left out, mentions in
+    /// it too. Sent only when it changes.
+    private func updateAppBadge() {
+        var count = 0
+        for (owner, rows) in allChats {
+            for entry in rows.values where entry.unread > 0 && !entry.isMuted() && !isBlocked(entry.bareJID, owner: owner) {
+                count += Int(clamping: entry.unread)
+            }
+        }
+        guard count != appBadge else { return }
+        appBadge = count
+        UNUserNotificationCenter.current().setBadgeCount(count) { _ in }
     }
 
     func updateSynchronizingState() {
         isSynchronizing = !synchronizingOwners.isEmpty
-    }
-
-    /// Pinned rows first (by their pin order), then by the last activity, newest first.
-    static func sorted(_ items: [ChatListItem]) -> [ChatListItem] {
-        items.sorted { lhs, rhs in
-            let lhsPinned = lhs.entry.pinned > 0
-            let rhsPinned = rhs.entry.pinned > 0
-            if lhsPinned != rhsPinned { return lhsPinned }
-            if lhsPinned, lhs.entry.pinned != rhs.entry.pinned { return lhs.entry.pinned > rhs.entry.pinned }
-            if lhs.entry.lastActivity != rhs.entry.lastActivity { return lhs.entry.lastActivity > rhs.entry.lastActivity }
-            return lhs.entry.jid < rhs.entry.jid
-        }
     }
 
     func applyFilter() {

@@ -37,10 +37,6 @@ private struct ChatPaneKey: EnvironmentKey {
     static let defaultValue: ChatPaneModel? = nil
 }
 
-private struct IsChatPaneRootKey: EnvironmentKey {
-    static let defaultValue = false
-}
-
 private struct OpenChatKeyKey: EnvironmentKey {
     static let defaultValue: ChatPaneModel.ChatKey? = nil
 }
@@ -56,12 +52,6 @@ extension EnvironmentValues {
     var openChatKey: ChatPaneModel.ChatKey? {
         get { self[OpenChatKeyKey.self] }
         set { self[OpenChatKeyKey.self] = newValue }
-    }
-
-    /// Whether this is the chat at the root of the desktop chat pane, which has nothing to go back to.
-    var isChatPaneRoot: Bool {
-        get { self[IsChatPaneRootKey.self] }
-        set { self[IsChatPaneRootKey.self] = newValue }
     }
 }
 

@@ -75,6 +75,12 @@ targets:
       path: Info.plist
       properties:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        # An iPad turns: held sideways it is a desk (AppLayout.desktop), upright the phone's layout.
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
         UILaunchStoryboardName: launchscreen.storyboard
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true

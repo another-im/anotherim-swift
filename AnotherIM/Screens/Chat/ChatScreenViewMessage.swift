@@ -47,6 +47,8 @@ struct ChatScreenViewMessage: View {
     var onDeclineInvite: () -> Void = {}
     var onJoinCall: (Bool) -> Void = { _ in }
     var onDeclineCall: () -> Void = {}
+    /// Pin or unpin for this account (anotherim-js's message menu); nil where there is nothing to pin.
+    var onTogglePin: (() -> Void)?
 
     private var message: TackyMessage { container.message }
 
@@ -325,6 +327,13 @@ private extension ChatScreenViewMessage {
                     .foregroundStyle(metaColor)
             }
 
+            if container.config.isPinned {
+                Image(systemName: "pin.fill")
+                    .font(SharedStyle.Fonts.sub1)
+                    .foregroundStyle(metaColor)
+                    .accessibilityLabel(String(localized: "Chat.message.pinned", defaultValue: "Pinned"))
+            }
+
             if isOwn && !message.retracted {
                 SharedMessageDeliveryIndicator(
                     serverStatus: message.serverStatus,
@@ -410,6 +419,16 @@ private extension ChatScreenViewMessage {
 
         if !message.retracted, !message.body.isEmpty {
             Button(String(localized: .chatMessageActionsCopy), systemImage: "document.on.document", action: onCopy)
+        }
+
+        if let onTogglePin {
+            Button(
+                container.config.isPinned
+                    ? String(localized: "Chat.message.actions.unpin", defaultValue: "Unpin")
+                    : String(localized: "Chat.message.actions.pin", defaultValue: "Pin"),
+                systemImage: container.config.isPinned ? "pin.slash" : "pin",
+                action: onTogglePin
+            )
         }
 
         if canForward {

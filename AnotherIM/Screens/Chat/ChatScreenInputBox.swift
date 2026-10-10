@@ -140,6 +140,14 @@ private extension ChatScreenInputBox {
             .tint(SharedStyle.Colors.Shape.black)
             .focused($isFocused)
             .lineLimit(1 ... 10)
+            // A hardware keyboard sends on Return and breaks the line on
+            // Shift-Return, as anotherim-js's composer does (#onKeydown).
+            // The on-screen keyboard's Return never comes here.
+            .onKeyPress(.return, phases: .down) { press in
+                guard !press.modifiers.contains(.shift) else { return .ignored }
+                sendMessage()
+                return .handled
+            }
             .padding(.horizontal, SharedStyle.Padding.medium)
             .padding(.vertical, SharedStyle.Padding.small)
             .materialBackground()

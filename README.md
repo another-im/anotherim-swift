@@ -91,6 +91,44 @@ device, and the app past its PIN screen. The user's rule behind the layout
 (2026-09-24): a module's repository is cloned and built with `make` from
 it, without the superproject's contents.
 
+## Layouts: desktop and mobile
+
+One app, two layouts, picked at run time by `AppLayout`
+(`AnotherIM/Screens/Main/AppLayout.swift`) from the device and the window,
+and passed down the SwiftUI environment (`\.appLayout`):
+
+| Device | Layout |
+| --- | --- |
+| iPhone | mobile, always |
+| iPad held upright, or a Split View share under 720 pt | mobile |
+| iPad held sideways (720 pt or wider) | desktop |
+| Mac (Catalyst) window 720 pt or wider | desktop, else mobile |
+
+Where the code lives:
+
+- `AnotherIM/Mobile/`: what only the phone layout draws. The tabs
+  (`MobileTabsScreen`), the chat list's and the chat's headers, the chat row's
+  measures.
+- `AnotherIM/Desktop/`: what only the desktop layout draws, as anotherim-js's
+  app shell has it. The list beside the open chat (`DesktopScreen`), the
+  list's header with the account menu, the chat's header with the padlock,
+  call and ⋯ tools, the header tool, the chat row's measures.
+- `AnotherIM/Screens/`: everything both layouts share. Where a shared screen
+  differs, it hands over to the layout's own piece and holds no layout
+  code itself: `ChatHeader` → `MobileChatHeader`/`DesktopChatHeader`,
+  `ChatsListScreen` → `MobileChatsListHeader`/`DesktopChatsListHeader`,
+  `ChatListRowStyle.mobile`/`.desktop`. `Screens/Main` holds the switch
+  (`MainScreen`) and the chat pane's routing (`ChatPane`, `showChat(in:)`).
+
+The Mac platform differs from the iPad (not the layout): `SharedStyle.Platform`
+sets SF Pro at anotherim-js's sizes instead of SF Rounded, and converts the web
+client's CSS pixels for Catalyst's 77% scaling (`Platform.web(_:)`).
+`MacWindowChrome` moves the window buttons.
+
+The app icon's unread count (the Dock on the Mac, the Home Screen on iOS) is
+set by `ChatsListViewModel.updateAppBadge`. It uses anotherim-js's rule:
+muted chats are left out.
+
 ## Push
 
 The app holds two APNs tokens and registers each with the server's App

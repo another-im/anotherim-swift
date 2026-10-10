@@ -47,6 +47,8 @@ enum XMPPEventKind: Equatable, Sendable {
     case chatUpdated(jid: String)
     /// `chats Draft {jid, text, ts}` (NOTIFY.md §3); `text` empty when the draft went.
     case draft(jid: String, text: String, stamp: String)
+    /// `chats <PinnedMessages>`: a chat's pinned messages, pinned here or on another device (chatsync.tcl).
+    case pinnedMessages(jid: String, pins: [TackyTypes.PinnedMessage])
     /// `notify Settings {jid, muted, mentions, until}` (NOTIFY.md §2).
     case notifySettings(jid: String, muted: Bool, mentions: Bool, until: String)
     /// `notify Notify {jid, timestamp, nick, body, unread, mention}`: a message worth an alert.
@@ -161,7 +163,7 @@ struct XMPPEvent: Equatable, Sendable {
         self.raw = raw
     }
 
-    // swiftlint:disable:next cyclomatic_complexity
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
     private static func kind(of event: TackyEvent) -> XMPPEventKind {
         let args = event.args
         let jid = event.jid
@@ -213,6 +215,8 @@ struct XMPPEvent: Equatable, Sendable {
 
         case ("chats", "Draft"):
             return .draft(jid: jid, text: args["text"].stringValue, stamp: args["ts"].stringValue)
+
+        case ("chats", "PinnedMessages"): return .pinnedMessages(jid: jid, pins: args["pins"].arrayValue.map(TackyTypes.PinnedMessage.init(fromWire:)))
 
         case ("notify", "Settings"):
             return .notifySettings(jid: jid, muted: args["muted"].boolValue, mentions: args["mentions"].boolValue, until: args["until"].stringValue)

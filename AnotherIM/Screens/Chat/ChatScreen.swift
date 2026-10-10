@@ -9,7 +9,7 @@ import UIKit
 struct ChatScreen: View {
     @Environment(\.router) private var router
     @Environment(\.chatPane) private var chatPane
-    @Environment(\.isChatPaneRoot) private var isChatPaneRoot
+    @Environment(\.appLayout) private var layout
     @EnvironmentObject private var env: AppEnvironment
     @StateObject private var viewModel: ChatViewModel
     @FocusState private var isInputFocused: Bool
@@ -73,29 +73,9 @@ struct ChatScreen: View {
         .overlay(alignment: .bottom) {
             mentionOverlay
         }
-        .sharedTopBar(
-            title: viewModel.title,
-            subtitle: viewModel.room?.subtitle ?? viewModel.subtitle,
-            titleAction: showConversationInfo,
-            background: .material(.ultraThinMaterial),
-            leading: {
-                // The desktop chat pane's own chat has nothing to go back to.
-                if !isChatPaneRoot {
-                    SharedTopBarButton(
-                        image: Image(systemName: "chevron.left"),
-                        action: {
-                            router.dismissScreen()
-                        }
-                    )
-                }
-            },
-            trailing: {
-                headerTrailing
-            },
-            expandable: { _ in
-                topSurface
-            }
-        )
+        .chatHeader(header, layout: layout) {
+            topSurface
+        }
         .overlay {
             if viewModel.isInitialLoading && viewModel.items.isEmpty {
                 ProgressView()
@@ -336,7 +316,8 @@ private extension ChatScreen {
                 },
                 onDeclineCall: {
                     viewModel.declineCall(message)
-                }
+                },
+                onTogglePin: viewModel.canPin(message) ? { viewModel.togglePin(message) } : nil
             )
 
         case .unreadableRun(let run):
@@ -387,7 +368,7 @@ private extension ChatScreen {
                         replyAuthorName: { message in
                             viewModel.isGroupChat && !message.nick.isEmpty ? message.nick : viewModel.title
                         },
-                        encryptionEnabled: viewModel.encryptionSwitch,
+                        encryptionEnabled: layout.padlockInComposer ? viewModel.encryptionSwitch : nil,
                         onToggleEncryption: viewModel.toggleEncryption,
                         onOpenSecurity: showEncryptionDetails,
                         onCancelEditing: {
@@ -423,38 +404,34 @@ private extension ChatScreen {
         )
     }
 
-    var headerTrailing: some View {
-        HStack(spacing: SharedStyle.Spacing.small) {
-            if let room = viewModel.room, room.isOnline, room.state.me.isPresent, !room.state.call.joined {
-                SharedTopBarButton(image: Image(systemName: "phone")) {
-                    Task {
-                        let started = room.state.call.active
-                            ? await room.joinCall(video: false)
-                            : await room.startCall(video: false)
-                        if started { showGroupCall() }
-                    }
-                }
-                .accessibilityLabel(String(localized: "Rooms.call.start", defaultValue: "Group call"))
-            }
-            if viewModel.canCall {
-                SharedTopBarButton(image: Image(systemName: "phone")) {
-                    viewModel.startCall(video: false)
-                }
-                .accessibilityLabel(String(localized: .contactInfoActionAudioCall))
-                SharedTopBarButton(image: Image(systemName: "video")) {
-                    viewModel.startCall(video: true)
-                }
-                .accessibilityLabel(String(localized: .contactInfoActionVideoCall))
-            }
+    /// What the header shows and does; the layout draws it (ChatHeader).
+    var header: ChatHeader<some View> {
+        ChatHeader(
+            title: viewModel.title,
+            subtitle: viewModel.room?.subtitle ?? viewModel.subtitle,
+            avatar: env.avatars.iconType(for: viewModel.peer, account: viewModel.owner),
+            isSelfChat: viewModel.isSelfChat,
+            encrypted: viewModel.encryptionSwitch,
+            canCall: viewModel.canCall,
+            groupCall: groupCallAction,
+            onBack: { router.dismissScreen() },
+            onInfo: showConversationInfo,
+            onToggleEncryption: viewModel.toggleEncryption,
+            onShowEncryption: showEncryptionDetails,
+            onCall: { viewModel.startCall(video: $0) },
+            menu: { headerMenu }
+        )
+    }
 
-            Menu {
-                headerMenu
-            } label: {
-                SharedAvatarView(
-                    iconType: env.avatars.iconType(for: viewModel.peer, account: viewModel.owner),
-                    iconSize: .medium,
-                    letterSource: viewModel.isSelfChat ? nil : viewModel.title
-                )
+    /// A room's call to start or join from the header, nil when there is none to offer.
+    var groupCallAction: (() -> Void)? {
+        guard let room = viewModel.room, room.isOnline, room.state.me.isPresent, !room.state.call.joined else { return nil }
+        return {
+            Task {
+                let started = room.state.call.active
+                    ? await room.joinCall(video: false)
+                    : await room.startCall(video: false)
+                if started { showGroupCall() }
             }
         }
     }
@@ -562,7 +539,7 @@ private extension ChatScreen {
     }
 
     var showsTopSurface: Bool {
-        showsSecurityStatus || roomBanner != nil
+        showsSecurityStatus || roomBanner != nil || ChatPinnedBar.shows(viewModel.pinnedMessages)
     }
 
     /// Everything above the history in one measured stack: its height is the
@@ -572,6 +549,12 @@ private extension ChatScreen {
     var topSurface: some View {
         if showsTopSurface {
             VStack(spacing: 0) {
+                ChatPinnedBar(
+                    pins: viewModel.pinnedMessages,
+                    messages: viewModel.messages,
+                    onGo: viewModel.gotoMessage(timestamp:),
+                    onUnpin: viewModel.unpin(timestamp:)
+                )
                 if showsSecurityStatus, let state = viewModel.securityState {
                     ChatScreenSecurityStatusView(
                         state: state,

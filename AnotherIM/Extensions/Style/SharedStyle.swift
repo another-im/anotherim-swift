@@ -152,30 +152,63 @@ enum SharedStyle {
         }
     }
 
+    /// What the platform draws with. Mac Catalyst draws this iPad app at
+    /// 77% ("Scaled to match iPad"), so on the Mac a size anotherim-js
+    /// gives in CSS pixels is `web(px)` points to come out the same on the
+    /// screen; on an iPhone or iPad a pixel is a point. Which layout is on
+    /// screen is AppLayout's, not this.
+    enum Platform {
+        #if targetEnvironment(macCatalyst)
+            static let isMac = true
+        #else
+            static let isMac = false
+        #endif
+
+        /// What one of this app's points is in the window's (AppKit's) points.
+        static let scale: CGFloat = isMac ? 0.77 : 1
+
+        /// anotherim-js's CSS pixels in this app's points.
+        static func web(_ pixels: CGFloat) -> CGFloat {
+            (pixels / scale).rounded()
+        }
+
+        /// The iOS value, or anotherim-js's pixels on the Mac.
+        static func pick(_ ios: CGFloat, mac pixels: CGFloat) -> CGFloat {
+            isMac ? web(pixels) : ios
+        }
+    }
+
+    /// SF Rounded on iOS; on the Mac the system's own face, SF Pro, at
+    /// anotherim-js's sizes (theme.css `--font` and `--font-size`: 16 large,
+    /// 14 body, 12 small, 11 tiny), as the user asked (2026-10-10: "system
+    /// beautiful apple fonts in UI like in JS client").
     enum Fonts {
-        static let head1l = Font.system(size: 34, weight: .light, design: .rounded)
-        static let head1r = Font.system(size: 34, weight: .regular, design: .rounded)
-        static let head1semibold = Font.system(size: 34, weight: .semibold, design: .rounded)
-        static let head2 = Font.system(size: 20, weight: .regular, design: .rounded)
-        static let head2semibold = Font.system(size: 20, weight: .semibold, design: .rounded)
-        static let title1 = Font.system(size: 18, weight: .semibold, design: .default)
-        static let title2semibold = Font.system(size: 16, weight: .semibold, design: .rounded)
-        static let body1 = Font.system(size: 18, weight: .regular, design: .rounded)
-        static let body1semibold = Font.system(size: 18, weight: .semibold, design: .rounded)
-        static let body2 = Font.system(size: 16, weight: .regular, design: .rounded)
-        static let body2semibold = Font.system(size: 16, weight: .semibold, design: .rounded)
-        static let body3 = Font.system(size: 14, weight: .regular, design: .rounded)
-        static let body3semibold = Font.system(size: 14, weight: .semibold, design: .rounded)
-        static let body4 = Font.system(size: 12, weight: .regular, design: .rounded)
-        static let sub1 = Font.system(size: 11, weight: .regular, design: .rounded)
-        static let sub2 = Font.system(size: 8, weight: .regular, design: .rounded)
-        static let icon = Font.system(size: 20, weight: .regular, design: .rounded)
+        static let design: Font.Design = Platform.isMac ? .default : .rounded
+
+        static let head1l = Font.system(size: 34, weight: .light, design: design)
+        static let head1r = Font.system(size: 34, weight: .regular, design: design)
+        static let head1semibold = Font.system(size: Platform.pick(34, mac: 22), weight: .semibold, design: design)
+        static let head2 = Font.system(size: Platform.pick(20, mac: 16), weight: .regular, design: design)
+        static let head2semibold = Font.system(size: Platform.pick(20, mac: 16), weight: .semibold, design: design)
+        static let title1 = Font.system(size: Platform.pick(18, mac: 16), weight: .semibold, design: .default)
+        static let title2semibold = Font.system(size: Platform.pick(16, mac: 14), weight: .semibold, design: design)
+        static let body1 = Font.system(size: Platform.pick(18, mac: 14), weight: .regular, design: design)
+        static let body1semibold = Font.system(size: Platform.pick(18, mac: 14), weight: .semibold, design: design)
+        static let body2 = Font.system(size: Platform.pick(16, mac: 14), weight: .regular, design: design)
+        static let body2semibold = Font.system(size: Platform.pick(16, mac: 14), weight: .semibold, design: design)
+        static let body3 = Font.system(size: Platform.pick(14, mac: 12), weight: .regular, design: design)
+        static let body3semibold = Font.system(size: Platform.pick(14, mac: 12), weight: .semibold, design: design)
+        static let body4 = Font.system(size: Platform.pick(12, mac: 11), weight: .regular, design: design)
+        static let sub1 = Font.system(size: Platform.pick(11, mac: 11), weight: .regular, design: design)
+        static let sub2 = Font.system(size: Platform.pick(8, mac: 8), weight: .regular, design: design)
+        static let icon = Font.system(size: Platform.pick(20, mac: 18), weight: .regular, design: design)
     }
 
     enum UIFonts {
         static let sub1: UIFont = {
-            let descriptor = UIFontDescriptor.preferredFontDescriptor(withTextStyle: .footnote).withDesign(.rounded) ?? UIFontDescriptor.preferredFontDescriptor(withTextStyle: .footnote)
-            return UIFont(descriptor: descriptor.withSize(10), size: 0)
+            let descriptor = UIFontDescriptor.preferredFontDescriptor(withTextStyle: .footnote)
+            let face = Platform.isMac ? descriptor : descriptor.withDesign(.rounded) ?? descriptor
+            return UIFont(descriptor: face.withSize(Platform.pick(10, mac: 11)), size: 0)
         }()
     }
 
@@ -185,8 +218,11 @@ enum SharedStyle {
     }
 
     enum TopBar {
-        static let height: CGFloat = 52
+        /// The web's `--header-height` on the Mac, the traffic lights' row.
+        static let height: CGFloat = Platform.pick(52, mac: 52)
         static let actionsHeight: CGFloat = 44
+        /// The web's `--gutter` at a bar's ends on the Mac.
+        static let gutter: CGFloat = Platform.pick(16, mac: 16)
     }
 
     enum SearchBar {

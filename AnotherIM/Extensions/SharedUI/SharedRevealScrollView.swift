@@ -58,6 +58,10 @@ struct SharedRevealScrollView<Reveal: View, Content: View>: View {
     }
 
     private func updateReveal(offsetY: CGFloat) {
+        // Nothing to reveal (the EmptyView init): no progress to keep, and
+        // overscroll / 0 would make it NaN, never equal to itself, so every
+        // scroll would change state.
+        guard revealHeight > 0 else { return }
         if canKeepRevealPresented() {
             isPinned = true
             setProgress(1, animated: true)
@@ -103,7 +107,7 @@ struct SharedRevealScrollView<Reveal: View, Content: View>: View {
     }
 
     private func settleReveal() {
-        guard !isPinned else { return }
+        guard revealHeight > 0, !isPinned else { return }
         if canKeepRevealPresented() || progress >= revealThreshold {
             isPinned = true
             setProgress(1, animated: true)

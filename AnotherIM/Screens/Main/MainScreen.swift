@@ -16,18 +16,15 @@ final class MainListModels: ObservableObject {
     }
 }
 
-/// The signed-in app: the phone's tabs, or on a desk -- the Mac, an iPad
-/// in a wide window -- the list and the open chat side by side
-/// (DesktopScreen), as anotherim-js switches its app shell at 720px (the
-/// user, 2026-10-10: "anotherim-js works on both desktop and Android. Same
-/// should be for Swift version").
+/// The signed-in app in the layout AppLayout picks: the phone's tabs
+/// (MobileTabsScreen), or on a desk -- the Mac, an iPad held sideways --
+/// the list and the open chat side by side (DesktopScreen), as
+/// anotherim-js switches its app shell at 720px (the user, 2026-10-10:
+/// "anotherim-js works on both desktop and Android. Same should be for
+/// Swift version").
 struct MainScreen: View {
-    /// anotherim-js's breakpoint (app-shell.ts, `max-width: 720px`).
-    static let desktopMinWidth: CGFloat = 720
-
     @ObservedObject private var appEnv: AppEnvironment
     @StateObject private var lists: MainListModels
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     init(appEnv: AppEnvironment) {
         _appEnv = ObservedObject(wrappedValue: appEnv)
@@ -36,13 +33,19 @@ struct MainScreen: View {
 
     var body: some View {
         GeometryReader { proxy in
-            if horizontalSizeClass == .regular, proxy.size.width >= Self.desktopMinWidth {
-                DesktopScreen(appEnv: appEnv, lists: lists)
-            } else {
-                RouterView { _ in
-                    MainTabScreen(appEnv: appEnv, lists: lists)
+            let layout = AppLayout.resolve(device: .current, size: proxy.size)
+            Group {
+                switch layout {
+                case .desktop:
+                    DesktopScreen(appEnv: appEnv, lists: lists)
+
+                case .mobile:
+                    RouterView { _ in
+                        MobileTabsScreen(appEnv: appEnv, lists: lists)
+                    }
                 }
             }
+            .environment(\.appLayout, layout)
         }
         .task {
             await lists.calls.activate()

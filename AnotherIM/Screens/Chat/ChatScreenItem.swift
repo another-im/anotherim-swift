@@ -55,6 +55,8 @@ struct ChatMessageContainerItem: Equatable, Sendable {
         let reservesAvatarSpace: Bool
         /// The row a jump landed on, tinted until the fade.
         let isHighlighted: Bool
+        /// Pinned by this account (chats pin_message), here or on another device.
+        var isPinned = false
     }
 
     let message: TackyMessage

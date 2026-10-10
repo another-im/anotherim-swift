@@ -514,7 +514,10 @@ enum TackyTypes {
         /// The chat's newest message, whole, in the shape `message/history` returns; absent when the chat has no history.
         var lastMessage: TackyTypes.Message?
         var mutedUntil: String?
+        /// The contact's roster name or the room's bookmark name; for a MUC PM the nick when nothing else names it.
         var name: String?
+        /// A room's: our own nick there, from its bookmark. A MUC PM's (`pm`): the occupant's nick in `room`.
+        var nick: String?
         var notify: String?
         /// A `kind secret` row's OTR session state (`otr state`); absent on other rows. Reserved at 0.9.9-alpha6 (module `otr`, OTR v3 secret chats; the implementation is on branch otr-v3-secret-chats): never set yet.
         var otrState: TackyTypes.OtrState?
@@ -522,8 +525,14 @@ enum TackyTypes {
         var otrTrust: TackyTypes.OtrTrust?
         /// The chat's 1-based place among the chats pinned to the top of the list, 0 for the rest (`chatlist pin` / `unpin`).
         var pinned: Int?
+        /// Whether the row is a XEP-0045 private message with a room's occupant: its `jid` is `room@muc/nick`, the only chat JID with a resource, and `room`, `nick` and `room_name` say whose and where.
+        var pm: Bool?
         /// CHATLIST.md §4: a 1:1 contact's best show (`available`, `chat`, `away`, `xa`, `dnd`), `""` offline and always for a room -- the dot on the row's avatar; tacky re-emits the row when it moves.
         var presence: String?
+        /// A MUC PM's (`pm`): the room's chat JID (`room@muc?join`), the chat to open for the room itself; absent on other rows.
+        var room: String?
+        /// A MUC PM's (`pm`): the room's bookmark name, `""` for a room without one (a front end falls back to the room's address); absent on other rows.
+        var roomName: String?
         var roomReason: String?
         /// Rooms only: `joined`, `joining`, `idle`, `disconnected` or `error`, and when it is `error`, the server's words for why.
         var roomState: String?
@@ -1034,9 +1043,9 @@ enum TackyTypes {
 
     /// Which media backend runs (media status).
     struct MediaStatus: Equatable, Sendable {
-        /// The backend open, "" when none opened.
+        /// The backend open, "" when none opened: the one asked for would not open at startup, the client started all the same, and calls are unavailable (`reason` says why; calls start and accept, groupcall start and join answer an error).
         var backend: String
-        /// Always 0: one native backend per build, and a backend that will not open is an error, never a switch to another (webrtc and datachannel were each other's fallback until 2026-10-05). Kept so a host that reads it still finds it.
+        /// Always 0: one native backend per build, and a backend that will not open leaves media unavailable, never a switch to another (webrtc and datachannel were each other's fallback until 2026-10-05). Kept so a host that reads it still finds it.
         var fallback: Bool
         /// Why the backend would not initialise, "" when it did.
         var reason: String
@@ -1100,7 +1109,7 @@ enum TackyTypes {
         var content: TackyTypes.MessageContent?
         var edited: Bool
         var editedTs: Int64
-        /// How the row is protected: `omemo` (OMEMO, either version), `otr` (reserved at 0.9.9-alpha6, never set yet: a row of an OTR v3 secret chat, kept on this device only), empty for cleartext, or `unreadable:<namespace>` for a message encrypted with a method tacky cannot read (XEP-0380; e.g. `unreadable:urn:xmpp:openpgp:0`), whose body is then tacky's notice naming the method, not the sender's fallback text.
+        /// How the row is protected: `omemo` (OMEMO, either version: `omemo_profiles` says which), `otr` (reserved at 0.9.9-alpha6, never set yet: a row of an OTR v3 secret chat, kept on this device only), empty for cleartext, or `unreadable:<namespace>` for a message encrypted with a method tacky cannot read (XEP-0380; e.g. `unreadable:urn:xmpp:openpgp:0`), whose body is then tacky's notice naming the method, not the sender's fallback text.
         var encryption: String?
         /// What tacky said about a failed send, in words for the user; absent when it said nothing.
         var error: String?
@@ -1135,6 +1144,8 @@ enum TackyTypes {
         var nick: String?
         /// XEP-0421 occupant id, the stable key a nick change does not move.
         var occupantId: String?
+        /// Since 1.0.0-beta2. The OMEMO versions of an `omemo` row, best first: `v2` (OMEMO 2) or `legacy` (OMEMO 0.3). A message received has the one that decrypted it; one of ours the ones it went out in -- one, or both when the chat's devices are mixed (the double envelope) -- recorded when its stanza is built and again when a retry or a finished upload builds it anew (then `message <Status>` carries it), and a correction's on the message it corrected. Empty or absent when unknown: a row stored before it was recorded, one still waiting for keys, a placeholder for a message that did not open, or a row of no OMEMO.
+        var omemoProfiles: [String]?
         var originId: String?
         var ownId: String?
         var reactions: [String: TackyTypes.Reaction]?
@@ -1158,6 +1169,8 @@ enum TackyTypes {
         var threadParent: String?
         /// Microseconds, and also the row's key within a chat.
         var timestamp: Int64
+        /// Since 1.0.0-beta2. OMEMO messages this device cannot read. `not_for_us` (the sender's device did not encrypt for this one: sent before this device was added, or by a client that does not trust it yet) or `crypto` (keyed for this device but it would not decrypt; tacky repairs the session on its own) on a placeholder row: one such message that arrived live, while online, shown as itself, its body tacky's notice. `run` on the chat's run row for one day (content type `unreadable`): every other such message of that day -- what a catch-up, a backfilled page, a room's history or the offline queue brought, and a live one that follows a placeholder or the run from the same sender -- counted there rather than stored. Neither kind is ever a chat list entry's `last_message`, counted as unread or notified; absent on every other row.
+        var unreadable: String?
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -1170,20 +1183,28 @@ enum TackyTypes {
         var active: Bool?
         /// `media` only.
         var attachments: [TackyTypes.Attachment]?
-        /// `text`; and on `invite` and `call_invite` the text that reads as the invitation for anything not drawing it (the sender's body, or one tacky wrote for a bodyless invite).
+        /// `text`; on `unreadable` an English line saying how many messages cannot be read; and on `invite` and `call_invite` the text that reads as the invitation for anything not drawing it (the sender's body, or one tacky wrote for a bodyless invite).
         var body: String?
         /// `media` only.
         var caption: String?
+        /// Since 1.0.0-beta2. `unreadable` only: how many OMEMO messages of the day this device could not read, `not_for_us` plus `crypto`.
+        var count: Int?
+        /// Since 1.0.0-beta2. `unreadable` only: how many of `count` were keyed for this device and would not decrypt.
+        var crypto: Int?
         /// `call` only.
         var direction: String?
         /// `call` only: milliseconds connected, 0 unless `state` is `ended`.
         var durationMs: Int?
+        /// Since 1.0.0-beta2. `unreadable` only: the stamp of the oldest message counted; the newest is `last_ts`, which is also the row's own timestamp (the run moves there as newer ones join it, told as `message <Removed>` and `<New>`).
+        var firstTs: Int64?
         /// `call_invite`: the XEP-0482 invite id the answers to it name.
         var id: String?
         /// `invite` and `call_invite`: who invites, as a bare JID; `""` when unknown (a relayed invite that does not say, a room occupant whose real JID the room hides). For a relayed (XEP-0045) invite it is only the room's word.
         var inviter: String?
         /// `contact` only (reserved): the shared contact's bare JID.
         var jid: String?
+        /// Since 1.0.0-beta2. `unreadable` only: the stamp of the newest message counted.
+        var lastTs: Int64?
         /// `location` only (reserved, XEP-0080): latitude in decimal degrees, WGS84.
         var lat: Double?
         /// `call_invite`: whether anyone is in the call, as its room last said (a hosted call's room is gone once empty). Only the chat's newest call invite is asked about, older ones read `false`; absent while the room has not answered, and the row comes again as `message <Edited>` once it has.
@@ -1194,6 +1215,8 @@ enum TackyTypes {
         var matches: [TackyTypes.TextRange]?
         /// `contact` only (reserved): the name the sender gave the contact, '' for none.
         var name: String?
+        /// Since 1.0.0-beta2. `unreadable` only: how many of `count` were not encrypted for this device.
+        var notForUs: Int?
         /// `poll` only (reserved): the poll as it stands, votes folded in.
         var poll: TackyTypes.Poll?
         /// `call`: the backend's reason text, often empty. `invite`: the inviter's reason, often empty.
@@ -1206,7 +1229,7 @@ enum TackyTypes {
         var state: String?
         /// `location` only (reserved, XEP-0080): a description of the place, '' for none.
         var text: String?
-        /// `text`; `media`; `call` for a one-to-one call that ended (see {@link messageCall}); `invite` for an invitation to a group chat (XEP-0045 mediated or XEP-0249 direct; `room`, `inviter`, `reason`, `state`, `body`), answered with `muc accept_invite` / `muc decline_invite`; `call_invite` for an invitation to a group call (XEP-0482 with XEP-0272 Muji; `room`, `id`, `inviter`, `video`, `state`, `active`, `live`, `body`), answered with `groupcall join` / `groupcall decline`. A `call_invite` is never a `call`: `call` stays the record of a finished one-to-one call. Reserved at 0.9.9-alpha6, sent and stored by nothing yet: `location` (XEP-0080; lat, lon, accuracy, text), `poll` (urn:tacky:poll:0; poll) and `contact` (urn:tacky:contact:0; jid, name). A host shows an unknown type as its fallback body.
+        /// `text`; `media`; `call` for a one-to-one call that ended (see {@link messageCall}); `invite` for an invitation to a group chat (XEP-0045 mediated or XEP-0249 direct; `room`, `inviter`, `reason`, `state`, `body`), answered with `muc accept_invite` / `muc decline_invite`; `call_invite` for an invitation to a group call (XEP-0482 with XEP-0272 Muji; `room`, `id`, `inviter`, `video`, `state`, `active`, `live`, `body`), answered with `groupcall join` / `groupcall decline`. A `call_invite` is never a `call`: `call` stays the record of a finished one-to-one call. Reserved at 0.9.9-alpha6, sent and stored by nothing yet: `location` (XEP-0080; lat, lon, accuracy, text), `poll` (urn:tacky:poll:0; poll) and `contact` (urn:tacky:contact:0; jid, name). Since 1.0.0-beta2, `unreadable` for a chat's run row of one day (Message.unreadable `run`; `count`, `not_for_us`, `crypto`, `first_ts`, `last_ts`, and a `body` in English for a host that draws no notice of its own). A host shows an unknown type as its fallback body.
         var type: String
         /// `call`; and `call_invite`: whether the inviter started it as a video call.
         var video: Bool?
@@ -1302,6 +1325,64 @@ enum TackyTypes {
         var jid: String
         /// The nick reserved for them, "" for none.
         var nick: String?
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// Who to show for a room, in the order to show them (muc people).
+    struct MucPeople: Equatable, Sendable {
+        /// How many people each group has, groups with none left out.
+        var groups: [String: Int]
+        /// The member list's state, as OmemoRoomStatus.member_list: the absent are known only where it is `complete` or `partial`; `none` for a room we are not in or whose readers are not known (not members-only and non-anonymous).
+        var list: String
+        /// What we may do about the room itself.
+        var me: TackyTypes.MucRoomCaps
+        /// Everyone in the room, by group (moderator, participant, visitor, other) and by nick within it, then every member who is not, by JID.
+        var people: [TackyTypes.MucPerson]
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// Someone to show for a room (muc people): an occupant, as `occupants` gives one, or a member not in the room. Modules may add fields; OMEMO adds `keys`. Other fields may arrive, as strings.
+    struct MucPerson: Equatable, Sendable {
+        /// owner, admin, member, none (or "" where the room said none).
+        var affiliation: String
+        /// What we may do to them, as for an occupant; all false for ourselves and the absent.
+        var caps: TackyTypes.OccupantCaps
+        /// `moderator`, `participant`, `visitor`, `other` (no role yet) or `absent` (a member not in the room).
+        var group: String
+        /// Their bare real JID, "" where the room shows none.
+        var jid: String
+        /// The same for one person across reads: their bare real JID, or `nick:<nick>` where the room shows none (or another of their nicks has it already).
+        var key: String
+        /// Their OMEMO keys as room_status counts them, for a member of a room that can use OMEMO; {} for anyone else, ourselves included.
+        var keys: TackyTypes.OmemoMemberKeys?
+        /// Their nick, "" for the absent.
+        var nick: String
+        /// room/nick, "" for the absent.
+        var occupant: String
+        /// As Occupant.occupant_id; "" for the absent.
+        var occupantId: String?
+        /// Whether they are in the room.
+        var present: Bool
+        /// moderator, participant, visitor, or none (the absent).
+        var role: String
+        /// Whether this is us.
+        var self_: Bool
+        /// As Occupant.show; "" for the absent.
+        var show: String?
+        /// As Occupant.status; "" for the absent.
+        var status: String?
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// What we may do about a room itself (MucPeople.me), as OccupantCaps is about one occupant.
+    struct MucRoomCaps: Equatable, Sendable {
+        /// We own the room: destroy_room.
+        var destroy: Bool
+        /// We are a visitor: request_voice.
+        var requestVoice: Bool
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -1438,7 +1519,7 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// Whether a chat is encrypted with OMEMO and why (omemo chat_state, <ChatState>): what is_enabled answers, whether it is the user's choice, and what the peer (or the room) allows.
+    /// Whether a chat is encrypted with OMEMO and why (omemo chat_state, <ChatState>): what is_enabled answers, whether it is the user's choice, what the peer (or the room) allows, and which OMEMO versions its recipients speak.
     struct OmemoChatState: Equatable, Sendable {
         /// What is_enabled answers: a message to the chat goes out encrypted.
         var enabled: Bool
@@ -1446,15 +1527,41 @@ enum TackyTypes {
         var explicit: Bool
         /// The chat's bare JID, or the room's.
         var jid: String
+        /// Since 1.0.0-beta2. The recipients (the peer, or members of a room) with a usable device that speaks OMEMO 0.3 alone (on a 0.3 device list and not on their OMEMO 2 one), sorted; whatever the mode, so under `modern` these are the ones not reached. Empty when there are none.
+        var legacyJids: [String]
         /// `yes`: the peer announces an OMEMO device, or has had one on record here (once seen with OMEMO a peer keeps the default on, so a withheld list cannot turn the chat to plaintext); `no`: every device list we speak is known and empty (no node, a server without PEP, a gateway's transport JID); `unknown`: a list is still to come (prepare_chat fetches them). For a room: `yes` when it is eligible (members-only, non-anonymous), `unknown` while it has not said, `no` otherwise.
         var peerSupports: String
+        /// Since 1.0.0-beta2. The OMEMO versions a message to the chat would be written in now, best first: `v2` (OMEMO 2), `legacy` (OMEMO 0.3), both (a chat whose recipients' devices are mixed gets the double envelope), or none while no device of theirs can be written to (lists still to come, none trusted, a chat without OMEMO). From the recipients' devices alone -- the peer's, or every member's of a room; our own other devices are not counted -- each usable for a send (trusted, or undecided under blind trust) under the best version its lists name that the chat's `mode` allows. Whether the chat is encrypted at all is `enabled`.
+        var profiles: [String]
         /// Why, as one word: `explicit` (on, switched on by the user), `default` (on by default: the peer has OMEMO, or its lists are still to come and a send waits for them), `off_by_user`, `peer_unsupported` (off by default: the peer announces no OMEMO device), `room_not_eligible`, `unavailable` (this build has no OMEMO).
         var reason: String
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
 
-    /// Which OMEMO profiles a chat speaks (omemo set_mode; reserved at 0.9.9-alpha6): legacy is OMEMO 0.3 alone, modern OMEMO 2 with XEP-0420 alone, auto both as the peer's devices demand.
+    /// One member's keys as a room message sees them (OmemoRoomStatus.members, MucPerson.keys): the keys of the devices still on their device list, counted by trust, and whether they need the user's attention.
+    struct OmemoMemberKeys: Equatable, Sendable {
+        /// They stop a send or would hold one up, or a key of theirs changed: they stopped the last one (`reason`), none of their devices would be encrypted to (no key known, all distrusted, or undecided ones that blind trust does not cover), an undecided key would not be encrypted to (blind trust off, or beside a verified one), or a key is compromised.
+        var attention: Bool
+        /// How many of the keys are compromised.
+        var compromised: Int
+        /// The member's bare JID.
+        var jid: String
+        /// How many keys: devices on their list whose key is known.
+        var keys: Int
+        /// Why they stopped the last send that failed closed (OmemoUnreachableMember.reason), "" when they did not.
+        var reason: String
+        /// How many of the keys are trusted.
+        var trusted: Int
+        /// How many of the keys are undecided.
+        var undecided: Int
+        /// How many of the keys are untrusted.
+        var untrusted: Int
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// Which OMEMO profiles a chat speaks (omemo mode, set_mode): auto (the default) both, each device under the newest it speaks, OMEMO 2 over OMEMO 0.3, with the double envelope when a chat's devices are mixed; legacy OMEMO 0.3 alone, every device on a legacy list (one on the OMEMO 2 list alone is not reached); modern OMEMO 2 with XEP-0420 alone (a device on the legacy list alone is not reached, and a peer or member with nothing else makes the send fail). What is read is never limited by it.
     enum OmemoMode: String, CaseIterable, Equatable, Hashable, Sendable, TackyWireValue, Codable {
         case legacy
         case modern
@@ -1482,7 +1589,7 @@ enum TackyTypes {
         }
     }
 
-    /// One identity our account has published (omemo own_devices): a device id on one of our device lists, or with a bundle on the server, under either OMEMO version -- OMEMO 2's too, which tacky neither reads nor writes while it is switched off (as it is for now) but which 0.9.9-alpha1 published and wipe_own_device can remove.
+    /// One identity our account has published (omemo own_devices): a device id on one of our device lists, or with a bundle on the server, under either OMEMO version.
     struct OmemoOwnDevice: Equatable, Sendable {
         /// The versions it has a bundle (its public keys) published under, `legacy` and/or `v2`.
         var bundles: [String]
@@ -1506,6 +1613,8 @@ enum TackyTypes {
 
     /// What OMEMO can do in one room, and what it did last (omemo room_status, <RoomStatus>). A room can use OMEMO when it is members-only and non-anonymous (XEP-0384 §5.7): only then does the room tell us every reader's real JID. A message to it is encrypted to every device of every member and to our own devices, under one profile every member lists a device under, `v2` first; a member none of whose devices can be encrypted to stops the send (it fails closed, as Conversations does) rather than being left out of it.
     struct OmemoRoomStatus: Equatable, Sendable {
+        /// How many of `members` need attention (OmemoMemberKeys.attention).
+        var attention: Int
         /// Whether the room can use OMEMO: `reasons` is empty.
         var eligible: Bool
         /// Whether messages to the room are encrypted: eligible, and not switched off (is_enabled with the room's JID answers the same). On by default, as a 1:1 chat is.
@@ -1514,8 +1623,10 @@ enum TackyTypes {
         var jid: String
         /// What the member list is made of: `complete` (the room's owner, admin and member lists, asked at the join, kept current by its presences and affiliation changes), `partial` (one or two of those lists refused: the members in them are missing unless seen in the room), `presence` (all refused: only the members seen in the room are known, and a member who never came in is not encrypted to), `pending` (being asked), `none` (not asked: not joined this connection, or not eligible).
         var memberList: String
-        /// The bare JIDs a message is encrypted to besides our own devices: every owner, admin and member, sorted. Only the room's word makes someone a member; an occupant with no affiliation is never one.
-        var members: [String]
+        /// Each member a message is encrypted to besides our own devices -- every owner, admin and member -- with their keys counted: those needing attention first, then by JID. Only the room's word makes someone a member; an occupant with no affiliation is never one. Until 1.0.0-beta2 this was the members' bare JIDs (list<jid>); each JID is now the entry's `jid`.
+        var members: [TackyTypes.OmemoMemberKeys]
+        /// Whether there is a switch to show: the room can use OMEMO, or it is on and can be switched off.
+        var offered: Bool
         /// The OMEMO version the last message went out under, `v2` or `legacy`; empty before one has.
         var profile: String
         /// Why the room cannot use OMEMO, empty when it can: `unknown` (the room has not said what it is: never joined, or its disco#info unanswered), `not_members_only` (anyone may join, so the readers are not known), `anonymous` (the room does not give its occupants' real JIDs). From the room's disco#info this connection, else from what it said last time, so a message written to a private room before the join is encrypted and waits for the join.
@@ -1532,19 +1643,19 @@ enum TackyTypes {
         var active: Bool
         /// The device id.
         var device: Int
-        /// The device is proven to speak `v2` but its OMEMO 2 device list, as fetched, no longer names it (or names it with no bundle to be had and no session): tacky does not fall back to OMEMO 0.3 for it, so nothing reaches it until its OMEMO 2 keys are back. A server withholding them is the attack this refuses; show it as a warning. Always false while OMEMO 2 is switched off (as it is for now: tacky speaks OMEMO 0.3 alone), when such a device is written in 0.3 like any other.
+        /// The device is proven to speak `v2` (a bundle that verified or a message that decrypted under it, kept for good) and is on a legacy list, but its OMEMO 2 device list, as fetched, no longer names it (or names it with no bundle to be had and no session): tacky does not fall back to OMEMO 0.3 for it under the modes that allow OMEMO 2 (auto, modern), so nothing reaches it until its OMEMO 2 keys are back, and a send to a chat it alone would read fails with {TACKY_OMEMO_TERMINAL DOWNGRADE}. A server withholding them is the attack this refuses; show it as a warning. Mode legacy, the user's own choice, writes it in 0.3.
         var downgrade: Bool?
         /// The identity key's fingerprint, lowercase hex; empty while no key has been seen.
         var fingerprint: String?
         /// The bare JID the device belongs to: the peer asked about, or for a room's list (trust_list with a room's JID) the member it is a device of.
         var jid: String?
-        /// The device's own name for itself (an OMEMO 2 device list's label), when its signature verified; empty otherwise, and always empty while OMEMO 2 is switched off (as it is for now), since no OMEMO 2 list is read.
+        /// The device's own name for itself (its OMEMO 2 device list's label), when its labelsig verifies under the device's pinned identity key; empty otherwise. For this device, the label set_device_label keeps.
         var label: String?
         /// When the device was last heard from: the time of its latest message that decrypted on this device (the server's or the archive's stamp when there is one we can vouch for, else when it arrived), to within an hour; 0 when none has. What a host shows as "last used". Our own other devices that go 90 days with none, and were seen no later than that, are taken off our device lists.
         var lastActive: Int64?
         /// The fingerprint of the key the device now claims when its identity key changed: a `compromised` device, or a `trusted` or `untrusted` one, which keeps its trust while the change waits for the user (what accept_identity would accept); empty otherwise.
         var newFingerprint: String?
-        /// The OMEMO versions the device speaks, newest first: `v2` (urn:xmpp:omemo:2) and `legacy` (eu.siacs.conversations.axolotl, OMEMO 0.3). From its device lists this connection and, kept for good, from a bundle that verified or a message that decrypted under that version. A message goes out under `v2` when any device of the chat speaks it, so a device that speaks only `legacy` does not read such a chat. While OMEMO 2 is switched off (as it is for now: tacky speaks OMEMO 0.3 alone, both ways) this is `legacy` alone or empty, whatever the device was once proven to speak.
+        /// The OMEMO versions the device speaks, newest first: `v2` (urn:xmpp:omemo:2) and `legacy` (eu.siacs.conversations.axolotl, OMEMO 0.3). From its device lists this connection and, kept for good, from a bundle that verified or a message that decrypted under that version. A message goes to each device under the newest version it speaks that the chat's mode allows (one key per device), so a chat with a `v2`-only device and a `legacy`-only one carries both elements. Identity, pin and trust are one whichever versions it speaks.
         var profiles: [String]?
         /// `undecided`, `trusted`, `untrusted`, or `compromised` (its identity key changed while it was undecided; only accept_identity clears it).
         var trust: String?
@@ -3560,6 +3671,20 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
+    /// `message Removed`: A row left the chat's history without a tombstone: the day's unreadable run (Message.unreadable `run`) moved to the stamp of a newer message that joined it, which comes next as `<New>`, or a placeholder row folded into that run. A view drops the row at `timestamp`.
+    struct MessageRemovedEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "message", name: "Removed")
+
+        /// The account the event is about.
+        var acc: String
+        /// The chat.
+        var jid: String
+        /// The row that went.
+        var timestamp: Int64
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
     /// `message Retracted`: A message was retracted.
     struct MessageRetractedEvent: Equatable, Sendable {
         static let event = TackyEventName(module: "message", name: "Retracted")
@@ -3585,6 +3710,8 @@ enum TackyTypes {
         var encryption: String?
         var failReason: String?
         var jid: String?
+        /// Since 1.0.0-beta2. The row's new `omemo_profiles` (Message), when a retry or a finished upload sent it in other OMEMO versions than were recorded.
+        var omemoProfiles: [String]?
         var remoteStatus: String?
         var serverStatus: String?
         var timestamp: Int?
@@ -3826,6 +3953,18 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
+    /// `muc PeopleChanged`: What `people` answers for the room changed (someone came, left, changed nick, role or affiliation, a member's keys or the member list moved): read it again. Once per burst, so a join is one event.
+    struct MucPeopleChangedEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "muc", name: "PeopleChanged")
+
+        /// The account the event is about.
+        var acc: String
+        /// The room's bare JID.
+        var jid: String?
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
     /// `muc Presence`: An occupant's presence.
     struct MucPresenceEvent: Equatable, Sendable {
         static let event = TackyEventName(module: "muc", name: "Presence")
@@ -4019,7 +4158,7 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// `omemo ChatState`: What chat_state answers for a chat changed: the user switched it, or a peer's device list changed the default (it arrived, or was found empty). Pullable.
+    /// `omemo ChatState`: What chat_state answers for a chat changed: the user switched it, a peer's device list changed the default (it arrived, or was found empty), or the versions a send would use (`profiles`, `legacy_jids`) moved -- a device list, a trust decision, a room's member, the chat's mode. Pullable.
     struct OmemoChatStateEvent: Equatable, Sendable {
         static let event = TackyEventName(module: "omemo", name: "ChatState")
 
@@ -4043,7 +4182,7 @@ enum TackyTypes {
         var device: Int?
         /// The sender's bare JID (our own for a message from another of our devices). In a room, and for a room's private message, the real JID the room gave for the occupant (a private message is read with the occupant's own sessions, as a 1:1 message), or the occupant's room/nick when it gave none (`unknown_sender`).
         var jid: String?
-        /// Why, as one word: `not_for_us` (it carries no key for this device: the sender's copy of our device list is stale; also an OMEMO 2 message while OMEMO 2 is switched off, as it is for now, which tacky does not decrypt), `crypto` (the session with the device is broken; tacky re-keys it, so later messages read), `payload` (the key opened and the body failed authentication: altered on the way; the session is fine), `malformed` (it decrypted to something that is not a message, an `<encrypted/>` that does not parse, or two of one namespace in one message), `unlisted` (a key exchange from a device the sender's device list does not name: not read, and the list is asked for again), `untrusted` (the device's identity key has just changed: it is `compromised` until the user accepts the new key), `downgrade` (an OMEMO 0.3 message from a device proven to speak OMEMO 2, refused and not shown: whoever made the sender fall back is who the refusal is for; in a room only when no member speaks only 0.3, since such a room is written in 0.3 by everyone), `sce` (an OMEMO 2 envelope whose <from/>, <to/> or <time/> contradicts the stanza that carried it, refused: a message replayed from another conversation), `unknown_sender` (a room message, or a room's private message, from an occupant whose real JID the room did not give -- no presence under that nick carrying one, a nick whose presence carried another occupant-id, or an archived message without an occupant-id the room vouched for -- so there is no one to read it as; never guessed from the nick).
+        /// Why, as one word: `not_for_us` (it carries no key for this device: the sender's copy of our device list is stale;), `crypto` (the session with the device is broken; tacky re-keys it, so later messages read), `payload` (the key opened and the body failed authentication: altered on the way; the session is fine), `malformed` (it decrypted to something that is not a message, an `<encrypted/>` that does not parse, or two of one namespace in one message), `unlisted` (a key exchange from a device the sender's device list does not name: not read, and the list is asked for again), `untrusted` (the device's identity key has just changed: it is `compromised` until the user accepts the new key), `sce` (an OMEMO 2 envelope whose <from/> or <to/> contradicts the stanza that carried it -- another sender, another recipient, a room message with no <to/> -- or whose <time/> is no timestamp, refused: a message replayed from another conversation), `unknown_sender` (a room message, or a room's private message, from an occupant whose real JID the room did not give -- no presence under that nick carrying one, a nick whose presence carried another occupant-id, or an archived message without an occupant-id the room vouched for -- so there is no one to read it as; never guessed from the nick).
         var reason: String?
         /// For a message in a room, and for a room's private message whose sender the room did not name, the room's bare JID; absent for a 1:1 chat.
         var room: String?
@@ -4106,7 +4245,27 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// `omemo RoomStatus`: What room_status answers for a room changed: eligibility, the switch, the members, the version used, who stopped a send. Pullable.
+    /// `omemo NewDevice`: A device appeared that waits for the user's word: a contact's new device, or a new device of our own account, whose identity key has come in (a bundle that verified, or a key exchange from a listed device), whose trust is `undecided`, and which blind trust does not take on its own (blind trust is off, or a device of that JID is verified, so the device is not encrypted to until the user decides). Sent once per device, when its key first comes in (or when a device list first names a device whose key came before the list), never for a list fetched again; `pull` with event NewDevice tells every device still waiting, for a host that was not there to ask. The host asks the user: trust (trust with state trusted: verified), trust blind (state trusted with blind 1) or decline (state untrusted). Pullable.
+    struct OmemoNewDeviceEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "omemo", name: "NewDevice")
+
+        /// The account the event is about.
+        var acc: String
+        /// The device id.
+        var device: Int
+        /// Its identity key's fingerprint, lowercase hex, as OmemoTrust's.
+        var fingerprint: String
+        /// The device's bare JID: the contact's, or the account's own for one of our own devices.
+        var jid: String
+        /// 1 for a new device of our own account ("a new device signed in to your account"), 0 for a contact's.
+        var own: Bool
+        /// The OMEMO versions it speaks, newest first, as OmemoTrust's profiles: `v2` (OMEMO 2) and `legacy` (OMEMO 0.3).
+        var profiles: [String]
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// `omemo RoomStatus`: What room_status answers for a room changed: eligibility, the switch, the members, their keys' trust (a trust change, a device list, blind trust switched), the version used, who stopped a send. Pullable.
     struct OmemoRoomStatusEvent: Equatable, Sendable {
         static let event = TackyEventName(module: "omemo", name: "RoomStatus")
 
@@ -5226,11 +5385,15 @@ extension TackyTypes.ChatEntry: TackyWireValue, Codable {
             lastMessage: value["last_message"].isNull ? nil : TackyTypes.Message(fromWire: value["last_message"]),
             mutedUntil: value["muted_until"].isNull ? nil : String(fromWire: value["muted_until"]),
             name: value["name"].isNull ? nil : String(fromWire: value["name"]),
+            nick: value["nick"].isNull ? nil : String(fromWire: value["nick"]),
             notify: value["notify"].isNull ? nil : String(fromWire: value["notify"]),
             otrState: value["otr_state"].isNull ? nil : TackyTypes.OtrState(fromWire: value["otr_state"]),
             otrTrust: value["otr_trust"].isNull ? nil : TackyTypes.OtrTrust(fromWire: value["otr_trust"]),
             pinned: value["pinned"].isNull ? nil : Int(fromWire: value["pinned"]),
+            pm: value["pm"].isNull ? nil : Bool(fromWire: value["pm"]),
             presence: value["presence"].isNull ? nil : String(fromWire: value["presence"]),
+            room: value["room"].isNull ? nil : String(fromWire: value["room"]),
+            roomName: value["room_name"].isNull ? nil : String(fromWire: value["room_name"]),
             roomReason: value["room_reason"].isNull ? nil : String(fromWire: value["room_reason"]),
             roomState: value["room_state"].isNull ? nil : String(fromWire: value["room_state"]),
             source: value["source"].isNull ? nil : String(fromWire: value["source"]),
@@ -5263,11 +5426,15 @@ extension TackyTypes.ChatEntry: TackyWireValue, Codable {
         if let value = self.lastMessage { out["last_message"] = value.wireValue }
         if let value = self.mutedUntil { out["muted_until"] = value.wireValue }
         if let value = self.name { out["name"] = value.wireValue }
+        if let value = self.nick { out["nick"] = value.wireValue }
         if let value = self.notify { out["notify"] = value.wireValue }
         if let value = self.otrState { out["otr_state"] = value.wireValue }
         if let value = self.otrTrust { out["otr_trust"] = value.wireValue }
         if let value = self.pinned { out["pinned"] = value.wireValue }
+        if let value = self.pm { out["pm"] = value.wireValue }
         if let value = self.presence { out["presence"] = value.wireValue }
+        if let value = self.room { out["room"] = value.wireValue }
+        if let value = self.roomName { out["room_name"] = value.wireValue }
         if let value = self.roomReason { out["room_reason"] = value.wireValue }
         if let value = self.roomState { out["room_state"] = value.wireValue }
         if let value = self.source { out["source"] = value.wireValue }
@@ -6293,6 +6460,7 @@ extension TackyTypes.Message: TackyWireValue, Codable {
             newtimestamp: value["newtimestamp"].isNull ? nil : Int64(fromWire: value["newtimestamp"]),
             nick: value["nick"].isNull ? nil : String(fromWire: value["nick"]),
             occupantId: value["occupant_id"].isNull ? nil : String(fromWire: value["occupant_id"]),
+            omemoProfiles: value["omemo_profiles"].isNull ? nil : [String](fromWire: value["omemo_profiles"]),
             originId: value["origin_id"].isNull ? nil : String(fromWire: value["origin_id"]),
             ownId: value["own_id"].isNull ? nil : String(fromWire: value["own_id"]),
             reactions: value["reactions"].isNull ? nil : [String: TackyTypes.Reaction](fromWire: value["reactions"]),
@@ -6309,6 +6477,7 @@ extension TackyTypes.Message: TackyWireValue, Codable {
             thread: value["thread"].isNull ? nil : String(fromWire: value["thread"]),
             threadParent: value["thread_parent"].isNull ? nil : String(fromWire: value["thread_parent"]),
             timestamp: Int64(fromWire: value["timestamp"]),
+            unreadable: value["unreadable"].isNull ? nil : String(fromWire: value["unreadable"]),
             raw: value
         )
     }
@@ -6339,6 +6508,7 @@ extension TackyTypes.Message: TackyWireValue, Codable {
         if let value = self.newtimestamp { out["newtimestamp"] = value.wireValue }
         if let value = self.nick { out["nick"] = value.wireValue }
         if let value = self.occupantId { out["occupant_id"] = value.wireValue }
+        if let value = self.omemoProfiles { out["omemo_profiles"] = value.wireValue }
         if let value = self.originId { out["origin_id"] = value.wireValue }
         if let value = self.ownId { out["own_id"] = value.wireValue }
         if let value = self.reactions { out["reactions"] = value.wireValue }
@@ -6355,6 +6525,7 @@ extension TackyTypes.Message: TackyWireValue, Codable {
         if let value = self.thread { out["thread"] = value.wireValue }
         if let value = self.threadParent { out["thread_parent"] = value.wireValue }
         out["timestamp"] = self.timestamp.wireValue
+        if let value = self.unreadable { out["unreadable"] = value.wireValue }
         return .object(out)
     }
 
@@ -6375,16 +6546,21 @@ extension TackyTypes.MessageContent: TackyWireValue, Codable {
             attachments: value["attachments"].isNull ? nil : [TackyTypes.Attachment](fromWire: value["attachments"]),
             body: value["body"].isNull ? nil : String(fromWire: value["body"]),
             caption: value["caption"].isNull ? nil : String(fromWire: value["caption"]),
+            count: value["count"].isNull ? nil : Int(fromWire: value["count"]),
+            crypto: value["crypto"].isNull ? nil : Int(fromWire: value["crypto"]),
             direction: value["direction"].isNull ? nil : String(fromWire: value["direction"]),
             durationMs: value["duration_ms"].isNull ? nil : Int(fromWire: value["duration_ms"]),
+            firstTs: value["first_ts"].isNull ? nil : Int64(fromWire: value["first_ts"]),
             id: value["id"].isNull ? nil : String(fromWire: value["id"]),
             inviter: value["inviter"].isNull ? nil : String(fromWire: value["inviter"]),
             jid: value["jid"].isNull ? nil : String(fromWire: value["jid"]),
+            lastTs: value["last_ts"].isNull ? nil : Int64(fromWire: value["last_ts"]),
             lat: value["lat"].isNull ? nil : Double(fromWire: value["lat"]),
             live: value["live"].isNull ? nil : Bool(fromWire: value["live"]),
             lon: value["lon"].isNull ? nil : Double(fromWire: value["lon"]),
             matches: value["matches"].isNull ? nil : [TackyTypes.TextRange](fromWire: value["matches"]),
             name: value["name"].isNull ? nil : String(fromWire: value["name"]),
+            notForUs: value["not_for_us"].isNull ? nil : Int(fromWire: value["not_for_us"]),
             poll: value["poll"].isNull ? nil : TackyTypes.Poll(fromWire: value["poll"]),
             reason: value["reason"].isNull ? nil : String(fromWire: value["reason"]),
             room: value["room"].isNull ? nil : String(fromWire: value["room"]),
@@ -6404,16 +6580,21 @@ extension TackyTypes.MessageContent: TackyWireValue, Codable {
         if let value = self.attachments { out["attachments"] = value.wireValue }
         if let value = self.body { out["body"] = value.wireValue }
         if let value = self.caption { out["caption"] = value.wireValue }
+        if let value = self.count { out["count"] = value.wireValue }
+        if let value = self.crypto { out["crypto"] = value.wireValue }
         if let value = self.direction { out["direction"] = value.wireValue }
         if let value = self.durationMs { out["duration_ms"] = value.wireValue }
+        if let value = self.firstTs { out["first_ts"] = value.wireValue }
         if let value = self.id { out["id"] = value.wireValue }
         if let value = self.inviter { out["inviter"] = value.wireValue }
         if let value = self.jid { out["jid"] = value.wireValue }
+        if let value = self.lastTs { out["last_ts"] = value.wireValue }
         if let value = self.lat { out["lat"] = value.wireValue }
         if let value = self.live { out["live"] = value.wireValue }
         if let value = self.lon { out["lon"] = value.wireValue }
         if let value = self.matches { out["matches"] = value.wireValue }
         if let value = self.name { out["name"] = value.wireValue }
+        if let value = self.notForUs { out["not_for_us"] = value.wireValue }
         if let value = self.poll { out["poll"] = value.wireValue }
         if let value = self.reason { out["reason"] = value.wireValue }
         if let value = self.room { out["room"] = value.wireValue }
@@ -6606,6 +6787,109 @@ extension TackyTypes.MucMember: TackyWireValue, Codable {
         out["affiliation"] = self.affiliation.wireValue
         out["jid"] = self.jid.wireValue
         if let value = self.nick { out["nick"] = value.wireValue }
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.MucPeople: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            groups: [String: Int](fromWire: value["groups"]),
+            list: String(fromWire: value["list"]),
+            me: TackyTypes.MucRoomCaps(fromWire: value["me"]),
+            people: [TackyTypes.MucPerson](fromWire: value["people"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["groups"] = self.groups.wireValue
+        out["list"] = self.list.wireValue
+        out["me"] = self.me.wireValue
+        out["people"] = self.people.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.MucPerson: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            affiliation: String(fromWire: value["affiliation"]),
+            caps: TackyTypes.OccupantCaps(fromWire: value["caps"]),
+            group: String(fromWire: value["group"]),
+            jid: String(fromWire: value["jid"]),
+            key: String(fromWire: value["key"]),
+            keys: value["keys"].isNull ? nil : TackyTypes.OmemoMemberKeys(fromWire: value["keys"]),
+            nick: String(fromWire: value["nick"]),
+            occupant: String(fromWire: value["occupant"]),
+            occupantId: value["occupant_id"].isNull ? nil : String(fromWire: value["occupant_id"]),
+            present: Bool(fromWire: value["present"]),
+            role: String(fromWire: value["role"]),
+            self_: Bool(fromWire: value["self"]),
+            show: value["show"].isNull ? nil : String(fromWire: value["show"]),
+            status: value["status"].isNull ? nil : String(fromWire: value["status"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["affiliation"] = self.affiliation.wireValue
+        out["caps"] = self.caps.wireValue
+        out["group"] = self.group.wireValue
+        out["jid"] = self.jid.wireValue
+        out["key"] = self.key.wireValue
+        if let value = self.keys { out["keys"] = value.wireValue }
+        out["nick"] = self.nick.wireValue
+        out["occupant"] = self.occupant.wireValue
+        if let value = self.occupantId { out["occupant_id"] = value.wireValue }
+        out["present"] = self.present.wireValue
+        out["role"] = self.role.wireValue
+        out["self"] = self.self_.wireValue
+        if let value = self.show { out["show"] = value.wireValue }
+        if let value = self.status { out["status"] = value.wireValue }
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.MucRoomCaps: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            destroy: Bool(fromWire: value["destroy"]),
+            requestVoice: Bool(fromWire: value["request_voice"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["destroy"] = self.destroy.wireValue
+        out["request_voice"] = self.requestVoice.wireValue
         return .object(out)
     }
 
@@ -6892,7 +7176,9 @@ extension TackyTypes.OmemoChatState: TackyWireValue, Codable {
             enabled: Bool(fromWire: value["enabled"]),
             explicit: Bool(fromWire: value["explicit"]),
             jid: String(fromWire: value["jid"]),
+            legacyJids: [String](fromWire: value["legacy_jids"]),
             peerSupports: String(fromWire: value["peer_supports"]),
+            profiles: [String](fromWire: value["profiles"]),
             reason: String(fromWire: value["reason"]),
             raw: value
         )
@@ -6903,8 +7189,47 @@ extension TackyTypes.OmemoChatState: TackyWireValue, Codable {
         out["enabled"] = self.enabled.wireValue
         out["explicit"] = self.explicit.wireValue
         out["jid"] = self.jid.wireValue
+        out["legacy_jids"] = self.legacyJids.wireValue
         out["peer_supports"] = self.peerSupports.wireValue
+        out["profiles"] = self.profiles.wireValue
         out["reason"] = self.reason.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.OmemoMemberKeys: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            attention: Bool(fromWire: value["attention"]),
+            compromised: Int(fromWire: value["compromised"]),
+            jid: String(fromWire: value["jid"]),
+            keys: Int(fromWire: value["keys"]),
+            reason: String(fromWire: value["reason"]),
+            trusted: Int(fromWire: value["trusted"]),
+            undecided: Int(fromWire: value["undecided"]),
+            untrusted: Int(fromWire: value["untrusted"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["attention"] = self.attention.wireValue
+        out["compromised"] = self.compromised.wireValue
+        out["jid"] = self.jid.wireValue
+        out["keys"] = self.keys.wireValue
+        out["reason"] = self.reason.wireValue
+        out["trusted"] = self.trusted.wireValue
+        out["undecided"] = self.undecided.wireValue
+        out["untrusted"] = self.untrusted.wireValue
         return .object(out)
     }
 
@@ -6957,11 +7282,13 @@ extension TackyTypes.OmemoOwnDevice: TackyWireValue, Codable {
 extension TackyTypes.OmemoRoomStatus: TackyWireValue, Codable {
     init(fromWire value: JSONValue) {
         self.init(
+            attention: Int(fromWire: value["attention"]),
             eligible: Bool(fromWire: value["eligible"]),
             enabled: Bool(fromWire: value["enabled"]),
             jid: String(fromWire: value["jid"]),
             memberList: String(fromWire: value["member_list"]),
-            members: [String](fromWire: value["members"]),
+            members: [TackyTypes.OmemoMemberKeys](fromWire: value["members"]),
+            offered: Bool(fromWire: value["offered"]),
             profile: String(fromWire: value["profile"]),
             reasons: [String](fromWire: value["reasons"]),
             unreachable: [TackyTypes.OmemoUnreachableMember](fromWire: value["unreachable"]),
@@ -6971,11 +7298,13 @@ extension TackyTypes.OmemoRoomStatus: TackyWireValue, Codable {
 
     var wireValue: JSONValue {
         var out = raw.objectValue
+        out["attention"] = self.attention.wireValue
         out["eligible"] = self.eligible.wireValue
         out["enabled"] = self.enabled.wireValue
         out["jid"] = self.jid.wireValue
         out["member_list"] = self.memberList.wireValue
         out["members"] = self.members.wireValue
+        out["offered"] = self.offered.wireValue
         out["profile"] = self.profile.wireValue
         out["reasons"] = self.reasons.wireValue
         out["unreachable"] = self.unreachable.wireValue
@@ -10831,6 +11160,33 @@ extension TackyTypes.MessageReactionsEvent: TackyEventArgs, Codable {
     }
 }
 
+extension TackyTypes.MessageRemovedEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            jid: String(fromWire: value["jid"]),
+            timestamp: Int64(fromWire: value["timestamp"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        out["jid"] = self.jid.wireValue
+        out["timestamp"] = self.timestamp.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
 extension TackyTypes.MessageRetractedEvent: TackyEventArgs, Codable {
     init(fromWire value: JSONValue) {
         self.init(
@@ -10869,6 +11225,7 @@ extension TackyTypes.MessageStatusEvent: TackyEventArgs, Codable {
             encryption: value["encryption"].isNull ? nil : String(fromWire: value["encryption"]),
             failReason: value["fail_reason"].isNull ? nil : String(fromWire: value["fail_reason"]),
             jid: value["jid"].isNull ? nil : String(fromWire: value["jid"]),
+            omemoProfiles: value["omemo_profiles"].isNull ? nil : [String](fromWire: value["omemo_profiles"]),
             remoteStatus: value["remote_status"].isNull ? nil : String(fromWire: value["remote_status"]),
             serverStatus: value["server_status"].isNull ? nil : String(fromWire: value["server_status"]),
             timestamp: value["timestamp"].isNull ? nil : Int(fromWire: value["timestamp"]),
@@ -10882,6 +11239,7 @@ extension TackyTypes.MessageStatusEvent: TackyEventArgs, Codable {
         if let value = self.encryption { out["encryption"] = value.wireValue }
         if let value = self.failReason { out["fail_reason"] = value.wireValue }
         if let value = self.jid { out["jid"] = value.wireValue }
+        if let value = self.omemoProfiles { out["omemo_profiles"] = value.wireValue }
         if let value = self.remoteStatus { out["remote_status"] = value.wireValue }
         if let value = self.serverStatus { out["server_status"] = value.wireValue }
         if let value = self.timestamp { out["timestamp"] = value.wireValue }
@@ -11382,6 +11740,31 @@ extension TackyTypes.MucNickChangedEvent: TackyEventArgs, Codable {
         if let value = self.newNick { out["newNick"] = value.wireValue }
         if let value = self.oldNick { out["oldNick"] = value.wireValue }
         if let value = self.self_ { out["self"] = value.wireValue }
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.MucPeopleChangedEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            jid: value["jid"].isNull ? nil : String(fromWire: value["jid"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        if let value = self.jid { out["jid"] = value.wireValue }
         return .object(out)
     }
 
@@ -11954,6 +12337,39 @@ extension TackyTypes.OmemoMembersUnreachableEvent: TackyEventArgs, Codable {
         out["acc"] = self.acc.wireValue
         if let value = self.jid { out["jid"] = value.wireValue }
         if let value = self.members { out["members"] = value.wireValue }
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.OmemoNewDeviceEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            device: Int(fromWire: value["device"]),
+            fingerprint: String(fromWire: value["fingerprint"]),
+            jid: String(fromWire: value["jid"]),
+            own: Bool(fromWire: value["own"]),
+            profiles: [String](fromWire: value["profiles"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        out["device"] = self.device.wireValue
+        out["fingerprint"] = self.fingerprint.wireValue
+        out["jid"] = self.jid.wireValue
+        out["own"] = self.own.wireValue
+        out["profiles"] = self.profiles.wireValue
         return .object(out)
     }
 
@@ -13729,7 +14145,7 @@ enum TackyWire {
         }
     }
 
-    /// `chats`: Per-chat mute policy, pinned messages and drafts, synced to our other devices (NOTIFY.md §2-§3) through private PEP nodes whose items are XEP-0477 (Pubsub Targeted Encryption) items sealed to our own devices under urn:tacky:sealed:1. Without an OMEMO identity drafts stay on this device and the mute list and pins go out in clear.
+    /// `chats`: Per-chat mute policy, pinned messages and drafts, synced to our other devices (NOTIFY.md §2-§3) through private PEP nodes whose items are XEP-0477 (Pubsub Targeted Encryption) items sealed to our own devices under urn:tacky:sealed:1. Without an OMEMO identity drafts stay on this device and the mute list and pins go out in clear. Also which chats the host has on screen and how far down (show, hide, view, looking): memory-only, so the host hides its chats when the app goes to the background or the screen locks.
     enum Chats {
         /// Save a chat's draft and publish it sealed to our own devices whose OMEMO identity we trust (never in clear) and signed by this device's OMEMO identity; a draft from another device is applied only when its signature verifies under an own device we trust, so the server cannot plant one, and a plaintext item of an older client is ignored. Without an OMEMO identity it stays on this device. An empty text retracts it.
         static func draft(acc: String, jid: String, text: String) -> TackyRequestFrame<String> {
@@ -13747,11 +14163,27 @@ enum TackyWire {
             return TackyRequestFrame<[String: TackyTypes.Draft]>(module: "chats", method: "drafts", args: args)
         }
 
+        /// The chat is off screen: its messages alert again and a view it held while the app was inactive is dropped.
+        static func hide(acc: String, jid: String) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            return TackyRequestFrame<String>(module: "chats", method: "hide", args: args)
+        }
+
         /// Chat JIDs, most recent message first.
         static func latest(acc: String) -> TackyRequestFrame<[String]> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
             return TackyRequestFrame<[String]>(module: "chats", method: "latest", args: args)
+        }
+
+        /// Whether the user is looking at the chat: it is shown (chats show) and the app is active (conn set_active, active until the host says otherwise).
+        static func looking(acc: String, jid: String) -> TackyRequestFrame<Bool> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            return TackyRequestFrame<Bool>(module: "chats", method: "looking", args: args)
         }
 
         /// Mute a chat until -until (`never`, or seconds from now), synced to our other devices.
@@ -13780,6 +14212,14 @@ enum TackyWire {
             return TackyRequestFrame<[TackyTypes.PinnedMessage]>(module: "chats", method: "pinned_messages", args: args)
         }
 
+        /// The chat is on screen. Membership, not a count: show a chat once however many windows show it. While shown and the app active (conn set_active) the chat is looked at: chats view reads it and notify never alerts for it. Memory-only, and only the host knows when the user cannot see the screen: hide every shown chat when the app goes to the background or the screen locks, else what arrives meanwhile is read by the next view and never alerts.
+        static func show(acc: String, jid: String) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            return TackyRequestFrame<String>(module: "chats", method: "show", args: args)
+        }
+
         /// Unmute a chat.
         static func unmute(acc: String, jid: String) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
@@ -13795,6 +14235,15 @@ enum TackyWire {
             args["jid"] = JSONValue.string(jid)
             args["timestamp"] = JSONValue.number(Double(timestamp))
             return TackyRequestFrame<[TackyTypes.PinnedMessage]>(module: "chats", method: "unpin_message", args: args)
+        }
+
+        /// The newest message on screen in a shown chat. While the chat is looked at it reads up to there: message mark_own_read, and mark_displayed (a 1:1's XEP-0333 marker, a room's XEP-0490 read point), forward only, so a stamp at or behind the watermark changes nothing and the marker goes out once. Call it on every scroll and arrival. A view while the app is inactive is held and read when conn set_active says active again; a view of a chat not shown is dropped. Messages below the fold stay unread, so chatlist's unread counts them until the user scrolls to them. To read a chat that is not shown, call message mark_own_read and mark_displayed directly.
+        static func view(acc: String, jid: String, timestamp: Int64) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            args["timestamp"] = JSONValue.number(Double(timestamp))
+            return TackyRequestFrame<String>(module: "chats", method: "view", args: args)
         }
     }
 
@@ -13863,7 +14312,7 @@ enum TackyWire {
             return TackyNotifyFrame(module: "conn", method: "resume", args: args)
         }
 
-        /// XEP-0352: whether the user is looking; remembered for accounts built later. The fan-out form (no -acc) is what every host sends; it is remembered for accounts built later.
+        /// XEP-0352: whether the user is looking; remembered for accounts built later. The fan-out form (no -acc) is what every host sends; it is remembered for accounts built later. It is also what chats looking means by an active app, and becoming active reads the views chats view held meanwhile.
         static func setActive(active: Bool, acc: String? = nil) -> TackyNotifyFrame {
             var args: TackyArgs = [:]
             args["active"] = JSONValue.number(active ? 1 : 0)
@@ -14496,7 +14945,7 @@ enum TackyWire {
             TackyRequestFrame<[String]>(module: "media", method: "list", args: [:])
         }
 
-        /// The media backend open, the one asked for (auto, when the build picked it) and why it would not open; fallback is always 0.
+        /// The media backend open, the one asked for (auto, when the build picked it) and why it would not open; fallback is always 0. A backend that would not open at startup does not stop the client: backend is "", reason says why, and calls are unavailable.
         static func status() -> TackyRequestFrame<TackyTypes.MediaStatus> {
             TackyRequestFrame<TackyTypes.MediaStatus>(module: "media", method: "status", args: [:])
         }
@@ -14634,7 +15083,7 @@ enum TackyWire {
             return TackyRequestFrame<[String: Int]>(module: "message", method: "media_counts", args: args)
         }
 
-        /// Retract a room message as a moderator (XEP-0425), in the protocol the room advertises (urn:xmpp:message-moderate:1, else the legacy :0); fails when the room's disco#info shows neither. The room's broadcast tombstones the message (<Retracted> with moderated_by and reason).
+        /// Retract a room message as a moderator (XEP-0425), in the protocol the room advertises (urn:xmpp:message-moderate:1, else the legacy :0), naming it by the room's stanza-id; fails when the room's disco#info shows neither, or when the message is our own and the room's echo has not given it a stanza-id yet. The room's broadcast tombstones the message (<Retracted> with moderated_by and reason).
         static func moderate(acc: String, chat: String, timestamp: Int64, reason: String? = nil) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -15209,6 +15658,14 @@ enum TackyWire {
             return TackyRequestFrame<[TackyTypes.Occupant]>(module: "muc", method: "occupants", args: args)
         }
 
+        /// Who to show for a room: everyone in it, then every member (owner, admin, member) who is not, already ordered and grouped. An occupant is matched to a member by the real JID its presence carries. The members are those OMEMO asks a members-only, non-anonymous room for (omemo room_status's member_list); elsewhere only those present are listed. A room we are not in answers `list` none and no people. <PeopleChanged> says when to read it again.
+        static func people(acc: String, jid: String) -> TackyRequestFrame<TackyTypes.MucPeople> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            return TackyRequestFrame<TackyTypes.MucPeople>(module: "muc", method: "people", args: args)
+        }
+
         /// Send a private message to an occupant.
         static func pm(acc: String, body: String, jid: String) -> TackyNotifyFrame {
             var args: TackyArgs = [:]
@@ -15503,7 +15960,7 @@ enum TackyWire {
             return TackyRequestFrame<Int>(module: "omemo", method: "device_id", args: args)
         }
 
-        /// The label of one device: a peer device's verified against the identity key pinned for it ("" when it has none, the signature fails or no key is known yet); this device's own, the one set_device_label keeps (the client's name when none was set), whether or not OMEMO 2 is on.
+        /// The label of one device: a peer device's from its OMEMO 2 device list, verified against the identity key pinned for it ("" when it has none, the signature fails or no key is known yet); this device's own, the one set_device_label keeps (the client's name when none was set).
         static func deviceLabel(acc: String, device: Int, jid: String) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -15536,7 +15993,7 @@ enum TackyWire {
             return TackyRequestFrame<Bool>(module: "omemo", method: "is_enabled", args: args)
         }
 
-        /// The chat's OMEMO mode: legacy, modern or auto (see set_mode). Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: omemo mode (XEP-0384; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. What it will do: pick, per chat, which OMEMO profiles are spoken -- legacy (OMEMO 0.3, eu.siacs.conversations.axolotl, for devices that have nothing else), modern (OMEMO 2, urn:xmpp:omemo:2 with XEP-0420 stanza content encryption, so reactions, markers and replies are encrypted too; a 0.3-only device is refused) or auto (the double envelope: sealed for both profiles as the peer's devices demand, the default). OmemoTrust.profiles and downgrade already say per device what is spoken.
+        /// The chat's OMEMO mode, auto until set_mode chose another: legacy, modern or auto (OmemoMode). A room's is kept under its bare JID.
         static func mode(acc: String, jid: String) -> TackyRequestFrame<TackyTypes.OmemoMode> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -15544,7 +16001,7 @@ enum TackyWire {
             return TackyRequestFrame<TackyTypes.OmemoMode>(module: "omemo", method: "mode", args: args)
         }
 
-        /// Every identity our account has published, read from the server now: each device id on our OMEMO 0.3 or OMEMO 2 device list or with a bundle under either, and this device. Both versions whether or not OMEMO 2 is switched off (it is for now), so that what 0.9.9-alpha1 published can be seen and wiped. Fails when a device list or bundle node cannot be read (anything but its absence).
+        /// Every identity our account has published, read from the server now: each device id on our OMEMO 0.3 or OMEMO 2 device list or with a bundle under either, and this device. Fails when a device list or bundle node cannot be read (anything but its absence).
         static func ownDevices(acc: String) -> TackyRequestFrame<[TackyTypes.OmemoOwnDevice]> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -15566,12 +16023,12 @@ enum TackyWire {
             return TackyRequestFrame<String>(module: "omemo", method: "prepare_chat", args: args)
         }
 
-        /// Re-emit an OMEMO event (<TrustList>, <Enabled>, <ChatState>, <BlindTrust>, <RoomStatus>) for a late listener; `jid` is the chat's, or the room's for <RoomStatus>.
-        static func pull(acc: String, event: String, jid: String) -> TackyRequestFrame<String> {
+        /// Re-emit an OMEMO event (<TrustList>, <Enabled>, <ChatState>, <BlindTrust>, <RoomStatus>, <NewDevice>) for a late listener; `jid` is the chat's, or the room's for <RoomStatus>. <NewDevice> is re-emitted for every device still waiting for the user (undecided and not taken by blind trust), of `jid` alone when it is given, of every JID (our own account's included) when it is not.
+        static func pull(acc: String, event: String, jid: String? = nil) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
             args["event"] = JSONValue.string(event)
-            args["jid"] = JSONValue.string(jid)
+            if let value = jid { args["jid"] = JSONValue.string(value) }
             return TackyRequestFrame<String>(module: "omemo", method: "pull", args: args)
         }
 
@@ -15607,7 +16064,7 @@ enum TackyWire {
             return TackyRequestFrame<Bool>(module: "omemo", method: "set_blind_trust", args: args)
         }
 
-        /// Name this device in the device list; empty goes back to the client's name. Only the OMEMO 2 list carries labels, so while OMEMO 2 is switched off (as it is for now) the label is kept in the account's settings and published nowhere.
+        /// Name this device in the device list; empty goes back to the client's name. Kept in the account's settings and published on our OMEMO 2 device list, signed with this device's identity key (only that list carries labels), once the list has been read this connection.
         static func setDeviceLabel(acc: String, label: String? = nil) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -15624,7 +16081,7 @@ enum TackyWire {
             return TackyRequestFrame<Bool>(module: "omemo", method: "set_enabled", args: args)
         }
 
-        /// Choose the chat's OMEMO mode: legacy (OMEMO 0.3 only), modern (OMEMO 2 with XEP-0420, 0.3-only devices refused) or auto (both, as the peer's devices demand). Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: omemo set_mode (XEP-0384; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. What it will do: pick, per chat, which OMEMO profiles are spoken -- legacy (OMEMO 0.3, eu.siacs.conversations.axolotl, for devices that have nothing else), modern (OMEMO 2, urn:xmpp:omemo:2 with XEP-0420 stanza content encryption, so reactions, markers and replies are encrypted too; a 0.3-only device is refused) or auto (the double envelope: sealed for both profiles as the peer's devices demand, the default). OmemoTrust.profiles and downgrade already say per device what is spoken.
+        /// Choose the chat's OMEMO mode (OmemoMode): auto (both versions, each device under the newest it speaks; the default), legacy (OMEMO 0.3 only) or modern (OMEMO 2 with XEP-0420 only; devices on the legacy list alone are not reached). Kept in the account's settings per chat, a room under its bare JID; another mode is refused ({OMEMO BAD_ARGS}). It decides what is sent, never what is read.
         static func setMode(acc: String, jid: String, mode: TackyTypes.OmemoMode) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -15633,13 +16090,14 @@ enum TackyWire {
             return TackyRequestFrame<String>(module: "omemo", method: "set_mode", args: args)
         }
 
-        /// Set a device's trust: undecided, trusted or untrusted.
-        static func trust(acc: String, device: Int, jid: String, state: String) -> TackyRequestFrame<String> {
+        /// Set a device's trust: undecided, trusted or untrusted. trusted alone is the user's own verification (OmemoTrust's verified); with blind 1, the device is trusted without being verified (blind trust for that one device, the new-device prompt's "Blind trust"), and does not end blind trust for that JID's other devices as a verified one does. untrusted is the prompt's "Decline".
+        static func trust(acc: String, device: Int, jid: String, state: String, blind: Bool? = nil) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
             args["device"] = JSONValue.number(Double(device))
             args["jid"] = JSONValue.string(jid)
             args["state"] = JSONValue.string(state)
+            if let value = blind { args["blind"] = JSONValue.number(value ? 1 : 0) }
             return TackyRequestFrame<String>(module: "omemo", method: "trust", args: args)
         }
 
@@ -15651,7 +16109,7 @@ enum TackyWire {
             return TackyRequestFrame<[TackyTypes.OmemoTrust]>(module: "omemo", method: "trust_list", args: args)
         }
 
-        /// Wipe one of our published identities: take the device off our device list and delete its bundle, under one OMEMO version or both, OMEMO 2 included while it is switched off. Nothing is wiped on its own; this is the user's call (own_devices shows what there is). Read from the server first, so the reply comes once it has answered; refused, with nothing changed, while another wipe runs, before the identity exists, or for a device none of our lists names and with no bundle under the versions given. Wiping this device under OMEMO 0.3, the version it speaks, is a reinstall: its identity is replaced by a fresh one under a new device id, published at once (`renewed`, <IdentityReady>). Another client still running under a wiped id puts itself back when it next connects.
+        /// Wipe one of our published identities: take the device off our device list and delete its bundle, under one OMEMO version or both. Nothing is wiped on its own; this is the user's call (own_devices shows what there is). Read from the server first, so the reply comes once it has answered; refused, with nothing changed, while another wipe runs, before the identity exists, or for a device none of our lists names and with no bundle under the versions given. Wiping this device (under either version, both of which it speaks) is a reinstall: its identity is replaced by a fresh one under a new device id, published at once on both lists, the old id taken off both (`renewed`, <IdentityReady>). Another client still running under a wiped id puts itself back when it next connects.
         static func wipeOwnDevice(acc: String, device: Int, profile: String? = nil) -> TackyRequestFrame<TackyTypes.OmemoWipe> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -15660,7 +16118,7 @@ enum TackyWire {
             return TackyRequestFrame<TackyTypes.OmemoWipe>(module: "omemo", method: "wipe_own_device", args: args)
         }
 
-        /// Wipe every identity our account has published under one OMEMO version or both (the default): each device on our lists or with a bundle is taken off them and its bundle deleted, as wipe_own_device does one. This device is kept under the version it speaks unless `include_self`, when it is renewed as wipe_own_device says; its OMEMO 2 publication, a version it does not speak while OMEMO 2 is switched off, goes like any other.
+        /// Wipe every identity our account has published under one OMEMO version or both (the default): each device on our lists or with a bundle is taken off them and its bundle deleted, as wipe_own_device does one. This device is kept unless `include_self`, when it is renewed as wipe_own_device says.
         static func wipeOwnDevices(acc: String, includeSelf: Bool? = nil, profile: String? = nil) -> TackyRequestFrame<TackyTypes.OmemoWipe> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -15961,12 +16419,14 @@ enum TackyWire {
             return TackyNotifyFrame(module: "register", method: "cancel", args: args)
         }
 
-        /// Open a registration session with a server; events follow under -token.
-        static func connect(host: String, port: Int? = nil, preauth: String? = nil, token: String? = nil, url: String? = nil) -> TackyNotifyFrame {
+        /// Open a registration session with a server; events follow under -token. It dials as an account with the same host, port, tls and websocket_url does (`account add`): with none of host, port and direct TLS named, the domain's SRV records (_xmpps-client, then _xmpp-client), then the domain on 5222.
+        static func connect(domain: String? = nil, host: String? = nil, port: Int? = nil, preauth: String? = nil, tls: String? = nil, token: String? = nil, url: String? = nil) -> TackyNotifyFrame {
             var args: TackyArgs = [:]
-            args["host"] = JSONValue.string(host)
+            if let value = domain { args["domain"] = JSONValue.string(value) }
+            if let value = host { args["host"] = JSONValue.string(value) }
             if let value = port { args["port"] = JSONValue.number(Double(value)) }
             if let value = preauth { args["preauth"] = JSONValue.string(value) }
+            if let value = tls { args["tls"] = JSONValue.string(value) }
             if let value = token { args["token"] = JSONValue.string(value) }
             if let value = url { args["url"] = JSONValue.string(value) }
             return TackyNotifyFrame(module: "register", method: "connect", args: args)
@@ -15994,7 +16454,7 @@ enum TackyWire {
             return TackyRequestFrame<Data>(module: "register", method: "media", args: args)
         }
 
-        /// Submit the registration form.
+        /// Submit the registration form. A stream the server closed while the form was open (an idle timeout: nothing goes on the wire until now) is no <Error>: the submit dials again, asks for the form again and sends the answers in it, the new challenge and proof of work included, with no new <Form> unless the new form needs the user (a captcha image, a required field the answers leave empty). A close while waiting for the answer, or a dial again that fails, is the <Error> "The server closed the connection, try again".
         static func submit(values: TackyArgs, token: String? = nil) -> TackyNotifyFrame {
             var args: TackyArgs = [:]
             args["values"] = JSONValue.object(values)
@@ -16728,12 +17188,16 @@ enum TackyWire {
         "chatlist.unpin": .request,
         "chats.draft": .request,
         "chats.drafts": .request,
+        "chats.hide": .request,
         "chats.latest": .request,
+        "chats.looking": .request,
         "chats.mute": .request,
         "chats.pin_message": .request,
         "chats.pinned_messages": .request,
+        "chats.show": .request,
         "chats.unmute": .request,
         "chats.unpin_message": .request,
+        "chats.view": .request,
         "clients.list": .request,
         "clients.revoke": .request,
         "color.batch": .request,
@@ -16882,6 +17346,7 @@ enum TackyWire {
         "muc.nick": .notify,
         "muc.occupant": .request,
         "muc.occupants": .request,
+        "muc.people": .request,
         "muc.pm": .notify,
         "muc.request_voice": .notify,
         "muc.reserved_nick": .request,

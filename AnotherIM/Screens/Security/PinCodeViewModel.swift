@@ -70,6 +70,8 @@ final class PinCodeViewModel: ObservableObject {
         isBusy = false
         if let err, !err.isEmpty {
             fail(err)
+        } else if err == nil {
+            AppPinPolicy.recordSuccess()
         }
     }
 
@@ -104,6 +106,10 @@ final class PinCodeViewModel: ObservableObject {
 
     private func setup() async {
         if firstPin == nil {
+            if let problem = AppPinPolicy.strengthProblem(pinCode) {
+                fail(problem)
+                return
+            }
             firstPin = pinCode
             pinCode = ""
             updateText()
@@ -128,13 +134,30 @@ final class PinCodeViewModel: ObservableObject {
         }
     }
 
+    /// The PIN, unless a wait after misses is still running (the web
+    /// client's rule, `AppPinPolicy`): a miss counts, a success clears.
     private func unlock() async {
+        if let wait = waitMessage() {
+            fail(wait)
+            return
+        }
         isBusy = true
         let err = await env.unlock(pin: pinCode)
         isBusy = false
         if err != nil {
-            fail(String(localized: .pinCodeWrong))
+            AppPinPolicy.recordFailure()
+            fail(waitMessage() ?? String(localized: .pinCodeWrong))
+        } else {
+            AppPinPolicy.recordSuccess()
         }
+    }
+
+    /// "Try again in …" while a wait runs, else nil.
+    private func waitMessage() -> String? {
+        let seconds = Int(AppPinPolicy.remainingWait().rounded(.up))
+        guard seconds > 0 else { return nil }
+        let left = Duration.seconds(seconds).formatted(.units(allowed: [.minutes, .seconds], width: .wide))
+        return String(localized: "PinCode.wait", defaultValue: "Too many wrong PINs. Try again in \(left).")
     }
 
     private func fail(_ text: String) {

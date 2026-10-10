@@ -104,11 +104,16 @@ ARCHIVE_DESTINATION ?= generic/platform=iOS
 # The tests: a named simulator (xcodebuild test wants a concrete one).
 TEST_DESTINATION  ?= platform=iOS Simulator,name=iPhone 16
 
-# Signing. BUILD_SIGNING for app-ios/app-macos/test, ARCHIVE_SIGNING for the
+# Signing. BUILD_SIGNING for app-ios/app-macos, TEST_SIGNING for test,
+# ARCHIVE_SIGNING for the
 # archive: e.g. ARCHIVE_SIGNING='DEVELOPMENT_TEAM=XXXXXXXXXX' or
 # 'CODE_SIGN_STYLE=Manual PROVISIONING_PROFILE_SPECIFIER=…'. XCODEBUILD_FLAGS
 # goes on every xcodebuild line (-allowProvisioningUpdates, -quiet, …).
 BUILD_SIGNING    ?= CODE_SIGNING_ALLOWED=NO
+# Ad hoc, which the simulator takes: an unsigned test host has no
+# entitlements, and the Keychain answers it errSecMissingEntitlement (-34018),
+# so the device key's tests could not run.
+TEST_SIGNING     ?= CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER=
 ARCHIVE_SIGNING  ?=
 XCODEBUILD_FLAGS ?=
 
@@ -197,7 +202,7 @@ archive: $(PACKAGE) project
 test: $(PACKAGE) project
 	rm -rf $(RESULTS)
 	$(XCB) -configuration Debug -destination '$(TEST_DESTINATION)' \
-	    -resultBundlePath $(RESULTS) $(BUILD_SIGNING) test
+	    -resultBundlePath $(RESULTS) $(TEST_SIGNING) test
 
 ## clean: the generated Xcode project, DerivedData, the archive and results
 clean:

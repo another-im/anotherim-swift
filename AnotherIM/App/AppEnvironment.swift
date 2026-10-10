@@ -118,6 +118,10 @@ final class AppEnvironment: ObservableObject {
                 }
             )
         }
+        // A call answered on the lock screen opens the store, and its end
+        // locks it again (`unlockToAnswer`).
+        calls?.openStoreToAnswer = { [weak self] in await self?.unlockToAnswer() ?? false }
+        calls?.onCallOver = { [weak self] in await self?.relockAfterBackgroundWake() }
     }
 
     static func makeDefault() -> AppEnvironment {
@@ -541,6 +545,7 @@ extension AppEnvironment {
             await calls?.terminateActiveCall()
             try await runtime.api.storageDestroy()
             AppDeviceKey.reset()
+            AppPinPolicy.recordSuccess()
             pinGatePassed = false
             accounts = []
             avatars.removeAll()
@@ -749,7 +754,7 @@ extension AppEnvironment {
             #endif
             logger.log("[push]", .error, "VoIP push missing encrypted envelope")
             await reportFailedIncomingVoIPPush()
-            await wakeForIncomingVoIPPush()
+            await prepareForIncomingVoIPPush()
             return
         }
 
@@ -761,7 +766,7 @@ extension AppEnvironment {
                 #endif
                 logger.log("[push]", .error, "summary payload received on VoIP push channel")
                 await reportFailedIncomingVoIPPush()
-                await wakeForIncomingVoIPPush()
+                await prepareForIncomingVoIPPush()
                 return
             }
 
@@ -790,7 +795,7 @@ extension AppEnvironment {
             await reportFailedIncomingVoIPPush()
         }
 
-        await wakeForIncomingVoIPPush()
+        await prepareForIncomingVoIPPush()
     }
 
     private func reportFailedIncomingVoIPPush(name: String = "another.im", video: Bool = false) async {
@@ -803,24 +808,40 @@ extension AppEnvironment {
         }
     }
 
-    /// A VoIP push in the background: bring the backend up, open the store
-    /// with the device key, and resume the sessions so the Jingle offer arrives.
-    private func wakeForIncomingVoIPPush() async {
-        logger.log("[push]", .trace, "VoIP background wake started")
+    /// A VoIP push: the call rings on what the push said (the push key
+    /// alone), and the backend comes up. The store is not opened for a
+    /// ring: a locked one stays locked until the person answers
+    /// (`unlockToAnswer`), so a call declined or missed never opens it. One
+    /// open already (the person is in the app) connects as before.
+    private func prepareForIncomingVoIPPush() async {
+        logger.log("[push]", .trace, "VoIP push: preparing")
+        await bootstrap()
+        guard let runtime, (try? await runtime.api.storageStatus()) == .unlocked else { return }
+        await runtime.resumeAccounts()
+        await runtime.networkChanged()
+    }
+
+    /// The person answered a call the push rang while the store was locked:
+    /// open it with the device key and bring the accounts up, so the call's
+    /// propose arrives and is accepted. The UI stays behind the PIN, and the
+    /// store locks again when the call is over (`relockAfterBackgroundWake`).
+    /// False when it could not be opened.
+    func unlockToAnswer() async -> Bool {
+        logger.log("[push]", .trace, "answer on a locked store: opening it")
         await bootstrap()
         guard let runtime else {
-            logger.log("[push]", .error, "VoIP background wake failed: runtime unavailable")
-            return
+            logger.log("[push]", .error, "answer: runtime unavailable")
+            return false
         }
         do {
             try await unlockInBackground()
         } catch {
-            logger.log("[push]", .error, "VoIP background unlock failed", ["error": error.localizedDescription])
-            return
+            logger.log("[push]", .error, "answer: unlock failed", ["error": error.localizedDescription])
+            return false
         }
         await runtime.resumeAccounts()
         await runtime.networkChanged()
-        logger.log("[push]", .trace, "VoIP background wake completed")
+        return true
     }
 
     private func removePushTarget(_ node: String) async {

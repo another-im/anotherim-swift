@@ -5183,6 +5183,50 @@
         }
       }
     },
+    "PinCode.strength.digits" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The PIN may contain digits only."
+          }
+        }
+      }
+    },
+    "PinCode.strength.length" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The PIN must be %lld digits long."
+          }
+        }
+      }
+    },
+    "PinCode.strength.predictable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Please choose a less predictable PIN."
+          }
+        }
+      }
+    },
+    "PinCode.wait" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too many wrong PINs. Try again in %@."
+          }
+        }
+      }
+    },
     "PinCode.wrong" : {
       "extractionState" : "manual",
       "localizations" : {

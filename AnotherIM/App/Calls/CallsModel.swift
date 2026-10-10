@@ -2,6 +2,8 @@ import CallKit
 import Combine
 import Foundation
 
+// swiftlint:disable file_length
+
 /// The one call the app carries, over Tacky's `calls` module.
 ///
 /// The backend owns Jingle, the call state, the ring timers, the SDP and
@@ -14,6 +16,7 @@ import Foundation
 ///
 /// One call at a time (`CXProviderConfiguration.maximumCallGroups = 1`): a
 /// second `Incoming` is refused as busy.
+// swiftlint:disable:next type_body_length
 @MainActor
 final class CallsModel: ObservableObject {
     /// A VoIP push reported to CallKit before the backend saw the call;
@@ -66,6 +69,16 @@ final class CallsModel: ObservableObject {
     private var allowsCallsFromUnknown = true
 
     private static let voIPPushTimeout: Duration = .seconds(60)
+    /// From an answer to the call's propose arriving: the store opened, the
+    /// accounts connected, the archive caught up.
+    private static let answeredPushTimeout: Duration = .seconds(30)
+
+    /// Opens a locked store for a call the person answered from a push
+    /// (`AppEnvironment.unlockToAnswer`); false when it could not.
+    var openStoreToAnswer: (() async -> Bool)?
+    /// A call is over (or a pushed one rang out): a store a call opened on
+    /// the lock screen is locked again (`AppEnvironment`).
+    var onCallOver: (() async -> Void)?
 
     init(runtime: XMPPRuntime, logger: AppLogger, callKit: CallKitController) {
         self.runtime = runtime
@@ -765,6 +778,7 @@ private extension CallsModel {
             let endedReason: CXCallEndedReason = failed ? .failed : Self.callKitReason(outcome, direction: call.direction)
             callKit.reportEnded(call, reason: endedReason)
         }
+        await onCallOver?()
 
         if neverShown {
             activeCall = nil
@@ -893,8 +907,24 @@ private extension CallsModel {
             if let previous = pending.answerActionID, previous != actionID {
                 callKit.complete(previous, success: false)
             }
+            let firstAnswer = pending.action != .answer
             pending.action = .answer
             pending.answerActionID = actionID
+            if firstAnswer {
+                // The ring did not open the store; the answer does, and the
+                // propose gets the time to arrive that connecting takes.
+                pending.timeout?.cancel()
+                pending.timeout = Task { [weak self] in
+                    guard let self else { return }
+                    if let open = openStoreToAnswer, await !open() {
+                        expirePendingVoIPPush(sid)
+                        return
+                    }
+                    try? await Task.sleep(for: Self.answeredPushTimeout)
+                    guard !Task.isCancelled else { return }
+                    expirePendingVoIPPush(sid)
+                }
+            }
 
         case .end:
             if let answerActionID = pending.answerActionID {
@@ -913,6 +943,7 @@ private extension CallsModel {
         guard let pending = pendingVoIPPushes.removeValue(forKey: sid) else { return }
         pending.timeout?.cancel()
         dropPendingVoIPPush(pending, reason: pending.action == .answer ? .failed : .unanswered)
+        Task { await onCallOver?() }
     }
 
     func dropPendingVoIPPush(_ pending: PendingVoIPPush?, reason: CXCallEndedReason) {

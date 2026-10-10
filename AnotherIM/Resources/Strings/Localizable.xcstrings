@@ -2143,6 +2143,129 @@
         }
       }
     },
+    "Chat.unreadable.count" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld encrypted message can't be read on this device"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld encrypted messages can't be read on this device"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Chat.unreadable.crypto" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld message was encrypted for this device but could not be decrypted. The connection repairs itself, and new messages should read again."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld messages were encrypted for this device but could not be decrypted. The connection repairs itself, and new messages should read again."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Chat.unreadable.failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "(%lld could not be decrypted)"
+          }
+        }
+      }
+    },
+    "Chat.unreadable.helps" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What helps"
+          }
+        }
+      }
+    },
+    "Chat.unreadable.helps.older" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Messages sent before this device was added stay unreadable here; read them on a device that had them."
+          }
+        }
+      }
+    },
+    "Chat.unreadable.helps.trust" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask the contact to trust this device in their app."
+          }
+        }
+      }
+    },
+    "Chat.unreadable.helps.verify" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verify this device from another device of yours, so your own messages are encrypted for it."
+          }
+        }
+      }
+    },
+    "Chat.unreadable.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Messages this device cannot read"
+          }
+        }
+      }
+    },
+    "Chat.unreadable.why" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "These messages are end-to-end encrypted, but not for this device. Usually they were sent before this device was added to your account, or the sender's app does not trust this device yet."
+          }
+        }
+      }
+    },
     "ChatsList.actions.block" : {
       "extractionState" : "manual",
       "localizations" : {

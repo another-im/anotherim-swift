@@ -259,6 +259,10 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
     let error: String
     /// `omemo` for an encrypted row, `""` for plain.
     let encryption: String
+    /// OMEMO this device could not read: `run` on a day's run row (content
+    /// `unreadable`), `not_for_us` or `crypto` on a single placeholder that
+    /// arrived live; `""` on every other row.
+    let unreadable: String
     /// The chat, when the row says it.
     let jid: String
     /// The sender as stored: bare in a 1:1, `room/nick` in a group chat.
@@ -300,6 +304,7 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
         failReason = value["fail_reason"].stringValue
         error = value["error"].stringValue
         encryption = value["encryption"].stringValue
+        unreadable = value["unreadable"].stringValue
         jid = value["jid"].stringValue
         fromJID = value["from_jid"].stringValue
         nick = value["nick"].stringValue
@@ -322,6 +327,12 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
 
     var date: Date {
         dateFromMicroseconds(timestamp)
+    }
+
+    /// Whether the row is a day's run of unreadable OMEMO messages rather
+    /// than something said (anotherim-js `unreadableRun`).
+    var isUnreadableRun: Bool {
+        unreadable == "run" || content?.type == .unreadable
     }
 
     /// The text a bubble shows: a `text` content's body, a `media` one's
@@ -396,6 +407,9 @@ enum TackyContentType: String, Equatable, Sendable {
     case call
     case invite
     case callInvite = "call_invite"
+    /// A day's run of OMEMO messages this device could not read (the row's
+    /// `unreadable` is `run`): `count`, `notForUs`, `crypto` say how many.
+    case unreadable
     /// A kind this app does not draw (`location`, `poll`, …): its `body` is the fallback text.
     case other
 }
@@ -422,6 +436,14 @@ struct TackyMessageContent: Equatable, Sendable {
     let active: Bool
     /// `nil` while the call's room has not answered.
     let live: Bool?
+    // `unreadable` only: how many messages of the day this device could not
+    // read, how many of them were not encrypted for it, how many were and
+    // would not decrypt, and the oldest and newest stamp counted.
+    let count: Int
+    let notForUs: Int
+    let crypto: Int
+    let firstTimestamp: Int64
+    let lastTimestamp: Int64
 
     init(_ value: JSONValue) {
         let wireType = value["type"].stringValue
@@ -442,6 +464,11 @@ struct TackyMessageContent: Equatable, Sendable {
         active = value["active"].boolValue
         // `.null` reads as false through `bool`: absent means "not asked yet", not "over".
         live = value["live"].isNull ? nil : value["live"].bool
+        notForUs = value["not_for_us"].intValue
+        crypto = value["crypto"].intValue
+        count = value["count"].isNull ? notForUs + crypto : value["count"].intValue
+        firstTimestamp = value["first_ts"].int64Value
+        lastTimestamp = value["last_ts"].int64Value
     }
 
     static func == (lhs: TackyMessageContent, rhs: TackyMessageContent) -> Bool {
@@ -454,6 +481,8 @@ struct TackyMessageContent: Equatable, Sendable {
             && lhs.sid == rhs.sid && lhs.reason == rhs.reason
             && lhs.room == rhs.room && lhs.inviter == rhs.inviter && lhs.inviteID == rhs.inviteID
             && lhs.active == rhs.active && lhs.live == rhs.live
+            && lhs.count == rhs.count && lhs.notForUs == rhs.notForUs && lhs.crypto == rhs.crypto
+            && lhs.firstTimestamp == rhs.firstTimestamp && lhs.lastTimestamp == rhs.lastTimestamp
     }
 }
 

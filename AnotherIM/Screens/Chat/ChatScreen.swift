@@ -334,6 +334,9 @@ private extension ChatScreen {
                 }
             )
 
+        case .unreadableRun(let run):
+            ChatScreenRowViewUnreadableRun(run: run)
+
         case .daySeparator(let separator):
             ChatScreenRowViewDateSeparator(separator: separator)
         }

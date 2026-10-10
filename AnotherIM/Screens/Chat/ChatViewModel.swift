@@ -611,6 +611,28 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
+    /// A day's run of unreadable messages comes as `New`/`Edited` whenever a
+    /// catch-up or a page back counts more into it, wherever it sits. Only
+    /// one inside the window -- between its oldest and newest rows, or newer
+    /// than all of them while the window holds the tail -- is drawn: one
+    /// above the oldest row would become the cursor of the next older page
+    /// and skip every row between. One already shown is always updated.
+    /// Every other row passes (anotherim-js state/history.ts `#runFits`).
+    private func runFits(_ message: TackyMessage) -> Bool {
+        guard message.isUnreadableRun else { return true }
+        if messages.contains(where: { $0.timestamp == message.timestamp }) { return true }
+        guard let oldest = messages.first?.timestamp else { return atTail }
+        if message.timestamp < oldest { return false }
+        return message.timestamp <= newestTimestamp || atTail
+    }
+
+    /// A row gone with no tombstone (`message Removed`).
+    private func removeRow(_ timestamp: Int64) {
+        guard let at = messages.firstIndex(where: { $0.timestamp == timestamp }) else { return }
+        messages.remove(at: at)
+        rebuildItems()
+    }
+
     private func patchRow(_ timestamp: Int64, _ mutate: (inout [String: JSONValue]) -> Void) {
         guard let at = messages.firstIndex(where: { $0.timestamp == timestamp }) else { return }
         messages[at] = messages[at].patched(mutate)
@@ -1255,13 +1277,17 @@ final class ChatViewModel: ObservableObject {
             // length of the sync -- and `reconcile` fills in beneath it,
             // since a row that lands during a bracket does not move
             // `synced`.
-            guard atTail else { return }
+            guard atTail, runFits(message) else { return }
             apply([message], vouched: !catchupBusy)
             markReadIfReading()
 
         case .messageEdited(let jid, let message):
-            guard isThisChat(jid) else { return }
+            guard isThisChat(jid), runFits(message) else { return }
             apply([message], vouched: !catchupBusy)
+
+        case .messageRemoved(let jid, let timestamp):
+            guard isThisChat(jid) else { return }
+            removeRow(timestamp)
 
         case .messageStatus(let jid, let timestamp, let serverStatus, let remoteStatus, let failReason, let encryption):
             guard isThisChat(jid) else { return }

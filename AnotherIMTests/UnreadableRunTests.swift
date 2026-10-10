@@ -1,0 +1,80 @@
+import Foundation
+import XCTest
+@testable import AnotherIM
+
+/// A day's run of OMEMO messages this device could not read (libtacky's
+/// `unreadable: run` row, anotherim-js views/unreadable-row.ts): read off
+/// the wire with its counts, drawn as its own row, never grouped with an
+/// author's bubbles, and a `message Removed` read as such.
+final class UnreadableRunTests: XCTestCase {
+    private let base: Int64 = 1_760_000_000_000_000
+
+    private func text(_ offset: Int64, nick: String) -> TackyMessage {
+        TackyMessage([
+            "timestamp": .number(Double(base + offset)), "from_jid": .string("room@conf/\(nick)"), "nick": .string(nick),
+            "content": ["type": "text", "body": "x"]
+        ])
+    }
+
+    private func run(_ offset: Int64, notForUs: Int, crypto: Int) -> TackyMessage {
+        TackyMessage([
+            "timestamp": .number(Double(base + offset)), "from_jid": "room@conf/ann", "nick": "ann", "unreadable": "run",
+            "encryption": "omemo",
+            "content": [
+                "type": "unreadable", "body": "3 messages cannot be read", "count": .number(Double(notForUs + crypto)),
+                "not_for_us": .number(Double(notForUs)), "crypto": .number(Double(crypto)),
+                "first_ts": .number(Double(base)), "last_ts": .number(Double(base + offset))
+            ]
+        ])
+    }
+
+    func testTheRunIsReadWithItsCounts() {
+        let row = run(5, notForUs: 2, crypto: 1)
+        XCTAssertTrue(row.isUnreadableRun)
+        XCTAssertEqual(row.content?.type, .unreadable)
+        XCTAssertEqual(row.content?.count, 3)
+        XCTAssertEqual(row.content?.notForUs, 2)
+        XCTAssertEqual(row.content?.crypto, 1)
+        XCTAssertEqual(row.content?.firstTimestamp, base)
+        XCTAssertEqual(row.content?.lastTimestamp, base + 5)
+        XCTAssertFalse(text(1, nick: "ann").isUnreadableRun)
+        let placeholder = TackyMessage(["timestamp": 1, "unreadable": "not_for_us", "content": ["type": "text", "body": "x"]])
+        XCTAssertFalse(placeholder.isUnreadableRun, "a single live placeholder is a message row")
+    }
+
+    func testACountMissingIsTheSumOfItsParts() {
+        let row = TackyMessage(["timestamp": 1, "content": ["type": "unreadable", "not_for_us": 4, "crypto": 2]])
+        XCTAssertEqual(row.content?.count, 6)
+    }
+
+    func testTheRunIsItsOwnRowAndBreaksAnAuthorsRun() {
+        let items = ChatScreenLayout.buildItems([text(1, nick: "ann"), run(2, notForUs: 3, crypto: 0), text(3, nick: "ann")], isGroupChat: true)
+        let kinds = items.map { item -> String in
+            switch item {
+            case .message: return "message"
+            case .unreadableRun: return "run"
+            case .daySeparator: return "day"
+            }
+        }
+        XCTAssertEqual(kinds, ["day", "message", "run", "message"])
+        XCTAssertEqual(items[2].id, ChatScreenItem.messageID(base + 2), "keyed as a message, so a scroll can land on it")
+        let names = items.compactMap { if case .message(let container) = $0 { return container.config.showsSenderName } else { return nil } }
+        XCTAssertEqual(names, [true, true], "the author is named again after the run")
+    }
+
+    func testThePillSaysHowManyAndHowManyFailed() {
+        XCTAssertFalse(ChatScreenRowViewUnreadableRun.text(count: 3, crypto: 0).isEmpty)
+        let both = ChatScreenRowViewUnreadableRun.text(count: 3, crypto: 1)
+        XCTAssertTrue(both.contains("3"))
+        XCTAssertTrue(both.contains("1"))
+    }
+
+    func testRemovedIsReadAsARowLeaving() {
+        let event = TackyEvent(module: "message", name: "<Removed>", args: ["acc": "me@x", "jid": "room@conf?join", "timestamp": .number(Double(base))])
+        guard case .messageRemoved(let jid, let timestamp) = XMPPEvent(event).kind else {
+            return XCTFail("not read as a removed row")
+        }
+        XCTAssertEqual(jid, "room@conf?join")
+        XCTAssertEqual(timestamp, base)
+    }
+}

@@ -66,6 +66,9 @@ enum XMPPEventKind: Equatable, Sendable {
     case messageOwnRead(jid: String, timestamp: Int64)
     /// The chat's newest timestamp; rejoin the live tail when reached.
     case messageTail(jid: String, timestamp: Int64)
+    /// A row leaves the chat with no tombstone: a day's unreadable run moved
+    /// to a newer stamp (its `New` follows), or a placeholder folded into it.
+    case messageRemoved(jid: String, timestamp: Int64)
     /// An empty `jid` is the account-wide bracket.
     case messageCatchupStarted(jid: String)
     case messageCatchupDone(jid: String, count: Int)
@@ -250,6 +253,7 @@ struct XMPPEvent: Equatable, Sendable {
 
         case ("message", "OwnRead"): return .messageOwnRead(jid: jid, timestamp: args["timestamp"].int64Value)
         case ("message", "Tail"): return .messageTail(jid: jid, timestamp: args["timestamp"].int64Value)
+        case ("message", "Removed"): return .messageRemoved(jid: jid, timestamp: args["timestamp"].int64Value)
         case ("message", "CatchupStarted"): return .messageCatchupStarted(jid: jid)
         case ("message", "CatchupDone"): return .messageCatchupDone(jid: jid, count: args["count"].intValue)
 

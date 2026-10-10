@@ -32,6 +32,13 @@ enum ChatScreenLayout {
                 items.append(.daySeparator(makeDaySeparator(for: current.date)))
             }
 
+            // A day's unreadable run is a fact about the chat, not something
+            // said: its own row, which no author's bubbles run through.
+            if current.isUnreadableRun {
+                items.append(.unreadableRun(ChatUnreadableRunItem(message: current)))
+                continue
+            }
+
             let groupPosition = makeGroupPosition(previous: previous, current: current, next: next, isGroupChat: isGroupChat)
             let isOwn = current.isOutgoing
 
@@ -114,7 +121,7 @@ enum ChatScreenLayout {
     }
 
     private static func canGroup(lhs: TackyMessage?, rhs: TackyMessage?, isGroupChat: Bool) -> Bool {
-        guard let lhs, let rhs else { return false }
+        guard let lhs, let rhs, !lhs.isUnreadableRun, !rhs.isUnreadableRun else { return false }
         guard senderKey(for: lhs, isGroupChat: isGroupChat) == senderKey(for: rhs, isGroupChat: isGroupChat) else { return false }
         return calendar.isDate(lhs.date, inSameDayAs: rhs.date)
     }

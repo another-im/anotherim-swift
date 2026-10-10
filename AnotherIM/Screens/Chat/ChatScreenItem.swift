@@ -3,15 +3,20 @@ import Foundation
 
 // MARK: - Item
 /// One row of the chat's list: a message (a `TackyMessage` keyed by its
-/// microsecond stamp) or a day separator.
+/// microsecond stamp), a day's run of OMEMO messages this device could not
+/// read, or a day separator.
 enum ChatScreenItem: Identifiable, Equatable, Sendable {
     case message(ChatMessageContainerItem)
+    case unreadableRun(ChatUnreadableRunItem)
     case daySeparator(ChatDaySeparatorItem)
 
     var id: String {
         switch self {
         case .message(let container):
             return ChatScreenItem.messageID(container.message.timestamp)
+
+        case .unreadableRun(let run):
+            return ChatScreenItem.messageID(run.message.timestamp)
 
         case .daySeparator(let separator):
             return separator.id
@@ -35,7 +40,7 @@ extension ChatScreenItem: ScrollEngineItemAlignment {
         case .message(let container):
             return container.message.isOutgoing ? .trailing : .leading
 
-        case .daySeparator:
+        case .unreadableRun, .daySeparator:
             return .fullWidth
         }
     }
@@ -54,6 +59,19 @@ struct ChatMessageContainerItem: Equatable, Sendable {
 
     let message: TackyMessage
     let config: Config
+}
+
+// MARK: - Unreadable run
+/// libtacky's run row (`unreadable: run`, content `unreadable`): the OMEMO
+/// messages of one chat and day that this device could not read, counted
+/// instead of stored one by one.
+struct ChatUnreadableRunItem: Equatable, Sendable {
+    let message: TackyMessage
+
+    /// How many messages of the day could not be read here.
+    var count: Int { message.content?.count ?? 0 }
+    /// How many of `count` were encrypted for this device and would not decrypt.
+    var crypto: Int { message.content?.crypto ?? 0 }
 }
 
 // MARK: - Day separator

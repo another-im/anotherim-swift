@@ -15,30 +15,30 @@ final class CertificatesTests: XCTestCase {
             "subject": "CN=example.org", "issuer": "CN=example.org",
             "not_before": 1_700_000_000, "not_after": 1_800_000_000,
             "detail": "invalid peer certificate: UnknownIssuer",
-            "changed": false, "previous_sha256": "", "exception_ended": false,
+            "changed": false, "previous_sha256": "", "exception_ended": false
         ]
-        for (k, v) in extra { args[k] = v }
+        for (key, value) in extra { args[key] = value }
         return TackyEvent(module: "account", name: "<CertificateUntrusted>", args: .object(args))
     }
 
     func testTheEventCarriesWhatTheUserNeedsToDecide() {
-        guard case .certificateUntrusted(let c) = XMPPEvent(event()).kind else {
+        guard case .certificateUntrusted(let cert) = XMPPEvent(event()).kind else {
             return XCTFail("not read as a refused certificate")
         }
-        XCTAssertEqual(c.account, "me@example.org")
-        XCTAssertEqual(c.host, "example.org")
-        XCTAssertEqual(c.sha256, sha)
-        XCTAssertEqual(c.notAfter, 1_800_000_000)
-        XCTAssertFalse(c.changed)
-        XCTAssertTrue(c.reasonText.contains("self-signed"))
+        XCTAssertEqual(cert.account, "me@example.org")
+        XCTAssertEqual(cert.host, "example.org")
+        XCTAssertEqual(cert.sha256, sha)
+        XCTAssertEqual(cert.notAfter, 1_800_000_000)
+        XCTAssertFalse(cert.changed)
+        XCTAssertTrue(cert.reasonText.contains("self-signed"))
     }
 
     func testAChangedCertificateNamesThePinItReplaced() {
-        guard case .certificateUntrusted(let c) = XMPPEvent(event(["changed": true, "previous_sha256": "CD:CD"])).kind else {
+        guard case .certificateUntrusted(let cert) = XMPPEvent(event(["changed": true, "previous_sha256": "CD:CD"])).kind else {
             return XCTFail("not read as a refused certificate")
         }
-        XCTAssertTrue(c.changed)
-        XCTAssertEqual(c.previousSha256, "CD:CD")
+        XCTAssertTrue(cert.changed)
+        XCTAssertEqual(cert.previousSha256, "CD:CD")
     }
 
     func testTheSameServerAskedTwiceIsOneQuestionAndDismissGoesToTheNext() {
@@ -62,7 +62,7 @@ final class CertificatesTests: XCTestCase {
         let other = UntrustedCertificate(event(["host": "upload.example.org"]).args)
         let changed = UntrustedCertificate(event([
             "sha256": .string(Array(repeating: "CD", count: 32).joined(separator: ":")),
-            "changed": true, "previous_sha256": .string(sha),
+            "changed": true, "previous_sha256": .string(sha)
         ]).args)
         env.noteUntrustedCertificate(asked)
         env.noteUntrustedCertificate(other)
@@ -75,23 +75,23 @@ final class CertificatesTests: XCTestCase {
     }
 
     func testASignUpsQuestionIsTheDomainsAndKeepsItsToken() {
-        guard case .certificateUntrusted(let c) = XMPPEvent(event(["acc": "example.org", "registration": true, "token": "t1"])).kind else {
+        guard case .certificateUntrusted(let cert) = XMPPEvent(event(["acc": "example.org", "registration": true, "token": "t1"])).kind else {
             return XCTFail("not read as a refused certificate")
         }
-        XCTAssertEqual(c.scope, .registration)
-        XCTAssertEqual(c.account, "example.org")
-        XCTAssertEqual(c.token, "t1")
+        XCTAssertEqual(cert.scope, .registration)
+        XCTAssertEqual(cert.account, "example.org")
+        XCTAssertEqual(cert.token, "t1")
     }
 
     func testTheAppsOwnRequestHasNoAccount() {
-        var e = event(["source": "https", "host": "sso.example.org"])
-        e = TackyEvent(module: "setting", name: "<CertificateUntrusted>", args: e.args)
-        guard case .certificateUntrusted(let c) = XMPPEvent(e).kind else {
+        var refused = event(["source": "https", "host": "sso.example.org"])
+        refused = TackyEvent(module: "setting", name: "<CertificateUntrusted>", args: refused.args)
+        guard case .certificateUntrusted(let cert) = XMPPEvent(refused).kind else {
             return XCTFail("not read as a refused certificate")
         }
-        XCTAssertEqual(c.scope, .app)
-        XCTAssertEqual(c.account, "")
-        XCTAssertEqual(c.host, "sso.example.org")
+        XCTAssertEqual(cert.scope, .app)
+        XCTAssertEqual(cert.account, "")
+        XCTAssertEqual(cert.host, "sso.example.org")
     }
 
     func testTheThreeScopesAboutOneHostAreThreeQuestions() {
@@ -100,8 +100,8 @@ final class CertificatesTests: XCTestCase {
         env.noteUntrustedCertificate(UntrustedCertificate(event(["acc": "example.org", "registration": true]).args))
         env.noteUntrustedCertificate(UntrustedCertificate(event().args, scope: .app))
         var seen: [UntrustedCertificate.Scope] = []
-        while let c = env.pendingCertificate {
-            seen.append(c.scope)
+        while let cert = env.pendingCertificate {
+            seen.append(cert.scope)
             env.dismissPendingCertificate()
         }
         XCTAssertEqual(seen, [.account, .registration, .app])

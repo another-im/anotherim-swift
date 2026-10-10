@@ -168,6 +168,7 @@ extension XMPPEventKind {
         switch self {
         case .connectionState, .authError, .connError, .disconnected, .accountEnabled, .accountDisabled, .accountRemoved:
             return true
+
         default:
             return false
         }

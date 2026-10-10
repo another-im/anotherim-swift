@@ -333,16 +333,21 @@ enum ChatMessagePreview {
         switch call.state {
         case .missed:
             return String(localized: "Calls.log.missed", defaultValue: "Missed call")
+
         case .unanswered:
             return String(localized: "Calls.log.noAnswer", defaultValue: "No answer")
+
         case .declined:
             return call.outgoing
                 ? String(localized: "Calls.log.declinedByContact", defaultValue: "Call declined by contact")
                 : String(localized: "Calls.log.declined", defaultValue: "Call declined")
+
         case .failed:
             return String(localized: "Calls.log.failed", defaultValue: "Call failed")
+
         case .otherDevice:
             return String(localized: "Calls.log.otherDevice", defaultValue: "Answered on another device")
+
         case .ended:
             return call.outgoing
                 ? String(localized: "Calls.log.outgoing", defaultValue: "Outgoing call")

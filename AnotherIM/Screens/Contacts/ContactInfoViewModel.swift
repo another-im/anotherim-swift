@@ -118,10 +118,13 @@ final class ContactInfoViewModel: ObservableObject {
         switch rosterItem?.subscription ?? .none {
         case .both:
             return String(localized: "ContactInfo.sharing.both", defaultValue: "You can each see the other's status.")
+
         case .to:
             return String(localized: "ContactInfo.sharing.to", defaultValue: "You see their status. They cannot see yours.")
+
         case .from:
             return String(localized: "ContactInfo.sharing.from", defaultValue: "They see your status. You cannot see theirs.")
+
         case .none:
             if hasOutgoingRequest {
                 return String(localized: "ContactInfo.sharing.asked", defaultValue: "Waiting for them to approve your request.")
@@ -384,8 +387,10 @@ private extension ContactInfoViewModel {
                 if nickName == nil, let nick = normalized(nick) {
                     nickName = nick
                 }
+
             case "unsubscribe", "unsubscribed":
                 hasIncomingRequest = false
+
             default:
                 break
             }

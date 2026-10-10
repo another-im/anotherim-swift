@@ -75,8 +75,10 @@ private extension ContactAttachmentsScreen {
         switch viewModel.tab {
         case .media:
             mediaContent
+
         case .files, .voice:
             rowsContent
+
         case .links:
             linksContent
         }
@@ -275,16 +277,19 @@ private extension ContactAttachmentsScreen {
                     switch state {
                     case .loading(let fraction):
                         AttachmentProgressRing(fraction: fraction, size: 32, lineWidth: 3)
+
                     case .notLoaded:
                         Image(systemName: "arrow.down.circle.fill")
                             .font(.title2)
                             .foregroundStyle(.white)
                             .shadow(radius: 2)
+
                     case .failed:
                         Image(systemName: "exclamationmark.circle.fill")
                             .font(.title2)
                             .foregroundStyle(SharedStyle.Colors.Status.red)
                             .shadow(radius: 2)
+
                     case .loaded:
                         if attachment.isVideo {
                             ZStack(alignment: .bottomTrailing) {
@@ -324,12 +329,14 @@ private extension ContactAttachmentsScreen {
             } label: {
                 Label(String(localized: "Chat.Attachments.deleteFromCache", defaultValue: "Delete from cache"), systemImage: "trash")
             }
+
         case .loading:
             Button(role: .destructive) {
                 Task { await viewModel.cancel(attachment) }
             } label: {
                 Label(String(localized: "Chat.Attachments.cancelDownload", defaultValue: "Cancel download"), systemImage: "xmark.circle")
             }
+
         case .notLoaded, .failed:
             Button {
                 Task { await viewModel.fetch(attachment) }
@@ -343,8 +350,10 @@ private extension ContactAttachmentsScreen {
         switch viewModel.state(of: attachment) {
         case .loaded(let fileURL, _):
             viewerItem = AttachmentFileItem(url: fileURL)
+
         case .loading:
             Task { await viewModel.cancel(attachment) }
+
         case .notLoaded, .failed:
             Task { await viewModel.fetch(attachment) }
         }

@@ -53,20 +53,28 @@ enum RoomJoinError: Equatable, Sendable {
         switch self {
         case .passwordRequired:
             return String(localized: "Rooms.join.error.password", defaultValue: "This group needs a password.")
+
         case .nickConflict:
             return String(localized: "Rooms.join.error.nick", defaultValue: "Someone in this group already uses that nickname.")
+
         case .membersOnly:
             return String(localized: "Rooms.join.error.membersOnly", defaultValue: "This group is for members only.")
+
         case .banned:
             return String(localized: "Rooms.join.error.banned", defaultValue: "You are banned from this group.")
+
         case .notFound:
             return String(localized: "Rooms.join.error.notFound", defaultValue: "This group does not exist.")
+
         case .unavailable:
             return String(localized: "Rooms.join.error.unavailable", defaultValue: "The group is not taking anyone right now.")
+
         case .timeout:
             return String(localized: "Rooms.join.error.timeout", defaultValue: "The group did not answer.")
+
         case .notAllowed:
             return String(localized: "Rooms.join.error.notAllowed", defaultValue: "The server does not allow this.")
+
         case .other(let text):
             return text.isEmpty
                 ? String(localized: "Rooms.join.error.generic", defaultValue: "Could not join the group.")

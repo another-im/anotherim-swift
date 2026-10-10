@@ -85,6 +85,7 @@ struct GroupCallScreen: View {
         case "active": return String(localized: "Rooms.call.leg.active", defaultValue: "Connected")
         case "connecting", "new", "proceeded": return String(localized: "Rooms.call.leg.connecting", defaultValue: "Connecting…")
         case "ended": return String(localized: "Rooms.call.leg.ended", defaultValue: "Left")
+
         default: return (participant.jid ?? "").isEmpty
             ? String(localized: "Rooms.call.leg.hidden", defaultValue: "Address hidden: no connection")
             : String(localized: "Rooms.call.leg.waiting", defaultValue: "Waiting")

@@ -34,7 +34,7 @@ struct SsoSignInSheet: View {
             VStack(alignment: .center, spacing: 32) {
                 Image(.logo)
                     .resizable()
-                    .aspectRatio(contentMode: .fit)
+                    .scaledToFit()
                     .frame(width: 96, height: 96)
 
                 VStack(spacing: SharedStyle.Spacing.default) {

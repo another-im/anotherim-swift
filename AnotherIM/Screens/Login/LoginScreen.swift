@@ -27,7 +27,7 @@ struct LoginScreen: View {
                 // icon
                 Image(.logo)
                     .resizable()
-                    .aspectRatio(contentMode: .fit)
+                    .scaledToFit()
                     .frame(width: 120, height: 120)
 
                 // texts

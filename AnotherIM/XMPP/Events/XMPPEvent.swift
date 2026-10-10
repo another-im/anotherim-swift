@@ -158,24 +158,29 @@ struct XMPPEvent: Equatable, Sendable {
         self.raw = raw
     }
 
-    // swiftlint:disable:next cyclomatic_complexity function_body_length
+    // swiftlint:disable:next cyclomatic_complexity
     private static func kind(of event: TackyEvent) -> XMPPEventKind {
         let args = event.args
         let jid = event.jid
         switch (event.module, event.name) {
         case ("backend", "Dead"):
             return .backendDead(args["error"].stringValue)
+
         case ("error", _):
             let text = args["message"].stringValue
             let module = args["module"].stringValue
             let method = args["method"].stringValue
             return .backendError(module.isEmpty ? text : "\(module) \(method): \(text)")
+
         case ("storage", "Unlocked"):
             return .storageUnlocked
+
         case ("storage", "Locked"):
             return .storageLocked(reason: args["reason"].stringValue)
+
         case ("storage", "Destroyed"):
             return .storageDestroyed
+
         case ("setting", "Changed"):
             return .settingChanged(key: args["key"].stringValue, value: args["value"].stringValue)
 
@@ -183,12 +188,14 @@ struct XMPPEvent: Equatable, Sendable {
         case ("account", "Removed"): return .accountRemoved
         case ("account", "Enabled"): return .accountEnabled
         case ("account", "Disabled"): return .accountDisabled
+
         case ("conn", "State"):
             return .connectionState(XMPPConnectionState(
                 wire: TackyConnState(wire: args["state"].stringValue),
                 retryIn: args["retry_in"].intValue,
                 attempt: args["attempt"].intValue
             ))
+
         case ("conn", "AuthError"): return .authError(args["message"].stringValue)
         case ("conn", "ConnError"): return .connError(args["message"].stringValue)
         case ("conn", "Disconnected"): return .disconnected(args["message"].stringValue)
@@ -200,10 +207,13 @@ struct XMPPEvent: Equatable, Sendable {
         case ("chatlist", "Remove"): return .chatListRemove(jid: jid)
         case ("chatlist", "Changed"): return .chatListChanged
         case ("chats", "Updated"): return .chatUpdated(jid: jid)
+
         case ("chats", "Draft"):
             return .draft(jid: jid, text: args["text"].stringValue, stamp: args["ts"].stringValue)
+
         case ("notify", "Settings"):
             return .notifySettings(jid: jid, muted: args["muted"].boolValue, mentions: args["mentions"].boolValue, until: args["until"].stringValue)
+
         case ("notify", "Notify"):
             return .notify(
                 jid: jid, timestamp: args["timestamp"].int64Value, nick: args["nick"].stringValue,
@@ -212,6 +222,7 @@ struct XMPPEvent: Equatable, Sendable {
 
         case ("message", "New"): return .messageNew(jid: jid, message: TackyMessage(args["message"]))
         case ("message", "Edited"): return .messageEdited(jid: jid, message: TackyMessage(args["message"]))
+
         case ("message", "Status"):
             let fields = args.objectValue
             return .messageStatus(
@@ -221,42 +232,52 @@ struct XMPPEvent: Equatable, Sendable {
                 failReason: fields["fail_reason"]?.stringValue,
                 encryption: fields["encryption"]?.stringValue
             )
+
         case ("message", "Reactions"):
             return .messageReactions(jid: jid, timestamp: args["timestamp"].int64Value, reactions: TackyReaction.parse(args["reactions"]))
+
         case ("message", "Confirmed"):
             return .messageConfirmed(
                 jid: jid, timestamp: args["timestamp"].int64Value,
                 newTimestamp: args["newtimestamp"].int64Value, serverStatus: args["server_status"].stringValue
             )
+
         case ("message", "Retracted"):
             return .messageRetracted(
                 jid: jid, timestamp: args["timestamp"].int64Value,
                 moderatedBy: args["moderated_by"].stringValue, reason: args["reason"].stringValue
             )
+
         case ("message", "OwnRead"): return .messageOwnRead(jid: jid, timestamp: args["timestamp"].int64Value)
         case ("message", "Tail"): return .messageTail(jid: jid, timestamp: args["timestamp"].int64Value)
         case ("message", "CatchupStarted"): return .messageCatchupStarted(jid: jid)
         case ("message", "CatchupDone"): return .messageCatchupDone(jid: jid, count: args["count"].intValue)
+
         case ("message", "ChatState"):
             return .messageChatState(jid: jid, state: args["state"].stringValue, nick: args["nick"].stringValue)
+
         case ("message", "Cleared"): return .messageCleared(jid: jid)
         case ("message", "Blocked"): return .messageBlocked(from: args["from"].stringValue, reason: args["reason"].stringValue)
         case ("file", "Update"): return .fileUpdate(args)
 
         case ("roster", "Changed"): return .rosterChanged(action: args["action"].stringValue, jid: jid)
+
         case ("roster", "Subscribe"):
             return .rosterSubscribe(
                 jid: jid, type: args["type"].stringValue, nick: args["nick"].stringValue,
                 status: args["status"].stringValue, preauth: args["preauth"].boolValue
             )
+
         case ("presence", "Changed"): return .presenceChanged(jid: jid)
         case ("nick", "Changed"): return .nickChanged(jid: jid)
         case ("vcard", "Update"): return .vcardUpdate
         case ("avatar", "Update"): return .avatarUpdate(jid: jid, hash: args["hash"].stringValue)
         case ("avatar", "Progress"): return .avatarProgress(message: args["message"].stringValue)
         case ("blocking", "Changed"): return .blockingChanged(args["list"].stringArray)
+
         case ("caps", "ServerFeatures"):
             return .capsServerFeatures(features: args["features"].stringArray, identities: args["identities"].arrayValue.map(ServerIdentity.init))
+
         case ("search", "Services"): return .searchServices(args["services"].arrayValue.map(TackyService.init))
 
         case ("omemo", "TrustList"): return .omemoTrustList(jid: jid, rows: args["trustList"].arrayValue.map(OmemoTrustRow.init))
@@ -265,6 +286,7 @@ struct XMPPEvent: Equatable, Sendable {
         case ("omemo", "TrustChanged"): return .omemoTrustChanged(jid: jid, device: args["device"].intValue)
         case ("omemo", "FingerprintChanged"): return .omemoFingerprintChanged(jid: jid, device: args["device"].intValue)
         case ("omemo", "DecryptFailed"): return .omemoDecryptFailed(jid: jid, device: args["device"].intValue)
+
         case ("omemo", "IdentityReady"):
             return .omemoIdentityReady(device: args["device"].intValue, fingerprint: args["fingerprint"].stringValue)
 
@@ -278,10 +300,13 @@ struct XMPPEvent: Equatable, Sendable {
 
         case ("muc", _), ("bookmarks", _), ("mucsub", _), ("omemo", "RoomStatus"), ("omemo", "MembersUnreachable"):
             return RoomEvent.from(event).map(XMPPEventKind.room) ?? .other
+
         case ("groupcall", _):
             return GroupCallEvent.from(event).map(XMPPEventKind.groupCall) ?? .other
+
         case ("author", "Changed"):
             return .authorChanged(chat: jid.isEmpty ? args["chat"].stringValue : jid, from: args["from"].stringValue, name: args["name"].stringValue)
+
         case ("captcha", "Challenge"):
             return event.decode(TackyTypes.CaptchaChallengeEvent.self).map(XMPPEventKind.captchaChallenge) ?? .other
 

@@ -266,8 +266,10 @@ actor TackyBackend {
                 return .object(fields.reduce(into: [:]) { out, pair in
                     out[pair.key] = secret.contains(pair.key) ? .string("<redacted>") : scrub(pair.value)
                 })
+
             case .array(let items):
                 return .array(items.map(scrub))
+
             default:
                 return value
             }

@@ -15,10 +15,13 @@ enum RoomRank: Int, Comparable, Sendable, CaseIterable {
         switch affiliation.lowercased() {
         case "owner":
             self = .owner
+
         case "admin":
             self = .admin
+
         case "outcast":
             self = .none
+
         default:
             switch role.lowercased() {
             case "moderator": self = .moderator

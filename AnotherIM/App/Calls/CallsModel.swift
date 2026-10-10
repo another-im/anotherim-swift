@@ -330,10 +330,12 @@ final class CallsModel: ObservableObject {
             guard !hasLiveOneToOneCall else { return }
             groupCallRoom = room
             beginGroupCall()
+
         case .left(let room, _, _):
             guard room == groupCallRoom else { return }
             groupCallRoom = nil
             endGroupCall()
+
         default:
             break
         }
@@ -452,7 +454,6 @@ private extension CallsModel {
         }
     }
 
-    // swiftlint:disable:next cyclomatic_complexity
     func handleCallEvent(_ name: String, sid: String, args: JSONValue, account: BareJID) async {
         switch name {
         case "Outgoing":

@@ -601,11 +601,13 @@ private extension ChatScreen {
         switch room.state.presence {
         case .error:
             return .notJoined
+
         case .idle where room.entry?.autojoin != true:
             // An autojoin room reads `idle` between a disconnect and the
             // rejoin: the composer stays, so the bottom inset does not jump
             // on every reconnect (§0 p. 4).
             return .notJoined
+
         default:
             break
         }
@@ -750,10 +752,12 @@ private extension ChatScreen {
                 rejoinText = ""
                 rejoinPrompt = reason
                 return
+
             case .nickConflict:
                 rejoinText = RoomJoinError.suggestedNick(after: room.state.me.nick.isEmpty ? viewModel.owner.localpart ?? "" : room.state.me.nick)
                 rejoinPrompt = reason
                 return
+
             default:
                 break
             }

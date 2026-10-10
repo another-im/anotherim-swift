@@ -32,11 +32,13 @@ struct DataFormFieldsView: View {
                 Text(field.values.joined(separator: "\n"))
                     .font(SharedStyle.Fonts.body3)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
+
             case "boolean":
                 Toggle(title, isOn: Binding(
                     get: { RoomConfigForm.booleanWord(values[field.variable]?.first ?? "0") == "1" },
                     set: { values[field.variable] = [$0 ? "1" : "0"] }
                 ))
+
             case "list-single":
                 Picker(title, selection: Binding(
                     get: { values[field.variable]?.first ?? "" },
@@ -46,6 +48,7 @@ struct DataFormFieldsView: View {
                         Text(option.label.isEmpty ? option.value : option.label).tag(option.value)
                     }
                 }
+
             case "list-multi":
                 VStack(alignment: .leading) {
                     Text(title)
@@ -61,6 +64,7 @@ struct DataFormFieldsView: View {
                         ))
                     }
                 }
+
             case "text-multi", "jid-multi":
                 VStack(alignment: .leading) {
                     Text(title)
@@ -70,8 +74,10 @@ struct DataFormFieldsView: View {
                     ), axis: .vertical)
                     .textInputAutocapitalization(.never)
                 }
+
             case "text-private":
                 SecureField(title, text: single(field))
+
             default:
                 TextField(title, text: single(field))
                     .textInputAutocapitalization(field.type == "jid-single" ? .never : .sentences)

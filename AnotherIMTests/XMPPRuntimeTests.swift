@@ -409,7 +409,7 @@ final class XMPPRuntimeTests: XCTestCase {
         let preapproved = try BareJID("pre@example.org")
         func subscribe(_ from: BareJID, _ type: String, nick: String = "", preauth: Bool = false) {
             transport.emit("roster", "Subscribe", accArgs([
-                "jid": .string(from.rawValue), "type": .string(type), "nick": .string(nick), "status": "", "preauth": .bool(preauth),
+                "jid": .string(from.rawValue), "type": .string(type), "nick": .string(nick), "status": "", "preauth": .bool(preauth)
             ]))
         }
 

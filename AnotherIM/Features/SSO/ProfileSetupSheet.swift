@@ -191,7 +191,7 @@ struct ProfileSetupSheet: View {
                 if let photo = model.photo {
                     Image(uiImage: photo)
                         .resizable()
-                        .aspectRatio(contentMode: .fill)
+                        .scaledToFill()
                         .clipShape(Circle())
                 } else {
                     Image(systemName: "person.crop.circle")

@@ -105,7 +105,7 @@ final class AddContactViewModel: ObservableObject {
     /// `roster Changed` for the JID, or an `error` event from the roster
     /// module; silence for `outcomeTimeout` counts as sent.
     private static func awaitOutcome(_ events: AsyncStream<XMPPEvent>, owner: BareJID, jid: BareJID) async throws {
-        let waiter = Task { () throws -> Void in
+        let waiter = Task { () throws in
             for await event in events {
                 guard event.account == owner else { continue }
                 switch event.kind {
@@ -113,12 +113,15 @@ final class AddContactViewModel: ObservableObject {
                     if (try? BareJID(changed)) == jid || changed.isEmpty {
                         return
                     }
+
                 case .backendError(let message):
                     if event.raw.args["module"].stringValue == "roster" {
                         throw XMPPError(.backend, message)
                     }
+
                 case .authError(let message), .connError(let message), .disconnected(let message):
                     throw XMPPError(.connectionFailed, message.isEmpty ? XMPPError.offline.message : message)
+
                 default:
                     continue
                 }

@@ -6,7 +6,7 @@ struct StartScreen: View {
             SharedStyle.Colors.Background.light
             Image(.logo)
                 .resizable()
-                .aspectRatio(contentMode: .fit)
+                .scaledToFit()
                 .frame(width: 200, height: 200)
         }
         .ignoresSafeArea()

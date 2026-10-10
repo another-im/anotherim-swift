@@ -35,15 +35,19 @@ final class RoomViewModelTests: XCTestCase {
             case ("muc", "my_affiliation"): transport.answer(token, .string(affiliation))
             case ("muc", "room_info"): transport.answer(token, ["jid": "team@conf.example.org", "fetched": true, "members_only": .bool(membersOnly), "name": "Team", "moderation": true])
             case ("muc", "get_subject"): transport.answer(token, "Hello")
+
             case ("muc", "occupants"): transport.answer(token, [
                 ["nick": "me", "role": "moderator", "affiliation": "owner", "jid": "me@example.org/phone"],
                 ["nick": "ann", "role": "participant", "affiliation": "member", "jid": "ann@example.org/pc", "caps": ["kick": true]]
             ])
+
             case ("muc", "members"): transport.answer(token, [["jid": "me@example.org", "affiliation": "owner"], ["jid": "ann@example.org", "affiliation": "member", "nick": "ann"]])
+
             case ("omemo", "room_status"): transport.answer(token, [
                 "jid": "team@conf.example.org", "eligible": true, "enabled": .bool(omemoEnabled), "members": ["ann@example.org"],
                 "member_list": "complete", "profile": "v2", "reasons": [], "unreachable": []
             ])
+
             case ("groupcall", "status"): transport.answer(token, ["active": false, "count": 0, "joined": false, "mode": "mesh"])
             case ("mucsub", "subscribed"): transport.answer(token, false)
             case ("mucsub", "supported"): transport.answer(token, .bool(mucsub))

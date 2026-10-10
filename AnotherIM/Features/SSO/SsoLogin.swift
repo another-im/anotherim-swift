@@ -614,16 +614,19 @@ final class SsoLoopbackListener: @unchecked Sendable {
                     continuation.resume(throwing: SsoError("no port"))
                 }
             }
+
         case .failed(let error):
             if let continuation = startContinuation {
                 startContinuation = nil
                 continuation.resume(throwing: error)
             }
+
         case .cancelled:
             if let continuation = startContinuation {
                 startContinuation = nil
                 continuation.resume(throwing: SsoError("cancelled"))
             }
+
         default:
             break
         }

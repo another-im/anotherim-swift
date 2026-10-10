@@ -4,8 +4,6 @@ import QuickLook
 import SwiftUI
 import UIKit
 
-// swiftlint:disable file_length
-
 /// One attachment inside a message bubble: a picture or a video with the
 /// sender's thumbnail until the file is here, a voice note with a player, a
 /// sticker as a bare picture, anything else as a file row. Taps load, cancel
@@ -248,6 +246,7 @@ private extension AttachmentBubbleView {
                     switch state {
                     case .loading(let fraction):
                         AttachmentProgressRing(fraction: fraction, size: 28, lineWidth: 3)
+
                     default:
                         Image(systemName: AttachmentFormatting.iconName(mediaType: AttachmentNaming.mediaType(for: attachment)))
                             .font(.title2)
@@ -285,10 +284,13 @@ private extension AttachmentBubbleView {
         case .notLoaded:
             let tap = String(localized: "Chat.Attachments.tapToLoad", defaultValue: "Tap to load")
             return size.isEmpty ? tap : "\(size) · \(tap)"
+
         case .loading:
             return String(localized: .chatAttachmentsDownloading)
+
         case .failed:
             return String(localized: "Chat.Attachments.downloadFailed", defaultValue: "Download failed") + " · " + String(localized: .globalRetry)
+
         case .loaded:
             return size.isEmpty ? AttachmentNaming.mediaType(for: attachment) : size
         }
@@ -319,8 +321,10 @@ private extension AttachmentBubbleView {
         switch state {
         case .notLoaded, .failed:
             Task { await fetch() }
+
         case .loading:
             Task { await cancel() }
+
         case .loaded(let fileURL, _):
             viewerItem = AttachmentFileItem(url: fileURL)
         }
@@ -450,9 +454,11 @@ struct AttachmentVoiceNoteView: View {
                     switch state {
                     case .loading(let fraction):
                         AttachmentProgressRing(fraction: fraction, size: 26, lineWidth: 3)
+
                     case .failed:
                         Image(systemName: "exclamationmark")
                             .foregroundStyle(.white)
+
                     default:
                         Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
                             .foregroundStyle(.white)
@@ -521,9 +527,11 @@ struct AttachmentVoiceNoteView: View {
             } else {
                 player.play(fileURL)
             }
+
         case .loading:
             player.pendingPlay = false
             onCancel()
+
         case .notLoaded, .failed:
             player.pendingPlay = true
             onLoad()

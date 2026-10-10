@@ -287,7 +287,7 @@ final class TackyBackendTests: XCTestCase {
             "token": "t1",
             "password": "hunter2",
             "values": ["username": "ann", "password": "hunter2"],
-            "nested": ["pin": "1234", "keep": "yes"],
+            "nested": ["pin": "1234", "keep": "yes"]
         ], token: 7)
         XCTAssertFalse(line.contains("hunter2"))
         XCTAssertFalse(line.contains("1234"))
@@ -303,7 +303,7 @@ final class TackyBackendTests: XCTestCase {
             "acc": "ann@example.org",
             "token": "link-token",
             "fast_token": "fast-token",
-            "secret": "s3cret",
+            "secret": "s3cret"
         ], token: nil)
         XCTAssertFalse(line.contains("link-token"))
         XCTAssertFalse(line.contains("fast-token"))

@@ -50,31 +50,40 @@ final class RoomCreatorTests: XCTestCase {
             switch (frame.module, frame.method) {
             case ("disco", "items"):
                 reply(script.discoItems)
+
             case ("disco", "info"):
                 reply(script.discoInfo[room] ?? ["features": [], "forms": [], "identities": []])
+
             case ("muc", "join"):
                 if let error = script.joinErrors[room] { return refuse(error) }
                 reply(["jid": .string(room), "nick": frame.args["nick"]])
                 if !script.existing.contains(room) {
                     transport.emit("muc", "<RoomCreated>", ["acc": .string(account), "jid": .string(room)])
                 }
+
             case ("muc", "get_config"):
                 if let error = script.configError { return refuse(error) }
                 reply(form)
+
             case ("muc", "set_config"):
                 if let error = script.setConfigError { return refuse(error) }
                 reply("")
+
             case ("bookmarks", "item"):
                 if let error = script.bookmarkError { return refuse(error) }
                 reply("")
+
             case ("muc", "set_avatar"):
                 if let error = script.avatarError { return refuse(error) }
                 reply("")
+
             case ("muc", "affiliation"):
                 if script.refusedMembers.contains(frame.args["target"].stringValue) { return refuse("not-allowed") }
                 reply("")
+
             case ("mucsub", "supported"):
                 reply(.bool(script.mucsubSupported))
+
             default:
                 reply("")
             }
@@ -213,8 +222,10 @@ final class RoomCreatorTests: XCTestCase {
                 if joins.increment() == 3 {
                     transport.emit("muc", "RoomCreated", ["acc": .string(account), "jid": room])
                 }
+
             case ("muc", "get_config"):
                 transport.answer(token, form)
+
             default:
                 transport.answer(token, "")
             }

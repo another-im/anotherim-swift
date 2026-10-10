@@ -73,6 +73,7 @@ enum XMPPConnectionState: Equatable, Sendable {
         case .binding: self = .synchronizing
         case .connected: self = .ready
         case .suspended: self = .suspended
+
         // Held for the network, not failed and not counting down: the
         // suspended word until the screen gains one of its own.
         case .offline: self = .suspended
@@ -94,6 +95,7 @@ enum XMPPConnectionState: Equatable, Sendable {
         switch self {
         case .stopped, .failed:
             return false
+
         default:
             return true
         }

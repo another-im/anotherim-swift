@@ -143,6 +143,7 @@ actor TackyTransfers {
         switch message {
         case "too large": return AttachmentHTTPError.tooLarge
         case "cancelled": return AttachmentHTTPError.cancelled
+
         default:
             if message.hasPrefix("redirect refused") || message.hasPrefix("autofetch refused") {
                 return AttachmentHTTPError.refused
@@ -169,10 +170,12 @@ enum AttachmentHTTPError: Error, LocalizedError, Equatable {
         case .invalidSize: String(localized: .chatAttachmentsErrorInvalidSize)
         case .tooLarge: String(localized: .chatAttachmentsErrorTooLarge)
         case .cancelled: String(localized: .globalCancel)
+
         case .refused: String(
                 localized: "Chat.attachments.error.refused",
                 defaultValue: "The file is on a server outside your account's domain; tap to load it anyway."
             )
+
         case .failed(let message): message
         }
     }

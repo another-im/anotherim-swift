@@ -75,9 +75,11 @@ struct RoomService: Sendable {
         switch action.change {
         case nil:
             try await api.mucKick(account, jid: room, nick: nick, reason: reason)
+
         case (.role, let role)?:
             guard !nick.isEmpty else { throw RoomServiceError.notPresent }
             try await api.mucSetRole(account, jid: room, nick: nick, role: role, reason: reason)
+
         case (.affiliation, let affiliation)?:
             let target = jid.split(separator: "/", maxSplits: 1).first.map { String($0).lowercased() } ?? ""
             guard !target.isEmpty else { throw RoomServiceError.unknownJID }
@@ -183,6 +185,7 @@ enum RoomServiceError: Error, Equatable, LocalizedError {
         switch self {
         case .notPresent:
             return String(localized: "Rooms.error.notPresent", defaultValue: "They are not in the group now.")
+
         case .unknownJID:
             return String(localized: "Rooms.error.unknownJID", defaultValue: "The group does not show their address.")
         }
@@ -238,14 +241,19 @@ enum RoomCreationError: Error, Equatable, LocalizedError {
         switch self {
         case .emptyName:
             return String(localized: "Rooms.create.error.name", defaultValue: "Give the group a name.")
+
         case .invalidAddress:
             return String(localized: "Rooms.create.error.address", defaultValue: "The address may not contain spaces or \" & ' / : < > @.")
+
         case .noService:
             return String(localized: "Rooms.create.error.service", defaultValue: "Your server offers no group chat service.")
+
         case .addressTaken(let room):
             return String(localized: "Rooms.create.error.taken", defaultValue: "\(room) is already taken.")
+
         case .joinFailed(let reason):
             return reason.message
+
         case .configFailed(let text):
             return String(localized: "Rooms.create.error.config", defaultValue: "The server refused the group's settings: \(text)")
         }
@@ -359,6 +367,7 @@ struct RoomCreator: Sendable {
                     // Someone is already there: the address is not free.
                     lastTaken = room
                     continue
+
                 default:
                     throw RoomCreationError.joinFailed(reason)
                 }

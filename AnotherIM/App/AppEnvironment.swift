@@ -1088,8 +1088,8 @@ extension AppEnvironment {
     /// server asked about again (the connection and a transfer at once)
     /// replaces its question rather than adding one.
     func noteUntrustedCertificate(_ certificate: UntrustedCertificate) {
-        let same = { (c: UntrustedCertificate) in
-            c.scope == certificate.scope && c.account == certificate.account && c.host == certificate.host
+        let same = { (other: UntrustedCertificate) in
+            other.scope == certificate.scope && other.account == certificate.account && other.host == certificate.host
         }
         certificateQueue.removeAll(where: same)
         if let current = pendingCertificate, same(current) {

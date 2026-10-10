@@ -121,8 +121,10 @@ actor XMPPRuntime {
         switch type {
         case "subscribe" where !preauth:
             subscriptionRequests[account, default: [:]][jid] = nick.trimmingCharacters(in: .whitespacesAndNewlines)
+
         case "unsubscribe", "unsubscribed":
             subscriptionRequests[account]?.removeValue(forKey: jid)
+
         default:
             break
         }
@@ -137,16 +139,21 @@ actor XMPPRuntime {
                 if case .ready = state {
                     lastConnectionErrors.removeValue(forKey: account)
                 }
+
             case .authError(let message):
                 lastConnectionErrors[account] = XMPPError(.authenticationFailed, message.isEmpty ? "Sign-in failed." : message)
+
             case .connError(let message), .disconnected(let message):
                 lastConnectionErrors[account] = XMPPError(.connectionFailed, message.isEmpty ? "Connection failed." : message)
+
             case .rosterSubscribe(let jidText, let type, let nick, _, let preauth):
                 noteSubscription(account: account, jidText: jidText, type: type, nick: nick, preauth: preauth)
+
             case .accountRemoved, .accountDisabled:
                 states.removeValue(forKey: account)
                 lastConnectionErrors.removeValue(forKey: account)
                 subscriptionRequests.removeValue(forKey: account)
+
             default:
                 break
             }
@@ -339,7 +346,7 @@ actor XMPPRuntime {
     func waitForConnection(_ jid: BareJID, stream: AsyncStream<XMPPEvent>? = nil, timeout: Duration = .seconds(45)) async throws {
         if case .ready = state(for: jid) { return }
         let events = stream ?? self.events()
-        let waiter = Task { () throws -> Void in
+        let waiter = Task { () throws in
             for await event in events {
                 guard event.account == jid else { continue }
                 // `account add` and `enable` are notifies: a refusal comes
@@ -352,12 +359,16 @@ actor XMPPRuntime {
                 switch event.kind {
                 case .connectionState(.ready):
                     return
+
                 case .authError(let message):
                     throw XMPPError(.authenticationFailed, message.isEmpty ? "Sign-in failed." : message)
+
                 case .connError(let message), .disconnected(let message):
                     throw XMPPError(.connectionFailed, message.isEmpty ? "Connection failed." : message)
+
                 case .connectionState(.failed(let error)):
                     throw error
+
                 default:
                     continue
                 }

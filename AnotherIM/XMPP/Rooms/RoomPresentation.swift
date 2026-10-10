@@ -11,10 +11,13 @@ enum RoomPresentation {
         switch nicks.count {
         case 0:
             return nil
+
         case 1:
             return String(localized: "Rooms.typing.one", defaultValue: "\(nicks[0]) is typing…")
+
         case 2:
             return String(localized: "Rooms.typing.two", defaultValue: "\(nicks[0]) and \(nicks[1]) are typing…")
+
         default:
             return String(localized: "Rooms.typing.many", defaultValue: "\(nicks.count) people are typing…")
         }
@@ -31,12 +34,16 @@ enum RoomPresentation {
         switch state.presence {
         case .joining:
             return String(localized: "Rooms.status.joining", defaultValue: "Joining…")
+
         case .disconnected:
             return String(localized: "Rooms.status.offline", defaultValue: "Not connected")
+
         case .error:
             return String(localized: "Rooms.status.error", defaultValue: "Not joined")
+
         case .idle where state.exit == nil:
             return String(localized: "Rooms.status.notJoined", defaultValue: "You are not in this group")
+
         default:
             break
         }
@@ -99,6 +106,7 @@ enum RoomPresentation {
                     : String(localized: "Rooms.exit.kickedBy", defaultValue: "\(actor) removed you from the group."),
                 reason: reason
             )
+
         case .banned(let actor, let reason):
             return described(
                 actor.isEmpty
@@ -106,12 +114,16 @@ enum RoomPresentation {
                     : String(localized: "Rooms.exit.bannedBy", defaultValue: "\(actor) banned you from the group."),
                 reason: reason
             )
+
         case .destroyed(let reason, _):
             return described(String(localized: "Rooms.exit.destroyed", defaultValue: "The group was deleted."), reason: reason)
+
         case .membershipRevoked:
             return String(localized: "Rooms.exit.membershipRevoked", defaultValue: "You are no longer a member of this group.")
+
         case .becameMembersOnly:
             return String(localized: "Rooms.exit.membersOnly", defaultValue: "The group is now for members only.")
+
         case .serviceShutdown:
             return String(localized: "Rooms.exit.shutdown", defaultValue: "The group service is shutting down.")
         }
@@ -144,12 +156,15 @@ enum RoomPresentation {
         switch encryptionIndicator(status) {
         case .checking:
             return String(localized: "Rooms.omemo.checking", defaultValue: "Checking the group…")
+
         case .encrypted(let partial):
             let count = status?.members.count ?? 0
             let base = String(localized: "Rooms.omemo.encrypted", defaultValue: "Messages are end-to-end encrypted for \(count) members.")
             return partial ? base + " " + memberListNote(status?.memberList ?? "") : base
+
         case .disabledByUser:
             return String(localized: "Rooms.omemo.disabled", defaultValue: "You turned encryption off for this group.")
+
         case .unavailable(let reasons):
             let why = reasons.map(reasonText).joined(separator: " ")
             let base = String(localized: "Rooms.omemo.unavailable", defaultValue: "Open group: end-to-end encryption is not available.")
@@ -161,12 +176,16 @@ enum RoomPresentation {
         switch memberList {
         case "partial":
             return String(localized: "Rooms.omemo.list.partial", defaultValue: "The server did not show the whole member list: some members may not be able to read your messages.")
+
         case "presence":
             return String(localized: "Rooms.omemo.list.presence", defaultValue: "The member list was taken from who is in the group now.")
+
         case "pending":
             return String(localized: "Rooms.omemo.list.pending", defaultValue: "The member list is still being fetched.")
+
         case "none":
             return String(localized: "Rooms.omemo.list.none", defaultValue: "The server does not show the member list.")
+
         default:
             return ""
         }
@@ -177,10 +196,13 @@ enum RoomPresentation {
         switch reason {
         case "not_members_only":
             return String(localized: "Rooms.omemo.reason.notMembersOnly", defaultValue: "Anyone may join, so the readers are not known.")
+
         case "anonymous":
             return String(localized: "Rooms.omemo.reason.anonymous", defaultValue: "The group hides its members' addresses.")
+
         case "unknown":
             return String(localized: "Rooms.omemo.reason.unknown", defaultValue: "The group has not said what it is yet.")
+
         default:
             return reason
         }
@@ -191,12 +213,16 @@ enum RoomPresentation {
         switch reason {
         case "no_devices":
             return String(localized: "Rooms.omemo.unreachable.noDevices", defaultValue: "has no device with encryption")
+
         case "no_common_profile":
             return String(localized: "Rooms.omemo.unreachable.noCommonProfile", defaultValue: "uses an incompatible encryption version")
+
         case "no_usable_device":
             return String(localized: "Rooms.omemo.unreachable.noUsableDevice", defaultValue: "trust one of their keys")
+
         case "downgrade":
             return String(localized: "Rooms.omemo.unreachable.downgrade", defaultValue: "a device stopped announcing OMEMO 2")
+
         default:
             return reason
         }

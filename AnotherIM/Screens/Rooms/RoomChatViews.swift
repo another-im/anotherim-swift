@@ -38,6 +38,7 @@ struct RoomBannerView: View {
                         .buttonStyle(.borderless)
                 }
             }
+
         case .joinError(let error):
             HStack(spacing: SharedStyle.Spacing.halfBig) {
                 Image(systemName: "exclamationmark.triangle")
@@ -49,6 +50,7 @@ struct RoomBannerView: View {
                         .buttonStyle(.borderless)
                 }
             }
+
         case .notSent(let members):
             Button(action: onShowEncryption) {
                 HStack(spacing: SharedStyle.Spacing.halfBig) {
@@ -59,6 +61,7 @@ struct RoomBannerView: View {
                 }
             }
             .buttonStyle(.plain)
+
         case .encryptionLost(let reasons):
             Button(action: onShowEncryption) {
                 HStack(spacing: SharedStyle.Spacing.halfBig) {
@@ -69,6 +72,7 @@ struct RoomBannerView: View {
                 }
             }
             .buttonStyle(.plain)
+
         case .call(let count, let joined):
             HStack(spacing: SharedStyle.Spacing.halfBig) {
                 Image(systemName: "phone.fill")
@@ -79,6 +83,7 @@ struct RoomBannerView: View {
                         .buttonStyle(.borderless)
                 }
             }
+
         case .subject(let subject):
             Button {
                 withAnimation(.easeOut(duration: 0.2)) { isSubjectExpanded.toggle() }
@@ -239,12 +244,15 @@ struct RoomInviteCard: View {
                     Button(String(localized: "Rooms.invite.decline", defaultValue: "Decline"), role: .destructive, action: onDecline)
                         .buttonStyle(.bordered)
                 }
+
             case .pending:
                 EmptyView()
+
             case .joined:
                 Text(String(localized: "Rooms.invite.joined", defaultValue: "Joined"))
                     .font(SharedStyle.Fonts.body4)
                     .foregroundStyle(SharedStyle.Colors.Text.sub)
+
             case .declined:
                 Text(String(localized: "Rooms.invite.declined", defaultValue: "Declined"))
                     .font(SharedStyle.Fonts.body4)

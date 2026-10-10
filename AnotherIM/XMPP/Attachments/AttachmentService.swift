@@ -1,7 +1,5 @@
 import Foundation
 
-// swiftlint:disable file_length
-
 /// The attachment pipeline over the backend's rows (TACKY-MIGRATION.md §2,
 /// D5; porting guide C15/C16).
 ///
@@ -91,10 +89,12 @@ actor AttachmentService {
                 switch event.kind {
                 case .storageLocked:
                     await self.lock()
+
                 case .accountRemoved:
                     if let account = event.account {
                         await self.removeAccount(account)
                     }
+
                 default:
                     break
                 }
@@ -493,6 +493,7 @@ actor AttachmentService {
         switch picked.source {
         case .file(let url):
             plainURL = url
+
         case .data(let data):
             let url = try await store.temporaryURL(account: key.account)
             temporaryURLs.append(url)

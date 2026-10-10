@@ -44,7 +44,7 @@ struct SharedOMEMOFingerprintButton: View {
     @Environment(\.router) private var router
 
     let fingerprint: String
-    var note: String? = nil
+    var note: String?
 
     var body: some View {
         Button {

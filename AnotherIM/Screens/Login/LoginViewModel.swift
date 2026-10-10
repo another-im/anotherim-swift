@@ -125,10 +125,13 @@ final class LoginViewModel: ObservableObject {
         switch xmppError.kind {
         case .authenticationFailed:
             return String(localized: .loginErrorInvalidCredentials)
+
         case .alreadyExists:
             return String(localized: .settingsAccountsErrorAlreadyExists)
+
         case .timeout:
             return String(localized: .loginErrorServerUnavailable)
+
         default:
             return xmppError.message.isEmpty ? String(localized: .loginErrorUnknown) : xmppError.message
         }

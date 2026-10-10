@@ -15,12 +15,16 @@ enum AppLogLevel: Sendable {
         switch self {
         case .trace:
             "TRACE"
+
         case .debug:
             "DEBUG"
+
         case .info:
             "INFO"
+
         case .warn:
             "WARN"
+
         case .error:
             "ERROR"
         }
@@ -51,12 +55,16 @@ struct AppLogger: Sendable {
             switch level {
             case .trace:
                 platformLogger.trace("\(line, privacy: .public)")
+
             case .debug:
                 platformLogger.debug("\(line, privacy: .public)")
+
             case .info:
                 platformLogger.info("\(line, privacy: .public)")
+
             case .warn:
                 platformLogger.warning("\(line, privacy: .public)")
+
             case .error:
                 platformLogger.error("\(line, privacy: .public)")
             }

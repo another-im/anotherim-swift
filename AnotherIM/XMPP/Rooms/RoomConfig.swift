@@ -24,6 +24,7 @@ enum RoomPreset: String, CaseIterable, Sendable {
             out["muc#roomconfig_publicroom"] = ["0"]
             out["muc#roomconfig_moderatedroom"] = ["0"]
             out["muc#roomconfig_allowinvites"] = ["0"]
+
         case .publicChannel:
             out["muc#roomconfig_membersonly"] = ["0"]
             out["muc#roomconfig_whois"] = ["moderators"]

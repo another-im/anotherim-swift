@@ -39,12 +39,19 @@ enum RoomExit: Equatable, Sendable {
     init?(codes: [Int]) {
         // 333: a technical removal (the service lost us), not anyone's act: we just rejoin.
         if codes.contains(333) { return nil }
-        if codes.contains(301) { self = .banned(actor: "", reason: "") }
-        else if codes.contains(307) { self = .kicked(actor: "", reason: "") }
-        else if codes.contains(321) { self = .membershipRevoked }
-        else if codes.contains(322) { self = .becameMembersOnly }
-        else if codes.contains(332) { self = .serviceShutdown }
-        else { return nil }
+        if codes.contains(301) {
+            self = .banned(actor: "", reason: "")
+        } else if codes.contains(307) {
+            self = .kicked(actor: "", reason: "")
+        } else if codes.contains(321) {
+            self = .membershipRevoked
+        } else if codes.contains(322) {
+            self = .becameMembersOnly
+        } else if codes.contains(332) {
+            self = .serviceShutdown
+        } else {
+            return nil
+        }
     }
 }
 
@@ -182,17 +189,20 @@ struct RoomState: Equatable, Sendable {
         switch event {
         case .joining:
             presence = .joining
+
         case .joined(_, let nick):
             presence = .joined
             exit = nil
             if !nick.isEmpty { me.nick = nick }
             // Our own presence may have come in before the room said it took us.
             if let mine = occupants[me.nick] { adoptOwnPresence(mine) }
+
         case .left(_, _, let involuntary, let codes):
             if involuntary, exit == nil {
                 exit = RoomExit(codes: codes)
             }
             leaveRoom()
+
         case .error(_, let text):
             // muc says <Error> for any refused presence, a nick change in a
             // room we stay in too: that is news, not an exit.
@@ -201,8 +211,10 @@ struct RoomState: Equatable, Sendable {
             } else {
                 presence = .error(text)
             }
+
         case .presence(_, let occupant):
             applyPresence(occupant)
+
         case .unavailable(_, let nick, let codes, _):
             if codes.contains(110) || (!me.nick.isEmpty && nick == me.nick) {
                 if exit == nil { exit = RoomExit(codes: codes) }
@@ -211,11 +223,13 @@ struct RoomState: Equatable, Sendable {
                 occupants[nick] = nil
                 typing[nick] = nil
             }
+
         case .nickChanged(_, let old, let new, let isSelf):
             renameOccupant(old: old, new: new)
             if isSelf || (!me.nick.isEmpty && old == me.nick) {
                 me.nick = new
             }
+
         case .kicked(_, let nick, let actor, let reason):
             if nick == me.nick, !nick.isEmpty {
                 exit = .kicked(actor: actor, reason: reason)
@@ -224,6 +238,7 @@ struct RoomState: Equatable, Sendable {
                 occupants[nick] = nil
                 typing[nick] = nil
             }
+
         case .banned(_, let nick, let actor, let reason):
             if nick == me.nick, !nick.isEmpty {
                 exit = .banned(actor: actor, reason: reason)
@@ -234,45 +249,60 @@ struct RoomState: Equatable, Sendable {
                 if members != nil { stale.insert(.members) }
                 if outcasts != nil { stale.insert(.outcasts) }
             }
+
         case .affiliationChanged(_, let target, let affiliation):
             applyAffiliation(target: target, affiliation: affiliation, nick: nil)
+
         case .subject(_, let nick, let subject):
             if subjectKnown, subject != self.subject, !nick.isEmpty {
                 notify(.subjectChanged(by: nick))
             }
             self.subject = subject
             subjectKnown = true
+
         case .configChanged:
             break
+
         case .info(_, let info):
             self.info = info
+
         case .created, .invite, .subscriberChanged:
             break
+
         case .destroyed(_, let altRoom, let reason):
             exit = .destroyed(reason: reason, altRoom: altRoom)
             bookmarked = false
             leaveRoom()
+
         case .decline(_, let from, let reason):
             notify(.declined(from: from, reason: reason))
+
         case .voiceRequest(_, let nick, let from):
             if !voiceRequests.contains(where: { $0.nick == nick }) {
                 voiceRequests.append(RoomVoiceRequest(nick: nick, from: from))
             }
+
         case .bookmarkChanged(_, let action):
             bookmarked = !["remove", "removed", "retract", "retracted", "delete", "deleted"].contains(action.lowercased())
+
         case .bookmarkState(_, let state, let reason):
             let mapped = RoomPresenceState(wire: state, reason: reason)
             if case .error = mapped, isInRoom { break }
             if mapped != .unknown { presence = mapped }
             if mapped == .joined { exit = nil }
+
         case .subscribed(_, let nick, _):
             subscription = nick
+
         case .unsubscribed:
             subscription = nil
+
         case .subscriptionChanged:
             stale.insert(.subscription)
+
         case .omemoStatus(_, let status):
             applyOMEMO(status)
+
         case .omemoUnreachable(_, let unreachable):
             omemo?.unreachable = unreachable
         }
@@ -288,19 +318,25 @@ struct RoomState: Equatable, Sendable {
         switch event {
         case .changed(let callRoom, _, let active, let count, let joined):
             call = RoomCallState(room: callRoom, active: active, count: count, joined: joined)
+
         case .started(let callRoom, _):
             call.room = callRoom
+
         case .joined(let callRoom, _):
             call.room = callRoom
             call.joined = true
             call.active = true
             call.count = max(call.count, 1)
+
         case .left:
             call.joined = false
+
         case .startFailed(_, let reason):
             notify(.callFailed(reason: reason))
+
         case .warning(_, let reason):
             notify(.callWarning(reason: reason))
+
         case .invited, .peerJoined, .peerLeft, .videoPreview:
             break
         }

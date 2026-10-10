@@ -35,6 +35,10 @@ nesting:
     warning: 500
     error: 10
 
+# A condition over several lines keeps its brace on a line of its own.
+opening_brace:
+  ignore_multiline_statement_conditions: true
+
 vertical_parameter_alignment:
   severity: warning
 
@@ -85,6 +89,14 @@ identifier_name:
     - at
     - ts
     - dt
+    # calls: peer connection, the call op (the wire's own field names), and
+    # the protocol's os, me, by, up
+    - pc
+    - op
+    - os
+    - me
+    - by
+    - up
 
 # Disable rules from the default enabled set.
 disabled_rules:

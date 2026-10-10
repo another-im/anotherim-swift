@@ -76,11 +76,13 @@ extension JSONValue {
         case .number(let value):
             guard value.isFinite, value.magnitude < 9.007_199_254_740_992e15 else { return nil }
             return Int(value)
+
         case .string(let value):
             let trimmed = value.trimmingCharacters(in: .whitespaces)
             if let parsed = Int(trimmed) { return parsed }
             if let parsed = Double(trimmed), parsed.isFinite { return Int(parsed) }
             return nil
+
         case .bool(let value): return value ? 1 : 0
         default: return nil
         }
@@ -91,11 +93,13 @@ extension JSONValue {
         case .number(let value):
             guard value.isFinite else { return nil }
             return Int64(value)
+
         case .string(let value):
             let trimmed = value.trimmingCharacters(in: .whitespaces)
             if let parsed = Int64(trimmed) { return parsed }
             if let parsed = Double(trimmed), parsed.isFinite { return Int64(parsed) }
             return nil
+
         case .bool(let value): return value ? 1 : 0
         default: return nil
         }
@@ -114,12 +118,14 @@ extension JSONValue {
         switch self {
         case .bool(let value): return value
         case .number(let value): return value != 0
+
         case .string(let value):
             switch value.lowercased() {
             case "1", "true", "yes", "on": return true
             case "", "0", "false", "no", "off": return false
             default: return nil
             }
+
         case .null: return false
         default: return nil
         }
@@ -202,16 +208,20 @@ extension JSONValue {
         switch object {
         case is NSNull:
             return .null
+
         case let number as NSNumber:
             // A JSON boolean decodes to an NSNumber whose objCType is "c".
             if CFGetTypeID(number) == CFBooleanGetTypeID() {
                 return .bool(number.boolValue)
             }
             return .number(number.doubleValue)
+
         case let text as String:
             return .string(text)
+
         case let list as [Any]:
             return .array(try list.map(fromFoundation))
+
         case let dict as [String: Any]:
             var out: [String: JSONValue] = [:]
             out.reserveCapacity(dict.count)
@@ -219,6 +229,7 @@ extension JSONValue {
                 out[key] = try fromFoundation(value)
             }
             return .object(out)
+
         default:
             throw ParseError.notJSON
         }
@@ -228,11 +239,13 @@ extension JSONValue {
         switch self {
         case .null: return NSNull()
         case .bool(let value): return NSNumber(value: value)
+
         case .number(let value):
             if value.isFinite, value == value.rounded(), value.magnitude < 9.2e18 {
                 return NSNumber(value: Int64(value))
             }
             return NSNumber(value: value)
+
         case .string(let value): return value
         case .array(let values): return values.map(\.foundationObject)
         case .object(let values): return values.mapValues(\.foundationObject)
@@ -250,12 +263,16 @@ extension JSONValue {
         switch self {
         case .null:
             out += "null"
+
         case .bool(let value):
             out += value ? "true" : "false"
+
         case .number(let value):
             out += Self.format(value)
+
         case .string(let value):
             Self.writeString(value, into: &out)
+
         case .array(let values):
             out += "["
             for (index, value) in values.enumerated() {
@@ -263,6 +280,7 @@ extension JSONValue {
                 value.write(into: &out)
             }
             out += "]"
+
         case .object(let values):
             out += "{"
             for (index, key) in values.keys.sorted().enumerated() {
@@ -286,6 +304,7 @@ extension JSONValue {
             case "\t": out += "\\t"
             case "\u{08}": out += "\\b"
             case "\u{0C}": out += "\\f"
+
             default:
                 if scalar.value < 0x20 {
                     out += String(format: "\\u%04x", scalar.value)

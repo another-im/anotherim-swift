@@ -410,8 +410,10 @@ final class RoomViewModel: ObservableObject {
         switch event {
         case .presence, .nickChanged, .joined:
             await refreshColors()
+
         case .info:
             if notificationMode == nil { await loadNotificationMode() }
+
         default:
             break
         }
@@ -450,12 +452,16 @@ final class RoomViewModel: ObservableObject {
             let who = from.split(separator: "@").first.map(String.init) ?? from
             let base = String(localized: "Rooms.notice.declined", defaultValue: "\(who) declined the invitation.")
             return reason.isEmpty ? base : "\(base) \(reason)"
+
         case .subjectChanged(let nick):
             return String(localized: "Rooms.notice.subject", defaultValue: "\(nick) changed the topic.")
+
         case .callFailed(let reason):
             return String(localized: "Rooms.notice.callFailed", defaultValue: "The call could not start: \(reason)")
+
         case .callWarning(let reason):
             return reason
+
         case .refused(let text):
             return RoomJoinError(text).message
         }

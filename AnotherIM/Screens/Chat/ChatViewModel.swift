@@ -418,10 +418,13 @@ final class ChatViewModel: ObservableObject {
         switch direction {
         case .old:
             before = messages.first?.timestamp
+
         case .new:
             after = messages.last?.timestamp
+
         case .catchup:
             after = synced
+
         default:
             break
         }
@@ -463,10 +466,13 @@ final class ChatViewModel: ObservableObject {
         case .initial:
             atTail = true
             olderExhausted = false
+
         case .old where added == 0:
             olderExhausted = true
+
         case .new where tailTimestamp > 0 && newestTimestamp == tailTimestamp:
             atTail = true
+
         default:
             break
         }
@@ -1209,7 +1215,7 @@ final class ChatViewModel: ObservableObject {
         RoomAddress.sameChat(jid, chatJID)
     }
 
-    // swiftlint:disable:next cyclomatic_complexity function_body_length
+    // swiftlint:disable:next cyclomatic_complexity
     private func handle(_ event: XMPPEvent) async {
         guard event.account == owner else { return }
 
@@ -1301,8 +1307,10 @@ final class ChatViewModel: ObservableObject {
             switch state {
             case "composing":
                 subtitle = String(localized: .chatStatusComposing)
+
             case "active":
                 subtitle = String(localized: .chatStatusActive)
+
             default:
                 subtitle = String(localized: .chatStatusInactive)
             }
@@ -1379,4 +1387,3 @@ private extension TackyMessage {
         return TackyMessage(.object(fields))
     }
 }
-// swiftlint:disable:next file_length

@@ -108,7 +108,7 @@ struct DeviceLinkSheet: View {
                 Image(uiImage: image)
                     .interpolation(.none)
                     .resizable()
-                    .aspectRatio(contentMode: .fit)
+                    .scaledToFit()
                     .frame(maxWidth: 260)
                     .padding(SharedStyle.Padding.small)
                     .background {

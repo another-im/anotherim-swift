@@ -398,6 +398,7 @@ private extension RegistrationScreen {
         switch field.variable {
         case "username": return String(localized: .registrationUsernameLabel)
         case "password": return String(localized: .registrationPasswordLabel)
+
         default:
             if field.variable == viewModel.captchaVariable { return String(localized: .registrationCaptchaLabel) }
             return field.label.isEmpty ? field.variable : field.label
@@ -407,6 +408,7 @@ private extension RegistrationScreen {
     func fieldPrompt(_ field: DataFormField) -> String {
         switch field.variable {
         case "username": return String(localized: .registrationUsernameHint)
+
         default:
             if field.variable == viewModel.captchaVariable { return String(localized: .registrationCaptchaHint) }
             return field.label.isEmpty ? field.variable : field.label
@@ -559,7 +561,7 @@ private struct CaptchaView: View {
         HStack(spacing: SharedStyle.Spacing.default) {
             Image(uiImage: image)
                 .resizable()
-                .aspectRatio(contentMode: .fit)
+                .scaledToFit()
                 .frame(height: 80)
 
             Spacer()

@@ -463,6 +463,7 @@ private extension ChatAttachmentPicker {
                     switch item {
                     case .captured(let capture):
                         picked.append(Self.withCaption(capture, itemCaption))
+
                     case .photo(let identifier):
                         let imported = try await PhotoAttachmentImport.load(identifier)
                         do {

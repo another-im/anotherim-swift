@@ -269,11 +269,14 @@ final class DeviceLinkScanModel: ObservableObject {
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized:
             camera = .authorized
+
         case .notDetermined:
             let granted = await AVCaptureDevice.requestAccess(for: .video)
             camera = granted ? .authorized : .denied
+
         case .denied, .restricted:
             camera = .denied
+
         @unknown default:
             camera = .denied
         }
@@ -302,12 +305,14 @@ final class DeviceLinkScanModel: ObservableObject {
         switch DeviceLinkURI.classify(uri) {
         case .login:
             signIn(uri)
+
         case .invitation:
             lastRefused = uri
             notice = String(
                 localized: "DeviceLinkScan.invitation",
                 defaultValue: "That is an invitation to a contact, not a sign-in code. Sign in first, then open it from a chat."
             )
+
         case .other:
             lastRefused = uri
             error = String(localized: "DeviceLinkScan.notACode", defaultValue: "That is not a sign-in code.")

@@ -43,7 +43,7 @@ struct WelcomeScreen: View {
                 VStack(spacing: 32) {
                     Image(.logo)
                         .resizable()
-                        .aspectRatio(contentMode: .fit)
+                        .scaledToFit()
                         .frame(width: 120, height: 120)
 
                     VStack(spacing: 10) {

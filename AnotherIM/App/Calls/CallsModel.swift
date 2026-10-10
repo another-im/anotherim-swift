@@ -65,6 +65,9 @@ final class CallsModel: ObservableObject { // swiftlint:disable:this type_body_l
     private var pendingVoIPPushes: [String: PendingVoIPPush] = [:]
     private var pendingOutgoing: PendingOutgoing?
     private var acceptsIncomingCalls = true
+    /// Calls answered with the camera chosen (the Mac's Answer / Answer
+    /// with video): applied once `calls accept` went out.
+    private var answerVideo: [String: Bool] = [:]
     private var allowsCallsFromUnknown = true
 
     private static let voIPPushTimeout: Duration = .seconds(60)
@@ -234,6 +237,38 @@ final class CallsModel: ObservableObject { // swiftlint:disable:this type_body_l
         return true
     }
 
+    /// A call notice's Answer or Decline (the Mac, whose APNs token takes
+    /// calls as alert pushes): the call the notice names is answered or
+    /// declined as a PushKit-reported one would be. One already ringing in
+    /// the app is answered or declined there; otherwise it is reported as
+    /// pending under its sid (`reportIncomingVoIPPush`) and the answer opens
+    /// the store and waits for the propose, as from CallKit's screen, while
+    /// a decline waits for it to reject it. False when there is no such call
+    /// to act on.
+    func respondToCallNotice(_ push: AppCallPush, answer: Bool, video: Bool) async -> Bool {
+        let sid = push.sessionID
+        if let call = activeCall, call.id == sid {
+            guard call.isIncomingRinging else { return false }
+            if answer {
+                accept(sid: sid, video: video)
+            } else {
+                reject(sid: sid)
+            }
+            return true
+        }
+        if pendingVoIPPushes[sid] == nil {
+            guard await reportIncomingVoIPPush(push) else { return false }
+        }
+        guard let pending = pendingVoIPPushes[sid] else { return false }
+        if answer {
+            answerVideo[sid] = video
+            callKit.requestAnswer(callID: pending.callKitID)
+        } else {
+            callKit.requestEnd(callID: pending.callKitID)
+        }
+        return true
+    }
+
     // MARK: - Placing and answering
 
     /// Ask the microphone (and the camera), then `calls start`; the
@@ -272,9 +307,13 @@ final class CallsModel: ObservableObject { // swiftlint:disable:this type_body_l
     }
 
     /// Answer the ringing call; through CallKit when it has the call, so
-    /// the system's own screen agrees.
-    func accept(sid: String) {
+    /// the system's own screen agrees. `video` false answers a video call
+    /// with the camera off, true with it on; nil leaves it as offered.
+    func accept(sid: String, video: Bool? = nil) {
         guard let call = activeCall, call.id == sid, call.isIncomingRinging else { return }
+        if let video {
+            answerVideo[sid] = video
+        }
         if call.isKnownToCallKit {
             callKit.requestAnswer(call)
         } else {
@@ -707,6 +746,10 @@ private extension CallsModel {
         activeCall = current
         await api.callsAccept(current.account.rawValue, sid: current.id)
         complete(actionID, success: true)
+        AppPushNotice.withdrawCall(sessionID: current.id)
+        if let video = answerVideo.removeValue(forKey: current.id), current.video, current.isVideoEnabled != video {
+            toggleVideo()
+        }
         if !current.isKnownToCallKit {
             await rtc.setAudioActiveWithoutCallKit(true)
         }
@@ -755,10 +798,13 @@ private extension CallsModel {
     /// `ended`. A decline, no answer or failure stays up with Close and
     /// Call again.
     func finish(sid: String, outcome: CallOutcome, reason: String, failed: Bool, local: Bool) async {
+        answerVideo[sid] = nil
         if let pending = pendingVoIPPushes.removeValue(forKey: sid) {
             pending.timeout?.cancel()
             dropPendingVoIPPush(pending, reason: .unanswered)
         }
+        // Over, or answered elsewhere: the Mac's call notice goes.
+        AppPushNotice.withdrawCall(sessionID: sid)
         guard var call = activeCall, call.id == sid, call.isLive else { return }
         let neverShown = call.direction == .incoming && !call.isAnswered
         call.state = failed ? .failed : .ended
@@ -942,6 +988,7 @@ private extension CallsModel {
         guard let pending = pendingVoIPPushes.removeValue(forKey: sid) else { return }
         pending.timeout?.cancel()
         dropPendingVoIPPush(pending, reason: pending.action == .answer ? .failed : .unanswered)
+        AppPushNotice.withdrawCall(sessionID: sid)
         Task { await onCallOver?() }
     }
 

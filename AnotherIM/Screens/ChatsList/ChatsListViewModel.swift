@@ -558,19 +558,12 @@ private extension ChatsListViewModel {
 /// off the lock screen here (C12: "notifications for a chat are withdrawn
 /// when its read point moves").
 enum ChatNotificationWithdrawal {
-    static func identifierPrefix(account: BareJID, chat: String) -> String {
-        "\(account.rawValue)|\(chat.lowercased())"
-    }
-
+    /// A chat's delivered notices taken away (it was read here). They are
+    /// found by the thread the extension files them under
+    /// (`AppPushNotice.threadIdentifier`): a notice's request identifier
+    /// is APNs's, which the extension cannot set, so a prefix of it never
+    /// matched and nothing was ever withdrawn.
     static func withdraw(account: BareJID, chat: String) {
-        let prefix = identifierPrefix(account: account, chat: chat)
-        UNUserNotificationCenter.current().getDeliveredNotifications { delivered in
-            let identifiers = delivered
-                .map(\.request.identifier)
-                .filter { $0.hasPrefix(prefix) }
-            guard !identifiers.isEmpty else { return }
-            // The shared center again rather than one captured: it is not Sendable.
-            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: identifiers)
-        }
+        AppPushNotice.withdraw(account: account.rawValue, chat: chat)
     }
 }

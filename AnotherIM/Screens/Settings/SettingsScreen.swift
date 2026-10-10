@@ -336,11 +336,12 @@ private extension SettingsScreen {
             Section("Push diagnostics") {
                 if let pushDiagnostics {
                     pushDiagnosticRow("APNs environment (project)", pushDiagnostics.apsEnvironment)
+                    pushDiagnosticRow("Path", pushDiagnostics.path)
                     pushDiagnosticRow("Notification authorization", pushDiagnostics.authorization)
                     pushDiagnosticRow("Alerts / sounds", "\(pushDiagnostics.alerts) / \(pushDiagnostics.sounds)")
                     pushDiagnosticRow("APNs token", pushDiagnostics.regularToken)
                     pushDiagnosticRow("PushKit token", pushDiagnostics.voIPToken)
-                    pushDiagnosticRow("Service", pushDiagnostics.serviceJID)
+                    pushDiagnosticRow("Service per account", pushDiagnostics.serviceJID)
                     pushDiagnosticRow("Push module (APNs token)", pushDiagnostics.pushModule)
                     pushDiagnosticRow("Push module (PushKit token)", pushDiagnostics.voipPushModule)
                     pushDiagnosticRow("Regular call-push", pushDiagnostics.regularCallPush)
@@ -354,6 +355,7 @@ private extension SettingsScreen {
                     pushDiagnosticRow("Last VoIP decrypt", pushDiagnostics.voIPDecrypt)
                     pushDiagnosticRow("Last CallKit report", pushDiagnostics.voIPCallKit)
                     pushDiagnosticRow("Last JMI", pushDiagnostics.voIPJMI)
+                    pushDiagnosticRow("Last background wake", pushDiagnostics.wake)
                 } else {
                     ProgressView()
                 }

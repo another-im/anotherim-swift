@@ -52,7 +52,8 @@ enum ChatScreenLayout {
                         showsAvatar: shouldShowAvatar(isGroupChat: isGroupChat, isOwn: isOwn, groupPosition: groupPosition),
                         reservesAvatarSpace: isGroupChat,
                         isHighlighted: highlightedTimestamp == current.timestamp,
-                        isPinned: pinnedTimestamps.contains(current.timestamp)
+                        isPinned: pinnedTimestamps.contains(current.timestamp),
+                        joinsPrevious: groupPosition == .middle || groupPosition == .last
                     )
                 )
             ))

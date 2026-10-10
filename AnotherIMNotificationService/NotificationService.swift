@@ -10,11 +10,12 @@ import UserNotifications
 /// interruption -- never dropped, since the push promised a visible notice
 /// and a swallowed one becomes the system's generic banner.
 ///
-/// Notification identifiers are `<account>|<chat>|<request id>` and the
-/// thread identifier `<account>|<chat>`, so the app can withdraw a chat's
-/// notices when its read point moves (the chat screen removes delivered
-/// notifications whose identifier starts with `<account>|<chat>|`). The
-/// summary names the account and the chat.
+/// A notice's thread identifier is `<account>|<chat>` (AppPushNotice), so a
+/// tap opens that chat and the app can withdraw a chat's notices when its
+/// read point moves; the request's identifier is APNs' own, which an
+/// extension cannot change. A call (the Mac's way: its APNs token takes
+/// calls too) becomes "Incoming call from …" with Answer and Decline; a
+/// wake shows nothing.
 final class NotificationService: UNNotificationServiceExtension {
     private let logger = AppLogger()
 
@@ -40,21 +41,9 @@ final class NotificationService: UNNotificationServiceExtension {
             return
         }
 
-        let summary: AppPushSummary
+        let payload: AppPushPayload
         do {
-            let payload = try AppPushEncryption.decryptPayload(envelope)
-            guard case .summary(let value) = payload else {
-                #if DEBUG
-                    AppPushDiagnosticsStore.recordRegularDecrypt("wrong payload kind=\(payload)")
-                #endif
-                logger.log("[nse]", .error, "a push other than a message on the alert channel")
-                contentHandler(request.content)
-                return
-            }
-            summary = value
-            #if DEBUG
-                AppPushDiagnosticsStore.recordRegularDecrypt("success kind=summary")
-            #endif
+            payload = try AppPushEncryption.decryptPayload(envelope)
         } catch {
             #if DEBUG
                 AppPushDiagnosticsStore.recordRegularDecrypt("failed error=\(error)")
@@ -70,31 +59,77 @@ final class NotificationService: UNNotificationServiceExtension {
             return
         }
 
+        switch payload {
+        case .summary(let summary):
+            #if DEBUG
+                AppPushDiagnosticsStore.recordRegularDecrypt("success kind=message")
+            #endif
+            fillMessage(content, summary: summary)
+            contentHandler(content)
+
+        case .call(let call):
+            #if DEBUG
+                AppPushDiagnosticsStore.recordRegularDecrypt("success kind=call id=\(call.sessionID)")
+            #endif
+            fillCall(content, call: call)
+            contentHandler(content)
+
+        case .wake:
+            // A wake is a background push (apushd: content-available, no
+            // alert), which never reaches this extension; one that came as an
+            // alert anyway is handed back empty. With the filtering
+            // entitlement (com.apple.developer.usernotifications.filtering,
+            // project.yml) that shows nothing; without it the system shows
+            // the push's own placeholder.
+            #if DEBUG
+                AppPushDiagnosticsStore.recordRegularDecrypt("success kind=wake (suppressed)")
+            #endif
+            logger.log("[nse]", .trace, "wake on the alert channel: nothing to show")
+            contentHandler(UNNotificationContent())
+        }
+    }
+
+    /// Who wrote and how many came, threaded under the chat; a muted chat's
+    /// notice is silent.
+    private func fillMessage(_ content: UNMutableNotificationContent, summary: AppPushSummary) {
         let mirror = AppMuteMirror.load()
         content.title = AppPushTitle.title(for: summary, isRoom: mirror.isRoom)
         content.body = AppPushTitle.body(count: summary.count)
 
         // The chat is a contact's or a room's bare JID, or for a room's
         // private message `room@service/nick`, whose room the mute mirror keys.
-        let chat = Self.bareJID(summary.chat)
+        let chat = AppPushNotice.bareJID(summary.chat)
         let account = summary.account.lowercased()
-        content.threadIdentifier = "\(account)|\(chat)"
+        content.threadIdentifier = AppPushNotice.threadIdentifier(account: account, chat: chat)
         if mirror.isMuted(account: account, jid: chat) {
             content.sound = nil
             content.interruptionLevel = .passive
             logger.log("[nse]", .trace, "muted chat: silent notice", ["chat": chat])
         }
-        contentHandler(content)
+    }
+
+    /// A call that came as an alert push (the Mac: `apushCalls: also`):
+    /// "Incoming call from …" with Answer and Decline, threaded under the
+    /// caller's chat, the call's session id in userInfo so the app can
+    /// answer it and withdraw the notice.
+    private func fillCall(_ content: UNMutableNotificationContent, call: AppCallPush) {
+        let notice = AppPushNotice.callContent(for: call)
+        content.title = notice.title
+        content.body = notice.body
+        content.threadIdentifier = notice.threadIdentifier
+        content.categoryIdentifier = notice.categoryIdentifier
+        content.userInfo[AppPushNotice.Key.call] = notice.userInfo
+        content.interruptionLevel = .active
+        #if targetEnvironment(macCatalyst)
+            content.sound = .default
+        #else
+            content.sound = .defaultRingtone
+        #endif
+        logger.log("[nse]", .trace, "call notice", ["chat": notice.threadIdentifier, "id": call.sessionID])
     }
 
     override func serviceExtensionTimeWillExpire() {
         logger.log("[nse]", .warn, "service extension time will expire")
         logger.flush()
-    }
-
-    private static func bareJID(_ value: String) -> String {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let slash = trimmed.firstIndex(of: "/") else { return trimmed.lowercased() }
-        return String(trimmed[..<slash]).lowercased()
     }
 }

@@ -39,7 +39,7 @@ struct SharedUnreadBadge: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 10, weight: .bold))
+            .font(SharedStyle.Fonts.Glyph.badge)
             .foregroundStyle(Color.white)
             .padding(.horizontal, 5)
             .frame(minWidth: 18, minHeight: 18)
@@ -65,7 +65,7 @@ private struct SharedTabBarButton<Item: SharedTabBarItem>: View {
         } label: {
             VStack(spacing: 2) {
                 Image(systemName: item.icon)
-                    .font(.system(size: 24, weight: .light))
+                    .font(SharedStyle.Fonts.Glyph.tab)
                     .foregroundStyle(selectedTab == item ? SharedStyle.Colors.Elements.active : SharedStyle.Colors.Elements.inactive)
                     .symbolRenderingMode(.hierarchical)
                     .overlay(alignment: .topTrailing) {

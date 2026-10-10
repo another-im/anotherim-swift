@@ -12,6 +12,8 @@ enum SharedListRowIconSize {
     case extraSmall
     case small
     case medium
+    /// A chat list row on a desk, Signal's proportion (DesktopChatListRowStyle).
+    case desktopRow
     case large
     case profile
 
@@ -27,6 +29,9 @@ enum SharedListRowIconSize {
         case .medium:
             // A list row's and the chat header's, anotherim-js's 40px.
             return SharedStyle.Platform.pick(44, mac: 40)
+
+        case .desktopRow:
+            return SharedStyle.Platform.web(44)
 
         case .large:
             return 100.0

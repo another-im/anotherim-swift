@@ -6,6 +6,8 @@ import SwiftUI
 struct ChatHeader<Menu: View> {
     let title: String
     let subtitle: String?
+    /// The colour of a contact's presence line (PeerSeen); nil for the plain one.
+    var subtitleTone: PeerSeen.Tone?
     let avatar: SharedListRowIconType
     let isSelfChat: Bool
     /// The OMEMO switch; `nil` where it is not offered or not known yet.

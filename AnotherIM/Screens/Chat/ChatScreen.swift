@@ -13,6 +13,8 @@ struct ChatScreen: View {
     @EnvironmentObject private var env: AppEnvironment
     @StateObject private var viewModel: ChatViewModel
     @FocusState private var isInputFocused: Bool
+    /// Asks ChatScreenInputBox for the keyboard, which its UIKit field hears where `isInputFocused` cannot reach it.
+    @State private var composerFocusRequests = 0
 
     @State private var inputHeight: CGFloat = 0
     @State private var securityStatusHeight: CGFloat = 0
@@ -290,6 +292,7 @@ private extension ChatScreen {
                 onMention: {
                     viewModel.mention(message.nick)
                     isInputFocused = true
+                    composerFocusRequests &+= 1
                 },
                 onMessagePrivately: {
                     if let jid = viewModel.room?.authors.realJID(forNick: message.nick) {
@@ -317,14 +320,15 @@ private extension ChatScreen {
                 onDeclineCall: {
                     viewModel.declineCall(message)
                 },
-                onTogglePin: viewModel.canPin(message) ? { viewModel.togglePin(message) } : nil
+                onTogglePin: viewModel.canPin(message) ? { viewModel.togglePin(message) } : nil,
+                style: paneStyle
             )
 
         case .unreadableRun(let run):
-            ChatScreenRowViewUnreadableRun(run: run)
+            ChatScreenRowViewUnreadableRun(run: run, plain: paneStyle.plainSystemRows)
 
         case .daySeparator(let separator):
-            ChatScreenRowViewDateSeparator(separator: separator)
+            ChatScreenRowViewDateSeparator(separator: separator, plain: paneStyle.plainSystemRows)
         }
     }
 }
@@ -382,19 +386,23 @@ private extension ChatScreen {
                         onEdit: viewModel.edit,
                         onSend: { text, replyTo in
                             await viewModel.sendMessage(text, replyTo: replyTo)
-                        }
+                        },
+                        focusRequests: composerFocusRequests
                     )
                 }
             }
         }
-        .padding(.horizontal, SharedStyle.Padding.default)
-        .padding(.vertical, SharedStyle.Padding.small)
+        .padding(.horizontal, paneStyle.composerHorizontalPadding)
+        .padding(.vertical, paneStyle.composerVerticalPadding)
         .onGeometryChange(for: CGFloat.self) { geometry in
             geometry.size.height
         } action: { newHeight in
             inputHeight = newHeight
         }
     }
+
+    /// The layout's bubbles, system rows and composer, handed to the rows (a list cell's hosting has no environment).
+    var paneStyle: ChatPaneStyle { ChatPaneStyle.for(layout) }
 
     /// The composer's words, edited through the view model so the draft rule hears every keystroke.
     var draftBinding: Binding<String> {
@@ -409,6 +417,7 @@ private extension ChatScreen {
         ChatHeader(
             title: viewModel.title,
             subtitle: viewModel.room?.subtitle ?? viewModel.subtitle,
+            subtitleTone: viewModel.room == nil ? viewModel.subtitleTone : nil,
             avatar: env.avatars.iconType(for: viewModel.peer, account: viewModel.owner),
             isSelfChat: viewModel.isSelfChat,
             encrypted: viewModel.encryptionSwitch,

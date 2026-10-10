@@ -74,7 +74,7 @@ struct CallHistoryRow: View {
 
                 Button(action: callAgain) {
                     Image(systemName: item.call.video ? "video.fill" : "phone.fill")
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(SharedStyle.Fonts.Glyph.rowAction)
                         .frame(width: 40, height: 40)
                         .foregroundStyle(SharedStyle.Colors.Text.main)
                         .background(SharedStyle.Colors.Background.dark)

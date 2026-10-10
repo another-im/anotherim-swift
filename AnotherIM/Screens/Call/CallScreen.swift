@@ -206,7 +206,7 @@ private extension CallScreen {
                                 Text(entry.emoji)
                                     .font(.title2)
                                 Text(entry.name)
-                                    .font(.system(size: 9))
+                                    .font(SharedStyle.Fonts.Glyph.caption)
                                     .foregroundStyle(tint.opacity(0.6))
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.7)
@@ -361,7 +361,7 @@ private extension CallScreen {
                     calls.reject(sid: call.id)
                 } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 24, weight: .medium))
+                        .font(SharedStyle.Fonts.Glyph.callAction)
                         .frame(width: 74, height: 74)
                         .background(SharedStyle.Colors.Status.red.opacity(0.14))
                         .foregroundStyle(SharedStyle.Colors.Status.red)
@@ -371,10 +371,10 @@ private extension CallScreen {
                 .accessibilityLabel(.callActionDecline)
 
                 Button {
-                    calls.accept(sid: call.id)
+                    calls.accept(sid: call.id, video: Self.answerVideo(offered: call.video, withVideo: false))
                 } label: {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 24, weight: .medium))
+                        .font(SharedStyle.Fonts.Glyph.callAction)
                         .frame(width: 74, height: 74)
                         .background(callStyle.ink)
                         .foregroundStyle(callStyle.fill)
@@ -382,6 +382,21 @@ private extension CallScreen {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(.callActionAnswer)
+
+                if Self.offersAnswerWithVideo(offered: call.video) {
+                    Button {
+                        calls.accept(sid: call.id, video: true)
+                    } label: {
+                        Image(systemName: "video.fill")
+                            .font(SharedStyle.Fonts.Glyph.callAction)
+                            .frame(width: 74, height: 74)
+                            .background(callStyle.ink)
+                            .foregroundStyle(callStyle.fill)
+                            .clipShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text(String(localized: "Push.answerVideo", defaultValue: "Answer with video")))
+                }
             }
         }
         .padding(.bottom, 34)
@@ -393,7 +408,7 @@ private extension CallScreen {
 
             Button(action: calls.hangUp) {
                 Image(systemName: "phone.down.fill")
-                    .font(.system(size: 28, weight: .semibold))
+                    .font(SharedStyle.Fonts.Glyph.callAction.weight(.semibold))
                     .frame(width: 74, height: 74)
                     .background(endButtonBackground)
                     .foregroundStyle(endButtonForeground)
@@ -482,7 +497,7 @@ private extension CallScreen {
     ) -> some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.system(size: 26, weight: .medium))
+                .font(SharedStyle.Fonts.Glyph.callAction)
                 .frame(width: 74, height: 74)
                 .background(terminalActionBackground(prominent: prominent))
                 .foregroundStyle(terminalActionForeground(prominent: prominent))
@@ -509,7 +524,7 @@ private extension CallScreen {
     func control(icon: String, title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.system(size: 22, weight: .semibold))
+                .font(SharedStyle.Fonts.Glyph.callControl)
                 .frame(width: 58, height: 58)
                 .background(controlBackground(selected: selected))
                 .foregroundStyle(controlForeground(selected: selected))

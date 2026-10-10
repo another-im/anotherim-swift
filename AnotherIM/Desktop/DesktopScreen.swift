@@ -9,14 +9,15 @@ import SwiftUI
 /// it. On the Mac the window buttons float over the list's header
 /// (MacWindowChrome, SharedTopBar).
 struct DesktopScreen: View {
-    /// anotherim-js's `--list-width`.
-    static let listWidth: CGFloat = 320
-
     @ObservedObject private var appEnv: AppEnvironment
+    @ObservedObject private var chrome = MacWindowChrome.shared
     private let lists: MainListModels
     @StateObject private var pane = ChatPaneModel()
     /// Our accounts with their connection and nick, for the list's header.
     @StateObject private var accounts: SettingsViewModel
+    /// The list's width as kept (DesktopListWidth), and while a drag lasts.
+    @State private var keptListWidth = DesktopListWidth.remembered()
+    @State private var draggedListWidth: CGFloat?
 
     init(appEnv: AppEnvironment, lists: MainListModels) {
         _appEnv = ObservedObject(wrappedValue: appEnv)
@@ -25,7 +26,29 @@ struct DesktopScreen: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
+        // The window's width, for the list's half of it, is what the reader
+        // is offered, never what the panes inside it take: no width is
+        // measured off the panes and fed back to them (the hangs of
+        // 2026-10-10); only the divider's drag changes the list.
+        GeometryReader { proxy in
+            panes(window: proxy.size.width.rounded())
+                .frame(width: proxy.size.width, height: proxy.size.height)
+        }
+        .environment(\.chatPane, pane)
+        .environment(\.openChatKey, pane.chat?.key)
+        // A tapped notice opens its chat here, in this layout's own pane.
+        .openingNotifiedChats(appEnv, router: nil) { [pane] in pane }
+        .task {
+            await lists.chats.activate()
+        }
+        .task(id: appEnv.accountsRevision) {
+            await accounts.activate()
+        }
+    }
+
+    private func panes(window: CGFloat) -> some View {
+        let listWidth = listWidth(window: window)
+        return HStack(spacing: 0) {
             RouterView { router in
                 ChatsListScreen(
                     viewModel: lists.chats,
@@ -33,24 +56,32 @@ struct DesktopScreen: View {
                     onNewChat: { showContacts(router) }
                 )
             }
-            .frame(width: Self.listWidth)
+            .frame(width: listWidth)
 
-            Rectangle()
-                .fill(SharedStyle.Colors.Shape.separator)
-                .frame(width: 1)
-                .ignoresSafeArea()
+            DesktopPaneDivider(
+                width: listWidth,
+                window: window,
+                minimum: listMinimum,
+                onDrag: { draggedListWidth = $0 },
+                onCommit: { width in
+                    draggedListWidth = nil
+                    keptListWidth = width
+                    DesktopListWidth.remember(width)
+                }
+            )
 
             chatPane
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .environment(\.chatPane, pane)
-        .environment(\.openChatKey, pane.chat?.key)
-        .task {
-            await lists.chats.activate()
-        }
-        .task(id: appEnv.accountsRevision) {
-            await accounts.activate()
-        }
+    }
+
+    /// The list's least: wider when the window buttons take more room.
+    private var listMinimum: CGFloat {
+        DesktopListWidth.minimum(windowButtons: chrome.leadingInset)
+    }
+
+    private func listWidth(window: CGFloat) -> CGFloat {
+        DesktopListWidth.clamp(draggedListWidth ?? keptListWidth, window: window, minimum: listMinimum)
     }
 
     @ViewBuilder

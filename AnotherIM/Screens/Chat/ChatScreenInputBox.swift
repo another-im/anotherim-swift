@@ -29,12 +29,20 @@ struct ChatScreenInputBox: View {
     let onPickerError: @MainActor (any Error) -> Void
     let onEdit: @MainActor (TackyMessage, String) async -> Bool
     let onSend: @MainActor (String, TackyMessage?) async -> Bool
+    /// Bumped to put the keyboard in the composer (a mention): the UIKit
+    /// field does not hear `isFocused`, which stays false while no SwiftUI
+    /// field is bound to it.
+    var focusRequests = 0
 
     @State private var editText = ""
     @State private var isSending = false
     @State private var composerGeneration: UInt64 = 0
     @State private var showsAttachmentPicker = false
     @State private var selectedAttachments: [PickedAttachment] = []
+    /// The UIKit field's keyboard (ChatComposerField), kept beside the
+    /// FocusState: a UIKit field is not one SwiftUI's focus moves itself.
+    @State private var fieldFocus = false
+    @Environment(\.appLayout) private var layout
 
     var body: some View {
         VStack(alignment: .leading, spacing: SharedStyle.Spacing.small) {
@@ -72,14 +80,22 @@ struct ChatScreenInputBox: View {
         .onChange(of: replyingToMessage?.timestamp) { _, current in
             composerGeneration &+= 1
             if current != nil {
-                isFocused = true
+                setFocus(true)
             }
         }
         .onChange(of: isEnabled) { _, isEnabled in
             if isEnabled {
                 autofocusIfNeeded()
             } else {
-                isFocused = false
+                setFocus(false)
+            }
+        }
+        .onChange(of: focusRequests) {
+            setFocus(true)
+        }
+        .onChange(of: isFocused) { _, focused in
+            if fieldFocus != focused {
+                fieldFocus = focused
             }
         }
     }
@@ -95,7 +111,122 @@ private extension ChatScreenInputBox {
         .foregroundStyle(SharedStyle.Colors.Text.sub)
     }
 
+    @ViewBuilder
     var inputRow: some View {
+        if ChatPaneStyle.for(layout).flatComposer {
+            deskInputRow
+        } else {
+            phoneInputRow
+        }
+    }
+
+    /// Signal Desktop's bar (the user, 2026-10-10: "input bar, buttons --
+    /// we are looking at Signal"): a cancel while answering or editing, the
+    /// pill field with Return to send, then attach and send as bare glyphs.
+    var deskInputRow: some View {
+        HStack(alignment: .bottom, spacing: SharedStyle.Platform.web(8)) {
+            if editingMessage != nil || replyingToMessage != nil {
+                ComposerGlyphButton(
+                    iconName: "xmark",
+                    color: editingMessage != nil ? SharedStyle.Colors.Avatar.crimsonInk : SharedStyle.Colors.Text.sub,
+                    action: editingMessage != nil ? onCancelEditing : onCancelReplying
+                )
+                .disabled(isSending)
+                .accessibilityLabel(.globalCancel)
+            }
+
+            keyboardField(
+                prompt: String(localized: "Chat.composer.deskPrompt", defaultValue: "Message"),
+                promptColor: SharedStyle.Colors.Text.sub
+            )
+            .padding(.horizontal, SharedStyle.Platform.web(14))
+            .padding(.vertical, SharedStyle.Platform.web(7))
+            .background(
+                SharedStyle.Colors.Chat.deskField,
+                in: RoundedRectangle(cornerRadius: SharedStyle.Platform.web(18), style: .continuous)
+            )
+            .disabled(!isEnabled)
+            .opacity(isEnabled ? 1 : 0.45)
+
+            if let encryptionEnabled, editingMessage == nil {
+                encryptionButton(enabled: encryptionEnabled)
+            }
+
+            if editingMessage == nil {
+                ComposerGlyphButton(
+                    iconName: "plus",
+                    color: canOpenAttachmentPicker ? SharedStyle.Colors.Text.sub : SharedStyle.Colors.Elements.inactive,
+                    action: openAttachmentPicker
+                )
+                .disabled(!canOpenAttachmentPicker)
+                .accessibilityLabel(String(localized: "Chat.attach", defaultValue: "Attach"))
+            }
+
+            ComposerGlyphButton(
+                iconName: editingMessage != nil ? "checkmark" : "paperplane.fill",
+                color: canSend
+                    ? (editingMessage != nil ? SharedStyle.Colors.Avatar.fernInk : SharedStyle.Colors.Chat.deskOutbound)
+                    : SharedStyle.Colors.Elements.inactive,
+                action: sendMessage
+            )
+            .disabled(!canSend)
+            .accessibilityLabel(String(localized: "Chat.send", defaultValue: "Send"))
+        }
+    }
+
+    /// The field in the phone's row: SwiftUI's on an iPhone, the UIKit one
+    /// wherever a hardware keyboard may be (the Mac at any width, an iPad).
+    @ViewBuilder
+    var phoneField: some View {
+        if AppLayout.Device.current == .phone {
+            TextField(
+                "",
+                text: textBinding,
+                prompt: Text(String(localized: .chatTextfieldPrompt))
+                    .foregroundStyle(SharedStyle.Colors.Shape.separator),
+                axis: .vertical
+            )
+            .textFieldStyle(.plain)
+            .font(SharedStyle.Fonts.body1)
+            .foregroundStyle(SharedStyle.Colors.Text.main)
+            .tint(SharedStyle.Colors.Shape.black)
+            .focused($isFocused)
+            .lineLimit(1 ... 10)
+            // A keyboard case's Return sends, Shift-Return breaks the line.
+            .onKeyPress(.return, phases: .down) { press in
+                guard !press.modifiers.contains(.shift) else { return .ignored }
+                sendMessage()
+                return .handled
+            }
+        } else {
+            keyboardField(prompt: String(localized: .chatTextfieldPrompt), promptColor: SharedStyle.Colors.Shape.separator)
+        }
+    }
+
+    /// ChatComposerField with the prompt over it while empty: Return sends,
+    /// a pasted picture or file is attached (where the chat takes one).
+    func keyboardField(prompt: String, promptColor: Color) -> some View {
+        let onPaste: (([PickedAttachment]) -> Void)? = canPasteAttachments ? { pasteAttachments($0) } : nil
+        let isEmpty = (editingMessage != nil ? editText : text).isEmpty
+        let focus = Binding<Bool>(get: { fieldFocus }, set: { setFocus($0) })
+        return ChatComposerField(
+            text: textBinding,
+            isFocused: focus,
+            isEnabled: isEnabled,
+            onSubmit: { sendMessage() },
+            onPasteAttachments: onPaste
+        )
+        .overlay(alignment: .topLeading) {
+            if isEmpty {
+                Text(prompt)
+                    .font(SharedStyle.Fonts.body1)
+                    .foregroundStyle(promptColor)
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
+    var phoneInputRow: some View {
         HStack(alignment: .bottom, spacing: SharedStyle.Spacing.medium) {
             if editingMessage != nil {
                 TextInputActionButton(
@@ -127,27 +258,7 @@ private extension ChatScreenInputBox {
                 .disabled(!canOpenAttachmentPicker)
             }
 
-            TextField(
-                "",
-                text: textBinding,
-                prompt: Text(String(localized: .chatTextfieldPrompt))
-                    .foregroundStyle(SharedStyle.Colors.Shape.separator),
-                axis: .vertical
-            )
-            .textFieldStyle(.plain)
-            .font(SharedStyle.Fonts.body1)
-            .foregroundStyle(SharedStyle.Colors.Text.main)
-            .tint(SharedStyle.Colors.Shape.black)
-            .focused($isFocused)
-            .lineLimit(1 ... 10)
-            // A hardware keyboard sends on Return and breaks the line on
-            // Shift-Return, as anotherim-js's composer does (#onKeydown).
-            // The on-screen keyboard's Return never comes here.
-            .onKeyPress(.return, phases: .down) { press in
-                guard !press.modifiers.contains(.shift) else { return .ignored }
-                sendMessage()
-                return .handled
-            }
+            phoneField
             .padding(.horizontal, SharedStyle.Padding.medium)
             .padding(.vertical, SharedStyle.Padding.small)
             .materialBackground()
@@ -198,8 +309,14 @@ private extension ChatScreenInputBox {
     func autofocusIfNeeded() {
         guard autofocusAllowed, isEnabled else { return }
         withTransaction(Transaction(animation: nil)) {
-            isFocused = true
+            setFocus(true)
         }
+    }
+
+    /// The keyboard to the composer or away, for both fields.
+    func setFocus(_ focused: Bool) {
+        isFocused = focused
+        fieldFocus = focused
     }
 
     /// The draft while composing, the edit's own words while editing.
@@ -243,6 +360,20 @@ private extension ChatScreenInputBox {
         showsAttachmentPicker = true
     }
 
+    /// As the picker's: no attachment while editing, answering or sending.
+    var canPasteAttachments: Bool {
+        canOpenAttachmentPicker
+    }
+
+    /// A pasted picture or file, handed over as the picker hands its choice.
+    func pasteAttachments(_ attachments: [PickedAttachment]) {
+        let limited = Array(attachments.prefix(attachmentLimit))
+        guard !limited.isEmpty else { return }
+        Task { @MainActor in
+            await onAddAttachments(limited)
+        }
+    }
+
     func commitAttachmentSelection() {
         let selected = selectedAttachments
         selectedAttachments = []
@@ -277,7 +408,7 @@ private extension ChatScreenInputBox {
         switch (previous, current) {
         case (nil, .some), (.some, .some):
             editText = editingMessage?.body ?? ""
-            isFocused = true
+            setFocus(true)
 
         case (.some, nil):
             editText = ""
@@ -308,6 +439,24 @@ private struct TextInputActionButton: View {
             in: RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.medium)
         )
         .materialBackground()
+    }
+}
+
+/// A composer button on a desk: the glyph alone at 20px, no disc (Signal).
+private struct ComposerGlyphButton: View {
+    let iconName: String
+    let color: Color
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: iconName)
+                .font(.system(size: SharedStyle.Platform.web(20), weight: .regular))
+                .foregroundStyle(color)
+                .frame(width: SharedStyle.Platform.web(32), height: SharedStyle.Platform.web(34))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 

@@ -58,7 +58,6 @@ final class ChatViewModel: ObservableObject {
     @Published private(set) var omemoEnabled: Bool?
     /// The peer's devices as `omemo trust_list` reports them; `nil` until it answers.
     @Published private(set) var omemoDevices: [OmemoTrustRow]?
-    @Published private(set) var subtitle = String(localized: .chatStatusInactive)
     @Published private(set) var peerDisplayName: String?
     @Published private(set) var lastError: String?
     @Published private(set) var scrollRequest: ChatScrollRequest?
@@ -78,6 +77,8 @@ final class ChatViewModel: ObservableObject {
     let isGroupChat: Bool
     /// The room's state and actions; `nil` in a 1:1 chat.
     let room: RoomViewModel?
+    /// A contact's presence for the header's line; nil for a room, ourselves or a service.
+    let presence: PeerPresenceModel?
 
     // MARK: Private state
 
@@ -118,6 +119,7 @@ final class ChatViewModel: ObservableObject {
     private var isAtBottom = true
     private var initialDisplayName: String?
     private var roomChange: AnyCancellable?
+    private var presenceChange: AnyCancellable?
 
     /// `entry` is the chat list's row when the screen was opened from it;
     /// a screen that only has the JID leaves it out and the row is read.
@@ -137,6 +139,10 @@ final class ChatViewModel: ObservableObject {
         chatJID = isGroupChat ? RoomAddress.chat(peer.rawValue) : peer.rawValue
         room = isGroupChat ? RoomViewModel(appEnv: appEnv, owner: owner, room: peer, entry: entry) : nil
         self.entry = entry
+        let isPerson = !isGroupChat && peer.localpart != nil && peer != owner && entry?.selfChat != true
+        presence = isPerson
+            ? PeerPresenceModel(account: owner.rawValue, jid: peer.rawValue, row: entry) { try? appEnv.api() }
+            : nil
         initialDisplayName = displayName
         peerDisplayName = displayName
         let api = try? appEnv.api()
@@ -151,6 +157,9 @@ final class ChatViewModel: ObservableObject {
         roomChange = room?.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
         }
+        presenceChange = presence?.objectWillChange.sink { [weak self] _ in
+            self?.objectWillChange.send()
+        }
     }
 
     deinit {
@@ -161,6 +170,20 @@ final class ChatViewModel: ObservableObject {
     }
 
     // MARK: - Derived
+
+    /// The header's line for a 1:1 chat: blocked, typing, or what their
+    /// presence says (PeerSeen, anotherim-js's rule); a room's is the room's.
+    var subtitle: String {
+        if isBlocked { return String(localized: "Chat.status.blocked") }
+        guard let presence else { return "" }
+        return presence.isComposing ? String(localized: .chatStatusComposing) : presence.text
+    }
+
+    /// The line's colour: the presence's tone, none while blocked or typing.
+    var subtitleTone: PeerSeen.Tone? {
+        guard !isBlocked, let presence, !presence.isComposing else { return nil }
+        return presence.tone
+    }
 
     var isSelfChat: Bool {
         !isGroupChat && (peer == owner || entry?.selfChat == true)
@@ -242,6 +265,7 @@ final class ChatViewModel: ObservableObject {
             }
 
             await refreshBlocking()
+            presence?.start()
             open()
             await refreshEntryIfNeeded()
             await refreshOMEMO()
@@ -256,6 +280,7 @@ final class ChatViewModel: ObservableObject {
     /// the pages in flight are cancelled, the composer's chat state closed.
     func stop() {
         room?.stop()
+        presence?.stop()
         isActive = false
         isVisible = false
         draftSync.setOpenChat(acc: nil, jid: nil)
@@ -1223,11 +1248,6 @@ final class ChatViewModel: ObservableObject {
 
     private func applyBlocked(_ blocked: Bool) {
         isBlocked = blocked
-        if blocked {
-            subtitle = String(localized: "Chat.status.blocked")
-        } else if subtitle == String(localized: "Chat.status.blocked") {
-            subtitle = String(localized: .chatStatusInactive)
-        }
         updateCanSend()
     }
 
@@ -1372,6 +1392,9 @@ final class ChatViewModel: ObservableObject {
 
         case .messageNew(let jid, let message):
             guard isThisChat(jid) else { return }
+            if !message.isOutgoing {
+                presence?.messageArrived()
+            }
             // Off the tail the row waits in the store for the forward
             // paging: inserting it would leave a gap for ever. An open
             // catch-up bracket is no reason to drop: the row is shown at
@@ -1435,16 +1458,7 @@ final class ChatViewModel: ObservableObject {
         case .messageChatState(let jid, let state, _):
             // A room's typing is the room model's (the header names who).
             guard isThisChat(jid), !isBlocked, !isGroupChat else { return }
-            switch state {
-            case "composing":
-                subtitle = String(localized: .chatStatusComposing)
-
-            case "active":
-                subtitle = String(localized: .chatStatusActive)
-
-            default:
-                subtitle = String(localized: .chatStatusInactive)
-            }
+            presence?.chatState(state)
 
         case .messageCleared(let jid):
             guard jid.isEmpty || isThisChat(jid) else { return }
@@ -1497,6 +1511,9 @@ final class ChatViewModel: ObservableObject {
 
         case .vcardUpdate, .rosterChanged:
             await refreshPeerDisplayName()
+
+        case .presenceChanged(let jid):
+            presence?.presenceChanged(jid: jid)
 
         default:
             break

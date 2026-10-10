@@ -2,6 +2,11 @@ import PushKit
 import UIKit
 import UserNotifications
 
+/// The system's push callbacks: the APNs token (both platforms), the
+/// PushKit token and its calls (iOS only: the Mac has no PushKit and no
+/// CallKit, so a call comes as an alert push the extension shows as a notice
+/// with Answer and Decline), background wakes, and what the person does with
+/// a notice.
 @MainActor
 final class AppDelegate: NSObject, UIApplicationDelegate {
     let env = AppEnvironment.makeDefault()
@@ -10,7 +15,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     private var voIPPushRegistry: PKPushRegistry?
 
     func application(_: UIApplication, didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
-        configureVoIPPushRegistry()
+        // Before launching ends, so a notice action that launched the app reaches it.
+        let center = UNUserNotificationCenter.current()
+        center.delegate = self
+        center.setNotificationCategories(AppPushNotice.categories())
+        if AppPushConfiguration.Platform.current.usesVoIPPush {
+            configureVoIPPushRegistry()
+        } else {
+            logger.log("[push]", .trace, "no PushKit on this platform: calls come through APNs")
+        }
         return true
     }
 
@@ -33,6 +46,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             "APNs registration failed",
             ["error": error.localizedDescription]
         )
+    }
+
+    /// A background push: mod_apush's wake (apushd sends it
+    /// `content-available` with no alert).
+    func application(_: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
+        await env.handleBackgroundPush(userInfo)
     }
 
     private func configureVoIPPushRegistry() {
@@ -85,6 +104,25 @@ extension AppDelegate: @preconcurrency PKPushRegistryDelegate {
         )
         await env.handleIncomingVoIPPush(
             payload.dictionaryPayload["apushEncrypted"] as? String
+        )
+    }
+}
+
+extension AppDelegate: @preconcurrency UNUserNotificationCenterDelegate {
+    /// With the app on screen its own views show what came, a call
+    /// included (it rings in the app once its propose arrives).
+    func userNotificationCenter(
+        _: UNUserNotificationCenter,
+        willPresent _: UNNotification
+    ) async -> UNNotificationPresentationOptions {
+        []
+    }
+
+    func userNotificationCenter(_: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        logger.log("[push]", .trace, "notice response", ["action": response.actionIdentifier])
+        await env.handleNoticeResponse(
+            actionIdentifier: response.actionIdentifier,
+            content: response.notification.request.content
         )
     }
 }

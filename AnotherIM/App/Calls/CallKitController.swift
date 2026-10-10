@@ -22,11 +22,13 @@ struct CallKitActionStore {
     }
 }
 
+#if !targetEnvironment(macCatalyst)
 /// The system's side of a call: `CXProvider` for what the system tells us
 /// (answer, end, mute, the audio session) and `CXCallController` for what
 /// we ask of it. Calls are named by `ActiveCall.callKitID`; a VoIP push
 /// reports one before the backend has seen the call, under a UUID the
-/// model keeps until the `calls Incoming` arrives.
+/// model keeps until the `calls Incoming` arrives. Not on the Mac, where
+/// CallKit does nothing: InAppCallController stands in under this name.
 final class CallKitController: NSObject, CXProviderDelegate, @unchecked Sendable {
     enum ActionKind: Hashable {
         case start
@@ -78,7 +80,11 @@ final class CallKitController: NSObject, CXProviderDelegate, @unchecked Sendable
     }
 
     func requestAnswer(_ call: ActiveCall) {
-        request(CXTransaction(action: CXAnswerCallAction(call: call.callKitID)), kind: .answer, callID: call.callKitID)
+        requestAnswer(callID: call.callKitID)
+    }
+
+    func requestAnswer(callID: UUID) {
+        request(CXTransaction(action: CXAnswerCallAction(call: callID)), kind: .answer, callID: callID)
     }
 
     func requestEnd(_ call: ActiveCall) {
@@ -238,6 +244,8 @@ final class CallKitController: NSObject, CXProviderDelegate, @unchecked Sendable
         }
     }
 }
+
+#endif
 
 private extension NSLock {
     func locked<T>(_ body: () -> T) -> T {

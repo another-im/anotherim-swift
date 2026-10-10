@@ -42,7 +42,7 @@ struct DesktopChatHeader<Menu: View, Below: View>: ViewModifier {
                     if let subtitle = header.subtitle, !subtitle.isEmpty {
                         Text(subtitle)
                             .font(SharedStyle.Fonts.body3)
-                            .foregroundStyle(SharedStyle.Colors.Text.sub)
+                            .foregroundStyle(header.subtitleTone?.color ?? SharedStyle.Colors.Text.sub)
                             .lineLimit(1)
                     }
                 }
@@ -52,8 +52,9 @@ struct DesktopChatHeader<Menu: View, Below: View>: ViewModifier {
         .buttonStyle(.plain)
     }
 
+    /// Signal's order and spacing: the padlock, video, call, then the menu.
     private var tools: some View {
-        HStack(spacing: SharedStyle.Platform.web(4)) {
+        HStack(spacing: SharedStyle.Platform.web(8)) {
             if let encrypted = header.encrypted {
                 lock(encrypted: encrypted)
             }
@@ -62,10 +63,10 @@ struct DesktopChatHeader<Menu: View, Below: View>: ViewModifier {
                     .accessibilityLabel(String(localized: "Rooms.call.start", defaultValue: "Group call"))
             }
             if header.canCall {
-                DesktopTopBarButton(image: Image(systemName: "phone"), isEnabled: true) { header.onCall(false) }
-                    .accessibilityLabel(String(localized: .contactInfoActionAudioCall))
                 DesktopTopBarButton(image: Image(systemName: "video"), isEnabled: true) { header.onCall(true) }
                     .accessibilityLabel(String(localized: .contactInfoActionVideoCall))
+                DesktopTopBarButton(image: Image(systemName: "phone"), isEnabled: true) { header.onCall(false) }
+                    .accessibilityLabel(String(localized: .contactInfoActionAudioCall))
             }
             SwiftUI.Menu {
                 header.menu()

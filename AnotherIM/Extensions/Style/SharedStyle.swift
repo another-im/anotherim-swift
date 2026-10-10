@@ -68,6 +68,12 @@ enum SharedStyle {
             static let outboundStartGradient = Color(.Material.Chat.outboundStartGradient)
             static let systemText = Color(.Material.Chat.systemText)
             static let quoteBg = Color(.Material.Chat.quoteBg)
+            /// Signal Desktop's outgoing blue, the same in both themes (ChatPaneStyle.desktop).
+            static let deskOutbound = Color(.Material.Chat.deskOutbound)
+            /// Signal Desktop's incoming grey.
+            static let deskInbound = Color(.Material.Chat.deskInbound)
+            /// The desk composer's pill field, a step off the pane.
+            static let deskField = Color(.Material.Chat.deskField)
         }
 
         enum ChatBackground {
@@ -178,37 +184,73 @@ enum SharedStyle {
         }
     }
 
-    /// SF Rounded on iOS; on the Mac the system's own face, SF Pro, at
-    /// anotherim-js's sizes (theme.css `--font` and `--font-size`: 16 large,
-    /// 14 body, 12 small, 11 tiny), as the user asked (2026-10-10: "system
-    /// beautiful apple fonts in UI like in JS client").
+    /// SF Pro, the system's own face, everywhere, at anotherim-js's sizes
+    /// (theme.css `--font` and `--font-size`: 16 large, 14 body, 12 small,
+    /// 11 tiny): a web pixel is a point on an iPhone or iPad, and `web(px)`
+    /// points on the Mac, where Catalyst draws at 77% (the user, 2026-10-10:
+    /// "system beautiful apple fonts in UI like in JS client", then "iPad
+    /// build looks like horror because of fonts"). Nothing under 10 points.
     enum Fonts {
-        static let design: Font.Design = Platform.isMac ? .default : .rounded
+        /// The face every token is drawn in; for a `Font.system(size:design:)` of a caller's own.
+        static let design: Font.Design = .default
 
-        static let head1l = Font.system(size: 34, weight: .light, design: design)
-        static let head1r = Font.system(size: 34, weight: .regular, design: design)
-        static let head1semibold = Font.system(size: Platform.pick(34, mac: 22), weight: .semibold, design: design)
-        static let head2 = Font.system(size: Platform.pick(20, mac: 16), weight: .regular, design: design)
-        static let head2semibold = Font.system(size: Platform.pick(20, mac: 16), weight: .semibold, design: design)
-        static let title1 = Font.system(size: Platform.pick(18, mac: 16), weight: .semibold, design: .default)
-        static let title2semibold = Font.system(size: Platform.pick(16, mac: 14), weight: .semibold, design: design)
-        static let body1 = Font.system(size: Platform.pick(18, mac: 14), weight: .regular, design: design)
-        static let body1semibold = Font.system(size: Platform.pick(18, mac: 14), weight: .semibold, design: design)
-        static let body2 = Font.system(size: Platform.pick(16, mac: 14), weight: .regular, design: design)
-        static let body2semibold = Font.system(size: Platform.pick(16, mac: 14), weight: .semibold, design: design)
-        static let body3 = Font.system(size: Platform.pick(14, mac: 12), weight: .regular, design: design)
-        static let body3semibold = Font.system(size: Platform.pick(14, mac: 12), weight: .semibold, design: design)
-        static let body4 = Font.system(size: Platform.pick(12, mac: 11), weight: .regular, design: design)
-        static let sub1 = Font.system(size: Platform.pick(11, mac: 11), weight: .regular, design: design)
-        static let sub2 = Font.system(size: Platform.pick(8, mac: 8), weight: .regular, design: design)
-        static let icon = Font.system(size: Platform.pick(20, mac: 18), weight: .regular, design: design)
+        /// A token: anotherim-js's pixels, SF Pro.
+        private static func web(_ pixels: CGFloat, _ weight: Font.Weight = .regular) -> Font {
+            Font.system(size: Platform.web(pixels), weight: weight, design: design)
+        }
+
+        /// The sign-in screen's title: larger than any header, under a phone's large title.
+        static let display = web(26, .bold)
+        static let head1l = Font.system(size: Platform.isMac ? 34 : 28, weight: .light, design: design)
+        static let head1r = Font.system(size: Platform.isMac ? 34 : 28, weight: .regular, design: design)
+        static let head1semibold = web(22, .semibold)
+        static let head2 = web(16)
+        static let head2semibold = web(16, .semibold)
+        static let title1 = web(16, .semibold)
+        static let title2semibold = web(14, .semibold)
+        static let body1 = web(14)
+        static let body1semibold = web(14, .semibold)
+        static let body2 = web(14)
+        static let body2semibold = web(14, .semibold)
+        static let body3 = web(12)
+        static let body3semibold = web(12, .semibold)
+        static let body4 = web(11)
+        static let sub1 = web(11)
+        /// The web's 8 px on the Mac; 10 points, not 8, on a phone.
+        static let sub2 = Font.system(size: Platform.isMac ? Platform.web(8) : 10, weight: .regular, design: design)
+        static let icon = web(18)
+        /// A PIN pad's digit (pin-pad.ts: 24 px in a 64 px key).
+        static let numeral = web(24, .medium)
+
+        /// SF Symbols drawn at a size of their own, in points on every
+        /// platform: their frames are fixed points too, so these do not
+        /// follow the web's pixels.
+        enum Glyph {
+            /// A tab bar item.
+            static let tab = Font.system(size: 24, weight: .light, design: design)
+            /// The count on an unread badge.
+            static let badge = Font.system(size: 11, weight: .bold, design: design)
+            /// The words under a call's reaction.
+            static let caption = Font.system(size: 10, weight: .regular, design: design)
+            /// A row's trailing action (the calls list's call-again).
+            static let rowAction = Font.system(size: 17, weight: .semibold, design: design)
+            /// A call's 58 pt control (mute, camera, speaker).
+            static let callControl = Font.system(size: 22, weight: .semibold, design: design)
+            /// A call's 74 pt action (answer, decline, hang up).
+            static let callAction = Font.system(size: 26, weight: .medium, design: design)
+            /// A notice's symbol over its words (no camera).
+            static let notice = Font.system(size: 36, weight: .light, design: design)
+            /// A sheet's symbol over its title.
+            static let hero = Font.system(size: 44, weight: .light, design: design)
+            /// A missing photo in a 112 pt circle.
+            static let avatarPlaceholder = Font.system(size: 56, weight: .light, design: design)
+        }
     }
 
     enum UIFonts {
         static let sub1: UIFont = {
             let descriptor = UIFontDescriptor.preferredFontDescriptor(withTextStyle: .footnote)
-            let face = Platform.isMac ? descriptor : descriptor.withDesign(.rounded) ?? descriptor
-            return UIFont(descriptor: face.withSize(Platform.pick(10, mac: 11)), size: 0)
+            return UIFont(descriptor: descriptor.withSize(Platform.web(11)), size: 0)
         }()
     }
 

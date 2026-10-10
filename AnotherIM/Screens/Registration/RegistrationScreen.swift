@@ -4,7 +4,8 @@ import UIKit
 
 /// Sign-up in two steps: choose a server, then answer its form (porting
 /// guide A4). The form is the server's XEP-0004 data form, drawn field by
-/// field; a CAPTCHA picture sits above its field.
+/// field; a CAPTCHA picture sits above its field. Drawn as the sign-in is
+/// (AuthForm).
 struct RegistrationScreen: View {
     @Environment(\.router) private var router
     @EnvironmentObject private var appEnv: AppEnvironment
@@ -20,7 +21,6 @@ struct RegistrationScreen: View {
     }
 
     @FocusState private var focus: String?
-    @State private var scrollTarget: String?
 
     init(viewModel: RegistrationViewModel, onCompleted: ((BareJID) -> Void)? = nil) {
         _viewModel = StateObject(wrappedValue: viewModel)
@@ -28,38 +28,58 @@ struct RegistrationScreen: View {
     }
 
     var body: some View {
-        VStack {
-            ScrollView {
-                VStack(spacing: SharedStyle.Padding.default) {
-                    VStack(alignment: .center, spacing: 32) {
-                        titleBlock
-                        if viewModel.form == nil {
-                            serverBlock
-                            connectButton
-                        } else {
-                            formBlock
-                            submitButton
-                        }
-                        Spacer()
-                    }
-                    .padding(.top, SharedStyle.TopBar.height)
-                }
-                .padding(.horizontal, SharedStyle.Padding.default)
-                .scrollTargetLayout()
+        AuthForm.Page {
+            AuthForm.Header(
+                title: String(localized: .registrationTitle),
+                subtitle: viewModel.form == nil ? String(localized: .registrationSubtitle) : formSubtitle
+            )
+
+            if viewModel.form == nil {
+                serverBlock
+            } else {
+                formBlock
             }
-            .scrollPosition(id: $scrollTarget)
-            .scrollDismissesKeyboard(.interactively)
-            .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 50) }
-            .onChange(of: focus) { _, field in
-                guard let field else { return }
-                var transaction = Transaction()
-                transaction.disablesAnimations = true
-                withTransaction(transaction) {
-                    scrollTarget = field
+
+            if let error = errorMessage {
+                AuthForm.ErrorBanner(message: error) {
+                    if viewModel.form != nil {
+                        Button(String(localized: .globalRetry)) {
+                            viewModel.retry()
+                        }
+                        .font(SharedStyle.Fonts.body2semibold)
+                        .buttonStyle(.plain)
+                    }
                 }
+                .padding(.top, 16)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+
+            if viewModel.form == nil {
+                AuthForm.PrimaryButton(
+                    title: String(localized: .loginBtn),
+                    isBusy: viewModel.phase == .connecting,
+                    isEnabled: viewModel.canConnect,
+                    action: connect
+                )
+                .padding(.top, 20)
+
+                AuthForm.PromptLink(
+                    prompt: String(localized: .registrationAlreadyHaveAccount),
+                    link: String(localized: .registrationSignIn),
+                    action: openLogin
+                )
+                .padding(.top, 20)
+            } else {
+                AuthForm.PrimaryButton(
+                    title: String(localized: .registrationBtn),
+                    isBusy: viewModel.phase == .submitting,
+                    isEnabled: viewModel.isInputValid,
+                    action: submit
+                )
+                .padding(.top, 20)
             }
         }
-        .skeleton { viewModel.isLoading }
+        .animation(.easeInOut(duration: 0.2), value: errorMessage)
         .navigationBarBackButtonHidden()
         .sharedTopBar(
             title: nil,
@@ -79,17 +99,13 @@ struct RegistrationScreen: View {
                 )
             }
         )
-        .background(
-            SharedStyle.Colors.Background.light
-                .ignoresSafeArea()
-        )
-        .contentShape(Rectangle())
-        .onTapGesture {
-            focus = nil
-        }
         .onChange(of: viewModel.phase) { _, phase in
             handlePhase(phase)
         }
+        // A changed answer takes the last error away.
+        .onChange(of: viewModel.values) { _, _ in viewModel.dismissError() }
+        .onChange(of: viewModel.confirmPassword) { _, _ in viewModel.dismissError() }
+        .onChange(of: viewModel.selectedServer) { _, _ in viewModel.dismissError() }
         .onDisappear {
             viewModel.cancel()
         }
@@ -98,42 +114,9 @@ struct RegistrationScreen: View {
 
 // MARK: - Content
 private extension RegistrationScreen {
-    var titleBlock: some View {
-        VStack(spacing: SharedStyle.Spacing.default) {
-            Text(.registrationTitle)
-                .font(SharedStyle.Fonts.head1semibold)
-                .foregroundStyle(SharedStyle.Colors.Text.main)
-                .fixedSize(horizontal: true, vertical: false)
-
-            Text(viewModel.form == nil ? String(localized: .registrationSubtitle) : formSubtitle)
-                .font(SharedStyle.Fonts.body2)
-                .foregroundStyle(SharedStyle.Colors.Text.sub)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-
-            if viewModel.form == nil {
-                HStack(spacing: SharedStyle.Spacing.medium) {
-                    Text(.registrationAlreadyHaveAccount)
-                        .font(SharedStyle.Fonts.body2)
-                        .foregroundStyle(SharedStyle.Colors.Text.main)
-
-                    Button {
-                        router.showScreen(.push) { _ in
-                            LoginScreen(
-                                viewModel: LoginViewModel(appEnv: appEnv),
-                                onCompleted: onCompleted
-                            )
-                        }
-                    } label: {
-                        Text(.registrationSignIn)
-                            .font(SharedStyle.Fonts.body2)
-                            .underline()
-                            .foregroundStyle(SharedStyle.Colors.Text.sub)
-                            .contentShape(Rectangle())
-                    }
-                }
-            }
-        }
+    var errorMessage: String? {
+        if case .error(let message) = viewModel.phase { return message }
+        return nil
     }
 
     /// The server's own words above its form, or its name.
@@ -145,251 +128,253 @@ private extension RegistrationScreen {
         return viewModel.serverHost
     }
 
+    func connect() {
+        focus = nil
+        viewModel.start()
+    }
+
+    func submit() {
+        guard viewModel.isInputValid, !viewModel.isLoading else { return }
+        focus = nil
+        viewModel.submit()
+    }
+
+    func openLogin() {
+        focus = nil
+        router.showScreen(.push) { _ in
+            LoginScreen(
+                viewModel: LoginViewModel(appEnv: appEnv),
+                onCompleted: onCompleted
+            )
+        }
+    }
+
     // MARK: Step one
 
     var serverBlock: some View {
-        VStack(spacing: SharedStyle.Input.externalPadding) {
-            SharedInputView(header: String(localized: .registrationServerLabel)) {
-                UniversalInputCollection.DropDownMenu(
+        VStack(spacing: 8) {
+            AuthForm.Group {
+                AuthForm.MenuRow(
+                    symbol: "server.rack",
                     prompt: String(localized: .registrationServerLabel),
                     elements: viewModel.availableServers,
                     selected: $viewModel.selectedServer,
-                    focus: $focus,
-                    fieldType: FixedField.server
+                    isDisabled: viewModel.isLoading
                 )
-            }
 
-            if viewModel.isManualServer {
-                SharedInputView(
-                    header: String(localized: .registrationManualServerLabel),
-                    info: String(localized: .registrationManualServerRequirements)
-                ) {
-                    UniversalInputCollection.TextField(
+                if viewModel.isManualServer {
+                    AuthForm.Divider()
+
+                    AuthForm.TextRow(
+                        symbol: "globe",
                         prompt: String(localized: .registrationManualServerHint),
                         text: $viewModel.customServer,
                         focus: $focus,
-                        fieldType: FixedField.customServer,
+                        field: FixedField.customServer,
                         contentType: .URL,
                         keyboardType: .URL,
                         submitLabel: .go,
-                        error: $viewModel.customServerError,
-                        action: {
-                            focus = nil
-                            viewModel.start()
-                        }
+                        isDisabled: viewModel.isLoading,
+                        onSubmit: connect
                     )
-                    .id(FixedField.customServer)
                     .onChange(of: viewModel.customServer) { _, _ in
                         viewModel.validateCustomServer()
+                        viewModel.dismissError()
                     }
                 }
+            }
+
+            if viewModel.isManualServer {
+                AuthForm.Note(
+                    text: viewModel.customServerError ?? String(localized: .registrationManualServerRequirements),
+                    isError: viewModel.customServerError != nil
+                )
             }
 
             advancedBlock
         }
     }
 
-    @ViewBuilder
     var advancedBlock: some View {
-        Button {
-            withAnimation {
-                viewModel.showsAdvanced.toggle()
-            }
-        } label: {
-            HStack(spacing: SharedStyle.Spacing.small) {
-                Text(String(localized: "Login.advanced", defaultValue: "Advanced"))
-                    .font(SharedStyle.Fonts.body2)
-                Image(systemName: viewModel.showsAdvanced ? "chevron.up" : "chevron.down")
-                    .font(SharedStyle.Fonts.body3)
-            }
-            .foregroundStyle(SharedStyle.Colors.Text.sub)
+        VStack(spacing: 8) {
+            AuthForm.Disclosure(
+                title: String(localized: "Login.advanced", defaultValue: "Advanced"),
+                isExpanded: $viewModel.showsAdvanced
+            )
             .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+            .padding(.horizontal, 4)
 
-        if viewModel.showsAdvanced {
-            SharedInputView(
-                header: String(localized: "Login.label.websocketUrl", defaultValue: "WebSocket URL"),
-                info: String(
-                    localized: "Login.websocketUrl.info",
-                    defaultValue: "Optional. Only when the server publishes no endpoint: wss://example.com/xmpp-websocket"
+            if viewModel.showsAdvanced {
+                AuthForm.Group {
+                    AuthForm.TextRow(
+                        symbol: "network",
+                        prompt: String(localized: "Login.Hint.websocketUrl", defaultValue: "wss://example.com/xmpp-websocket"),
+                        text: $viewModel.websocketURL,
+                        focus: $focus,
+                        field: FixedField.websocketURL,
+                        contentType: .URL,
+                        keyboardType: .URL,
+                        submitLabel: .done,
+                        isDisabled: viewModel.isLoading,
+                        onSubmit: connect
+                    )
+                }
+
+                AuthForm.Note(
+                    text: viewModel.websocketURLError ?? String(
+                        localized: "Login.websocketUrl.info",
+                        defaultValue: "Optional. Only when the server publishes no endpoint: wss://example.com/xmpp-websocket"
+                    ),
+                    isError: viewModel.websocketURLError != nil
                 )
-            ) {
-                UniversalInputCollection.TextField(
-                    prompt: String(localized: "Login.Hint.websocketUrl", defaultValue: "wss://example.com/xmpp-websocket"),
-                    text: $viewModel.websocketURL,
-                    focus: $focus,
-                    fieldType: FixedField.websocketURL,
-                    contentType: .URL,
-                    keyboardType: .URL,
-                    submitLabel: .done,
-                    error: Binding(get: { viewModel.websocketURLError }, set: { _ in }),
-                    action: {
-                        focus = nil
-                    }
-                )
-                .id(FixedField.websocketURL)
             }
         }
-    }
-
-    var connectButton: some View {
-        Button {
-            focus = nil
-            viewModel.start()
-        } label: {
-            Text(.loginBtn)
-        }
-        .buttonStyle(PrimaryButtonStyle())
-        .disabled(!viewModel.canConnect)
-        .padding(.top)
     }
 
     // MARK: Step two
 
     var formBlock: some View {
-        LazyVStack(spacing: SharedStyle.Input.externalPadding) {
+        VStack(spacing: 20) {
             ForEach(viewModel.visibleFields) { field in
                 fieldView(field)
                     .id(field.variable)
-                if field.variable == "password", field.isPassword {
-                    confirmPasswordField
-                }
             }
         }
-    }
-
-    var submitButton: some View {
-        Button {
-            focus = nil
-            viewModel.submit()
-        } label: {
-            Text(.registrationBtn)
-        }
-        .buttonStyle(PrimaryButtonStyle())
-        .disabled(!viewModel.isInputValid || viewModel.isLoading)
-        .padding(.top)
     }
 
     @ViewBuilder
     func fieldView(_ field: DataFormField) -> some View {
         let header = fieldHeader(field)
-        let info = field.description.isEmpty ? nil : field.description
-        switch field.type {
-        case "fixed":
-            Text(field.values.joined(separator: "\n"))
-                .font(SharedStyle.Fonts.body2)
-                .foregroundStyle(SharedStyle.Colors.Text.sub)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
+        VStack(spacing: 8) {
+            switch field.type {
+            case "fixed":
+                AuthForm.Note(text: field.values.joined(separator: "\n"))
 
-        case "boolean":
-            SharedInputView(header: header, info: info) {
-                Toggle(isOn: booleanBinding(field.variable)) {
-                    Text(header)
-                        .font(SharedStyle.Fonts.body2)
-                        .foregroundStyle(SharedStyle.Colors.Text.main)
+            case "boolean":
+                AuthForm.Group {
+                    Toggle(isOn: booleanBinding(field.variable)) {
+                        Text(header)
+                            .font(SharedStyle.Fonts.body2)
+                            .foregroundStyle(SharedStyle.Colors.Text.main)
+                    }
+                    .tint(SharedStyle.Colors.Elements.active)
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: AuthForm.rowHeight)
                 }
-                .tint(SharedStyle.Colors.Elements.active)
-                .padding(.horizontal, SharedStyle.Input.padding)
-            }
 
-        case "list-single" where !field.options.isEmpty:
-            SharedInputView(header: header, info: info) {
-                UniversalInputCollection.DropDownMenu(
-                    prompt: header,
-                    elements: field.options.map(RegistrationOption.init),
-                    selected: optionBinding(field),
-                    focus: $focus,
-                    fieldType: field.variable
-                )
-            }
+            case "list-single" where !field.options.isEmpty:
+                AuthForm.FieldLabel(text: header)
+                AuthForm.Group {
+                    AuthForm.MenuRow(
+                        symbol: "list.bullet",
+                        prompt: header,
+                        elements: field.options.map(RegistrationOption.init),
+                        selected: optionBinding(field)
+                    )
+                }
 
-        case "list-multi" where !field.options.isEmpty:
-            SharedInputView(header: header, info: info) {
-                VStack(spacing: SharedStyle.Spacing.small) {
-                    ForEach(field.options, id: \.value) { option in
+            case "list-multi" where !field.options.isEmpty:
+                AuthForm.FieldLabel(text: header)
+                AuthForm.Group {
+                    ForEach(Array(field.options.enumerated()), id: \.element.value) { index, option in
+                        if index > 0 {
+                            AuthForm.Divider()
+                        }
                         Toggle(isOn: listValueBinding(option.value, variable: field.variable)) {
                             Text(option.label.isEmpty ? option.value : option.label)
                                 .font(SharedStyle.Fonts.body2)
                                 .foregroundStyle(SharedStyle.Colors.Text.main)
                         }
                         .tint(SharedStyle.Colors.Elements.active)
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: AuthForm.rowHeight)
                     }
                 }
-                .padding(.horizontal, SharedStyle.Input.padding)
-            }
 
-        case "text-multi", "jid-multi":
-            SharedInputView(header: header, info: info) {
-                TextEditor(text: multiValueBinding(field.variable))
-                    .focused($focus, equals: field.variable)
-                    .font(SharedStyle.Fonts.body2)
-                    .foregroundStyle(SharedStyle.Colors.Text.main)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                    .frame(minHeight: 96)
-                    .padding(SharedStyle.Spacing.small)
-                    .background {
-                        RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default)
-                            .foregroundStyle(SharedStyle.Colors.Background.dark)
+            case "text-multi", "jid-multi":
+                AuthForm.FieldLabel(text: header)
+                AuthForm.Group {
+                    TextEditor(text: multiValueBinding(field.variable))
+                        .focused($focus, equals: field.variable)
+                        .font(SharedStyle.Fonts.body2)
+                        .foregroundStyle(SharedStyle.Colors.Text.main)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                        .scrollContentBackground(.hidden)
+                        .frame(minHeight: 96)
+                        .padding(8)
+                }
+
+            case "text-private":
+                AuthForm.Group {
+                    AuthForm.PasswordRow(
+                        prompt: field.variable == "password" ? String(localized: .registrationPasswordHint) : header,
+                        text: singleValueBinding(field.variable),
+                        focus: $focus,
+                        field: field.variable,
+                        isNewPassword: field.variable == "password",
+                        submitLabel: isLast(field) ? .go : .next,
+                        isDisabled: viewModel.isLoading,
+                        onSubmit: { focusNext(after: field.variable) }
+                    )
+
+                    if field.variable == "password", field.isPassword {
+                        AuthForm.Divider()
+                        confirmPasswordRow
                     }
-            }
+                }
+                if field.variable == "password", let error = viewModel.confirmPasswordError {
+                    AuthForm.Note(text: error, isError: true)
+                }
 
-        case "text-private":
-            SharedInputView(header: header, info: info) {
-                UniversalInputCollection.SecureField(
-                    prompt: field.variable == "password" ? String(localized: .registrationPasswordHint) : header,
-                    text: singleValueBinding(field.variable),
-                    focus: $focus,
-                    fieldType: field.variable,
-                    submitLabel: .next,
-                    isNewPassword: field.variable == "password",
-                    action: {
-                        focusNext(after: field.variable)
-                    }
-                )
-            }
-
-        default:
-            SharedInputView(header: header, info: info) {
+            default:
                 if let image = viewModel.media[field.variable] {
                     CaptchaView(image: image, reload: viewModel.retry)
                 }
+                AuthForm.Group {
+                    AuthForm.TextRow(
+                        symbol: symbol(for: field),
+                        prompt: fieldPrompt(field),
+                        text: singleValueBinding(field.variable),
+                        focus: $focus,
+                        field: field.variable,
+                        contentType: contentType(for: field),
+                        keyboardType: keyboardType(for: field),
+                        submitLabel: isLast(field) ? .go : .next,
+                        isDisabled: viewModel.isLoading,
+                        onSubmit: { focusNext(after: field.variable) }
+                    )
+                }
+            }
 
-                UniversalInputCollection.TextField(
-                    prompt: fieldPrompt(field),
-                    text: singleValueBinding(field.variable),
-                    focus: $focus,
-                    fieldType: field.variable,
-                    contentType: contentType(for: field),
-                    keyboardType: keyboardType(for: field),
-                    submitLabel: isLast(field) ? .done : .next,
-                    action: {
-                        focusNext(after: field.variable)
-                    }
-                )
+            if !field.description.isEmpty, field.type != "fixed" {
+                AuthForm.Note(text: field.description)
             }
         }
     }
 
-    var confirmPasswordField: some View {
-        SharedInputView(header: String(localized: .registrationConfirmPasswordLabel)) {
-            UniversalInputCollection.SecureField(
-                prompt: String(localized: .registrationConfirmPasswordHint),
-                text: $viewModel.confirmPassword,
-                focus: $focus,
-                fieldType: FixedField.confirmPassword,
-                submitLabel: .next,
-                error: Binding(get: { viewModel.confirmPasswordError }, set: { _ in }),
-                isNewPassword: true,
-                action: {
-                    focusNext(after: "password")
-                }
-            )
-            .id(FixedField.confirmPassword)
-        }
+    var confirmPasswordRow: some View {
+        AuthForm.PasswordRow(
+            prompt: String(localized: .registrationConfirmPasswordHint),
+            text: $viewModel.confirmPassword,
+            focus: $focus,
+            field: FixedField.confirmPassword,
+            isNewPassword: true,
+            submitLabel: focusOrder.last == FixedField.confirmPassword ? .go : .next,
+            isDisabled: viewModel.isLoading,
+            onSubmit: { focusNext(after: FixedField.confirmPassword) }
+        )
+    }
+
+    func symbol(for field: DataFormField) -> String {
+        let name = field.variable.lowercased()
+        if field.variable == viewModel.captchaVariable { return "textformat.abc" }
+        if name == "username" { return "person" }
+        if name == "email" { return "envelope" }
+        if name == "name" || name == "fullname" || name == "first" || name == "last" || name == "nick" { return "person.text.rectangle" }
+        if name == "url" { return "link" }
+        if field.type == "jid-single" { return "at" }
+        return "text.cursor"
     }
 
     // MARK: Field helpers
@@ -450,7 +435,8 @@ private extension RegistrationScreen {
     func focusNext(after variable: String) {
         let order = focusOrder
         guard let index = order.firstIndex(of: variable), index + 1 < order.count else {
-            focus = nil
+            // Return on the last field sends the form.
+            submit()
             return
         }
         focus = order[index + 1]
@@ -522,31 +508,14 @@ private extension RegistrationScreen {
             // A fresh form after a retry: the answers are back, only the CAPTCHA is blank.
             if let captcha = viewModel.captchaVariable, viewModel.value(for: captcha).isEmpty, !viewModel.value(for: "username").isEmpty {
                 focus = captcha
-            } else {
+            } else if focus == nil {
                 focus = viewModel.visibleFields.first { $0.type != "fixed" && $0.type != "boolean" }?.variable
-            }
-
-        case .error(let message):
-            let canRetry = viewModel.form != nil
-            router.showAlert(
-                .alert,
-                title: String(localized: .globalError),
-                subtitle: message
-            ) {
-                if canRetry {
-                    Button(.globalRetry) {
-                        viewModel.retry()
-                    }
-                }
-                Button(.globalOk, role: .cancel) {
-                    viewModel.dismissError()
-                }
             }
 
         case .completed(let bareJID):
             onCompleted?(bareJID)
 
-        case .idle, .connecting, .submitting:
+        case .idle, .connecting, .submitting, .error:
             break
         }
     }
@@ -562,20 +531,16 @@ private struct CaptchaView: View {
             Image(uiImage: image)
                 .resizable()
                 .scaledToFit()
-                .frame(height: 80)
+                .frame(height: 64)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
 
-            Spacer()
+            Spacer(minLength: 0)
 
-            Button(action: reload) {
-                HStack(spacing: SharedStyle.Spacing.default) {
-                    Image(systemName: "arrow.circlepath")
-                        .frame(width: 44, height: 44)
-
-                    Text(.registrationCaptchaRefresh)
-                        .font(SharedStyle.Fonts.body2)
-                }
-                .foregroundStyle(SharedStyle.Colors.Elements.active)
-            }
+            AuthForm.QuietButton(
+                title: String(localized: .registrationCaptchaRefresh),
+                symbol: "arrow.clockwise",
+                action: reload
+            )
         }
     }
 }

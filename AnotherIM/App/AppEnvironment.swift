@@ -39,8 +39,10 @@ final class AppEnvironment: ObservableObject {
     let logger: AppLogger
     private var bootstrapTask: Task<Void, Never>?
     private var runtimeEventTask: Task<Void, Never>?
-    private var regularPushTokenHex: String?
-    private var voIPPushTokenHex: String?
+    /// The push targets of every account (`AppPushRegistrar`).
+    let push: AppPushRegistrar
+    /// The chat a tapped notice asks to open, for the main screen.
+    let notificationRoute = AppNotificationRoute()
 
     private let runtime: XMPPRuntime?
     private let callKit: CallKitController
@@ -69,6 +71,7 @@ final class AppEnvironment: ObservableObject {
         self.rootState = rootState
         self.logger = logger
         self.runtime = runtime
+        push = AppPushRegistrar(logger: logger)
         let callKit = CallKitController()
         self.callKit = callKit
         avatars = AvatarService(runtime: runtime, logger: logger)
@@ -626,7 +629,7 @@ extension AppEnvironment {
     private func accountsDidChange(_ bareJID: BareJID) async {
         await attachments?.resumeAccount(bareJID)
         await publishAccountsChange()
-        await syncPushRegistration(for: bareJID)
+        await syncPushRegistration(for: bareJID, force: true)
     }
 
     func updateAccountPassword(_ password: String, for bareJID: BareJID) async throws {
@@ -696,48 +699,37 @@ extension AppEnvironment {
         logger.log("[push]", .trace, "APNs registration requested")
     }
 
+    /// The APNs token: every enabled account declares it (and withdraws
+    /// the one before).
     func registerPushToken(_ token: Data) async {
         let tokenHex = token.lowerHexString
-        if tokenHex == regularPushTokenHex {
-            return
-        }
-        let previousTokenHex = regularPushTokenHex
+        guard push.setAPNsToken(tokenHex) else { return }
         logger.log("[push]", .trace, "APNs token changed", ["token": tokenHex])
         #if DEBUG
             AppPushDiagnosticsStore.clearRegistration(.regular)
         #endif
-        regularPushTokenHex = tokenHex
-        if let previousTokenHex {
-            await removePushTarget(previousTokenHex)
-        }
         await syncPushRegistrations()
     }
 
+    /// The PushKit token (iOS only; the Mac registers none).
     func registerVoIPPushToken(_ token: Data) async {
         let tokenHex = token.lowerHexString
-        if tokenHex == voIPPushTokenHex {
-            return
-        }
-        let previousTokenHex = voIPPushTokenHex
+        guard push.setVoIPToken(tokenHex) else { return }
         logger.log("[push]", .trace, "VoIP token changed", ["token": tokenHex])
         #if DEBUG
             AppPushDiagnosticsStore.clearRegistration(.voIP)
         #endif
-        voIPPushTokenHex = tokenHex
-        if let previousTokenHex {
-            await removePushTarget(previousTokenHex)
-        }
         await syncPushRegistrations()
     }
 
+    /// PushKit took the token back: its target goes from every account.
     func invalidateVoIPPushToken() async {
-        guard let voIPPushTokenHex else { return }
-        logger.log("[push]", .warn, "VoIP token invalidated", ["token": voIPPushTokenHex])
+        guard push.setVoIPToken(nil) else { return }
+        logger.log("[push]", .warn, "VoIP token invalidated")
         #if DEBUG
             AppPushDiagnosticsStore.clearRegistration(.voIP)
         #endif
-        self.voIPPushTokenHex = nil
-        await removePushTarget(voIPPushTokenHex)
+        await syncPushRegistrations()
     }
 
     func handleIncomingVoIPPush(_ encryptedEnvelope: String?) async {
@@ -844,13 +836,6 @@ extension AppEnvironment {
         return true
     }
 
-    private func removePushTarget(_ node: String) async {
-        guard let runtime else { return }
-        for account in accounts where account.enabled {
-            await runtime.api.pushRemoveTarget(account.bareJID.rawValue, serviceJID: AppPushConfiguration.serviceJID, node: node)
-        }
-    }
-
     private func syncPushRegistrations() async {
         guard runtime != nil, storageStatus?.isOpen == true else {
             logger.log("[push]", .trace, "push sync skipped: store not open")
@@ -861,84 +846,157 @@ extension AppEnvironment {
         }
     }
 
-    /// Declare both targets (APNs, PushKit) to the backend's push module,
-    /// which persists the intent and re-sends them together on every fresh
-    /// session so the server correlates them (push.tcl, D7: the app's own
-    /// X25519 key rides along and the extension keeps decrypting). Each
-    /// target names its own apushd module (`AppPushConfiguration`): the
-    /// PushKit token can only be delivered through a `voip` module, and
-    /// mod_apush sends it calls only (`apushCalls: only`).
-    private func syncPushRegistration(for account: BareJID) async {
-        guard let runtime else { return }
-        var registrations: [(token: String, isVoIP: Bool)] = []
-        if let regularPushTokenHex {
-            registrations.append((regularPushTokenHex, false))
-        }
-        if let voIPPushTokenHex {
-            registrations.append((voIPPushTokenHex, true))
-        }
-        guard !registrations.isEmpty else { return }
-
-        let publicKey: String
-        do {
-            publicKey = try AppPushEncryption.publicKeyBase64()
-        } catch {
-            logger.log("[push]", .error, "push registration key failed", ["jid": account.rawValue, "error": error.localizedDescription])
-            return
-        }
-
-        for registration in registrations {
-            let options = AppPushConfiguration.registrationOptions(voIP: registration.isVoIP, encryptionPublicKey: publicKey)
-            await runtime.api.pushSetTarget(
-                account.rawValue,
-                serviceJID: AppPushConfiguration.serviceJID,
-                node: registration.token,
-                options: options
-            )
-            #if DEBUG
-                AppPushDiagnosticsStore.recordRegistration(registration.isVoIP ? .voIP : .regular, account: account.rawValue, success: true)
-            #endif
-            logger.log(
-                "[push]",
-                .trace,
-                "push target declared",
-                [
-                    "call_push": registration.isVoIP ? "exclusive" : "<none>",
-                    "jid": account.rawValue,
-                    "push_module": AppPushConfiguration.module(voIP: registration.isVoIP),
-                    "token": registration.token
-                ]
-            )
-        }
+    /// Declare the account's targets with its own apushd (AppPushRegistrar:
+    /// found with `search services`, else `push.<domain>`), withdrawing any
+    /// it had before that are not wanted now. tacky's push module persists
+    /// them and re-sends them together on every fresh session, so the
+    /// server correlates them (push.tcl, D7: the app's own X25519 key rides
+    /// along and the extension keeps decrypting).
+    private func syncPushRegistration(for account: BareJID, force: Bool = false) async {
+        guard let runtime, push.hasTokens else { return }
+        await push.sync(account, api: runtime.api, force: force)
     }
 
     private func disablePushRegistration(for account: BareJID) async {
         guard let runtime else { return }
-        for node in [regularPushTokenHex, voIPPushTokenHex].compactMap({ $0 }) {
-            await runtime.api.pushRemoveTarget(account.rawValue, serviceJID: AppPushConfiguration.serviceJID, node: node)
-        }
+        await push.remove(account, api: runtime.api)
+    }
+
+    /// An account came online: its targets are declared if this run has
+    /// not yet (tacky re-sends them itself on every later session).
+    private func pushAccountReady(_ account: BareJID) async {
+        guard accounts.contains(where: { $0.bareJID == account && $0.enabled }) else { return }
+        await syncPushRegistration(for: account)
+    }
+
+    /// The account's server listed its services: the targets move when its
+    /// push service is not the one they went to.
+    private func pushServicesFound(_ account: BareJID, services: [TackyService]) async {
+        guard let runtime, push.hasTokens,
+              accounts.contains(where: { $0.bareJID == account && $0.enabled })
+        else { return }
+        await push.servicesFound(account, services: services, api: runtime.api)
+    }
+
+    // MARK: Background wakes
+
+    /// A background push (`content-available`): mod_apush's wake, which
+    /// apushd sends as a silent push so a session the server holds for this
+    /// device is picked up again. With the store open (the app suspended,
+    /// not locked), the accounts connect, get the time to catch up, and are
+    /// suspended again if the app is still in the background. A locked store
+    /// stays locked: as for a ring (H2), only the person opens it.
+    func handleBackgroundPush(_ userInfo: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
+        let envelope = userInfo["apushEncrypted"] as? String
+        let kind = envelope.flatMap { try? AppPushEncryption.decryptPayload($0) }
+        logger.log("[push]", .trace, "background push", ["kind": kind.map { String(describing: $0) } ?? "<sealed or none>"])
         #if DEBUG
-            AppPushDiagnosticsStore.clearRegistration(.regular)
-            AppPushDiagnosticsStore.clearRegistration(.voIP)
+            AppPushDiagnosticsStore.recordWake(kind.map { "received kind=\(Self.payloadKind($0))" } ?? "received")
         #endif
+        await bootstrap()
+        guard let runtime, (try? await runtime.api.storageStatus()) == .unlocked else {
+            logger.log("[push]", .trace, "wake: store locked, nothing to catch up")
+            return .noData
+        }
+        let enabled = accounts.filter(\.enabled).map(\.bareJID)
+        guard !enabled.isEmpty else { return .noData }
+        await runtime.resumeAccounts()
+        await runtime.networkChanged()
+        await withTaskGroup(of: Void.self) { group in
+            for account in enabled {
+                group.addTask {
+                    try? await runtime.waitForConnection(account, timeout: .seconds(15))
+                }
+            }
+        }
+        // The session is up; the server flushes what it held and the
+        // archive catches up.
+        try? await Task.sleep(for: .seconds(3))
+        if !isForeground {
+            let activeAccount = calls?.activeAccount
+            if calls?.hasLiveCall != true || activeAccount != nil {
+                await runtime.suspendAccounts(excluding: activeAccount)
+            }
+        }
+        return .newData
+    }
+
+    private static func payloadKind(_ payload: AppPushPayload) -> String {
+        switch payload {
+        case .summary: "message"
+        case .call: "call"
+        case .wake: "wake"
+        }
+    }
+
+    // MARK: Notices
+
+    /// A notice was tapped or one of its actions chosen. A message's opens
+    /// its chat; a call's (the Mac) answers, declines or just opens the app,
+    /// where the call rings.
+    func handleNoticeResponse(actionIdentifier: String, content: UNNotificationContent) async {
+        if let call = AppPushNotice.call(fromUserInfo: content.userInfo),
+           let response = AppPushNotice.callResponse(actionIdentifier: actionIdentifier) {
+            await respondToCallNotice(call, response: response)
+            return
+        }
+        guard actionIdentifier == UNNotificationDefaultActionIdentifier,
+              let thread = AppPushNotice.chat(fromThread: content.threadIdentifier),
+              let account = try? BareJID(thread.account),
+              let chat = try? BareJID(thread.chat)
+        else { return }
+        notificationRoute.request(account: account, chat: chat)
+    }
+
+    private func respondToCallNotice(_ call: AppCallPush, response: AppPushNotice.CallResponse) async {
+        logger.log("[push]", .trace, "call notice response", ["id": call.sessionID, "response": String(describing: response)])
+        switch response {
+        case .open:
+            await bootstrap()
+            if let account = try? BareJID(call.account), let chat = try? BareJID(AppPushNotice.bareJID(call.sender)) {
+                notificationRoute.request(account: account, chat: chat)
+            }
+
+        case .answer(let video):
+            await bootstrap()
+            guard let calls, await calls.respondToCallNotice(call, answer: true, video: video) else {
+                AppPushNotice.withdrawCall(sessionID: call.sessionID)
+                return
+            }
+
+        case .decline:
+            AppPushNotice.withdrawCall(sessionID: call.sessionID)
+            await bootstrap()
+            // Rejected once its propose arrives, which needs the session; a
+            // locked store stays locked and the call rings out at the caller.
+            guard let calls, let runtime, (try? await runtime.api.storageStatus()) == .unlocked else { return }
+            guard await calls.respondToCallNotice(call, answer: false, video: false) else { return }
+            await runtime.resumeAccounts()
+            await runtime.networkChanged()
+        }
     }
 
     #if DEBUG
         func pushDiagnosticsSnapshot() async -> AppPushDiagnosticsSnapshot {
             let settings = await UNUserNotificationCenter.current().notificationSettings()
             let stored = AppPushDiagnosticsStore.snapshot()
+            let platform = push.platform
+            let services = accounts.filter(\.enabled).map { account in
+                "\(account.bareJID.rawValue) → \(push.serviceJID(for: account.bareJID) ?? "not registered")"
+            }
             return AppPushDiagnosticsSnapshot(
                 apsEnvironment: "development",
+                path: platform.pathDescription,
                 authorization: Self.authorizationLabel(settings.authorizationStatus),
                 alerts: Self.notificationSettingLabel(settings.alertSetting),
                 sounds: Self.notificationSettingLabel(settings.soundSetting),
-                regularToken: Self.shortPushToken(regularPushTokenHex),
-                voIPToken: Self.shortPushToken(voIPPushTokenHex),
-                serviceJID: AppPushConfiguration.serviceJID,
+                regularToken: Self.shortPushToken(push.apnsToken),
+                voIPToken: platform.usesVoIPPush ? Self.shortPushToken(push.voIPToken) : "none (no PushKit on the Mac)",
+                serviceJID: services.isEmpty ? "no enabled account" : services.joined(separator: "\n"),
                 pushModule: AppPushConfiguration.pushModule,
-                voipPushModule: AppPushConfiguration.voipPushModule,
-                regularCallPush: "<none> (normal-only)",
-                voIPCallPush: "exclusive (call-only)",
+                voipPushModule: platform.usesVoIPPush ? AppPushConfiguration.voipPushModule : "none",
+                regularCallPush: platform == .macCatalyst ? "also (messages + calls)" : "<none> (messages only)",
+                voIPCallPush: platform.usesVoIPPush ? "only (calls only)" : "none",
                 publicKeyFingerprint: (try? AppPushEncryption.publicKeyFingerprint()) ?? "unavailable",
                 regularRegistration: stored.regularRegistration,
                 voIPRegistration: stored.voIPRegistration,
@@ -947,7 +1005,8 @@ extension AppEnvironment {
                 voIPPush: stored.voIPPush,
                 voIPDecrypt: stored.voIPDecrypt,
                 voIPCallKit: stored.voIPCallKit,
-                voIPJMI: stored.voIPJMI
+                voIPJMI: stored.voIPJMI,
+                wake: stored.wake
             )
         }
 
@@ -982,6 +1041,8 @@ extension AppEnvironment {
 #if DEBUG
     struct AppPushDiagnosticsSnapshot {
         let apsEnvironment: String
+        /// iOS (APNs + PushKit) or the Mac (APNs alone, calls as notices).
+        let path: String
         let authorization: String
         let alerts: String
         let sounds: String
@@ -1001,6 +1062,7 @@ extension AppEnvironment {
         let voIPDecrypt: String
         let voIPCallKit: String
         let voIPJMI: String
+        let wake: String
     }
 #endif
 
@@ -1044,6 +1106,16 @@ extension AppEnvironment {
         case .accountAdded, .accountRemoved, .accountEnabled, .accountDisabled:
             _ = try? await reloadAccounts()
             accountsRevision &+= 1
+
+        case .connectionState(.ready):
+            if let account = event.account {
+                await pushAccountReady(account)
+            }
+
+        case .searchServices(let services):
+            if let account = event.account {
+                await pushServicesFound(account, services: services)
+            }
 
         case .chatListItem(let entry):
             if let account = event.account {

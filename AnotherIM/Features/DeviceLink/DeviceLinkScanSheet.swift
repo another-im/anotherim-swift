@@ -155,7 +155,7 @@ struct DeviceLinkScanSheet: View {
             case .denied:
                 VStack(spacing: SharedStyle.Spacing.default) {
                     Image(systemName: "camera.slash")
-                        .font(.system(size: 36, weight: .light))
+                        .font(SharedStyle.Fonts.Glyph.notice)
                         .foregroundStyle(SharedStyle.Colors.Text.white)
                     Text(String(
                         localized: "DeviceLinkScan.camera.denied",
@@ -178,7 +178,7 @@ struct DeviceLinkScanSheet: View {
             case .unavailable:
                 VStack(spacing: SharedStyle.Spacing.default) {
                     Image(systemName: "camera.slash")
-                        .font(.system(size: 36, weight: .light))
+                        .font(SharedStyle.Fonts.Glyph.notice)
                         .foregroundStyle(SharedStyle.Colors.Text.white)
                     Text(String(localized: "DeviceLinkScan.camera.none", defaultValue: "No camera here. Paste the code below."))
                         .font(SharedStyle.Fonts.body3)

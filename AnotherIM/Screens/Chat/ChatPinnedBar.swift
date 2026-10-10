@@ -15,7 +15,7 @@ struct ChatPinnedBar: View {
     @State private var at = 0
 
     /// Whether there is a pin stored here to show.
-    static func shows(_ pins: [TackyTypes.PinnedMessage]) -> Bool {
+    nonisolated static func shows(_ pins: [TackyTypes.PinnedMessage]) -> Bool {
         pins.contains { $0.timestamp > 0 }
     }
 

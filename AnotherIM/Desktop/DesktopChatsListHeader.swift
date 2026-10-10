@@ -80,14 +80,15 @@ struct DesktopListHeaderMe: View {
 }
 
 /// The chat list's header on a desk, the web client's row: us (the account
-/// menu), then search (Cmd-F) and the pencil, with the search field under
-/// it while the glass has it out.
+/// menu), then search (Cmd-F) and the pencil, with Signal's search field
+/// always under it (the user, 2026-10-10, with Signal Desktop's screenshot);
+/// the glass and Cmd-F put the cursor in it.
 struct DesktopChatsListHeader<ComposeItems: View>: ViewModifier {
     @EnvironmentObject private var env: AppEnvironment
     let actions: DesktopListActions
     @Binding var searchString: String
     @ViewBuilder let composeItems: () -> ComposeItems
-    @State private var showsSearchField = false
+    @FocusState private var searchFocused: Bool
 
     func body(content: Content) -> some View {
         content.sharedTopBar(
@@ -99,10 +100,7 @@ struct DesktopChatsListHeader<ComposeItems: View>: ViewModifier {
             trailing: {
                 HStack(spacing: 0) {
                     Button {
-                        showsSearchField.toggle()
-                        if !showsSearchField {
-                            searchString = ""
-                        }
+                        searchFocused = true
                     } label: {
                         DesktopHeaderTool { Image(systemName: "magnifyingglass") }
                     }
@@ -116,15 +114,65 @@ struct DesktopChatsListHeader<ComposeItems: View>: ViewModifier {
                         DesktopHeaderTool { Image(systemName: "square.and.pencil") }
                     }
                     .menuIndicator(.hidden)
+                    // The glyph alone, as the glass beside it: no bezel.
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
                     .accessibilityLabel(String(localized: .chatsListNewChat))
                 }
             },
             expandable: { _ in
-                if showsSearchField {
-                    SharedSearchBar(text: $searchString)
-                        .frame(height: SharedStyle.SearchBar.height)
-                }
+                DesktopSearchField(text: $searchString, isFocused: $searchFocused)
             }
         )
+    }
+}
+
+/// Signal's search field on a desk: a filled box with rounded corners and
+/// no border, the glass and "Search" in it, the clear button once there is
+/// text; Escape empties it and lets go of the cursor. Fixed in height, so
+/// it never moves the header it sits under.
+struct DesktopSearchField: View {
+    @Binding var text: String
+    var isFocused: FocusState<Bool>.Binding
+
+    var body: some View {
+        HStack(spacing: SharedStyle.Platform.web(6)) {
+            Image(systemName: "magnifyingglass")
+                .font(SharedStyle.Fonts.body3)
+                .foregroundStyle(SharedStyle.Colors.Text.sub)
+
+            TextField(String(localized: .globalSearch), text: $text)
+                .textFieldStyle(.plain)
+                .font(SharedStyle.Fonts.body3)
+                .foregroundStyle(SharedStyle.Colors.Text.main)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .focused(isFocused)
+                .onKeyPress(.escape) {
+                    text = ""
+                    isFocused.wrappedValue = false
+                    return .handled
+                }
+
+            if !text.isEmpty {
+                Button {
+                    text = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(SharedStyle.Fonts.body3)
+                        .foregroundStyle(SharedStyle.Colors.Text.sub)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(String(localized: .globalCancel))
+            }
+        }
+        .padding(.horizontal, SharedStyle.Platform.web(10))
+        .frame(height: SharedStyle.Platform.web(30))
+        .background(
+            SharedStyle.Colors.Text.sub.opacity(0.12),
+            in: RoundedRectangle(cornerRadius: SharedStyle.Platform.web(8), style: .continuous)
+        )
+        .padding(.horizontal, SharedStyle.Platform.web(12))
+        .padding(.bottom, SharedStyle.Platform.web(8))
     }
 }

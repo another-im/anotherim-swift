@@ -165,6 +165,10 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
     let closed: Bool
     /// A room's bookmark notification word (`all`, `mentions`, `none`, …); `""` when unsaid.
     let notify: String
+    /// A 1:1 contact's best show (`available`, `chat`, `away`, `xa`, `dnd`); `""` offline and for a room.
+    let presence: String
+    /// A 1:1 contact's XEP-0319 idle time, µs; 0 for none and for a room.
+    let idleSince: Int64
     let raw: JSONValue
 
     var id: String { jid }
@@ -196,6 +200,8 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
         invited = value["invited"].boolValue
         closed = value["closed"].boolValue
         notify = value["notify"].stringValue
+        presence = value["presence"].stringValue
+        idleSince = value["idle_since"].int64Value
         raw = value
     }
 

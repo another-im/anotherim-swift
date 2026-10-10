@@ -21,7 +21,7 @@ struct DeviceLinkSheet: View {
             VStack(spacing: 32) {
                 VStack(spacing: SharedStyle.Spacing.default) {
                     Image(systemName: "qrcode")
-                        .font(.system(size: 44, weight: .light))
+                        .font(SharedStyle.Fonts.Glyph.hero)
                         .foregroundStyle(SharedStyle.Colors.Elements.active)
                     Text(String(
                         localized: "DeviceLink.subtitle",

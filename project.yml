@@ -99,6 +99,8 @@ targets:
           - audio
           # Required for PushKit VoIP delivery.
           - voip
+          # mod_apush's wake: a background (content-available) push.
+          - remote-notification
         CFBundleDisplayName: $(PROJECT_NAME)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
@@ -135,6 +137,9 @@ targets:
         SUPPORTS_MACCATALYST: true
         DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
         PRODUCT_BUNDLE_IDENTIFIER: im.narayana.anotherim.ios
+        # The Catalyst build keeps the iOS bundle id (no maccatalyst. prefix),
+        # so its APNs topic is the one apushd's alert modules push to.
+        DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: false
         CODE_SIGN_ENTITLEMENTS: AnotherIM/AnotherIM.entitlements
         DEAD_CODE_STRIPPING: true
         SWIFT_VERSION: "6"
@@ -142,6 +147,14 @@ targets:
         ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: false
         STRING_CATALOG_GENERATE_SYMBOLS: true
         SWIFT_EMIT_LOC_STRINGS: true
+      # The Mac's push entitlement is com.apple.developer.aps-environment
+      # (README, "Push"), one file per APNs environment: Debug pushes through
+      # the sandbox modules (anotherimIOSdev), Release through production.
+      configs:
+        Debug:
+          CODE_SIGN_ENTITLEMENTS[sdk=macosx*]: AnotherIM/AnotherIM-Catalyst-Debug.entitlements
+        Release:
+          CODE_SIGN_ENTITLEMENTS[sdk=macosx*]: AnotherIM/AnotherIM-Catalyst-Release.entitlements
     dependencies:
       - sdk: Security.framework
       - sdk: CryptoKit.framework
@@ -247,7 +260,10 @@ targets:
         - sharedVersioning
       base:
         PRODUCT_BUNDLE_IDENTIFIER: im.narayana.anotherim.ios.NotificationService
+        DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: false
         CODE_SIGN_ENTITLEMENTS: AnotherIMNotificationService/AnotherIMNotificationService.entitlements
+        # A macOS app extension must be sandboxed to be loaded.
+        CODE_SIGN_ENTITLEMENTS[sdk=macosx*]: AnotherIMNotificationService/AnotherIMNotificationService-Catalyst.entitlements
         SWIFT_VERSION: "6"
         APPLICATION_EXTENSION_API_ONLY: true
         SUPPORTS_MACCATALYST: true

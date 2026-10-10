@@ -57,6 +57,8 @@ struct ChatMessageContainerItem: Equatable, Sendable {
         let isHighlighted: Bool
         /// Pinned by this account (chats pin_message), here or on another device.
         var isPinned = false
+        /// The same author's row runs on from the one before (the spacing between them is the layout's).
+        var joinsPrevious = false
     }
 
     let message: TackyMessage

@@ -35,7 +35,7 @@ struct ChatListRow: View {
         HStack(spacing: style.avatarGap) {
             SharedAvatarView(
                 iconType: iconType,
-                iconSize: .medium,
+                iconSize: style.avatarSize,
                 letterSource: item.isSelfChat ? nil : displayName
             )
 
@@ -94,7 +94,8 @@ struct ChatListRow: View {
                         Text(previewText)
                             .foregroundStyle(SharedStyle.Colors.Text.sub)
                             .font(style.previewFont)
-                            .lineLimit(1)
+                            .lineLimit(style.previewLines, reservesSpace: style.previewLines > 1)
+                            .multilineTextAlignment(.leading)
                     }
 
                     Spacer()
@@ -133,17 +134,11 @@ struct ChatListRow: View {
         .padding(.horizontal, style.horizontalPadding)
         .padding(.vertical, style.verticalPadding)
         .background {
-            ZStack {
-                SharedStyle.Colors.Background.light
-                if style.hoverTint, isHovered {
-                    SharedStyle.Colors.Text.sub.opacity(0.08)
-                }
-                // The chat open beside the list (the desktop layout).
-                if let peer = item.peer, openChatKey == ChatPaneModel.ChatKey(owner: item.owner, peer: peer) {
-                    SharedStyle.Colors.Elements.active.opacity(0.12)
-                }
-            }
+            RoundedRectangle(cornerRadius: style.cornerRadius, style: .continuous)
+                .fill(highlight)
         }
+        .padding(.horizontal, style.inset)
+        .background(SharedStyle.Colors.Background.light)
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }
         .onTapGesture(perform: openChat)
@@ -236,6 +231,14 @@ struct ChatListRow: View {
         .lineLimit(1)
     }
 
+    /// The open chat's tint (the desktop layout), else the pointer's.
+    private var highlight: Color {
+        if let peer = item.peer, openChatKey == ChatPaneModel.ChatKey(owner: item.owner, peer: peer) {
+            return style.selectedTint
+        }
+        return style.hoverTint && isHovered ? SharedStyle.Colors.Text.sub.opacity(0.08) : .clear
+    }
+
     private var hasDraft: Bool {
         !entry.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
@@ -266,7 +269,7 @@ struct ChatListRow: View {
         guard entry.lastMessage != nil else {
             return String(localized: .chatsListLastMsgNoMessages)
         }
-        let text = ChatMessagePreview.text(for: entry)
+        let text = ChatMessagePreview.text(for: entry, limit: 60 * style.previewLines)
         return text.isEmpty ? String(localized: .chatsListLastMsgMessage) : text
     }
 
@@ -286,6 +289,7 @@ struct ChatListRow: View {
 
 /// A chat row's measures, the layout's own.
 struct ChatListRowStyle {
+    let avatarSize: SharedListRowIconSize
     let avatarGap: CGFloat
     let lineSpacing: CGFloat
     let horizontalPadding: CGFloat
@@ -297,6 +301,14 @@ struct ChatListRowStyle {
     let hoverTint: Bool
     /// The last message's padlock before its preview.
     let showsPadlock: Bool
+    /// How many lines the last message may take.
+    let previewLines: Int
+    /// Room between the row's highlight and the list's edges, and the
+    /// highlight's corners: 0 for a row drawn edge to edge.
+    let inset: CGFloat
+    let cornerRadius: CGFloat
+    /// Under the chat open beside the list.
+    let selectedTint: Color
 }
 
 // MARK: - Preview text

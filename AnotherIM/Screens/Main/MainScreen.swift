@@ -40,8 +40,9 @@ struct MainScreen: View {
                     DesktopScreen(appEnv: appEnv, lists: lists)
 
                 case .mobile:
-                    RouterView { _ in
+                    RouterView { router in
                         MobileTabsScreen(appEnv: appEnv, lists: lists)
+                            .openingNotifiedChats(appEnv, router: router)
                     }
                 }
             }

@@ -9,12 +9,12 @@ extension TackyAPITests {
     func testPushSetTargetNamesOneModulePerTokenAndCallPushOnThePushKitOne() async throws {
         let (api, transport) = try await makeAPI()
         await api.pushSetTarget(
-            "ann@example.org", serviceJID: AppPushConfiguration.serviceJID, node: "a1b2",
-            options: AppPushConfiguration.registrationOptions(voIP: false, encryptionPublicKey: "KEY=")
+            "ann@example.org", serviceJID: "push.example.org", node: "a1b2",
+            options: AppPushConfiguration.registrationOptions(voIP: false, encryptionPublicKey: "KEY=", platform: .iOS)
         )
         await api.pushSetTarget(
-            "ann@example.org", serviceJID: AppPushConfiguration.serviceJID, node: "c3d4",
-            options: AppPushConfiguration.registrationOptions(voIP: true, encryptionPublicKey: "KEY=")
+            "ann@example.org", serviceJID: "push.example.org", node: "c3d4",
+            options: AppPushConfiguration.registrationOptions(voIP: true, encryptionPublicKey: "KEY=", platform: .iOS)
         )
 
         let frames = transport.calls("push", "set_target")
@@ -24,7 +24,7 @@ extension TackyAPITests {
         XCTAssertEqual(
             apns.args,
             [
-                "acc": "ann@example.org", "serviceJid": "push.another.im", "node": "a1b2",
+                "acc": "ann@example.org", "serviceJid": "push.example.org", "node": "a1b2",
                 "options": ["apushEncryptionPublicKey": "KEY=", "pushModule": .string(AppPushConfiguration.pushModule)]
             ]
         )
@@ -35,7 +35,7 @@ extension TackyAPITests {
         XCTAssertEqual(
             pushKit.args,
             [
-                "acc": "ann@example.org", "serviceJid": "push.another.im", "node": "c3d4",
+                "acc": "ann@example.org", "serviceJid": "push.example.org", "node": "c3d4",
                 "options": [
                     "apushEncryptionPublicKey": "KEY=", "pushModule": .string(AppPushConfiguration.voipPushModule),
                     "apushCalls": "only"
@@ -53,10 +53,10 @@ extension TackyAPITests {
 
     func testPushRemoveTargetNamesTheTokenAloneBecauseTheBackendKeysTargetsByNode() async throws {
         let (api, transport) = try await makeAPI()
-        await api.pushRemoveTarget("ann@example.org", serviceJID: AppPushConfiguration.serviceJID, node: "c3d4")
+        await api.pushRemoveTarget("ann@example.org", serviceJID: "push.example.org", node: "c3d4")
         let frame = try XCTUnwrap(transport.last("push", "remove_target"))
         XCTAssertNil(frame.token)
-        XCTAssertEqual(frame.args, ["acc": "ann@example.org", "serviceJid": "push.another.im", "node": "c3d4"])
+        XCTAssertEqual(frame.args, ["acc": "ann@example.org", "serviceJid": "push.example.org", "node": "c3d4"])
     }
 
     // MARK: - OMEMO and connection

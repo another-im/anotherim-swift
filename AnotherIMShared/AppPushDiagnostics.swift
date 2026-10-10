@@ -15,6 +15,7 @@
         let voIPDecrypt: String
         let voIPCallKit: String
         let voIPJMI: String
+        let wake: String
     }
 
     enum AppPushDiagnosticsStore {
@@ -27,6 +28,7 @@
             static let voIPDecrypt = "push-diagnostics.voip-decrypt"
             static let voIPCallKit = "push-diagnostics.voip-callkit"
             static let voIPJMI = "push-diagnostics.voip-jmi"
+            static let wake = "push-diagnostics.wake"
         }
 
         static func clearRegistration(_ channel: AppPushDiagnosticsChannel) {
@@ -71,6 +73,10 @@
             set(value, forKey: Key.voIPJMI)
         }
 
+        static func recordWake(_ value: String) {
+            set(value, forKey: Key.wake)
+        }
+
         static func snapshot() -> AppPushDiagnosticsStoredSnapshot {
             AppPushDiagnosticsStoredSnapshot(
                 regularRegistration: value(Key.regularRegistration),
@@ -80,7 +86,8 @@
                 voIPPush: value(Key.voIPPush),
                 voIPDecrypt: value(Key.voIPDecrypt),
                 voIPCallKit: value(Key.voIPCallKit),
-                voIPJMI: value(Key.voIPJMI)
+                voIPJMI: value(Key.voIPJMI),
+                wake: value(Key.wake)
             )
         }
 

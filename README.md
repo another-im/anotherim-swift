@@ -131,32 +131,76 @@ muted chats are left out.
 
 ## Push
 
-The app holds two APNs tokens and registers each with the server's App
-Server, apushd (`push.another.im`, XEP-0357 through libtacky's
-`push set_target`), under its own apushd module name, `AppPushConfiguration`:
+Each account registers this device's tokens with its own server's App
+Server, apushd (XEP-0357 through libtacky's `push set_target`), under the
+apushd module that delivers each token (`AppPushConfiguration`).
 
-| token | `pushModule` (Debug / Release) | apushd module | wakes |
-|---|---|---|---|
-| APNs (`registerForRemoteNotifications`) | `anotherimIOSdev` / `anotherimIOSprod` | `pushType: alert`, topic `im.narayana.anotherim.ios` | the notification service extension, for a message |
-| PushKit (`PKPushRegistry`, `.voIP`) | `anotherimIOSVoipdev` / `anotherimIOSVoipprod` | `pushType: voip`, topic `im.narayana.anotherim.ios.voip` | the app, for a call (CallKit) |
+**Which service.** apushd answers disco#info as `pubsub/push` with
+`urn:xmpp:push:0`; the app picks, from the account's `search services`,
+the service with that feature (else that identity), `push.<domain>` first
+among several, and falls back to `push.<account domain>` (the address
+anotherim-server's `push/settings.sh` gives apushd) while the server's
+disco walk has not answered. What each account was registered with is
+remembered (`AppPushRegistrar`): when the service, a token or the platform's
+targets change, the old targets are withdrawn (`push remove_target`) and
+the new ones declared; a target left at the old fixed address
+`push.another.im` goes too.
 
-Two names because a module has one topic and one delivery class, so a
-PushKit token can only be delivered through a `voip` module. The PushKit
-registration carries `apushCalls: only`, which tells ejabberd's `mod_apush`
-(anotherim-server) to push it calls and nothing else; the APNs one carries
-none, which is messages only. Both carry the app's own X25519 key
-(`apushEncryptionPublicKey`, TACKY-MIGRATION.md D7): `mod_apush` seals a
-JSON summary to it (who, how many, a call's session and media; never a
-message's text) under the label `apush-v2`, apushd passes it on unread as
-`apushEncrypted`, and the extension or the app opens it here
-(`AppPushEncryption`).
+**Per platform.**
 
-The four modules are in anotherim-server's `push/settings.sh`, which writes
-apushd's `settings.json`: `anotherimIOSdev` and `anotherimIOSprod` with
-`"pushType": "alert"` and the bundle id as `topic`, `anotherimIOSVoipdev`
-and `anotherimIOSVoipprod` with `"pushType": "voip"` and the bundle id plus
-`.voip`; the `dev` pair against the APNs sandbox, the `prod` pair against
-production.
+| platform | token | `pushModule` (Debug / Release) | `apushCalls` | gets |
+|---|---|---|---|---|
+| iOS | APNs | `anotherimIOSdev` / `anotherimIOSprod` (alert, topic `im.narayana.anotherim.ios`) | none | messages (the notification service extension), wakes (background push) |
+| iOS | PushKit (`.voIP`) | `anotherimIOSVoipdev` / `anotherimIOSVoipprod` (voip, topic `….voip`) | `only` | calls (CallKit) |
+| Mac Catalyst | APNs | `anotherimIOSdev` / `anotherimIOSprod` (same topic: the Catalyst build keeps the bundle id) | `also` | messages, calls as alert pushes, wakes |
+
+The Mac has no PushKit and no working CallKit. A call that comes while the
+app is closed or in the background is an alert push; the extension shows
+"Incoming call from …" with Answer, Decline (and Answer with video for a
+video call); Answer brings the app up, which connects and answers the
+pending Jingle session by the push's session id, as the iOS PushKit path
+does; Decline rejects it once the session is up (a locked store stays
+locked, and the call rings out). While the app runs, `InAppCallController`
+stands in for CallKit under the same interface: the app's call screen rings
+with a looping ringtone, and the audio session is activated by hand. A call
+notice is withdrawn when the call is answered, declined or over.
+
+All targets carry the app's own X25519 key (`apushEncryptionPublicKey`,
+TACKY-MIGRATION.md D7): `mod_apush` seals a JSON summary to it (who, how
+many, a call's session and media; never a message's text) under the label
+`apush-v2`, apushd passes it on unread as `apushEncrypted`, and the extension
+or the app opens it (`AppPushEncryption`). A notice is threaded under
+`<account>|<chat>`; a tap opens that chat.
+
+**Wakes.** mod_apush's wake (a session the server holds with nothing
+queued) comes as a background push (`remote-notification` in
+`UIBackgroundModes`): with the store open the accounts connect for a few
+seconds and are suspended again; a locked store is not opened for it.
+
+**Re-registration.** On every token change, after the PIN unlock, when an
+account is added and the first time each account comes online in a run;
+tacky's push module re-sends declared targets on every later session itself.
+Disabling or removing an account withdraws its targets.
+
+**Entitlements.** iOS: `aps-environment` in `AnotherIM.entitlements`; the
+provisioning profile's value wins at signing (development, or production
+for a distribution profile). Mac Catalyst
+(`CODE_SIGN_ENTITLEMENTS[sdk=macosx*]`): `AnotherIM-Catalyst-Debug.entitlements`
+(development) and `-Release` (production) carry the macOS key
+`com.apple.developer.aps-environment` and, as Xcode writes for Catalyst,
+`aps-environment` too; the extension's Mac file adds the App Sandbox, which a
+macOS app extension needs to be loaded. The Debug/Release split matches the
+module choice (`anotherimIOSdev` in Debug, `…prod` in Release).
+
+**Server side.** anotherim-server's `push/settings.sh` writes the four
+modules into apushd's `settings.json` when `state/<domain>/apushd/apns.p8`
+is there, with `APNS_KEY_ID`, `APNS_TEAM_ID` and `IOS_BUNDLE`
+(`im.narayana.anotherim.ios`) in the environment.
+
+**Push diagnostics** (Settings, Debug builds): the path (iOS or the Mac),
+the tokens, the service each account registered with, the modules and
+`apushCalls`, the key's fingerprint, and the last registration, extension
+push and decrypt, VoIP push, CallKit report, JMI and background wake.
 
 # License
 

@@ -195,7 +195,7 @@ struct ProfileSetupSheet: View {
                         .clipShape(Circle())
                 } else {
                     Image(systemName: "person.crop.circle")
-                        .font(.system(size: 56, weight: .light))
+                        .font(SharedStyle.Fonts.Glyph.avatarPlaceholder)
                         .foregroundStyle(SharedStyle.Colors.Text.placeholder)
                 }
             }

@@ -11,6 +11,8 @@ import SwiftUI
 /// opens the explanation (anotherim-js views/unreadable-row.ts).
 struct ChatScreenRowViewUnreadableRun: View {
     let run: ChatUnreadableRunItem
+    /// A centred line in the secondary ink and no pill (ChatPaneStyle.plainSystemRows).
+    var plain = false
 
     @State private var isExplaining = false
 
@@ -27,13 +29,11 @@ struct ChatScreenRowViewUnreadableRun: View {
                     Text(ChatScreenRowViewUnreadableRun.text(count: run.count, crypto: run.crypto))
                         .multilineTextAlignment(.center)
                 }
-                .font(SharedStyle.Fonts.body3semibold)
-                .foregroundStyle(SharedStyle.Colors.Text.main.opacity(0.6))
+                .font(plain ? SharedStyle.Fonts.body3 : SharedStyle.Fonts.body3semibold)
+                .foregroundStyle(plain ? SharedStyle.Colors.Text.sub : SharedStyle.Colors.Text.main.opacity(0.6))
                 .padding(.vertical, 4)
                 .padding(.horizontal, 10)
-                .materialBackground(
-                    cornerRadius: SharedStyle.CornerRadius.big
-                )
+                .modifier(RunPill(isOn: !plain))
             }
             .buttonStyle(.plain)
 
@@ -46,9 +46,22 @@ struct ChatScreenRowViewUnreadableRun: View {
         }
     }
 
+    /// The day separator's pill behind the line, where the layout draws one.
+    private struct RunPill: ViewModifier {
+        let isOn: Bool
+
+        func body(content: Content) -> some View {
+            if isOn {
+                content.materialBackground(cornerRadius: SharedStyle.CornerRadius.big)
+            } else {
+                content
+            }
+        }
+    }
+
     /// The pill's line: how many messages this device cannot read, and how
     /// many of them were for it but would not open.
-    static func text(count: Int, crypto: Int) -> String {
+    nonisolated static func text(count: Int, crypto: Int) -> String {
         let what = String(
             localized: "Chat.unreadable.count",
             defaultValue: "\(count) encrypted messages can't be read on this device"

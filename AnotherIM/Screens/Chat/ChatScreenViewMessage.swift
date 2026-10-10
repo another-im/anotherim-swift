@@ -49,23 +49,17 @@ struct ChatScreenViewMessage: View {
     var onDeclineCall: () -> Void = {}
     /// Pin or unpin for this account (anotherim-js's message menu); nil where there is nothing to pin.
     var onTogglePin: (() -> Void)?
+    /// The layout's bubbles (ChatPaneStyle); handed in, since a list cell's hosting does not carry the environment.
+    var style: ChatPaneStyle = .mobile
 
     private var message: TackyMessage { container.message }
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: SharedStyle.Spacing.small) {
-            if isOwn {
-                Spacer(minLength: 0)
-            }
-            leadingAccessory
-            messageStack
-            if !isOwn {
-                Spacer(minLength: 0)
-            }
-        }
-        .padding(.horizontal, SharedStyle.Padding.small)
-        .padding(.vertical, 4)
-        .frame(maxWidth: .infinity, alignment: isOwn ? .trailing : .leading)
+        rowContent
+            .padding(.horizontal, style.rowInset)
+            .padding(.top, container.config.joinsPrevious ? style.groupedSpacing : style.groupSpacing)
+            .padding(.bottom, style.rowBottomPadding)
+            .frame(maxWidth: .infinity, alignment: isOwn ? .trailing : .leading)
         .background(
             container.config.isHighlighted
                 ? SharedStyle.Colors.Elements.active.opacity(0.14)
@@ -77,6 +71,26 @@ struct ChatScreenViewMessage: View {
 
 // MARK: - Layout
 private extension ChatScreenViewMessage {
+    @ViewBuilder
+    var rowContent: some View {
+        if let call = message.call, style.plainSystemRows {
+            // A call is a fact about the chat, not something said: Signal's centred line.
+            ChatCallLogView(call: call, date: message.date, isOwn: isOwn, plain: true)
+                .frame(maxWidth: .infinity)
+        } else {
+            HStack(alignment: .bottom, spacing: SharedStyle.Spacing.small) {
+                if isOwn {
+                    Spacer(minLength: 0)
+                }
+                leadingAccessory
+                messageStack
+                if !isOwn {
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+    }
+
     @ViewBuilder
     var leadingAccessory: some View {
         if !isOwn && container.config.reservesAvatarSpace {
@@ -134,7 +148,7 @@ private extension ChatScreenViewMessage {
                     )
                 )
         }
-        .frame(maxWidth: maxWidth, alignment: isOwn ? .trailing : .leading)
+        .modifier(BubbleWidthLimit(fraction: style.bubble.maxWidthFraction, cap: maxWidth, isOwn: isOwn))
         .sensoryFeedback(.selection, trigger: replySwipeArmed) { previousValue, currentValue in
             !previousValue && currentValue
         }
@@ -153,14 +167,34 @@ private extension ChatScreenViewMessage {
                 messageContent
             }
             .padding(contentPadding)
-            metaRow
+            .overlay(alignment: .bottomTrailing) {
+                if metaIsInline {
+                    // Over the room the body's last line keeps for it (metaReserve).
+                    metaRow
+                }
+            }
+            if !metaIsInline {
+                metaRow
+                    .frame(maxWidth: style.bubble.inlineMeta ? .infinity : nil, alignment: .trailing)
+            }
         }
         .background(bubbleBackground)
-        .clipShape(ChatMessageBubble(isOwn: isOwn))
-        .contentShape(ChatMessageBubble(isOwn: isOwn))
+        .clipShape(bubbleShape)
+        .contentShape(bubbleShape)
         .contextMenu {
             menuView
         }
+    }
+
+    var bubbleShape: ChatMessageBubble {
+        ChatMessageBubble(isOwn: isOwn, cornerRadius: style.bubble.cornerRadius, hasTail: style.bubble.hasTail)
+    }
+
+    /// Signal's time and ticks at the foot of the words' last line, where
+    /// the layout has them and there are words to end with; otherwise the
+    /// meta takes a row of its own.
+    var metaIsInline: Bool {
+        style.bubble.inlineMeta && !message.retracted && message.invite == nil && message.callInvite == nil && !message.body.isEmpty
     }
 
     var replySwipeIndicator: some View {
@@ -197,7 +231,7 @@ private extension ChatScreenViewMessage {
                 .foregroundStyle(authors.color(forNick: message.nick) ?? SharedStyle.Colors.Chat.inboundAttr.opacity(0.7))
                 .lineLimit(1)
                 .truncationMode(.middle)
-                .padding(.leading, 10)
+                .padding(.leading, style.bubble.horizontalPadding)
                 .padding(.top, 4)
                 .padding(.trailing, 4)
         }
@@ -240,7 +274,7 @@ private extension ChatScreenViewMessage {
                 Text(tombstoneText)
                     .font(SharedStyle.Fonts.body3)
             }
-            .foregroundStyle(SharedStyle.Colors.Chat.systemText)
+            .foregroundStyle(isOwn && style.bubble.outgoingInk != nil ? metaColor : SharedStyle.Colors.Chat.systemText)
         } else if let invite = message.invite {
             RoomInviteCard(invite: invite, isOwn: isOwn, onAccept: onAcceptInvite, onDecline: onDeclineInvite)
         } else if let callInvite = message.callInvite {
@@ -254,20 +288,37 @@ private extension ChatScreenViewMessage {
                 }
             }
             if !message.body.isEmpty {
-                Text(message.mentions.isEmpty ? AttributedString(message.body) : MentionText.attributed(message.body, mentions: message.mentions, tint: SharedStyle.Colors.Elements.active))
-                    .font(SharedStyle.Fonts.body2)
-                    .foregroundStyle(SharedStyle.Colors.Text.main)
+                bodyText
+                    .font(style.bubble.bodyFont)
+                    .foregroundStyle(bodyInk)
                     .multilineTextAlignment(.leading)
                     .lineLimit(nil)
                     .textSelection(.enabled)
             } else if message.attachments.isEmpty {
                 Text(fallbackText)
-                    .font(SharedStyle.Fonts.body2)
+                    .font(style.bubble.bodyFont)
                     .foregroundStyle(SharedStyle.Colors.Chat.systemText)
                     .multilineTextAlignment(.leading)
                     .lineLimit(nil)
             }
         }
+    }
+
+    /// The words, and with an inline meta a clear run after them as wide
+    /// as the meta, so the last line leaves it room (Signal's trick).
+    var bodyText: Text {
+        let words = Text(message.mentions.isEmpty ? AttributedString(message.body) : MentionText.attributed(message.body, mentions: message.mentions, tint: SharedStyle.Colors.Elements.active))
+        guard metaIsInline else { return words }
+        return words + Text(metaReserve).font(style.bubble.metaFont).foregroundStyle(Color.clear)
+    }
+
+    /// As wide as metaRow: an en space, the time and "edited" in its font, an em per glyph.
+    var metaReserve: String {
+        var reserve = "\u{2002}\u{2002}" + ChatDateFormatting.timeOfDayFormatter.string(from: message.date)
+        if message.edited { reserve += "\u{2002}" + String(localized: .chatMessageEdited) }
+        let glyphs = (message.isEncrypted ? 1 : 0) + (container.config.isPinned ? 1 : 0) + (isOwn ? 2 : 0)
+        reserve += String(repeating: "\u{2003}", count: glyphs)
+        return reserve
     }
 
     /// "Message deleted", or who moderated it and why (XEP-0425).
@@ -310,26 +361,26 @@ private extension ChatScreenViewMessage {
     var metaRow: some View {
         HStack(spacing: SharedStyle.Spacing.small) {
             Text(ChatDateFormatting.timeOfDayFormatter.string(from: message.date))
-                .font(SharedStyle.Fonts.sub1)
+                .font(style.bubble.metaFont)
                 .foregroundStyle(metaColor)
                 .opacity(0.7)
 
             if message.edited && !message.retracted {
                 Text(String(localized: .chatMessageEdited))
-                    .font(SharedStyle.Fonts.sub1)
+                    .font(style.bubble.metaFont)
                     .foregroundStyle(metaColor)
                     .opacity(0.7)
             }
 
             if message.isEncrypted && !message.retracted {
                 Image(systemName: "lock.fill")
-                    .font(SharedStyle.Fonts.sub1)
+                    .font(style.bubble.metaFont)
                     .foregroundStyle(metaColor)
             }
 
             if container.config.isPinned {
                 Image(systemName: "pin.fill")
-                    .font(SharedStyle.Fonts.sub1)
+                    .font(style.bubble.metaFont)
                     .foregroundStyle(metaColor)
                     .accessibilityLabel(String(localized: "Chat.message.pinned", defaultValue: "Pinned"))
             }
@@ -525,17 +576,27 @@ private extension ChatScreenViewMessage {
         message.isOutgoing
     }
 
-    /// 70% of a phone's width; on a desk no wider than the web client's
-    /// bubbles (message-row.ts, `min(72ch, 78%)`), not 70% of the display.
+    /// 70% of a phone's width; on a desk the layout's share of the row
+    /// (BubbleWidthLimit), never past its cap.
     var maxWidth: CGFloat {
-        min(UIScreen.main.bounds.width * 0.70, 560)
+        style.bubble.maxWidthFraction == nil ? min(UIScreen.main.bounds.width * 0.70, style.bubble.maxWidth) : style.bubble.maxWidth
     }
 
     var metaColor: Color {
-        isOwn ? SharedStyle.Colors.Chat.outboundAttr : SharedStyle.Colors.Chat.inboundAttr
+        if isOwn {
+            return style.bubble.outgoingInk.map { $0.opacity(0.8) } ?? SharedStyle.Colors.Chat.outboundAttr
+        }
+        return style.bubble.incomingMeta ?? SharedStyle.Colors.Chat.inboundAttr
+    }
+
+    var bodyInk: Color {
+        isOwn ? style.bubble.outgoingInk ?? SharedStyle.Colors.Text.main : SharedStyle.Colors.Text.main
     }
 
     var bubbleBackground: AnyShapeStyle {
+        if isOwn, let fill = style.bubble.outgoingFill {
+            return AnyShapeStyle(fill)
+        }
         if isOwn {
             return AnyShapeStyle(
                 LinearGradient(
@@ -549,80 +610,32 @@ private extension ChatScreenViewMessage {
             )
         }
 
-        return AnyShapeStyle(SharedStyle.Colors.Chat.inbound)
+        return AnyShapeStyle(style.bubble.incomingFill)
     }
 
     var contentPadding: EdgeInsets {
-        .init(
-            top: container.config.showsSenderName ? 4 : 8,
-            leading: 10,
-            bottom: 6,
-            trailing: 10
+        let bubble = style.bubble
+        let bottom: CGFloat
+        if bubble.inlineMeta {
+            // The meta inline sits in this padding's corner; a row of its own adds its own.
+            bottom = metaIsInline ? bubble.verticalPadding : 2
+        } else {
+            bottom = 6
+        }
+        return .init(
+            top: container.config.showsSenderName ? 4 : bubble.verticalPadding,
+            leading: bubble.horizontalPadding,
+            bottom: bottom,
+            trailing: bubble.horizontalPadding
         )
     }
 
     var metaPadding: EdgeInsets {
-        .init(top: 0, leading: 10, bottom: 8, trailing: 10)
-    }
-}
-
-// MARK: - Call log row
-/// A call that ended, as its history row records it (`content.type == "call"`,
-/// C19 / the JS `call-log-row`): the phrase, the duration when it connected.
-struct ChatCallLogView: View {
-    let call: TackyCallLog
-    let date: Date
-    let isOwn: Bool
-
-    var body: some View {
-        HStack(spacing: SharedStyle.Spacing.small) {
-            Image(systemName: iconName)
-                .font(SharedStyle.Fonts.body2)
-                .foregroundStyle(iconColor)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(ChatMessagePreview.callPhrase(call))
-                    .font(SharedStyle.Fonts.body3semibold)
-                    .foregroundStyle(SharedStyle.Colors.Text.main)
-                HStack(spacing: 4) {
-                    Text(ChatDateFormatting.timeOfDayFormatter.string(from: date))
-                    if call.durationMilliseconds > 0 {
-                        Text("·")
-                        Text(durationText)
-                    }
-                }
-                .font(SharedStyle.Fonts.sub1)
-                .foregroundStyle(SharedStyle.Colors.Text.sub)
-            }
+        let bubble = style.bubble
+        guard bubble.inlineMeta else {
+            return .init(top: 0, leading: 10, bottom: 8, trailing: 10)
         }
-        .padding(.horizontal, SharedStyle.Padding.medium)
-        .padding(.vertical, SharedStyle.Padding.small)
-        .materialBackground(cornerRadius: SharedStyle.CornerRadius.default)
-    }
-
-    private var iconName: String {
-        if call.video { return "video.fill" }
-        switch call.state {
-        case .missed, .unanswered, .failed: return "phone.down.fill"
-        default: return isOwn ? "phone.arrow.up.right" : "phone.arrow.down.left"
-        }
-    }
-
-    private var iconColor: Color {
-        switch call.state {
-        case .missed, .failed: return SharedStyle.Colors.Status.red
-        case .unanswered, .declined: return SharedStyle.Colors.Status.orange
-        case .ended, .otherDevice: return SharedStyle.Colors.Elements.active
-        }
-    }
-
-    private var durationText: String {
-        let seconds = Int(call.durationMilliseconds / 1000)
-        let minutes = seconds / 60
-        let rest = seconds % 60
-        if minutes >= 60 {
-            return String(format: "%d:%02d:%02d", minutes / 60, minutes % 60, rest)
-        }
-        return String(format: "%d:%02d", minutes, rest)
+        return .init(top: 0, leading: bubble.horizontalPadding, bottom: bubble.verticalPadding, trailing: bubble.horizontalPadding)
     }
 }
 
@@ -706,24 +719,5 @@ private struct ChatReplyPanGesture: UIGestureRecognizerRepresentable {
         default:
             break
         }
-    }
-}
-
-private struct ChatMessageBubble: Shape {
-    let isOwn: Bool
-
-    func path(in rect: CGRect) -> Path {
-        Path(
-            UIBezierPath(
-                roundedRect: rect,
-                byRoundingCorners: isOwn
-                    ? [.topLeft, .topRight, .bottomLeft]
-                    : [.topLeft, .topRight, .bottomRight],
-                cornerRadii: .init(
-                    width: SharedStyle.CornerRadius.default,
-                    height: SharedStyle.CornerRadius.default
-                )
-            ).cgPath
-        )
     }
 }

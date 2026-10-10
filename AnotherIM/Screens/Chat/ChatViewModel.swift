@@ -893,7 +893,10 @@ final class ChatViewModel: ObservableObject {
     func forwardTargets() async -> [ChatEntry] {
         guard let api = try? appEnv.api() else { return [] }
         do {
-            let entries = try await api.chatList(owner.rawValue).filter(ChatsListViewModel.isListed)
+            // Every contact, not only the conversations the list shows; a room as listed.
+            let entries = try await api.chatList(owner.rawValue).filter { entry in
+                !entry.jid.isEmpty && !entry.closed && (!entry.isRoom || ChatsListViewModel.isListed(entry))
+            }
             return entries.sorted { lhs, rhs in
                 if lhs.selfChat != rhs.selfChat { return lhs.selfChat }
                 return lhs.lastActivity > rhs.lastActivity

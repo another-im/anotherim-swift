@@ -523,7 +523,7 @@ enum TackyTypes {
         var otrState: TackyTypes.OtrState?
         /// A `kind secret` row's trust in the peer's fingerprint, the lock a host draws: `untrusted`, `smp` or `manual`; absent on other rows. Reserved at 0.9.9-alpha6 (module `otr`, OTR v3 secret chats; the implementation is on branch otr-v3-secret-chats): never set yet.
         var otrTrust: TackyTypes.OtrTrust?
-        /// The chat's 1-based place among the chats pinned to the top of the list, 0 for the rest (`chatlist pin` / `unpin`).
+        /// The chat's 1-based place among the chats pinned to the top of the list, 0 for the rest (`chatlist pin` / `unpin`). The order is synced across the account's devices, and a place may skip a number while a chat pinned on another device has no row on this one yet.
         var pinned: Int?
         /// Whether the row is a XEP-0045 private message with a room's occupant: its `jid` is `room@muc/nick`, the only chat JID with a resource, and `room`, `nick` and `room_name` say whose and where.
         var pm: Bool?
@@ -1000,7 +1000,6 @@ enum TackyTypes {
     /// A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings.
     struct MamMetadataReply: Equatable, Sendable {
         var endTimestamp: Int?
-        var error: Bool?
         var startTimestamp: Int?
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
@@ -1158,6 +1157,8 @@ enum TackyTypes {
         var replyTo: String?
         var replyToTs: Int64
         var retracted: Bool
+        /// On an `omemo` row received (or one our other device sent), the fingerprint of the sending device's identity key, lowercase hex, as trust_list's `fingerprint` names it; empty on our own sends from this device, on a placeholder and on a row of no OMEMO. Documented since 1.0.0-beta4 (it was always sent). Join it with trust_list for the device's id and trust; `untrusted_sender` is that join made for the host.
+        var senderFp: String?
         /// The XEP-0359 ids as stored: what a reply, or a thread (THREADS.md §2), names a row by.
         var serverId: String?
         /// Not in the typed table, so a string: `sent`, `delivered`, ...
@@ -1169,8 +1170,10 @@ enum TackyTypes {
         var threadParent: String?
         /// Microseconds, and also the row's key within a chat.
         var timestamp: Int64
-        /// Since 1.0.0-beta2. OMEMO messages this device cannot read. `not_for_us` (the sender's device did not encrypt for this one: sent before this device was added, or by a client that does not trust it yet) or `crypto` (keyed for this device but it would not decrypt; tacky repairs the session on its own) on a placeholder row: one such message that arrived live, while online, shown as itself, its body tacky's notice. `run` on the chat's run row for one day (content type `unreadable`): every other such message of that day -- what a catch-up, a backfilled page, a room's history or the offline queue brought, and a live one that follows a placeholder or the run from the same sender -- counted there rather than stored. Neither kind is ever a chat list entry's `last_message`, counted as unread or notified; absent on every other row.
+        /// Since 1.0.0-beta2. OMEMO messages this device cannot read. `not_for_us` (the sender's device did not encrypt for this one: sent before this device was added, or by a client that does not trust it yet) or `crypto` (keyed for this device but it would not decrypt; tacky repairs the session on its own) on a placeholder row, and since 1.0.0-alpha12 `unknown_sender` (a group chat's or a room private message's whose sender the room did not name, so there was no session to read it with): one such message that arrived live, while online, shown as itself, its body tacky's notice. `run` on the chat's run row for one day (content type `unreadable`): every other such message of that day -- what a catch-up, a backfilled page, a room's history or the offline queue brought, and a live one that follows a placeholder or the run from the same sender -- counted there rather than stored. Neither kind is ever a chat list entry's `last_message`, counted as unread or notified; absent on every other row.
         var unreadable: String?
+        /// Since 1.0.0-beta4. True on an `omemo` row whose sending device (the one holding `sender_fp` as its key) is one the user does not trust now: `untrusted`, `compromised` (a message under the key pinned before the change; one under the key it now claims is never read), or `undecided` while blind trust does not decide for its JID (off, or a device of that JID verified) -- a device a send would not be encrypted to. Such messages are decrypted and stored like any other (as Conversations does); draw them marked, e.g. "not trusted" by the sender. Read when the row is served, so a trust decision made since counts: after omemo <TrustList> or <TrustChanged> a host reloading its rows gets the current value. Absent otherwise, and on a row whose key no device holds any more (forgotten, or replaced by accept_identity).
+        var untrustedSender: Bool?
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -1183,15 +1186,17 @@ enum TackyTypes {
         var active: Bool?
         /// `media` only.
         var attachments: [TackyTypes.Attachment]?
-        /// `text`; on `unreadable` an English line saying how many messages cannot be read; and on `invite` and `call_invite` the text that reads as the invitation for anything not drawing it (the sender's body, or one tacky wrote for a bodyless invite).
+        /// `text`; on `unreadable` an English line saying how many messages cannot be read; since 1.0.0-beta4 on `omemo_session` an English line saying which device the OMEMO 0.3 session is with; and on `invite` and `call_invite` the text that reads as the invitation for anything not drawing it (the sender's body, or one tacky wrote for a bodyless invite).
         var body: String?
         /// `media` only.
         var caption: String?
-        /// Since 1.0.0-beta2. `unreadable` only: how many OMEMO messages of the day this device could not read, `not_for_us` plus `crypto`.
+        /// Since 1.0.0-beta2. `unreadable` only: how many OMEMO messages of the day this device could not read, `not_for_us` plus `crypto` plus `unknown_sender`.
         var count: Int?
         /// Since 1.0.0-beta2. `unreadable` only: how many of `count` were keyed for this device and would not decrypt.
         var crypto: Int?
-        /// `call` only.
+        /// Since 1.0.0-beta4. `omemo_session` only: the device id.
+        var device: Int?
+        /// `call`: `in` or `out`. Since 1.0.0-beta4 `omemo_session`: `out` when this device started the session (from the device's OMEMO 0.3 bundle, for a message to the chat), `in` when the device's OMEMO 0.3 key exchange started it.
         var direction: String?
         /// `call` only: milliseconds connected, 0 unless `state` is `ended`.
         var durationMs: Int?
@@ -1201,7 +1206,7 @@ enum TackyTypes {
         var id: String?
         /// `invite` and `call_invite`: who invites, as a bare JID; `""` when unknown (a relayed invite that does not say, a room occupant whose real JID the room hides). For a relayed (XEP-0045) invite it is only the room's word.
         var inviter: String?
-        /// `contact` only (reserved): the shared contact's bare JID.
+        /// `contact` only (reserved): the shared contact's bare JID. Since 1.0.0-beta4 `omemo_session`: the bare JID the device belongs to (the peer, or in a room the member).
         var jid: String?
         /// Since 1.0.0-beta2. `unreadable` only: the stamp of the newest message counted.
         var lastTs: Int64?
@@ -1219,6 +1224,8 @@ enum TackyTypes {
         var notForUs: Int?
         /// `poll` only (reserved): the poll as it stands, votes folded in.
         var poll: TackyTypes.Poll?
+        /// Since 1.0.0-beta4. `omemo_session` only: the OMEMO version of the session, `legacy` (OMEMO 0.3, the only one told today).
+        var profile: String?
         /// `call`: the backend's reason text, often empty. `invite`: the inviter's reason, often empty.
         var reason: String?
         /// `invite`: the room invited to (a bare JID; its chat is `room?join`). `call_invite`: the call's room, what `groupcall` methods take as `jid`.
@@ -1229,8 +1236,10 @@ enum TackyTypes {
         var state: String?
         /// `location` only (reserved, XEP-0080): a description of the place, '' for none.
         var text: String?
-        /// `text`; `media`; `call` for a one-to-one call that ended (see {@link messageCall}); `invite` for an invitation to a group chat (XEP-0045 mediated or XEP-0249 direct; `room`, `inviter`, `reason`, `state`, `body`), answered with `muc accept_invite` / `muc decline_invite`; `call_invite` for an invitation to a group call (XEP-0482 with XEP-0272 Muji; `room`, `id`, `inviter`, `video`, `state`, `active`, `live`, `body`), answered with `groupcall join` / `groupcall decline`. A `call_invite` is never a `call`: `call` stays the record of a finished one-to-one call. Reserved at 0.9.9-alpha6, sent and stored by nothing yet: `location` (XEP-0080; lat, lon, accuracy, text), `poll` (urn:tacky:poll:0; poll) and `contact` (urn:tacky:contact:0; jid, name). Since 1.0.0-beta2, `unreadable` for a chat's run row of one day (Message.unreadable `run`; `count`, `not_for_us`, `crypto`, `first_ts`, `last_ts`, and a `body` in English for a host that draws no notice of its own). A host shows an unknown type as its fallback body.
+        /// `text`; `media`; `call` for a one-to-one call that ended (see {@link messageCall}); `invite` for an invitation to a group chat (XEP-0045 mediated or XEP-0249 direct; `room`, `inviter`, `reason`, `state`, `body`), answered with `muc accept_invite` / `muc decline_invite`; `call_invite` for an invitation to a group call (XEP-0482 with XEP-0272 Muji; `room`, `id`, `inviter`, `video`, `state`, `active`, `live`, `body`), answered with `groupcall join` / `groupcall decline`. A `call_invite` is never a `call`: `call` stays the record of a finished one-to-one call. Reserved at 0.9.9-alpha6, sent and stored by nothing yet: `location` (XEP-0080; lat, lon, accuracy, text), `poll` (urn:tacky:poll:0; poll) and `contact` (urn:tacky:contact:0; jid, name). Since 1.0.0-beta2, `unreadable` for a chat's run row of one day (Message.unreadable `run`; `count`, `not_for_us`, `crypto`, `unknown_sender`, `first_ts`, `last_ts`, and a `body` in English for a host that draws no notice of its own). Since 1.0.0-beta4, `omemo_session`, a notice tacky writes into the chat (Message `from_jid` empty, never unread, notified, the chat's preview or backed up; `jid`, `device`, `profile`, `direction`, `body`): an OMEMO 0.3 session came into being with a device of the chat's recipients where there was none, while the chat's mode is `auto` -- a device written in OMEMO 0.3 where OMEMO 2 was possible (one that could speak OMEMO 2 now reached in 0.3, or a new 0.3-only device), worth showing so a downgrade is noticed. Once per session start, not per message; never under the modes `legacy` and `modern`, for an OMEMO 2 session, or for our own devices. A host shows an unknown type as its fallback body.
         var type: String
+        /// Since 1.0.0-alpha12. `unreadable` only: how many of `count` came from senders the room did not name (a group chat's or a room private message's, read with no session since the room did not say who wrote it). A run stored by an older tacky reads 0.
+        var unknownSender: Int?
         /// `call`; and `call_invite`: whether the inviter started it as a video call.
         var video: Bool?
         /// The object as it came, with the fields the schema does not name.
@@ -1561,7 +1570,7 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// Which OMEMO profiles a chat speaks (omemo mode, set_mode): auto (the default) both, each device under the newest it speaks, OMEMO 2 over OMEMO 0.3, with the double envelope when a chat's devices are mixed; legacy OMEMO 0.3 alone, every device on a legacy list (one on the OMEMO 2 list alone is not reached); modern OMEMO 2 with XEP-0420 alone (a device on the legacy list alone is not reached, and a peer or member with nothing else makes the send fail). What is read is never limited by it.
+    /// Which OMEMO profiles a chat speaks (omemo mode, set_mode): auto (the default) both, each device under the newest it speaks, OMEMO 2 over OMEMO 0.3, with the double envelope when a chat's devices are mixed; legacy OMEMO 0.3 alone, every device on a legacy list (one on the OMEMO 2 list alone is not reached); modern OMEMO 2 with XEP-0420 alone (a device on the legacy list alone is not reached, and a peer or member with nothing else makes the send fail). What is read is never limited by it. A host offers the four choices as: "Prefer OMEMO 2" = set_enabled 1 with `auto` (the default); "Require OMEMO 2" = set_enabled 1 with `modern`; "OMEMO 0.3 only" = set_enabled 1 with `legacy` (for debugging); "No encryption" = set_enabled 0 (the mode is kept for when it is switched on again). Under `auto` an OMEMO 0.3 session started with a device of the chat is told in its history (MessageContent `omemo_session`).
     enum OmemoMode: String, CaseIterable, Equatable, Hashable, Sendable, TackyWireValue, Codable {
         case legacy
         case modern
@@ -2024,13 +2033,11 @@ enum TackyTypes {
     /// One page of `message search`. Other fields may arrive, as strings.
     struct SearchPage: Equatable, Sendable {
         var complete: Bool
-        var error: Bool?
         /// The store's cursor for the next page, 0 when there is none.
         var last: Int64
         var lastChatJid: String?
         var lastId: String?
         var messages: [TackyTypes.Message]
-        var unsupported: Bool?
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -2691,6 +2698,16 @@ enum TackyTypes {
         var chat: String?
         var from: String?
         var name: String?
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// `autofetch Changed`: The list changed, here or on another device: the whole list, so a host needs nothing else.
+    struct AutofetchChangedEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "autofetch", name: "Changed")
+
+        /// Every listed host, as `autofetch hosts` answers.
+        var hosts: [String]
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -4948,7 +4965,7 @@ extension TackyTypes.Attachment: TackyWireValue, Codable {
 extension TackyTypes.AudioDevice: TackyWireValue, Codable {
     init(fromWire value: JSONValue) {
         self.init(
-            `default`: Bool(fromWire: value["default"]),
+            default: Bool(fromWire: value["default"]),
             id: value["id"].isNull ? nil : String(fromWire: value["id"]),
             name: value["name"].isNull ? nil : String(fromWire: value["name"]),
             raw: value
@@ -5819,7 +5836,7 @@ extension TackyTypes.FormField: TackyWireValue, Codable {
             required: Bool(fromWire: value["required"]),
             type: String(fromWire: value["type"]),
             value: [String](fromWire: value["value"]),
-            `var`: value["var"].isNull ? nil : String(fromWire: value["var"]),
+            var: value["var"].isNull ? nil : String(fromWire: value["var"]),
             raw: value
         )
     }
@@ -6321,7 +6338,6 @@ extension TackyTypes.MamMetadataReply: TackyWireValue, Codable {
     init(fromWire value: JSONValue) {
         self.init(
             endTimestamp: value["end_timestamp"].isNull ? nil : Int(fromWire: value["end_timestamp"]),
-            error: value["error"].isNull ? nil : Bool(fromWire: value["error"]),
             startTimestamp: value["start_timestamp"].isNull ? nil : Int(fromWire: value["start_timestamp"]),
             raw: value
         )
@@ -6330,7 +6346,6 @@ extension TackyTypes.MamMetadataReply: TackyWireValue, Codable {
     var wireValue: JSONValue {
         var out = raw.objectValue
         if let value = self.endTimestamp { out["end_timestamp"] = value.wireValue }
-        if let value = self.error { out["error"] = value.wireValue }
         if let value = self.startTimestamp { out["start_timestamp"] = value.wireValue }
         return .object(out)
     }
@@ -6471,6 +6486,7 @@ extension TackyTypes.Message: TackyWireValue, Codable {
             replyTo: value["reply_to"].isNull ? nil : String(fromWire: value["reply_to"]),
             replyToTs: Int64(fromWire: value["reply_to_ts"]),
             retracted: Bool(fromWire: value["retracted"]),
+            senderFp: value["sender_fp"].isNull ? nil : String(fromWire: value["sender_fp"]),
             serverId: value["server_id"].isNull ? nil : String(fromWire: value["server_id"]),
             serverStatus: value["server_status"].isNull ? nil : String(fromWire: value["server_status"]),
             styled: value["styled"].isNull ? nil : [TackyTypes.StyledBlock](fromWire: value["styled"]),
@@ -6478,6 +6494,7 @@ extension TackyTypes.Message: TackyWireValue, Codable {
             threadParent: value["thread_parent"].isNull ? nil : String(fromWire: value["thread_parent"]),
             timestamp: Int64(fromWire: value["timestamp"]),
             unreadable: value["unreadable"].isNull ? nil : String(fromWire: value["unreadable"]),
+            untrustedSender: value["untrusted_sender"].isNull ? nil : Bool(fromWire: value["untrusted_sender"]),
             raw: value
         )
     }
@@ -6519,6 +6536,7 @@ extension TackyTypes.Message: TackyWireValue, Codable {
         if let value = self.replyTo { out["reply_to"] = value.wireValue }
         out["reply_to_ts"] = self.replyToTs.wireValue
         out["retracted"] = self.retracted.wireValue
+        if let value = self.senderFp { out["sender_fp"] = value.wireValue }
         if let value = self.serverId { out["server_id"] = value.wireValue }
         if let value = self.serverStatus { out["server_status"] = value.wireValue }
         if let value = self.styled { out["styled"] = value.wireValue }
@@ -6526,6 +6544,7 @@ extension TackyTypes.Message: TackyWireValue, Codable {
         if let value = self.threadParent { out["thread_parent"] = value.wireValue }
         out["timestamp"] = self.timestamp.wireValue
         if let value = self.unreadable { out["unreadable"] = value.wireValue }
+        if let value = self.untrustedSender { out["untrusted_sender"] = value.wireValue }
         return .object(out)
     }
 
@@ -6548,6 +6567,7 @@ extension TackyTypes.MessageContent: TackyWireValue, Codable {
             caption: value["caption"].isNull ? nil : String(fromWire: value["caption"]),
             count: value["count"].isNull ? nil : Int(fromWire: value["count"]),
             crypto: value["crypto"].isNull ? nil : Int(fromWire: value["crypto"]),
+            device: value["device"].isNull ? nil : Int(fromWire: value["device"]),
             direction: value["direction"].isNull ? nil : String(fromWire: value["direction"]),
             durationMs: value["duration_ms"].isNull ? nil : Int(fromWire: value["duration_ms"]),
             firstTs: value["first_ts"].isNull ? nil : Int64(fromWire: value["first_ts"]),
@@ -6562,12 +6582,14 @@ extension TackyTypes.MessageContent: TackyWireValue, Codable {
             name: value["name"].isNull ? nil : String(fromWire: value["name"]),
             notForUs: value["not_for_us"].isNull ? nil : Int(fromWire: value["not_for_us"]),
             poll: value["poll"].isNull ? nil : TackyTypes.Poll(fromWire: value["poll"]),
+            profile: value["profile"].isNull ? nil : String(fromWire: value["profile"]),
             reason: value["reason"].isNull ? nil : String(fromWire: value["reason"]),
             room: value["room"].isNull ? nil : String(fromWire: value["room"]),
             sid: value["sid"].isNull ? nil : String(fromWire: value["sid"]),
             state: value["state"].isNull ? nil : String(fromWire: value["state"]),
             text: value["text"].isNull ? nil : String(fromWire: value["text"]),
             type: String(fromWire: value["type"]),
+            unknownSender: value["unknown_sender"].isNull ? nil : Int(fromWire: value["unknown_sender"]),
             video: value["video"].isNull ? nil : Bool(fromWire: value["video"]),
             raw: value
         )
@@ -6582,6 +6604,7 @@ extension TackyTypes.MessageContent: TackyWireValue, Codable {
         if let value = self.caption { out["caption"] = value.wireValue }
         if let value = self.count { out["count"] = value.wireValue }
         if let value = self.crypto { out["crypto"] = value.wireValue }
+        if let value = self.device { out["device"] = value.wireValue }
         if let value = self.direction { out["direction"] = value.wireValue }
         if let value = self.durationMs { out["duration_ms"] = value.wireValue }
         if let value = self.firstTs { out["first_ts"] = value.wireValue }
@@ -6596,12 +6619,14 @@ extension TackyTypes.MessageContent: TackyWireValue, Codable {
         if let value = self.name { out["name"] = value.wireValue }
         if let value = self.notForUs { out["not_for_us"] = value.wireValue }
         if let value = self.poll { out["poll"] = value.wireValue }
+        if let value = self.profile { out["profile"] = value.wireValue }
         if let value = self.reason { out["reason"] = value.wireValue }
         if let value = self.room { out["room"] = value.wireValue }
         if let value = self.sid { out["sid"] = value.wireValue }
         if let value = self.state { out["state"] = value.wireValue }
         if let value = self.text { out["text"] = value.wireValue }
         out["type"] = self.type.wireValue
+        if let value = self.unknownSender { out["unknown_sender"] = value.wireValue }
         if let value = self.video { out["video"] = value.wireValue }
         return .object(out)
     }
@@ -6923,7 +6948,7 @@ extension TackyTypes.MucRoomInfo: TackyWireValue, Codable {
             occupants: value["occupants"].isNull ? nil : Int(fromWire: value["occupants"]),
             passwordProtected: Bool(fromWire: value["password_protected"]),
             persistent: Bool(fromWire: value["persistent"]),
-            `public`: Bool(fromWire: value["public"]),
+            public: Bool(fromWire: value["public"]),
             raw: value
         )
     }
@@ -7882,12 +7907,10 @@ extension TackyTypes.SearchPage: TackyWireValue, Codable {
     init(fromWire value: JSONValue) {
         self.init(
             complete: Bool(fromWire: value["complete"]),
-            error: value["error"].isNull ? nil : Bool(fromWire: value["error"]),
             last: Int64(fromWire: value["last"]),
             lastChatJid: value["last_chat_jid"].isNull ? nil : String(fromWire: value["last_chat_jid"]),
             lastId: value["last_id"].isNull ? nil : String(fromWire: value["last_id"]),
             messages: [TackyTypes.Message](fromWire: value["messages"]),
-            unsupported: value["unsupported"].isNull ? nil : Bool(fromWire: value["unsupported"]),
             raw: value
         )
     }
@@ -7895,12 +7918,10 @@ extension TackyTypes.SearchPage: TackyWireValue, Codable {
     var wireValue: JSONValue {
         var out = raw.objectValue
         out["complete"] = self.complete.wireValue
-        if let value = self.error { out["error"] = value.wireValue }
         out["last"] = self.last.wireValue
         if let value = self.lastChatJid { out["last_chat_jid"] = value.wireValue }
         if let value = self.lastId { out["last_id"] = value.wireValue }
         out["messages"] = self.messages.wireValue
-        if let value = self.unsupported { out["unsupported"] = value.wireValue }
         return .object(out)
     }
 
@@ -9148,6 +9169,29 @@ extension TackyTypes.AuthorChangedEvent: TackyEventArgs, Codable {
         if let value = self.chat { out["chat"] = value.wireValue }
         if let value = self.from { out["from"] = value.wireValue }
         if let value = self.name { out["name"] = value.wireValue }
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.AutofetchChangedEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            hosts: [String](fromWire: value["hosts"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["hosts"] = self.hosts.wireValue
         return .object(out)
     }
 
@@ -11576,7 +11620,7 @@ extension TackyTypes.MucInviteEvent: TackyEventArgs, Codable {
     init(fromWire value: JSONValue) {
         self.init(
             acc: String(fromWire: value["acc"]),
-            `continue`: value["continue"].isNull ? nil : String(fromWire: value["continue"]),
+            continue: value["continue"].isNull ? nil : String(fromWire: value["continue"]),
             from: value["from"].isNull ? nil : String(fromWire: value["from"]),
             jid: value["jid"].isNull ? nil : String(fromWire: value["jid"]),
             password: value["password"].isNull ? nil : String(fromWire: value["password"]),
@@ -13049,8 +13093,7 @@ extension TackyTypes.StorageDestroyedEvent: TackyEventArgs, Codable {
     }
 
     var wireValue: JSONValue {
-        var out = raw.objectValue
-        return .object(out)
+        .object(raw.objectValue)
     }
 
     init(from decoder: Decoder) throws {
@@ -13170,8 +13213,7 @@ extension TackyTypes.StorageUnlockedEvent: TackyEventArgs, Codable {
     }
 
     var wireValue: JSONValue {
-        var out = raw.objectValue
-        return .object(out)
+        .object(raw.objectValue)
     }
 
     init(from decoder: Decoder) throws {
@@ -13600,6 +13642,28 @@ enum TackyWire {
             args["acc"] = JSONValue.string(acc)
             args["chat"] = JSONValue.string(chat)
             return TackyRequestFrame<[String: JSONValue]>(module: "author", method: "get", args: args)
+        }
+    }
+
+    /// `autofetch`: The hosts whose files a host fetches without asking: the user's whitelist, one list for every account at once. A file whose URL names a listed host, exactly, is fetched without asking, as long as it is no larger than the host's own size limit, which stays on each device and is no part of the list; a subdomain is a host of its own. libtacky's own automatic fetches (`file download -auto`, `http download -auto`) take a listed host whatever attachment_autofetch, attachment_autofetch_foreign or the sender would say, and follow a redirect to one. The list belongs to the installation and is synced to the user's other devices through every account's private PEP node urn:tacky:autofetch:0, sealed to the account's own devices and signed as drafts are (autofetchsync.tcl, chatsync.tcl), so the server can neither read it nor plant a host in it; a newer list from any account wins. Without an OMEMO identity the list stays on this device.
+    enum Autofetch {
+        /// Add a host to the list (nothing changes when it is there already); `<Changed>` says so when it was not. Refused for what is no host name: letters, digits, hyphens and dots, no empty label, at most 253 characters.
+        static func add(host: String) -> TackyRequestFrame<[String]> {
+            var args: TackyArgs = [:]
+            args["host"] = JSONValue.string(host)
+            return TackyRequestFrame<[String]>(module: "autofetch", method: "add", args: args)
+        }
+
+        /// The listed hosts, lowercase, in the order added.
+        static func hosts() -> TackyRequestFrame<[String]> {
+            TackyRequestFrame<[String]>(module: "autofetch", method: "hosts", args: [:])
+        }
+
+        /// Take a host off the list (nothing changes when it is not there); `<Changed>` says so when it was.
+        static func remove(host: String) -> TackyRequestFrame<[String]> {
+            var args: TackyArgs = [:]
+            args["host"] = JSONValue.string(host)
+            return TackyRequestFrame<[String]>(module: "autofetch", method: "remove", args: args)
         }
     }
 
@@ -14120,7 +14184,7 @@ enum TackyWire {
             return TackyRequestFrame<[TackyTypes.ChatEntry]>(module: "chatlist", method: "get", args: args)
         }
 
-        /// Pin a chat to the foot of the pinned run.
+        /// Pin a chat to the foot of the pinned run. The pin order is the account's and synced to its other devices through the private PEP node urn:tacky:chatpins:0, sealed to the account's own devices and signed as drafts are (chatpinsync.tcl); a newer list from another device replaces it whole, and without an OMEMO identity it stays on this device. Pinning a pinned chat changes nothing. Fails on a chat the list has no row for.
         static func pin(acc: String, jid: String) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -14136,7 +14200,7 @@ enum TackyWire {
             return TackyRequestFrame<String>(module: "chatlist", method: "reopen", args: args)
         }
 
-        /// Unpin a chat.
+        /// Unpin a chat; the chats behind it move up. Synced as `pin` is; unpinning a chat that is not pinned changes nothing.
         static func unpin(acc: String, jid: String) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -14353,7 +14417,7 @@ enum TackyWire {
             return TackyRequestFrame<Int>(module: "debugtap", method: "on", args: args)
         }
 
-        /// Send a raw stanza through a tap, for the XML console.
+        /// Send a raw stanza through a tap, for the XML console. The XML text is read as the stream reads it, in the jabber:client namespace, so an <iq/> needs no xmlns; text that is not exactly one element is refused, with nothing sent (until now only a parsed node went out, and XML text from a JSON host was refused).
         static func write(stanza: String, tap: Int) -> TackyNotifyFrame {
             var args: TackyArgs = [:]
             args["stanza"] = JSONValue.string(stanza)
@@ -14450,7 +14514,7 @@ enum TackyWire {
             return TackyRequestFrame<TackyTypes.FileDescribeReply>(module: "file", method: "describe", args: args)
         }
 
-        /// Fetch a source to disk and answer the local path; empty on failure.
+        /// Fetch a source to disk and answer the local path: "" for a file kept encrypted at rest (read it with `read`) and for an automatic download the policy held back. A failed download is an error reply with the reason, a cancelled one the error `cancelled` (both used to answer "").
         static func download(acc: String, url: String, auto: Bool? = nil, from: String? = nil, path: String? = nil) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -14874,7 +14938,7 @@ enum TackyWire {
             return TackyRequestFrame<String>(module: "mam", method: "discover_fields", args: args)
         }
 
-        /// The archive's search form fields.
+        /// The archive's search form fields. A refusal is an error reply with the server's text, or else its condition (it used to answer an empty list).
         static func formFields(acc: String, to: String? = nil) -> TackyRequestFrame<[String]> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -14882,7 +14946,7 @@ enum TackyWire {
             return TackyRequestFrame<[String]>(module: "mam", method: "form_fields", args: args)
         }
 
-        /// Whether a chat's archive offers full-text search.
+        /// Whether a chat's archive offers full-text search. A refused form request is an error reply with the server's text, or else its condition, and is not remembered (it used to answer false).
         static func fulltextSupported(acc: String, chat: String? = nil) -> TackyRequestFrame<Bool> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -14890,7 +14954,7 @@ enum TackyWire {
             return TackyRequestFrame<Bool>(module: "mam", method: "fulltext_supported", args: args)
         }
 
-        /// The archive's first and last stamps (XEP-0313 metadata).
+        /// The archive's first and last stamps (XEP-0313 metadata); an empty archive answers every field empty. A refusal is an error reply with the server's text, or else its condition (it used to be a reply with error set).
         static func metadata(acc: String, to: String? = nil) -> TackyRequestFrame<TackyTypes.MamMetadataReply> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -14953,7 +15017,7 @@ enum TackyWire {
 
     /// `message`: Messages: history and paging, sending, edits, reactions, retractions, receipts, read markers, search, threads and uploads.
     enum Message {
-        /// Cancel a query (history, search) started under -tag.
+        /// Cancel the queries (history, goto, search) started under -tag: each one still in flight answers at once with the error `cancelled`, and what the archive brings for it later is stored but answers nothing more.
         static func cancel(acc: String, tag: String) -> TackyNotifyFrame {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -15083,7 +15147,7 @@ enum TackyWire {
             return TackyRequestFrame<[String: Int]>(module: "message", method: "media_counts", args: args)
         }
 
-        /// Retract a room message as a moderator (XEP-0425), in the protocol the room advertises (urn:xmpp:message-moderate:1, else the legacy :0), naming it by the room's stanza-id; fails when the room's disco#info shows neither, or when the message is our own and the room's echo has not given it a stanza-id yet. The room's broadcast tombstones the message (<Retracted> with moderated_by and reason).
+        /// Retract a room message as a moderator (XEP-0425), in the protocol the room advertises (urn:xmpp:message-moderate:1, else the legacy :0), naming it by the room's stanza-id; answers once the room accepts the request, and fails when the room refuses it, when no message has that stamp, when the room's disco#info shows neither protocol, or when the message is our own and the room's echo has not given it a stanza-id yet. The room's broadcast tombstones the message (<Retracted> with moderated_by and reason).
         static func moderate(acc: String, chat: String, timestamp: Int64, reason: String? = nil) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -15183,7 +15247,7 @@ enum TackyWire {
             return TackyRequestFrame<String>(module: "message", method: "retry_upload", args: args)
         }
 
-        /// Search messages, locally or in the archive, a page at a time.
+        /// Search messages, locally or in the archive, a page at a time. A remote search the archive refuses, or cannot run (no full-text field), is an error reply saying so (it used to be a page with error, and unsupported, set); `both` answers from the store instead.
         static func search(acc: String, query: String, before: Int64? = nil, beforeChatJid: String? = nil, beforeId: String? = nil, chat: String? = nil, field: String? = nil, limit: Int? = nil, source: String? = nil, tag: String? = nil) -> TackyRequestFrame<TackyTypes.SearchPage> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -15199,8 +15263,8 @@ enum TackyWire {
             return TackyRequestFrame<TackyTypes.SearchPage>(module: "message", method: "search", args: args)
         }
 
-        /// Send a message: stored first, then sent, confirmed on the echo or ack.
-        static func send(acc: String, body: String, chat: String, mentions: [TackyTypes.Mention]? = nil, replyToTs: Int64? = nil, thread: String? = nil, threadParent: String? = nil) -> TackyNotifyFrame {
+        /// Send a message: stored first, then sent, confirmed on the echo or ack. Answers the stored row's timestamp, the key its <New> carries, so a host can match the bubble it drew while waiting (it was a notify, answering nothing).
+        static func send(acc: String, body: String, chat: String, mentions: [TackyTypes.Mention]? = nil, replyToTs: Int64? = nil, thread: String? = nil, threadParent: String? = nil) -> TackyRequestFrame<Int64> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
             args["body"] = JSONValue.string(body)
@@ -15209,7 +15273,7 @@ enum TackyWire {
             if let value = replyToTs { args["reply_to_ts"] = JSONValue.number(Double(value)) }
             if let value = thread { args["thread"] = JSONValue.string(value) }
             if let value = threadParent { args["thread_parent"] = JSONValue.string(value) }
-            return TackyNotifyFrame(module: "message", method: "send", args: args)
+            return TackyRequestFrame<Int64>(module: "message", method: "send", args: args)
         }
 
         /// Send several files as one message (an album, as anotherim-desktop sends them): one row holding every attachment and one stanza with a XEP-0447 file-sharing per file, the caption as its body. Files with a path are uploaded here one after another under the row's id; files with a url are already up. Into an encrypted chat each file goes as a send_file of its own and the caption as a message after them. A failed upload fails the row, and `retry_upload` goes on from the first file still without a url.
@@ -15234,8 +15298,8 @@ enum TackyWire {
             return TackyRequestFrame<String>(module: "message", method: "send_contact", args: args)
         }
 
-        /// Send a file: upload it, then send the message that carries it.
-        static func sendFile(acc: String, chat: String, desc: String? = nil, duration: Int? = nil, height: Int? = nil, kind: String? = nil, mime: String? = nil, name: String? = nil, path: String? = nil, size: JSONValue? = nil, thread: String? = nil, threadParent: String? = nil, thumb: String? = nil, thumbHeight: Int? = nil, thumbWidth: Int? = nil, url: String? = nil, width: Int? = nil) -> TackyRequestFrame<String> {
+        /// Send a file: upload it, then send the message that carries it. Answers the stored row's timestamp, the key its <New> carries (it used to answer "").
+        static func sendFile(acc: String, chat: String, desc: String? = nil, duration: Int? = nil, height: Int? = nil, kind: String? = nil, mime: String? = nil, name: String? = nil, path: String? = nil, size: JSONValue? = nil, thread: String? = nil, threadParent: String? = nil, thumb: String? = nil, thumbHeight: Int? = nil, thumbWidth: Int? = nil, url: String? = nil, width: Int? = nil) -> TackyRequestFrame<Int64> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
             args["chat"] = JSONValue.string(chat)
@@ -15254,7 +15318,7 @@ enum TackyWire {
             if let value = thumbWidth { args["thumb-width"] = JSONValue.number(Double(value)) }
             if let value = url { args["url"] = JSONValue.string(value) }
             if let value = width { args["width"] = JSONValue.number(Double(value)) }
-            return TackyRequestFrame<String>(module: "message", method: "send_file", args: args)
+            return TackyRequestFrame<Int64>(module: "message", method: "send_file", args: args)
         }
 
         /// Share a location in a chat (XEP-0080 User Location): a <geoloc/> in the message with a geo: URI as the body, stored with content type `location`. Reserved at 0.9.9-alpha6: until it is implemented every call fails with the error "not implemented: message send_location (XEP-0080; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. It will answer the new row's id, as the message then goes the way `message send` does.
@@ -15393,7 +15457,7 @@ enum TackyWire {
             return TackyRequestFrame<String>(module: "muc", method: "accept_invite", args: args)
         }
 
-        /// Set an occupant's affiliation in a room.
+        /// Set an occupant's affiliation in a room. Answers "" once the room has taken it (it used to answer the room's result stanza); a refusal is an error reply with the reason.
         static func affiliation(acc: String, affiliation: String, jid: String, target: String, nick: String? = nil, reason: String? = nil) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -15416,7 +15480,7 @@ enum TackyWire {
             return TackyNotifyFrame(module: "muc", method: "answer_voice_request", args: args)
         }
 
-        /// Cancel a room configuration in progress.
+        /// Cancel a room configuration in progress. Answers "" once the room has taken it (it used to answer the room's result stanza); a refusal is an error reply with the reason.
         static func cancelConfig(acc: String, jid: String) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -15424,7 +15488,7 @@ enum TackyWire {
             return TackyRequestFrame<String>(module: "muc", method: "cancel_config", args: args)
         }
 
-        /// Create an instant room with the default configuration.
+        /// Create an instant room with the default configuration. Answers "" once the room has taken it (it used to answer the room's result stanza); a refusal is an error reply with the reason.
         static func createInstant(acc: String, jid: String) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -15462,7 +15526,7 @@ enum TackyWire {
             return TackyRequestFrame<String>(module: "muc", method: "decline_invite", args: args)
         }
 
-        /// Destroy a room we own.
+        /// Destroy a room we own. Answers "" once the room has taken it (it used to answer the room's result stanza); a refusal is an error reply with the reason.
         static func destroyRoom(acc: String, jid: String, altRoom: String? = nil, password: String? = nil, reason: String? = nil) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -15573,7 +15637,7 @@ enum TackyWire {
             return TackyRequestFrame<String>(module: "muc", method: "join_by_link", args: args)
         }
 
-        /// Kick an occupant (role none).
+        /// Kick an occupant (role none). Answers "" once the room has taken it (it used to answer the room's result stanza); a refusal is an error reply with the reason.
         static func kick(acc: String, jid: String, nick: String, reason: String? = nil) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -15700,7 +15764,7 @@ enum TackyWire {
             return TackyRequestFrame<String>(module: "muc", method: "revoke_invite_link", args: args)
         }
 
-        /// Set an occupant's role in a room.
+        /// Set an occupant's role in a room. Answers "" once the room has taken it (it used to answer the room's result stanza); a refusal is an error reply with the reason.
         static func role(acc: String, jid: String, nick: String, role: String, reason: String? = nil) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -15745,7 +15809,7 @@ enum TackyWire {
             return TackyRequestFrame<String>(module: "muc", method: "set_avatar", args: args)
         }
 
-        /// Submit the room's configuration form.
+        /// Submit the room's configuration form. Answers "" once the room has taken it (it used to answer the room's result stanza); a refusal is an error reply with the reason.
         static func setConfig(acc: String, form: TackyArgs, jid: String) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -15754,7 +15818,7 @@ enum TackyWire {
             return TackyRequestFrame<String>(module: "muc", method: "set_config", args: args)
         }
 
-        /// Submit the room's registration form.
+        /// Submit the room's registration form. Answers "" once the room has taken it (it used to answer the room's result stanza); a refusal is an error reply with the reason.
         static func setRegistration(acc: String, form: TackyArgs, jid: String) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -15873,7 +15937,7 @@ enum TackyWire {
             return TackyRequestFrame<String>(module: "nick", method: "get", args: args)
         }
 
-        /// Publish our nick over PEP.
+        /// Publish our nick over PEP. Answers "" once the server has stored the PEP nick (it used to answer the server's result stanza); a refusal is an error reply with the server's text.
         static func publish(acc: String, nick: String) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -15881,7 +15945,7 @@ enum TackyWire {
             return TackyRequestFrame<String>(module: "nick", method: "publish", args: args)
         }
 
-        /// Set our nick in PEP, vcard-temp and the bookmarks.
+        /// Set our nick in PEP, vcard-temp and the bookmarks. Answers "" once the server has stored the PEP nick (it used to answer the server's result stanza); a refusal is an error reply with the server's text.
         static func set(acc: String, nick: String, bookmarks: Bool? = nil) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -15914,7 +15978,7 @@ enum TackyWire {
 
     /// `omemo`: OMEMO encryption: per-chat switch, devices, trust and fingerprints.
     enum Omemo {
-        /// Accept a device's new identity key: forget the old key and session and start over, undecided (untrusted if the user had refused the device).
+        /// Accept a device's new identity key: forget the old key and session and start over, undecided (untrusted if the user had refused the device). Since 1.0.0-beta4 the acceptance goes to the account's other devices (omemotrustsync), which accept the same key when they see the device claim it.
         static func acceptIdentity(acc: String, device: Int, jid: String, fingerprint: String? = nil) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -16072,7 +16136,7 @@ enum TackyWire {
             return TackyRequestFrame<String>(module: "omemo", method: "set_device_label", args: args)
         }
 
-        /// Turn OMEMO on or off for a chat, or for a room by its bare JID: the user's choice, kept, and always above the default. Switched on for a peer with no device, a send fails closed rather than going out in the clear. Turning it on for a room that is not eligible is an error naming the reasons (OmemoRoomStatus.reasons), and changes nothing; turning it off is always taken.
+        /// Turn OMEMO on or off for a chat, or for a room by its bare JID: the user's choice, kept, and always above the default. Switched on for a peer with no device, a send fails closed rather than going out in the clear. Turning it on for a room that is not eligible is an error naming the reasons (OmemoRoomStatus.reasons), and changes nothing; turning it off is always taken. Since 1.0.0-beta4 the choice goes to the account's other devices (omemochatsync), and one made there arrives as <Enabled> and <ChatState>.
         static func setEnabled(acc: String, jid: String, value: Bool) -> TackyRequestFrame<Bool> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -16081,7 +16145,7 @@ enum TackyWire {
             return TackyRequestFrame<Bool>(module: "omemo", method: "set_enabled", args: args)
         }
 
-        /// Choose the chat's OMEMO mode (OmemoMode): auto (both versions, each device under the newest it speaks; the default), legacy (OMEMO 0.3 only) or modern (OMEMO 2 with XEP-0420 only; devices on the legacy list alone are not reached). Kept in the account's settings per chat, a room under its bare JID; another mode is refused ({OMEMO BAD_ARGS}). It decides what is sent, never what is read.
+        /// Choose the chat's OMEMO mode (OmemoMode): auto ("Prefer OMEMO 2": both versions, each device under the newest it speaks; the default), modern ("Require OMEMO 2": OMEMO 2 with XEP-0420 only; devices on the legacy list alone are not reached) or legacy ("OMEMO 0.3 only", for debugging). Whether the chat is encrypted at all is set_enabled ("No encryption" is set_enabled 0). Kept in the account's settings per chat, a room under its bare JID; another mode is refused ({OMEMO BAD_ARGS}). It decides what is sent, never what is read. Since 1.0.0-beta4 the mode goes to the account's other devices (omemochatsync), and one set there arrives as <ChatState>.
         static func setMode(acc: String, jid: String, mode: TackyTypes.OmemoMode) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -16090,7 +16154,7 @@ enum TackyWire {
             return TackyRequestFrame<String>(module: "omemo", method: "set_mode", args: args)
         }
 
-        /// Set a device's trust: undecided, trusted or untrusted. trusted alone is the user's own verification (OmemoTrust's verified); with blind 1, the device is trusted without being verified (blind trust for that one device, the new-device prompt's "Blind trust"), and does not end blind trust for that JID's other devices as a verified one does. untrusted is the prompt's "Decline".
+        /// Set a device's trust: undecided, trusted or untrusted. trusted alone is the user's own verification (OmemoTrust's verified); with blind 1, the device is trusted without being verified (blind trust for that one device, the new-device prompt's "Blind trust"), and does not end blind trust for that JID's other devices as a verified one does. untrusted is the prompt's "Decline". Since 1.0.0-beta4 the decision (not a blind one) goes to the account's other devices bound to the device's key (omemotrustsync), and applies there to that key alone; one made there arrives as <TrustChanged> and <TrustList>.
         static func trust(acc: String, device: Int, jid: String, state: String, blind: Bool? = nil) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -17125,6 +17189,9 @@ enum TackyWire {
         "audio.set_preferred_device": .request,
         "audio.set_volume": .request,
         "author.get": .request,
+        "autofetch.add": .request,
+        "autofetch.hosts": .request,
+        "autofetch.remove": .request,
         "avatar.cancel": .notify,
         "avatar.data": .request,
         "avatar.disable": .request,
@@ -17300,7 +17367,7 @@ enum TackyWire {
         "message.retry": .notify,
         "message.retry_upload": .request,
         "message.search": .request,
-        "message.send": .notify,
+        "message.send": .request,
         "message.send_album": .request,
         "message.send_contact": .request,
         "message.send_file": .request,

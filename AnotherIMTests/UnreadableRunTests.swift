@@ -53,6 +53,7 @@ final class UnreadableRunTests: XCTestCase {
             switch item {
             case .message: return "message"
             case .unreadableRun: return "run"
+            case .notice: return "notice"
             case .daySeparator: return "day"
             }
         }
@@ -67,6 +68,25 @@ final class UnreadableRunTests: XCTestCase {
         let both = ChatScreenRowViewUnreadableRun.text(count: 3, crypto: 1)
         XCTAssertTrue(both.contains("3"))
         XCTAssertTrue(both.contains("1"))
+    }
+
+    func testAnOmemoSessionNoticeIsItsOwnRow() {
+        let notice = TackyMessage([
+            "timestamp": .number(Double(base + 2)), "from_jid": "",
+            "content": [
+                "type": "omemo_session", "jid": "ann@x", "device": 1234, "profile": "legacy", "direction": "out",
+                "body": "OMEMO 0.3 session with ann@x's device 1234"
+            ]
+        ])
+        XCTAssertEqual(notice.content?.type, .omemoSession)
+        XCTAssertTrue(notice.isNotice)
+        XCTAssertFalse(notice.isUnreadableRun)
+        let items = ChatScreenLayout.buildItems([text(1, nick: "ann"), notice, text(3, nick: "ann")], isGroupChat: true)
+        guard items.count == 4, case .notice(let row) = items[2] else {
+            return XCTFail("not a row of its own: \(items.map(\.id))")
+        }
+        XCTAssertEqual(row.text, "OMEMO 0.3 session with ann@x's device 1234")
+        XCTAssertEqual(items[2].id, ChatScreenItem.messageID(base + 2))
     }
 
     func testRemovedIsReadAsARowLeaving() {

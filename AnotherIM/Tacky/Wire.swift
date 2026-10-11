@@ -335,6 +335,12 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
         unreadable == "run" || content?.type == .unreadable
     }
 
+    /// Whether the row is a notice libtacky wrote into the chat (content
+    /// `omemo_session`) rather than something anyone said.
+    var isNotice: Bool {
+        content?.type == .omemoSession
+    }
+
     /// The text a bubble shows: a `text` content's body, a `media` one's
     /// caption, nothing for a tombstone or a call (`ChatModel::bodyOf`).
     var body: String {
@@ -410,6 +416,11 @@ enum TackyContentType: String, Equatable, Sendable {
     /// A day's run of OMEMO messages this device could not read (the row's
     /// `unreadable` is `run`): `count`, `notForUs`, `crypto` say how many.
     case unreadable
+    /// A notice libtacky writes into the chat (1.0.0-beta4): an OMEMO 0.3
+    /// session came into being with a device of the chat where OMEMO 2 was
+    /// possible, under the chat's `auto` mode. No sender (`from_jid` empty),
+    /// never unread or notified; `body` is libtacky's English line.
+    case omemoSession = "omemo_session"
     /// A kind this app does not draw (`location`, `poll`, …): its `body` is the fallback text.
     case other
 }
@@ -466,7 +477,8 @@ struct TackyMessageContent: Equatable, Sendable {
         live = value["live"].isNull ? nil : value["live"].bool
         notForUs = value["not_for_us"].intValue
         crypto = value["crypto"].intValue
-        count = value["count"].isNull ? notForUs + crypto : value["count"].intValue
+        // `unknown_sender` (since libtacky 1.0.0-alpha12) is the third part of `count`.
+        count = value["count"].isNull ? notForUs + crypto + value["unknown_sender"].intValue : value["count"].intValue
         firstTimestamp = value["first_ts"].int64Value
         lastTimestamp = value["last_ts"].int64Value
     }

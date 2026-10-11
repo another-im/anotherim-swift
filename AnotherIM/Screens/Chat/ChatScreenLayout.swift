@@ -39,6 +39,12 @@ enum ChatScreenLayout {
                 continue
             }
 
+            // So is a notice libtacky wrote (an OMEMO 0.3 session started).
+            if current.isNotice {
+                items.append(.notice(ChatNoticeItem(message: current)))
+                continue
+            }
+
             let groupPosition = makeGroupPosition(previous: previous, current: current, next: next, isGroupChat: isGroupChat)
             let isOwn = current.isOutgoing
 
@@ -121,7 +127,7 @@ enum ChatScreenLayout {
     }
 
     private static func canGroup(lhs: TackyMessage?, rhs: TackyMessage?, isGroupChat: Bool) -> Bool {
-        guard let lhs, let rhs, !lhs.isUnreadableRun, !rhs.isUnreadableRun else { return false }
+        guard let lhs, let rhs, !lhs.isUnreadableRun, !rhs.isUnreadableRun, !lhs.isNotice, !rhs.isNotice else { return false }
         guard senderKey(for: lhs, isGroupChat: isGroupChat) == senderKey(for: rhs, isGroupChat: isGroupChat) else { return false }
         return calendar.isDate(lhs.date, inSameDayAs: rhs.date)
     }

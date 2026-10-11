@@ -4,10 +4,11 @@ import Foundation
 // MARK: - Item
 /// One row of the chat's list: a message (a `TackyMessage` keyed by its
 /// microsecond stamp), a day's run of OMEMO messages this device could not
-/// read, or a day separator.
+/// read, a notice libtacky wrote into the chat, or a day separator.
 enum ChatScreenItem: Identifiable, Equatable, Sendable {
     case message(ChatMessageContainerItem)
     case unreadableRun(ChatUnreadableRunItem)
+    case notice(ChatNoticeItem)
     case daySeparator(ChatDaySeparatorItem)
 
     var id: String {
@@ -17,6 +18,9 @@ enum ChatScreenItem: Identifiable, Equatable, Sendable {
 
         case .unreadableRun(let run):
             return ChatScreenItem.messageID(run.message.timestamp)
+
+        case .notice(let notice):
+            return ChatScreenItem.messageID(notice.message.timestamp)
 
         case .daySeparator(let separator):
             return separator.id
@@ -40,7 +44,7 @@ extension ChatScreenItem: ScrollEngineItemAlignment {
         case .message(let container):
             return container.message.isOutgoing ? .trailing : .leading
 
-        case .unreadableRun, .daySeparator:
+        case .unreadableRun, .notice, .daySeparator:
             return .fullWidth
         }
     }
@@ -72,6 +76,17 @@ struct ChatUnreadableRunItem: Equatable, Sendable {
     var count: Int { message.content?.count ?? 0 }
     /// How many of `count` were encrypted for this device and would not decrypt.
     var crypto: Int { message.content?.crypto ?? 0 }
+}
+
+// MARK: - Notice
+/// A notice libtacky wrote into the chat, a fact about it rather than
+/// something said: today only `omemo_session` (libtacky 1.0.0-beta4), an
+/// OMEMO 0.3 session started with a device where OMEMO 2 was possible.
+struct ChatNoticeItem: Equatable, Sendable {
+    let message: TackyMessage
+
+    /// libtacky's line for it, in English.
+    var text: String { message.content?.body ?? "" }
 }
 
 // MARK: - Day separator

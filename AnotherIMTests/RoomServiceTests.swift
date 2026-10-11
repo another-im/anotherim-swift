@@ -59,9 +59,10 @@ final class RoomServiceTests: XCTestCase {
 
     func testMessageSendCarriesMentionsOnlyWhenThereAreSome() async throws {
         let (api, transport) = try await makeAPI()
-        await api.messageSend(account, chat: "room@conf?join", body: "hi")
+        transport.answerRequests { _ in 1 }
+        try await api.messageSend(account, chat: "room@conf?join", body: "hi")
         XCTAssertTrue(transport.last("message", "send")?.args["mentions"].isNull ?? false)
-        await api.messageSend(account, chat: "room@conf?join", body: "@Ann hi", mentions: [TackyTypes.Mention(begin: 1, end: 4, uri: "xmpp:room@conf/Ann")])
+        try await api.messageSend(account, chat: "room@conf?join", body: "@Ann hi", mentions: [TackyTypes.Mention(begin: 1, end: 4, uri: "xmpp:room@conf/Ann")])
         let mentions = transport.last("message", "send")?.args["mentions"]
         XCTAssertEqual(mentions?[0]["begin"], 1)
         XCTAssertEqual(mentions?[0]["end"], 4)

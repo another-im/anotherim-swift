@@ -649,17 +649,16 @@ struct GotoResult: Equatable, Sendable {
     }
 }
 
-/// `message search`.
+/// `message search`. A remote search the archive refuses, or cannot run (no
+/// full-text field), is an error reply, thrown by `messageSearch` (libtacky
+/// 1.0.0-beta4; the page's `error` and `unsupported` flags are gone); source
+/// `both` answers from the store instead.
 struct SearchPage: Equatable, Sendable {
     let messages: [TackyMessage]
     let chatJIDs: [String]
     let last: Int64
     let lastChatJID: String
     let complete: Bool
-    let error: Bool
-    /// The archive cannot search (no full-text MAM): an empty page that
-    /// means "ask elsewhere", not "nothing matched".
-    let unsupported: Bool
 
     init(_ value: JSONValue) {
         let rows = value["messages"].arrayValue
@@ -668,8 +667,6 @@ struct SearchPage: Equatable, Sendable {
         last = value["last"].int64Value
         lastChatJID = value["last_chat_jid"].stringValue
         complete = value["complete"].boolValue
-        error = value["error"].boolValue
-        unsupported = value["unsupported"].boolValue
     }
 }
 

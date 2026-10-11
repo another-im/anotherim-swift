@@ -751,7 +751,13 @@ final class ChatViewModel: ObservableObject {
         typingTask = nil
         composingSent = false
         let mentions = room.map { RoomMentions.mentions(in: body, room: $0.roomJID, nicks: $0.state.mentionCandidates.map(\.nick)) } ?? []
-        await api.messageSend(owner.rawValue, chat: chatJID, body: body, replyToTimestamp: replyTo.map(\.timestamp), mentions: mentions)
+        // A refusal comes before anything is stored, so the words stay in the composer.
+        do {
+            try await api.messageSend(owner.rawValue, chat: chatJID, body: body, replyToTimestamp: replyTo.map(\.timestamp), mentions: mentions)
+        } catch {
+            setError(error, operation: "message.send")
+            return false
+        }
         draftText = ""
         draftSync.onSent(acc: owner.rawValue, jid: chatJID)
         return true
@@ -786,7 +792,11 @@ final class ChatViewModel: ObservableObject {
             }
             // `PickedAttachment.caption`: words to send as a separate text message after the file.
             if let caption = item.caption?.trimmingCharacters(in: .whitespacesAndNewlines), !caption.isEmpty, let api {
-                await api.messageSend(owner.rawValue, chat: chatJID, body: caption)
+                do {
+                    try await api.messageSend(owner.rawValue, chat: chatJID, body: caption)
+                } catch {
+                    setError(error, operation: "message.send")
+                }
             }
         }
     }

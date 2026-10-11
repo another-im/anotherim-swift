@@ -98,15 +98,17 @@ final class TackyAPITests: XCTestCase {
 
     func testMessageSendKeysTheChatAsChatAndOmitsReplyToWhenNil() async throws {
         let (api, transport) = try await makeAPI()
-        await api.messageSend("ann@example.org", chat: "reed@example.org", body: "hello")
+        transport.answerRequests { _ in 1_695_600_000_654_321 }
+        let timestamp = try await api.messageSend("ann@example.org", chat: "reed@example.org", body: "hello")
+        XCTAssertEqual(timestamp, 1_695_600_000_654_321, "a request since libtacky 1.0.0-beta4: the stored row's stamp")
 
         let frame = try XCTUnwrap(transport.last("message", "send"))
-        XCTAssertNil(frame.token)
+        XCTAssertNotNil(frame.token)
         XCTAssertEqual(frame.args, ["acc": "ann@example.org", "chat": "reed@example.org", "body": "hello"])
         XCTAssertNil(frame.args.objectValue["reply_to_ts"])
         XCTAssertNil(frame.args.objectValue["jid"])
 
-        await api.messageSend("ann@example.org", chat: "reed@example.org", body: "again", replyToTimestamp: 1_695_600_000_123_456)
+        try await api.messageSend("ann@example.org", chat: "reed@example.org", body: "again", replyToTimestamp: 1_695_600_000_123_456)
         let reply = try XCTUnwrap(transport.last("message", "send"))
         XCTAssertEqual(reply.args["reply_to_ts"], 1_695_600_000_123_456)
         XCTAssertEqual(reply.args["reply_to_ts"].int64, 1_695_600_000_123_456)

@@ -533,11 +533,15 @@ extension TackyAPI {
         try await backend.request(TackyWire.Message.rawXml(acc: acc, chat: chat, timestamp: timestamp)).stringValue
     }
 
-    /// A notify: delivery is reported later as `message Status`; `replyTo`
-    /// makes it a XEP-0461 reply, the body stays unquoted.
+    /// A request: it answers the stored row's timestamp, the key its
+    /// `message New` carries, once the row is stored and the stanza written;
+    /// delivery is reported later as `message Status`. A send refused before
+    /// anything is stored (a mention out of the body) throws the backend's
+    /// words. `replyTo` makes it a XEP-0461 reply, the body stays unquoted.
     /// `mentions`: XEP-0372 references into `body`, code-point offsets (`RoomMentions`); left out when empty.
-    func messageSend(_ acc: String, chat: String, body: String, replyToTimestamp: Int64? = nil, mentions: [TackyTypes.Mention] = []) async {
-        await backend.notify(TackyWire.Message.send(acc: acc, body: body, chat: chat, mentions: mentions.isEmpty ? nil : mentions, replyToTs: replyToTimestamp))
+    @discardableResult
+    func messageSend(_ acc: String, chat: String, body: String, replyToTimestamp: Int64? = nil, mentions: [TackyTypes.Mention] = []) async throws -> Int64 {
+        try await backend.call(TackyWire.Message.send(acc: acc, body: body, chat: chat, mentions: mentions.isEmpty ? nil : mentions, replyToTs: replyToTimestamp))
     }
 
     func messageEdit(_ acc: String, chat: String, timestamp: Int64, body: String) async {
@@ -678,7 +682,9 @@ extension TackyAPI {
         await backend.tell(TackyWire.Message.uploaded(acc: acc, chat: chat, timestamp: timestamp, url: url))
     }
 
-    /// Whether a chat's archive can search text, so a "Server" leg is worth offering.
+    /// Whether a chat's archive can search text, so a "Server" leg is worth
+    /// offering. A refused form request throws the server's words, and is
+    /// asked again next time (it answered false before libtacky 1.0.0-beta4).
     func mamFulltextSupported(_ acc: String, chat: String) async throws -> Bool {
         try await backend.request(TackyWire.Mam.fulltextSupported(acc: acc, chat: chat)).boolValue
     }

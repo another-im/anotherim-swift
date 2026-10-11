@@ -751,15 +751,21 @@ final class ChatViewModel: ObservableObject {
         typingTask = nil
         composingSent = false
         let mentions = room.map { RoomMentions.mentions(in: body, room: $0.roomJID, nicks: $0.state.mentionCandidates.map(\.nick)) } ?? []
-        // A refusal comes before anything is stored, so the words stay in the composer.
-        do {
-            try await api.messageSend(owner.rawValue, chat: chatJID, body: body, replyToTimestamp: replyTo.map(\.timestamp), mentions: mentions)
-        } catch {
-            setError(error, operation: "message.send")
-            return false
-        }
         draftText = ""
         draftSync.onSent(acc: owner.rawValue, jid: chatJID)
+        // The composer does not wait for the reply: it comes once the row is
+        // stored, encrypted and written, which under OMEMO can take a while
+        // (bundles fetched), and the row's <New> draws the bubble before it.
+        // A refusal (before anything is stored, a mention out of the body)
+        // is shown as the error.
+        let sendAcc = owner.rawValue, sendChat = chatJID, replyTimestamp = replyTo.map(\.timestamp)
+        Task { [weak self] in
+            do {
+                try await api.messageSend(sendAcc, chat: sendChat, body: body, replyToTimestamp: replyTimestamp, mentions: mentions)
+            } catch {
+                self?.setError(error, operation: "message.send")
+            }
+        }
         return true
     }
 

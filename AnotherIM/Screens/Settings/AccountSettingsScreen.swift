@@ -4,9 +4,10 @@ import SwiftUI
 import UIKit
 
 /// One account's page (porting guide A1 and A8): the profile (nick and
-/// avatar), the connection settings, this device's OMEMO keys, the link-a-
-/// device code, and the actions -- enable, remove, delete at the server,
-/// clear the local history.
+/// avatar), the connection settings, the link-a-device code, the way to the
+/// account's security page (its OMEMO keys and devices, its accepted
+/// certificates), and the actions --
+/// enable, remove, delete at the server, clear the local history.
 struct AccountSettingsScreen: View {
     @Environment(\.router) private var router
     @EnvironmentObject private var env: AppEnvironment
@@ -32,8 +33,6 @@ struct AccountSettingsScreen: View {
                 profileSection(account)
                 presenceSection
                 accountSection(account)
-                encryptionSection(account)
-                AccountCertificatesSection(env: env, account: account.bareJID)
                 serverSection(account)
                 dangerSection(account)
             } else {
@@ -392,23 +391,19 @@ private extension AccountSettingsScreen {
         }
     }
 
-    /// This device's OMEMO keys and the account's other devices (F1), the
-    /// shared view the chat's security sheet uses too.
-    func encryptionSection(_ account: AccountRecord) -> some View {
-        Section {
-            if account.enabled {
-                SharedOMEMOOwnDevicesView(env: env, owner: account.bareJID)
-            } else {
-                Text(.securityDevicesAccountDisabled)
-                    .foregroundStyle(SharedStyle.Colors.Text.sub)
-            }
-        } header: {
-            Text(.settingsAccountSecurityHeader)
-        }
-    }
-
     func serverSection(_ account: AccountRecord) -> some View {
         Section(String(localized: "Security & Connection")) {
+            SharedListAttributedRow(
+                iconName: "lock.shield",
+                title: String(localized: "Settings.Account.security", defaultValue: "Security"),
+                actionIconType: .app,
+                action: {
+                    router.showScreen(.push) { _ in
+                        AccountSecurityScreen(account: account.bareJID, isEnabled: account.enabled)
+                    }
+                }
+            )
+
             SharedListAttributedRow(
                 iconName: "person.crop.circle.badge.xmark",
                 title: String(localized: .settingsAccountBlockingHeader),

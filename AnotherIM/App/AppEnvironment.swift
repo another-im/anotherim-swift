@@ -206,6 +206,15 @@ extension AppEnvironment {
         await runtime?.api.settingSet("send_chat_states", value: enabled ? "1" : "0")
     }
 
+    /// The backend drops a 1:1 message from a JID we have no subscription
+    /// with, live or from the archive, unless `messages_from_strangers` is
+    /// on (unset is off); the app's default is on.
+    func setMessagesFromUnknownEnabled(_ enabled: Bool) async {
+        privacySettings.messagesFromUnknown = enabled
+        privacySettings.save()
+        await runtime?.api.settingSet("messages_from_strangers", value: enabled ? "1" : "0")
+    }
+
     func setCallsFromUnknownEnabled(_ enabled: Bool) {
         privacySettings.callsFromUnknown = enabled
         privacySettings.save()
@@ -342,6 +351,7 @@ extension AppEnvironment {
         #endif
         await runtime.api.settingSet("send_chat_states", value: privacySettings.typingStatus ? "1" : "0")
         await runtime.api.settingSet("send_chat_markers", value: privacySettings.deliveryReceipts ? "1" : "0")
+        await runtime.api.settingSet("messages_from_strangers", value: privacySettings.messagesFromUnknown ? "1" : "0")
         if isForeground {
             await runtime.resumeAccounts()
             await runtime.setApplicationActive(true)

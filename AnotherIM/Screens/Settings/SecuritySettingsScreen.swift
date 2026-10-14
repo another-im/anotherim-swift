@@ -5,7 +5,8 @@ import SwiftUI
 /// The app lock (porting guide A6, TACKY-MIGRATION.md §8.2): the auto-lock
 /// delay (`storage set_autolock`; the app runs the timer), *Lock now* (`storage lock`) and
 /// a note on Face ID / Touch ID, which opens the store through the device
-/// slot. The per-account OMEMO devices moved to the account page. Below
+/// slot. The per-account OMEMO devices and certificates are on each account's
+/// Security page (AccountSecurityScreen). Below
 /// them, the certificates accepted app-wide (AccountCertificatesSection with
 /// no account).
 struct SecuritySettingsScreen: View {
@@ -25,7 +26,7 @@ struct SecuritySettingsScreen: View {
             biometricsSection
             // The app's own accepted certificates (CERTPIN): the sign-in
             // broker's and the directory lookup's, each account's being on
-            // its page.
+            // its Security page.
             AccountCertificatesSection(env: env, account: nil)
         }
         .background(SharedStyle.Colors.Background.light)

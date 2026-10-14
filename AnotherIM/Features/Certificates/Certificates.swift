@@ -378,7 +378,7 @@ struct AccountCertificatesSection: View {
             if model.account == nil {
                 Text(String(
                     localized: "Certificates.section.footer.app",
-                    defaultValue: "Server certificates you chose to accept for sign-in and directory lookups although they could not be verified. Each account keeps its own in its settings."
+                    defaultValue: "Server certificates you chose to accept for sign-in and directory lookups although they could not be verified. Each account keeps its own on its Security page."
                 ))
             } else {
                 Text(String(

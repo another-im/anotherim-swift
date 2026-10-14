@@ -699,6 +699,10 @@ enum TackyTypes {
     struct DeviceLink: Equatable, Sendable {
         var jid: String
         var mech: String
+        /// Since 1.0.0-beta7: this device's OMEMO device id the URI carries for the verification, 0 when it carries none (no OMEMO identity here).
+        var omemoDevice: Int
+        /// Since 1.0.0-beta7: the fingerprint of this device's identity key the URI carries (lowercase hex, as OmemoTrust's), "" when none.
+        var omemoFingerprint: String
         var token: String
         var ua: String
         var uri: String
@@ -985,6 +989,32 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
+    /// The last XEP-0080 location a JID published that we may read, ours included (geoloc get, list, <Changed>).
+    struct Location: Equatable, Sendable {
+        /// Horizontal accuracy in metres; absent when not given.
+        var accuracy: Double?
+        /// Whether a location is published; false (with the other fields empty) for none, or one stopped.
+        var active: Bool
+        /// The country, '' for none.
+        var country: String?
+        /// The publisher's bare JID.
+        var jid: String
+        /// Latitude in decimal degrees, WGS84; absent when not active.
+        var lat: Double?
+        /// The town or city, '' for none.
+        var locality: String?
+        /// Longitude in decimal degrees, WGS84; absent when not active.
+        var lon: Double?
+        /// When this device learnt it; 0 when not active.
+        var received: Int64?
+        /// The publisher's description of the place, '' for none.
+        var text: String?
+        /// When the publisher says it was there (its own clock, unchecked); 0 when it did not say.
+        var timestamp: Int64?
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
     /// The end of the log file (log read).
     struct LogTail: Equatable, Sendable {
         /// The file read; empty when there is no log file, and then `text` is empty too.
@@ -1114,6 +1144,7 @@ enum TackyTypes {
         var error: String?
         /// Reserved (XEP-0466 ephemeral messages, module `ephemeral`): when the row disappears, here and on the peer's side; unset today. At that time it is deleted and announced as `message <Expired>`.
         var expiresAt: Int64?
+        /// On a `failed` row, why: `encrypt` (it could not be encrypted), `delivery` (the server or the peer's side bounced it, or it predates the archive's floor), `blocked` (we block the addressee), since 1.0.0-beta8 `upload` (its upload failed, or a restart cut it off; `retry_upload` runs it again and clears it), and a direct transfer's own reasons (`cancelled`, `expired`, ...); '' otherwise.
         var failReason: String?
         /// A XEP-0297 forward, as `messagestore` flattens its header: who wrote the original, and when -- in seconds, unlike every other stamp here.
         var forwardAuthor: String?
@@ -1126,6 +1157,8 @@ enum TackyTypes {
         var forwardTimestamp: Int64?
         /// The sender as stored: bare in a 1:1, `room/nick` in a group chat.
         var fromJid: String?
+        /// Since 1.0.0-rc1. True on an edited or retracted row whose earlier forms were kept while the installation setting `preserve_history` was 1: `message revisions` lists them. Absent otherwise, and on every row once the setting is turned off, which deletes what was kept.
+        var hasHistory: Bool?
         var isOutgoing: Bool
         var jid: String?
         /// Reserved (XEP-0511 link metadata): previews of the links in the body, as the sender attached them, shown or not by the setting `link_previews`; unset today. Not to be confused with `links`.
@@ -1165,9 +1198,11 @@ enum TackyTypes {
         var serverStatus: String?
         /// XEP-0393 message styling, parsed once by tacky (`styling.tcl`): present only when the shown text has a directive character and the sender did not send the `<unstyled/>` hint.
         var styled: [TackyTypes.StyledBlock]?
-        /// XEP-0201: the thread this row is in, `""` (or absent) on the chat's timeline, and the thread that one branched from.
+        /// XEP-0201: the thread this row is in, `""` (or absent) on the chat's timeline, and the thread that one branched from. A row whose thread has no root here (`thread_root_ts` absent) is on the timeline as well.
         var thread: String?
         var threadParent: String?
+        /// Since 1.0.0-beta7. On a row in a thread: the stamp of the message the thread was opened from, the one of this chat whose stanza-id, origin-id or own id the thread id is. Absent when the chat holds no such message -- a thread another client started under an id of its own, as Cheogram does for every reply it sends in a room -- and such a row is then on the chat's timeline too (`message history -thread ""` pages it there, and `message <Tail>` names its scope `""`), since there is no row on the timeline to open its thread from.
+        var threadRootTs: Int64?
         /// Microseconds, and also the row's key within a chat.
         var timestamp: Int64
         /// Since 1.0.0-beta2. OMEMO messages this device cannot read. `not_for_us` (the sender's device did not encrypt for this one: sent before this device was added, or by a client that does not trust it yet) or `crypto` (keyed for this device but it would not decrypt; tacky repairs the session on its own) on a placeholder row, and since 1.0.0-alpha12 `unknown_sender` (a group chat's or a room private message's whose sender the room did not name, so there was no session to read it with): one such message that arrived live, while online, shown as itself, its body tacky's notice. `run` on the chat's run row for one day (content type `unreadable`): every other such message of that day -- what a catch-up, a backfilled page, a room's history or the offline queue brought, and a live one that follows a placeholder or the run from the same sender -- counted there rather than stored. Neither kind is ever a chat list entry's `last_message`, counted as unread or notified; absent on every other row.
@@ -1180,13 +1215,13 @@ enum TackyTypes {
 
     /// What a row carries besides the text: a call record, a room invite, a group-call invite, search matches, attachments. Switch on `type` and tolerate kinds you do not know. Other fields may arrive, as strings.
     struct MessageContent: Equatable, Sendable {
-        /// `location` only (reserved, XEP-0080): horizontal accuracy in metres, absent when not known.
+        /// `location` only (XEP-0080, since 1.0.0-beta8): horizontal accuracy in metres, absent when not known.
         var accuracy: Double?
         /// `call_invite`: whether we are in that call right now.
         var active: Bool?
         /// `media` only.
         var attachments: [TackyTypes.Attachment]?
-        /// `text`; on `unreadable` an English line saying how many messages cannot be read; since 1.0.0-beta4 on `omemo_session` an English line saying which device the OMEMO 0.3 session is with; and on `invite` and `call_invite` the text that reads as the invitation for anything not drawing it (the sender's body, or one tacky wrote for a bodyless invite).
+        /// `text`; since 1.0.0-beta8 `location` (its geo: URI); on `unreadable` an English line saying how many messages cannot be read; since 1.0.0-beta4 on `omemo_session` an English line saying which device the OMEMO 0.3 session is with; and on `invite` and `call_invite` the text that reads as the invitation for anything not drawing it (the sender's body, or one tacky wrote for a bodyless invite).
         var body: String?
         /// `media` only.
         var caption: String?
@@ -1210,11 +1245,11 @@ enum TackyTypes {
         var jid: String?
         /// Since 1.0.0-beta2. `unreadable` only: the stamp of the newest message counted.
         var lastTs: Int64?
-        /// `location` only (reserved, XEP-0080): latitude in decimal degrees, WGS84.
+        /// `location` only (XEP-0080, since 1.0.0-beta8): latitude in decimal degrees, WGS84.
         var lat: Double?
         /// `call_invite`: whether anyone is in the call, as its room last said (a hosted call's room is gone once empty). Only the chat's newest call invite is asked about, older ones read `false`; absent while the room has not answered, and the row comes again as `message <Edited>` once it has.
         var live: Bool?
-        /// `location` only (reserved, XEP-0080): longitude in decimal degrees, WGS84.
+        /// `location` only (XEP-0080, since 1.0.0-beta8): longitude in decimal degrees, WGS84.
         var lon: Double?
         /// Only on a search hit.
         var matches: [TackyTypes.TextRange]?
@@ -1234,9 +1269,9 @@ enum TackyTypes {
         var sid: String?
         /// `call`: how it ended. `invite`: `pending`, `joined` (the room is bookmarked with autojoin, through this invite or not) or `declined`. `call_invite`: `pending`, `joined` (we went into the call, here or by this invite), `declined` (we turned it down, here or on another device of ours), `missed` (the inviter took it back before anyone answered), `elsewhere` (another device of ours answered it) or `ended` (the call was over when we tried to join). A change arrives as `message <Edited>` with the whole row.
         var state: String?
-        /// `location` only (reserved, XEP-0080): a description of the place, '' for none.
+        /// `location` only (XEP-0080, since 1.0.0-beta8): a description of the place, '' for none.
         var text: String?
-        /// `text`; `media`; `call` for a one-to-one call that ended (see {@link messageCall}); `invite` for an invitation to a group chat (XEP-0045 mediated or XEP-0249 direct; `room`, `inviter`, `reason`, `state`, `body`), answered with `muc accept_invite` / `muc decline_invite`; `call_invite` for an invitation to a group call (XEP-0482 with XEP-0272 Muji; `room`, `id`, `inviter`, `video`, `state`, `active`, `live`, `body`), answered with `groupcall join` / `groupcall decline`. A `call_invite` is never a `call`: `call` stays the record of a finished one-to-one call. Reserved at 0.9.9-alpha6, sent and stored by nothing yet: `location` (XEP-0080; lat, lon, accuracy, text), `poll` (urn:tacky:poll:0; poll) and `contact` (urn:tacky:contact:0; jid, name). Since 1.0.0-beta2, `unreadable` for a chat's run row of one day (Message.unreadable `run`; `count`, `not_for_us`, `crypto`, `unknown_sender`, `first_ts`, `last_ts`, and a `body` in English for a host that draws no notice of its own). Since 1.0.0-beta4, `omemo_session`, a notice tacky writes into the chat (Message `from_jid` empty, never unread, notified, the chat's preview or backed up; `jid`, `device`, `profile`, `direction`, `body`): an OMEMO 0.3 session came into being with a device of the chat's recipients where there was none, while the chat's mode is `auto` -- a device written in OMEMO 0.3 where OMEMO 2 was possible (one that could speak OMEMO 2 now reached in 0.3, or a new 0.3-only device), worth showing so a downgrade is noticed. Once per session start, not per message; never under the modes `legacy` and `modern`, for an OMEMO 2 session, or for our own devices. A host shows an unknown type as its fallback body.
+        /// `text`; `media`; `call` for a one-to-one call that ended (see {@link messageCall}); `invite` for an invitation to a group chat (XEP-0045 mediated or XEP-0249 direct; `room`, `inviter`, `reason`, `state`, `body`), answered with `muc accept_invite` / `muc decline_invite`; `call_invite` for an invitation to a group call (XEP-0482 with XEP-0272 Muji; `room`, `id`, `inviter`, `video`, `state`, `active`, `live`, `body`), answered with `groupcall join` / `groupcall decline`. A `call_invite` is never a `call`: `call` stays the record of a finished one-to-one call. Since 1.0.0-beta8, `location` for a shared place (XEP-0080 in the message, or a body that is only a geo: URI; lat, lon, accuracy, text, and the geo: URI as `body`), sent by `send_location`. Reserved at 0.9.9-alpha6, sent and stored by nothing yet: `poll` (urn:tacky:poll:0; poll) and `contact` (urn:tacky:contact:0; jid, name). Since 1.0.0-beta2, `unreadable` for a chat's run row of one day (Message.unreadable `run`; `count`, `not_for_us`, `crypto`, `unknown_sender`, `first_ts`, `last_ts`, and a `body` in English for a host that draws no notice of its own). Since 1.0.0-beta4, `omemo_session`, a notice tacky writes into the chat (Message `from_jid` empty, never unread, notified, the chat's preview or backed up; `jid`, `device`, `profile`, `direction`, `body`): an OMEMO 0.3 session came into being with a device of the chat's recipients where there was none, while the chat's mode is `auto` -- a device written in OMEMO 0.3 where OMEMO 2 was possible (one that could speak OMEMO 2 now reached in 0.3, or a new 0.3-only device), worth showing so a downgrade is noticed. Once per session start, not per message; never under the modes `legacy` and `modern`, for an OMEMO 2 session, or for our own devices. A host shows an unknown type as its fallback body.
         var type: String
         /// Since 1.0.0-alpha12. `unreadable` only: how many of `count` came from senders the room did not name (a group chat's or a room private message's, read with no session since the room did not say who wrote it). A run stored by an older tacky reads 0.
         var unknownSender: Int?
@@ -1250,6 +1285,22 @@ enum TackyTypes {
     struct MessageOwnReadReply: Equatable, Sendable {
         var timestamp: Int64?
         var unread: Int?
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// Since 1.0.0-rc1. One kept form of a message (`message revisions`): what it said before a correction, each correction, and its retraction.
+    struct MessageRevision: Equatable, Sendable {
+        /// The form's files as the row named them ({url name mime size}); empty for text, a correction and a retraction. The files themselves are not kept: a retracted message's downloaded copy is deleted as always.
+        var attachments: [[String: JSONValue]]
+        /// The text, as `Message.body` holds it; empty for a retraction.
+        var body: String
+        /// How the form came, as `Message.encryption`.
+        var encryption: String
+        /// `original` (the message as first stored), `edit` (a XEP-0308 correction; also the first form kept when a correction made before the setting was on had replaced the original) or `retract` (XEP-0424/0425).
+        var kind: String
+        /// When the form was made: the message's stamp for `original`, the patch's otherwise; the list's order.
+        var timestamp: Int64
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -1300,6 +1351,129 @@ enum TackyTypes {
         var xhtml: String?
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
+    }
+
+    /// The last XEP-0107 mood a JID published, ours included (mood get, list).
+    struct Mood: Equatable, Sendable {
+        /// The publisher's bare JID.
+        var jid: String
+        /// A MoodValue, or "" for no mood (none published, or cleared). A value outside the XEP's list arrives as `undefined`.
+        var mood: String
+        /// When this device learnt it; 0 for no mood.
+        var received: Int64
+        /// The mood's free text, '' for none; at most 1024 characters.
+        var text: String
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// A XEP-0107 (version 1.2) mood value. `undefined` is the XEP's value for a mood its list does not name, which a text alone goes out as.
+    enum MoodValue: String, CaseIterable, Equatable, Hashable, Sendable, TackyWireValue, Codable {
+        case afraid
+        case amazed
+        case amorous
+        case angry
+        case annoyed
+        case anxious
+        case aroused
+        case ashamed
+        case bored
+        case brave
+        case calm
+        case cautious
+        case cold
+        case confident
+        case confused
+        case contemplative
+        case contented
+        case cranky
+        case crazy
+        case creative
+        case curious
+        case dejected
+        case depressed
+        case disappointed
+        case disgusted
+        case dismayed
+        case distracted
+        case embarrassed
+        case envious
+        case excited
+        case flirtatious
+        case frustrated
+        case grateful
+        case grieving
+        case grumpy
+        case guilty
+        case happy
+        case hopeful
+        case hot
+        case humbled
+        case humiliated
+        case hungry
+        case hurt
+        case impressed
+        case inAwe = "in_awe"
+        case inLove = "in_love"
+        case indignant
+        case interested
+        case intoxicated
+        case invincible
+        case jealous
+        case lonely
+        case lost
+        case lucky
+        case mean
+        case moody
+        case nervous
+        case neutral
+        case offended
+        case outraged
+        case playful
+        case proud
+        case relaxed
+        case relieved
+        case remorseful
+        case restless
+        case sad
+        case sarcastic
+        case satisfied
+        case serious
+        case shocked
+        case shy
+        case sick
+        case sleepy
+        case spontaneous
+        case stressed
+        case strong
+        case surprised
+        case thankful
+        case thirsty
+        case tired
+        case undefined
+        case weak
+        case worried
+
+        /// A word the schema does not list reads as `.afraid`, the first it lists.
+        init(wire: String) {
+            self = MoodValue(rawValue: wire) ?? .afraid
+        }
+
+        var wire: String { rawValue }
+
+        init(fromWire value: JSONValue) {
+            self.init(wire: value.stringValue)
+        }
+
+        var wireValue: JSONValue { .string(wire) }
+
+        init(from decoder: Decoder) throws {
+            self.init(fromWire: try JSONValue(from: decoder))
+        }
+
+        func encode(to encoder: Encoder) throws {
+            try wireValue.encode(to: encoder)
+        }
     }
 
     /// How much of a room's history to ask for on joining (XEP-0045 §7.2.13); every field is optional, and the room applies all that are given.
@@ -1490,8 +1664,12 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// What `account oauth_begin` answers: the authorization URL to open in a browser and the state its redirect must bring back.
+    /// What `account oauth_begin` answers: the authorization URL to open in a browser, the state its redirect must bring back, the flow and the redirect the URL names.
     struct OAuthBegin: Equatable, Sendable {
+        /// `code` (XEP-0493: a code and PKCE) or `implicit` (ejabberd: an access token in the redirect) (since 1.0.0-beta7).
+        var flow: String
+        /// The redirect the URL names, which the host watches for (since 1.0.0-beta7).
+        var redirectUri: String
         var state: String
         var url: String
         /// The object as it came, with the fields the schema does not name.
@@ -1936,9 +2114,15 @@ enum TackyTypes {
 
     /// A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings.
     struct PresenceOwnReply: Equatable, Sendable {
+        /// Since 1.0.0-beta8. The explicit status text, sent when the status does not follow the mood.
+        var explicitStatus: String?
+        /// Since 1.0.0-beta8. Whether the status follows our mood.
+        var followMood: Bool?
         /// Our XEP-0319 idle time, 0 when not idle.
         var idleSince: Int64?
         var priority: Int?
+        /// The status our presence carries: the mood's text while it follows the mood, else the explicit one.
+        var status: String?
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -2343,7 +2527,7 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// One tag of the chat list (`tags list`): a named set of display filters a host narrows its list of conversations by, Telegram's folders. The three built-in ones (`all`, `unread`, `groupchats`) are fixed and never editable; custom ones are the user's, kept for the installation and synced to the account's other devices through every account's private PEP node urn:tacky:tags:0, sealed and signed as drafts are (tagsync.tcl). Other fields may arrive, as strings.
+    /// One tag of the chat list (`tags list`): a named set of display filters a host narrows its list of conversations by, Telegram's folders. The three built-in ones (`all`, `unread`, `groupchats`) are fixed and never editable; custom ones are the user's, kept for the installation and synced to the account's other devices through every account's private PEP node urn:tacky:tags:0, sealed and signed as drafts are (pte_seal). Other fields may arrive, as strings.
     struct Tag: Equatable, Sendable {
         /// A fixed tag: `tags set` and `tags remove` refuse it.
         var builtin: Bool
@@ -3324,6 +3508,36 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
+    /// `geoloc Changed`: A JID's location changed, or stopped (`active` false): a contact's, or ours from this device or another of ours.
+    struct GeolocChangedEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "geoloc", name: "Changed")
+
+        /// The account the event is about.
+        var acc: String
+        /// Horizontal accuracy in metres; absent when not given.
+        var accuracy: Double?
+        /// Whether a location is published; false (with the other fields empty) for none, or one stopped.
+        var active: Bool?
+        /// The country, '' for none.
+        var country: String?
+        /// The publisher's bare JID.
+        var jid: String?
+        /// Latitude in decimal degrees, WGS84; absent when not active.
+        var lat: Double?
+        /// The town or city, '' for none.
+        var locality: String?
+        /// Longitude in decimal degrees, WGS84; absent when not active.
+        var lon: Double?
+        /// When this device learnt it; 0 when not active.
+        var received: Int64?
+        /// The publisher's description of the place, '' for none.
+        var text: String?
+        /// When the publisher says it was there (its own clock, unchecked); 0 when it did not say.
+        var timestamp: Int64?
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
     /// `groupcall Changed`: A room's call changed: someone came, went or finished preparing. Room-level, for every room we are in, in the call or not: what a "call in progress, join" banner watches.
     struct GroupcallChangedEvent: Equatable, Sendable {
         static let event = TackyEventName(module: "groupcall", name: "Changed")
@@ -3725,6 +3939,7 @@ enum TackyTypes {
         /// The account the event is about.
         var acc: String
         var encryption: String?
+        /// The row's new fail_reason (Message), when it changed: set when it fails, '' when an upload starts again.
         var failReason: String?
         var jid: String?
         /// Since 1.0.0-beta2. The row's new `omemo_profiles` (Message), when a retry or a finished upload sent it in other OMEMO versions than were recorded.
@@ -3803,6 +4018,24 @@ enum TackyTypes {
         var id: String
         /// Whose post it was.
         var jid: String
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// `mood Changed`: A JID's mood changed: a contact's, ours from this device or from another of our devices. Said once per change (our publish and the server's echo of it are one).
+    struct MoodChangedEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "mood", name: "Changed")
+
+        /// The account the event is about.
+        var acc: String
+        /// Whose mood.
+        var jid: String?
+        /// The MoodValue, "" when cleared.
+        var mood: String?
+        /// When this device learnt it; 0 when cleared.
+        var received: Int64?
+        /// Its text, '' for none.
+        var text: String?
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -4248,6 +4481,38 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
+    /// `omemo LinkVerified`: Another device of this account was verified automatically through a device link (a QR code from account link_device, signed in with by add_from_uri): the code carried the showing device's key and a one-time secret, and the scanning device proved its key with that secret, so the user need not compare fingerprints. Followed by <TrustChanged> and <TrustList> as any verification. A host may say "Verified automatically through the QR link".
+    struct OmemoLinkVerifiedEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "omemo", name: "LinkVerified")
+
+        /// The account the event is about.
+        var acc: String
+        /// The other device of ours that is now verified.
+        var device: Int?
+        /// Its identity key's fingerprint (lowercase hex, as OmemoTrust's).
+        var fingerprint: String?
+        /// `shown`: this device showed the link and `device` scanned it; `scanned`: this device was made from the link that `device` showed.
+        var role: String?
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// `omemo LinkVerifyFailed`: A device link's OMEMO verification failed: the key our server serves for the other device is not the one the link vouched for (`reason` key_mismatch). Nothing was verified; the device is left as it was, for the user to check by hand.
+    struct OmemoLinkVerifyFailedEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "omemo", name: "LinkVerifyFailed")
+
+        /// The account the event is about.
+        var acc: String
+        /// The other device of ours.
+        var device: Int?
+        /// Why, one word: `key_mismatch`.
+        var reason: String?
+        /// `shown` or `scanned`, as in <LinkVerified>.
+        var role: String?
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
     /// `omemo MembersUnreachable`: A message to a room was not sent: these members have no device it could be encrypted to (the send fails closed; the row is failed with reason `encrypt`, and can be resent once they are reachable, or in the clear with OMEMO switched off for the room).
     struct OmemoMembersUnreachableEvent: Equatable, Sendable {
         static let event = TackyEventName(module: "omemo", name: "MembersUnreachable")
@@ -4497,16 +4762,19 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
-    /// `presence Own`: Our own presence changed.
+    /// `presence Own`: Our own presence changed, or the status following our mood moved.
     struct PresenceOwnEvent: Equatable, Sendable {
         static let event = TackyEventName(module: "presence", name: "Own")
 
         /// The account the event is about.
         var acc: String
+        /// Since 1.0.0-beta8. Whether the status follows our mood.
+        var followMood: Bool?
         /// Our XEP-0319 idle time, 0 when not idle.
         var idleSince: Int64?
         var priority: Int?
         var show: String?
+        /// The status our presence carries (the mood's text while it follows the mood).
         var status: String?
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
@@ -5660,6 +5928,8 @@ extension TackyTypes.DeviceLink: TackyWireValue, Codable {
         self.init(
             jid: String(fromWire: value["jid"]),
             mech: String(fromWire: value["mech"]),
+            omemoDevice: Int(fromWire: value["omemo_device"]),
+            omemoFingerprint: String(fromWire: value["omemo_fingerprint"]),
             token: String(fromWire: value["token"]),
             ua: String(fromWire: value["ua"]),
             uri: String(fromWire: value["uri"]),
@@ -5672,6 +5942,8 @@ extension TackyTypes.DeviceLink: TackyWireValue, Codable {
         var out = raw.objectValue
         out["jid"] = self.jid.wireValue
         out["mech"] = self.mech.wireValue
+        out["omemo_device"] = self.omemoDevice.wireValue
+        out["omemo_fingerprint"] = self.omemoFingerprint.wireValue
         out["token"] = self.token.wireValue
         out["ua"] = self.ua.wireValue
         out["uri"] = self.uri.wireValue
@@ -6307,6 +6579,47 @@ extension TackyTypes.LinkMetadata: TackyWireValue, Codable {
     }
 }
 
+extension TackyTypes.Location: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            accuracy: value["accuracy"].isNull ? nil : Double(fromWire: value["accuracy"]),
+            active: Bool(fromWire: value["active"]),
+            country: value["country"].isNull ? nil : String(fromWire: value["country"]),
+            jid: String(fromWire: value["jid"]),
+            lat: value["lat"].isNull ? nil : Double(fromWire: value["lat"]),
+            locality: value["locality"].isNull ? nil : String(fromWire: value["locality"]),
+            lon: value["lon"].isNull ? nil : Double(fromWire: value["lon"]),
+            received: value["received"].isNull ? nil : Int64(fromWire: value["received"]),
+            text: value["text"].isNull ? nil : String(fromWire: value["text"]),
+            timestamp: value["timestamp"].isNull ? nil : Int64(fromWire: value["timestamp"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        if let value = self.accuracy { out["accuracy"] = value.wireValue }
+        out["active"] = self.active.wireValue
+        if let value = self.country { out["country"] = value.wireValue }
+        out["jid"] = self.jid.wireValue
+        if let value = self.lat { out["lat"] = value.wireValue }
+        if let value = self.locality { out["locality"] = value.wireValue }
+        if let value = self.lon { out["lon"] = value.wireValue }
+        if let value = self.received { out["received"] = value.wireValue }
+        if let value = self.text { out["text"] = value.wireValue }
+        if let value = self.timestamp { out["timestamp"] = value.wireValue }
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
 extension TackyTypes.LogTail: TackyWireValue, Codable {
     init(fromWire value: JSONValue) {
         self.init(
@@ -6464,6 +6777,7 @@ extension TackyTypes.Message: TackyWireValue, Codable {
             forwardFrom: value["forward_from"].isNull ? nil : String(fromWire: value["forward_from"]),
             forwardTimestamp: value["forward_timestamp"].isNull ? nil : Int64(fromWire: value["forward_timestamp"]),
             fromJid: value["from_jid"].isNull ? nil : String(fromWire: value["from_jid"]),
+            hasHistory: value["has_history"].isNull ? nil : Bool(fromWire: value["has_history"]),
             isOutgoing: Bool(fromWire: value["is_outgoing"]),
             jid: value["jid"].isNull ? nil : String(fromWire: value["jid"]),
             linkMetadata: value["link_metadata"].isNull ? nil : [TackyTypes.LinkMetadata](fromWire: value["link_metadata"]),
@@ -6492,6 +6806,7 @@ extension TackyTypes.Message: TackyWireValue, Codable {
             styled: value["styled"].isNull ? nil : [TackyTypes.StyledBlock](fromWire: value["styled"]),
             thread: value["thread"].isNull ? nil : String(fromWire: value["thread"]),
             threadParent: value["thread_parent"].isNull ? nil : String(fromWire: value["thread_parent"]),
+            threadRootTs: value["thread_root_ts"].isNull ? nil : Int64(fromWire: value["thread_root_ts"]),
             timestamp: Int64(fromWire: value["timestamp"]),
             unreadable: value["unreadable"].isNull ? nil : String(fromWire: value["unreadable"]),
             untrustedSender: value["untrusted_sender"].isNull ? nil : Bool(fromWire: value["untrusted_sender"]),
@@ -6514,6 +6829,7 @@ extension TackyTypes.Message: TackyWireValue, Codable {
         if let value = self.forwardFrom { out["forward_from"] = value.wireValue }
         if let value = self.forwardTimestamp { out["forward_timestamp"] = value.wireValue }
         if let value = self.fromJid { out["from_jid"] = value.wireValue }
+        if let value = self.hasHistory { out["has_history"] = value.wireValue }
         out["is_outgoing"] = self.isOutgoing.wireValue
         if let value = self.jid { out["jid"] = value.wireValue }
         if let value = self.linkMetadata { out["link_metadata"] = value.wireValue }
@@ -6542,6 +6858,7 @@ extension TackyTypes.Message: TackyWireValue, Codable {
         if let value = self.styled { out["styled"] = value.wireValue }
         if let value = self.thread { out["thread"] = value.wireValue }
         if let value = self.threadParent { out["thread_parent"] = value.wireValue }
+        if let value = self.threadRootTs { out["thread_root_ts"] = value.wireValue }
         out["timestamp"] = self.timestamp.wireValue
         if let value = self.unreadable { out["unreadable"] = value.wireValue }
         if let value = self.untrustedSender { out["untrusted_sender"] = value.wireValue }
@@ -6665,6 +6982,37 @@ extension TackyTypes.MessageOwnReadReply: TackyWireValue, Codable {
     }
 }
 
+extension TackyTypes.MessageRevision: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            attachments: [[String: JSONValue]](fromWire: value["attachments"]),
+            body: String(fromWire: value["body"]),
+            encryption: String(fromWire: value["encryption"]),
+            kind: String(fromWire: value["kind"]),
+            timestamp: Int64(fromWire: value["timestamp"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["attachments"] = self.attachments.wireValue
+        out["body"] = self.body.wireValue
+        out["encryption"] = self.encryption.wireValue
+        out["kind"] = self.kind.wireValue
+        out["timestamp"] = self.timestamp.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
 extension TackyTypes.MessageThreadAnchor: TackyWireValue, Codable {
     init(fromWire value: JSONValue) {
         self.init(
@@ -6731,6 +7079,35 @@ extension TackyTypes.MicroblogPost: TackyWireValue, Codable {
         out["uri"] = self.uri.wireValue
         if let value = self.via { out["via"] = value.wireValue }
         if let value = self.xhtml { out["xhtml"] = value.wireValue }
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.Mood: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            jid: String(fromWire: value["jid"]),
+            mood: String(fromWire: value["mood"]),
+            received: Int64(fromWire: value["received"]),
+            text: String(fromWire: value["text"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["jid"] = self.jid.wireValue
+        out["mood"] = self.mood.wireValue
+        out["received"] = self.received.wireValue
+        out["text"] = self.text.wireValue
         return .object(out)
     }
 
@@ -7101,6 +7478,8 @@ extension TackyTypes.NotifyGetReply: TackyWireValue, Codable {
 extension TackyTypes.OAuthBegin: TackyWireValue, Codable {
     init(fromWire value: JSONValue) {
         self.init(
+            flow: String(fromWire: value["flow"]),
+            redirectUri: String(fromWire: value["redirect_uri"]),
             state: String(fromWire: value["state"]),
             url: String(fromWire: value["url"]),
             raw: value
@@ -7109,6 +7488,8 @@ extension TackyTypes.OAuthBegin: TackyWireValue, Codable {
 
     var wireValue: JSONValue {
         var out = raw.objectValue
+        out["flow"] = self.flow.wireValue
+        out["redirect_uri"] = self.redirectUri.wireValue
         out["state"] = self.state.wireValue
         out["url"] = self.url.wireValue
         return .object(out)
@@ -7753,16 +8134,22 @@ extension TackyTypes.PresenceClient: TackyWireValue, Codable {
 extension TackyTypes.PresenceOwnReply: TackyWireValue, Codable {
     init(fromWire value: JSONValue) {
         self.init(
+            explicitStatus: value["explicit_status"].isNull ? nil : String(fromWire: value["explicit_status"]),
+            followMood: value["follow_mood"].isNull ? nil : Bool(fromWire: value["follow_mood"]),
             idleSince: value["idle_since"].isNull ? nil : Int64(fromWire: value["idle_since"]),
             priority: value["priority"].isNull ? nil : Int(fromWire: value["priority"]),
+            status: value["status"].isNull ? nil : String(fromWire: value["status"]),
             raw: value
         )
     }
 
     var wireValue: JSONValue {
         var out = raw.objectValue
+        if let value = self.explicitStatus { out["explicit_status"] = value.wireValue }
+        if let value = self.followMood { out["follow_mood"] = value.wireValue }
         if let value = self.idleSince { out["idle_since"] = value.wireValue }
         if let value = self.priority { out["priority"] = value.wireValue }
+        if let value = self.status { out["status"] = value.wireValue }
         return .object(out)
     }
 
@@ -10489,6 +10876,49 @@ extension TackyTypes.FileUpdateEvent: TackyEventArgs, Codable {
     }
 }
 
+extension TackyTypes.GeolocChangedEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            accuracy: value["accuracy"].isNull ? nil : Double(fromWire: value["accuracy"]),
+            active: value["active"].isNull ? nil : Bool(fromWire: value["active"]),
+            country: value["country"].isNull ? nil : String(fromWire: value["country"]),
+            jid: value["jid"].isNull ? nil : String(fromWire: value["jid"]),
+            lat: value["lat"].isNull ? nil : Double(fromWire: value["lat"]),
+            locality: value["locality"].isNull ? nil : String(fromWire: value["locality"]),
+            lon: value["lon"].isNull ? nil : Double(fromWire: value["lon"]),
+            received: value["received"].isNull ? nil : Int64(fromWire: value["received"]),
+            text: value["text"].isNull ? nil : String(fromWire: value["text"]),
+            timestamp: value["timestamp"].isNull ? nil : Int64(fromWire: value["timestamp"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        if let value = self.accuracy { out["accuracy"] = value.wireValue }
+        if let value = self.active { out["active"] = value.wireValue }
+        if let value = self.country { out["country"] = value.wireValue }
+        if let value = self.jid { out["jid"] = value.wireValue }
+        if let value = self.lat { out["lat"] = value.wireValue }
+        if let value = self.locality { out["locality"] = value.wireValue }
+        if let value = self.lon { out["lon"] = value.wireValue }
+        if let value = self.received { out["received"] = value.wireValue }
+        if let value = self.text { out["text"] = value.wireValue }
+        if let value = self.timestamp { out["timestamp"] = value.wireValue }
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
 extension TackyTypes.GroupcallChangedEvent: TackyEventArgs, Codable {
     init(fromWire value: JSONValue) {
         self.init(
@@ -11442,6 +11872,37 @@ extension TackyTypes.MicroblogRetractedEvent: TackyEventArgs, Codable {
     }
 }
 
+extension TackyTypes.MoodChangedEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            jid: value["jid"].isNull ? nil : String(fromWire: value["jid"]),
+            mood: value["mood"].isNull ? nil : String(fromWire: value["mood"]),
+            received: value["received"].isNull ? nil : Int64(fromWire: value["received"]),
+            text: value["text"].isNull ? nil : String(fromWire: value["text"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        if let value = self.jid { out["jid"] = value.wireValue }
+        if let value = self.mood { out["mood"] = value.wireValue }
+        if let value = self.received { out["received"] = value.wireValue }
+        if let value = self.text { out["text"] = value.wireValue }
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
 extension TackyTypes.MucAffiliationChangedEvent: TackyEventArgs, Codable {
     init(fromWire value: JSONValue) {
         self.init(
@@ -12366,6 +12827,64 @@ extension TackyTypes.OmemoIdentityReadyEvent: TackyEventArgs, Codable {
     }
 }
 
+extension TackyTypes.OmemoLinkVerifiedEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            device: value["device"].isNull ? nil : Int(fromWire: value["device"]),
+            fingerprint: value["fingerprint"].isNull ? nil : String(fromWire: value["fingerprint"]),
+            role: value["role"].isNull ? nil : String(fromWire: value["role"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        if let value = self.device { out["device"] = value.wireValue }
+        if let value = self.fingerprint { out["fingerprint"] = value.wireValue }
+        if let value = self.role { out["role"] = value.wireValue }
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.OmemoLinkVerifyFailedEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            device: value["device"].isNull ? nil : Int(fromWire: value["device"]),
+            reason: value["reason"].isNull ? nil : String(fromWire: value["reason"]),
+            role: value["role"].isNull ? nil : String(fromWire: value["role"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        if let value = self.device { out["device"] = value.wireValue }
+        if let value = self.reason { out["reason"] = value.wireValue }
+        if let value = self.role { out["role"] = value.wireValue }
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
 extension TackyTypes.OmemoMembersUnreachableEvent: TackyEventArgs, Codable {
     init(fromWire value: JSONValue) {
         self.init(
@@ -12836,6 +13355,7 @@ extension TackyTypes.PresenceOwnEvent: TackyEventArgs, Codable {
     init(fromWire value: JSONValue) {
         self.init(
             acc: String(fromWire: value["acc"]),
+            followMood: value["follow_mood"].isNull ? nil : Bool(fromWire: value["follow_mood"]),
             idleSince: value["idle_since"].isNull ? nil : Int64(fromWire: value["idle_since"]),
             priority: value["priority"].isNull ? nil : Int(fromWire: value["priority"]),
             show: value["show"].isNull ? nil : String(fromWire: value["show"]),
@@ -12847,6 +13367,7 @@ extension TackyTypes.PresenceOwnEvent: TackyEventArgs, Codable {
     var wireValue: JSONValue {
         var out = raw.objectValue
         out["acc"] = self.acc.wireValue
+        if let value = self.followMood { out["follow_mood"] = value.wireValue }
         if let value = self.idleSince { out["idle_since"] = value.wireValue }
         if let value = self.priority { out["priority"] = value.wireValue }
         if let value = self.show { out["show"] = value.wireValue }
@@ -13382,7 +13903,7 @@ enum TackyWire {
             return TackyNotifyFrame(module: "account", method: "add", args: args)
         }
 
-        /// Add the account a device-link `xmpp:...?login` URI names, and answer its bare JID. For an account already on this device it links the device again (what `conn <AuthError>` with `relink` 1 asks for): the link's token, mechanism and user-agent id replace the account's, the old token's expiry, count and any invalidation asked for it are forgotten, the link's websocket endpoint is taken only when the account holds no password and no OAuth token, and an enabled account reconnects. Given an XEP-0445 invitation (`xmpp:[user@]domain?register;preauth=TOKEN`, since 1.0.0-beta2) it makes no account: the token is held for the domain, presented by the next `register connect` to it (with the user name the link names filled into the form) until a registration there succeeds, and the answer is the JID the link names, or the domain. `account parse_uri` says which a link is.
+        /// Add the account a device-link `xmpp:...?login` URI names, and answer its bare JID. For an account already on this device it links the device again (what `conn <AuthError>` with `relink` 1 asks for): the link's token, mechanism and user-agent id replace the account's, the old token's expiry, count and any invalidation asked for it are forgotten, the link's websocket endpoint is taken only when the account holds no password and no OAuth token, and an enabled account reconnects. Given an XEP-0445 invitation (`xmpp:[user@]domain?register;preauth=TOKEN`, since 1.0.0-beta2) it makes no account: the token is held for the domain, presented by the next `register connect` to it (with the user name the link names filled into the form) until a registration there succeeds, and the answer is the JID the link names, or the domain. `account parse_uri` says which a link is. Since 1.0.0-beta7 a login link may also carry the showing device's OMEMO device id, fingerprint and a one-time secret (`omemo`, `ofp`, `osec`, all three or none; a link with only some, or malformed ones, is refused): the account's client verifies that device once our server serves exactly that key for it, and proves its own key back to it (omemolink; omemo <LinkVerified>, or <LinkVerifyFailed> when the key differs).
         static func addFromUri(uri: String) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["uri"] = JSONValue.string(uri)
@@ -13449,7 +13970,7 @@ enum TackyWire {
             return TackyRequestFrame<Bool>(module: "account", method: "invalidate_fast_token", args: args)
         }
 
-        /// Ask the server for a token a second device can sign in with (XEP-0484), answered as {jid token ua mech ws uri}. Signs in with the password or the OAuth token the account holds.
+        /// Ask the server for a token a second device can sign in with (XEP-0484), answered as {jid token ua mech ws uri omemo_device omemo_fingerprint}. Signs in with the password or the OAuth token the account holds. Since 1.0.0-beta7, when this device has an OMEMO identity the URI also carries its device id, its identity key's fingerprint and a one-time secret (`;omemo=<id>;ofp=<hex>;osec=<base64url>`), and the two devices end up verified for each other's OMEMO identity once the new device signs in (omemolink; omemo <LinkVerified> on both).
         static func linkDevice(acc: String, device: Int? = nil, deviceName: String? = nil, timeout: Int? = nil) -> TackyRequestFrame<TackyTypes.DeviceLink> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -13466,22 +13987,25 @@ enum TackyWire {
             return TackyRequestFrame<[String]>(module: "account", method: "list", args: args)
         }
 
-        /// Start an OAuth sign-in (XEP-0493): learn the account's authorization server from its XMPP server (OAUTHBEARER discovery, RFC 8414 metadata), register this client there when needed (RFC 7591), and answer the authorization URL for the host to open in a browser, with a PKCE S256 challenge (RFC 7636) and a random state. The host brings the code and state the redirect carries to oauth_finish; one sign-in per account at a time, a new one replacing it. The account need not exist yet. Errors: the server offers no OAUTHBEARER, the metadata cannot be read or lacks an endpoint, client registration refused, timeout.
-        static func oauthBegin(acc: String, clientName: String? = nil, clientUri: String? = nil, redirectUri: String? = nil) -> TackyRequestFrame<TackyTypes.OAuthBegin> {
+        /// Start an OAuth sign-in and answer the authorization URL for the host to open in a browser or a window of its own. On a server with XEP-0493 (Prosody's mod_http_oauth2): learn the authorization server from the XMPP server (OAUTHBEARER discovery, RFC 8414 metadata), register this client there when needed (RFC 7591), the code flow with a PKCE S256 challenge (RFC 7636) and a random state (`flow` code). On ejabberd, which offers its own X-OAUTH2 and no OAUTHBEARER (since 1.0.0-beta7): its page /oauth/authorization_token, the implicit grant with scope sasl_auth, a random state and the account's JID fixed on the page, so the user types only the password (`flow` implicit); the page is authorization_endpoint when given, else the first of the account's WebSocket origin, https://<domain> and https://<domain>:5443 that answers ejabberd's password form. The host brings the URL the browser came back to (or the code and state) to oauth_finish; one sign-in per account at a time, a new one replacing it. The account need not exist yet. Errors: the server offers neither OAUTHBEARER nor X-OAUTH2, the metadata cannot be read or lacks an endpoint, ejabberd's page was not found, client registration refused, timeout.
+        static func oauthBegin(acc: String, authorizationEndpoint: String? = nil, clientId: String? = nil, clientName: String? = nil, clientUri: String? = nil, redirectUri: String? = nil) -> TackyRequestFrame<TackyTypes.OAuthBegin> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
+            if let value = authorizationEndpoint { args["authorization_endpoint"] = JSONValue.string(value) }
+            if let value = clientId { args["client_id"] = JSONValue.string(value) }
             if let value = clientName { args["client_name"] = JSONValue.string(value) }
             if let value = clientUri { args["client_uri"] = JSONValue.string(value) }
             if let value = redirectUri { args["redirect_uri"] = JSONValue.string(value) }
             return TackyRequestFrame<TackyTypes.OAuthBegin>(module: "account", method: "oauth_begin", args: args)
         }
 
-        /// Finish the OAuth sign-in oauth_begin started: check the state, exchange the code (with the PKCE verifier) for the account's tokens, store them (creating the account, with no password, when there is none) and sign in when the account is new or enabled. Answers the bare JID. Errors: no sign-in under way, the state does not match, the token endpoint refused the code.
-        static func oauthFinish(acc: String, code: String, state: String) -> TackyRequestFrame<String> {
+        /// Finish the OAuth sign-in oauth_begin started, from what the redirect brought back: `url`, the whole URL the browser came back to (since 1.0.0-beta7; its query and fragment are read, an `error` there fails the sign-in with the server's words), or the `code` and `state`. Checks the state; in the code flow exchanges the code (with the PKCE verifier) for the account's tokens, in ejabberd's implicit flow takes the bearer access token (its scope must hold sasl_auth); stores them (creating the account, with no password, when there is none) and signs in when the account is new or enabled. Answers the bare JID. Errors: no sign-in under way, the state does not match, the authorization server answered an error, a token that is not bearer or lacks sasl_auth, the token endpoint refused the code.
+        static func oauthFinish(acc: String, code: String? = nil, state: String? = nil, url: String? = nil) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
-            args["code"] = JSONValue.string(code)
-            args["state"] = JSONValue.string(state)
+            if let value = code { args["code"] = JSONValue.string(value) }
+            if let value = state { args["state"] = JSONValue.string(value) }
+            if let value = url { args["url"] = JSONValue.string(value) }
             return TackyRequestFrame<String>(module: "account", method: "oauth_finish", args: args)
         }
 
@@ -13645,7 +14169,7 @@ enum TackyWire {
         }
     }
 
-    /// `autofetch`: The hosts whose files a host fetches without asking: the user's whitelist, one list for every account at once. A file whose URL names a listed host, exactly, is fetched without asking, as long as it is no larger than the host's own size limit, which stays on each device and is no part of the list; a subdomain is a host of its own. libtacky's own automatic fetches (`file download -auto`, `http download -auto`) take a listed host whatever attachment_autofetch, attachment_autofetch_foreign or the sender would say, and follow a redirect to one. The list belongs to the installation and is synced to the user's other devices through every account's private PEP node urn:tacky:autofetch:0, sealed to the account's own devices and signed as drafts are (autofetchsync.tcl, chatsync.tcl), so the server can neither read it nor plant a host in it; a newer list from any account wins. Without an OMEMO identity the list stays on this device.
+    /// `autofetch`: The hosts whose files a host fetches without asking: the user's whitelist, one list for every account at once. A file whose URL names a listed host, exactly, is fetched without asking, as long as it is no larger than the host's own size limit, which stays on each device and is no part of the list; a subdomain is a host of its own. libtacky's own automatic fetches (`file download -auto`, `http download -auto`) take a listed host whatever attachment_autofetch, attachment_autofetch_foreign or the sender would say, and follow a redirect to one. The list belongs to the installation and is synced to the user's other devices through every account's private PEP node urn:tacky:autofetch:0, sealed to the account's own devices and signed as drafts are (pte_seal), so the server can neither read it nor plant a host in it; a newer list from any account wins. Without an OMEMO identity the list stays on this device.
     enum Autofetch {
         /// Add a host to the list (nothing changes when it is there already); `<Changed>` says so when it was not. Refused for what is no host name: letters, digits, hyphens and dots, no empty label, at most 253 characters.
         static func add(host: String) -> TackyRequestFrame<[String]> {
@@ -14184,7 +14708,7 @@ enum TackyWire {
             return TackyRequestFrame<[TackyTypes.ChatEntry]>(module: "chatlist", method: "get", args: args)
         }
 
-        /// Pin a chat to the foot of the pinned run. The pin order is the account's and synced to its other devices through the private PEP node urn:tacky:chatpins:0, sealed to the account's own devices and signed as drafts are (chatpinsync.tcl); a newer list from another device replaces it whole, and without an OMEMO identity it stays on this device. Pinning a pinned chat changes nothing. Fails on a chat the list has no row for.
+        /// Pin a chat to the foot of the pinned run. The pin order is the account's and synced to its other devices through the private PEP node urn:tacky:chatpins:0, sealed to the account's own devices and signed as drafts are (pte_seal); a newer list from another device replaces it whole, and without an OMEMO identity it stays on this device. Pinning a pinned chat changes nothing. Fails on a chat the list has no row for.
         static func pin(acc: String, jid: String) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -14671,6 +15195,68 @@ enum TackyWire {
             args["address"] = JSONValue.string(address)
             args["jid"] = JSONValue.string(jid)
             return TackyRequestFrame<String>(module: "gateway", method: "translate", args: args)
+        }
+    }
+
+    /// `geoloc`: XEP-0080 User Location over PEP, shared only with an allowed list (the node's whitelist), and our contacts' locations.
+    enum Geoloc {
+        /// Who may read our location, as `set_allowed` last set it here.
+        static func allowed(acc: String) -> TackyRequestFrame<[String]> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            return TackyRequestFrame<[String]>(module: "geoloc", method: "allowed", args: args)
+        }
+
+        /// Ask a contact's location node for its location now; the answer is kept and announced as a pushed one is. When the read is allowed, our bare JID is subscribed to the node, so the next change arrives on a server that tells a whitelist's readers by subscription alone (ejabberd 26.09; Prosody 13 notifies them through +notify too). A read refused means no location may be seen there now, and the one kept is forgotten (`active` false). A host calls it when it shows a contact's location (a profile, a map): on ejabberd nothing arrives live from a contact before it.
+        static func fetch(acc: String, jid: String) -> TackyRequestFrame<TackyTypes.Location> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            return TackyRequestFrame<TackyTypes.Location>(module: "geoloc", method: "fetch", args: args)
+        }
+
+        /// The last location a JID published that we may read, ours included, kept across restarts; `active` false for none.
+        static func get(acc: String, jid: String) -> TackyRequestFrame<TackyTypes.Location> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            return TackyRequestFrame<TackyTypes.Location>(module: "geoloc", method: "get", args: args)
+        }
+
+        /// Every location kept: ours and our contacts', ordered by JID.
+        static func list(acc: String) -> TackyRequestFrame<[TackyTypes.Location]> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            return TackyRequestFrame<[TackyTypes.Location]>(module: "geoloc", method: "list", args: args)
+        }
+
+        /// Publish where we are to the node http://jabber.org/protocol/geoloc, readable only by the JIDs of the allowed list (`set_allowed`): the node is kept at access model whitelist through publish-options, and the list's JIDs are made its members before the item goes out (a member no longer listed is taken off by deleting the node and publishing afresh). Refused, with nothing published, when the server has no PEP, does not advertise publish-options, cannot make the node a whitelist (precondition-not-met and a refused reconfiguration), cannot read or set the node's affiliations, or there is no stream. Answers "" once the server has it. An empty allowed list publishes to no one but our own devices.
+        static func publish(acc: String, lat: Double, lon: Double, accuracy: Double? = nil, country: String? = nil, locality: String? = nil, text: String? = nil, timestamp: Int64? = nil) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["lat"] = JSONValue.number(lat)
+            args["lon"] = JSONValue.number(lon)
+            if let value = accuracy { args["accuracy"] = JSONValue.number(value) }
+            if let value = country { args["country"] = JSONValue.string(value) }
+            if let value = locality { args["locality"] = JSONValue.string(value) }
+            if let value = text { args["text"] = JSONValue.string(value) }
+            if let value = timestamp { args["timestamp"] = JSONValue.number(Double(value)) }
+            return TackyRequestFrame<String>(module: "geoloc", method: "publish", args: args)
+        }
+
+        /// Set who may read our location: the bare JIDs are made the node's members. A member no longer listed is taken off by deleting the node and publishing the location afresh to the list (ejabberd 26.09 keeps delivering to a reader's own subscription after its affiliation is set to none or outcast), so its readers see it stop and the others get it again. Kept in the account's settings and applied at once on a live stream (answered once the server has it), otherwise at the next sign-in and before any publish. Someone added is sent the location we share now.
+        static func setAllowed(acc: String, jids: [String]) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jids"] = JSONValue.array(jids.map { e0 in JSONValue.string(e0) })
+            return TackyRequestFrame<String>(module: "geoloc", method: "set_allowed", args: args)
+        }
+
+        /// Stop sharing: publish an empty <geoloc/> (XEP-0080), under the same whitelist. Refused as `publish` is. Answers "" once the server has it.
+        static func stop(acc: String) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            return TackyRequestFrame<String>(module: "geoloc", method: "stop", args: args)
         }
     }
 
@@ -15247,6 +15833,15 @@ enum TackyWire {
             return TackyRequestFrame<String>(module: "message", method: "retry_upload", args: args)
         }
 
+        /// The earlier forms of a message, oldest first: what it said before each correction and before its retraction, kept only while the installation setting `preserve_history` is 1 (`Message.has_history`). Empty when none was kept.
+        static func revisions(acc: String, chat: String, timestamp: Int64) -> TackyRequestFrame<[TackyTypes.MessageRevision]> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["chat"] = JSONValue.string(chat)
+            args["timestamp"] = JSONValue.number(Double(timestamp))
+            return TackyRequestFrame<[TackyTypes.MessageRevision]>(module: "message", method: "revisions", args: args)
+        }
+
         /// Search messages, locally or in the archive, a page at a time. A remote search the archive refuses, or cannot run (no full-text field), is an error reply saying so (it used to be a page with error, and unsupported, set); `both` answers from the store instead.
         static func search(acc: String, query: String, before: Int64? = nil, beforeChatJid: String? = nil, beforeId: String? = nil, chat: String? = nil, field: String? = nil, limit: Int? = nil, source: String? = nil, tag: String? = nil) -> TackyRequestFrame<TackyTypes.SearchPage> {
             var args: TackyArgs = [:]
@@ -15321,8 +15916,8 @@ enum TackyWire {
             return TackyRequestFrame<Int64>(module: "message", method: "send_file", args: args)
         }
 
-        /// Share a location in a chat (XEP-0080 User Location): a <geoloc/> in the message with a geo: URI as the body, stored with content type `location`. Reserved at 0.9.9-alpha6: until it is implemented every call fails with the error "not implemented: message send_location (XEP-0080; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. It will answer the new row's id, as the message then goes the way `message send` does.
-        static func sendLocation(acc: String, jid: String, lat: Double, lon: Double, accuracy: Double? = nil, text: String? = nil) -> TackyRequestFrame<String> {
+        /// Share a location in a chat (XEP-0080 User Location): a <geoloc/> in the message (inside the OMEMO envelope in an encrypted chat) with a geo: URI (RFC 5870, `u=` the accuracy) as the body other clients show, stored with content type `location`. Answers the stored row's timestamp, as `send` does. A received message with a <geoloc/>, or whose body is only a geo: URI, is stored as `location` too.
+        static func sendLocation(acc: String, jid: String, lat: Double, lon: Double, accuracy: Double? = nil, text: String? = nil) -> TackyRequestFrame<Int64> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
             args["jid"] = JSONValue.string(jid)
@@ -15330,7 +15925,7 @@ enum TackyWire {
             args["lon"] = JSONValue.number(lon)
             if let value = accuracy { args["accuracy"] = JSONValue.number(value) }
             if let value = text { args["text"] = JSONValue.string(value) }
-            return TackyRequestFrame<String>(module: "message", method: "send_location", args: args)
+            return TackyRequestFrame<Int64>(module: "message", method: "send_location", args: args)
         }
 
         /// The thread a client opens from a message: the id that names it and the thread the message is itself in.
@@ -15443,6 +16038,40 @@ enum TackyWire {
             args["acc"] = JSONValue.string(acc)
             args["jid"] = JSONValue.string(jid)
             return TackyRequestFrame<String>(module: "microblog", method: "unsubscribe", args: args)
+        }
+    }
+
+    /// `mood`: XEP-0107 User Mood over PEP: ours, account-wide, and our contacts'. Our presence status follows our mood unless an explicit status is set (presence set -follow_mood).
+    enum Mood {
+        /// Take our mood back: publish an empty <mood/> (XEP-0107). A status following the mood empties too. Answers "" once the server has it.
+        static func clear(acc: String) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            return TackyRequestFrame<String>(module: "mood", method: "clear", args: args)
+        }
+
+        /// The last mood a JID published, ours included, kept across restarts; mood "" for none.
+        static func get(acc: String, jid: String) -> TackyRequestFrame<TackyTypes.Mood> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["jid"] = JSONValue.string(jid)
+            return TackyRequestFrame<TackyTypes.Mood>(module: "mood", method: "get", args: args)
+        }
+
+        /// Every mood kept: ours and our contacts', ordered by JID.
+        static func list(acc: String) -> TackyRequestFrame<[TackyTypes.Mood]> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            return TackyRequestFrame<[TackyTypes.Mood]>(module: "mood", method: "list", args: args)
+        }
+
+        /// Publish our mood to the node http://jabber.org/protocol/mood (seen by whoever sees our presence). A text without a mood goes out as `undefined` with it. Our own presence status follows it unless an explicit one is set. Answers "" once the server has it; a refusal is an error with the server's text. One of mood and text is needed; to take the mood back use `clear`.
+        static func set(acc: String, mood: TackyTypes.MoodValue? = nil, text: String? = nil) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            if let value = mood { args["mood"] = JSONValue.string(value.wire) }
+            if let value = text { args["text"] = JSONValue.string(value) }
+            return TackyRequestFrame<String>(module: "mood", method: "set", args: args)
         }
     }
 
@@ -15978,7 +16607,7 @@ enum TackyWire {
 
     /// `omemo`: OMEMO encryption: per-chat switch, devices, trust and fingerprints.
     enum Omemo {
-        /// Accept a device's new identity key: forget the old key and session and start over, undecided (untrusted if the user had refused the device). Since 1.0.0-beta4 the acceptance goes to the account's other devices (omemotrustsync), which accept the same key when they see the device claim it.
+        /// Accept a device's new identity key: forget the old key and session and start over, undecided (untrusted if the user had refused the device). Since 1.0.0-beta4 the acceptance goes to the account's other devices (pte_seal), which accept the same key when they see the device claim it.
         static func acceptIdentity(acc: String, device: Int, jid: String, fingerprint: String? = nil) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -16136,7 +16765,7 @@ enum TackyWire {
             return TackyRequestFrame<String>(module: "omemo", method: "set_device_label", args: args)
         }
 
-        /// Turn OMEMO on or off for a chat, or for a room by its bare JID: the user's choice, kept, and always above the default. Switched on for a peer with no device, a send fails closed rather than going out in the clear. Turning it on for a room that is not eligible is an error naming the reasons (OmemoRoomStatus.reasons), and changes nothing; turning it off is always taken. Since 1.0.0-beta4 the choice goes to the account's other devices (omemochatsync), and one made there arrives as <Enabled> and <ChatState>.
+        /// Turn OMEMO on or off for a chat, or for a room by its bare JID: the user's choice, kept, and always above the default. Switched on for a peer with no device, a send fails closed rather than going out in the clear. Turning it on for a room that is not eligible is an error naming the reasons (OmemoRoomStatus.reasons), and changes nothing; turning it off is always taken. Since 1.0.0-beta4 the choice goes to the account's other devices (pte_seal), and one made there arrives as <Enabled> and <ChatState>.
         static func setEnabled(acc: String, jid: String, value: Bool) -> TackyRequestFrame<Bool> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -16145,7 +16774,7 @@ enum TackyWire {
             return TackyRequestFrame<Bool>(module: "omemo", method: "set_enabled", args: args)
         }
 
-        /// Choose the chat's OMEMO mode (OmemoMode): auto ("Prefer OMEMO 2": both versions, each device under the newest it speaks; the default), modern ("Require OMEMO 2": OMEMO 2 with XEP-0420 only; devices on the legacy list alone are not reached) or legacy ("OMEMO 0.3 only", for debugging). Whether the chat is encrypted at all is set_enabled ("No encryption" is set_enabled 0). Kept in the account's settings per chat, a room under its bare JID; another mode is refused ({OMEMO BAD_ARGS}). It decides what is sent, never what is read. Since 1.0.0-beta4 the mode goes to the account's other devices (omemochatsync), and one set there arrives as <ChatState>.
+        /// Choose the chat's OMEMO mode (OmemoMode): auto ("Prefer OMEMO 2": both versions, each device under the newest it speaks; the default), modern ("Require OMEMO 2": OMEMO 2 with XEP-0420 only; devices on the legacy list alone are not reached) or legacy ("OMEMO 0.3 only", for debugging). Whether the chat is encrypted at all is set_enabled ("No encryption" is set_enabled 0). Kept in the account's settings per chat, a room under its bare JID; another mode is refused ({OMEMO BAD_ARGS}). It decides what is sent, never what is read. Since 1.0.0-beta4 the mode goes to the account's other devices (pte_seal), and one set there arrives as <ChatState>.
         static func setMode(acc: String, jid: String, mode: TackyTypes.OmemoMode) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -16154,7 +16783,7 @@ enum TackyWire {
             return TackyRequestFrame<String>(module: "omemo", method: "set_mode", args: args)
         }
 
-        /// Set a device's trust: undecided, trusted or untrusted. trusted alone is the user's own verification (OmemoTrust's verified); with blind 1, the device is trusted without being verified (blind trust for that one device, the new-device prompt's "Blind trust"), and does not end blind trust for that JID's other devices as a verified one does. untrusted is the prompt's "Decline". Since 1.0.0-beta4 the decision (not a blind one) goes to the account's other devices bound to the device's key (omemotrustsync), and applies there to that key alone; one made there arrives as <TrustChanged> and <TrustList>.
+        /// Set a device's trust: undecided, trusted or untrusted. trusted alone is the user's own verification (OmemoTrust's verified); with blind 1, the device is trusted without being verified (blind trust for that one device, the new-device prompt's "Blind trust"), and does not end blind trust for that JID's other devices as a verified one does. untrusted is the prompt's "Decline". Since 1.0.0-beta4 the decision (not a blind one) goes to the account's other devices bound to the device's key (pte_seal), and applies there to that key alone; one made there arrives as <TrustChanged> and <TrustList>.
         static func trust(acc: String, device: Int, jid: String, state: String, blind: Bool? = nil) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -16384,7 +17013,7 @@ enum TackyWire {
             return TackyRequestFrame<Bool>(module: "presence", method: "is_online", args: args)
         }
 
-        /// Our own presence: show, status, priority and idle time.
+        /// Our own presence: show, the status sent, priority, idle time, whether the status follows our mood, and the explicit status kept for when it does not.
         static func own(acc: String) -> TackyRequestFrame<TackyTypes.PresenceOwnReply> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -16400,10 +17029,11 @@ enum TackyWire {
         }
 
         /// Set our own presence.
-        static func set(acc: String, show: String, priority: Int? = nil, status: String? = nil) -> TackyRequestFrame<String> {
+        static func set(acc: String, show: String, followMood: Bool? = nil, priority: Int? = nil, status: String? = nil) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
             args["show"] = JSONValue.string(show)
+            if let value = followMood { args["follow_mood"] = JSONValue.number(value ? 1 : 0) }
             if let value = priority { args["priority"] = JSONValue.number(Double(value)) }
             if let value = status { args["status"] = JSONValue.string(value) }
             return TackyRequestFrame<String>(module: "presence", method: "set", args: args)
@@ -16457,10 +17087,11 @@ enum TackyWire {
         }
 
         /// Declare a push target this device wants registered, persistently. Answers "" once the target is persisted (a tackymethod since 0.18.0-alpha1; before, a request sent with a token was answered only on an error).
-        static func setTarget(acc: String, node: String, options: TackyArgs? = nil, serviceJid: String? = nil) -> TackyRequestFrame<String> {
+        static func setTarget(acc: String, node: String, muteLists: Bool? = nil, options: TackyArgs? = nil, serviceJid: String? = nil) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
             args["node"] = JSONValue.string(node)
+            if let value = muteLists { args["muteLists"] = JSONValue.number(value ? 1 : 0) }
             if let value = options { args["options"] = JSONValue.object(value) }
             if let value = serviceJid { args["serviceJid"] = JSONValue.string(value) }
             return TackyRequestFrame<String>(module: "push", method: "set_target", args: args)
@@ -16484,8 +17115,9 @@ enum TackyWire {
         }
 
         /// Open a registration session with a server; events follow under -token. It dials as an account with the same host, port, tls and websocket_url does (`account add`): with none of host, port and direct TLS named, the domain's SRV records (_xmpps-client, then _xmpp-client), then the domain on 5222.
-        static func connect(domain: String? = nil, host: String? = nil, port: Int? = nil, preauth: String? = nil, tls: String? = nil, token: String? = nil, url: String? = nil) -> TackyNotifyFrame {
+        static func connect(challenge: String? = nil, domain: String? = nil, host: String? = nil, port: Int? = nil, preauth: String? = nil, tls: String? = nil, token: String? = nil, url: String? = nil) -> TackyNotifyFrame {
             var args: TackyArgs = [:]
+            if let value = challenge { args["challenge"] = JSONValue.string(value) }
             if let value = domain { args["domain"] = JSONValue.string(value) }
             if let value = host { args["host"] = JSONValue.string(value) }
             if let value = port { args["port"] = JSONValue.number(Double(value)) }
@@ -16496,7 +17128,7 @@ enum TackyWire {
             return TackyNotifyFrame(module: "register", method: "connect", args: args)
         }
 
-        /// The server's registration form for a session.
+        /// The server's registration form for a session, with the fields of the XEP-0158 challenge not answered left out (a proof of work's field is always hidden: libtacky solves it).
         static func form(token: String? = nil) -> TackyRequestFrame<TackyTypes.DataForm> {
             var args: TackyArgs = [:]
             if let value = token { args["token"] = JSONValue.string(value) }
@@ -16516,6 +17148,14 @@ enum TackyWire {
             args["var"] = JSONValue.string(var_)
             if let value = token { args["token"] = JSONValue.string(value) }
             return TackyRequestFrame<Data>(module: "register", method: "media", args: args)
+        }
+
+        /// Answer the other XEP-0158 challenge of a form that offers both (since 1.0.0-beta7): the form is rebuilt with that challenge's fields, and `<Form>` fires again (with `challenges` and `challenge`), followed by `<MediaReady>` for a CAPTCHA's image. Errors: no form, a challenge the form does not offer, a proof of work being solved.
+        static func setChallenge(challenge: String, token: String? = nil) -> TackyNotifyFrame {
+            var args: TackyArgs = [:]
+            args["challenge"] = JSONValue.string(challenge)
+            if let value = token { args["token"] = JSONValue.string(value) }
+            return TackyNotifyFrame(module: "register", method: "set_challenge", args: args)
         }
 
         /// Submit the registration form. A stream the server closed while the form was open (an idle timeout: nothing goes on the wire until now) is no <Error>: the submit dials again, asks for the form again and sends the answers in it, the new challenge and proof of work included, with no new <Form> unless the new form needs the user (a captcha image, a required field the answers leave empty). A close while waiting for the answer, or a dial again that fails, is the <Error> "The server closed the connection, try again".
@@ -16696,7 +17336,7 @@ enum TackyWire {
         }
     }
 
-    /// `setting`: Installation-wide settings, a key/value store the host reads and writes, and the installation's answers about certificates that do not verify for the requests of no account (CERTPIN). Keys are free-form. `xml_console_backlog` (a count; unset or 0 is none, at most 100000): each account's session keeps the last that many elements of its stream in memory, rendered and redacted as the XML console's and 2 MiB of text at most, whether the console is on or not, for `account xml_console` to answer as its `backlog`; applied to every account at once when set, never stored beyond the setting itself and never logged; 0 drops what was kept. Reserved at 0.9.9-alpha6 and read by nothing yet: `link_previews` (`never`, `sender` or `always`; unset is `never`) -- whether XEP-0511 link previews are attached to links we send (`sender`, `always`) and shown on rows received (`always`), Message.link_metadata.
+    /// `setting`: Installation-wide settings, a key/value store the host reads and writes, and the installation's answers about certificates that do not verify for the requests of no account (CERTPIN). Keys are free-form. `preserve_history` (`1` or unset, since 1.0.0-rc1): every account keeps the earlier forms of a message a correction or retraction replaces (`message revisions`); setting it to anything else deletes all that was kept. `xml_console_backlog` (a count; unset or 0 is none, at most 100000): each account's session keeps the last that many elements of its stream in memory, rendered and redacted as the XML console's and 2 MiB of text at most, whether the console is on or not, for `account xml_console` to answer as its `backlog`; applied to every account at once when set, never stored beyond the setting itself and never logged; 0 drops what was kept. Reserved at 0.9.9-alpha6 and read by nothing yet: `link_previews` (`never`, `sender` or `always`; unset is `never`) -- whether XEP-0511 link previews are attached to links we send (`sender`, `always`) and shown on rows received (`always`), Message.link_metadata.
     enum Setting {
         /// The certificates the user accepted although they do not verify for the requests of no account (`http request`: the SSO broker; the directory lookup): one entry per host, its pin and/or its exception. The installation's list, kept beside tls_ca_file and not a setting (`setting list` does not show it). An account's connection and transfers use the account's list instead (`account certificates`).
         static func certificates() -> TackyRequestFrame<[TackyTypes.CertificateTrust]> {
@@ -16853,10 +17493,11 @@ enum TackyWire {
             TackyRequestFrame<String>(module: "storage", method: "destroy", args: [:])
         }
 
-        /// Turn encryption on with a passphrase or a PIN as the first slot.
-        static func encrypt(deviceKey: Data? = nil, passphrase: String? = nil, pin: String? = nil) -> TackyRequestFrame<String> {
+        /// Turn encryption on with a passphrase, a PIN or a device key as the first slot. With `key` (since 1.0.0-beta7) the device slot is the first and only one: the store opens with 32 bytes the host keeps in the platform's key store (Android Keystore, Apple Keychain, an OS keyring), no passphrase at all, and losing them loses the data; a PIN may be added beside it once open (set_pin).
+        static func encrypt(deviceKey: Data? = nil, key: Data? = nil, passphrase: String? = nil, pin: String? = nil) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             if let value = deviceKey { args["deviceKey"] = JSONValue.string(value.base64EncodedString()) }
+            if let value = key { args["key"] = JSONValue.string(value.base64EncodedString()) }
             if let value = passphrase { args["passphrase"] = JSONValue.string(value) }
             if let value = pin { args["pin"] = JSONValue.string(value) }
             return TackyRequestFrame<String>(module: "storage", method: "encrypt", args: args)
@@ -16984,7 +17625,7 @@ enum TackyWire {
         }
     }
 
-    /// `tags`: The chat list's tags (Telegram's folders): named sets of display filters a host shows its conversations under, one for every account at once. Three built-in tags are fixed (`all`: no filter; `unread`: unread chats; `groupchats`: rooms); custom tags are made, edited and removed here, and the active tag is the one in front on this device. The custom list belongs to the installation and is synced to the user's other devices through every account's private PEP node urn:tacky:tags:0, sealed to the account's own devices and signed as drafts are (tagsync.tcl, chatsync.tcl), so the server can neither read nor plant one; a newer list from any account wins. Without an OMEMO identity the list stays on this device.
+    /// `tags`: The chat list's tags (Telegram's folders): named sets of display filters a host shows its conversations under, one for every account at once. Three built-in tags are fixed (`all`: no filter; `unread`: unread chats; `groupchats`: rooms); custom tags are made, edited and removed here, and the active tag is the one in front on this device. The custom list belongs to the installation and is synced to the user's other devices through every account's private PEP node urn:tacky:tags:0, sealed to the account's own devices and signed as drafts are (pte_seal), so the server can neither read nor plant one; a newer list from any account wins. Without an OMEMO identity the list stays on this device.
     enum Tags {
         /// The active tag's id (`all` until one is chosen). This device's choice, kept in the installation's settings, not synced.
         static func active() -> TackyRequestFrame<String> {
@@ -17303,6 +17944,13 @@ enum TackyWire {
         "gateway.prompt": .request,
         "gateway.resolve": .request,
         "gateway.translate": .request,
+        "geoloc.allowed": .request,
+        "geoloc.fetch": .request,
+        "geoloc.get": .request,
+        "geoloc.list": .request,
+        "geoloc.publish": .request,
+        "geoloc.set_allowed": .request,
+        "geoloc.stop": .request,
         "groupcall.decline": .request,
         "groupcall.in_call": .request,
         "groupcall.invite": .request,
@@ -17366,6 +18014,7 @@ enum TackyWire {
         "message.retract": .request,
         "message.retry": .notify,
         "message.retry_upload": .request,
+        "message.revisions": .request,
         "message.search": .request,
         "message.send": .request,
         "message.send_album": .request,
@@ -17383,6 +18032,10 @@ enum TackyWire {
         "microblog.retract": .request,
         "microblog.subscribe": .request,
         "microblog.unsubscribe": .request,
+        "mood.clear": .request,
+        "mood.get": .request,
+        "mood.list": .request,
+        "mood.set": .request,
         "muc.accept_invite": .request,
         "muc.affiliation": .request,
         "muc.answer_voice_request": .notify,
@@ -17503,6 +18156,7 @@ enum TackyWire {
         "register.form": .request,
         "register.invite": .request,
         "register.media": .request,
+        "register.set_challenge": .notify,
         "register.submit": .notify,
         "roster.accept_invite": .request,
         "roster.add": .notify,

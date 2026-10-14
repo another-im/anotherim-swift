@@ -4,6 +4,7 @@ struct AppPrivacySettings: Equatable {
     var deliveryReceipts: Bool
     var typingStatus: Bool
     var callsFromUnknown: Bool
+    var messagesFromUnknown: Bool
 
     static func load(from defaults: UserDefaults = .standard) -> AppPrivacySettings {
         AppPrivacySettings(
@@ -21,6 +22,11 @@ struct AppPrivacySettings: Equatable {
                 forKey: Keys.callsFromUnknown,
                 defaultValue: true,
                 defaults: defaults
+            ),
+            messagesFromUnknown: AppSettingsDefaults.value(
+                forKey: Keys.messagesFromUnknown,
+                defaultValue: true,
+                defaults: defaults
             )
         )
     }
@@ -29,6 +35,7 @@ struct AppPrivacySettings: Equatable {
         defaults.set(deliveryReceipts, forKey: Keys.deliveryReceipts)
         defaults.set(typingStatus, forKey: Keys.typingStatus)
         defaults.set(callsFromUnknown, forKey: Keys.callsFromUnknown)
+        defaults.set(messagesFromUnknown, forKey: Keys.messagesFromUnknown)
     }
 }
 
@@ -37,5 +44,6 @@ private extension AppPrivacySettings {
         static let deliveryReceipts = "deliveryReceipts"
         static let typingStatus = "typingStatus"
         static let callsFromUnknown = "callsFromUnknown"
+        static let messagesFromUnknown = "messagesFromUnknown"
     }
 }

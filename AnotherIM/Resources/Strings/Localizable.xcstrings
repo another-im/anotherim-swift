@@ -1280,7 +1280,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Server certificates you chose to accept for sign-in and directory lookups although they could not be verified. Each account keeps its own in its settings."
+            "value" : "Server certificates you chose to accept for sign-in and directory lookups although they could not be verified. Each account keeps its own on its Security page."
           }
         }
       }
@@ -5417,6 +5417,17 @@
         }
       }
     },
+    "Privacy.incoming.messages" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Messages from Unknown"
+          }
+        }
+      }
+    },
     "Privacy.messaging.delivery" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5600,6 +5611,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This is you"
+          }
+        }
+      }
+    },
+    "Push.newMessage" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "1 new message"
+          }
+        }
+      }
+    },
+    "Push.newMessages" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%lld new messages"
           }
         }
       }
@@ -9442,6 +9475,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Remove account from this device?"
+          }
+        }
+      }
+    },
+    "Settings.Account.security" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Security"
           }
         }
       }

@@ -51,6 +51,12 @@ private extension PrivacySettingsScreen {
     var incomingSection: some View {
         Section {
             settingsToggleRow(
+                icon: "questionmark.bubble",
+                title: String(localized: .privacyIncomingMessages),
+                isOn: messagesFromUnknownBinding
+            )
+
+            settingsToggleRow(
                 icon: "questionmark.video",
                 title: String(localized: .privacyIncomingCalls),
                 isOn: callsFromUnknownBinding
@@ -109,6 +115,17 @@ private extension PrivacySettingsScreen {
             set: { enabled in
                 Task {
                     await env.setTypingStatusEnabled(enabled)
+                }
+            }
+        )
+    }
+
+    var messagesFromUnknownBinding: Binding<Bool> {
+        Binding(
+            get: { env.privacySettings.messagesFromUnknown },
+            set: { enabled in
+                Task {
+                    await env.setMessagesFromUnknownEnabled(enabled)
                 }
             }
         )

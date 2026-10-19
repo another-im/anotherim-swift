@@ -779,7 +779,8 @@ final class ChatViewModel: ObservableObject {
     }
 
     /// A picked file goes straight to the attachment service, which uploads
-    /// and sends it (the row arrives as `message New`).
+    /// and sends it (the row arrives as `message New`). To `chatJID`, as text
+    /// goes: a room's bare JID would be a 1:1 chat with the room (BUG_86).
     func sendAttachments(_ picked: [PickedAttachment]) async {
         guard !picked.isEmpty else { return }
         guard let service = try? appEnv.attachmentService() else {
@@ -789,7 +790,7 @@ final class ChatViewModel: ObservableObject {
         let api = try? appEnv.api()
         for item in picked {
             do {
-                try await service.send(item, account: owner, chat: peer)
+                try await service.send(item, account: owner, chat: chatJID)
             } catch is CancellationError {
                 return
             } catch {
@@ -825,13 +826,13 @@ final class ChatViewModel: ObservableObject {
     private func observeUploads() async {
         guard uploadsTask == nil, let service = try? appEnv.attachmentService() else { return }
         let owner = self.owner
-        let peer = self.peer
-        pendingUploads = await service.pendingUploads(account: owner, chat: peer)
+        let chat = chatJID
+        pendingUploads = await service.pendingUploads(account: owner, chat: chat)
         let events = await service.events()
         uploadsTask = Task { [weak self] in
             for await event in events {
                 guard !Task.isCancelled else { return }
-                guard event.account == owner, let upload = event.upload, upload.chat == peer else { continue }
+                guard event.account == owner, let upload = event.upload, upload.chat == chat else { continue }
                 self?.noteUpload(upload)
             }
         }
@@ -853,7 +854,7 @@ final class ChatViewModel: ObservableObject {
             return
         }
         do {
-            try await service.sendVoiceNote(fileURL: fileURL, durationMilliseconds: durationMilliseconds, account: owner, chat: peer)
+            try await service.sendVoiceNote(fileURL: fileURL, durationMilliseconds: durationMilliseconds, account: owner, chat: chatJID)
         } catch is CancellationError {
             return
         } catch {

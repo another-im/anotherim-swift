@@ -310,4 +310,15 @@ final class TackyBackendTests: XCTestCase {
         XCTAssertFalse(line.contains("s3cret"))
         XCTAssertTrue(line.contains("ann@example.org"))
     }
+
+    // BUG_84: a call's createPeer put the TURN login and password in every
+    // diagnostics export.
+    func testTheLoggedEventHidesTurnCredentials() {
+        let line = TackyBackend.withoutTurnCredentials(
+            #"["event","media","HostCommand",{"op":"createPeer","iceServers":["stun:198.51.100.4:5478","turn:1791503589%3Ad78c:clfnJUO2%3D@198.51.100.4:5478?transport=udp"]}]"#
+        )
+        XCTAssertFalse(line.contains("clfnJUO2"))
+        XCTAssertTrue(line.contains(#""turn:<redacted>@198.51.100.4:5478?transport=udp""#))
+        XCTAssertTrue(line.contains(#""stun:198.51.100.4:5478""#))
+    }
 }

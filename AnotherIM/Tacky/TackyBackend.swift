@@ -279,6 +279,12 @@ actor TackyBackend {
         return JSONValue.array(parts).serialized()
     }
 
+    /// A TURN server's URL carries its credentials (`turn:user:pass@host`,
+    /// a call's `createPeer`); the log keeps the server and drops them.
+    static func withoutTurnCredentials(_ text: String) -> String {
+        text.replacingOccurrences(of: #"(turns?:)[^@"\s]*@"#, with: "$1<redacted>@", options: .regularExpression)
+    }
+
     private func handle(_ event: TackyEvent, raw: String) {
         if event.module == "backend", event.name == "Dead" {
             let reason = event.args["error"].stringValue
@@ -288,7 +294,7 @@ actor TackyBackend {
         } else if event.module == "error" {
             logger.log("[tacky]", .warn, "backend error event", ["frame": raw])
         } else {
-            logger.log("[tacky]", .trace, "event", ["frame": raw])
+            logger.log("[tacky]", .trace, "event", ["frame": Self.withoutTurnCredentials(raw)])
         }
         for continuation in subscribers.values {
             continuation.yield(event)

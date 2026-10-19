@@ -54,6 +54,8 @@ final actor WebRTCWrapper {
         case localVideo(pc: String, available: Bool)
         /// The peer's video track is rendering (or went).
         case remoteVideo(pc: String, available: Bool)
+        /// For the log alone: which ICE pair the connection runs on.
+        case diagnostic(pc: String, message: String, fields: [String: String])
     }
 
     fileprivate final class Peer {
@@ -237,9 +239,41 @@ final actor WebRTCWrapper {
         emitHost(context.pc, "iceCandidate", ["candidate": .string(sdp), "mid": .string(mid)])
     }
 
-    func connectionChanged(_ state: String, context: WebRTCCallbackContext) {
-        guard peer(for: context) != nil else { return }
+    func connectionChanged(_ state: String, context: WebRTCCallbackContext) async {
+        guard let peer = peer(for: context) else { return }
         emitHost(context.pc, "connectionState", ["state": .string(state)])
+        guard ["connected", "disconnected", "failed"].contains(state) else { return }
+        var fields = await selectedPair(peer.connection)
+        fields["state"] = state
+        continuation.yield(.diagnostic(pc: context.pc, message: "ice path", fields: fields))
+    }
+
+    /// The candidate pair the ICE transport has selected, as its two ends
+    /// (type, protocol, address:port, network), or `pair: none` (BUG_84: no
+    /// log said which path a call took, nor which one went away).
+    func selectedPair(_ connection: RTCPeerConnection) async -> [String: String] {
+        await withCheckedContinuation { done in
+            connection.statistics { report in
+                let stats = report.statistics
+                let transport = stats.values.first { $0.type == "transport" }
+                guard let pairID = transport?.values["selectedCandidatePairId"] as? String,
+                      let pair = stats[pairID] else {
+                    done.resume(returning: ["pair": "none"])
+                    return
+                }
+                func end(_ key: String) -> String {
+                    guard let id = pair.values[key] as? String, let candidate = stats[id] else { return "?" }
+                    let value = { (name: String) in candidate.values[name].map { "\($0)" } ?? "?" }
+                    let address = candidate.values["address"] ?? candidate.values["ip"]
+                    return "\(value("candidateType")) \(value("protocol")) \(address.map { "\($0)" } ?? "?"):\(value("port")) \(value("networkType"))"
+                }
+                done.resume(returning: [
+                    "local": end("localCandidateId"),
+                    "remote": end("remoteCandidateId"),
+                    "pair": pair.values["state"].map { "\($0)" } ?? "?"
+                ])
+            }
+        }
     }
 
     func gatheringChanged(_ state: String, context: WebRTCCallbackContext) {
@@ -371,6 +405,11 @@ private extension WebRTCWrapper {
 
         default:
             wantsAnswer = peer.remoteDescriptionApplied && peer.connection.remoteDescription?.type == .offer
+        }
+        // The backend's own ICE restart (calls.tcl RestartIce): the offer
+        // goes out under new credentials.
+        if !wantsAnswer, command.args["iceRestart"].boolValue {
+            peer.connection.restartIce()
         }
         let constraints = RTCMediaConstraints(
             mandatoryConstraints: [

@@ -66,6 +66,8 @@ enum TackyConfiguration {
             "-data-dir", directories.data.path,
             "-cache-dir", directories.cache.path,
             "-media-backend", "host",
+            // WebRTCWrapper restarts ICE (restartIce on setLocalDescription).
+            "-media-ice-restart", "1",
             "-transfer", "builtin",
             "-client-name", clientName,
             "-client-form", clientForm

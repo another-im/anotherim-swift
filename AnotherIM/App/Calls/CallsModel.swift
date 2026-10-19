@@ -978,6 +978,9 @@ private extension CallsModel {
             if let call = activeCall, call.isLive {
                 update(call.id) { $0.isRemoteVideoAvailable = available }
             }
+
+        case .diagnostic(let pc, let message, let fields):
+            logger.log("[calls]", .info, message, fields.merging(["pc": pc]) { current, _ in current })
         }
     }
 }

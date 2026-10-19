@@ -18,7 +18,7 @@ struct AttachmentBubbleView: View {
     @EnvironmentObject private var env: AppEnvironment
     @State private var state: AttachmentState = .notLoaded
     @State private var preview: UIImage?
-    @State private var viewerItem: AttachmentFileItem?
+    @State private var viewerURL: URL?
     @State private var shareItem: AttachmentFileItem?
     @State private var savedNotice = false
     @State private var errorMessage: String?
@@ -38,10 +38,9 @@ struct AttachmentBubbleView: View {
             .onChange(of: state) { _, newState in
                 loadPreview(for: newState)
             }
-            .sheet(item: $viewerItem) { item in
-                AttachmentQuickLookView(url: item.url)
-                    .ignoresSafeArea()
-            }
+            // Presented by QuickLook itself, with its Done button and swipe to
+            // close (BUG_86: embedded in a sheet it had neither).
+            .quickLookPreview($viewerURL)
             .sheet(item: $shareItem) { item in
                 AttachmentShareSheet(items: [item.url])
             }
@@ -326,7 +325,7 @@ private extension AttachmentBubbleView {
             Task { await cancel() }
 
         case .loaded(let fileURL, _):
-            viewerItem = AttachmentFileItem(url: fileURL)
+            viewerURL = fileURL
         }
     }
 
@@ -335,7 +334,7 @@ private extension AttachmentBubbleView {
         switch state {
         case .loaded(let fileURL, _):
             Button(.chatAttachmentsOpen, systemImage: "eye") {
-                viewerItem = AttachmentFileItem(url: fileURL)
+                viewerURL = fileURL
             }
             Button(.globalSave, systemImage: canSaveToPhotos ? "square.and.arrow.down" : "folder") {
                 save(fileURL)
@@ -690,42 +689,6 @@ struct ChatPendingUploadsView: View {
                 }
                 .buttonStyle(.borderless)
             }
-        }
-    }
-}
-
-/// QuickLook over one file: pictures, videos, PDFs and documents.
-struct AttachmentQuickLookView: UIViewControllerRepresentable {
-    let url: URL
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(url: url)
-    }
-
-    func makeUIViewController(context: Context) -> UINavigationController {
-        let controller = QLPreviewController()
-        controller.dataSource = context.coordinator
-        controller.currentPreviewItemIndex = 0
-        return UINavigationController(rootViewController: controller)
-    }
-
-    func updateUIViewController(_: UINavigationController, context: Context) {
-        context.coordinator.url = url
-    }
-
-    final class Coordinator: NSObject, QLPreviewControllerDataSource {
-        var url: URL
-
-        init(url: URL) {
-            self.url = url
-        }
-
-        func numberOfPreviewItems(in _: QLPreviewController) -> Int {
-            1
-        }
-
-        func previewController(_: QLPreviewController, previewItemAt _: Int) -> any QLPreviewItem {
-            url as NSURL
         }
     }
 }

@@ -57,7 +57,8 @@ enum AttachmentState: Equatable, Sendable {
 /// `AttachmentEvent.upload`.
 struct PendingUpload: Identifiable, Equatable, Sendable {
     let id: String
-    let chat: BareJID
+    /// The chat as `message` frames name it: a room's is `room@service?join`.
+    let chat: String
     let name: String
     /// Bytes sent over bytes to send; 1 once the PUT is done.
     let fraction: Double

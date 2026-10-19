@@ -386,7 +386,7 @@ actor AttachmentService {
     /// sent; throws with the upload kept as a failed `PendingUpload` the
     /// chat can retry or dismiss. The caption, if any, is the chat's to
     /// send as a text message after this returns.
-    func send(_ picked: PickedAttachment, account: BareJID, chat: BareJID) async throws {
+    func send(_ picked: PickedAttachment, account: BareJID, chat: String) async throws {
         guard !suspendedAccounts.contains(account) else { throw XMPPError.offline }
         let key = UploadKey(account: account, id: picked.id)
         guard uploads[key] == nil else { return }
@@ -401,7 +401,7 @@ actor AttachmentService {
     }
 
     /// A recorded voice note: `kind: "voice"` with its length.
-    func sendVoiceNote(fileURL: URL, durationMilliseconds: Int64, account: BareJID, chat: BareJID) async throws {
+    func sendVoiceNote(fileURL: URL, durationMilliseconds: Int64, account: BareJID, chat: String) async throws {
         let picked = try PickedAttachment.file(
             fileURL,
             voiceDurationMilliseconds: max(0, durationMilliseconds),
@@ -433,7 +433,7 @@ actor AttachmentService {
         finishUpload(key, removeFile: true)
     }
 
-    func pendingUploads(account: BareJID, chat: BareJID) async -> [PendingUpload] {
+    func pendingUploads(account: BareJID, chat: String) async -> [PendingUpload] {
         uploads
             .filter { $0.key.account == account && $0.value.pending.chat == chat }
             .values
@@ -469,7 +469,7 @@ actor AttachmentService {
         guard let entry = uploads[key] else { throw XMPPError.cancelled }
         let picked = entry.picked
         let acc = key.account.rawValue
-        let chat = entry.pending.chat.rawValue
+        let chat = entry.pending.chat
         let api = runtime.api
 
         let slot = try await api.messageUploadSlot(acc, chat: chat, name: picked.name, size: picked.size, mime: picked.mime)

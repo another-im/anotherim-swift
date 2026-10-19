@@ -58,7 +58,7 @@ settingGroups:
     base:
       PROJECT_NAME: another.im
       MARKETING_VERSION: "1.0.2"
-      CURRENT_PROJECT_VERSION: 86
+      CURRENT_PROJECT_VERSION: 87
 
 
 targets:
@@ -82,6 +82,7 @@ targets:
         PHPhotoLibraryPreventAutomaticLimitedAccessAlert: true
         NSCameraUsageDescription: Allow another.im to use the camera for attachment photos, videos, video calls and scanning a sign-in code
         NSMicrophoneUsageDescription: Allow another.im to use the microphone for audio and video calls
+        NSLocalNetworkUsageDescription: Allow another.im to reach devices on your local network, so a call between two phones on the same Wi-Fi connects directly
         NSLocationWhenInUseUsageDescription: Allow app to take your geo to send it in attachment
         NSLocationAlwaysAndWhenInUseUsageDescription: Allow app to take your geo to send it in attachment
         UISupportsDocumentBrowser: true

@@ -1,3 +1,4 @@
+import QuickLook
 import SwiftfulRouting
 import SwiftUI
 import UIKit
@@ -10,7 +11,7 @@ struct ContactAttachmentsScreen: View {
     @Environment(\.router) private var router
     @Environment(\.openURL) private var openURL
     @StateObject private var viewModel: ContactAttachmentsViewModel
-    @State private var viewerItem: AttachmentFileItem?
+    @State private var viewerURL: URL?
 
     init(viewModel: ContactAttachmentsViewModel) {
         _viewModel = StateObject(wrappedValue: viewModel)
@@ -51,10 +52,9 @@ struct ContactAttachmentsScreen: View {
         .onDisappear {
             viewModel.stop()
         }
-        .sheet(item: $viewerItem) { item in
-            AttachmentQuickLookView(url: item.url)
-                .ignoresSafeArea()
-        }
+        // Presented by QuickLook itself, with its Done button and swipe to
+        // close (BUG_86: embedded in a sheet it had neither).
+        .quickLookPreview($viewerURL)
         .alert(
             .globalError,
             isPresented: Binding(
@@ -322,7 +322,7 @@ private extension ContactAttachmentsScreen {
         switch viewModel.state(of: attachment) {
         case .loaded(let fileURL, _):
             Button(.chatAttachmentsOpen, systemImage: "eye") {
-                viewerItem = AttachmentFileItem(url: fileURL)
+                viewerURL = fileURL
             }
             Button(role: .destructive) {
                 Task { await viewModel.remove(attachment) }
@@ -349,7 +349,7 @@ private extension ContactAttachmentsScreen {
     func open(_ attachment: TackyAttachment) {
         switch viewModel.state(of: attachment) {
         case .loaded(let fileURL, _):
-            viewerItem = AttachmentFileItem(url: fileURL)
+            viewerURL = fileURL
 
         case .loading:
             Task { await viewModel.cancel(attachment) }

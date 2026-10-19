@@ -529,7 +529,17 @@ private extension ScrollEngineCoordinator {
         controller.collectionView.reloadData()
         controller.collectionView.layoutIfNeeded()
 
-        if let snapshot {
+        if parent.items.isEmpty {
+            // Nothing left to hold a place on: back to the top, without
+            // animating. Restoring the old rows' snapshot left the offset
+            // past the end of no content, a scroll animation that never ends
+            // started, and the next page waited behind it (isBusy) until a
+            // drag drained it: a chat opened again after Group info was blank.
+            controller.collectionView.setContentOffset(
+                CGPoint(x: controller.collectionView.contentOffset.x, y: -controller.collectionView.adjustedContentInset.top),
+                animated: false
+            )
+        } else if let snapshot {
             controller.layout.restoreContentOffset(with: snapshot)
         }
 

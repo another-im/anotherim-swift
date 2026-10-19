@@ -9,35 +9,12 @@ struct WelcomeScreen: View {
 
     let availability: AccountsAvailability
 
+    @State private var enabling: BareJID?
+
     var body: some View {
         ZStack {
             SharedStyle.Colors.Background.light
                 .ignoresSafeArea()
-
-            if availability == .allDisabled {
-                VStack {
-                    HStack {
-                        Spacer()
-                        Button {
-                            router.showScreen(.push) { _ in
-                                SettingsScreen(
-                                    viewModel: SettingsViewModel(appEnv: env),
-                                    presentation: .welcome
-                                )
-                            }
-                        } label: {
-                            Image(systemName: "gear")
-                                .font(SharedStyle.Fonts.icon)
-                                .foregroundStyle(SharedStyle.Colors.Elements.active)
-                                .padding(10)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .padding()
-                    Spacer()
-                }
-            }
 
             ScrollView {
                 VStack(spacing: 32) {
@@ -66,6 +43,8 @@ struct WelcomeScreen: View {
                                 .multilineTextAlignment(.center)
                         }
                     }
+
+                    disabledAccounts
 
                     VStack(spacing: 16) {
                         Button {
@@ -114,6 +93,54 @@ struct WelcomeScreen: View {
                 .padding(.bottom, SharedStyle.Padding.default)
             }
         }
+        // Over the scroll view, which fills the screen: under it, the gear
+        // never got a tap.
+        .overlay(alignment: .topTrailing) {
+            if availability == .allDisabled {
+                Button {
+                    router.showScreen(.push) { _ in
+                        SettingsScreen(
+                            viewModel: SettingsViewModel(appEnv: env),
+                            presentation: .welcome
+                        )
+                    }
+                } label: {
+                    Image(systemName: "gear")
+                        .font(SharedStyle.Fonts.icon)
+                        .foregroundStyle(SharedStyle.Colors.Elements.active)
+                        .padding(10)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding()
+            }
+        }
         .navigationBarHidden(true)
+    }
+
+    /// The accounts this install has, all of them turned off: each one is
+    /// turned back on from here. Signing in again is refused for an account
+    /// already here, so this is the way back that needs no Settings.
+    @ViewBuilder
+    private var disabledAccounts: some View {
+        if availability == .allDisabled {
+            VStack(spacing: 16) {
+                ForEach(env.accounts.filter { !$0.enabled }) { account in
+                    Button {
+                        enabling = account.bareJID
+                        Task {
+                            try? await env.setAccountEnabled(true, for: account.bareJID)
+                            enabling = nil
+                        }
+                    } label: {
+                        Text(String(localized: "Welcome.Btn.enableAccount", defaultValue: "Turn on \(account.bareJID.rawValue)"))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .disabled(enabling != nil)
+                }
+            }
+        }
     }
 }

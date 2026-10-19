@@ -529,7 +529,17 @@ private extension ScrollEngineCoordinator {
         controller.collectionView.reloadData()
         controller.collectionView.layoutIfNeeded()
 
-        if let snapshot {
+        if parent.items.isEmpty {
+            // Nothing left to hold a place on: back to the top, without
+            // animating. Restoring the old rows' snapshot left the offset
+            // past the end of no content, a scroll animation that never ends
+            // started, and the next page waited behind it (isBusy) until a
+            // drag drained it: a chat opened again after Group info was blank.
+            controller.collectionView.setContentOffset(
+                CGPoint(x: controller.collectionView.contentOffset.x, y: -controller.collectionView.adjustedContentInset.top),
+                animated: false
+            )
+        } else if let snapshot {
             controller.layout.restoreContentOffset(with: snapshot)
         }
 
@@ -557,8 +567,13 @@ private extension ScrollEngineCoordinator {
         let animated = policy.shouldKeepPosition
         isApplyingUpdate = true
 
-        CATransaction.begin()
-        CATransaction.setCompletionBlock { [weak self, weak controller] in
+        // Finished when the collection view's batch animations are, not a
+        // CATransaction's: a transaction's completion waits for every
+        // animation added in it, and a row inserted with a spinner (a pending
+        // send) adds one that never ends, so the list stopped taking updates
+        // -- a sent file stayed "pending", a bubble that grew was left under
+        // the composer.
+        let finish = { [weak self, weak controller] in
             guard let self, let controller else { return }
 
             if policy.shouldStickToBottom {
@@ -600,7 +615,7 @@ private extension ScrollEngineCoordinator {
             }
         }
 
-        CATransaction.commit()
+        controller.collectionView.performBatchUpdates(nil) { _ in finish() }
         return true
     }
 }

@@ -423,7 +423,7 @@ private extension ChatsListViewModel {
 
         case .messageOwnRead(let jid, _):
             // The read point moved (here or on another device): the delivered
-            // notifications of that chat are withdrawn (identifiers `<acc>|<jid>…`).
+            // notifications of that chat are withdrawn (by its thread, `AppPushThread`).
             ChatNotificationWithdrawal.withdraw(account: owner, chat: ChatEntry.stripJoin(jid))
 
         default:

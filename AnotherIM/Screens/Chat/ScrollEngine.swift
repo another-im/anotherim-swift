@@ -557,8 +557,13 @@ private extension ScrollEngineCoordinator {
         let animated = policy.shouldKeepPosition
         isApplyingUpdate = true
 
-        CATransaction.begin()
-        CATransaction.setCompletionBlock { [weak self, weak controller] in
+        // Finished when the collection view's batch animations are, not a
+        // CATransaction's: a transaction's completion waits for every
+        // animation added in it, and a row inserted with a spinner (a pending
+        // send) adds one that never ends, so the list stopped taking updates
+        // -- a sent file stayed "pending", a bubble that grew was left under
+        // the composer.
+        let finish = { [weak self, weak controller] in
             guard let self, let controller else { return }
 
             if policy.shouldStickToBottom {
@@ -600,7 +605,7 @@ private extension ScrollEngineCoordinator {
             }
         }
 
-        CATransaction.commit()
+        controller.collectionView.performBatchUpdates(nil) { _ in finish() }
         return true
     }
 }

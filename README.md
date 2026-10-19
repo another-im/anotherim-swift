@@ -113,6 +113,14 @@ message's text) under the label `apush-v2`, apushd passes it on unread as
 `apushEncrypted`, and the extension or the app opens it here
 (`AppPushEncryption`).
 
+A message push carries the chat's opaque collapse tag (`apushCollapse`,
+which apushd sends as `apns-collapse-id`), so a chat's newer notice
+replaces the older one, and mod_apush holds a burst in one chat to one
+push and one more after its window with the latest count. iOS names a
+pushed notice itself (a random id or that tag), so the extension files it
+under the chat's thread identifier (`AppPushThread`, `<account>|<chat>`)
+and the app withdraws a chat's notices by that thread.
+
 The four modules are in anotherim-server's `push/settings.sh`, which writes
 apushd's `settings.json`: `anotherimIOSdev` and `anotherimIOSprod` with
 `"pushType": "alert"` and the bundle id as `topic`, `anotherimIOSVoipdev`

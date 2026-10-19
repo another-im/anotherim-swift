@@ -10,11 +10,11 @@ import UserNotifications
 /// interruption -- never dropped, since the push promised a visible notice
 /// and a swallowed one becomes the system's generic banner.
 ///
-/// Notification identifiers are `<account>|<chat>|<request id>` and the
-/// thread identifier `<account>|<chat>`, so the app can withdraw a chat's
-/// notices when its read point moves (the chat screen removes delivered
-/// notifications whose identifier starts with `<account>|<chat>|`). The
-/// summary names the account and the chat.
+/// Each notice's thread identifier is its chat's (`AppPushThread`,
+/// `<account>|<chat>`), so the app can withdraw a chat's notices when its
+/// read point moves. The summary names the account and the chat. A chat's
+/// pushes carry one `apns-collapse-id`, so a newer notice replaces the
+/// older one and its count is the chat's latest, not a sum.
 final class NotificationService: UNNotificationServiceExtension {
     private let logger = AppLogger()
 
@@ -76,9 +76,9 @@ final class NotificationService: UNNotificationServiceExtension {
 
         // The chat is a contact's or a room's bare JID, or for a room's
         // private message `room@service/nick`, whose room the mute mirror keys.
-        let chat = Self.bareJID(summary.chat)
+        let chat = AppPushThread.bareJID(summary.chat)
         let account = summary.account.lowercased()
-        content.threadIdentifier = "\(account)|\(chat)"
+        content.threadIdentifier = AppPushThread.identifier(account: account, chat: chat)
         if mirror.isMuted(account: account, jid: chat) {
             content.sound = nil
             content.interruptionLevel = .passive
@@ -90,11 +90,5 @@ final class NotificationService: UNNotificationServiceExtension {
     override func serviceExtensionTimeWillExpire() {
         logger.log("[nse]", .warn, "service extension time will expire")
         logger.flush()
-    }
-
-    private static func bareJID(_ value: String) -> String {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let slash = trimmed.firstIndex(of: "/") else { return trimmed.lowercased() }
-        return String(trimmed[..<slash]).lowercased()
     }
 }

@@ -519,31 +519,24 @@ extension AppEnvironment {
             if let refusal = try await relockForThePerson(runtime) {
                 return .refused(refusal)
             }
-            var status = try await runtime.api.storageStatus()
-            var info = try await runtime.api.storageLockInfo()
-            // From `call` the backend checks the PIN against the main tier's
-            // PIN slot only, and a store split by a biometric unlock has
-            // none until the next PIN unlock adds it: the call tier checks
-            // the PIN then, from `locked`, unless a call is on, which
-            // locking would drop -- K2 alone opens the main tier then, as
-            // Face ID alone does, and the slot is added at a later unlock.
-            let pinUnchecked = status == .call && info.split && !info.mainSlots.contains("pin")
-            if pinUnchecked, calls?.hasLiveCall != true {
-                try await runtime.api.storageLock()
-                status = .locked
-                info = try await runtime.api.storageLockInfo()
-            }
+            let info = try await runtime.api.storageLockInfo()
+            // The PIN always goes with the request, from `locked` and from
+            // `call` alike: libtacky checks it against the call tier's
+            // keyring whenever the main tier's has no PIN slot to check it
+            // against (a store split by a biometric unlock, until a PIN
+            // unlock adds one), and adds that slot from the same request.
+            // Until the review of 2026-10-20 a PIN typed from `call` with
+            // a call on was left out and K2 alone sent, so any six digits
+            // opened the app and counted as a right PIN; and with no call
+            // on the store was locked first, dropping the call tier's
+            // sessions, only to have the PIN checked.
             let context = LAContext()
             if info.split || presence.isAvailable() {
                 try await askForThePerson(context, policy: .deviceOwnerAuthentication)
             }
             let presenceKey = try presenceKey(context, split: info.split)
             let deviceKey = info.hardware.contains("pin") ? try AppDeviceKey.load() : nil
-            if status == .call, info.split, !info.mainSlots.contains("pin") {
-                try await runtime.api.storageUnlock(deviceKey: nil, mainKey: presenceKey)
-            } else {
-                try await runtime.api.storageUnlock(pin: pin, deviceKey: deviceKey, mainDeviceKey: presenceKey, mainKey: presenceKey)
-            }
+            try await runtime.api.storageUnlock(pin: pin, deviceKey: deviceKey, mainDeviceKey: presenceKey, mainKey: presenceKey)
             if !info.split, let presenceKey {
                 await splitAfterUnlock(runtime, onSplitting: onSplitting) {
                     try await runtime.api.storageSplit(pin: pin, deviceKey: deviceKey, mainKey: presenceKey, mainDeviceKey: presenceKey)

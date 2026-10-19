@@ -125,11 +125,24 @@ private final class TieredStore: @unchecked Sendable {
     private var state: String
     private var isSplit: Bool
     private var mainPinSlot: Bool
+    private let pin: String?
 
-    init(status: String, split: Bool, mainPinSlot: Bool = true) {
+    /// `pin`: the PIN the store takes; nil takes any.
+    init(status: String, split: Bool, mainPinSlot: Bool = true, pin: String? = nil) {
         state = status
         isSplit = split
         self.mainPinSlot = mainPinSlot
+        self.pin = pin
+    }
+
+    /// The backend's refusal of a request, as storage.tcl words it: an
+    /// unlock with a PIN the store does not take is "incorrect pin", from
+    /// `call` too, whatever K2 beside it would open, and the state stays.
+    func refusal(_ frame: FakeTransport.SentFrame) -> String? {
+        guard "\(frame.module) \(frame.method)" == "storage unlock", let pin,
+              !frame.args["pin"].isNull, frame.args["pin"].stringValue != pin
+        else { return nil }
+        return "incorrect pin"
     }
 
     var status: String { lock.withLock { state } }
@@ -232,7 +245,14 @@ final class TieredPinGateTests: XCTestCase {
 
     private func environment(_ store: TieredStore, _ presence: FakePresence) -> (AppEnvironment, FakeTransport) {
         let transport = FakeTransport()
-        transport.answerRequests { store.reply($0) }
+        transport.onSend = { [weak transport] frame in
+            guard let transport, let token = frame.token else { return }
+            if let refusal = store.refusal(frame) {
+                transport.fail(token, refusal)
+            } else if let data = store.reply(frame) {
+                transport.answer(token, data)
+            }
+        }
         return (AppEnvironment.makeForTesting(transport: transport, presence: presence.keys), transport)
     }
 
@@ -387,8 +407,10 @@ final class TieredPinGateTests: XCTestCase {
     }
 
     // A store a biometric unlock split has no main PIN slot yet: from `call`
-    // with no call on, it is locked first so the call tier checks the PIN.
-    func testAPinUnlockFromCallWithNoMainPinSlotLocksFirstWhenNoCallIsOn() async throws {
+    // the PIN still goes with K1 and K2, and no lock before it, so libtacky
+    // checks it against the call tier's keyring and adds the main PIN slot
+    // (review of 2026-10-20: K2 alone used to be sent, and any PIN opened).
+    func testAPinUnlockFromCallWithNoMainPinSlotSendsThePinAndNoLock() async throws {
         let store = TieredStore(status: "call", split: true, mainPinSlot: false)
         let presence = FakePresence()
         presence.key = Data(repeating: 0x42, count: 32)
@@ -398,9 +420,28 @@ final class TieredPinGateTests: XCTestCase {
 
         let result = await env.unlock(pin: "135790")
         XCTAssertEqual(result, .opened)
-        let order = transport.sentMethods.filter { $0 == "storage lock" || $0 == "storage unlock" }
-        XCTAssertEqual(order, ["storage lock", "storage unlock"])
-        XCTAssertEqual(transport.last("storage", "unlock")?.args["pin"], "135790")
+        XCTAssertEqual(transport.calls("storage", "lock").count, 0)
+        XCTAssertEqual(transport.last("storage", "unlock")?.args, [
+            "pin": "135790",
+            "deviceKey": base64(deviceKey),
+            "mainDeviceKey": base64(Data(repeating: 0x42, count: 32)),
+            "mainKey": base64(Data(repeating: 0x42, count: 32))
+        ])
+    }
+
+    // The PIN libtacky refuses from `call` ("incorrect pin", the store left
+    // in `call`) is a refusal the PIN screen counts as a miss, not an open.
+    func testAWrongPinFromCallIsRefusedThoughK2WouldOpen() async throws {
+        let store = TieredStore(status: "call", split: true, mainPinSlot: false, pin: "135790")
+        let presence = FakePresence()
+        presence.key = Data(repeating: 0x42, count: 32)
+        let (env, _) = environment(store, presence)
+        await env.bootstrap()
+
+        let result = await env.unlock(pin: "999999")
+        XCTAssertEqual(result, .refused("incorrect pin"))
+        XCTAssertEqual(store.status, "call")
+        XCTAssertFalse(env.pinGatePassed)
     }
 
     func testTheCallTierAWakeOpenedIsLockedAgainWhenTheAppComesToTheFront() async throws {

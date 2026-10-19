@@ -2493,37 +2493,41 @@ enum TackyTypes {
         /// Whether the last unlock found the autolock delay set with the key. False when it was edited in the keyring file, changed by a slot deleted from it, set while locked, or carried over from an older keyring. libtacky runs no timer: the host locks after `autolock` itself, and decides whether to trust an unvouched value (ask the user, lock sooner). True before any unlock in this process.
         var autolockVerified: Bool?
         var hardware: [String]?
+        /// Since 1.0.4. The main keyring's slots that need the 32 bytes the device holds (K2); on a store not split, `hardware`.
         var mainHardware: [String]?
+        /// Since 1.0.4. The main keyring's slots; on a store not split, `slots`.
         var mainSlots: [String]?
         var slots: [String]?
+        /// Since 1.0.4. Whether the store is in two tiers: accounts.db (the call tier) and the per-account stores (the main tier, keyring data.keys) under keys of their own.
         var split: Bool?
+        /// Since 1.0.4. What is open: `none` (plaintext or locked), `call` (accounts.db only) or `main` (everything; an unlocked store that is not split).
         var tier: String?
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
 
-    /// The store's state word, a bare string (`storage status`). `call`: the call tier is open and the per-account stores are closed; only calls work.
+    /// The store's state word, a bare string (`storage status`). Since 1.0.4 `call`: the call tier is open and the per-account stores are closed; only calls work.
     enum StorageStatus: Equatable, Hashable, Sendable, TackyWireValue, Codable {
         case locked
         case plaintext
+        case call
         case unlocked
         case pendingEncrypt
         case pendingDecrypt
-        case call
         /// A word the schema does not list, kept as it came.
         case other(String)
 
         /// Every word the schema lists, in its order.
-        static let known: [StorageStatus] = [.locked, .plaintext, .unlocked, .pendingEncrypt, .pendingDecrypt, .call]
+        static let known: [StorageStatus] = [.locked, .plaintext, .call, .unlocked, .pendingEncrypt, .pendingDecrypt]
 
         init(wire: String) {
             switch wire {
             case "locked": self = .locked
             case "plaintext": self = .plaintext
+            case "call": self = .call
             case "unlocked": self = .unlocked
             case "pending-encrypt": self = .pendingEncrypt
             case "pending-decrypt": self = .pendingDecrypt
-            case "call": self = .call
             default: self = .other(wire)
             }
         }
@@ -2532,10 +2536,10 @@ enum TackyTypes {
             switch self {
             case .locked: return "locked"
             case .plaintext: return "plaintext"
+            case .call: return "call"
             case .unlocked: return "unlocked"
             case .pendingEncrypt: return "pending-encrypt"
             case .pendingDecrypt: return "pending-decrypt"
-            case .call: return "call"
             case .other(let word): return word
             }
         }
@@ -5099,7 +5103,7 @@ enum TackyTypes {
     struct StorageUnlockedEvent: Equatable, Sendable {
         static let event = TackyEventName(module: "storage", name: "Unlocked")
 
-        /// `call` (accounts.db open, per-account stores closed) or `main` (everything open).
+        /// Since 1.0.4. `call` (accounts.db open, per-account stores closed) or `main` (everything open).
         var tier: String?
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
@@ -18002,7 +18006,7 @@ enum TackyWire {
             return TackyRequestFrame<String>(module: "storage", method: "split", args: args)
         }
 
-        /// The store's state word: locked, plaintext, unlocked, pending-encrypt or pending-decrypt. A bare string, not an object: there is no tacky::core::wire schema entry, so it crosses as a JSON string.
+        /// The store's state word: locked, plaintext, call, unlocked, pending-encrypt or pending-decrypt. A bare string, not an object: there is no tacky::core::wire schema entry, so it crosses as a JSON string.
         static func status() -> TackyRequestFrame<TackyTypes.StorageStatus> {
             TackyRequestFrame<TackyTypes.StorageStatus>(module: "storage", method: "status", args: [:])
         }

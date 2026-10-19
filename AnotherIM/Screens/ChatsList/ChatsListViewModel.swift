@@ -531,25 +531,32 @@ private extension ChatsListViewModel {
 
 // MARK: - Notification withdrawal
 
-/// The push extension delivers a notification per message under an
-/// identifier that starts with `<account>|<chat jid>` (the extension person
-/// matches this scheme); when the chat's read point moves, those are taken
-/// off the lock screen here (C12: "notifications for a chat are withdrawn
-/// when its read point moves").
+/// The push extension files a chat's notices under the chat's thread
+/// identifier (`AppPushThread`); when the chat's read point moves, those
+/// are taken off the lock screen here (C12: "notifications for a chat are
+/// withdrawn when its read point moves"). By the thread, never by the
+/// notification's identifier, which iOS sets (a random id, or the push's
+/// `apns-collapse-id`) and which names no chat.
 enum ChatNotificationWithdrawal {
-    static func identifierPrefix(account: BareJID, chat: String) -> String {
-        "\(account.rawValue)|\(chat.lowercased())"
+    static func thread(account: BareJID, chat: String) -> String {
+        AppPushThread.identifier(account: account.rawValue, chat: chat)
+    }
+
+    /// The identifiers of the delivered notices in `thread`.
+    static func identifiers(in thread: String, of delivered: [(identifier: String, thread: String)]) -> [String] {
+        delivered.filter { $0.thread == thread }.map(\.identifier)
     }
 
     static func withdraw(account: BareJID, chat: String) {
-        let prefix = identifierPrefix(account: account, chat: chat)
+        let chatThread = Self.thread(account: account, chat: chat)
         let center = UNUserNotificationCenter.current()
         center.getDeliveredNotifications { delivered in
-            let identifiers = delivered
-                .map(\.request.identifier)
-                .filter { $0.hasPrefix(prefix) }
-            guard !identifiers.isEmpty else { return }
-            center.removeDeliveredNotifications(withIdentifiers: identifiers)
+            let withdrawn = Self.identifiers(
+                in: chatThread,
+                of: delivered.map { (identifier: $0.request.identifier, thread: $0.request.content.threadIdentifier) }
+            )
+            guard !withdrawn.isEmpty else { return }
+            center.removeDeliveredNotifications(withIdentifiers: withdrawn)
         }
     }
 }

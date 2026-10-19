@@ -5112,7 +5112,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Unlock local vault"
+            "value" : "Unlock your messages"
           }
         }
       }
@@ -5123,7 +5123,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Protect local secure vault"
+            "value" : "Protect your messages"
           }
         }
       }
@@ -5135,6 +5135,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "PINs do not match"
+          }
+        }
+      }
+    },
+    "PinCode.presence.failed" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Face ID, Touch ID or the passcode did not confirm it is you."
+          }
+        }
+      }
+    },
+    "PinCode.presence.missing" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The key on this iPhone that opens your messages did not open. Without it they cannot be read here; Forgot PIN? starts over."
+          }
+        }
+      }
+    },
+    "PinCode.presence.needed" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your messages are kept for Face ID, Touch ID or your iPhone passcode beside the PIN. Try again, and confirm it when asked."
+          }
+        }
+      }
+    },
+    "PinCode.presence.noPasscode" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your messages open with Face ID, Touch ID or the iPhone passcode beside the PIN. Turn the passcode on in Settings."
           }
         }
       }
@@ -5179,6 +5223,17 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Start over without the PIN?"
+          }
+        }
+      }
+    },
+    "PinCode.splitting" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Updating your vault… Your messages get a key of their own, which only you can open."
           }
         }
       }
@@ -8682,7 +8737,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The PIN is asked again when you come back after this long in the background. The vault is also locked whenever you choose Lock now."
+            "value" : "The PIN is asked again when you come back after this long in the background. The vault is also locked whenever you choose Lock now. A call answered from the lock screen opens only what the call needs."
           }
         }
       }
@@ -8748,7 +8803,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "The lock screen offers it beside the PIN. The vault opens with a key kept in this device's Secure Enclave-backed keychain; nothing leaves the device."
+            "value" : "Your messages open only with you here: the PIN with Face ID, Touch ID or the passcode, or Face ID or Touch ID alone, by a key the Secure Enclave releases only to you. Calls can still be answered from the lock screen."
           }
         }
       }
@@ -8837,6 +8892,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Synchronize Devices"
+          }
+        }
+      }
+    },
+    "Security.presence.footer.noPasscode" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This iPhone has no passcode, so it cannot ask for you: your messages open with the PIN and this device's key alone. Turn the passcode on, and the next unlock gives them a key only you can open."
+          }
+        }
+      }
+    },
+    "Security.presence.footer.software" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This device has no Secure Enclave, so the key that opens your messages is not hardware-protected here (simulator)."
           }
         }
       }

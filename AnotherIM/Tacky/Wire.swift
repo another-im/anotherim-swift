@@ -94,12 +94,21 @@ struct DeviceLink: Equatable, Sendable {
 typealias StorageStatus = TackyTypes.StorageStatus
 
 extension StorageStatus {
-    /// Whether the store is open for use (accounts can be read).
+    /// Whether the store is open for use: every account's history, roster
+    /// and keys can be read, every module is there. Not in `call`.
     var isOpen: Bool {
         switch self {
         case .plaintext, .unlocked: return true
         default: return false
         }
+    }
+
+    /// Whether accounts.db is open: `isOpen`, or the call tier alone
+    /// (`call`, libtacky 1.0.4), where the accounts are signed in for calls
+    /// only and the settings, `conn` and `calls` modules answer; the
+    /// per-account stores and their modules (push, message, roster) do not.
+    var isReadable: Bool {
+        isOpen || self == .call
     }
 }
 
@@ -114,17 +123,36 @@ struct StorageLockInfo: Equatable, Sendable {
     let autolockSeconds: Int
     /// Why the store is locked (`lockedBy`): `startup`, `manual`, or empty.
     let reason: String
+    /// Whether the store is split in two tiers (libtacky 1.0.4): accounts.db
+    /// under the call keyring (`slots`, K1), every per-account store under
+    /// the main keyring (`mainSlots`, K2). False from a backend that does not
+    /// say, which is an unsplit store.
+    let split: Bool
+    /// `none` (plaintext or locked), `call` (accounts.db only) or `main`
+    /// (everything open); empty from an older backend.
+    let tier: String
+    /// The main keyring's slots; the same as `slots` on an unsplit store.
+    let mainSlots: [String]
+    /// The main slots that also need the device's 32 bytes (K2).
+    let mainHardware: [String]
 
     init(_ value: JSONValue) {
         slots = value["slots"].stringArray
         hardware = value["hardware"].stringArray
         autolockSeconds = value["autolock"].intValue
         reason = value["lockedBy"].stringValue
+        split = value["split"].boolValue
+        tier = value["tier"].stringValue
+        mainSlots = value["mainSlots"].isNull ? value["slots"].stringArray : value["mainSlots"].stringArray
+        mainHardware = value["mainHardware"].isNull ? value["hardware"].stringArray : value["mainHardware"].stringArray
     }
 
     var hasPin: Bool { slots.contains("pin") }
     var hasDeviceSlot: Bool { slots.contains("device") }
     var hasPassphrase: Bool { slots.contains("passphrase") }
+    /// Whether a device-slot unlock opens everything: the call tier's
+    /// `device` slot, and on a split store the main tier's too.
+    var deviceSlotOpensEverything: Bool { hasDeviceSlot && (!split || mainSlots.contains("device")) }
 }
 
 // MARK: - The chat list

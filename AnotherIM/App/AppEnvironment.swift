@@ -16,6 +16,15 @@ import UserNotifications
 /// (`storage encrypt -pin`, `set_pin -deviceKey`, `unlock`), with the 32
 /// bytes of `AppDeviceKey` as the second factor and as the `device` slot a
 /// biometric prompt or a VoIP wake opens the store with.
+///
+/// Since libtacky 1.0.4 the store is split in two tiers (`storage split`):
+/// the call tier, accounts.db, under the keyring `AppDeviceKey` (K1) opens
+/// without the person, so a call answered on the lock screen can sign the
+/// accounts in (`storage status` = `call`); and the main tier, every
+/// account's history, roster and keys, under a keyring only the PIN with
+/// `AppPresenceKey` (K2, released by the Secure Enclave inside Face ID,
+/// Touch ID or the passcode) or K2 alone opens. A store made before the
+/// split is moved on the person's first unlock after the update.
 @MainActor
 final class AppEnvironment: ObservableObject {
     @Published private(set) var rootState: RootState
@@ -51,6 +60,8 @@ final class AppEnvironment: ObservableObject {
     private var networkChangeMonitor: NetworkChangeMonitor?
     private var isForeground = false
     private var muteMirror = AppMuteMirror.load()
+    /// K2, the key that needs the person (`AppPresenceKey`; a test's fake).
+    let presence: PresenceKeys
     /// Whether the person has passed the PIN (or Face ID) since the store
     /// was last locked. Kept apart from the store's own state (review
     /// 2026-09-29, H2): a VoIP wake opens the store with the device key
@@ -65,10 +76,17 @@ final class AppEnvironment: ObservableObject {
     /// neither a sleep nor a change of the wall clock shortens the delay.
     private var backgroundedAt: ContinuousClock.Instant?
 
-    private init(rootState: RootState, runtime: XMPPRuntime?, runtimeCreationError: Error?, logger: AppLogger) {
+    private init(
+        rootState: RootState,
+        runtime: XMPPRuntime?,
+        runtimeCreationError: Error?,
+        logger: AppLogger,
+        presence: PresenceKeys = .system
+    ) {
         self.rootState = rootState
         self.logger = logger
         self.runtime = runtime
+        self.presence = presence
         let callKit = CallKitController()
         self.callKit = callKit
         avatars = AvatarService(runtime: runtime, logger: logger)
@@ -139,6 +157,7 @@ final class AppEnvironment: ObservableObject {
             let didReset = try AppSharedPaths.prepareCurrentStorage()
             if didReset {
                 AppDeviceKey.reset()
+                AppPresenceKey.reset()
                 logger.log("[bootstrap]", .info, "storage generation changed: the old app's files were removed")
             }
             let runtime = try XMPPRuntime.library(logger: logger, clientForm: TackyConfiguration.clientForm)
@@ -158,14 +177,16 @@ final class AppEnvironment: ObservableObject {
         }
     }
 
-    /// For XCTest: an environment over a `FakeTransport`.
-    static func makeForTesting(transport: any TackyTransport) -> AppEnvironment {
+    /// For XCTest: an environment over a `FakeTransport`, and K2 from
+    /// `presence` (the simulator under XCTest cannot put up the sheet).
+    static func makeForTesting(transport: any TackyTransport, presence: PresenceKeys = .system) -> AppEnvironment {
         let logger = AppEnvironment.makeLogger()
         return AppEnvironment(
             rootState: .loading,
             runtime: XMPPRuntime(logger: logger, transport: transport),
             runtimeCreationError: nil,
-            logger: logger
+            logger: logger,
+            presence: presence
         )
     }
 
@@ -322,21 +343,26 @@ extension AppEnvironment {
     /// Read the storage gate and the accounts, and choose the root screen.
     func refreshAppState() async {
         let wasOpen = isStoreOpen
+        let wasWhole = storageStatus?.isOpen == true
         do {
             rootState = try await resolveRootState()
         } catch {
             rootState = .failed(error.localizedDescription)
         }
-        if !wasOpen, isStoreOpen {
+        // Again from `call` to `unlocked`: libtacky built the accounts'
+        // full sessions beside the call's, and they want the same.
+        if (!wasOpen && isStoreOpen) || (!wasWhole && storageStatus?.isOpen == true) {
             await storeOpened()
         }
     }
 
     /// The backend builds its log, setting, account and conn modules when the
     /// store opens; a frame for one of them before that is a Tcl bgerror
-    /// ("delegates method ... to undefined component"), and is lost.
-    private var isStoreOpen: Bool {
-        storageStatus?.isOpen == true
+    /// ("delegates method ... to undefined component"), and is lost. They
+    /// are there in `call` too (accounts.db is open; only the per-account
+    /// stores are not), so a wake's call can take the settings and `conn`.
+    var isStoreOpen: Bool {
+        storageStatus?.isReadable == true
     }
 
     /// What a closed store could not take: the backend's log level, the
@@ -379,9 +405,17 @@ extension AppEnvironment {
             lockInfo = try? await runtime.api.storageLockInfo()
             return .locked
 
+        case .call:
+            // The call tier alone, opened by a background wake (K1) for a
+            // call answered on the lock screen: the messages are not open,
+            // and nobody has passed the lock screen. The UI never shows in
+            // `call`; the PIN or Face ID opens the main tier beside the call.
+            lockInfo = try? await runtime.api.storageLockInfo()
+            return .locked
+
         case .unlocked:
-            // Opened by a background wake, not by the person: the lock
-            // screen stays (H2).
+            // Opened by a background wake, not by the person (an unsplit
+            // store, which the wake opens whole): the lock screen stays (H2).
             guard pinGatePassed else {
                 lockInfo = try? await runtime.api.storageLockInfo()
                 return .locked
@@ -400,17 +434,64 @@ extension AppEnvironment {
 
 // MARK: - PIN and the storage gate
 extension AppEnvironment {
-    /// A fresh install: encrypt the store under the PIN, bind the PIN slot
-    /// to this device's key, and add the device slot for biometrics and
-    /// background wakes. Returns the error text, or nil.
+    /// What a PIN unlock came to (`unlock(pin:)`).
+    enum PinUnlockResult: Equatable {
+        case opened
+        /// The backend refused, in its words ("incorrect pin"): a miss,
+        /// which `AppPinPolicy` counts.
+        case refused(String)
+        /// Face ID, Touch ID or the passcode did not confirm the person, or
+        /// the key behind them did not open: not a PIN miss. Empty when the
+        /// person cancelled the sheet.
+        case notPresent(String)
+    }
+
+    /// The person did not confirm (`askForThePerson`), with the words to show.
+    private struct PresenceDeclined: Error {
+        let text: String
+    }
+
+    /// The sheet's line for the one prompt of an unlock or of the PIN setup.
+    private static var presenceReason: String {
+        String(localized: "PinCode.biometrics.reason", defaultValue: "Unlock another.im")
+    }
+
+    /// A fresh install: encrypt the store under the PIN and split it in two
+    /// tiers. accounts.db keeps the key K1 opens -- the PIN bound to
+    /// `AppDeviceKey`, and its device slot, which a call answered on the
+    /// lock screen opens -- and every account's own store goes under a key
+    /// only the PIN with K2 (`AppPresenceKey`, behind Face ID, Touch ID or
+    /// the passcode) or K2 alone opens. The one prompt comes before anything
+    /// is written, so a cancelled one leaves a plaintext store to try again
+    /// with. A phone with no passcode cannot ask for the person: its store
+    /// stays one tier, as before 1.0.4, and the first unlock after a
+    /// passcode is set splits it. Returns the error text, or nil.
     @discardableResult
     func setupPin(_ pin: String) async -> String? {
         do {
             let runtime = try xmppRuntime()
             let deviceKey = try AppDeviceKey.loadOrCreate()
+            var presenceKey: Data?
+            if presence.isAvailable() {
+                let context = LAContext()
+                do {
+                    try await askForThePerson(context, policy: .deviceOwnerAuthentication)
+                } catch {
+                    return String(
+                        localized: "PinCode.presence.needed",
+                        defaultValue: "Your messages are kept for Face ID, Touch ID or your iPhone passcode beside the PIN. Try again, and confirm it when asked."
+                    )
+                }
+                presenceKey = try presence.loadOrCreate(context)
+            }
             try await runtime.api.storageEncrypt(pin: pin)
-            try await runtime.api.storageSetPin(pin, deviceKey: deviceKey)
-            try await runtime.api.storageSetDeviceKey(deviceKey)
+            if let presenceKey {
+                // A store of no accounts yet: the split has nothing to
+                // re-encrypt, only the main keyring to write.
+                try await runtime.api.storageSplit(pin: pin, mainKey: presenceKey, mainDeviceKey: presenceKey)
+            }
+            try await runtime.api.storageSetPin(pin, deviceKey: deviceKey, mainDeviceKey: presenceKey)
+            try await runtime.api.storageSetDeviceKey(deviceKey, mainKey: presenceKey)
             try? await runtime.api.storageSetAutolock(seconds: 0)
             pinGatePassed = true
             await onUnlocked()
@@ -422,65 +503,198 @@ extension AppEnvironment {
         }
     }
 
-    /// Open the locked store with the PIN. Returns the error text, or nil.
-    @discardableResult
-    func unlock(pin: String) async -> String? {
+    /// Open the store with the PIN, and Face ID, Touch ID or the passcode
+    /// for K2 in the same unlock: one `LAContext`, evaluated once, is what
+    /// the enclave takes for the key, so the person sees one sheet. From
+    /// `locked` the request opens both tiers; from `call` (a call answered
+    /// on the lock screen, perhaps still on) it opens the main tier beside
+    /// the call, which libtacky keeps on its session until it ends. An
+    /// unsplit store is split right after (`onSplitting` lets the PIN screen
+    /// say so: every account's store is re-encrypted).
+    func unlock(pin: String, onSplitting: (() -> Void)? = nil) async -> PinUnlockResult {
         personUnlocking = true
         defer { personUnlocking = false }
         do {
             let runtime = try xmppRuntime()
             if let refusal = try await relockForThePerson(runtime) {
-                return refusal
+                return .refused(refusal)
             }
-            let info = try await runtime.api.storageLockInfo()
+            var status = try await runtime.api.storageStatus()
+            var info = try await runtime.api.storageLockInfo()
+            // From `call` the backend checks the PIN against the main tier's
+            // PIN slot only, and a store split by a biometric unlock has
+            // none until the next PIN unlock adds it: the call tier checks
+            // the PIN then, from `locked`, unless a call is on, which
+            // locking would drop -- K2 alone opens the main tier then, as
+            // Face ID alone does, and the slot is added at a later unlock.
+            let pinUnchecked = status == .call && info.split && !info.mainSlots.contains("pin")
+            if pinUnchecked, calls?.hasLiveCall != true {
+                try await runtime.api.storageLock()
+                status = .locked
+                info = try await runtime.api.storageLockInfo()
+            }
+            let context = LAContext()
+            if info.split || presence.isAvailable() {
+                try await askForThePerson(context, policy: .deviceOwnerAuthentication)
+            }
+            let presenceKey = try presenceKey(context, split: info.split)
             let deviceKey = info.hardware.contains("pin") ? try AppDeviceKey.load() : nil
-            try await runtime.api.storageUnlock(pin: pin, deviceKey: deviceKey)
+            if status == .call, info.split, !info.mainSlots.contains("pin") {
+                try await runtime.api.storageUnlock(deviceKey: nil, mainKey: presenceKey)
+            } else {
+                try await runtime.api.storageUnlock(pin: pin, deviceKey: deviceKey, mainDeviceKey: presenceKey, mainKey: presenceKey)
+            }
+            if !info.split, let presenceKey {
+                await splitAfterUnlock(runtime, onSplitting: onSplitting) {
+                    try await runtime.api.storageSplit(pin: pin, deviceKey: deviceKey, mainKey: presenceKey, mainDeviceKey: presenceKey)
+                }
+            }
             pinGatePassed = true
             await onUnlocked()
-            return nil
+            return .opened
+        } catch let declined as PresenceDeclined {
+            return .notPresent(declined.text)
         } catch {
             logger.log("[storage]", .warn, "unlock failed", ["error": error.localizedDescription])
-            return XMPPError.from(error).message
+            return .refused(XMPPError.from(error).message)
         }
     }
 
-    /// Whether the device slot exists and the device can prompt for biometrics.
+    /// Whether the device slot opens everything and the device can prompt
+    /// for biometrics.
     var canUnlockWithBiometrics: Bool {
-        guard lockInfo?.hasDeviceSlot == true else { return false }
+        guard lockInfo?.deviceSlotOpensEverything == true else { return false }
         var error: NSError?
         return LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error)
     }
 
-    /// Face ID / Touch ID, then the device slot. Returns the error text, or nil.
+    /// Face ID / Touch ID, then the device slots: K1 for the call tier (not
+    /// asked again from `call`) and K2 from the same context for the main
+    /// tier. An unsplit store is split right after with K2 alone; its main
+    /// PIN slot is added at the next PIN unlock. Returns the error text, nil
+    /// on success, empty when the person cancelled the sheet.
     @discardableResult
-    func unlockWithBiometrics() async -> String? {
+    func unlockWithBiometrics(onSplitting: (() -> Void)? = nil) async -> String? {
         let context = LAContext()
         personUnlocking = true
         defer { personUnlocking = false }
         do {
-            let reason = String(localized: "PinCode.biometrics.reason", defaultValue: "Unlock another.im")
-            let granted = try await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: reason)
-            guard granted else { return String(localized: .pinCodeWrong) }
+            try await askForThePerson(context, policy: .deviceOwnerAuthenticationWithBiometrics)
             let runtime = try xmppRuntime()
             guard let deviceKey = try AppDeviceKey.load() else { return String(localized: .pinCodeWrong) }
             if let refusal = try await relockForThePerson(runtime) {
                 return refusal
             }
-            try await runtime.api.storageUnlock(deviceKey: deviceKey)
+            let info = try await runtime.api.storageLockInfo()
+            let presenceKey = try presenceKey(context, split: info.split)
+            try await runtime.api.storageUnlock(deviceKey: deviceKey, mainKey: presenceKey)
+            if !info.split, let presenceKey {
+                await splitAfterUnlock(runtime, onSplitting: onSplitting) {
+                    try await runtime.api.storageSplit(mainKey: presenceKey)
+                }
+            }
             pinGatePassed = true
             await onUnlocked()
             return nil
+        } catch let declined as PresenceDeclined {
+            return declined.text
         } catch {
             logger.log("[storage]", .warn, "biometric unlock failed", ["error": error.localizedDescription])
             return XMPPError.from(error).message
         }
     }
 
-    /// The store a background wake opened is locked again before the person
-    /// unlocks it, since only an unlock checks the PIN -- unless a call is
-    /// live on it, which locking would drop: then the words to show, and
-    /// the store stays as it is until the call ends. Nil when the store was
-    /// locked already or has been locked now.
+    /// The one prompt of a person's unlock. Throws `PresenceDeclined` with
+    /// the words to show: none when the person cancelled.
+    private func askForThePerson(_ context: LAContext, policy: LAPolicy) async throws {
+        do {
+            try await presence.authenticate(context, policy, Self.presenceReason)
+        } catch {
+            if let refusal = error as? LAError {
+                switch refusal.code {
+                case .userCancel, .systemCancel, .appCancel, .userFallback:
+                    throw PresenceDeclined(text: "")
+
+                case .passcodeNotSet:
+                    throw PresenceDeclined(text: String(
+                        localized: "PinCode.presence.noPasscode",
+                        defaultValue: "Your messages open with Face ID, Touch ID or the iPhone passcode beside the PIN. Turn the passcode on in Settings."
+                    ))
+
+                default:
+                    break
+                }
+            }
+            logger.log("[storage]", .warn, "the person was not confirmed", ["error": error.localizedDescription])
+            throw PresenceDeclined(text: String(
+                localized: "PinCode.presence.failed",
+                defaultValue: "Face ID, Touch ID or the passcode did not confirm it is you."
+            ))
+        }
+    }
+
+    /// K2 from a context the person evaluated. A split store needs it: a
+    /// key that is gone (or that the enclave will not open) is said so, and
+    /// is not a PIN miss. An unsplit store gets one made, for the split that
+    /// follows the unlock -- unless the phone cannot ask for the person (no
+    /// passcode) or the enclave would not make one: nil then, logged, and the
+    /// store stays one tier as before.
+    private func presenceKey(_ context: LAContext, split: Bool) throws -> Data? {
+        if split {
+            let key: Data?
+            do {
+                key = try presence.load(context)
+            } catch {
+                logger.log("[storage]", .error, "the presence key did not open", ["error": error.localizedDescription])
+                key = nil
+            }
+            guard let key else {
+                throw PresenceDeclined(text: String(
+                    localized: "PinCode.presence.missing",
+                    defaultValue: "The key on this iPhone that opens your messages did not open. Without it they cannot be read here; Forgot PIN? starts over."
+                ))
+            }
+            return key
+        }
+        guard presence.isAvailable() else { return nil }
+        do {
+            return try presence.loadOrCreate(context)
+        } catch {
+            logger.log("[storage]", .error, "no presence key: the store stays one tier", ["error": error.localizedDescription])
+            return nil
+        }
+    }
+
+    /// The one-time move of an unsplit store to two tiers, on the person's
+    /// first unlock after the update -- never on a background wake, since it
+    /// needs K2 and K2 needs the person. libtacky stages it (every account's
+    /// store re-encrypted under the new key, renamed in all at once, finished
+    /// at the next start if the app dies on the way), and the sessions come
+    /// back after it with MAM catching up. The store is open already: a
+    /// split that fails leaves it one tier, as it was, and the next unlock
+    /// tries again.
+    private func splitAfterUnlock(
+        _ runtime: XMPPRuntime,
+        onSplitting: (() -> Void)?,
+        _ split: () async throws -> Void
+    ) async {
+        onSplitting?()
+        do {
+            try await split()
+            logger.log("[storage]", .info, "store split into the call and main tiers")
+        } catch {
+            logger.log("[storage]", .error, "store split failed; it stays one tier", ["error": error.localizedDescription])
+        }
+    }
+
+    /// An unsplit store a background wake opened (`unlocked`, the device key
+    /// alone) is locked again before the person unlocks it, since only an
+    /// unlock checks the PIN -- unless a call is live on it, which locking
+    /// would drop: then the words to show, and the store stays as it is
+    /// until the call ends. Nil when the store was not `unlocked` or has been
+    /// locked now. A split store never needs it: a wake opens its call tier
+    /// only (`call`), and the person's unlock opens the main tier beside the
+    /// call, which keeps it.
     private func relockForThePerson(_ runtime: XMPPRuntime) async throws -> String? {
         guard try await runtime.api.storageStatus() == .unlocked else { return nil }
         if calls?.hasLiveCall == true {
@@ -492,10 +706,12 @@ extension AppEnvironment {
 
     /// A store a background wake opened, with nobody past the lock screen
     /// and no call on it any more, is locked again: at rest it is as locked
-    /// as it was before the call came (H2).
+    /// as it was before the call came (H2). `call` on a split store,
+    /// `unlocked` on one from before the split; not while the person's own
+    /// unlock runs, which opens it from `call`.
     private func relockAfterBackgroundWake() async {
-        guard !pinGatePassed, calls?.hasLiveCall != true, let runtime,
-              (try? await runtime.api.storageStatus()) == .unlocked
+        guard !pinGatePassed, !personUnlocking, calls?.hasLiveCall != true, let runtime,
+              let status = try? await runtime.api.storageStatus(), status == .unlocked || status == .call
         else { return }
         do {
             try await runtime.api.storageLock()
@@ -504,7 +720,9 @@ extension AppEnvironment {
         }
     }
 
-    /// Open the store without the person, for a wake in the background.
+    /// Open the store without the person, for a wake in the background: K1
+    /// alone, which on a split store opens the call tier only (`call`) --
+    /// the accounts sign in for the call, the messages stay closed.
     /// `pinGatePassed` is left as it is: the UI does not open with it.
     private func unlockInBackground() async throws {
         let runtime = try xmppRuntime()
@@ -543,7 +761,7 @@ extension AppEnvironment {
 
     /// Forgot the PIN: destroy the store -- every account, its history and
     /// its keys on this phone; the accounts stay on their servers -- and
-    /// forget the device key its PIN slot was bound to, so the app starts
+    /// forget both device keys its PIN slots were bound to, so the app starts
     /// over at the PIN setup. The way out of a store no PIN opens, such as
     /// one restored onto another phone from a backup made before the profile
     /// was kept out of backups (review 2026-09-29, M3); `storage destroy`
@@ -555,6 +773,7 @@ extension AppEnvironment {
             await calls?.terminateActiveCall()
             try await runtime.api.storageDestroy()
             AppDeviceKey.reset()
+            presence.reset()
             AppPinPolicy.recordSuccess()
             pinGatePassed = false
             accounts = []
@@ -826,14 +1045,16 @@ extension AppEnvironment {
     private func prepareForIncomingVoIPPush() async {
         logger.log("[push]", .trace, "VoIP push: preparing")
         await bootstrap()
-        guard let runtime, (try? await runtime.api.storageStatus()) == .unlocked else { return }
+        guard let runtime, (try? await runtime.api.storageStatus())?.isReadable == true else { return }
         await runtime.resumeAccounts()
         await runtime.networkChanged()
     }
 
     /// The person answered a call the push rang while the store was locked:
     /// open it with the device key and bring the accounts up, so the call's
-    /// propose arrives and is accepted. The UI stays behind the PIN, and the
+    /// propose arrives and is accepted. On a split store that is the call
+    /// tier only (`call`): the accounts sign in with the calls' modules and
+    /// no history, roster or OMEMO keys. The UI stays behind the PIN, and the
     /// store locks again when the call is over (`relockAfterBackgroundWake`).
     /// False when it could not be opened.
     func unlockToAnswer() async -> Bool {
@@ -854,8 +1075,9 @@ extension AppEnvironment {
         return true
     }
 
+    /// The push module lives in the per-account stores: not in `call`.
     private func removePushTarget(_ node: String) async {
-        guard let runtime else { return }
+        guard let runtime, storageStatus?.isOpen == true else { return }
         for account in accounts where account.enabled {
             await runtime.api.pushRemoveTarget(account.bareJID.rawValue, serviceJID: AppPushConfiguration.serviceJID, node: node)
         }
@@ -1037,11 +1259,12 @@ extension AppEnvironment {
             await refreshAppState()
             clientScopeRevision &+= 1
 
-        case .storageUnlocked:
-            // A background wake's unlock (the device key alone) leaves the
-            // lock screen where it is: only the person passing it opens the
-            // app (review 2026-09-29, H2).
-            if rootState == .locked, pinGatePassed {
+        case .storageUnlocked(let tier):
+            // A background wake's unlock (the device key alone; `call` on a
+            // split store) leaves the lock screen where it is: only the
+            // person passing it opens the app (review 2026-09-29, H2), and
+            // only the main tier is the app's.
+            if tier != "call", rootState == .locked, pinGatePassed {
                 await onUnlocked()
             }
 

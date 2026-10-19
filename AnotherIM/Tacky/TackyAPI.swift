@@ -287,19 +287,62 @@ extension TackyAPI {
         StorageLockInfo(try await backend.request(TackyWire.Storage.info()))
     }
 
-    /// Open a locked store with the PIN slot; `deviceKey` (32 bytes) when the
-    /// slot was bound to the device. Rejects with the backend's words.
-    func storageUnlock(pin: String, deviceKey: Data?) async throws {
-        _ = try await backend.request(TackyWire.Storage.unlock(deviceKey: deviceKey, pin: pin))
+    /// Open a locked store with the PIN slot; `deviceKey` (32 bytes, K1) when
+    /// the slot was bound to the device. On a split store (libtacky 1.0.4)
+    /// `mainDeviceKey` is K2 as bound into the main tier's PIN slot and
+    /// `mainKey` K2 for its device slot; without either the request opens
+    /// the call tier only (`call`), and from `call` it opens the main tier.
+    /// Both are ignored by an unsplit store. Rejects with the backend's
+    /// words; "incorrect pin" after a split unlock from `locked` leaves the
+    /// store in `call`.
+    func storageUnlock(pin: String, deviceKey: Data?, mainDeviceKey: Data? = nil, mainKey: Data? = nil) async throws {
+        _ = try await backend.request(TackyWire.Storage.unlock(
+            deviceKey: deviceKey,
+            mainDeviceKey: mainDeviceKey,
+            mainKey: mainKey,
+            pin: pin
+        ))
     }
 
     func storageUnlock(passphrase: String) async throws {
         _ = try await backend.request(TackyWire.Storage.unlock(passphrase: passphrase))
     }
 
-    /// Open the store with the device slot alone (a Keychain key behind biometrics).
-    func storageUnlock(deviceKey: Data) async throws {
-        _ = try await backend.request(TackyWire.Storage.unlock(key: deviceKey))
+    /// Open the store with the device slot (K1, `key`), and on a split store
+    /// the main tier's device slot with K2 (`mainKey`). K1 alone is a
+    /// background wake's: `call` on a split store. From `call` the call tier
+    /// is not asked again, so K2 alone is enough.
+    func storageUnlock(deviceKey: Data?, mainKey: Data? = nil) async throws {
+        _ = try await backend.request(TackyWire.Storage.unlock(key: deviceKey, mainKey: mainKey))
+    }
+
+    /// Split an unlocked, unsplit store into the call tier (accounts.db, its
+    /// key unchanged) and the main tier (every per-account store re-encrypted
+    /// under a new key, keyring `data.keys`), with a main slot for each
+    /// secret given: `pin` (checked against the call tier, with `deviceKey`
+    /// when its PIN slot is bound) bound to `mainDeviceKey`, `mainKey` for
+    /// the device slot, `passphrase`. A staged migration: it takes as long
+    /// as re-writing every account's history.
+    func storageSplit(
+        pin: String? = nil,
+        deviceKey: Data? = nil,
+        mainKey: Data? = nil,
+        mainDeviceKey: Data? = nil,
+        passphrase: String? = nil
+    ) async throws {
+        _ = try await backend.request(TackyWire.Storage.split(
+            deviceKey: deviceKey,
+            mainDeviceKey: mainDeviceKey,
+            mainKey: mainKey,
+            passphrase: passphrase,
+            pin: pin
+        ))
+    }
+
+    /// Add the main tier's passphrase slot on a split store whose passphrase
+    /// opens the call tier but not yet the main one.
+    func storageSetPassphrase(_ passphrase: String) async throws {
+        _ = try await backend.request(TackyWire.Storage.setPassphrase(passphrase: passphrase))
     }
 
     /// Encrypt a plaintext store now, under this passphrase (the first
@@ -314,17 +357,20 @@ extension TackyAPI {
         _ = try await backend.request(TackyWire.Storage.encrypt(pin: pin))
     }
 
-    /// Add or replace the PIN slot, two-factor with 32 host-held bytes.
-    func storageSetPin(_ pin: String, deviceKey: Data?) async throws {
-        _ = try await backend.request(TackyWire.Storage.setPin(pin: pin, deviceKey: deviceKey))
+    /// Add or replace the PIN slot, two-factor with 32 host-held bytes (K1);
+    /// on a split store the main tier's too, bound to `mainDeviceKey` (K2).
+    func storageSetPin(_ pin: String, deviceKey: Data?, mainDeviceKey: Data? = nil) async throws {
+        _ = try await backend.request(TackyWire.Storage.setPin(pin: pin, deviceKey: deviceKey, mainDeviceKey: mainDeviceKey))
     }
 
     func storageClearPin() async throws {
         _ = try await backend.request(TackyWire.Storage.clearPin())
     }
 
-    func storageSetDeviceKey(_ key: Data) async throws {
-        _ = try await backend.request(TackyWire.Storage.setDeviceKey(key: key))
+    /// The device slot (K1); a split store needs `mainKey` (K2) for the
+    /// main tier's device slot beside it.
+    func storageSetDeviceKey(_ key: Data, mainKey: Data? = nil) async throws {
+        _ = try await backend.request(TackyWire.Storage.setDeviceKey(key: key, mainKey: mainKey))
     }
 
     func storageClearDeviceKey() async throws {

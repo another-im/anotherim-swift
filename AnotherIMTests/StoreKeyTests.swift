@@ -1,4 +1,6 @@
+import CryptoKit
 import Foundation
+import LocalAuthentication
 import XCTest
 @testable import AnotherIM
 
@@ -84,5 +86,70 @@ final class DeviceKeyTests: XCTestCase {
         )
         XCTAssertNil(plain, "the plain item is gone once the sealed copy opens")
         XCTAssertEqual(try AppDeviceKey.load(), legacy, "and the sealed copy is what is read from then on")
+    }
+}
+
+/// K2, the key that needs the person: made once, read back only through a
+/// context the person evaluated, and apart from K1. Run through the software
+/// key (`softwareKeyForTests`): the simulator has an enclave, but its key
+/// with `.userPresence` wants a person XCTest cannot be, so the enclave's
+/// path is compiled, not run, here.
+@MainActor
+final class PresenceKeyTests: XCTestCase {
+    override func setUp() async throws {
+        try await super.setUp()
+        AppPresenceKey.softwareKeyForTests = true
+        AppPresenceKey.reset()
+        AppDeviceKey.reset()
+    }
+
+    override func tearDown() async throws {
+        AppPresenceKey.reset()
+        AppDeviceKey.reset()
+        AppPresenceKey.softwareKeyForTests = false
+        try await super.tearDown()
+    }
+
+    /// A context as `authenticate` leaves it, without the sheet the
+    /// simulator under XCTest cannot show.
+    private func evaluatedContext() -> LAContext {
+        let context = LAContext()
+        AppPresenceKey.vouch(for: context)
+        return context
+    }
+
+    func testTheKeyIsMadeOnceAndReadBack() throws {
+        let context = evaluatedContext()
+        XCTAssertNil(try AppPresenceKey.load(context: context))
+        let key = try AppPresenceKey.loadOrCreate(context: context)
+        XCTAssertEqual(key.count, AppPresenceKey.size)
+        XCTAssertEqual(try AppPresenceKey.load(context: context), key)
+        XCTAssertEqual(try AppPresenceKey.loadOrCreate(context: evaluatedContext()), key, "never made twice")
+        AppPresenceKey.reset()
+        XCTAssertNil(try AppPresenceKey.load(context: context))
+    }
+
+    func testTheKeyIsNotHandedOutWithoutAnEvaluatedContext() throws {
+        _ = try AppPresenceKey.loadOrCreate(context: evaluatedContext())
+        XCTAssertThrowsError(try AppPresenceKey.load(context: LAContext())) { error in
+            XCTAssertEqual(error as? AppPresenceKey.KeyError, .notAuthenticated)
+        }
+        XCTAssertThrowsError(try AppPresenceKey.loadOrCreate(context: LAContext()))
+    }
+
+    func testTheTwoKeysAreApartAndResetApart() throws {
+        let callKey = try AppDeviceKey.loadOrCreate()
+        let mainKey = try AppPresenceKey.loadOrCreate(context: evaluatedContext())
+        XCTAssertNotEqual(callKey, mainKey)
+        AppPresenceKey.reset()
+        XCTAssertEqual(try AppDeviceKey.load(), callKey, "K1 stays when K2 goes")
+        XCTAssertNil(try AppPresenceKey.load(context: evaluatedContext()))
+    }
+
+    func testTheSoftwareKeySaysSo() {
+        XCTAssertFalse(AppPresenceKey.isHardwareBacked)
+        XCTAssertFalse(PresenceKeys.system.isHardwareBacked())
+        AppPresenceKey.softwareKeyForTests = false
+        XCTAssertEqual(AppPresenceKey.isHardwareBacked, SecureEnclave.isAvailable)
     }
 }

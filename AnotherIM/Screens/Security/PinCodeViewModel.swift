@@ -8,7 +8,10 @@ enum PinCodeMode: Equatable {
 
 /// The six-digit gate over the backend's keyring (TACKY-MIGRATION.md §8.2):
 /// setup encrypts the store under the PIN and binds it to this device; unlock
-/// opens it with the PIN, or with Face ID / Touch ID through the device slot.
+/// opens it with the PIN together with Face ID, Touch ID or the passcode (one
+/// sheet, for the key that opens the messages), or with Face ID / Touch ID
+/// alone through the device slots. A store from before the two tiers is
+/// split on the first unlock, which the screen says while it runs.
 @MainActor
 final class PinCodeViewModel: ObservableObject {
     @Published private(set) var pinCode = ""
@@ -16,6 +19,9 @@ final class PinCodeViewModel: ObservableObject {
     @Published private(set) var message: String?
     @Published private(set) var isShaking = false
     @Published private(set) var isBusy = false
+    /// While the one-time split runs: the words the screen shows over the
+    /// busy keyboard.
+    @Published private(set) var splittingNotice: String?
 
     let mode: PinCodeMode
 
@@ -66,8 +72,9 @@ final class PinCodeViewModel: ObservableObject {
     func unlockWithBiometrics() async {
         guard canUnlockWithBiometrics, !isBusy else { return }
         isBusy = true
-        let err = await env.unlockWithBiometrics()
+        let err = await env.unlockWithBiometrics(onSplitting: { [weak self] in self?.showSplitting() })
         isBusy = false
+        splittingNotice = nil
         if let err, !err.isEmpty {
             fail(err)
         } else if err == nil {
@@ -142,14 +149,36 @@ final class PinCodeViewModel: ObservableObject {
             return
         }
         isBusy = true
-        let err = await env.unlock(pin: pinCode)
+        let result = await env.unlock(pin: pinCode, onSplitting: { [weak self] in self?.showSplitting() })
         isBusy = false
-        if err != nil {
+        splittingNotice = nil
+        switch result {
+        case .opened:
+            AppPinPolicy.recordSuccess()
+
+        case .refused:
             AppPinPolicy.recordFailure()
             fail(waitMessage() ?? String(localized: .pinCodeWrong))
-        } else {
-            AppPinPolicy.recordSuccess()
+
+        case .notPresent(let text):
+            // Face ID or the passcode was not given: no PIN miss, and a
+            // cancelled sheet says nothing.
+            if text.isEmpty {
+                pinCode = ""
+                updateText()
+            } else {
+                fail(text)
+            }
         }
+    }
+
+    /// The one-time split of a store from before the two tiers: every
+    /// account's store is re-encrypted, which takes a moment.
+    private func showSplitting() {
+        splittingNotice = String(
+            localized: "PinCode.splitting",
+            defaultValue: "Updating your vault… Your messages get a key of their own, which only you can open."
+        )
     }
 
     /// "Try again in …" while a wait runs, else nil.

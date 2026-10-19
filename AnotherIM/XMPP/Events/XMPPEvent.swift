@@ -12,7 +12,9 @@ enum XMPPEventKind: Equatable, Sendable {
     case backendDead(String)
     /// `error <MethodError>` or any `error` event: `{module, method, message}`.
     case backendError(String)
-    case storageUnlocked
+    /// `tier`: `call` (accounts.db only, a background wake's K1), `main`
+    /// (everything open), empty from a backend before 1.0.4 (= `main`).
+    case storageUnlocked(tier: String)
     case storageLocked(reason: String)
     case storageDestroyed
     case settingChanged(key: String, value: String)
@@ -176,7 +178,7 @@ struct XMPPEvent: Equatable, Sendable {
             return .backendError(module.isEmpty ? text : "\(module) \(method): \(text)")
 
         case ("storage", "Unlocked"):
-            return .storageUnlocked
+            return .storageUnlocked(tier: args["tier"].stringValue)
 
         case ("storage", "Locked"):
             return .storageLocked(reason: args["reason"].stringValue)

@@ -25,6 +25,14 @@ import Security
 /// and the enclave from anyone with the files; Face ID is a gate in the UI
 /// over the same key.
 ///
+/// Since libtacky 1.0.4 split the store in two tiers this key, K1, opens
+/// the call tier only: accounts.db, which the lock screen's call needs. The
+/// messages -- every account's own store -- are under a second keyring that
+/// only `AppPresenceKey` (K2, an enclave key that needs Face ID, Touch ID or
+/// the passcode) opens, with the PIN or alone; what is said above of the
+/// `device` slot opening the store with this key alone is now true of
+/// accounts.db alone. K1 itself is unchanged, so the call tier's slots are.
+///
 /// Until 2026-10-10 the bytes were a plain Keychain item (`device-key-v1`);
 /// `load` moves one it finds into the enclave, the same bytes, so the
 /// keyring's slots stay as they are, and drops it once the sealed copy has

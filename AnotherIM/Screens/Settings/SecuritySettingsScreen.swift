@@ -4,8 +4,9 @@ import SwiftUI
 
 /// The app lock (porting guide A6, TACKY-MIGRATION.md §8.2): the auto-lock
 /// delay (`storage set_autolock`; the app runs the timer), *Lock now* (`storage lock`) and
-/// a note on Face ID / Touch ID, which opens the store through the device
-/// slot. The per-account OMEMO devices and certificates are on each account's
+/// a note on Face ID / Touch ID and the key that opens the messages
+/// (`AppPresenceKey`: the Secure Enclave's, or a software one the note says
+/// is not hardware-protected; none on a phone without a passcode). The per-account OMEMO devices and certificates are on each account's
 /// Security page (AccountSecurityScreen). Below
 /// them, the certificates accepted app-wide (AccountCertificatesSection with
 /// no account).
@@ -84,7 +85,7 @@ private extension SecuritySettingsScreen {
         } footer: {
             Text(String(
                 localized: "Security.autolock.footer",
-                defaultValue: "The PIN is asked again when you come back after this long in the background. The vault is also locked whenever you choose Lock now."
+                defaultValue: "The PIN is asked again when you come back after this long in the background. The vault is also locked whenever you choose Lock now. A call answered from the lock screen opens only what the call needs."
             ))
         }
     }
@@ -118,16 +119,40 @@ private extension SecuritySettingsScreen {
                 }
             )
         } footer: {
-            Text(biometryAvailable
-                ? String(
-                    localized: "Security.biometrics.footer.available",
-                    defaultValue: "The lock screen offers it beside the PIN. The vault opens with a key kept in this device's Secure Enclave-backed keychain; nothing leaves the device."
-                )
-                : String(
-                    localized: "Security.biometrics.footer.unavailable",
-                    defaultValue: "Not set up on this device, or not allowed for this app in System Settings. The PIN always works."
-                ))
+            VStack(alignment: .leading, spacing: 8) {
+                Text(biometryAvailable
+                    ? String(
+                        localized: "Security.biometrics.footer.available",
+                        defaultValue: "Your messages open only with you here: the PIN with Face ID, Touch ID or the passcode, or Face ID or Touch ID alone, by a key the Secure Enclave releases only to you. Calls can still be answered from the lock screen."
+                    )
+                    : String(
+                        localized: "Security.biometrics.footer.unavailable",
+                        defaultValue: "Not set up on this device, or not allowed for this app in System Settings. The PIN always works."
+                    ))
+                if let presenceNote {
+                    Text(presenceNote)
+                }
+            }
         }
+    }
+
+    /// What is true of the key that opens the messages on this device, when
+    /// it is less than the enclave's: a software key (the simulator), or no
+    /// key at all because the phone has no passcode to ask for.
+    var presenceNote: String? {
+        if !env.presence.isAvailable() {
+            return String(
+                localized: "Security.presence.footer.noPasscode",
+                defaultValue: "This iPhone has no passcode, so it cannot ask for you: your messages open with the PIN and this device's key alone. Turn the passcode on, and the next unlock gives them a key only you can open."
+            )
+        }
+        if !env.presence.isHardwareBacked() {
+            return String(
+                localized: "Security.presence.footer.software",
+                defaultValue: "This device has no Secure Enclave, so the key that opens your messages is not hardware-protected here (simulator)."
+            )
+        }
+        return nil
     }
 
     var autolockBinding: Binding<Int> {

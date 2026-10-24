@@ -102,7 +102,7 @@ targets:
         # The broker the "Sign in via SSO" button suggests (ONE-CLIENT.md
         # 0.3; the sso_broker_url setting wins once set).
         SSO_BROKER_URL: https://sso.gosplan.ee
-        NSFaceIDUsageDescription: Unlock another.im with Face ID instead of the PIN
+        NSFaceIDUsageDescription: Open your messages with Face ID, alone or with the PIN
         NSPhotoLibraryAddUsageDescription: Allow another.im to save pictures you receive
 
     entitlements:
@@ -235,7 +235,11 @@ targets:
         # com.apple.developer.usernotifications.filtering: true
     sources:
       - path: AnotherIMNotificationService
+      # The extension never opens the store (D6), and the key that needs the
+      # person (K2, AppPresenceKey) is the app's alone.
       - path: AnotherIMShared
+        excludes:
+          - AppPresenceKey.swift
     settings:
       groups:
         - sharedVersioning

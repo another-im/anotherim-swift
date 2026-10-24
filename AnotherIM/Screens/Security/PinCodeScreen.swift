@@ -68,6 +68,22 @@ struct PinCodeScreen: View {
             .padding(SharedStyle.Padding.default)
             .disabled(viewModel.isBusy)
             .skeleton { viewModel.isBusy }
+
+            // The one-time split of a store from before the two tiers,
+            // above the busy keyboard rather than redacted with it.
+            if let notice = viewModel.splittingNotice {
+                VStack(spacing: SharedStyle.Spacing.big) {
+                    ProgressView()
+                    Text(notice)
+                        .font(SharedStyle.Fonts.body2)
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(SharedStyle.Colors.Text.main)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(SharedStyle.Padding.default)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+                .padding(.horizontal, 32)
+            }
         }
         .navigationBarBackButtonHidden()
         .confirmationDialog(

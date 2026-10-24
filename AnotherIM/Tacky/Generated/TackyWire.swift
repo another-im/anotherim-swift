@@ -2493,15 +2493,24 @@ enum TackyTypes {
         /// Whether the last unlock found the autolock delay set with the key. False when it was edited in the keyring file, changed by a slot deleted from it, set while locked, or carried over from an older keyring. libtacky runs no timer: the host locks after `autolock` itself, and decides whether to trust an unvouched value (ask the user, lock sooner). True before any unlock in this process.
         var autolockVerified: Bool?
         var hardware: [String]?
+        /// Since 1.0.4. The main keyring's slots that need the 32 bytes the device holds (K2); on a store not split, `hardware`.
+        var mainHardware: [String]?
+        /// Since 1.0.4. The main keyring's slots; on a store not split, `slots`.
+        var mainSlots: [String]?
         var slots: [String]?
+        /// Since 1.0.4. Whether the store is in two tiers: accounts.db (the call tier) and the per-account stores (the main tier, keyring data.keys) under keys of their own.
+        var split: Bool?
+        /// Since 1.0.4. What is open: `none` (plaintext or locked), `call` (accounts.db only) or `main` (everything; an unlocked store that is not split).
+        var tier: String?
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
 
-    /// The store's state word, a bare string (`storage status`).
+    /// The store's state word, a bare string (`storage status`). Since 1.0.4 `call`: the call tier is open and the per-account stores are closed; only calls work.
     enum StorageStatus: Equatable, Hashable, Sendable, TackyWireValue, Codable {
         case locked
         case plaintext
+        case call
         case unlocked
         case pendingEncrypt
         case pendingDecrypt
@@ -2509,12 +2518,13 @@ enum TackyTypes {
         case other(String)
 
         /// Every word the schema lists, in its order.
-        static let known: [StorageStatus] = [.locked, .plaintext, .unlocked, .pendingEncrypt, .pendingDecrypt]
+        static let known: [StorageStatus] = [.locked, .plaintext, .call, .unlocked, .pendingEncrypt, .pendingDecrypt]
 
         init(wire: String) {
             switch wire {
             case "locked": self = .locked
             case "plaintext": self = .plaintext
+            case "call": self = .call
             case "unlocked": self = .unlocked
             case "pending-encrypt": self = .pendingEncrypt
             case "pending-decrypt": self = .pendingDecrypt
@@ -2526,6 +2536,7 @@ enum TackyTypes {
             switch self {
             case .locked: return "locked"
             case .plaintext: return "plaintext"
+            case .call: return "call"
             case .unlocked: return "unlocked"
             case .pendingEncrypt: return "pending-encrypt"
             case .pendingDecrypt: return "pending-decrypt"
@@ -5080,10 +5091,20 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
+    /// `storage Split`: The store was split into two tiers.
+    struct StorageSplitEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "storage", name: "Split")
+
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
     /// `storage Unlocked`: The store unlocked.
     struct StorageUnlockedEvent: Equatable, Sendable {
         static let event = TackyEventName(module: "storage", name: "Unlocked")
 
+        /// Since 1.0.4. `call` (accounts.db open, per-account stores closed) or `main` (everything open).
+        var tier: String?
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -8970,7 +8991,11 @@ extension TackyTypes.StorageInfoReply: TackyWireValue, Codable {
             autolock: value["autolock"].isNull ? nil : Int(fromWire: value["autolock"]),
             autolockVerified: value["autolockVerified"].isNull ? nil : Bool(fromWire: value["autolockVerified"]),
             hardware: value["hardware"].isNull ? nil : [String](fromWire: value["hardware"]),
+            mainHardware: value["mainHardware"].isNull ? nil : [String](fromWire: value["mainHardware"]),
+            mainSlots: value["mainSlots"].isNull ? nil : [String](fromWire: value["mainSlots"]),
             slots: value["slots"].isNull ? nil : [String](fromWire: value["slots"]),
+            split: value["split"].isNull ? nil : Bool(fromWire: value["split"]),
+            tier: value["tier"].isNull ? nil : String(fromWire: value["tier"]),
             raw: value
         )
     }
@@ -8980,7 +9005,11 @@ extension TackyTypes.StorageInfoReply: TackyWireValue, Codable {
         if let value = self.autolock { out["autolock"] = value.wireValue }
         if let value = self.autolockVerified { out["autolockVerified"] = value.wireValue }
         if let value = self.hardware { out["hardware"] = value.wireValue }
+        if let value = self.mainHardware { out["mainHardware"] = value.wireValue }
+        if let value = self.mainSlots { out["mainSlots"] = value.wireValue }
         if let value = self.slots { out["slots"] = value.wireValue }
+        if let value = self.split { out["split"] = value.wireValue }
+        if let value = self.tier { out["tier"] = value.wireValue }
         return .object(out)
     }
 
@@ -14063,13 +14092,36 @@ extension TackyTypes.StorageMigrateProgressEvent: TackyEventArgs, Codable {
     }
 }
 
-extension TackyTypes.StorageUnlockedEvent: TackyEventArgs, Codable {
+extension TackyTypes.StorageSplitEvent: TackyEventArgs, Codable {
     init(fromWire value: JSONValue) {
         self.init(raw: value)
     }
 
     var wireValue: JSONValue {
         .object(raw.objectValue)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.StorageUnlockedEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            tier: value["tier"].isNull ? nil : String(fromWire: value["tier"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        if let value = self.tier { out["tier"] = value.wireValue }
+        return .object(out)
     }
 
     init(from decoder: Decoder) throws {
@@ -17920,30 +17972,52 @@ enum TackyWire {
         }
 
         /// Add or replace the device key slot.
-        static func setDeviceKey(key: Data) -> TackyRequestFrame<String> {
+        static func setDeviceKey(key: Data, mainKey: Data? = nil) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["key"] = JSONValue.string(key.base64EncodedString())
+            if let value = mainKey { args["mainKey"] = JSONValue.string(value.base64EncodedString()) }
             return TackyRequestFrame<String>(module: "storage", method: "set_device_key", args: args)
         }
 
+        /// Add the main tier's passphrase slot on a split store whose passphrase (checked against the call keyring) opens the call tier but not yet the main one.
+        static func setPassphrase(passphrase: String) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            args["passphrase"] = JSONValue.string(passphrase)
+            return TackyRequestFrame<String>(module: "storage", method: "set_passphrase", args: args)
+        }
+
         /// Add or replace the PIN slot.
-        static func setPin(pin: String, deviceKey: Data? = nil) -> TackyRequestFrame<String> {
+        static func setPin(pin: String, deviceKey: Data? = nil, mainDeviceKey: Data? = nil) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["pin"] = JSONValue.string(pin)
             if let value = deviceKey { args["deviceKey"] = JSONValue.string(value.base64EncodedString()) }
+            if let value = mainDeviceKey { args["mainDeviceKey"] = JSONValue.string(value.base64EncodedString()) }
             return TackyRequestFrame<String>(module: "storage", method: "set_pin", args: args)
         }
 
-        /// The store's state word: locked, plaintext, unlocked, pending-encrypt or pending-decrypt. A bare string, not an object: there is no tacky::core::wire schema entry, so it crosses as a JSON string.
+        /// Split an unlocked, unsplit store into the call tier (accounts.db, today's key) and the main tier (every per-account store under a new key, keyring data.keys): the main keyring is written with the slots the given secrets allow, every per-account store is re-encrypted through the staged migration, accounts.db is untouched.
+        static func split(deviceKey: Data? = nil, mainDeviceKey: Data? = nil, mainKey: Data? = nil, passphrase: String? = nil, pin: String? = nil) -> TackyRequestFrame<String> {
+            var args: TackyArgs = [:]
+            if let value = deviceKey { args["deviceKey"] = JSONValue.string(value.base64EncodedString()) }
+            if let value = mainDeviceKey { args["mainDeviceKey"] = JSONValue.string(value.base64EncodedString()) }
+            if let value = mainKey { args["mainKey"] = JSONValue.string(value.base64EncodedString()) }
+            if let value = passphrase { args["passphrase"] = JSONValue.string(value) }
+            if let value = pin { args["pin"] = JSONValue.string(value) }
+            return TackyRequestFrame<String>(module: "storage", method: "split", args: args)
+        }
+
+        /// The store's state word: locked, plaintext, call, unlocked, pending-encrypt or pending-decrypt. A bare string, not an object: there is no tacky::core::wire schema entry, so it crosses as a JSON string.
         static func status() -> TackyRequestFrame<TackyTypes.StorageStatus> {
             TackyRequestFrame<TackyTypes.StorageStatus>(module: "storage", method: "status", args: [:])
         }
 
-        /// Unlock with one of a passphrase, a PIN or a device key.
-        static func unlock(deviceKey: Data? = nil, key: Data? = nil, passphrase: String? = nil, pin: String? = nil) -> TackyRequestFrame<String> {
+        /// Unlock with one of a passphrase, a PIN or a device key. On a split store a request without a main-tier secret opens the call tier only (status `call`); from `call`, a request with one opens the main tier.
+        static func unlock(deviceKey: Data? = nil, key: Data? = nil, mainDeviceKey: Data? = nil, mainKey: Data? = nil, passphrase: String? = nil, pin: String? = nil) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             if let value = deviceKey { args["deviceKey"] = JSONValue.string(value.base64EncodedString()) }
             if let value = key { args["key"] = JSONValue.string(value.base64EncodedString()) }
+            if let value = mainDeviceKey { args["mainDeviceKey"] = JSONValue.string(value.base64EncodedString()) }
+            if let value = mainKey { args["mainKey"] = JSONValue.string(value.base64EncodedString()) }
             if let value = passphrase { args["passphrase"] = JSONValue.string(value) }
             if let value = pin { args["pin"] = JSONValue.string(value) }
             return TackyRequestFrame<String>(module: "storage", method: "unlock", args: args)
@@ -18573,7 +18647,9 @@ enum TackyWire {
         "storage.request_encrypt": .request,
         "storage.set_autolock": .request,
         "storage.set_device_key": .request,
+        "storage.set_passphrase": .request,
         "storage.set_pin": .request,
+        "storage.split": .request,
         "storage.status": .request,
         "storage.unlock": .request,
         "stories.delete": .request,

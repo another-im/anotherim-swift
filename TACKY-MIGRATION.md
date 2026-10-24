@@ -424,6 +424,34 @@ foreground. The old app's files are wiped once by the storage generation
 marker (`AppSharedPaths.prepareCurrentStorage`, `tacky-v1`); nothing of the
 FFI crate's store is read (D1).
 
+Since libtacky 1.0.4 (2026-10-20) the store is split in two tiers (`storage
+split`), so that the device slot no longer opens the messages without the
+person. The call tier is accounts.db (credentials, settings) under
+`accounts.db.keys`, opened as before with `AppDeviceKey` (K1: `pin` bound to
+it, `device` = it), which needs nobody: a call answered on the lock screen
+(`unlockToAnswer` → `unlockInBackground`, `unlock -key K1`) leaves the store
+in `call`, where the accounts sign in with the calls' modules only and the
+root stays `.locked`. The main tier is every `<jid>.aps` (history, roster,
+OMEMO, the attachments' keys) under `data.keys`, whose slots take
+`AppPresenceKey` (K2: 32 bytes ECIES-sealed under a Secure Enclave key with
+`.privateKeyUsage` + `.userPresence`, `WhenUnlockedThisDeviceOnly`): `pin`
+bound to K2 and `device` = K2. The PIN screen evaluates one `LAContext`
+(`.deviceOwnerAuthentication`: Face ID or Touch ID, the passcode as
+fallback) and the enclave takes that context for K2, so the person sees one
+sheet; `unlock {pin, deviceKey: K1, mainDeviceKey: K2, mainKey: K2}` opens
+both tiers from `locked`, and the main tier beside a running call from
+`call` (libtacky keeps that account on its call session until the call
+ends; "A call is on" is said only for an unsplit store a wake opened).
+The biometric button sends `unlock {key: K1, mainKey: K2}`. The setup is
+`encrypt -pin`, `split {pin, mainKey, mainDeviceKey}`, `set_pin {pin,
+deviceKey, mainDeviceKey}`, `set_device_key {key, mainKey}`. An install from
+before is split on the person's first unlock after the update (never on a
+wake), `info.split` false being the sign; a biometric one splits with K2
+alone and its main PIN slot is added at the next PIN unlock. A phone with
+no passcode cannot ask for the person and keeps one tier until one is set;
+Settings → Security says so, and says when the key is a software one.
+`.storageUnlocked` acts only on `tier` `main`.
+
 ### 8.3 Notifications, mute, drafts, blocking (NOTIFY.md)
 
 - **Mute**: the row's `muted`/`muted_until` with the expiry re-applied on the

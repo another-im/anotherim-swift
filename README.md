@@ -91,6 +91,18 @@ device, and the app past its PIN screen. The user's rule behind the layout
 (2026-09-24): a module's repository is cloned and built with `make` from
 it, without the superproject's contents.
 
+## The store and the PIN
+
+The backend's store is in two tiers (libtacky 1.0.4, `storage split`):
+accounts.db, which a call answered on the lock screen opens with the
+device key alone (`AppDeviceKey`), and every account's history, roster and
+keys, which open only with the PIN together with Face ID, Touch ID or the
+passcode, or with Face ID or Touch ID alone, through a second key the
+Secure Enclave releases only inside that authentication
+(`AppPresenceKey`). A store from before is split on the first unlock after
+the update. TACKY-MIGRATION.md §8.2 has the requests. The enclave's path is
+compiled and was not run on a device: the tests take the software key.
+
 ## Push
 
 The app holds two APNs tokens and registers each with the server's App

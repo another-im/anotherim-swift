@@ -240,6 +240,100 @@ final class TackyAPITests: XCTestCase {
         XCTAssertEqual(transport.last("storage", "unlock")?.args["key"].base64Data, key)
     }
 
+    // The two tiers (libtacky 1.0.4): K2 rides beside K1 under its own
+    // names, and a key left out is a key not sent.
+    func testStorageUnlockCarriesTheMainTiersKeysBesideTheCallTiers() async throws {
+        let (api, transport) = try await makeAPI()
+        transport.answerRequests { _ in .null }
+        let callKey = Data(repeating: 1, count: 32)
+        let mainKey = Data(repeating: 2, count: 32)
+        try await api.storageUnlock(pin: "135790", deviceKey: callKey, mainDeviceKey: mainKey, mainKey: mainKey)
+        XCTAssertEqual(transport.last("storage", "unlock")?.args, [
+            "pin": "135790",
+            "deviceKey": .string(callKey.base64EncodedString()),
+            "mainDeviceKey": .string(mainKey.base64EncodedString()),
+            "mainKey": .string(mainKey.base64EncodedString())
+        ])
+
+        try await api.storageUnlock(deviceKey: callKey, mainKey: mainKey)
+        XCTAssertEqual(transport.last("storage", "unlock")?.args, [
+            "key": .string(callKey.base64EncodedString()),
+            "mainKey": .string(mainKey.base64EncodedString())
+        ])
+
+        try await api.storageUnlock(deviceKey: nil, mainKey: mainKey)
+        XCTAssertEqual(transport.last("storage", "unlock")?.args, ["mainKey": .string(mainKey.base64EncodedString())])
+    }
+
+    func testStorageSplitSetPassphraseAndTheSlotsOfBothTiers() async throws {
+        let (api, transport) = try await makeAPI()
+        transport.answerRequests { _ in "" }
+        let callKey = Data(repeating: 1, count: 32)
+        let mainKey = Data(repeating: 2, count: 32)
+        let callB64 = JSONValue.string(callKey.base64EncodedString())
+        let mainB64 = JSONValue.string(mainKey.base64EncodedString())
+
+        try await api.storageSplit(pin: "135790", deviceKey: callKey, mainKey: mainKey, mainDeviceKey: mainKey)
+        let split = try XCTUnwrap(transport.last("storage", "split"))
+        XCTAssertNotNil(split.token)
+        XCTAssertEqual(split.args, ["pin": "135790", "deviceKey": callB64, "mainKey": mainB64, "mainDeviceKey": mainB64])
+
+        try await api.storageSplit(mainKey: mainKey)
+        XCTAssertEqual(transport.last("storage", "split")?.args, ["mainKey": mainB64])
+
+        try await api.storageSetPassphrase("correct horse")
+        XCTAssertEqual(transport.last("storage", "set_passphrase")?.args, ["passphrase": "correct horse"])
+
+        try await api.storageSetPin("135790", deviceKey: callKey, mainDeviceKey: mainKey)
+        XCTAssertEqual(transport.last("storage", "set_pin")?.args, ["pin": "135790", "deviceKey": callB64, "mainDeviceKey": mainB64])
+        try await api.storageSetPin("135790", deviceKey: callKey)
+        XCTAssertEqual(transport.last("storage", "set_pin")?.args, ["pin": "135790", "deviceKey": callB64])
+
+        try await api.storageSetDeviceKey(callKey, mainKey: mainKey)
+        XCTAssertEqual(transport.last("storage", "set_device_key")?.args, ["key": callB64, "mainKey": mainB64])
+        try await api.storageSetDeviceKey(callKey)
+        XCTAssertEqual(transport.last("storage", "set_device_key")?.args, ["key": callB64])
+    }
+
+    func testStorageStatusCallIsReadableButNotOpen() async throws {
+        let (api, transport) = try await makeAPI()
+        transport.answerRequests { _ in "call" }
+        let status = try await api.storageStatus()
+        XCTAssertEqual(status, .call)
+        XCTAssertFalse(status.isOpen, "the per-account stores are closed")
+        XCTAssertTrue(status.isReadable, "accounts.db is open")
+        XCTAssertTrue(StorageStatus.unlocked.isReadable)
+        XCTAssertFalse(StorageStatus.locked.isReadable)
+    }
+
+    func testStorageInfoReadsBothKeyringsAndAnOlderBackendReadsAsOneTier() async throws {
+        let (api, transport) = try await makeAPI()
+        transport.answerRequests { _ in
+            [
+                "slots": ["pin", "device"], "hardware": ["pin"], "autolock": 60,
+                "split": true, "tier": "call", "mainSlots": ["device"], "mainHardware": ["device"]
+            ]
+        }
+        let info = try await api.storageLockInfo()
+        XCTAssertTrue(info.split)
+        XCTAssertEqual(info.tier, "call")
+        XCTAssertEqual(info.mainSlots, ["device"])
+        XCTAssertEqual(info.mainHardware, ["device"])
+        XCTAssertTrue(info.deviceSlotOpensEverything)
+
+        transport.answerRequests { _ in ["slots": ["pin", "device"], "hardware": ["pin"]] }
+        let old = try await api.storageLockInfo()
+        XCTAssertFalse(old.split)
+        XCTAssertEqual(old.tier, "")
+        XCTAssertEqual(old.mainSlots, ["pin", "device"], "one keyring: the same slots")
+        XCTAssertEqual(old.mainHardware, ["pin"])
+        XCTAssertTrue(old.deviceSlotOpensEverything)
+
+        transport.answerRequests { _ in ["slots": ["pin", "device"], "split": true, "mainSlots": ["pin"]] }
+        let mainWithoutDevice = try await api.storageLockInfo()
+        XCTAssertFalse(mainWithoutDevice.deviceSlotOpensEverything, "K1 alone opens only the call tier")
+    }
+
     func testStorageUnlockThrowsTheBackendsWords() async throws {
         let (api, transport) = try await makeAPI()
         transport.onSend = { [weak transport] frame in

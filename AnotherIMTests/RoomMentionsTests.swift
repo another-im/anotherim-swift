@@ -168,6 +168,17 @@ final class RoomMentionsTests: XCTestCase {
         XCTAssertTrue(TackyMessage(["timestamp": 1, "content": ["type": "text", "body": "x"], "mentions_me": .bool(true)]).mentionsMe)
     }
 
+    func testARoomRowsNickIsFromJIDsResource() {
+        // libtacky's rows carry no `nick` (BUG_89_group_message_menu_no_author_actions).
+        let row = TackyMessage(["timestamp": 1, "chat_jid": "room@conf.example?join", "from_jid": "room@conf.example/Amanda"])
+        XCTAssertEqual(row.nick, "Amanda")
+        let given = TackyMessage(["timestamp": 1, "chat_jid": "room@conf.example?join", "from_jid": "room@conf.example/a", "nick": "b"])
+        XCTAssertEqual(given.nick, "b")
+        // A 1:1 or a room's private chat has no nick from the resource.
+        XCTAssertEqual(TackyMessage(["timestamp": 1, "chat_jid": "anna@example.com", "from_jid": "anna@example.com/phone"]).nick, "")
+        XCTAssertEqual(TackyMessage(["timestamp": 1, "chat_jid": "room@conf.example/Amanda", "from_jid": "room@conf.example/Amanda"]).nick, "")
+    }
+
     func testContainsWordFindsALaterWholeWordAfterAPartialOne() {
         XCTAssertTrue(RoomMentions.containsWord("ann", in: "anna and ann"))
         XCTAssertFalse(RoomMentions.containsWord("ann", in: "anna joanne"))

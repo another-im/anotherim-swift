@@ -295,6 +295,7 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
     let jid: String
     /// The sender as stored: bare in a 1:1, `room/nick` in a group chat.
     let fromJID: String
+    /// The author's nick in a room, from `from_jid` when the row does not say it.
     let nick: String
     let ownID: String
     let serverID: String
@@ -343,7 +344,12 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
         unreadable = value["unreadable"].stringValue
         jid = value["jid"].stringValue
         fromJID = value["from_jid"].stringValue
-        nick = value["nick"].stringValue
+        // libtacky's rows leave `nick` unset: in a room the author is
+        // from_jid's resource (`room/nick`; bare in a 1:1).
+        let ownNick = value["nick"].stringValue
+        nick = ownNick.isEmpty && value["chat_jid"].stringValue.hasSuffix("?join")
+            ? RoomAddress.nick(ofOccupant: fromJID) ?? ""
+            : ownNick
         ownID = value["own_id"].stringValue
         serverID = value["server_id"].stringValue
         originID = value["origin_id"].stringValue

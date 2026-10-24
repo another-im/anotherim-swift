@@ -378,6 +378,10 @@ extension AppEnvironment {
         await runtime.api.settingSet("send_chat_states", value: privacySettings.typingStatus ? "1" : "0")
         await runtime.api.settingSet("send_chat_markers", value: privacySettings.deliveryReceipts ? "1" : "0")
         await runtime.api.settingSet("messages_from_strangers", value: privacySettings.messagesFromUnknown ? "1" : "0")
+        // libtacky's OTR secret chats (1.1.0) are on unless turned off, and
+        // this app has no UI for them: an offer would be a chat row it cannot
+        // open. Off, an OTR message is the foreign-encryption notice.
+        await runtime.api.settingSet("otr_enabled", value: "0")
         if isForeground {
             await runtime.resumeAccounts()
             await runtime.setApplicationActive(true)

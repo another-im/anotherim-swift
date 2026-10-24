@@ -162,17 +162,10 @@ final class RoomMentionsTests: XCTestCase {
         XCTAssertEqual(ranges.map { String(body[$0]) }, ["Ben", "Anna"])
     }
 
-    func testMentionsMe() {
-        let byReference = message(body: "hey there", mentions: [["begin": 0, "end": 3, "uri": "xmpp:room@conf.example/me%20too"]])
-        XCTAssertTrue(RoomMentions.mentionsMe(byReference, room: room, myNick: "me too", myJID: "me@example.org"))
-        let byJID = message(body: "x", mentions: [["begin": 0, "end": 1, "uri": "xmpp:me@example.org"]])
-        XCTAssertTrue(RoomMentions.mentionsMe(byJID, room: room, myNick: "zz", myJID: "Me@Example.org"))
-        XCTAssertTrue(RoomMentions.mentionsMe(message(body: "ping Bob, are you there"), room: room, myNick: "bob", myJID: ""))
-        XCTAssertFalse(RoomMentions.mentionsMe(message(body: "bobby"), room: room, myNick: "bob", myJID: ""), "a longer word")
-        XCTAssertFalse(RoomMentions.mentionsMe(message(body: "a b"), room: room, myNick: "a", myJID: ""), "one letter is too noisy")
-        XCTAssertFalse(RoomMentions.mentionsMe(message(body: "bob", outgoing: true), room: room, myNick: "bob", myJID: ""), "our own")
-        let other = message(body: "x", mentions: [["begin": 0, "end": 1, "uri": "xmpp:other@conf.example/bob"]])
-        XCTAssertFalse(RoomMentions.mentionsMe(other, room: room, myNick: "bob", myJID: ""), "another room's bob")
+    func testMentionsMeIsLibtackysWord() {
+        // The body names "bob", but only libtacky's mentions_me decides (noping, roles).
+        XCTAssertFalse(message(body: "ping bob").mentionsMe)
+        XCTAssertTrue(TackyMessage(["timestamp": 1, "content": ["type": "text", "body": "x"], "mentions_me": .bool(true)]).mentionsMe)
     }
 
     func testContainsWordFindsALaterWholeWordAfterAPartialOne() {

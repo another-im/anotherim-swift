@@ -279,7 +279,7 @@ private extension ChatScreenViewMessage {
     }
 
     var mentionsMe: Bool {
-        isGroupChat && authors.mentionsMe(message)
+        isGroupChat && message.mentionsMe
     }
 
     /// Read from the authors model, so a demotion takes the item off rows

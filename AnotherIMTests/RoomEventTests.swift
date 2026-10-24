@@ -194,6 +194,13 @@ final class RoomEventTests: XCTestCase {
         )
     }
 
+    func testMessageStatusCarriesWhyItFailed() {
+        XCTAssertEqual(
+            kind("message", "Status", ["jid": "a@b", "timestamp": 5, "server_status": "failed", "error": "file too large"]),
+            .messageStatus(jid: "a@b", timestamp: 5, serverStatus: "failed", remoteStatus: nil, failReason: nil, encryption: nil, error: "file too large")
+        )
+    }
+
     func testCaptchaChallenge() throws {
         let event = kind("captcha", "Challenge", ["id": "c1", "from": "room@conf.x", "about": "join", "text": "Solve", "known": true,
                                                    "form": ["fields": [["var": "ocr", "type": "text-single", "label": "Text", "value": []]]], "media": [:]])

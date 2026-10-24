@@ -501,6 +501,7 @@ private extension ChatScreenViewMessage {
             quotedBody: message.replyBody,
             retracted: false,
             attachments: [],
+            kind: message.replyKind,
             accentColor: metaColor,
             action: message.replyID.isEmpty ? nil : onOpenReply
         )

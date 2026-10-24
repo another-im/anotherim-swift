@@ -373,8 +373,8 @@ final class RoomViewModel: ObservableObject {
                 startTicking()
             }
 
-        case .authorChanged(let chat, let from, let name) where RoomAddress.room(chat) == roomJID:
-            authors.setName(name, for: from)
+        case .authorChanged(let chat, let names) where RoomAddress.room(chat) == roomJID:
+            for (from, name) in names { authors.setName(name, for: from) }
 
         case .captchaChallenge(let challenge) where RoomAddress.room(challenge.from) == roomJID:
             captcha = challenge

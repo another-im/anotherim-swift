@@ -187,7 +187,11 @@ final class RoomEventTests: XCTestCase {
             kind("message", "ChatState", ["jid": "room@conf.x?join", "state": "composing", "nick": "ann"]),
             .messageChatState(jid: "room@conf.x?join", state: "composing", nick: "ann")
         )
-        XCTAssertEqual(kind("author", "Changed", ["chat": "room@conf.x?join", "from": "room@conf.x/a", "name": "Ann"]), .authorChanged(chat: "room@conf.x?join", from: "room@conf.x/a", name: "Ann"))
+        XCTAssertEqual(kind("author", "Changed", ["chat": "room@conf.x?join", "from": "room@conf.x/a", "name": "Ann"]), .authorChanged(chat: "room@conf.x?join", names: ["room@conf.x/a": "Ann"]))
+        XCTAssertEqual(
+            kind("author", "Changed", ["chat": "room@conf.x?join", "authors": ["room@conf.x/a": "Ann", "room@conf.x/b": "Bob"]]),
+            .authorChanged(chat: "room@conf.x?join", names: ["room@conf.x/a": "Ann", "room@conf.x/b": "Bob"])
+        )
     }
 
     func testCaptchaChallenge() throws {

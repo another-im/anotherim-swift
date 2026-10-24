@@ -135,8 +135,9 @@ enum XMPPEventKind: Equatable, Sendable {
     case room(RoomEvent)
     /// Every `groupcall` event.
     case groupCall(GroupCallEvent)
-    /// `author Changed {chat, from, name}`: how a chat names one of its authors now.
-    case authorChanged(chat: String, from: String, name: String)
+    /// `author Changed {chat, from, name}`, or `{chat, authors}` for several at
+    /// once (since 1.1.0: an archive page, a catch-up): author JID to name.
+    case authorChanged(chat: String, names: [String: String])
     /// `captcha Challenge`: a room (or a server) wants a CAPTCHA answered.
     case captchaChallenge(TackyTypes.CaptchaChallengeEvent)
 
@@ -311,7 +312,9 @@ struct XMPPEvent: Equatable, Sendable {
             return GroupCallEvent.from(event).map(XMPPEventKind.groupCall) ?? .other
 
         case ("author", "Changed"):
-            return .authorChanged(chat: jid.isEmpty ? args["chat"].stringValue : jid, from: args["from"].stringValue, name: args["name"].stringValue)
+            var names = args["authors"].objectValue.mapValues(\.stringValue)
+            if !args["from"].stringValue.isEmpty { names[args["from"].stringValue] = args["name"].stringValue }
+            return .authorChanged(chat: jid.isEmpty ? args["chat"].stringValue : jid, names: names)
 
         case ("captcha", "Challenge"):
             return event.decode(TackyTypes.CaptchaChallengeEvent.self).map(XMPPEventKind.captchaChallenge) ?? .other

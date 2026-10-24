@@ -25,13 +25,23 @@ struct MuteChoice: Identifiable, Equatable, Sendable {
 
 /// The Mute submenu, or Unmute when muted: the same entries on the chat row's
 /// context menu and the chat header's menu. `onMute` sends
-/// `chats mute {acc, jid, until}`, `onUnmute` sends `chats unmute`.
+/// `chats mute {acc, jid, until}`, `onUnmute` unmutes (MuteActions.unmute).
+/// A room's `roomLevel` adds "Every message" while it is on mentions only,
+/// its default, which is not a mute: Unmute is offered only when silenced.
 struct MuteMenuContent: View {
     let isMuted: Bool
+    var roomLevel: RoomPresentation.NotificationMode?
     let onMute: (MuteChoice) -> Void
     let onUnmute: () -> Void
 
     var body: some View {
+        if roomLevel == .mentions {
+            Button(
+                String(localized: "Chat.mute.everyMessage", defaultValue: "Every message"),
+                systemImage: "bell",
+                action: onUnmute
+            )
+        }
         if isMuted {
             Button(
                 String(localized: "Chat.mute.unmute", defaultValue: "Unmute"),
@@ -58,7 +68,24 @@ enum MuteActions {
         await api.chatMute(owner.rawValue, jid: jid, untilSeconds: choice.untilSeconds)
     }
 
+    /// A room's `chats unmute` puts it back on its default, mentions only,
+    /// which is how it came to look muted (BUG_89_room_unmute_keeps_muted):
+    /// a room is unmuted to every message, `notify set -muted 0`.
     static func unmute(api: TackyAPI, owner: BareJID, jid: String) async {
-        await api.chatUnmute(owner.rawValue, jid: jid)
+        if jid.hasSuffix("?join") {
+            await api.notifySet(owner.rawValue, chat: jid, muted: false)
+        } else {
+            await api.chatUnmute(owner.rawValue, jid: jid)
+        }
+    }
+
+    /// A room's level from Group info: every message, mentions only (the
+    /// room's default, `chats unmute`), or nothing (`chats mute` for ever).
+    static func setLevel(_ mode: RoomPresentation.NotificationMode, api: TackyAPI, owner: BareJID, jid: String) async {
+        switch mode {
+        case .all: await unmute(api: api, owner: owner, jid: jid)
+        case .mentions: await api.chatUnmute(owner.rawValue, jid: jid)
+        case .none: await api.chatMute(owner.rawValue, jid: jid, untilSeconds: nil)
+        }
     }
 }

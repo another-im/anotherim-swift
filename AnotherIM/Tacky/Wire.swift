@@ -191,7 +191,8 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
     let invited: Bool
     /// The user closed the chat (`chatlist close`); it comes back with a new message.
     let closed: Bool
-    /// A room's bookmark notification word (`all`, `mentions`, `none`, …); `""` when unsaid.
+    /// The policy as one word (chatlist.tcl): `all` (not muted), `mentions`
+    /// (muted, a mention still alerts: a room's default) or `none`.
     let notify: String
     let raw: JSONValue
 

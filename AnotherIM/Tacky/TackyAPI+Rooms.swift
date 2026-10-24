@@ -180,15 +180,6 @@ extension TackyAPI {
     func bookmarksForceJoin(_ acc: String, jid: String) async {
         await backend.tell(TackyWire.Bookmarks.forceJoin(acc: acc, jid: jid))
     }
-
-    /// XEP-0492: `always`, `on-mention`, `never` or `unspecified`.
-    func bookmarksNotification(_ acc: String, jid: String) async throws -> String {
-        try await backend.call(TackyWire.Bookmarks.getNotification(acc: acc, jid: jid))
-    }
-
-    func bookmarksSetNotification(_ acc: String, jid: String, value: String) async throws {
-        _ = try await backend.request(TackyWire.Bookmarks.setNotification(acc: acc, jid: jid, value: value))
-    }
 }
 
 // MARK: - mucsub (ejabberd)

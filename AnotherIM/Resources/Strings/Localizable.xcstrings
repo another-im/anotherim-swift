@@ -1978,6 +1978,17 @@
         }
       }
     },
+    "Chat.mute.everyMessage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Every message"
+          }
+        }
+      }
+    },
     "Chat.mute.forever" : {
       "extractionState" : "manual",
       "localizations" : {

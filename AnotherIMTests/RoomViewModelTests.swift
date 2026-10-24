@@ -505,7 +505,7 @@ final class RoomViewModelTests: XCTestCase {
     }
 
     func testLetterKeysAreStablePerNick() {
-        let authors = RoomAuthorsModel(room: "team@conf.example.org", account: "me@example.org")
+        let authors = RoomAuthorsModel(room: "team@conf.example.org")
         XCTAssertEqual(authors.letterKey(forNick: "ann"), authors.letterKey(forNick: "ann"))
         XCTAssertNotEqual(authors.letterKey(forNick: "ann"), authors.letterKey(forNick: "bob"))
         XCTAssertEqual(authors.letterKey(forNick: "Анна с пробелом")?.domain, "conf.example.org", "any nick makes a valid key")

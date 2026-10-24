@@ -279,7 +279,7 @@ private extension ChatScreenViewMessage {
     }
 
     var mentionsMe: Bool {
-        isGroupChat && authors.mentionsMe(message)
+        isGroupChat && message.mentionsMe
     }
 
     /// Read from the authors model, so a demotion takes the item off rows
@@ -393,6 +393,10 @@ private extension ChatScreenViewMessage {
         }
 
         if canRetry {
+            // Why it failed, in the words of whatever refused it (libtacky 1.1).
+            if !message.error.isEmpty {
+                Text(message.error)
+            }
             Button(String(localized: .chatMessageActionsRetry), systemImage: "paperplane.fill", action: onRetry)
         }
 

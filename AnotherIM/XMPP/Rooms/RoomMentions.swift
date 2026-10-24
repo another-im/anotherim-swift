@@ -198,19 +198,6 @@ enum RoomMentions {
             .sorted { $0.lowerBound < $1.lowerBound }
     }
 
-    /// Whether a room message names us: a reference to our occupant JID or
-    /// our account, or our nick as a whole word in the text.
-    static func mentionsMe(_ message: TackyMessage, room: String, myNick: String, myJID: String) -> Bool {
-        guard !message.isOutgoing else { return false }
-        for mention in message.mentions {
-            if let nick = nick(fromURI: mention.uri, room: room), !myNick.isEmpty, nick == myNick { return true }
-            if let jid = mention.jid, !myJID.isEmpty, jid.lowercased() == myJID.lowercased() { return true }
-            if mention.uri.lowercased() == "xmpp:\(myJID.lowercased())" { return true }
-        }
-        guard myNick.count >= 2 else { return false }
-        return containsWord(myNick, in: message.body)
-    }
-
     static func containsWord(_ word: String, in text: String) -> Bool {
         var search = text.startIndex ..< text.endIndex
         while let found = text.range(of: word, options: [.caseInsensitive, .diacriticInsensitive], range: search) {

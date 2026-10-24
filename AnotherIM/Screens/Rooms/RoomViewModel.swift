@@ -32,15 +32,12 @@ final class RoomAuthorsModel: ObservableObject {
     @Published private(set) var colors: [String: String] = [:]
     /// nick → real bare JID, where the room shows it.
     @Published private(set) var realJIDs: [String: String] = [:]
-    @Published private(set) var myNick = ""
     /// We may retract others' messages (a moderator, in a room that supports it).
     @Published private(set) var canModerate = false
     let room: String
-    let account: String
 
-    init(room: String = "", account: String = "") {
+    init(room: String = "") {
         self.room = room
-        self.account = account
     }
 
     /// The model of a 1:1 chat: empty, and never publishes.
@@ -73,10 +70,6 @@ final class RoomAuthorsModel: ObservableObject {
         return try? BareJID("n\(String(hash, radix: 16))@\(domain)")
     }
 
-    func mentionsMe(_ message: TackyMessage) -> Bool {
-        !room.isEmpty && RoomMentions.mentionsMe(message, room: room, myNick: myNick, myJID: account)
-    }
-
     func setNames(_ names: [String: String]) {
         if self.names != names { self.names = names }
     }
@@ -92,10 +85,6 @@ final class RoomAuthorsModel: ObservableObject {
 
     func setRealJIDs(_ jids: [String: String]) {
         if realJIDs != jids { realJIDs = jids }
-    }
-
-    func setMyNick(_ nick: String) {
-        if myNick != nick { myNick = nick }
     }
 
     func setCanModerate(_ allowed: Bool) {
@@ -145,7 +134,7 @@ final class RoomViewModel: ObservableObject {
         self.room = room
         self.entry = entry
         state = RoomState(room: room.rawValue, account: owner.rawValue)
-        authors = RoomAuthorsModel(room: room.rawValue, account: owner.rawValue)
+        authors = RoomAuthorsModel(room: room.rawValue)
         if let entry { state.apply(entry: entry) }
     }
 
@@ -317,7 +306,6 @@ final class RoomViewModel: ObservableObject {
 
     private func refreshColors() async {
         let nicks = Set(state.occupants.keys).union(state.members?.compactMap(\.nick) ?? []).filter { !$0.isEmpty && authors.colors[$0] == nil }
-        authors.setMyNick(state.me.nick)
         var jids: [String: String] = [:]
         for occupant in state.occupants.values {
             if let jid = occupant.jid, !jid.isEmpty {
@@ -373,8 +361,8 @@ final class RoomViewModel: ObservableObject {
                 startTicking()
             }
 
-        case .authorChanged(let chat, let from, let name) where RoomAddress.room(chat) == roomJID:
-            authors.setName(name, for: from)
+        case .authorChanged(let chat, let names) where RoomAddress.room(chat) == roomJID:
+            for (from, name) in names { authors.setName(name, for: from) }
 
         case .captchaChallenge(let challenge) where RoomAddress.room(challenge.from) == roomJID:
             captcha = challenge
@@ -423,7 +411,6 @@ final class RoomViewModel: ObservableObject {
         guard next != state else { return }
         state = next
         authors.setCanModerate(next.abilities.canModerateMessages)
-        authors.setMyNick(next.me.nick)
         if let notice = next.notice, notice.id != lastNoticeID {
             lastNoticeID = notice.id
             toast = Self.text(of: notice.kind)

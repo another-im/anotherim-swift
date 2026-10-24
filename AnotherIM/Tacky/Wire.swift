@@ -312,6 +312,10 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
     let occupantID: String
     /// XEP-0372 references, offsets in code points into `body`.
     let mentions: [TackyTypes.Mention]
+    /// Whether the row names us, as libtacky decided when it arrived: the
+    /// rules notifications and `unread_mentions` follow (noping, a role
+    /// mention only from a moderator, our nick in the text).
+    let mentionsMe: Bool
     let styled: JSONValue
     let raw: JSONValue
 
@@ -349,6 +353,7 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
         forwardFrom = value["forward_from"].stringValue
         occupantID = value["occupant_id"].stringValue
         mentions = value["mentions"].arrayValue.map(TackyTypes.Mention.init(fromWire:))
+        mentionsMe = value["mentions_me"].boolValue
         styled = value["styled"]
         raw = value
     }

@@ -1306,7 +1306,7 @@ final class ChatViewModel: ObservableObject {
             guard isThisChat(jid) else { return }
             removeRow(timestamp)
 
-        case .messageStatus(let jid, let timestamp, let serverStatus, let remoteStatus, let failReason, let encryption):
+        case .messageStatus(let jid, let timestamp, let serverStatus, let remoteStatus, let failReason, let encryption, let error):
             guard isThisChat(jid) else { return }
             // Every key the event carries wins, including an empty one.
             patchRow(timestamp) { fields in
@@ -1314,6 +1314,7 @@ final class ChatViewModel: ObservableObject {
                 if let remoteStatus { fields["remote_status"] = .string(remoteStatus) }
                 if let failReason { fields["fail_reason"] = .string(failReason) }
                 if let encryption { fields["encryption"] = .string(encryption) }
+                if let error { fields["error"] = .string(error) }
             }
 
         case .messageReactions(let jid, let timestamp, let reactions):

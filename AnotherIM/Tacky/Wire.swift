@@ -301,6 +301,10 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
     let originID: String
     let thread: String
     let replyBody: String
+    /// What the quoted row is when it is a file (`image`, `video`, `audio`,
+    /// `voice`, `video_note`, `file`, `sticker`), `""` for words: libtacky
+    /// quotes a file by its caption or name in `replyBody`, never its URL.
+    let replyKind: String
     let replyAuthorJID: String
     let replyID: String
     let replyTo: String
@@ -345,6 +349,7 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
         originID = value["origin_id"].stringValue
         thread = value["thread"].stringValue
         replyBody = value["reply_body"].stringValue
+        replyKind = value["reply_kind"].stringValue
         replyAuthorJID = value["reply_author_jid"].stringValue
         replyID = value["reply_id"].stringValue
         replyTo = value["reply_to"].stringValue

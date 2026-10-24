@@ -3,12 +3,15 @@ import UIKit
 
 /// The quote of the message a row answers (XEP-0461): the author, the first
 /// lines of the body, and the thumbnail of its first attachment when the
-/// message carried one (XEP-0264, a `data:` URI in `thumb`).
+/// message carried one (XEP-0264, a `data:` URI in `thumb`). A sent row's
+/// quote has no attachments, only libtacky's `reply_kind`, which gives the
+/// icon and, with no caption or name, the words.
 struct ChatReplyPreview: View {
     let author: String
     let quotedBody: String?
     let retracted: Bool
     let attachments: [TackyAttachment]
+    var kind: String = ""
     let accentColor: Color
     let action: (() -> Void)?
 
@@ -31,6 +34,15 @@ private extension ChatReplyPreview {
         HStack(alignment: .center, spacing: SharedStyle.Spacing.small) {
             if let attachment = previewAttachment {
                 attachmentPreview(attachment)
+            } else if let kindPreview {
+                RoundedRectangle(cornerRadius: SharedStyle.CornerRadius.default)
+                    .fill(accentColor.opacity(0.12))
+                    .overlay(
+                        Image(systemName: kindPreview.icon)
+                            .font(SharedStyle.Fonts.body2)
+                            .foregroundStyle(accentColor)
+                    )
+                    .frame(width: 44, height: 44)
             }
 
             VStack(alignment: .leading, spacing: 2) {
@@ -67,6 +79,10 @@ private extension ChatReplyPreview {
         retracted ? nil : attachments.first
     }
 
+    var kindPreview: (icon: String, label: String)? {
+        retracted ? nil : Self.kindPreview(kind)
+    }
+
     var previewText: String {
         if retracted {
             return String(localized: .chatMessageDeleted)
@@ -80,6 +96,9 @@ private extension ChatReplyPreview {
         if let attachment = previewAttachment {
             let preview = ChatMessagePreview.attachmentPreview([attachment])
             return preview.isEmpty ? String(localized: .chatMessageReplyAttachment) : preview
+        }
+        if let kindPreview {
+            return kindPreview.label
         }
         return String(localized: .chatMessageReplyUnavailable)
     }
@@ -121,6 +140,22 @@ private extension ChatReplyPreview {
         if attachment.isAudio { return "waveform" }
         if attachment.mime.lowercased() == "application/pdf" { return "doc.richtext.fill" }
         return "doc.fill"
+    }
+}
+
+extension ChatReplyPreview {
+    /// The icon and the words for a quoted file of `reply_kind`, nil for words.
+    static func kindPreview(_ kind: String) -> (icon: String, label: String)? {
+        switch kind {
+        case "image": ("photo.fill", String(localized: "ChatsList.preview.photo", defaultValue: "Photo"))
+        case "video": ("video.fill", String(localized: "Chat.message.reply.video", defaultValue: "Video"))
+        case "video_note": ("video.fill", String(localized: "ChatsList.preview.videoNote", defaultValue: "Video message"))
+        case "voice": ("waveform", String(localized: "ChatsList.preview.voice", defaultValue: "Voice message"))
+        case "audio": ("waveform", String(localized: "Chat.message.reply.audio", defaultValue: "Audio"))
+        case "sticker": ("face.smiling", String(localized: "Chat.message.reply.sticker", defaultValue: "Sticker"))
+        case "file": ("doc.fill", String(localized: .chatAttachmentsFile))
+        default: nil
+        }
     }
 }
 

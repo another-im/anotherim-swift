@@ -276,7 +276,7 @@ private extension RoomInfoScreen {
             Picker(
                 String(localized: "Rooms.notifications", defaultValue: "Notifications"),
                 selection: Binding(
-                    get: { room.notificationMode ?? .init(wire: "", membersOnly: room.isMembersOnly) },
+                    get: { room.notificationMode ?? .mentions },
                     set: { mode in Task { await room.setNotificationMode(mode) } }
                 )
             ) {

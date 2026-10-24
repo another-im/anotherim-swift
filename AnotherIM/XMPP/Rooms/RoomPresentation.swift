@@ -330,23 +330,14 @@ enum RoomPresentation {
         case mentions
         case none
 
-        /// XEP-0492's word, as `bookmarks set_notification` takes it.
-        var wire: String {
-            switch self {
-            case .all: return "always"
-            case .mentions: return "on-mention"
-            case .none: return "never"
-            }
-        }
-
-        /// `bookmarks get_notification`'s answer; `unspecified` (or anything
-        /// unknown) falls back to the default for the kind of room.
-        init(wire: String, membersOnly: Bool) {
-            switch wire.lowercased() {
-            case "always": self = .all
-            case "on-mention": self = .mentions
-            case "never": self = .none
-            default: self = membersOnly ? .all : .mentions
+        /// What the room's chat-list row says (`notify`, the mute's expiry
+        /// applied): the level its bell, its menus and Group info all show.
+        /// libtacky's word for a room nobody set is mentions only.
+        init(entry: ChatEntry, now: Date = Date()) {
+            if !entry.isMuted(at: now) {
+                self = .all
+            } else {
+                self = entry.notify == "none" ? .none : .mentions
             }
         }
     }

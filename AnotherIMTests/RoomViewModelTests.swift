@@ -94,7 +94,7 @@ final class RoomViewModelTests: XCTestCase {
         XCTAssertEqual(model.authors.colors["ann"], "#112233")
         XCTAssertEqual(model.authors.realJIDs["ann"], "ann@example.org")
         XCTAssertEqual(model.authors.myNick, "me")
-        XCTAssertEqual(model.notificationMode, .mentions)
+        XCTAssertEqual(model.notificationMode, .all, "the row's level: not muted")
         XCTAssertTrue(model.mucsubSupported)
         XCTAssertNil(transport.last("omemo", "prepare_chat"), "encryption off: nothing to prepare")
         model.stop()
@@ -121,11 +121,11 @@ final class RoomViewModelTests: XCTestCase {
 
     func testARoomThatRefusesEverythingStillOpens() async throws {
         let refusals = ["muc.my_nick", "muc.my_role", "muc.my_affiliation", "muc.room_info", "muc.get_subject", "muc.occupants",
-                        "omemo.room_status", "groupcall.status", "mucsub.subscribed", "muc.members", "author.get", "bookmarks.get_notification"]
+                        "omemo.room_status", "groupcall.status", "mucsub.subscribed", "muc.members", "author.get"]
         let (model, _, _) = try await makeModel(refuse: Dictionary(uniqueKeysWithValues: refusals.map { ($0, "item-not-found") }))
         await model.start()
         XCTAssertTrue(model.state.occupants.isEmpty)
-        XCTAssertNil(model.notificationMode)
+        XCTAssertEqual(model.notificationMode, .all, "the row's, asked of no one")
         XCTAssertNil(model.lastError, "reads failing quietly is not an error to show")
         XCTAssertEqual(model.title, "Team chat")
     }
@@ -258,12 +258,22 @@ final class RoomViewModelTests: XCTestCase {
         XCTAssertEqual(transport.calls("omemo", "room_status").count, reads + 1, "the status is read again either way")
     }
 
-    func testNotificationModeRevertsOnRefusal() async throws {
-        let (model, _, _) = try await makeModel(refuse: ["bookmarks.set_notification": "item-not-found"])
+    func testNotificationModeIsTheRowsLevel() async throws {
+        // BUG_89_room_unmute_keeps_muted: Group info said "All messages" from the
+        // bookmark while the row stayed muted; it now shows and sets the row's.
+        let (model, transport, _) = try await makeModel()
         await model.start()
+        transport.emit("chatlist", "Item", ["acc": "me@example.org", "jid": "team@conf.example.org?join", "item": [
+            "jid": "team@conf.example.org?join", "kind": "muc", "name": "Team chat", "muted": "1", "notify": "mentions"
+        ]])
+        await eventually { model.notificationMode == .mentions }
+        await model.setNotificationMode(.all)
+        XCTAssertEqual(transport.last("notify", "set")?.args["muted"], "0", "every message: unmuted, not chats unmute")
+        XCTAssertEqual(transport.last("notify", "set")?.args["chat"], "team@conf.example.org?join")
+        await model.setNotificationMode(.mentions)
+        XCTAssertEqual(transport.last("chats", "unmute")?.args["jid"], "team@conf.example.org?join", "a room's default")
         await model.setNotificationMode(.none)
-        XCTAssertEqual(model.notificationMode, .mentions, "back to what the server holds")
-        XCTAssertNotNil(model.lastError)
+        XCTAssertEqual(transport.last("chats", "mute")?.args["until"], "never")
     }
 
     func testFollowingOnAServerWithoutMucSub() async throws {
@@ -406,8 +416,6 @@ final class RoomViewModelTests: XCTestCase {
         XCTAssertTrue(started)
         await model.destroy(reason: nil)
         XCTAssertTrue(model.didForget, "judged by the call's own answer")
-        await model.setNotificationMode(.none)
-        XCTAssertEqual(model.notificationMode, RoomPresentation.NotificationMode.none)
     }
 
     func testTheCallsEventsFoldIntoTheRoom() async throws {

@@ -79,7 +79,7 @@ final class ChatsListViewModel: ObservableObject {
         }
     }
 
-    /// The row's name: the backend's, else a resolved nick or vCard name, else the localpart.
+    /// The row's name: the backend's, else a resolved one (a room's own name, a nick or a vCard name), else the localpart.
     func displayName(for item: ChatListItem) -> String {
         if item.isSelfChat {
             return String(localized: .chatsListSelfNotes)
@@ -307,7 +307,7 @@ private extension ChatsListViewModel {
 
     // MARK: - Names
 
-    /// For rows the backend gave no name: `nick get`, then one `vcard fetch`
+    /// For rows the backend gave no name: a room's `muc room_info`; else `nick get`, then one `vcard fetch`
     /// per chat per session while the account is online. (`vcard get` is the
     /// account's own card, never a contact's.)
     func resolveNames(for owner: BareJID, runtime: XMPPRuntime, generation: UInt64) async {
@@ -316,6 +316,18 @@ private extension ChatsListViewModel {
             guard !Task.isCancelled, generation == accountScopeGeneration, enabledOwners.contains(owner) else { return }
             let jid = entry.bareJID
             guard resolvedNames[owner]?[jid] == nil else { continue }
+
+            // A room its bookmark does not name: the name it gives itself, as
+            // its header shows (`muc room_info`, local; asked again on each
+            // row until the room has answered).
+            if entry.isRoom {
+                if let info = try? await runtime.api.mucRoomInfo(owner.rawValue, jid: jid), info.fetched,
+                   let value = normalized(info.name)
+                {
+                    resolvedNames[owner, default: [:]][jid] = value
+                }
+                continue
+            }
 
             // The local answers, once per chat and session.
             if nameLookupRequested[owner, default: []].insert(jid).inserted {

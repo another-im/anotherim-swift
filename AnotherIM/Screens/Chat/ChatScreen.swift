@@ -487,6 +487,7 @@ private extension ChatScreen {
         }
         MuteMenuContent(
             isMuted: viewModel.isMuted,
+            roomLevel: viewModel.roomNotificationMode,
             onMute: { choice in Task { await viewModel.mute(choice) } },
             onUnmute: { Task { await viewModel.unmute() } }
         )

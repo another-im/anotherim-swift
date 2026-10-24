@@ -21,7 +21,15 @@ struct ChatListRow: View {
     var onDeclineInvite: (() -> Void)?
 
     private var entry: ChatEntry { item.entry }
-    private var isMuted: Bool { entry.isMuted() }
+    /// A room's level; nil for a 1:1 chat.
+    private var roomLevel: RoomPresentation.NotificationMode? {
+        entry.isRoom ? RoomPresentation.NotificationMode(entry: entry) : nil
+    }
+    /// The crossed bell: a muted chat, a room only when silenced outright
+    /// (mentions only, a room's default, is not muted).
+    private var isMuted: Bool {
+        roomLevel.map { $0 == .none } ?? entry.isMuted()
+    }
 
     var body: some View {
         HStack(spacing: SharedStyle.Spacing.default) {
@@ -153,7 +161,7 @@ struct ChatListRow: View {
         }
 
         if !item.isSelfChat {
-            MuteMenuContent(isMuted: isMuted, onMute: onMute, onUnmute: onUnmute)
+            MuteMenuContent(isMuted: isMuted, roomLevel: roomLevel, onMute: onMute, onUnmute: onUnmute)
         }
 
         if entry.isRoom {

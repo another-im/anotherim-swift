@@ -180,7 +180,14 @@ final class ChatViewModel: ObservableObject {
     }
 
     var isMuted: Bool {
-        entry?.isMuted() ?? appEnv.isMuted(account: owner, jid: chatJID)
+        if let roomNotificationMode { return roomNotificationMode == .none }
+        return entry?.isMuted() ?? appEnv.isMuted(account: owner, jid: chatJID)
+    }
+
+    /// A room's level, as its row says (mentions only is not muted); nil for a 1:1 chat.
+    var roomNotificationMode: RoomPresentation.NotificationMode? {
+        guard isGroupChat, let entry else { return nil }
+        return RoomPresentation.NotificationMode(entry: entry)
     }
 
     var isPinned: Bool {

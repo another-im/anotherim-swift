@@ -192,14 +192,16 @@ final class RoomPresentationTests: XCTestCase {
     // MARK: Notifications
 
     func testNotificationModes() {
-        XCTAssertEqual(RoomPresentation.NotificationMode(wire: "always", membersOnly: false), .all)
-        XCTAssertEqual(RoomPresentation.NotificationMode(wire: "ON-MENTION", membersOnly: true), .mentions)
-        XCTAssertEqual(RoomPresentation.NotificationMode(wire: "never", membersOnly: true), .none)
-        XCTAssertEqual(RoomPresentation.NotificationMode(wire: "unspecified", membersOnly: true), .all, "a group defaults to everything")
-        XCTAssertEqual(RoomPresentation.NotificationMode(wire: "", membersOnly: false), .mentions, "a channel to mentions")
-        for mode in RoomPresentation.NotificationMode.allCases {
-            XCTAssertEqual(RoomPresentation.NotificationMode(wire: mode.wire, membersOnly: false), mode)
+        // A room's row: libtacky's `notify` with the mute's expiry applied.
+        func mode(_ item: [String: JSONValue]) -> RoomPresentation.NotificationMode {
+            var all: [String: JSONValue] = ["jid": "r@conf.example?join", "kind": "muc"]
+            for (key, value) in item { all[key] = value }
+            return RoomPresentation.NotificationMode(entry: ChatEntry(.object(all)))
         }
+        XCTAssertEqual(mode([:]), .all)
+        XCTAssertEqual(mode(["muted": "1", "notify": "mentions"]), .mentions, "a room's default is not a mute")
+        XCTAssertEqual(mode(["muted": "1", "notify": "none"]), .none)
+        XCTAssertEqual(mode(["muted": "1", "notify": "none", "muted_until": "2001-01-01T00:00:00Z"]), .all, "a lapsed mute")
     }
 }
 

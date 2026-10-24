@@ -103,7 +103,6 @@ final class RoomViewModel: ObservableObject {
     @Published private(set) var now = Date()
     @Published private(set) var isOnline = false
     @Published private(set) var entry: ChatEntry?
-    @Published private(set) var notificationMode: RoomPresentation.NotificationMode?
     @Published private(set) var subscribers: [TackyTypes.MucSubscriber]?
     @Published private(set) var mucsubSupported = false
     @Published private(set) var captcha: TackyTypes.CaptchaChallengeEvent?
@@ -247,7 +246,6 @@ final class RoomViewModel: ObservableObject {
             await loadMembers()
         }
         await loadAuthors()
-        await loadNotificationMode()
         mucsubSupported = (try? await service.api.mucsubSupported(owner.rawValue, jid: roomJID)) ?? false
     }
 
@@ -316,13 +314,6 @@ final class RoomViewModel: ObservableObject {
         guard !nicks.isEmpty, let api = environment.api() else { return }
         if let colors = try? await api.colorBatch(jids: [], nicks: Array(nicks)) {
             authors.mergeColors(colors)
-        }
-    }
-
-    private func loadNotificationMode() async {
-        guard let api = environment.api() else { return }
-        if let word = try? await api.bookmarksNotification(owner.rawValue, jid: roomJID) {
-            notificationMode = .init(wire: word, membersOnly: isMembersOnly)
         }
     }
 
@@ -398,9 +389,6 @@ final class RoomViewModel: ObservableObject {
         switch event {
         case .presence, .nickChanged, .joined:
             await refreshColors()
-
-        case .info:
-            if notificationMode == nil { await loadNotificationMode() }
 
         default:
             break
@@ -527,11 +515,18 @@ final class RoomViewModel: ObservableObject {
         }
     }
 
+    /// The group's level, the one its chat-list row and menus show (its
+    /// `notify`), not the bookmark's XEP-0492 word, which libtacky ranks
+    /// under it (BUG_89_room_unmute_keeps_muted: "All messages" here while
+    /// the row stayed muted). Nil until the row is known.
+    var notificationMode: RoomPresentation.NotificationMode? {
+        entry.map { RoomPresentation.NotificationMode(entry: $0) }
+    }
+
+    /// Set the level; the row's next `chatlist <Item>` shows it.
     func setNotificationMode(_ mode: RoomPresentation.NotificationMode) async {
-        let previous = notificationMode
-        notificationMode = mode
-        let stored = await run { try await $0.api.bookmarksSetNotification(self.owner.rawValue, jid: self.roomJID, value: mode.wire) }
-        if !stored { notificationMode = previous }
+        guard let api = environment.api() else { return }
+        await MuteActions.setLevel(mode, api: api, owner: owner, jid: chatJID)
     }
 
     func setFollowed(_ followed: Bool) async {

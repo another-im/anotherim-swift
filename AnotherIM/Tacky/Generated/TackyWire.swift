@@ -2686,6 +2686,16 @@ enum TackyTypes {
         var raw: JSONValue = .null
     }
 
+    /// What stickers add_files did (since 1.1.2): every file's sticker id and the pack's id after the add, a new one when the pack changed.
+    struct StickerAdded: Equatable, Sendable {
+        /// Each file's sticker id (Sticker.id), in the files' order (one already in the pack included).
+        var ids: [String]
+        /// The pack's id now (StickerPack.id): the new id when the add changed it, else the one it had.
+        var packId: String
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
     /// One image of a new pack (stickers create_pack). Other fields may arrive, as strings.
     struct StickerFile: Equatable, Sendable {
         /// The sticker's text, its <desc/> (an emoji, say); by default the file's name without its extension.
@@ -2714,6 +2724,14 @@ enum TackyTypes {
         var summary: String?
         /// Since 1.0.8. The pack's import URI as this client knows it (xmpp:JID?pubsub;action=retrieve;node=urn:xmpp:stickers:0;item=ID): from packs its item on the account's own node ('' for a restricted pack, which is never published there), from catalogue its item on the catalogue's service, from fetch_pack the URI it was asked for.
         var uri: String?
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// What stickers remove did (since 1.1.2).
+    struct StickerRemoved: Equatable, Sendable {
+        /// The pack's new id (StickerPack.id).
+        var packId: String
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -5315,6 +5333,22 @@ enum TackyTypes {
 
         /// The account the event is about.
         var acc: String
+        /// The object as it came, with the fields the schema does not name.
+        var raw: JSONValue = .null
+    }
+
+    /// `stickers CreateProgress`: How far a create_pack has got, so a host can show "Uploading n of m": once when its files have been read and checked (done 0), then after each file is uploaded (done 1 to total); the answer follows the last. A failed upload is create_pack's error and no further event comes.
+    struct StickersCreateProgressEvent: Equatable, Sendable {
+        static let event = TackyEventName(module: "stickers", name: "CreateProgress")
+
+        /// The account the event is about.
+        var acc: String
+        /// The files uploaded so far.
+        var done: Int
+        /// The pack's name, as create_pack was given it (trimmed).
+        var name: String
+        /// The files to upload: the distinct images (the same image twice is one).
+        var total: Int
         /// The object as it came, with the fields the schema does not name.
         var raw: JSONValue = .null
     }
@@ -9371,6 +9405,31 @@ extension TackyTypes.Sticker: TackyWireValue, Codable {
     }
 }
 
+extension TackyTypes.StickerAdded: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            ids: [String](fromWire: value["ids"]),
+            packId: String(fromWire: value["pack_id"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["ids"] = self.ids.wireValue
+        out["pack_id"] = self.packId.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
 extension TackyTypes.StickerFile: TackyWireValue, Codable {
     init(fromWire value: JSONValue) {
         self.init(
@@ -9421,6 +9480,29 @@ extension TackyTypes.StickerPack: TackyWireValue, Codable {
         out["stickers"] = self.stickers.wireValue
         if let value = self.summary { out["summary"] = value.wireValue }
         if let value = self.uri { out["uri"] = value.wireValue }
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
+extension TackyTypes.StickerRemoved: TackyWireValue, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            packId: String(fromWire: value["pack_id"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["pack_id"] = self.packId.wireValue
         return .object(out)
     }
 
@@ -14466,6 +14548,35 @@ extension TackyTypes.SpacesChangedEvent: TackyEventArgs, Codable {
     }
 }
 
+extension TackyTypes.StickersCreateProgressEvent: TackyEventArgs, Codable {
+    init(fromWire value: JSONValue) {
+        self.init(
+            acc: String(fromWire: value["acc"]),
+            done: Int(fromWire: value["done"]),
+            name: String(fromWire: value["name"]),
+            total: Int(fromWire: value["total"]),
+            raw: value
+        )
+    }
+
+    var wireValue: JSONValue {
+        var out = raw.objectValue
+        out["acc"] = self.acc.wireValue
+        out["done"] = self.done.wireValue
+        out["name"] = self.name.wireValue
+        out["total"] = self.total.wireValue
+        return .object(out)
+    }
+
+    init(from decoder: Decoder) throws {
+        self.init(fromWire: try JSONValue(from: decoder))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try wireValue.encode(to: encoder)
+    }
+}
+
 extension TackyTypes.StickersPacksChangedEvent: TackyEventArgs, Codable {
     init(fromWire value: JSONValue) {
         self.init(
@@ -16713,7 +16824,7 @@ enum TackyWire {
             return TackyRequestFrame<String>(module: "message", method: "mark_own_read", args: args)
         }
 
-        /// A chat's messages with media of one kind, newest first.
+        /// A chat's messages with media of one kind, newest first. A sticker (a Message with sticker 1) is not listed, though its media is image (since 1.1.2).
         static func media(acc: String, chat: String, kind: String, before: Int64? = nil, limit: Int? = nil) -> TackyRequestFrame<[TackyTypes.Message]> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -16724,7 +16835,7 @@ enum TackyWire {
             return TackyRequestFrame<[TackyTypes.Message]>(module: "message", method: "media", args: args)
         }
 
-        /// How many rows of each media kind a chat has.
+        /// How many rows of each media kind a chat has, over the rows media lists: stickers are not counted (since 1.1.2).
         static func mediaCounts(acc: String, chat: String) -> TackyRequestFrame<[String: Int]> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -18484,7 +18595,7 @@ enum TackyWire {
 
     /// `stickers`: XEP-0449 Stickers (0.2.0) over XEP-0447 Stateless File Sharing: the account's sticker packs, kept in its store and on its own PEP node urn:xmpp:stickers:0 so its other devices have them (read at every sign-in and followed by its events), imported from another's node or an https document, made from images at https URLs or files on the host (add, create_pack), and sent as a message whose XEP-0447 share has a <sticker/> beside it. Disco: urn:xmpp:stickers:0 and its +notify. A received sticker is a Message with `sticker` 1 and, since 1.0.8, `sticker_pack_uri`, which fetch_pack previews and import_pack takes. Public packs (since 1.0.8) are a catalogue: the items of node urn:xmpp:stickers:0 on the server's pubsub service (pubsub.<domain>, access_model open), which catalogue lists; an admin publishes one with `tackyd stickers publish -acc JID -password PASSWORD -dir DIR -name NAME [-summary TEXT] [-jid pubsub.<domain>]`, which uploads DIR's images through that account's upload service, makes the node when it is not there and prints the pack's URI. Reserved at 0.9.9-alpha6; implemented since 1.0.6.
     enum Stickers {
-        /// Add one image at an https: URL (plain http only to this machine) to one of the account's packs as a sticker: fetched (4 MiB at most), its sha-256 taken, its media type and size in pixels read off its first bytes (PNG, WebP, GIF and JPEG; AVIF by its type alone; anything else is the error), and added as the pack's last item with the URL as its source. The pack is pack_id's, else the account's own "My stickers", made when it has none. A pack that changes has a new hash and so a new id: it keeps its place, the new item is published to the account's own node and the old one retracted, and <PacksChanged> follows. The same file already in the pack changes nothing. Answers the sticker's id (Sticker.id). Refused on a transfer backend that writes no files (`memory`, `none`): a memory answer is text, not the image.
+        /// Add one image at an https: URL (plain http only to this machine) to one of the account's packs as a sticker: fetched (4 MiB at most), its sha-256 taken, its media type and size in pixels read off its first bytes (PNG, WebP, GIF and JPEG; AVIF by its type alone; anything else is the error), and added as the pack's last item with the URL as its source. The pack is pack_id's, else the account's own "My stickers", made when it has none. A pack that changes has a new hash and so a new id: it keeps its place, the new item is published to the account's own node and the old one retracted, and <PacksChanged> follows. The same file already in the pack changes nothing. Answers the sticker's id (Sticker.id); add_files answers the pack's new id too. Refused on a transfer backend that writes no files (`memory`, `none`): a memory answer is text, not the image.
         static func add(acc: String, name: String? = nil, packId: String? = nil, path: String? = nil, url: String? = nil) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -18493,6 +18604,15 @@ enum TackyWire {
             if let value = path { args["path"] = JSONValue.string(value) }
             if let value = url { args["url"] = JSONValue.string(value) }
             return TackyRequestFrame<String>(module: "stickers", method: "add", args: args)
+        }
+
+        /// Add several image files on the host to one of the account's packs, in one republish: every file read and checked as add's path is (a file that is not an image, empty or past 4 MiB is the error before anything is uploaded), uploaded in turn by XEP-0363, its <desc/> the file's name without the extension, and added in the given order as the pack's last items, the same image twice (or one already in the pack) once. The pack is pack_id's, else the account's own "My stickers", made when it has none; a pack that changes has a new id, published and the old item retracted as add does, and <PacksChanged> follows. Answers every file's sticker id and the pack's id after the add, so the host need not find the pack again. A failed upload is the error and the pack is left as it was. name is refused: each sticker is named by its file.
+        static func addFiles(acc: String, paths: [String], packId: String? = nil) -> TackyRequestFrame<TackyTypes.StickerAdded> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["paths"] = JSONValue.array(paths.map { e0 in JSONValue.string(e0) })
+            if let value = packId { args["pack_id"] = JSONValue.string(value) }
+            return TackyRequestFrame<TackyTypes.StickerAdded>(module: "stickers", method: "add_files", args: args)
         }
 
         /// The public sticker packs: the items of node urn:xmpp:stickers:0 on a pubsub service, by default pubsub.<the account's domain>, each read as import_pack reads a pack (one that does not read, or that is served under an item id its hash does not make, is left out), with `uri` its item's URI there and `held` whether the account holds it. A service or node that is not there (item-not-found, service-unavailable, remote-server-not-found, feature-not-implemented) is the empty list; any other refusal is the error. Nothing is cached: every call reads the node.
@@ -18504,7 +18624,7 @@ enum TackyWire {
             return TackyRequestFrame<[TackyTypes.StickerPack]>(module: "stickers", method: "catalogue", args: args)
         }
 
-        /// Make a new sticker pack of image files on the host: each file read and checked as add reads one (a file that is not an image, empty or past 4 MiB is the error before anything is uploaded; the same image twice is one sticker), uploaded in turn by XEP-0363 as message send_file uploads, its <desc/> its name or else the file's name without the extension; the pack hashed (XEP-0449 §4.3.2, sha-256), kept, published to the account's own node as import_pack publishes, and <PacksChanged> follows. Answers the pack's id (StickerPack.id). A failed upload is the error and nothing is kept.
+        /// Make a new sticker pack of image files on the host: each file read and checked as add reads one (a file that is not an image, empty or past 4 MiB is the error before anything is uploaded; the same image twice is one sticker), uploaded in turn by XEP-0363 as message send_file uploads, its <desc/> its name or else the file's name without the extension; the pack hashed (XEP-0449 §4.3.2, sha-256), kept, published to the account's own node as import_pack publishes, and <PacksChanged> follows. Answers the pack's id (StickerPack.id). A failed upload is the error and nothing is kept. Since 1.1.2 <CreateProgress> tells how many files are uploaded, once before the first and after each.
         static func createPack(acc: String, files: [TackyTypes.StickerFile], name: String, summary: String? = nil) -> TackyRequestFrame<String> {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
@@ -18535,6 +18655,15 @@ enum TackyWire {
             var args: TackyArgs = [:]
             args["acc"] = JSONValue.string(acc)
             return TackyRequestFrame<[TackyTypes.StickerPack]>(module: "stickers", method: "packs", args: args)
+        }
+
+        /// Take one sticker out of one of the account's packs (not a restricted one), on every device: the pack without its item has a new hash and so a new id; it keeps its place, the new item is published to the account's own node and the old one retracted once the server has it (as add does), and <PacksChanged> follows. Answers the pack's new id. A pack or sticker the account does not hold is the error, and so is the pack's last sticker: a pack has at least one, and remove_pack removes it.
+        static func remove(acc: String, packId: String, stickerId: String) -> TackyRequestFrame<TackyTypes.StickerRemoved> {
+            var args: TackyArgs = [:]
+            args["acc"] = JSONValue.string(acc)
+            args["pack_id"] = JSONValue.string(packId)
+            args["sticker_id"] = JSONValue.string(stickerId)
+            return TackyRequestFrame<TackyTypes.StickerRemoved>(module: "stickers", method: "remove", args: args)
         }
 
         /// Remove a sticker pack from the account, on every device: forgotten here (<PacksChanged>) and retracted from the account's own node, which tells its other devices. Answers "" once the server has retracted it (an item already gone counts); a refusal is the error, the pack gone here all the same. An id the account does not hold is the error. Reserved at 0.9.9-alpha6 (answering "not implemented"); implemented since 1.0.6.
@@ -19351,11 +19480,13 @@ enum TackyWire {
         "spaces.leave": .request,
         "spaces.list": .request,
         "stickers.add": .request,
+        "stickers.add_files": .request,
         "stickers.catalogue": .request,
         "stickers.create_pack": .request,
         "stickers.fetch_pack": .request,
         "stickers.import_pack": .request,
         "stickers.packs": .request,
+        "stickers.remove": .request,
         "stickers.remove_pack": .request,
         "stickers.send": .request,
         "storage.cancel_pending": .request,

@@ -357,7 +357,13 @@ struct RoomBanListScreen: View {
                 SharedTopBarButton(image: Image(systemName: "chevron.left")) { router.dismissScreen() }
             }
         )
-        .task { await room.loadOutcasts() }
+        // Listening while up: a Lift is shown by its AffiliationChanged, and
+        // Group info under this screen has stopped listening on leaving.
+        .task {
+            await room.start()
+            await room.loadOutcasts()
+        }
+        .onDisappear { room.stop() }
     }
 }
 

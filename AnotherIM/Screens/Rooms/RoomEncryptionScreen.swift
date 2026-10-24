@@ -59,7 +59,11 @@ struct RoomEncryptionScreen: View {
                 SharedTopBarButton(image: Image(systemName: "chevron.left")) { router.dismissScreen() }
             }
         )
-        .task { await load() }
+        .task {
+            await room.start()
+            await load()
+        }
+        .onDisappear { room.stop() }
         .alert(String(localized: "Rooms.omemo.off.title", defaultValue: "Turn encryption off?"), isPresented: $confirmsOff) {
             Button(.globalCancel, role: .cancel) {}
             Button(String(localized: "Rooms.omemo.off", defaultValue: "Turn off"), role: .destructive) {

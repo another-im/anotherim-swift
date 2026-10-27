@@ -10,6 +10,7 @@ import SwiftUI
 /// comes back (`omemo TrustList`) is what says where it is.
 struct SharedOMEMOTrustPicker: View {
     let selection: OMEMOTrustChoice?
+    var choices: [OMEMOTrustChoice] = OMEMOTrustChoice.allCases
     let isEnabled: Bool
     let onPick: (OMEMOTrustChoice) -> Void
 
@@ -24,7 +25,7 @@ struct SharedOMEMOTrustPicker: View {
                 }
             )
         ) {
-            ForEach(OMEMOTrustChoice.allCases) { choice in
+            ForEach(choices) { choice in
                 Text(choice.title)
                     .tag(Optional(choice))
             }
@@ -117,9 +118,19 @@ struct SharedOMEMODeviceView: View {
             if device.isSettable {
                 SharedOMEMOTrustPicker(
                     selection: device.trust.choice,
+                    choices: device.choices,
                     isEnabled: !isWorking,
                     onPick: onPick
                 )
+
+                if !device.hasKey {
+                    Text(String(
+                        localized: "Omemo.devices.noKeyNote",
+                        defaultValue: "This device can be trusted once its key arrives."
+                    ))
+                    .font(SharedStyle.Fonts.body3)
+                    .foregroundStyle(SharedStyle.Colors.Text.sub)
+                }
             } else {
                 Text(device.trust.title)
                     .font(SharedStyle.Fonts.body3semibold)

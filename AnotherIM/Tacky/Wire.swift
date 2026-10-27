@@ -848,6 +848,10 @@ struct OmemoTrustRow: Equatable, Sendable, Identifiable {
     let newFingerprint: String
     /// `trusted`, `untrusted`, `undecided`, `compromised`, `blind`.
     let trust: String
+    /// `untrusted` when the user refused the device before its key was in;
+    /// it becomes `trust` when the key comes (`trust` reads `undecided`
+    /// meanwhile). Empty otherwise.
+    let pending: String
     let label: String
     /// The member the device belongs to, in a room's list (`trust_list` with the room's JID).
     let jid: String
@@ -861,6 +865,7 @@ struct OmemoTrustRow: Equatable, Sendable, Identifiable {
         fingerprint = value["fingerprint"].stringValue
         newFingerprint = value["new_fingerprint"].stringValue
         trust = value["trust"].stringValue
+        pending = value["pending"].stringValue
         label = value["label"].stringValue
     }
 }

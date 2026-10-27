@@ -18,6 +18,10 @@ struct SharedOMEMOFingerprintView: View {
                 fingerprintRow(4 ..< 8)
             }
             .textSelection(.enabled)
+        } else if fingerprint.isEmpty {
+            Text(String(localized: "Omemo.fingerprint.noKey", defaultValue: "Key not received yet"))
+                .font(SharedStyle.Fonts.body3)
+                .foregroundStyle(SharedStyle.Colors.Text.sub)
         } else {
             Text("Damaged fingerprint")
                 .font(SharedStyle.Fonts.body3)

@@ -21,6 +21,7 @@ struct ChatScreen: View {
     @State private var replyingToMessage: TackyMessage?
     @State private var reactionPickerMessage: TackyMessage?
     @State private var forwardingMessage: TackyMessage?
+    @State private var historyMessage: TackyMessage?
     @State private var moderatingMessage: TackyMessage?
     @State private var moderationReason = ""
     @State private var openOccupant: OccupantReference?
@@ -131,6 +132,11 @@ struct ChatScreen: View {
             )
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
+        }
+        .sheet(item: $historyMessage) { message in
+            MessageHistorySheet(load: { try await viewModel.revisions(of: message) })
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
         }
         .sheet(item: $forwardingMessage) { message in
             ChatForwardPicker(
@@ -331,6 +337,12 @@ private extension ChatScreen {
                 },
                 onDeclineCall: {
                     viewModel.declineCall(message)
+                },
+                onShowHistory: {
+                    Task { @MainActor in
+                        await Task.yield()
+                        historyMessage = message
+                    }
                 }
             )
 
@@ -397,8 +409,8 @@ private extension ChatScreen {
                         onAddAttachments: viewModel.sendAttachments,
                         onPickerError: viewModel.reportAttachmentPickerError,
                         onEdit: viewModel.edit,
-                        onSend: { text, replyTo in
-                            await viewModel.sendMessage(text, replyTo: replyTo)
+                        onSend: { text, replyTo, silent in
+                            await viewModel.sendMessage(text, replyTo: replyTo, silent: silent)
                         }
                     )
                 }

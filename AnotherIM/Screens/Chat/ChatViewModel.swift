@@ -738,9 +738,10 @@ final class ChatViewModel: ObservableObject {
         }
     }
 
-    /// Send the composer's words; `replyTo` makes it a XEP-0461 reply.
+    /// Send the composer's words; `replyTo` makes it a XEP-0461 reply,
+    /// `silent` sends it with no sound at the other end.
     /// Returns whether it went out (the composer clears itself then).
-    func sendMessage(_ text: String, replyTo: TackyMessage? = nil) async -> Bool {
+    func sendMessage(_ text: String, replyTo: TackyMessage? = nil, silent: Bool = false) async -> Bool {
         // In a room the mentions' offsets are counted on the body as the backend will send it.
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let body = isGroupChat ? RoomMentions.xmlSafe(trimmed) : trimmed
@@ -768,7 +769,7 @@ final class ChatViewModel: ObservableObject {
         let sendAcc = owner.rawValue, sendChat = chatJID, replyTimestamp = replyTo.map(\.timestamp)
         Task { [weak self] in
             do {
-                try await api.messageSend(sendAcc, chat: sendChat, body: body, replyToTimestamp: replyTimestamp, mentions: mentions)
+                try await api.messageSend(sendAcc, chat: sendChat, body: body, replyToTimestamp: replyTimestamp, mentions: mentions, silent: silent)
             } catch {
                 self?.setError(error, operation: "message.send")
             }
@@ -776,13 +777,30 @@ final class ChatViewModel: ObservableObject {
         return true
     }
 
+    /// A text's correction, or a file's caption (`message set_caption`,
+    /// libtacky 1.1.5), which may be emptied to remove it.
     func edit(_ message: TackyMessage, body: String) async -> Bool {
         let editedBody = body.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard canEdit(message), !editedBody.isEmpty else { return false }
+        guard canEdit(message) else { return false }
         guard editedBody != message.body else { return true }
         guard let api = try? appEnv.api() else { return false }
+        if message.isCaptioned {
+            do {
+                try await api.messageSetCaption(owner.rawValue, chat: chatJID, timestamp: message.timestamp, caption: editedBody)
+            } catch {
+                setError(error, operation: "message.set_caption")
+                return false
+            }
+            return true
+        }
+        guard !editedBody.isEmpty else { return false }
         await api.messageEdit(owner.rawValue, chat: chatJID, timestamp: message.timestamp, body: editedBody)
         return true
+    }
+
+    /// The message's earlier forms, oldest first (`message revisions`).
+    func revisions(of message: TackyMessage) async throws -> [TackyTypes.MessageRevision] {
+        try await appEnv.api().messageRevisions(owner.rawValue, chat: chatJID, timestamp: message.timestamp)
     }
 
     /// A picked file goes straight to the attachment service, which uploads
@@ -973,8 +991,12 @@ final class ChatViewModel: ObservableObject {
         canSend && !message.retracted && message.call == nil
     }
 
+    /// Our own words, or the caption under our own file. A kind this app
+    /// does not draw (a place, a poll) is no words to correct.
     func canEdit(_ message: TackyMessage) -> Bool {
-        guard canSend, message.isOutgoing, !message.retracted, message.call == nil, message.attachments.isEmpty else { return false }
+        guard canSend, message.isOutgoing, !message.retracted, message.call == nil else { return false }
+        if message.isCaptioned { return true }
+        guard message.content?.type == .text, message.attachments.isEmpty else { return false }
         return !message.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
@@ -1342,6 +1364,8 @@ final class ChatViewModel: ObservableObject {
             // a moderator's says who and why (§3.5). Same row, same id (§0).
             patchRow(timestamp) { fields in
                 fields["retracted"] = .bool(true)
+                // What it said is kept (`preserve_history`, on by default): "Edit history" shows it.
+                fields["has_history"] = .bool(true)
                 fields["content"] = nil
                 if !moderatedBy.isEmpty { fields["moderated_by"] = .string(moderatedBy) }
                 if !reason.isEmpty { fields["moderation_reason"] = .string(reason) }

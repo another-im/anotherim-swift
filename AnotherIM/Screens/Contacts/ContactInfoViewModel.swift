@@ -10,6 +10,8 @@ final class ContactInfoViewModel: ObservableObject {
     @Published private(set) var vCard: VCardSnapshot?
     @Published private(set) var nickName: String?
     @Published private(set) var presence: PresenceContactSnapshot?
+    /// When they were last online, from their server (XEP-0012); `nil` when not known.
+    @Published private(set) var lastSeen: Date?
     @Published private(set) var isBlocked = false
     @Published private(set) var blockingSupported = false
     @Published private(set) var connection: XMPPConnectionState = .stopped
@@ -27,6 +29,7 @@ final class ContactInfoViewModel: ObservableObject {
     private var eventsTask: Task<Void, Never>?
     private var loadGeneration: UInt64 = 0
     private var vCardFetched = false
+    private var lastSeenAsked = false
 
     init(
         appEnv: AppEnvironment,
@@ -144,9 +147,18 @@ final class ContactInfoViewModel: ObservableObject {
 
     var presenceTitle: String {
         guard let presence, presence.isAvailable else {
-            return String(localized: .contactsPresenceOffline)
+            guard let lastSeen else { return String(localized: .contactsPresenceOffline) }
+            return String(localized: "ContactInfo.lastSeen", defaultValue: "Last seen \(Self.seenText(lastSeen))")
         }
         return presenceTitle(presence.show)
+    }
+
+    /// "3 hours ago" within a day, the date and time after.
+    static func seenText(_ date: Date, now: Date = Date()) -> String {
+        if now.timeIntervalSince(date) < 24 * 3600 {
+            return RelativeDateTimeFormatter().localizedString(for: date, relativeTo: now)
+        }
+        return date.formatted(date: .abbreviated, time: .shortened)
     }
 
     var presenceStatus: String? {
@@ -333,6 +345,19 @@ private extension ContactInfoViewModel {
         presence = best.isOnline
             ? Self.makePresence(jid: peerJID, best: best, resources: resources)
             : PresenceContactSnapshot.offline(peerJID)
+        if !best.isOnline {
+            await askLastSeen(runtime: runtime)
+        }
+    }
+
+    /// XEP-0012 (`roster last_activity`, libtacky 1.1.5), once per screen and
+    /// only for a contact whose presence we receive: their server answers
+    /// those it shares presence with. A refusal leaves "Offline".
+    func askLastSeen(runtime: XMPPRuntime) async {
+        guard !lastSeenAsked, receivesPresence, !isSelf else { return }
+        lastSeenAsked = true
+        guard let answer = try? await runtime.api.rosterLastActivity(owner.rawValue, jid: peerJID.rawValue), answer.seconds > 0 else { return }
+        lastSeen = Date().addingTimeInterval(-TimeInterval(answer.seconds))
     }
 
     func reloadBlocking(runtime: XMPPRuntime, generation: UInt64) async {

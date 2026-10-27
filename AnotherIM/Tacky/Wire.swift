@@ -277,6 +277,8 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
     let edited: Bool
     let editedTimestamp: Int64
     let retracted: Bool
+    /// An edited or retracted row whose earlier forms libtacky kept: `message revisions` lists them.
+    let hasHistory: Bool
     let replyToTimestamp: Int64
     /// emoji → who reacted, and whether we did.
     let reactions: [String: TackyReaction]
@@ -334,6 +336,7 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
         edited = value["edited"].boolValue
         editedTimestamp = value["edited_ts"].int64Value
         retracted = value["retracted"].boolValue
+        hasHistory = value["has_history"].boolValue
         replyToTimestamp = value["reply_to_ts"].int64Value
         reactions = TackyReaction.parse(value["reactions"])
         content = value["content"].object == nil ? nil : TackyMessageContent(value["content"])
@@ -409,6 +412,12 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
     var attachments: [TackyAttachment] {
         guard !retracted, let content else { return [] }
         return content.attachments
+    }
+
+    /// A file (or album) whose words are a caption under it, set with
+    /// `message set_caption`; a sticker has none.
+    var isCaptioned: Bool {
+        content?.type == .media && !attachments.isEmpty && !attachments.contains(where: \.isSticker)
     }
 
     var call: TackyCallLog? {

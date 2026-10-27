@@ -47,6 +47,8 @@ struct ChatScreenViewMessage: View {
     var onDeclineInvite: () -> Void = {}
     var onJoinCall: (Bool) -> Void = { _ in }
     var onDeclineCall: () -> Void = {}
+    /// "Edit history": the earlier forms libtacky kept (`has_history`).
+    var onShowHistory: () -> Void = {}
 
     private var message: TackyMessage { container.message }
 
@@ -409,7 +411,15 @@ private extension ChatScreenViewMessage {
         }
 
         if canEdit {
-            Button(String(localized: .chatMessageActionsEdit), systemImage: "pencil", action: onEdit)
+            Button(editTitle, systemImage: "pencil", action: onEdit)
+        }
+
+        if message.hasHistory {
+            Button(
+                String(localized: "Chat.message.actions.history", defaultValue: "Edit history"),
+                systemImage: "clock.arrow.circlepath",
+                action: onShowHistory
+            )
         }
 
         if !message.retracted, !message.body.isEmpty {
@@ -448,6 +458,14 @@ private extension ChatScreenViewMessage {
 
 // MARK: - Derived values
 private extension ChatScreenViewMessage {
+    /// A file's words are its caption: "Edit caption", or "Add caption" with none.
+    var editTitle: String {
+        guard message.isCaptioned else { return String(localized: .chatMessageActionsEdit) }
+        return message.body.isEmpty
+            ? String(localized: "Chat.message.actions.addCaption", defaultValue: "Add caption")
+            : String(localized: "Chat.message.actions.editCaption", defaultValue: "Edit caption")
+    }
+
     /// The reaction chips: emoji and count, ours tinted; a tap toggles ours (C5).
     var reactionStrip: some View {
         HStack(spacing: 4) {

@@ -591,12 +591,25 @@ extension TackyAPI {
     /// words. `replyTo` makes it a XEP-0461 reply, the body stays unquoted.
     /// `mentions`: XEP-0372 references into `body`, code-point offsets (`RoomMentions`); left out when empty.
     @discardableResult
-    func messageSend(_ acc: String, chat: String, body: String, replyToTimestamp: Int64? = nil, mentions: [TackyTypes.Mention] = []) async throws -> Int64 {
-        try await backend.call(TackyWire.Message.send(acc: acc, body: body, chat: chat, mentions: mentions.isEmpty ? nil : mentions, replyToTs: replyToTimestamp))
+    /// `silent`: the recipient's client announces it with no sound (urn:tacky:silent:0, libtacky 1.1.4).
+    func messageSend(_ acc: String, chat: String, body: String, replyToTimestamp: Int64? = nil, mentions: [TackyTypes.Mention] = [], silent: Bool = false) async throws -> Int64 {
+        try await backend.call(TackyWire.Message.send(acc: acc, body: body, chat: chat, mentions: mentions.isEmpty ? nil : mentions, replyToTs: replyToTimestamp, silent: silent ? true : nil))
     }
 
     func messageEdit(_ acc: String, chat: String, timestamp: Int64, body: String) async {
         await backend.tell(TackyWire.Message.edit(acc: acc, body: body, chat: chat, timestamp: timestamp))
+    }
+
+    /// Set, change or remove (`""`) the caption of one of our media rows
+    /// (libtacky 1.1.5); the row comes again as `message Edited`. A request,
+    /// so a refusal is thrown in the backend's words.
+    func messageSetCaption(_ acc: String, chat: String, timestamp: Int64, caption: String) async throws {
+        _ = try await backend.request(TackyWire.Message.setCaption(acc: acc, caption: caption, chat: chat, timestamp: timestamp))
+    }
+
+    /// The earlier forms of a message, oldest first (`Message.has_history`).
+    func messageRevisions(_ acc: String, chat: String, timestamp: Int64) async throws -> [TackyTypes.MessageRevision] {
+        try await backend.call(TackyWire.Message.revisions(acc: acc, chat: chat, timestamp: timestamp))
     }
 
     func messageRetract(_ acc: String, chat: String, timestamp: Int64) async {
@@ -860,6 +873,12 @@ extension TackyAPI {
     /// Accept an invitation link; answers the bare JID.
     func rosterAcceptInvite(_ acc: String, uri: String) async throws -> String {
         try await backend.request(TackyWire.Roster.acceptInvite(acc: acc, uri: uri)).stringValue
+    }
+
+    /// XEP-0012: how long ago the contact was last online, as their server
+    /// answers (libtacky 1.1.5); throws its refusal.
+    func rosterLastActivity(_ acc: String, jid: String) async throws -> TackyTypes.LastActivity {
+        try await backend.call(TackyWire.Roster.lastActivity(acc: acc, jid: jid))
     }
 
     func presenceGet(_ acc: String, jid: String) async throws -> TackyPresence {

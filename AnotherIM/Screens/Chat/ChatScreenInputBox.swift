@@ -28,7 +28,8 @@ struct ChatScreenInputBox: View {
     let onAddAttachments: @MainActor ([PickedAttachment]) async -> Void
     let onPickerError: @MainActor (any Error) -> Void
     let onEdit: @MainActor (TackyMessage, String) async -> Bool
-    let onSend: @MainActor (String, TackyMessage?) async -> Bool
+    /// The words, the reply, and whether it goes without sound.
+    let onSend: @MainActor (String, TackyMessage?, Bool) async -> Bool
 
     @State private var editText = ""
     @State private var isSending = false
@@ -89,7 +90,11 @@ private extension ChatScreenInputBox {
     var editingHeader: some View {
         HStack(spacing: SharedStyle.Spacing.small) {
             Image(systemName: "pencil")
-            Text(String(localized: .chatMessageEditing))
+            if editingMessage?.isCaptioned == true {
+                Text(String(localized: "Chat.message.editingCaption", defaultValue: "Editing the caption"))
+            } else {
+                Text(String(localized: .chatMessageEditing))
+            }
         }
         .font(SharedStyle.Fonts.sub1)
         .foregroundStyle(SharedStyle.Colors.Text.sub)
@@ -160,9 +165,20 @@ private extension ChatScreenInputBox {
                 backgroundStyle: editingMessage == nil
                     ? nil
                     : SharedStyle.Colors.Avatar.fernFill.opacity(canSend ? 0.22 : 0.10),
-                action: sendMessage
+                action: { sendMessage() }
             )
             .disabled(!canSend)
+            .contextMenu {
+                // A long press: the same words, with no sound at the other end (urn:tacky:silent:0).
+                if editingMessage == nil, canSend {
+                    Button(
+                        String(localized: "Chat.send.silent", defaultValue: "Send without sound"),
+                        systemImage: "bell.slash"
+                    ) {
+                        sendMessage(silent: true)
+                    }
+                }
+            }
         }
     }
 
@@ -217,8 +233,13 @@ private extension ChatScreenInputBox {
         !trimmedText.isEmpty
     }
 
+    /// A caption may be emptied: that removes it.
     var canSend: Bool {
-        isEnabled && !isSending && hasContent
+        guard isEnabled, !isSending else { return false }
+        if let editingMessage, editingMessage.isCaptioned {
+            return trimmedText != editingMessage.body
+        }
+        return hasContent
     }
 
     var canOpenAttachmentPicker: Bool {
@@ -244,7 +265,7 @@ private extension ChatScreenInputBox {
         }
     }
 
-    func sendMessage() {
+    func sendMessage(silent: Bool = false) {
         guard canSend else { return }
         let message = trimmedText
         isSending = true
@@ -256,7 +277,7 @@ private extension ChatScreenInputBox {
                     onCancelEditing()
                 }
             } else {
-                let sent = await onSend(message, replyingToMessage)
+                let sent = await onSend(message, replyingToMessage, silent)
                 if sent, generation == composerGeneration, replyingToMessage != nil {
                     onCancelReplying()
                 }

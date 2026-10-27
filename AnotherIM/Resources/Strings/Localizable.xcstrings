@@ -1747,6 +1747,72 @@
         }
       }
     },
+    "Chat.history.edited" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edited"
+          }
+        }
+      }
+    },
+    "Chat.history.empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No earlier versions of this message were kept."
+          }
+        }
+      }
+    },
+    "Chat.history.original" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Original"
+          }
+        }
+      }
+    },
+    "Chat.history.retracted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retracted"
+          }
+        }
+      }
+    },
+    "Chat.history.retractedLine" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Message retracted"
+          }
+        }
+      }
+    },
+    "Chat.message.actions.addCaption" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add caption"
+          }
+        }
+      }
+    },
     "Chat.message.actions.copy" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1780,6 +1846,17 @@
         }
       }
     },
+    "Chat.message.actions.editCaption" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit caption"
+          }
+        }
+      }
+    },
     "Chat.message.actions.forward" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1787,6 +1864,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Forward…"
+          }
+        }
+      }
+    },
+    "Chat.message.actions.history" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit history"
           }
         }
       }
@@ -1864,6 +1952,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Editing message"
+          }
+        }
+      }
+    },
+    "Chat.message.editingCaption" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Editing the caption"
           }
         }
       }
@@ -2128,6 +2227,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reactions"
+          }
+        }
+      }
+    },
+    "Chat.send.silent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send without sound"
           }
         }
       }
@@ -2955,6 +3065,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Encryption"
+          }
+        }
+      }
+    },
+    "ContactInfo.lastSeen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last seen %@"
           }
         }
       }

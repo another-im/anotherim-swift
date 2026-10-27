@@ -256,7 +256,7 @@ private extension SettingsScreen {
             Section(
                 header: Text(.settingsAboutHeader),
                 footer: VStack(spacing: SharedStyle.Spacing.default) {
-                    Text(AppVersion.version)
+                    Text(verbatim: "\(AppVersion.version)\n\(AppVersion.tacky)")
                         .font(SharedStyle.Fonts.body3)
                         .foregroundStyle(SharedStyle.Colors.Text.sub)
                         .multilineTextAlignment(.center)

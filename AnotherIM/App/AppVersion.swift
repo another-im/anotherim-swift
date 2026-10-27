@@ -9,6 +9,12 @@ enum AppVersion {
         return "v \(appVersion) build \(appBuild) (\(gitInfo))"
     }
 
+    /// The libtacky the backend is built from, as the build stamped it (`git describe` of the tacky submodule).
+    static var tacky: String {
+        let version = Bundle.main.object(forInfoDictionaryKey: "TACKY_VERSION") as? String ?? "unknown"
+        return "libtacky \(version)"
+    }
+
     static var name: String {
         Bundle.main.bundleIdentifier ?? "another.im"
     }

@@ -199,6 +199,12 @@ targets:
           /usr/libexec/PlistBuddy -c "Set :GIT_HASH ${gitHash}" "${plistPath}" 2>/dev/null \
             || /usr/libexec/PlistBuddy -c "Add :GIT_HASH string ${gitHash}" "${plistPath}"
 
+          # The libtacky the backend is built from: the tacky submodule's tag (v1.1.5-rc1, or v1.1.5-rc1-3-g1234abcd past it).
+          tackyVersion="$(git -C "${SRCROOT}/tacky" describe --tags --always 2>/dev/null || echo unknown)"
+
+          /usr/libexec/PlistBuddy -c "Set :TACKY_VERSION ${tackyVersion}" "${plistPath}" 2>/dev/null \
+            || /usr/libexec/PlistBuddy -c "Add :TACKY_VERSION string ${tackyVersion}" "${plistPath}"
+
           touch "${DERIVED_FILE_DIR}/gitinfo.stamp"
         outputFiles:
           - $(DERIVED_FILE_DIR)/gitinfo.stamp

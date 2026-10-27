@@ -182,9 +182,10 @@ final class OMEMODevicesModel: ObservableObject {
         await api.omemoTrust(owner.rawValue, jid: peer.rawValue, device: device, state: choice.rawValue)
     }
 
-    /// One `trust` per changeable row not already there (`setAllTrust`).
+    /// One `trust` per changeable row not already there (`setAllTrust`);
+    /// a device whose key is not in is left out of Trust.
     func setAllTrust(_ choice: OMEMOTrustChoice) async {
-        for device in devices where device.isSettable && device.trust.choice != choice {
+        for device in devices where device.isSettable && device.choices.contains(choice) && device.trust.choice != choice {
             await setTrust(device.id, choice)
         }
     }

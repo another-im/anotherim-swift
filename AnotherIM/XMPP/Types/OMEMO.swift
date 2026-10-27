@@ -113,14 +113,27 @@ struct OMEMODevice: Equatable, Hashable, Identifiable, Sendable {
         self.trust = trust
     }
 
+    /// A refusal made before the key came (`pending`) is shown as the
+    /// device's trust: it is what the backend keeps and applies to the key.
     init(_ row: OmemoTrustRow) {
         self.init(
             id: row.device,
             fingerprint: row.fingerprint,
             label: row.label,
             active: row.active,
-            trust: OMEMOTrustState(wire: row.trust, newFingerprint: row.newFingerprint)
+            trust: OMEMOTrustState(wire: row.pending.isEmpty ? row.trust : row.pending, newFingerprint: row.newFingerprint)
         )
+    }
+
+    /// Whether the device's key is in; until it is, the backend refuses to
+    /// trust it ({OMEMO TRUST_NO_KEY}) and lists no fingerprint.
+    var hasKey: Bool {
+        !fingerprint.isEmpty
+    }
+
+    /// What the picker offers: no Trust for a key nobody has seen.
+    var choices: [OMEMOTrustChoice] {
+        hasKey ? OMEMOTrustChoice.allCases : [.undecided, .untrusted]
     }
 
     /// The fingerprint in 8-hex groups.
@@ -206,7 +219,7 @@ enum ChatSecurityState: Equatable, Sendable {
         let active = devices.filter(\.active)
         if active.isEmpty {
             self = .noDevices
-        } else if active.contains(where: { $0.trust == "undecided" || $0.trust == "compromised" || !$0.newFingerprint.isEmpty }) {
+        } else if active.contains(where: { ($0.pending.isEmpty && $0.trust == "undecided") || $0.trust == "compromised" || !$0.newFingerprint.isEmpty }) {
             self = .review
         } else {
             self = .encrypted

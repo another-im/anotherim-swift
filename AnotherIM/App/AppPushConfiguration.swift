@@ -1,3 +1,5 @@
+import Foundation
+
 /// Where the app's two push tokens are registered: the App Server, apushd
 /// (`serviceJID`), and for each token the apushd module that delivers it
 /// (anotherim-server's push/settings.sh names the four). A module has one
@@ -30,9 +32,8 @@ enum AppPushConfiguration {
         #if targetEnvironment(simulator)
             return true
         #else
-            guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
-                  let profile = try? Data(contentsOf: url)
-            else { return false }
+            guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision") else { return false }
+            guard let profile = try? Data(contentsOf: url) else { return false }
             return apsEnvironment(profile: profile) == "development"
         #endif
     }()
@@ -40,14 +41,12 @@ enum AppPushConfiguration {
     /// The `aps-environment` of a provisioning profile, whose plist sits
     /// unencrypted inside its CMS signature.
     static func apsEnvironment(profile: Data) -> String? {
-        guard let start = profile.range(of: Data("<?xml".utf8)),
-              let end = profile.range(of: Data("</plist>".utf8), in: start.lowerBound ..< profile.endIndex),
-              let plist = try? PropertyListSerialization.propertyList(
-                  from: profile[start.lowerBound ..< end.upperBound], options: [], format: nil
-              ) as? [String: Any],
-              let entitlements = plist["Entitlements"] as? [String: Any]
-        else { return nil }
-        return entitlements["aps-environment"] as? String
+        guard let start = profile.range(of: Data("<?xml".utf8)) else { return nil }
+        guard let end = profile.range(of: Data("</plist>".utf8), in: start.lowerBound ..< profile.endIndex) else { return nil }
+        let xml = profile[start.lowerBound ..< end.upperBound]
+        let plist = try? PropertyListSerialization.propertyList(from: xml, options: [], format: nil) as? [String: Any]
+        let entitlements = plist?["Entitlements"] as? [String: Any]
+        return entitlements?["aps-environment"] as? String
     }
 
     /// The module of one token.

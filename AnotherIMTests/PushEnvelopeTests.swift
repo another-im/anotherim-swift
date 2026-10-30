@@ -75,4 +75,17 @@ final class PushEnvelopeTests: XCTestCase {
         XCTAssertNil(AppPushConfiguration.registrationOptions(voIP: false, encryptionPublicKey: "K")["apushCalls"])
         XCTAssertEqual(AppPushConfiguration.registrationOptions(voIP: false, encryptionPublicKey: "K")["apushEncryptionPublicKey"], "K")
     }
+
+    func testTheModuleFollowsTheProfilesAPSEnvironment() {
+        func profile(_ aps: String) -> Data {
+            Data([0x30, 0x82, 0x3C, 0x00]) + Data("""
+            <?xml version="1.0" encoding="UTF-8"?>
+            <plist version="1.0"><dict><key>Entitlements</key><dict>\
+            <key>aps-environment</key><string>\(aps)</string></dict></dict></plist>
+            """.utf8) + Data([0xA0, 0x82, 0x00])
+        }
+        XCTAssertEqual(AppPushConfiguration.apsEnvironment(profile: profile("development")), "development")
+        XCTAssertEqual(AppPushConfiguration.apsEnvironment(profile: profile("production")), "production")
+        XCTAssertNil(AppPushConfiguration.apsEnvironment(profile: Data([0x30, 0x82])))
+    }
 }

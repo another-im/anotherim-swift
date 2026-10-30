@@ -109,7 +109,7 @@ The app holds two APNs tokens and registers each with the server's App
 Server, apushd (`push.another.im`, XEP-0357 through libtacky's
 `push set_target`), under its own apushd module name, `AppPushConfiguration`:
 
-| token | `pushModule` (Debug / Release) | apushd module | wakes |
+| token | `pushModule` (sandbox / production) | apushd module | wakes |
 |---|---|---|---|
 | APNs (`registerForRemoteNotifications`) | `anotherimIOSdev` / `anotherimIOSprod` | `pushType: alert`, topic `im.narayana.anotherim.ios` | the notification service extension, for a message |
 | PushKit (`PKPushRegistry`, `.voIP`) | `anotherimIOSVoipdev` / `anotherimIOSVoipprod` | `pushType: voip`, topic `im.narayana.anotherim.ios.voip` | the app, for a call (CallKit) |
@@ -138,7 +138,9 @@ apushd's `settings.json`: `anotherimIOSdev` and `anotherimIOSprod` with
 `"pushType": "alert"` and the bundle id as `topic`, `anotherimIOSVoipdev`
 and `anotherimIOSVoipprod` with `"pushType": "voip"` and the bundle id plus
 `.voip`; the `dev` pair against the APNs sandbox, the `prod` pair against
-production.
+production. The app picks the pair by the `aps-environment` of the profile
+it is signed with (`AppPushConfiguration.isSandbox`), not by Debug or
+Release: a token sent to the other environment is 400 BadDeviceToken.
 
 # License
 

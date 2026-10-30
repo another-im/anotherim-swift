@@ -10,21 +10,44 @@ enum AppPushConfiguration {
 
     /// The APNs token's module: `pushType: alert`, topic the app's bundle id.
     static var pushModule: String {
-        #if DEBUG
-            "anotherimIOSdev"
-        #else
-            "anotherimIOSprod"
-        #endif
+        isSandbox ? "anotherimIOSdev" : "anotherimIOSprod"
     }
 
     /// The PushKit token's module: `pushType: voip`, topic `<bundle id>.voip`,
     /// registered with `apushCalls: only`, and apushd sends it calls only.
     static var voipPushModule: String {
-        #if DEBUG
-            "anotherimIOSVoipdev"
+        isSandbox ? "anotherimIOSVoipdev" : "anotherimIOSVoipprod"
+    }
+
+    /// Whether APNs issues this build's tokens for its sandbox. That follows
+    /// the `aps-environment` of the profile the app is signed with, not the
+    /// build configuration: a Release build run from Xcode is signed for
+    /// development, a Debug build exported Ad Hoc for production, and a token
+    /// sent through the other environment's module comes back from APNs as
+    /// 400 BadDeviceToken. A build with no profile (the App Store's) is
+    /// production; the simulator is the sandbox.
+    static let isSandbox: Bool = {
+        #if targetEnvironment(simulator)
+            return true
         #else
-            "anotherimIOSVoipprod"
+            guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+                  let profile = try? Data(contentsOf: url)
+            else { return false }
+            return apsEnvironment(profile: profile) == "development"
         #endif
+    }()
+
+    /// The `aps-environment` of a provisioning profile, whose plist sits
+    /// unencrypted inside its CMS signature.
+    static func apsEnvironment(profile: Data) -> String? {
+        guard let start = profile.range(of: Data("<?xml".utf8)),
+              let end = profile.range(of: Data("</plist>".utf8), in: start.lowerBound ..< profile.endIndex),
+              let plist = try? PropertyListSerialization.propertyList(
+                  from: profile[start.lowerBound ..< end.upperBound], options: [], format: nil
+              ) as? [String: Any],
+              let entitlements = plist["Entitlements"] as? [String: Any]
+        else { return nil }
+        return entitlements["aps-environment"] as? String
     }
 
     /// The module of one token.

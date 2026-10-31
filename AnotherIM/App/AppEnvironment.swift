@@ -927,15 +927,11 @@ extension AppEnvironment {
         if tokenHex == regularPushTokenHex {
             return
         }
-        let previousTokenHex = regularPushTokenHex
         logger.log("[push]", .trace, "APNs token changed", ["token": tokenHex])
         #if DEBUG
             AppPushDiagnosticsStore.clearRegistration(.regular)
         #endif
         regularPushTokenHex = tokenHex
-        if let previousTokenHex {
-            await removePushTarget(previousTokenHex)
-        }
         await syncPushRegistrations()
     }
 
@@ -944,15 +940,11 @@ extension AppEnvironment {
         if tokenHex == voIPPushTokenHex {
             return
         }
-        let previousTokenHex = voIPPushTokenHex
         logger.log("[push]", .trace, "VoIP token changed", ["token": tokenHex])
         #if DEBUG
             AppPushDiagnosticsStore.clearRegistration(.voIP)
         #endif
         voIPPushTokenHex = tokenHex
-        if let previousTokenHex {
-            await removePushTarget(previousTokenHex)
-        }
         await syncPushRegistrations()
     }
 
@@ -1085,9 +1077,28 @@ extension AppEnvironment {
             logger.log("[push]", .trace, "push sync skipped: store not open")
             return
         }
+        await removeReplacedPushTarget(current: regularPushTokenHex, key: "push.declaredToken.regular")
+        await removeReplacedPushTarget(current: voIPPushTokenHex, key: "push.declaredToken.voIP")
         for account in accounts where account.enabled {
             await syncPushRegistration(for: account.bareJID)
         }
+    }
+
+    /// Removes the target of the token declared before this one, in this
+    /// launch or an earlier one (iOS issued a new token, or this build was
+    /// installed over one signed for the other APNs environment). libtacky
+    /// keeps a declared target and enables it again on every fresh session,
+    /// so a dead one stays registered: APNs answers it BadDeviceToken and
+    /// the server drops the registration. A token declared by a build
+    /// without this is not known here; deleting the app clears it.
+    private func removeReplacedPushTarget(current: String?, key: String) async {
+        guard let current else { return }
+        let defaults = UserDefaults.standard
+        if let previous = defaults.string(forKey: key), previous != current {
+            logger.log("[push]", .trace, "replaced push token removed", ["token": previous])
+            await removePushTarget(previous)
+        }
+        defaults.set(current, forKey: key)
     }
 
     /// Declare both targets (APNs, PushKit) to the backend's push module,

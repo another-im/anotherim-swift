@@ -694,12 +694,16 @@ extension TackyAPI {
         thumbWidth: Int = 0,
         thumbHeight: Int = 0,
         kind: String? = nil,
-        durationMilliseconds: Int64 = 0
+        durationMilliseconds: Int64 = 0,
+        hash: String? = nil,
+        caption: String = ""
     ) async {
         await backend.tell(TackyWire.Message.sendFile(
             acc: acc,
             chat: chat,
+            caption: caption.isEmpty ? nil : caption,
             duration: kind == nil ? nil : Int(durationMilliseconds),
+            hash: hash,
             kind: kind,
             mime: mime,
             name: name,

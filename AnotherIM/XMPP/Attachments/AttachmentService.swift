@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// The attachment pipeline over the backend's rows (TACKY-MIGRATION.md §2,
@@ -44,8 +45,19 @@ actor AttachmentService {
     private struct Upload {
         var pending: PendingUpload
         let picked: PickedAttachment
+        /// Sent attached to the file (XEP-0367) when it goes out on its own.
+        var caption: String?
         let createdAt: Date
-        var task: Task<Void, any Error>?
+        var task: Task<Uploaded, any Error>?
+    }
+
+    /// A file on the upload service, not yet sent.
+    private struct Uploaded {
+        let picked: PickedAttachment
+        let url: String
+        let thumb: AttachmentThumbnail?
+        /// The plaintext's SHA-256, base64; nil for an encrypted share.
+        let hash: String?
     }
 
     private let runtime: XMPPRuntime
@@ -382,22 +394,54 @@ actor AttachmentService {
     // MARK: - Uploading
 
     /// Ask for a slot, encrypt if the chat says so, PUT, and hand the URL to
-    /// the backend to send (`message send_file`). Returns once the share is
-    /// sent; throws with the upload kept as a failed `PendingUpload` the
-    /// chat can retry or dismiss. The caption, if any, is the chat's to
-    /// send as a text message after this returns.
+    /// the backend to send (`message send_file`, the picked caption attached
+    /// to it). Returns once the share is sent; throws with the upload kept as
+    /// a failed `PendingUpload` the chat can retry or dismiss.
     func send(_ picked: PickedAttachment, account: BareJID, chat: String) async throws {
         guard !suspendedAccounts.contains(account) else { throw XMPPError.offline }
         let key = UploadKey(account: account, id: picked.id)
-        guard uploads[key] == nil else { return }
-        uploads[key] = Upload(
-            pending: PendingUpload(id: picked.id, chat: chat, name: picked.name, fraction: 0, error: nil, finished: false),
-            picked: picked,
-            createdAt: Date(),
-            task: nil
-        )
-        publishUpload(key)
-        try await runUpload(key)
+        guard register(picked, caption: picked.caption, key: key, chat: chat) else { return }
+        await sendFile(try await runUpload(key), caption: picked.caption, account: account, chat: chat)
+        finishUpload(key, removeFile: true)
+    }
+
+    /// Several pictures and clips as one album (`message send_album`), the
+    /// caption with them. Each is uploaded first, one at a time; what
+    /// uploaded goes out (one file as a plain share) with the caption, and
+    /// a failed one stays a `PendingUpload` whose retry sends it on its own
+    /// (the first of them with the caption when nothing went). Throws the
+    /// first failure after sending the rest.
+    func sendAlbum(_ picked: [PickedAttachment], caption: String?, account: BareJID, chat: String) async throws {
+        guard !suspendedAccounts.contains(account) else { throw XMPPError.offline }
+        let keys = picked.compactMap { item -> UploadKey? in
+            let key = UploadKey(account: account, id: item.id)
+            return register(item, caption: nil, key: key, chat: chat) ? key : nil
+        }
+        var sent: [Uploaded] = []
+        var sentKeys: [UploadKey] = []
+        var failure: (any Error)?
+        for key in keys {
+            do {
+                sent.append(try await runUpload(key))
+                sentKeys.append(key)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                failure = failure ?? error
+            }
+        }
+        if sent.isEmpty {
+            // Nothing went: the caption goes with the first file retried.
+            if let first = keys.first(where: { uploads[$0] != nil }) { uploads[first]?.caption = caption }
+        } else if sent.count == 1 {
+            await sendFile(sent[0], caption: caption, account: account, chat: chat)
+        } else {
+            await runtime.api.messageSendAlbum(
+                account.rawValue, chat: chat, files: sent.map(Self.albumFile), caption: caption ?? ""
+            )
+        }
+        for key in sentKeys { finishUpload(key, removeFile: true) }
+        if let failure { throw failure }
     }
 
     /// A recorded voice note: `kind: "voice"` with its length.
@@ -419,7 +463,8 @@ actor AttachmentService {
             id: id, chat: entry.pending.chat, name: entry.pending.name, fraction: 0, error: nil, finished: false
         )
         publishUpload(key)
-        try await runUpload(key)
+        await sendFile(try await runUpload(key), caption: entry.caption, account: account, chat: entry.pending.chat)
+        finishUpload(key, removeFile: true)
     }
 
     /// Drop an upload: a failed one from the list, a running one is stopped.
@@ -441,11 +486,60 @@ actor AttachmentService {
             .map(\.pending)
     }
 
-    private func runUpload(_ key: UploadKey) async throws {
+    /// Lists a new upload; false when one with its id is already listed.
+    private func register(_ picked: PickedAttachment, caption: String?, key: UploadKey, chat: String) -> Bool {
+        guard uploads[key] == nil else { return false }
+        uploads[key] = Upload(
+            pending: PendingUpload(id: picked.id, chat: chat, name: picked.name, fraction: 0, error: nil, finished: false),
+            picked: picked,
+            caption: caption,
+            createdAt: Date(),
+            task: nil
+        )
+        publishUpload(key)
+        return true
+    }
+
+    private func sendFile(_ file: Uploaded, caption: String?, account: BareJID, chat: String) async {
+        let picked = file.picked
+        await runtime.api.messageSendFile(
+            account.rawValue,
+            chat: chat,
+            url: file.url,
+            name: picked.name,
+            size: picked.size,
+            mime: picked.mime,
+            thumb: file.thumb?.dataURI ?? "",
+            thumbWidth: file.thumb?.width ?? 0,
+            thumbHeight: file.thumb?.height ?? 0,
+            kind: picked.isVoiceNote ? "voice" : nil,
+            durationMilliseconds: picked.voiceDurationMilliseconds ?? 0,
+            hash: file.hash,
+            caption: caption ?? ""
+        )
+        logger.log("[attachment]", .debug, "sent", ["account": account.rawValue, "bytes": String(picked.size), "hashed": file.hash == nil ? "0" : "1"])
+    }
+
+    private static func albumFile(_ file: Uploaded) -> TackyTypes.AlbumFile {
+        TackyTypes.AlbumFile(
+            hash: file.hash,
+            mime: file.picked.mime,
+            name: file.picked.name,
+            size: .number(Double(file.picked.size)),
+            thumb: file.thumb?.dataURI,
+            thumbHeight: file.thumb?.height,
+            thumbWidth: file.thumb?.width,
+            url: file.url
+        )
+    }
+
+    /// Uploads; the caller sends the file, then finishes the upload.
+    private func runUpload(_ key: UploadKey) async throws -> Uploaded {
         let task = Task { try await self.performUpload(key) }
         uploads[key]?.task = task
+        let uploaded: Uploaded
         do {
-            try await withTaskCancellationHandler {
+            uploaded = try await withTaskCancellationHandler {
                 try await task.value
             } onCancel: {
                 task.cancel()
@@ -462,10 +556,10 @@ actor AttachmentService {
             logger.log("[attachment]", .warn, "upload failed", ["account": key.account.rawValue], ("error", error))
             throw error
         }
-        finishUpload(key, removeFile: true)
+        return uploaded
     }
 
-    private func performUpload(_ key: UploadKey) async throws {
+    private func performUpload(_ key: UploadKey) async throws -> Uploaded {
         guard let entry = uploads[key] else { throw XMPPError.cancelled }
         let picked = entry.picked
         let acc = key.account.rawValue
@@ -527,6 +621,9 @@ actor AttachmentService {
         // thumbnail in the clear is a preview of the picture the reader asked
         // us to encrypt (the JS client's rule).
         let thumb = slot.encrypt ? nil : await AttachmentMediaInspector.wireThumbnail(forFileAt: plainURL, mediaType: picked.mime)
+        // XEP-0300 in the share's metadata: anotherim-desktop shows no share,
+        // and tacky sends no album, without it. An encrypted one goes without.
+        let hash = slot.encrypt ? nil : try await Self.sha256(fileAt: plainURL)
 
         try await http.upload(
             fileURL: uploadURL,
@@ -541,21 +638,18 @@ actor AttachmentService {
 
         // Keep our own copy, so the bubble is loaded the moment the row arrives.
         await keepSentCopy(plainURL: plainURL, picked: picked, shareURL: shareURL, account: key.account)
+        return Uploaded(picked: picked, url: shareURL, thumb: thumb, hash: hash)
+    }
 
-        await api.messageSendFile(
-            acc,
-            chat: chat,
-            url: shareURL,
-            name: picked.name,
-            size: picked.size,
-            mime: picked.mime,
-            thumb: thumb?.dataURI ?? "",
-            thumbWidth: thumb?.width ?? 0,
-            thumbHeight: thumb?.height ?? 0,
-            kind: picked.isVoiceNote ? "voice" : nil,
-            durationMilliseconds: picked.voiceDurationMilliseconds ?? 0
-        )
-        logger.log("[attachment]", .debug, "sent", ["account": acc, "bytes": String(picked.size), "encrypted": slot.encrypt ? "1" : "0"])
+    /// SHA-256 of a file, base64, read a MiB at a time.
+    private nonisolated static func sha256(fileAt url: URL) async throws -> String {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        while let chunk = try handle.read(upToCount: 1 << 20), !chunk.isEmpty {
+            hasher.update(data: chunk)
+        }
+        return Data(hasher.finalize()).base64EncodedString()
     }
 
     private func keepSentCopy(plainURL: URL, picked: PickedAttachment, shareURL: String, account: BareJID) async {

@@ -121,7 +121,7 @@ struct PickedAttachment: Identifiable, Equatable, Sendable {
     let mime: String
     /// The plaintext size in bytes.
     let size: Int64
-    /// Words to send as a separate text message after the file; the chat sends them.
+    /// Words shown under the file, sent attached to it (XEP-0367).
     let caption: String?
     /// Set for a recorded voice note (`kind: "voice"`).
     let voiceDurationMilliseconds: Int64?

@@ -10,8 +10,8 @@ import UniformTypeIdentifiers
 /// camera tile, a Files picker behind the segmented control, and an optional
 /// caption. Everything it hands back is a `PickedAttachment` pointing at the
 /// app's own temporary copy, so the chat can pass it straight to
-/// `AttachmentService.send` (one message per file, then the caption as a
-/// text message).
+/// `AttachmentService` (two or more pictures and clips as one album, other
+/// files one by one; the caption attached either way).
 struct ChatAttachmentPicker: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase

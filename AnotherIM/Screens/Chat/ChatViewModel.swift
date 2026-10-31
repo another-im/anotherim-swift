@@ -804,7 +804,8 @@ final class ChatViewModel: ObservableObject {
     }
 
     /// A picked file goes straight to the attachment service, which uploads
-    /// and sends it (the row arrives as `message New`). To `chatJID`, as text
+    /// and sends it with its caption (the row arrives as `message New`); two
+    /// or more pictures and clips go as one album. To `chatJID`, as text
     /// goes: a room's bare JID would be a 1:1 chat with the room (BUG_86).
     func sendAttachments(_ picked: [PickedAttachment]) async {
         guard !picked.isEmpty else { return }
@@ -812,7 +813,16 @@ final class ChatViewModel: ObservableObject {
             lastError = XMPPError.notRunning.message
             return
         }
-        let api = try? appEnv.api()
+        if picked.count > 1, picked.allSatisfy({ ($0.isImage || $0.isVideo) && !$0.isVoiceNote }) {
+            let caption = picked.lazy.compactMap(\.caption).first { !$0.isEmpty }
+            do {
+                try await service.sendAlbum(picked, caption: caption, account: owner, chat: chatJID)
+            } catch is CancellationError {
+            } catch {
+                setError(error, operation: "attachment.send")
+            }
+            return
+        }
         for item in picked {
             do {
                 try await service.send(item, account: owner, chat: chatJID)
@@ -820,15 +830,6 @@ final class ChatViewModel: ObservableObject {
                 return
             } catch {
                 setError(error, operation: "attachment.send")
-                continue
-            }
-            // `PickedAttachment.caption`: words to send as a separate text message after the file.
-            if let caption = item.caption?.trimmingCharacters(in: .whitespacesAndNewlines), !caption.isEmpty, let api {
-                do {
-                    try await api.messageSend(owner.rawValue, chat: chatJID, body: caption)
-                } catch {
-                    setError(error, operation: "message.send")
-                }
             }
         }
     }

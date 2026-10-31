@@ -87,6 +87,39 @@ final class AttachmentRoomSendTests: XCTestCase {
         XCTAssertEqual(sent.args["kind"], "voice")
     }
 
+    func testAFileGoesWithItsHashAndItsCaptionAttached() async throws {
+        let fixture = try await makeWorkingService()
+        let account = try BareJID("ann@example.org")
+
+        try await fixture.service.send(try PickedAttachment.file(fixture.file, caption: "look", temporary: false), account: account, chat: Self.room)
+
+        let sent = try XCTUnwrap(fixture.transport.last("message", "send_file"))
+        XCTAssertEqual(sent.args["hash"], "LPJNul+wow4m6DsqxbninhsWHlwfp0JecwQzYpOLmCQ=")
+        XCTAssertEqual(sent.args["caption"], "look")
+        XCTAssertNil(fixture.transport.last("message", "send"))
+    }
+
+    func testTwoPicturesGoAsOneAlbumWithTheCaption() async throws {
+        let fixture = try await makeWorkingService()
+        let account = try BareJID("ann@example.org")
+        let pictures = ["a.png", "b.png"].map {
+            PickedAttachment(source: .file(fixture.file), name: $0, mime: "image/png", size: 5)
+        }
+
+        try await fixture.service.sendAlbum(pictures, caption: "trip", account: account, chat: Self.room)
+
+        let album = try XCTUnwrap(fixture.transport.last("message", "send_album"))
+        XCTAssertEqual(album.args["chat"], .string(Self.room))
+        XCTAssertEqual(album.args["caption"], "trip")
+        let files = album.args["files"].arrayValue
+        XCTAssertEqual(files.map { $0["name"] }, ["a.png", "b.png"])
+        XCTAssertEqual(files.first?["url"], "https://up.example.org/get/a.txt")
+        XCTAssertEqual(files.first?["hash"], "LPJNul+wow4m6DsqxbninhsWHlwfp0JecwQzYpOLmCQ=")
+        XCTAssertNil(fixture.transport.last("message", "send_file"))
+        let left = await fixture.service.pendingUploads(account: account, chat: Self.room)
+        XCTAssertTrue(left.isEmpty)
+    }
+
     func testAFailedUploadIsListedUnderTheRoomsChatNotItsBareJID() async throws {
         // An http slot is refused before anything is PUT.
         let fixture = try await makeService { frame in

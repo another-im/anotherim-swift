@@ -28,6 +28,8 @@
 #   run [mac] [launch-args...] build, install and launch on the simulator, or on the Mac
 #   launch [launch-args...]    relaunch what is installed
 #   stop [mac] | uninstall     terminate the app (simulator or Mac) / remove it from the simulator
+#   enter                      press Return (HID key 40)
+#   faceid match|nomatch       answer the simulator's Face ID prompt
 #   shutdown                   shut the chosen simulator down (the next verb boots another)
 #   shot [ios|mac]             screenshot of the simulator / the Mac's screen -> <id>.png
 #   ui                         the simulator's accessibility tree (axe describe-ui)
@@ -225,6 +227,7 @@ for f in walk(json.load(sys.stdin)):
             axe_ tap -x "${xy% *}" -y "${xy#* }" ;;
         tap-label) [ -n "${1:-}" ] || die "tap-label <label>"; axe_ tap --label "$1" ;;
         type) [ -n "${1:-}" ] || die "type <text>"; axe_ type "$1" ;;
+        enter) axe_ key 40 ;;
         swipe)
             int "${1:-x}"; int "${2:-x}"; int "${3:-x}"; int "${4:-x}"
             if [ -n "${5:-}" ]; then
@@ -238,6 +241,9 @@ for f in walk(json.load(sys.stdin)):
         openurl)
             [[ ${1:-} =~ ^(xmpp|anotherim|https): ]] || die "openurl takes xmpp:, anotherim: or https:"
             xcrun simctl openurl "$(sim)" "$1" ;;
+        faceid)
+            # Answers a Face ID prompt on the simulator (Features > Face ID > Matching / Non-matching Face).
+            case ${1:-} in match|nomatch) xcrun simctl spawn "$(sim)" notifyutil -p "com.apple.BiometricKit_Sim.pearl.$1" ;; *) die "faceid match|nomatch" ;; esac ;;
         appearance)
             case ${1:-} in light|dark) xcrun simctl ui "$(sim)" appearance "$1" ;; *) die "appearance light|dark" ;; esac ;;
         logs)

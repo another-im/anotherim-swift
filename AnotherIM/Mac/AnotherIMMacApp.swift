@@ -1,3 +1,4 @@
+import AnotherDesign
 import CTacky
 import SwiftUI
 import TranscriptSpikeUI
@@ -15,17 +16,9 @@ struct AnotherIMMacApp: App {
                 TranscriptSpikeView()
                     .frame(minWidth: 480, minHeight: 600)
             } else {
-                placeholder
+                DesignGallery()
+                    .frame(minWidth: 480, minHeight: 600)
             }
         }
-    }
-
-    private var placeholder: some View {
-        ContentUnavailableView(
-            "another.im",
-            systemImage: "bubble.left.and.bubble.right",
-            description: Text(verbatim: "macOS")
-        )
-        .frame(minWidth: 480, minHeight: 320)
     }
 }

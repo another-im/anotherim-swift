@@ -1,3 +1,4 @@
+import AnotherDesign
 import SwiftUI
 import TranscriptSpikeUI
 import UIKit
@@ -19,6 +20,8 @@ struct AnotherIMApp: App {
             // UI-REDESIGN.md, phase 0: `remote.sh run -TranscriptSpike YES`.
             if UserDefaults.standard.bool(forKey: "TranscriptSpike") {
                 TranscriptSpikeView()
+            } else if UserDefaults.standard.bool(forKey: "DesignGallery") {
+                DesignGallery()
             } else {
                 rootScreen
             }

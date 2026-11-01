@@ -28,6 +28,7 @@
 #   run [mac] [launch-args...] build, install and launch on the simulator, or on the Mac
 #   launch [launch-args...]    relaunch what is installed
 #   stop [mac] | uninstall     terminate the app (simulator or Mac) / remove it from the simulator
+#   shutdown                   shut the chosen simulator down (the next verb boots another)
 #   shot [ios|mac]             screenshot of the simulator / the Mac's screen -> <id>.png
 #   ui                         the simulator's accessibility tree (axe describe-ui)
 #   tap <x> <y> | tap-id <id> | tap-label <label>
@@ -92,7 +93,9 @@ sim() {
     [ -n "$all" ] || die "no iPhone simulator on iOS $major (xcrun simctl list runtimes)"
     udid=$(printf '%s\n' "$all" | awk '$2 == 1 { print $3; exit }')
     if [ -z "$udid" ]; then
-        for name in "${REMOTE_SIM:-}" "iPhone 17 Pro" "iPhone 16 Pro"; do
+        # The Mac's own per-version simulators ("iPhone 16 iOS18 mySim") first.
+        udid=$(printf '%s\n' "$all" | awk '/mySim$/ { print $3; exit }')
+        [ -z "$udid" ] && for name in "${REMOTE_SIM:-}" "iPhone 17 Pro" "iPhone 16 Pro"; do
             [ -n "$name" ] || continue
             udid=$(printf '%s\n' "$all" | awk -v n="$name" '{ u = $3; $1 = $2 = $3 = ""; sub(/^ +/, ""); if ($0 == n) { print u; exit } }')
             [ -n "$udid" ] && break
@@ -182,6 +185,7 @@ dispatch() {
         stop)
             if [ "${1:-}" = mac ]; then pkill -x AnotherIM; else xcrun simctl terminate "$(sim)" "$BUNDLE_ID"; fi ;;
         uninstall) xcrun simctl uninstall "$(sim)" "$BUNDLE_ID" ;;
+        shutdown) xcrun simctl shutdown "$(sim)" ;;
         shot)
             case ${1:-ios} in
                 ios) xcrun simctl io "$(sim)" screenshot "$SHOT" ;;

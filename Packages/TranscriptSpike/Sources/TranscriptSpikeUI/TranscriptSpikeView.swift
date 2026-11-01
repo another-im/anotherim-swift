@@ -17,6 +17,11 @@ import TranscriptSpikeCore
 ///                           (-SpikeScriptFrom <id> for another), three
 ///                           prepends at rest, a receive of 20 (what macOS,
 ///                           where nothing taps, can be checked by)
+///   -SpikeTrace YES         logs every frame: offset, content height and the
+///                           on-screen y of one visible row (a jump is the row
+///                           moving while the offset does not)
+///   -SpikePage N            messages per page (200; the app asks for 50)
+///   -SpikeAhead N           page when N rows are left before the edge (50)
 ///   -SpikeInverted YES      the list upside down (newest first, each row
 ///                           flipped back): older pages append at its end
 public struct TranscriptSpikeView: View {
@@ -25,17 +30,22 @@ public struct TranscriptSpikeView: View {
     @State private var visible: ClosedRange<Int>?
     @State private var atBottom = true
     @State private var busy = false
+    /// The row -SpikeTrace follows: one in the middle of the screen.
+    @State private var traced: Int?
 
     private let sizeAnchor = UserDefaults.standard.object(forKey: "SpikeSizeAnchor") as? Bool ?? true
     /// "", "YES" (at once) or "next" (on the next turn of the run loop).
     private let prependFix = UserDefaults.standard.string(forKey: "SpikePrependFix") ?? ""
     private let script = UserDefaults.standard.bool(forKey: "SpikeScript")
     private let inverted = UserDefaults.standard.bool(forKey: "SpikeInverted")
+    private let trace = UserDefaults.standard.bool(forKey: "SpikeTrace")
+    private let ahead = UserDefaults.standard.integer(forKey: "SpikeAhead") > 0 ? UserDefaults.standard.integer(forKey: "SpikeAhead") : 50
     private let log = Logger(subsystem: "im.narayana.anotherim.ios", category: "spike")
 
     public init() {
         let total = UserDefaults.standard.integer(forKey: "SpikeTotal")
-        _transcript = State(initialValue: SpikeTranscript(total: total > 0 ? total : 10_000))
+        let page = UserDefaults.standard.integer(forKey: "SpikePage")
+        _transcript = State(initialValue: SpikeTranscript(total: total > 0 ? total : 10_000, page: page > 0 ? page : 200))
     }
 
     public var body: some View {
@@ -45,7 +55,7 @@ public struct TranscriptSpikeView: View {
                     ScrollView {
                         LazyVStack(spacing: 2) {
                             ForEach(transcript.messages.reversed()) { message in
-                                SpikeBubble(message: message)
+                                row(message)
                                     .scaleEffect(x: 1, y: -1)
                             }
                         }
@@ -57,7 +67,7 @@ public struct TranscriptSpikeView: View {
                     ScrollView {
                         LazyVStack(spacing: 2) {
                             ForEach(transcript.messages) { message in
-                                SpikeBubble(message: message)
+                                row(message)
                             }
                         }
                         .scrollTargetLayout()
@@ -71,6 +81,7 @@ public struct TranscriptSpikeView: View {
             .onScrollTargetVisibilityChange(idType: Int.self, threshold: 0.1) { ids in
                 guard let low = ids.min(), let high = ids.max() else { return }
                 visible = low...high
+                if trace, !(low...high).contains(traced ?? -1) { traced = (low + high) / 2 }
                 pageIfNeeded(low: low, high: high)
             }
             .onScrollGeometryChange(for: Bool.self) { geometry in
@@ -80,6 +91,9 @@ public struct TranscriptSpikeView: View {
                     : geometry.visibleRect.maxY >= geometry.contentSize.height - 40
             } action: { _, isAtBottom in
                 atBottom = isAtBottom
+            }
+            .onScrollGeometryChange(for: [CGFloat].self) { [$0.contentOffset.y, $0.contentSize.height] } action: { _, g in
+                if trace { log.notice("trace g off=\(g[0]) h=\(g[1])") }
             }
             .navigationTitle(Text(verbatim: "Transcript spike"))
             .toolbar {
@@ -105,15 +119,22 @@ public struct TranscriptSpikeView: View {
         }
     }
 
+    private func row(_ message: SpikeMessage) -> some View {
+        SpikeBubble(message: message)
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .scrollView).minY } action: { y in
+                if trace, message.id == traced { log.notice("trace r \(message.id) y=\(y)") }
+            }
+    }
+
     private func pageIfNeeded(low: Int, high: Int) {
         guard !busy else { return }
-        if transcript.hasOlder, let first = transcript.messages.first?.id, low - first < 10 {
+        if transcript.hasOlder, let first = transcript.messages.first?.id, low - first < ahead {
             busy = true
             report("prepend") {
                 transcript.loadOlder()
                 keep(low)
             }
-        } else if transcript.hasNewer, let last = transcript.messages.last?.id, last - high < 10 {
+        } else if transcript.hasNewer, let last = transcript.messages.last?.id, last - high < ahead {
             busy = true
             report("append-page") { transcript.loadNewer() }
         }
@@ -186,6 +207,7 @@ public struct TranscriptSpikeView: View {
     private func report(_ event: String, _ change: () -> Void) {
         let before = describe(visible)
         let started = ContinuousClock.now
+        if trace { log.notice("trace event \(event, privacy: .public)") }
         change()
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(500))
@@ -205,6 +227,10 @@ public struct TranscriptSpikeView: View {
 private struct SpikeBubble: View {
     let message: SpikeMessage
     @State private var pictureLoaded = false
+    /// About 72 characters of body text.
+    @ScaledMetric(relativeTo: .body) private var readableWidth: CGFloat = 560
+
+    private var side: Alignment { message.outgoing ? .trailing : .leading }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -228,8 +254,10 @@ private struct SpikeBubble: View {
             message.outgoing ? Color.accentColor.opacity(0.2) : Color.secondary.opacity(0.15),
             in: .rect(cornerRadius: 18)
         )
-        .frame(maxWidth: 300, alignment: message.outgoing ? .trailing : .leading)
-        .frame(maxWidth: .infinity, alignment: message.outgoing ? .trailing : .leading)
+        // As anotherim-js: min(72ch, 78%) of the transcript's width.
+        .frame(maxWidth: .infinity, alignment: side)
+        .containerRelativeFrame(.horizontal, alignment: side) { width, _ in min(width * 0.78, readableWidth) }
+        .frame(maxWidth: .infinity, alignment: side)
         .padding(.top, message.startsRun ? 8 : 0)
         .accessibilityIdentifier("spike.message.\(message.id)")
     }

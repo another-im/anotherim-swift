@@ -32,7 +32,7 @@
 #   shot [ios|mac]             screenshot of the simulator / the Mac's screen -> <id>.png
 #   ui                         the simulator's accessibility tree (axe describe-ui)
 #   tap <x> <y> | tap-id <id> | tap-label <label>
-#   type <text> | swipe <x1> <y1> <x2> <y2> | button <home|lock|siri|side-button>
+#   type <text> | swipe <x1> <y1> <x2> <y2> [seconds] | button <home|lock|siri|side-button>
 #   openurl <url>              xmpp:, anotherim: or https: link into the simulator
 #   appearance <light|dark>
 #   logs [mac] [minutes]       the app's unified log on the simulator or the Mac (default 5)
@@ -225,7 +225,12 @@ for f in walk(json.load(sys.stdin)):
         type) [ -n "${1:-}" ] || die "type <text>"; axe_ type "$1" ;;
         swipe)
             int "${1:-x}"; int "${2:-x}"; int "${3:-x}"; int "${4:-x}"
-            axe_ swipe --start-x "$1" --start-y "$2" --end-x "$3" --end-y "$4" ;;
+            if [ -n "${5:-}" ]; then
+                [[ $5 =~ ^[0-9]*\.?[0-9]+$ ]] || die "swipe x1 y1 x2 y2 [seconds]"
+                axe_ swipe --start-x "$1" --start-y "$2" --end-x "$3" --end-y "$4" --duration "$5"
+            else
+                axe_ swipe --start-x "$1" --start-y "$2" --end-x "$3" --end-y "$4"
+            fi ;;
         button)
             case ${1:-} in home|lock|siri|side-button) axe_ button "$1" ;; *) die "button home|lock|siri|side-button" ;; esac ;;
         openurl)

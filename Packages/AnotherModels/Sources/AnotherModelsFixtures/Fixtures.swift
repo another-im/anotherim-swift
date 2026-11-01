@@ -257,3 +257,68 @@ extension AccountsClient {
         )
     }
 }
+
+private struct FixtureRefusal: LocalizedError {
+    let errorDescription: String?
+}
+
+extension OnboardingClient {
+    /// `Fixtures.password` opens any address; another.im offers its own
+    /// sign-in page, others do not; registration asks a name, a password
+    /// and a picture, and offers a proof of work instead.
+    @MainActor
+    public static func fixture() -> OnboardingClient {
+        let registration = AsyncStream.makeStream(of: RegistrationEvent.self)
+        func steps(_ last: SignInProgress) -> AsyncStream<SignInProgress> {
+            AsyncStream { continuation in
+                Task {
+                    for state in ["connecting", "authenticating", "binding"] {
+                        continuation.yield(.state(state))
+                        try? await Task.sleep(for: .milliseconds(300))
+                    }
+                    continuation.yield(last)
+                    continuation.finish()
+                }
+            }
+        }
+        return OnboardingClient(
+            signIn: { _, password, _ in steps(password == Fixtures.password ? .connected : .authFailed) },
+            watch: { _ in steps(.connected) },
+            remove: { _ in },
+            finish: { _ in },
+            oauthBegin: { jid, _ in
+                guard jid.hasSuffix("@" + ServerChoice.default), let url = URL(string: "https://another.im/oauth/authorize") else {
+                    throw FixtureRefusal(errorDescription: "the server registers no clients")
+                }
+                return url
+            },
+            oauthFinish: { jid, _ in jid },
+            signInWithLink: { uri in
+                guard uri.contains("?login") else { throw FixtureRefusal(errorDescription: "not a login link") }
+                return Fixtures.account
+            },
+            registerStart: { _, _ in
+                registration.continuation.yield(.form(challenges: ["captcha", "pow"], challenge: "captcha"))
+                registration.continuation.yield(.media(variable: "ocr"))
+            },
+            registerEvents: { _ in registration.stream },
+            registerForm: { _ in
+                DataForm(instructions: "Choose a username and password to register with this server.", fields: [
+                    FormField(variable: "FORM_TYPE", kind: .hidden, values: ["jabber:iq:register"]),
+                    FormField(variable: "username", kind: .text, label: "Username", required: true),
+                    FormField(variable: "password", kind: .textPrivate, label: "Password", required: true),
+                    FormField(variable: "ocr", kind: .text, label: "Enter the text you see", required: true)
+                ])
+            },
+            registerMedia: { _, _ in Data() },
+            registerSubmit: { _, _ in registration.continuation.yield(.success) },
+            registerChallenge: { _, _ in },
+            registerCancel: { _ in },
+            version: { "another.im 1.0.2" }
+        )
+    }
+}
+
+extension Fixtures {
+    public static let password = "12345"
+}

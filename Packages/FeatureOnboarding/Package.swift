@@ -1,0 +1,39 @@
+// swift-tools-version: 6.0
+// UI-REDESIGN.md, phase 2: signing in and up (anotherim-js's logic). OnboardingCore is the screens' logic
+// (Foundation and Observation, tested on Linux); OnboardingUI is
+// left out of the manifest there.
+import PackageDescription
+
+var products: [Product] = [.library(name: "OnboardingCore", targets: ["OnboardingCore"])]
+var dependencies: [Package.Dependency] = [.package(path: "../AnotherModels")]
+var targets: [Target] = [
+    .target(name: "OnboardingCore", dependencies: [.product(name: "AnotherModels", package: "AnotherModels")]),
+    .testTarget(name: "OnboardingCoreTests", dependencies: [
+        "OnboardingCore",
+        .product(name: "AnotherModelsFixtures", package: "AnotherModels")
+    ])
+]
+#if !os(Linux)
+dependencies.append(.package(path: "../AnotherDesign"))
+dependencies.append(.package(path: "../AnotherComponents"))
+products.append(.library(name: "OnboardingUI", targets: ["OnboardingUI"]))
+targets.append(.target(
+    name: "OnboardingUI",
+    dependencies: [
+        "OnboardingCore",
+        .product(name: "AnotherDesign", package: "AnotherDesign"),
+        .product(name: "AnotherComponents", package: "AnotherComponents"),
+        .product(name: "AnotherModelsFixtures", package: "AnotherModels")
+    ],
+    resources: [.process("Localizable.xcstrings")]
+))
+#endif
+
+let package = Package(
+    name: "FeatureOnboarding",
+    defaultLocalization: "en",
+    platforms: [.iOS(.v18), .macOS(.v15)],
+    products: products,
+    dependencies: dependencies,
+    targets: targets
+)

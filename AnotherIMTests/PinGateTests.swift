@@ -202,6 +202,8 @@ private final class FakePresence {
     var key: Data?
     var available = true
     var refusal: Error?
+    /// The device will not make the key (the simulator with a passcode).
+    var cannotMake = false
     private(set) var prompts: [LAPolicy] = []
 
     var keys: PresenceKeys {
@@ -215,6 +217,7 @@ private final class FakePresence {
             load: { _ in self.key },
             loadOrCreate: { _ in
                 if let key = self.key { return key }
+                if self.cannotMake { throw CocoaError(.userCancelled) }
                 let made = Data(repeating: 0xA2, count: 32)
                 self.key = made
                 return made
@@ -493,5 +496,48 @@ final class TieredPinGateTests: XCTestCase {
             "pin": "135790", "deviceKey": base64(deviceKey), "mainDeviceKey": base64(made)
         ])
         XCTAssertEqual(transport.last("storage", "set_device_key")?.args, ["key": base64(deviceKey), "mainKey": base64(made)])
+    }
+
+    // The person confirmed, but the device would not make K2: the store is
+    // set up in one tier, as at the unlock of an unsplit store, where it
+    // used to fail the setup and leave no way in.
+    func testAPresenceKeyTheDeviceWillNotMakeLeavesTheNewStoreOneTier() async throws {
+        let store = TieredStore(status: "plaintext", split: false)
+        let presence = FakePresence()
+        presence.cannotMake = true
+        let (env, transport) = environment(store, presence)
+        await env.bootstrap()
+
+        let error = await env.setupPin("135790")
+        XCTAssertNil(error)
+        let order = transport.sentMethods.filter { $0.hasPrefix("storage ") && $0 != "storage status" && $0 != "storage info" }
+        XCTAssertEqual(order, ["storage encrypt", "storage set_pin", "storage set_device_key", "storage set_autolock"])
+        XCTAssertTrue(env.pinGatePassed)
+    }
+
+    // The passcode sheet sends the app inactive and back; the "back to the
+    // front" relock is for a store a wake opened, and it locked the store
+    // the setup had just encrypted, between set_pin and set_device_key.
+    func testComingBackFromThePasscodeSheetDoesNotLockTheStoreBeingSetUp() async throws {
+        let store = TieredStore(status: "plaintext", split: false)
+        let presence = FakePresence()
+        let (env, transport) = environment(store, presence)
+        let answer = transport.onSend
+        transport.onSend = { [weak transport] frame in
+            guard frame.module == "storage", frame.method == "set_pin", let token = frame.token else {
+                answer?(frame)
+                return
+            }
+            Task { @MainActor in
+                await env.handleScenePhase(.active)
+                transport?.answer(token, "")
+            }
+        }
+        await env.bootstrap()
+
+        let error = await env.setupPin("135790")
+        XCTAssertNil(error)
+        XCTAssertEqual(transport.calls("storage", "lock").count, 0)
+        XCTAssertEqual(store.status, "unlocked")
     }
 }

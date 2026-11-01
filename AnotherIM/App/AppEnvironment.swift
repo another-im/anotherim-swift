@@ -473,6 +473,12 @@ extension AppEnvironment {
     /// passcode is set splits it. Returns the error text, or nil.
     @discardableResult
     func setupPin(_ pin: String) async -> String? {
+        // The passcode sheet sends the app inactive and back; coming back to
+        // the front must not lock the store this setup has just opened
+        // (`relockAfterBackgroundWake`), as it did between set_pin and
+        // set_device_key.
+        personUnlocking = true
+        defer { personUnlocking = false }
         do {
             let runtime = try xmppRuntime()
             let deviceKey = try AppDeviceKey.loadOrCreate()
@@ -487,7 +493,14 @@ extension AppEnvironment {
                         defaultValue: "Your messages are kept for Face ID, Touch ID or your iPhone passcode beside the PIN. Try again, and confirm it when asked."
                     )
                 }
-                presenceKey = try presence.loadOrCreate(context)
+                // As at the unlock of an unsplit store (`presenceKey`): a key
+                // the device will not make leaves the store one tier, and the
+                // next unlock tries the split again.
+                do {
+                    presenceKey = try presence.loadOrCreate(context)
+                } catch {
+                    logger.log("[storage]", .error, "no presence key: the store stays one tier", ["error": error.localizedDescription])
+                }
             }
             try await runtime.api.storageEncrypt(pin: pin)
             if let presenceKey {

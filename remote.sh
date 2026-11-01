@@ -34,7 +34,7 @@
 #   type <text> | swipe <x1> <y1> <x2> <y2> | button <home|lock|siri|side-button>
 #   openurl <url>              xmpp:, anotherim: or https: link into the simulator
 #   appearance <light|dark>
-#   logs [minutes]             the app's unified log on the simulator (default 5)
+#   logs [mac] [minutes]       the app's unified log on the simulator or the Mac (default 5)
 #
 # `@<major>` before the verb picks the simulator's iOS (default: the newest
 # installed). Every UI change is checked on @18, @26 and @27.
@@ -185,12 +185,38 @@ dispatch() {
         shot)
             case ${1:-ios} in
                 ios) xcrun simctl io "$(sim)" screenshot "$SHOT" ;;
-                mac) screencapture -x "$SHOT" ;;
+                mac)
+                    pgrep -lx AnotherIM || echo "AnotherIM is not running"
+                    # Needs Screen Recording for the terminal the watchman runs in
+                    # (System Settings > Privacy & Security).
+                    screencapture -x "$SHOT" ;;
                 *) die "shot ios|mac" ;;
             esac && echo "screenshot: $SHOT" ;;
         ui) axe_ describe-ui ;;
         tap) int "${1:-x}"; int "${2:-x}"; axe_ tap -x "$1" -y "$2" ;;
-        tap-id) [ -n "${1:-}" ] || die "tap-id <id>"; axe_ tap --id "$1" ;;
+        tap-id)
+            # The centre of the first element with that identifier: AXe's own
+            # --id refuses a toolbar's text buttons, which come as a Group and
+            # a Button with the same identifier.
+            [ -n "${1:-}" ] || die "tap-id <id>"
+            local xy
+            xy=$(axe_ describe-ui | ID="$1" python3 -c '
+import json, os, sys
+def walk(n):
+    if isinstance(n, dict):
+        if n.get("AXUniqueId") == os.environ["ID"] and n.get("frame"):
+            yield n["frame"]
+        n = list(n.values())
+    if isinstance(n, list):
+        for v in n:
+            yield from walk(v)
+for f in walk(json.load(sys.stdin)):
+    print(f["x"] + f["width"] / 2, f["y"] + f["height"] / 2)
+    break
+') || exit
+            [ -n "$xy" ] || die "no element with identifier $1 on screen"
+            echo "tap-id $1 at $xy"
+            axe_ tap -x "${xy% *}" -y "${xy#* }" ;;
         tap-label) [ -n "${1:-}" ] || die "tap-label <label>"; axe_ tap --label "$1" ;;
         type) [ -n "${1:-}" ] || die "type <text>"; axe_ type "$1" ;;
         swipe)
@@ -204,6 +230,11 @@ dispatch() {
         appearance)
             case ${1:-} in light|dark) xcrun simctl ui "$(sim)" appearance "$1" ;; *) die "appearance light|dark" ;; esac ;;
         logs)
+            if [ "${1:-}" = mac ]; then
+                shift; local mm=${1:-5}; [[ $mm =~ ^[0-9]+$ ]] || die "logs mac [minutes]"
+                log show --last "${mm}m" --style compact --predicate "subsystem == \"$BUNDLE_ID\""
+                exit
+            fi
             local m=${1:-5}; [[ $m =~ ^[0-9]+$ ]] || die "logs [minutes]"
             xcrun simctl spawn "$(sim)" log show --last "${m}m" --style compact \
                 --predicate "subsystem == \"$BUNDLE_ID\"" ;;

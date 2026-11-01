@@ -72,9 +72,6 @@ targets:
   AnotherIM:
     type: application
     supportedDestinations: [iOS, macOS]
-    deploymentTarget:
-      iOS: "18.1"
-      macOS: "15.0"
     scheme:
       testTargets:
         - AnotherIMTests
@@ -140,9 +137,18 @@ targets:
         - sharedVersioning
       base:
         TARGETED_DEVICE_FAMILY: 1
+        # Set here, not as deploymentTarget: xcodegen leaves a target with
+        # supportedDestinations at the SDK's version otherwise (the app wanted
+        # iOS 26.5 on a 26.1 simulator).
+        IPHONEOS_DEPLOYMENT_TARGET: "18.1"
+        MACOSX_DEPLOYMENT_TARGET: "15.0"
         DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
         PRODUCT_BUNDLE_IDENTIFIER: im.narayana.anotherim.ios
         CODE_SIGN_ENTITLEMENTS: AnotherIM/AnotherIM.entitlements
+        # The iOS entitlements (keychain and app groups, push, associated
+        # domains) need a provisioning profile on macOS even ad hoc; the macOS
+        # placeholder has none until it signs with the team (UI-REDESIGN.md).
+        CODE_SIGN_ENTITLEMENTS[sdk=macosx*]: ""
         DEAD_CODE_STRIPPING: true
         SWIFT_VERSION: "6"
         ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS: true

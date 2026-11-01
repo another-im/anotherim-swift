@@ -141,6 +141,8 @@ excluded:
   # (third-party Package.swift files, the generated AnotherTacky package)
   - tacky
   - build
+  # what `swift test` leaves in a local package
+  - Packages/*/.build
   # written by the backend's tools/api/api.py gen --swift, not by hand
   - AnotherIM/Tacky/Generated
   - xmls

@@ -13,7 +13,8 @@ has everything the build reads, and the build writes only under `build/`.
 
 What the Mac needs:
 
-- Xcode 26 or later (the iOS 26 and macOS 26 SDKs), simulator runtime included
+- Xcode 26 or later (the iOS 26 and macOS 26 SDKs; the app runs from iOS 18.1
+  and macOS 15), with the iOS 18, 26 and 27 simulator runtimes
   (`xcode-select -p` pointing at it; the project is Swift 6, the backend's
   `Package.swift` swift-tools 6.0);
 - Homebrew: `brew install make cmake ninja xcodegen swiftlint`

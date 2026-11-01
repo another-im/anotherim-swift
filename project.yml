@@ -73,8 +73,8 @@ targets:
     type: application
     supportedDestinations: [iOS, macOS]
     deploymentTarget:
-      iOS: "26.0"
-      macOS: "26.0"
+      iOS: "18.1"
+      macOS: "15.0"
     scheme:
       testTargets:
         - AnotherIMTests
@@ -246,7 +246,7 @@ targets:
   AnotherIMNotificationService:
     type: app-extension
     platform: iOS
-    deploymentTarget: "26.0"
+    deploymentTarget: "18.1"
     info:
       path: AnotherIMNotificationService/Info.plist
       properties:
@@ -294,7 +294,7 @@ targets:
   AnotherIMTests:
     type: bundle.unit-test
     platform: iOS
-    deploymentTarget: "26.0"
+    deploymentTarget: "18.1"
     sources:
       - path: AnotherIMTests
     dependencies:

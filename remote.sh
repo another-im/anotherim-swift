@@ -3,7 +3,7 @@
 # for an agent that edits this checkout from a Linux container with no Xcode.
 #
 #   On the Mac, from the checkout:   ./remote.sh serve
-#   In the container:                ./remote.sh <verb> [args...]
+#   In the container:                ./remote.sh [@18|@26|@27] <verb> [args...]
 #
 # The two sides share this directory (the container mounts the checkout) and
 # talk through .remote/ (git-ignored): the client writes a job, one argument a
@@ -36,8 +36,11 @@
 #   appearance <light|dark>
 #   logs [minutes]             the app's unified log on the simulator (default 5)
 #
-# Environment (Mac side): REMOTE_SIM, the simulator's name (default: the booted
-# one, else "iPhone 17 Pro", else the first iPhone); MAKE (default gmake, the
+# `@<major>` before the verb picks the simulator's iOS (default: the newest
+# installed). Every UI change is checked on @18, @26 and @27.
+#
+# Environment (Mac side): REMOTE_SIM, the simulator's name (default: a booted
+# one, else "iPhone 17 Pro", else "iPhone 16 Pro", else the first iPhone); MAKE (default gmake, the
 # backend wants GNU make 4.3). Client side: REMOTE_WAIT, seconds to wait for a
 # job (default 10800); REMOTE_TAIL, log lines to print (default 200).
 #
@@ -65,27 +68,36 @@ die() { echo "remote.sh: $*" >&2; exit 2; }
 
 make_() { "${MAKE:-$(command -v gmake || echo make)}" "$@"; }
 
-# The UDID of an iPhone simulator on iOS 26 or later (the app's floor): a
-# booted one, else REMOTE_SIM by name, else "iPhone 17 Pro", else the first.
-sim_pick() {
-    xcrun simctl list devices available | awk -v want="$1" -v state="$2" '
-        /^-- iOS / { split($3, v, "."); ok = (v[1] + 0 >= 26); next }
-        /^-- / { ok = 0; next }
-        ok && /iPhone/ && (want == "" || index($0, "    " want " (") == 1) \
-           && (state == "" || index($0, "(" state ")")) \
-           && match($0, /\([0-9A-F-]+\)/) && RLENGTH == 38 {
-            print substr($0, RSTART + 1, 36); exit
+# The UDID of an iPhone simulator on the iOS of SIM_MAJOR (`@18`, `@26`, `@27`
+# before the verb), or else on the newest iOS there is: a booted one, else
+# REMOTE_SIM by name, else "iPhone 17 Pro", else "iPhone 16 Pro", else the first.
+sims() {
+    # "<major> <booted 0|1> <udid> <name>" per iPhone on iOS 18 or later.
+    xcrun simctl list devices available | awk '
+        /^-- iOS / { split($3, v, "."); major = v[1] + 0; next }
+        /^-- / { major = 0; next }
+        major >= 18 && /iPhone/ && match($0, /\([0-9A-F-]+\)/) && RLENGTH == 38 {
+            udid = substr($0, RSTART + 1, 36)
+            name = substr($0, 1, RSTART - 2); sub(/^ +/, "", name)
+            print major, (index($0, "(Booted)") ? 1 : 0), udid, name
         }'
 }
 
 sim() {
-    local udid
-    udid=$(sim_pick "" Booted)
+    local all major udid name
+    if [ -n "${SIM:-}" ]; then echo "$SIM"; return; fi
+    all=$(sims)
+    major=${SIM_MAJOR:-$(printf '%s\n' "$all" | awk '$1 > m { m = $1 } END { print m + 0 }')}
+    all=$(printf '%s\n' "$all" | awk -v m="$major" '$1 == m')
+    [ -n "$all" ] || die "no iPhone simulator on iOS $major (xcrun simctl list runtimes)"
+    udid=$(printf '%s\n' "$all" | awk '$2 == 1 { print $3; exit }')
     if [ -z "$udid" ]; then
-        udid=$(sim_pick "${REMOTE_SIM:-}" "")
-        [ -n "$udid" ] || udid=$(sim_pick "iPhone 17 Pro" "")
-        [ -n "$udid" ] || udid=$(sim_pick "" "")
-        [ -n "$udid" ] || die "no iPhone simulator on iOS 26 or later (xcrun simctl list runtimes)"
+        for name in "${REMOTE_SIM:-}" "iPhone 17 Pro" "iPhone 16 Pro"; do
+            [ -n "$name" ] || continue
+            udid=$(printf '%s\n' "$all" | awk -v n="$name" '{ u = $3; $1 = $2 = $3 = ""; sub(/^ +/, ""); if ($0 == n) { print u; exit } }')
+            [ -n "$udid" ] && break
+        done
+        [ -n "$udid" ] || udid=$(printf '%s\n' "$all" | awk '{ print $3; exit }')
         xcrun simctl boot "$udid" >&2 || true
         xcrun simctl bootstatus "$udid" -b >/dev/null
         open -a Simulator --args -CurrentDeviceUDID "$udid" || true
@@ -121,14 +133,21 @@ limit() {
 }
 
 dispatch() {
+    if [[ ${1:-} =~ ^@([0-9]+)$ ]]; then export SIM_MAJOR=${BASH_REMATCH[1]}; shift; fi
     local verb=${1:-}; shift || true
+    # The simulator, once and before anything runs, so a missing one stops the job.
+    case $verb:${1:-} in
+        ping:*|project:*|backend:*|build:*|pkgtest:*|*:mac) ;;
+        *) SIM=$(sim) || exit 2; export SIM ;;
+    esac
     case $verb in
         ping)
             sw_vers; xcodebuild -version; make_ --version | head -1
             for t in xcodegen axe swiftlint; do printf '%s: %s\n' "$t" "$(command -v $t || echo missing)"; done
+            ls -d /Applications/Xcode*.app
             xcrun simctl list runtimes
-            echo "simulator: $(sim)"
-            xcrun simctl list devices | grep -F "$(sim)" ;;
+            echo "iPhones (iOS major, booted, udid, name):"; sims
+            echo "simulator: $(sim)" ;;
         project) make_ project ;;
         backend) make_ backend ;;
         build)
@@ -197,7 +216,7 @@ run_job() {
     id=$(basename "$job" .job)
     mv "$job" "$Q/out/$id.job" || return
     while IFS= read -r line; do args+=("$line"); done < "$Q/out/$id.job"
-    max=$("$ROOT/remote.sh" __limit "${args[0]:-}")
+    max=$("$ROOT/remote.sh" __limit "${args[@]+"${args[@]}"}")
     echo "$(date '+%H:%M:%S') $id: ${args[*]:-}"
 
     # Its own process group (set -m), so a time-out stops make, xcodebuild and
@@ -274,7 +293,7 @@ submit() {
 case ${1:-} in
     serve) serve ;;
     __job) shift; dispatch "$@" ;;
-    __limit) limit "${2:-}" ;;
+    __limit) shift; [[ ${1:-} =~ ^@ ]] && shift; limit "${1:-}" ;;
     ""|-h|--help) sed -n '2,/^$/s/^# \{0,1\}//p' "$0" ;;
     *) submit "$@" ;;
 esac

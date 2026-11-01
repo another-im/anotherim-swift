@@ -44,12 +44,12 @@ PACKAGE_DIR := $(BACKEND_ABS)/AnotherTacky
 PACKAGE     := $(PACKAGE_DIR)/Package.swift
 XCFRAMEWORK := $(PACKAGE_DIR)/AnotherTacky.xcframework
 
-# The slices and the deployment targets. project.yml's deploymentTarget is the
-# same 26.0; the simulator slice is arm64 only (project.yml's EXCLUDED_ARCHS),
-# and so is the macOS one (Apple silicon).
+# The slices and the deployment targets, project.yml's deploymentTarget: iOS
+# 18.1, macOS 15.0. The simulator slice is arm64 only (project.yml's
+# EXCLUDED_ARCHS), and so is the macOS one (Apple silicon).
 IOS_SDKS  ?= iphoneos iphonesimulator
-IOS_MIN   ?= 26.0
-MACOS_MIN ?= 26.0
+IOS_MIN   ?= 18.1
+MACOS_MIN ?= 15.0
 
 # What platforms/ios.mk is told, on the command line: its XC_DIR is assigned
 # with := and only a command-line value outranks that, and command-line values

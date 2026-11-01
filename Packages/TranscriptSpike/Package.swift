@@ -1,4 +1,4 @@
-// swift-tools-version: 6.2
+// swift-tools-version: 6.0
 // UI-REDESIGN.md, phase 0: is a SwiftUI ScrollView + LazyVStack transcript
 // good enough for the chat (10 000 messages, older ones prepended without a
 // jump, new ones sticking to the bottom, a jump to any id)? Thrown away once
@@ -18,7 +18,7 @@ targets.append(.target(name: "TranscriptSpikeUI", dependencies: ["TranscriptSpik
 
 let package = Package(
     name: "TranscriptSpike",
-    platforms: [.iOS(.v26), .macOS(.v26)],
+    platforms: [.iOS(.v18), .macOS(.v15)],
     products: products,
     targets: targets
 )

@@ -1,5 +1,5 @@
-// swift-tools-version: 6.2
-// The Tacky backend as a Swift package, for iOS and macOS. `make backend`
+// swift-tools-version: 6.0
+// The Tacky backend as a Swift package, for iOS 18 and macOS 15 on. `make backend`
 // copies this file beside build/backend/AnotherTacky/AnotherTacky.xcframework
 // in place of the iOS-only one the backend's platforms/ios.mk writes; the
 // Sources/ it names are ios.mk's.
@@ -7,7 +7,7 @@ import PackageDescription
 
 let package = Package(
     name: "AnotherTacky",
-    platforms: [.iOS(.v26), .macOS(.v26)],
+    platforms: [.iOS(.v18), .macOS(.v15)],
     products: [.library(name: "AnotherTacky", targets: ["AnotherTacky"])],
     targets: [
         .binaryTarget(name: "CTacky", path: "AnotherTacky.xcframework"),

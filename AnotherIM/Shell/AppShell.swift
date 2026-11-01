@@ -94,28 +94,25 @@ private struct Columns: View {
         NavigationSplitView {
             list
                 .navigationSplitViewColumnWidth(min: 280, ideal: 340)
+                #if os(iOS)
                 .safeAreaInset(edge: .bottom) {
                     if section == nil {
-                        Picker("Section", selection: $picked) {
-                            Label("Chats", systemImage: "message").tag(ShellSection.chats)
-                            Label("Calls", systemImage: "phone").tag(ShellSection.calls)
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .padding(Space.medium)
-                        .frame(maxWidth: .infinity)
-                        .background(.bar)
+                        sectionPicker
+                            .padding(Space.medium)
+                            .frame(maxWidth: .infinity)
+                            .background(.bar)
                     }
                 }
+                #endif
                 .toolbar {
                     if section == nil {
-                        ToolbarItem {
-                            #if os(macOS)
-                            SettingsLink { Label("Settings", systemImage: "gear") }
-                            #else
-                            Button("Settings", systemImage: "gear") { showsSettings = true }
-                            #endif
-                        }
+                        #if os(macOS)
+                        // Chats | Calls in the sidebar's toolbar, not a strip at its foot.
+                        ToolbarItem(placement: .navigation) { sectionPicker }
+                        ToolbarItem { SettingsLink { Label("Settings", systemImage: "gear") } }
+                        #else
+                        ToolbarItem { Button("Settings", systemImage: "gear") { showsSettings = true } }
+                        #endif
                     }
                 }
                 .sheet(isPresented: $showsSettings) {
@@ -129,6 +126,15 @@ private struct Columns: View {
                 ContentUnavailableView(shown == .chats ? "No chat selected" : "No call selected", systemImage: shown == .chats ? "bubble.left.and.bubble.right" : "phone")
             }
         }
+    }
+
+    private var sectionPicker: some View {
+        Picker("Section", selection: $picked) {
+            Label("Chats", systemImage: "message").tag(ShellSection.chats)
+            Label("Calls", systemImage: "phone").tag(ShellSection.calls)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
     }
 
     @ViewBuilder private var list: some View {

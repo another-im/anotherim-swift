@@ -123,20 +123,8 @@ struct SignInView: View {
             } footer: {
                 footer
             }
-            Section {
-                Button {
-                    Task {
-                        if model.showsPassword { await model.signInWithPassword() } else { await model.beginOAuth() }
-                    }
-                } label: {
-                    HStack {
-                        primaryTitle
-                        if model.isBusy || model.oauth == .asking { Spacer(); ProgressView() }
-                    }
-                }
-                .disabled(!model.canSignIn)
-                .accessibilityIdentifier("signIn.continue")
-                if !model.showsPassword {
+            if !model.showsPassword {
+                Section {
                     Button { model.passwordMode = true } label: { Text("Use address and password", bundle: .module) }
                 }
             }
@@ -156,6 +144,13 @@ struct SignInView: View {
         .formStyle(.grouped)
         .navigationTitle(adding ? Text("Add an account", bundle: .module) : Text("Sign in", bundle: .module))
         .disabled(model.isBusy)
+        .primaryAction(enabled: model.canSignIn, busy: model.isBusy || model.oauth == .asking, id: "signIn.continue") {
+            Task {
+                if model.showsPassword { await model.signInWithPassword() } else { await model.beginOAuth() }
+            }
+        } label: {
+            primaryTitle
+        }
         .task(id: browserURL) {
             guard let url = browserURL else { return }
             do {
@@ -217,6 +212,38 @@ func stateText(_ state: String) -> Text {
     case "authenticating": Text("authenticating…", bundle: .module)
     case "binding": Text("binding…", bundle: .module)
     default: Text("offline", bundle: .module)
+    }
+}
+
+extension View {
+    /// The screen's one main action, as the platform has it: a large
+    /// prominent button across the foot on a phone; on the Mac at the
+    /// bottom right, Return pressing it, as a dialog's default button.
+    func primaryAction<Title: View>(enabled: Bool, busy: Bool, id: String, action: @escaping () -> Void, @ViewBuilder label: () -> Title) -> some View {
+        let title = label()
+        return safeAreaInset(edge: .bottom) {
+            Button(action: action) {
+                HStack(spacing: Space.small) {
+                    if busy { ProgressView().controlSize(.small) }
+                    title
+                }
+                #if os(iOS)
+                .frame(maxWidth: .infinity)
+                #endif
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .keyboardShortcut(.defaultAction)
+            .disabled(!enabled)
+            .accessibilityIdentifier(id)
+            .padding(Space.large)
+            #if os(iOS)
+            .frame(maxWidth: 560)
+            #else
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            #endif
+            .background(.bar)
+        }
     }
 }
 
@@ -411,24 +438,6 @@ struct RegisterView: View {
                             model.usesProofOfWork ? Text("Read a picture instead", bundle: .module) : Text("Let the device prove it instead", bundle: .module)
                         }
                     }
-                    Button {
-                        Task { await model.submit() }
-                    } label: {
-                        HStack {
-                            if let state = signIn.liveState {
-                                stateText(state)
-                            } else if model.state == .submitting, model.usesProofOfWork {
-                                Text("Your device is solving the server's proof of work…", bundle: .module)
-                            } else if model.state == .submitting {
-                                Text("Creating…", bundle: .module)
-                            } else {
-                                Text("Create account", bundle: .module)
-                            }
-                            if model.state == .submitting || signIn.isBusy { Spacer(); ProgressView() }
-                        }
-                    }
-                    .disabled(model.state != .ready || signIn.isBusy)
-                    .accessibilityIdentifier("register.create")
                     Button { Task { await model.retry() } } label: { Text("Refresh form", bundle: .module) }
                 } footer: {
                     problemText
@@ -437,6 +446,19 @@ struct RegisterView: View {
         }
         .formStyle(.grouped)
         .navigationTitle(Text("Create an account", bundle: .module))
+        .primaryAction(enabled: model.state == .ready && !signIn.isBusy, busy: model.state == .submitting || signIn.isBusy, id: "register.create") {
+            Task { await model.submit() }
+        } label: {
+            if let state = signIn.liveState {
+                stateText(state)
+            } else if model.state == .submitting, model.usesProofOfWork {
+                Text("Your device is solving the server's proof of work…", bundle: .module)
+            } else if model.state == .submitting {
+                Text("Creating…", bundle: .module)
+            } else {
+                Text("Create account", bundle: .module)
+            }
+        }
         .task(id: model.server) { await model.ask() }
         .onDisappear { Task { await model.cancel() } }
         .onChange(of: model.state) { _, state in

@@ -32,18 +32,14 @@ public struct ChatListView: View {
     public var body: some View {
         @Bindable var model = model
         List(selection: $selection) {
+            #if os(iOS)
             Section {
-                Picker(selection: $model.filter) {
-                    Text("All", bundle: .module).tag(ChatListModel.Filter.all)
-                    Text("Unread", bundle: .module).tag(ChatListModel.Filter.unread)
-                    Text("Groups", bundle: .module).tag(ChatListModel.Filter.groups)
-                } label: {
-                    Text("Show", bundle: .module)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .listRowSeparator(.hidden)
+                filterPicker
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .listRowSeparator(.hidden)
             }
+            #endif
             if !model.invitations.isEmpty {
                 Section {
                     ForEach(model.invitations) { chat in
@@ -73,7 +69,17 @@ public struct ChatListView: View {
                 }
             }
         }
+        #if os(macOS)
+        // The Mac's sidebar has its search on top and its filter in its toolbar, as Mail and Notes.
+        .searchable(text: $model.query, placement: .sidebar)
+        .toolbar {
+            ToolbarItem {
+                filterPicker.pickerStyle(.menu)
+            }
+        }
+        #else
         .searchable(text: $model.query)
+        #endif
         .overlay { emptyState }
         .navigationTitle(Text("Chats", bundle: .module))
         .modifier(Subtitle(text: model.isSynchronizing ? Text("Synchronizing…", bundle: .module) : nil))
@@ -103,6 +109,17 @@ public struct ChatListView: View {
     }
 
     // MARK: Pieces
+
+    private var filterPicker: some View {
+        @Bindable var model = model
+        return Picker(selection: $model.filter) {
+            Text("All", bundle: .module).tag(ChatListModel.Filter.all)
+            Text("Unread", bundle: .module).tag(ChatListModel.Filter.unread)
+            Text("Groups", bundle: .module).tag(ChatListModel.Filter.groups)
+        } label: {
+            Label { Text("Show", bundle: .module) } icon: { Image(systemName: "line.3.horizontal.decrease.circle") }
+        }
+    }
 
     @ViewBuilder
     private var emptyState: some View {
@@ -226,13 +243,19 @@ private struct Subtitle: ViewModifier {
 /// (typing, a draft, the last message with its ticks) and the marks (pinned,
 /// muted, the unread badge with a mention).
 struct ChatRow: View {
+    #if os(macOS)
+    static let avatarSize = AvatarSize.list
+    #else
+    static let avatarSize = AvatarSize.header
+    #endif
+
     let chat: ChatSummary
     let line: ChatListModel.Line
     let now: Date
 
     var body: some View {
         HStack(spacing: Space.medium) {
-            AvatarView(Avatar(name: chat.title, jid: chat.id.jid, shape: chat.isRoom ? .room : .person, presence: chat.isRoom ? nil : chat.presence), size: AvatarSize.header)
+            AvatarView(Avatar(name: chat.title, jid: chat.id.jid, shape: chat.isRoom ? .room : .person, presence: chat.isRoom ? nil : chat.presence), size: Self.avatarSize)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: Space.tight) {
                     if chat.isRoom { Image(systemName: "person.2.fill").font(.caption).foregroundStyle(.secondary) }

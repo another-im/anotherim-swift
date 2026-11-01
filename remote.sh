@@ -22,12 +22,12 @@
 #   ping                       Xcode, macOS, the simulator, the tools found
 #   project                    make project (xcodegen)
 #   backend                    make backend (hours, once per libtacky pin)
-#   build [ios|mac]            make app-ios (ad hoc signed, runs on the simulator) / app-macos
+#   build [ios|mac]            make app-ios / app-macos, ad hoc signed so they run
 #   test [Target[/Class[/m]]...]  make test on the simulator, optionally -only-testing
 #   pkgtest <Package>          swift test --package-path Packages/<Package>
-#   run [launch-args...]       build ios, install, launch on the simulator
+#   run [mac] [launch-args...] build, install and launch on the simulator, or on the Mac
 #   launch [launch-args...]    relaunch what is installed
-#   stop | uninstall           terminate / remove the app on the simulator
+#   stop [mac] | uninstall     terminate the app (simulator or Mac) / remove it from the simulator
 #   shot [ios|mac]             screenshot of the simulator / the Mac's screen -> <id>.png
 #   ui                         the simulator's accessibility tree (axe describe-ui)
 #   tap <x> <y> | tap-id <id> | tap-label <label>
@@ -51,6 +51,7 @@ ROOT=$(cd "$(dirname "$0")" && pwd)
 Q=$ROOT/.remote
 BUNDLE_ID=im.narayana.anotherim.ios
 APP=$ROOT/build/DerivedData/Build/Products/Debug-iphonesimulator/AnotherIM.app
+MAC_APP=$ROOT/build/DerivedData/Build/Products/Debug/AnotherIM.app
 # Ad hoc, as the Makefile's TEST_SIGNING: an unsigned app has no keychain
 # entitlements on the simulator and the device key fails with -34018.
 ADHOC='CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER='
@@ -93,6 +94,7 @@ int() { [[ $1 =~ ^[0-9]+(\.[0-9]+)?$ ]] || die "not a number: $1"; }
 launch_args() { local a; for a in "$@"; do [[ $a =~ ^-?[A-Za-z0-9_.=:/,-]+$ ]] || die "bad launch argument: $a"; done; }
 
 build_ios() { make_ app-ios BUILD_SIGNING="$ADHOC"; }
+build_mac() { make_ app-macos BUILD_SIGNING="$ADHOC"; }
 
 launch() {
     local udid; udid=$(sim)
@@ -122,7 +124,7 @@ dispatch() {
         build)
             case ${1:-ios} in
                 ios) build_ios ;;
-                mac) make_ app-macos ;;
+                mac) build_mac ;;
                 *) die "build ios|mac" ;;
             esac ;;
         test)
@@ -136,12 +138,20 @@ dispatch() {
             [[ ${1:-} =~ ^[A-Za-z0-9_-]+$ ]] || die "pkgtest <Package>"
             swift test --package-path "Packages/$1" ;;
         run)
+            if [ "${1:-}" = mac ]; then
+                shift; launch_args "$@"
+                build_mac || exit
+                pkill -x AnotherIM 2>/dev/null; sleep 1
+                open -n "$MAC_APP" --args "$@"
+                exit
+            fi
             launch_args "$@"
             build_ios || exit
             xcrun simctl install "$(sim)" "$APP" || exit
             launch "$@" ;;
         launch) launch "$@" ;;
-        stop) xcrun simctl terminate "$(sim)" "$BUNDLE_ID" ;;
+        stop)
+            if [ "${1:-}" = mac ]; then pkill -x AnotherIM; else xcrun simctl terminate "$(sim)" "$BUNDLE_ID"; fi ;;
         uninstall) xcrun simctl uninstall "$(sim)" "$BUNDLE_ID" ;;
         shot)
             case ${1:-ios} in

@@ -119,7 +119,7 @@ XCODEBUILD_FLAGS ?=
 XCB = $(XCODEBUILD) -project $(PROJECT) -scheme $(SCHEME) -derivedDataPath $(DERIVED) $(XCODEBUILD_FLAGS)
 
 .PHONY: help all deps tacky-checkout check-make backend xcframework project \
-        app app-ios app-macos archive test clean clean-backend distclean
+        app app-ios app-macos archive test test-packages clean clean-backend distclean
 
 .DEFAULT_GOAL := help
 
@@ -228,6 +228,12 @@ test: $(PACKAGE) project
 	rm -rf $(RESULTS)
 	$(XCB) -configuration Debug -destination '$(TEST_DESTINATION)' \
 	    -resultBundlePath $(RESULTS) $(TEST_SIGNING) test
+
+## test-packages: `swift test` in every package under Packages/ (on Linux,
+##   their Core targets alone: the manifests leave the SwiftUI ones out there)
+test-packages:
+	@set -e; for p in Packages/*/Package.swift; do \
+	    d=$${p%/Package.swift}; echo "==> $$d"; swift test --package-path $$d; done
 
 ## clean: the generated Xcode project, DerivedData, the archive and results
 clean:

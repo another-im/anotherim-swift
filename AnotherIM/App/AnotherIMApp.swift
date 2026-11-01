@@ -1,4 +1,5 @@
 import SwiftUI
+import TranscriptSpikeUI
 import UIKit
 
 @main
@@ -15,20 +16,29 @@ struct AnotherIMApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootScreen()
-                .environmentObject(appDelegate.env)
-                .environmentObject(appDelegate.env.avatars)
-                .preferredColorScheme(appearance.colorScheme)
-                .onChange(of: scenePhase) { _, phase in
-                    Task {
-                        await appDelegate.env.handleScenePhase(phase)
-                    }
-                }
-                .task {
-                    await appDelegate.env.bootstrap()
-                    await appDelegate.env.bootstrapPushNotifications()
-                    await appDelegate.env.handleScenePhase(scenePhase)
-                }
+            // UI-REDESIGN.md, phase 0: `remote.sh run -TranscriptSpike YES`.
+            if UserDefaults.standard.bool(forKey: "TranscriptSpike") {
+                TranscriptSpikeView()
+            } else {
+                rootScreen
+            }
         }
+    }
+
+    private var rootScreen: some View {
+        RootScreen()
+            .environmentObject(appDelegate.env)
+            .environmentObject(appDelegate.env.avatars)
+            .preferredColorScheme(appearance.colorScheme)
+            .onChange(of: scenePhase) { _, phase in
+                Task {
+                    await appDelegate.env.handleScenePhase(phase)
+                }
+            }
+            .task {
+                await appDelegate.env.bootstrap()
+                await appDelegate.env.bootstrapPushNotifications()
+                await appDelegate.env.handleScenePhase(scenePhase)
+            }
     }
 }

@@ -1,5 +1,6 @@
 import CTacky
 import SwiftUI
+import TranscriptSpikeUI
 
 /// The macOS app until the new shell (UI-REDESIGN.md, phase 1) replaces it:
 /// one window, with the backend linked in -- `tacky_destroy` taken as a value
@@ -10,12 +11,21 @@ struct AnotherIMMacApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentUnavailableView(
-                "another.im",
-                systemImage: "bubble.left.and.bubble.right",
-                description: Text(verbatim: "macOS")
-            )
-            .frame(minWidth: 480, minHeight: 320)
+            if UserDefaults.standard.bool(forKey: "TranscriptSpike") {
+                TranscriptSpikeView()
+                    .frame(minWidth: 480, minHeight: 600)
+            } else {
+                placeholder
+            }
         }
+    }
+
+    private var placeholder: some View {
+        ContentUnavailableView(
+            "another.im",
+            systemImage: "bubble.left.and.bubble.right",
+            description: Text(verbatim: "macOS")
+        )
+        .frame(minWidth: 480, minHeight: 320)
     }
 }

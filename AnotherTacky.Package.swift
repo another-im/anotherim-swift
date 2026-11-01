@@ -1,4 +1,4 @@
-// swift-tools-version: 6.0
+// swift-tools-version: 6.2
 // The Tacky backend as a Swift package, for iOS and macOS. `make backend`
 // copies this file beside build/backend/AnotherTacky/AnotherTacky.xcframework
 // in place of the iOS-only one the backend's platforms/ios.mk writes; the

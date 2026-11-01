@@ -259,6 +259,11 @@ private struct SpikeBubble: View {
         .containerRelativeFrame(.horizontal, alignment: side) { width, _ in min(width * 0.78, readableWidth) }
         .frame(maxWidth: .infinity, alignment: side)
         .padding(.top, message.startsRun ? 8 : 0)
+        .contextMenu {
+            Button("Reply", systemImage: "arrowshape.turn.up.left") {}
+            Button("Copy", systemImage: "doc.on.doc") {}
+            Button("Delete", systemImage: "trash", role: .destructive) {}
+        }
         .accessibilityIdentifier("spike.message.\(message.id)")
     }
 }

@@ -32,6 +32,7 @@
 #   shot [ios|mac]             screenshot of the simulator / the Mac's screen -> <id>.png
 #   ui                         the simulator's accessibility tree (axe describe-ui)
 #   tap <x> <y> | tap-id <id> | tap-label <label>
+#   press <x> <y> [seconds]    long press (context menus), 1 s by default
 #   type <text> | swipe <x1> <y1> <x2> <y2> [seconds] | button <home|lock|siri|side-button>
 #   openurl <url>              xmpp:, anotherim: or https: link into the simulator
 #   appearance <light|dark>
@@ -198,6 +199,7 @@ dispatch() {
             esac && echo "screenshot: $SHOT" ;;
         ui) axe_ describe-ui ;;
         tap) int "${1:-x}"; int "${2:-x}"; axe_ tap -x "$1" -y "$2" ;;
+        press) int "${1:-x}"; int "${2:-x}"; int "${3:-1}"; axe_ touch -x "$1" -y "$2" --down --up --delay "${3:-1}" ;;
         tap-id)
             # The centre of the first element with that identifier: AXe's own
             # --id refuses a toolbar's text buttons, which come as a Group and

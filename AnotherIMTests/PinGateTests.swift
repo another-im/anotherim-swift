@@ -393,6 +393,26 @@ final class TieredPinGateTests: XCTestCase {
         XCTAssertEqual(transport.calls("setting", "set").count, 4, "the full sessions get the settings too")
     }
 
+    // The PIN slot is bound to the device key; with that key gone (a
+    // restore, a wiped Keychain) no PIN opens the store, and the backend's
+    // refusal used to read as "Wrong PIN" and count as a miss.
+    func testAPinBoundToADeviceKeyThatIsGoneIsNoMissAndSendsNothing() async throws {
+        let store = TieredStore(status: "locked", split: true)
+        let presence = FakePresence()
+        presence.key = Data(repeating: 0x42, count: 32)
+        let (env, transport) = environment(store, presence)
+        await env.bootstrap()
+        AppDeviceKey.reset()
+        transport.clear()
+
+        guard case .notPresent(let text) = await env.unlock(pin: "135790") else {
+            return XCTFail("a lost device key is not a wrong PIN")
+        }
+        XCTAssertFalse(text.isEmpty)
+        XCTAssertEqual(transport.calls("storage", "unlock").count, 0)
+        XCTAssertEqual(env.rootState, .locked)
+    }
+
     func testABiometricUnlockSplitsAnUnsplitStoreWithK2Alone() async throws {
         let store = TieredStore(status: "locked", split: false)
         let presence = FakePresence()

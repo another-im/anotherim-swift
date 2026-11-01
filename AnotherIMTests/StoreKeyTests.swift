@@ -31,14 +31,14 @@ final class DeviceKeyTests: XCTestCase {
         let legacy = Data((0 ..< 32).map { UInt8($0) })
         try AppSharedKeychain.saveData(
             legacy,
-            service: "im.narayana.anotherim.tacky",
+            service: AppSharedKeychain.storeKeyService,
             account: "device-key-v1",
             accessGroup: AppSharedConfiguration.keychainAccessGroup,
             accessibility: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         )
         XCTAssertEqual(try AppDeviceKey.load(), legacy, "the slots stay bound to the same bytes")
         let plain = try AppSharedKeychain.loadData(
-            service: "im.narayana.anotherim.tacky",
+            service: AppSharedKeychain.storeKeyService,
             account: "device-key-v1",
             accessGroup: AppSharedConfiguration.keychainAccessGroup
         )

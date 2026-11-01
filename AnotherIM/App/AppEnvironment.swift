@@ -535,12 +535,21 @@ extension AppEnvironment {
             // opened the app and counted as a right PIN; and with no call
             // on the store was locked first, dropping the call tier's
             // sessions, only to have the PIN checked.
+            let deviceKey = info.hardware.contains("pin") ? try AppDeviceKey.load() : nil
+            if info.hardware.contains("pin"), deviceKey == nil {
+                // The PIN slot is bound to a key this device no longer has
+                // (a restore onto another phone, a wiped Keychain): no PIN
+                // opens it here, so it is no miss, and "Wrong PIN" would lie.
+                return .notPresent(String(
+                    localized: "PinCode.deviceKeyGone",
+                    defaultValue: "This device no longer has the key your PIN was bound to, so the PIN cannot open your messages here. Use “Forgot PIN?” to start over."
+                ))
+            }
             let context = LAContext()
             if info.split || presence.isAvailable() {
                 try await askForThePerson(context, policy: .deviceOwnerAuthentication)
             }
             let presenceKey = try presenceKey(context, split: info.split)
-            let deviceKey = info.hardware.contains("pin") ? try AppDeviceKey.load() : nil
             try await runtime.api.storageUnlock(pin: pin, deviceKey: deviceKey, mainDeviceKey: presenceKey, mainKey: presenceKey)
             if !info.split, let presenceKey {
                 await splitAfterUnlock(runtime, onSplitting: onSplitting) {

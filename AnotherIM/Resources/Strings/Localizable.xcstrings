@@ -482,6 +482,9 @@
         }
       }
     },
+    "Calls" : {
+
+    },
     "Calls.log.declined" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2420,6 +2423,9 @@
         }
       }
     },
+    "Chats" : {
+
+    },
     "ChatsList.actions.block" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4071,6 +4077,9 @@
         }
       }
     },
+    "Info" : {
+
+    },
     "Last Month" : {
 
     },
@@ -4284,6 +4293,12 @@
       }
     },
     "Media" : {
+
+    },
+    "No call selected" : {
+
+    },
+    "No chat selected" : {
 
     },
     "No Media Access" : {
@@ -5267,6 +5282,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Create PIN"
+          }
+        }
+      }
+    },
+    "PinCode.deviceKeyGone" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This device no longer has the key your PIN was bound to, so the PIN cannot open your messages here. Use “Forgot PIN?” to start over."
           }
         }
       }
@@ -8893,6 +8919,9 @@
         }
       }
     },
+    "Section" : {
+
+    },
     "Security & Connection" : {
 
     },
@@ -9104,6 +9133,12 @@
           }
         }
       }
+    },
+    "Settings" : {
+
+    },
+    "Settings open once the app is unlocked." : {
+
     },
     "Settings.About.application" : {
       "extractionState" : "manual",
@@ -10618,7 +10653,13 @@
         }
       }
     },
+    "The app could not start" : {
+
+    },
     "This Month" : {
+
+    },
+    "Try Again" : {
 
     },
     "Welcome.Btn.enableAccount" : {

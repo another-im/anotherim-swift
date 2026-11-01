@@ -1,6 +1,133 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ and %@ are typing" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ and %2$@ are typing"
+          }
+        }
+      }
+    },
+    "%@ is typing" : {
+
+    },
+    "%lld people are typing" : {
+
+    },
+    "All" : {
+
+    },
+    "Block" : {
+
+    },
+    "Block %@?" : {
+
+    },
+    "Block…" : {
+
+    },
+    "Blocked" : {
+
+    },
+    "Chats" : {
+
+    },
+    "Close" : {
+
+    },
+    "Close chat" : {
+
+    },
+    "Draft:" : {
+
+    },
+    "Group invitation" : {
+
+    },
+    "Groups" : {
+
+    },
+    "Invitations" : {
+
+    },
+    "Join" : {
+
+    },
+    "Leave and close" : {
+
+    },
+    "Leave and close %@?" : {
+
+    },
+    "Leave and close…" : {
+
+    },
+    "Mark read" : {
+
+    },
+    "Mute" : {
+
+    },
+    "No conversations yet." : {
+
+    },
+    "No messages yet" : {
+
+    },
+    "Not done" : {
+
+    },
+    "Nothing matches." : {
+
+    },
+    "OK" : {
+
+    },
+    "Open chat" : {
+
+    },
+    "Pin" : {
+
+    },
+    "Pin chat" : {
+
+    },
+    "Saved messages" : {
+
+    },
+    "Show" : {
+
+    },
+    "Synchronizing…" : {
+
+    },
+    "They will not be able to message or call you, and will not be told. You can unblock them any time." : {
+
+    },
+    "typing" : {
+
+    },
+    "Unblock" : {
+
+    },
+    "Unmute" : {
+
+    },
+    "Unpin" : {
+
+    },
+    "Unpin chat" : {
+
+    },
+    "Unread" : {
+
+    },
+    "You leave the room and its chat leaves your list; the history is kept. The bookmark stays, with automatic joining turned off, so you can join again from Rooms." : {
+
+    }
   },
   "version" : "1.0"
 }

@@ -1,6 +1,348 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "1 minute" : {
+
+    },
+    "5 minutes" : {
+
+    },
+    "15 minutes" : {
+
+    },
+    "About" : {
+
+    },
+    "About another.im" : {
+
+    },
+    "Account" : {
+
+    },
+    "Accounts" : {
+
+    },
+    "Add Account" : {
+
+    },
+    "Address" : {
+
+    },
+    "Appearance" : {
+
+    },
+    "Auto-download" : {
+
+    },
+    "Backend" : {
+
+    },
+    "Biometric unlock" : {
+
+    },
+    "Blocked Contacts" : {
+
+    },
+    "Calls" : {
+
+    },
+    "Cancel" : {
+
+    },
+    "Cellular Downloads" : {
+
+    },
+    "Change Password" : {
+
+    },
+    "Changed at the server (XEP-0077) and kept here." : {
+
+    },
+    "Clear History" : {
+
+    },
+    "Clear local message history" : {
+
+    },
+    "Clear local message history?" : {
+
+    },
+    "Confirm new password" : {
+
+    },
+    "Connected endpoint" : {
+
+    },
+    "Connecting" : {
+
+    },
+    "Connection" : {
+
+    },
+    "Connection failed" : {
+
+    },
+    "Contact Us" : {
+
+    },
+    "Control whether others receive delivery and typing status information." : {
+
+    },
+    "Current status" : {
+
+    },
+    "Dark" : {
+
+    },
+    "Data and Storage" : {
+
+    },
+    "Decide if people outside your contacts can reach you." : {
+
+    },
+    "Delete" : {
+
+    },
+    "Delete account from server" : {
+
+    },
+    "Delete account from server?" : {
+
+    },
+    "Delete Logs" : {
+
+    },
+    "Delete the current application log file?" : {
+
+    },
+    "Delivery Receipts" : {
+
+    },
+    "Diagnostics" : {
+
+    },
+    "Disable Account" : {
+
+    },
+    "Disabled" : {
+
+    },
+    "Disabling the last active account will return you to the welcome screen." : {
+
+    },
+    "Domain" : {
+
+    },
+    "Enable this account and wait for it to connect before editing the profile." : {
+
+    },
+    "Enabled" : {
+
+    },
+    "Enter a ws:// or wss:// address" : {
+
+    },
+    "Face ID" : {
+
+    },
+    "File Size Limits" : {
+
+    },
+    "From people not in your contacts" : {
+
+    },
+    "Keyboard When a Chat Opens" : {
+
+    },
+    "Leave empty to connect over TCP. A change takes effect at the next connect." : {
+
+    },
+    "Light" : {
+
+    },
+    "Lock again after" : {
+
+    },
+    "Lock Now" : {
+
+    },
+    "Messages" : {
+
+    },
+    "Messages stored on this device will be deleted. The server archive is not deleted." : {
+
+    },
+    "Name" : {
+
+    },
+    "Never" : {
+
+    },
+    "New password" : {
+
+    },
+    "No blocked contacts" : {
+
+    },
+    "No log file is available" : {
+
+    },
+    "Not changed" : {
+
+    },
+    "Not set up on this device, or not allowed for this app in System Settings. The PIN always works." : {
+
+    },
+    "Not supported" : {
+
+    },
+    "Offline" : {
+
+    },
+    "OK" : {
+
+    },
+    "Online" : {
+
+    },
+    "Only the copy kept on this device changes; use it after the password was changed elsewhere." : {
+
+    },
+    "Operating system" : {
+
+    },
+    "Optic ID" : {
+
+    },
+    "Passwords do not match." : {
+
+    },
+    "Privacy" : {
+
+    },
+    "Privacy Policy" : {
+
+    },
+    "Push notifications" : {
+
+    },
+    "Reconnecting" : {
+
+    },
+    "Remove" : {
+
+    },
+    "Remove account from this device" : {
+
+    },
+    "Remove account from this device?" : {
+
+    },
+    "Save" : {
+
+    },
+    "Save Name" : {
+
+    },
+    "Save Status" : {
+
+    },
+    "Security" : {
+
+    },
+    "Server" : {
+
+    },
+    "Server capabilities" : {
+
+    },
+    "Server identities" : {
+
+    },
+    "Share Logs" : {
+
+    },
+    "Software" : {
+
+    },
+    "Source Code" : {
+
+    },
+    "Status" : {
+
+    },
+    "Stored Password" : {
+
+    },
+    "Supported" : {
+
+    },
+    "Synchronizing" : {
+
+    },
+    "System" : {
+
+    },
+    "TCP" : {
+
+    },
+    "The app's log file, to send when something went wrong." : {
+
+    },
+    "The PIN is asked again when you come back after this long away. A call answered from the lock screen opens only what the call needs." : {
+
+    },
+    "The server does not support XMPP blocking." : {
+
+    },
+    "The server reported no capabilities." : {
+
+    },
+    "This deletes its local cache: the message history, the files and the encryption keys on this device. The account stays on the server." : {
+
+    },
+    "This device has no passcode, so it cannot ask for you: your messages open with the PIN and this device's key alone. Turn the passcode on, and the next unlock gives them a key only you can open." : {
+
+    },
+    "This device has no Secure Enclave, so the key that opens your messages is not hardware-protected here." : {
+
+    },
+    "This requests permanent account deletion from the XMPP server. Local account data will be removed only after the server confirms deletion." : {
+
+    },
+    "Touch ID" : {
+
+    },
+    "Typing Status" : {
+
+    },
+    "Unblock" : {
+
+    },
+    "Unblock all" : {
+
+    },
+    "Unknown" : {
+
+    },
+    "Used for your current presence when online and as the initial presence after reconnecting." : {
+
+    },
+    "Version" : {
+
+    },
+    "WebSocket URL" : {
+
+    },
+    "Wi-Fi Downloads" : {
+
+    },
+    "You will be logged out" : {
+
+    },
+    "Your messages open only with you here: the PIN with Face ID, Touch ID or the passcode, or the biometric alone. Calls can still be answered from the lock screen." : {
+
+    }
   },
   "version" : "1.0"
 }

@@ -1,6 +1,69 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Create a PIN" : {
+
+    },
+    "Delete everything on this device" : {
+
+    },
+    "Enter your PIN" : {
+
+    },
+    "Forgot PIN?" : {
+
+    },
+    "PIN" : {
+
+    },
+    "Please choose a less predictable PIN." : {
+
+    },
+    "Repeat the PIN" : {
+
+    },
+    "Six digits that open your messages on this device." : {
+
+    },
+    "Start over without the PIN?" : {
+
+    },
+    "The PIN may contain digits only." : {
+
+    },
+    "The PIN must be six digits long." : {
+
+    },
+    "The PINs did not match. Start again." : {
+
+    },
+    "Too many wrong PINs. Try again in %@." : {
+
+    },
+    "Type the same six digits again." : {
+
+    },
+    "Updating your vault… Your messages get a key of their own, which only you can open." : {
+
+    },
+    "Use Face ID" : {
+
+    },
+    "Use Optic ID" : {
+
+    },
+    "Use Touch ID" : {
+
+    },
+    "Without the PIN this device's messages and keys cannot be opened. Starting over deletes them and every account here; the accounts stay on their servers and can be signed in to again." : {
+
+    },
+    "Wrong PIN." : {
+
+    },
+    "Your messages on this device are locked." : {
+
+    }
   },
   "version" : "1.0"
 }

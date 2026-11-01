@@ -356,7 +356,7 @@ extension AppEnvironment {
     /// Read the storage gate and the accounts, and choose the root screen.
     func refreshAppState() async {
         let wasOpen = isStoreOpen
-        let wasWhole = storageStatus?.isOpen == true
+        let wasWhole = storageStatus == .unlocked
         do {
             rootState = try await resolveRootState()
         } catch {
@@ -364,7 +364,7 @@ extension AppEnvironment {
         }
         // Again from `call` to `unlocked`: libtacky built the accounts'
         // full sessions beside the call's, and they want the same.
-        if (!wasOpen && isStoreOpen) || (!wasWhole && storageStatus?.isOpen == true) {
+        if (!wasOpen && isStoreOpen) || (!wasWhole && storageStatus == .unlocked) {
             await storeOpened()
         }
     }
@@ -374,8 +374,13 @@ extension AppEnvironment {
     /// ("delegates method ... to undefined component"), and is lost. They
     /// are there in `call` too (accounts.db is open; only the per-account
     /// stores are not), so a wake's call can take the settings and `conn`.
+    ///
+    /// A plaintext store is not open in this sense: it is one before its
+    /// PIN (a fresh install, or what `storage destroy` leaves, where libtacky
+    /// does not build those modules again), with no account to speak of; the
+    /// PIN setup opens it.
     var isStoreOpen: Bool {
-        storageStatus?.isReadable == true
+        storageStatus == .unlocked || storageStatus == .call
     }
 
     /// What a closed store could not take: the backend's log level, the

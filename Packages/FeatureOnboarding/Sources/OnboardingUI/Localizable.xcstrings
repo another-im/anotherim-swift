@@ -1,6 +1,192 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ has no sign-in page of its own. Sign in with your password." : {
+
+    },
+    "Add an account" : {
+
+    },
+    "Add your name to the address: name@%@." : {
+
+    },
+    "Advanced settings" : {
+
+    },
+    "Asking %@ how to sign in…" : {
+
+    },
+    "Asking %@ what it needs…" : {
+
+    },
+    "authenticating…" : {
+
+    },
+    "binding…" : {
+
+    },
+    "Change" : {
+
+    },
+    "Close" : {
+
+    },
+    "connected" : {
+
+    },
+    "connecting…" : {
+
+    },
+    "connection failed" : {
+
+    },
+    "Continue on %@" : {
+
+    },
+    "Create account" : {
+
+    },
+    "Create an account" : {
+
+    },
+    "Creating…" : {
+
+    },
+    "Custom server" : {
+
+    },
+    "Don't have a chat account? **Create an account**" : {
+
+    },
+    "Don't trust the words, read the code" : {
+
+    },
+    "Encryption" : {
+
+    },
+    "Enter server address here…" : {
+
+    },
+    "Finish signing in on your provider's page in the browser, then come back here." : {
+
+    },
+    "Host" : {
+
+    },
+    "I have an account" : {
+
+    },
+    "Let the device prove it instead" : {
+
+    },
+    "no network" : {
+
+    },
+    "Nobody runs this network.\nEverybody does." : {
+
+    },
+    "Not every server hands out accounts; the default one does." : {
+
+    },
+    "offline" : {
+
+    },
+    "On a device where you are signed in, open the account and choose Link a device. Then scan the code it shows, or paste its link." : {
+
+    },
+    "Optional. Leave empty to find the server from its name; the WebSocket URL outranks the host." : {
+
+    },
+    "Or paste the link" : {
+
+    },
+    "Password" : {
+
+    },
+    "Port" : {
+
+    },
+    "Provider" : {
+
+    },
+    "Read a picture instead" : {
+
+    },
+    "reconnecting…" : {
+
+    },
+    "Refresh form" : {
+
+    },
+    "Sign in" : {
+
+    },
+    "Sign in with a QR code" : {
+
+    },
+    "sign-in failed" : {
+
+    },
+    "Signing in…" : {
+
+    },
+    "Still to answer: %@." : {
+
+    },
+    "That is not a server name." : {
+
+    },
+    "That is not an address. It looks like name@%@." : {
+
+    },
+    "The account was created, but the server never asked for a username, so it could not be added here." : {
+
+    },
+    "The passwords do not match." : {
+
+    },
+    "The server could not be reached. Check the server name and your connection." : {
+
+    },
+    "The server did not accept the username or the password." : {
+
+    },
+    "Try again" : {
+
+    },
+    "Type the server's name: the part of your address after @." : {
+
+    },
+    "Use" : {
+
+    },
+    "Use %@" : {
+
+    },
+    "Use address and password" : {
+
+    },
+    "Use this provider" : {
+
+    },
+    "Username" : {
+
+    },
+    "WebSocket URL" : {
+
+    },
+    "You type your password on your provider's own page, not here." : {
+
+    },
+    "Your address" : {
+
+    },
+    "Your device is solving the server's proof of work…" : {
+
+    },
+    "Your device proves you are not a robot with a short calculation when you create the account; there is nothing to read or type." : {
+
+    }
   },
   "version" : "1.0"
 }

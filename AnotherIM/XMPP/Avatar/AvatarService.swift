@@ -92,6 +92,11 @@ final class AvatarService: ObservableObject {
     }
     #endif
 
+    /// The picture's bytes as published, from the disk cache.
+    func imageData(for jid: BareJID, account: BareJID) -> Data? {
+        hashes[Key(account: account, jid: jid)].flatMap { Self.readCache(hash: $0) }
+    }
+
     func image(for jid: BareJID, account: BareJID) -> PlatformImage? {
         images[Key(account: account, jid: jid)]
     }

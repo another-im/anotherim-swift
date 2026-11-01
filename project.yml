@@ -144,6 +144,15 @@ targets:
           - XMPP
           - Extensions/Foundation
           - Resources/Strings
+          - App
+          - Live
+        destinationFilters: [iOS]
+      # The old UI's app entry, its delegate (PushKit, CallKit) and calls: iOS only.
+      - path: AnotherIM/App/AnotherIMApp.swift
+        destinationFilters: [iOS]
+      - path: AnotherIM/App/AppDelegate.swift
+        destinationFilters: [iOS]
+      - path: AnotherIM/App/Calls
         destinationFilters: [iOS]
       - path: AnotherIM/Mac
         destinationFilters: [macOS]
@@ -152,6 +161,13 @@ targets:
       - path: AnotherIM/Tacky
       - path: AnotherIM/XMPP
       - path: AnotherIM/Extensions/Foundation
+      # The app's environment and the new UI's live clients, both platforms.
+      - path: AnotherIM/App
+        excludes:
+          - AnotherIMApp.swift
+          - AppDelegate.swift
+          - Calls
+      - path: AnotherIM/Live
       - path: AnotherIM/Resources/Strings
       - path: AnotherIMShared
     settings:

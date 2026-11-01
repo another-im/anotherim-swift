@@ -196,7 +196,23 @@ dispatch() {
                     pgrep -lx AnotherIM || echo "AnotherIM is not running"
                     # Needs Screen Recording for the terminal the watchman runs in
                     # (System Settings > Privacy & Security).
-                    screencapture -x "$SHOT" ;;
+                    # The app's own window only, even under others: nothing else on the screen.
+                    local wid
+                    wid=$(swift - "$(pgrep -x AnotherIM | head -1)" 2>&1 <<'SWIFT'
+import CoreGraphics
+let all = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? []
+let pid = Int(CommandLine.arguments.last ?? "") ?? -1
+let mine = all.filter { $0["kCGWindowOwnerPID"] as? Int == pid && $0["kCGWindowLayer"] as? Int == 0 }
+func area(_ window: [String: Any]) -> Double {
+    let bounds = window["kCGWindowBounds"] as? [String: Double] ?? [:]
+    return (bounds["Height"] ?? 0) > 100 ? (bounds["Width"] ?? 0) * (bounds["Height"] ?? 0) : 0
+}
+let big = mine.filter { area($0) > 0 }.max { area($0) < area($1) }
+if let number = big?["kCGWindowNumber"] as? Int { print(number) }
+SWIFT
+)
+                    [[ $wid =~ ^[0-9]+$ ]] || die "no AnotherIM window: $wid"
+                    screencapture -x -o -l "$wid" "$SHOT" ;;
                 *) die "shot ios|mac" ;;
             esac && echo "screenshot: $SHOT" ;;
         ui) axe_ describe-ui ;;

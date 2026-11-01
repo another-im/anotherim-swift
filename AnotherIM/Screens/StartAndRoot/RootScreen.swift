@@ -1,18 +1,6 @@
-import LockCore
-import LockUI
-import OnboardingUI
 import SwiftfulRouting
 import SwiftUI
 import UIKit
-
-enum RootState: Equatable {
-    case loading
-    case setupPin
-    case locked
-    case welcome(AccountsAvailability)
-    case main
-    case failed(String)
-}
 
 /// The root switch over `AppEnvironment.rootState`: the storage gate (PIN
 /// setup or unlock), the welcome card, the tabs. The certificate-approval
@@ -48,17 +36,8 @@ struct RootScreen: View {
         case .loading:
             StartScreen()
 
-        case .setupPin where newUI:
-            LockScreen(model: LockModel(mode: .setUp, client: .live(env)))
-
-        case .locked where newUI:
-            LockScreen(model: LockModel(mode: .unlock, client: .live(env)))
-
-        case .welcome where newUI:
-            WelcomeView(client: .live(env))
-
-        case .main where newUI:
-            AppShell(settings: .live(env), accounts: .live(env), onboarding: .live(env))
+        case _ where newUI:
+            LiveRoot(env: env)
 
         case .setupPin:
             PinCodeScreen(viewModel: PinCodeViewModel(mode: .setup, env: env))

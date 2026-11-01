@@ -1,8 +1,20 @@
 import LocalAuthentication
 import LockCore
 import SwiftUI
+#if os(iOS)
 import UIKit
+#endif
 import UserNotifications
+
+/// Where the app stands: the storage gate, the welcome, or the main screen.
+enum RootState: Equatable {
+    case loading
+    case setupPin
+    case locked
+    case welcome(AccountsAvailability)
+    case main
+    case failed(String)
+}
 
 // MARK: - Environment
 /// The app's one object over the backend: starts it, keeps the root state
@@ -946,7 +958,9 @@ extension AppEnvironment {
         } catch {
             logger.log("[push]", .error, "notification authorization failed", ["error": String(describing: error)])
         }
+        #if os(iOS)
         UIApplication.shared.registerForRemoteNotifications()
+        #endif
         logger.log("[push]", .trace, "APNs registration requested")
     }
 

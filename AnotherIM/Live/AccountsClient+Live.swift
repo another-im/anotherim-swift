@@ -73,7 +73,7 @@ extension AccountsClient {
             },
             avatar: { jid in
                 guard let bare = try? BareJID(jid) else { return nil }
-                return env.avatars.image(for: bare, account: bare)?.pngData()
+                return env.avatars.imageData(for: bare, account: bare)
             },
             publishAvatar: { jid, data in try await wire { try await env.avatars.publish(data, account: BareJID(jid)) } },
             clearAvatar: { jid in try await wire { try await env.avatars.clearAvatar(account: BareJID(jid)) } },

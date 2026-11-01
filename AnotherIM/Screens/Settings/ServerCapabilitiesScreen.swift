@@ -1,3 +1,4 @@
+import AnotherModels
 import SwiftfulRouting
 import SwiftUI
 
@@ -124,14 +125,14 @@ private extension ServerCapabilitiesScreen {
     }
 
     func capabilityRow(_ feature: String) -> some View {
-        let descriptor = ServerCapabilityCatalog.descriptor(for: feature)
+        let descriptor = ServerInfo.xep(for: feature)
         return HStack(alignment: .top, spacing: SharedStyle.Spacing.default) {
             Image(systemName: "checkmark.circle.fill")
                 .foregroundStyle(SharedStyle.Colors.Status.green)
 
             VStack(alignment: .leading, spacing: 3) {
                 if let descriptor {
-                    Text("\(descriptor.xep) · \(descriptor.title)")
+                    Text("\(descriptor.number) · \(descriptor.title)")
                         .font(SharedStyle.Fonts.body2)
                 }
                 Text(feature)
@@ -262,41 +263,4 @@ private extension ServerCapabilitiesViewModel {
             errorMessage = XMPPError.from(error).message
         }
     }
-}
-
-private enum ServerCapabilityCatalog {
-    struct Descriptor {
-        let xep: String
-        let title: String
-    }
-
-    static func descriptor(for feature: String) -> Descriptor? {
-        known[feature]
-    }
-
-    private static let known: [String: Descriptor] = [
-        "http://jabber.org/protocol/disco#info": .init(xep: "XEP-0030", title: "Service Discovery"),
-        "http://jabber.org/protocol/pubsub": .init(xep: "XEP-0060", title: "Publish-Subscribe"),
-        "jabber:iq:register": .init(xep: "XEP-0077", title: "In-Band Registration"),
-        "jabber:iq:version": .init(xep: "XEP-0092", title: "Software Version"),
-        "urn:xmpp:receipts": .init(xep: "XEP-0184", title: "Delivery Receipts"),
-        "urn:xmpp:blocking": .init(xep: "XEP-0191", title: "Blocking Command"),
-        "urn:xmpp:sm:3": .init(xep: "XEP-0198", title: "Stream Management"),
-        "urn:xmpp:ping": .init(xep: "XEP-0199", title: "XMPP Ping"),
-        "urn:xmpp:time": .init(xep: "XEP-0202", title: "Entity Time"),
-        "urn:xmpp:carbons:2": .init(xep: "XEP-0280", title: "Message Carbons"),
-        "urn:xmpp:message-correct:0": .init(xep: "XEP-0308", title: "Last Message Correction"),
-        "urn:xmpp:mam:2": .init(xep: "XEP-0313", title: "Message Archive Management"),
-        "urn:xmpp:chat-markers:0": .init(xep: "XEP-0333", title: "Chat Markers"),
-        "urn:xmpp:csi:0": .init(xep: "XEP-0352", title: "Client State Indication"),
-        "urn:xmpp:push:0": .init(xep: "XEP-0357", title: "Push Notifications"),
-        "urn:xmpp:http:upload:0": .init(xep: "XEP-0363", title: "HTTP File Upload"),
-        "urn:xmpp:bookmarks:1": .init(xep: "XEP-0402", title: "PEP Native Bookmarks"),
-        "urn:xmpp:message-retract:1": .init(xep: "XEP-0424", title: "Message Retraction"),
-        "urn:xmpp:fallback:0": .init(xep: "XEP-0428", title: "Fallback Indication"),
-        "urn:xmpp:reactions:0": .init(xep: "XEP-0444", title: "Message Reactions"),
-        "urn:xmpp:reply:0": .init(xep: "XEP-0461", title: "Message Replies"),
-        "urn:xmpp:sasl:2": .init(xep: "XEP-0388", title: "Extensible SASL Profile"),
-        "urn:xmpp:fast:0": .init(xep: "XEP-0484", title: "Fast Authentication Streamlining Tokens")
-    ]
 }

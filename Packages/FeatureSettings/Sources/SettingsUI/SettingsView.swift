@@ -12,9 +12,13 @@ import UIKit
 /// `Form`, `Toggle`, `Picker`, `LabeledContent`, `Link`, `ShareLink`.
 public struct SettingsView: View {
     @State private var model: SettingsModel
+    @State private var accounts: AccountsListModel
+    private let accountsClient: AccountsClient
 
-    public init(model: SettingsModel) {
-        _model = State(initialValue: model)
+    public init(settings: SettingsClient, accounts: AccountsClient) {
+        _model = State(initialValue: SettingsModel(client: settings))
+        _accounts = State(initialValue: AccountsListModel(client: accounts))
+        accountsClient = accounts
     }
 
     public var body: some View {
@@ -35,6 +39,11 @@ public struct SettingsView: View {
     private var content: some View {
         #if os(macOS)
         TabView {
+            NavigationStack {
+                Form { AccountsSection(model: accounts, client: accountsClient) }
+                    .formStyle(.grouped)
+            }
+            .tabItem { row("Accounts", "at") }
             PrivacyForm(model: model).tabItem { row("Privacy", "hand.raised") }
             SecurityForm(model: model).tabItem { row("Security", "lock.shield") }
             AppearanceForm(model: model).tabItem { row("Appearance", "paintpalette") }
@@ -42,10 +51,11 @@ public struct SettingsView: View {
             AboutForm(model: model).tabItem { row("About", "info.circle") }
         }
         .formStyle(.grouped)
-        .frame(width: 520, height: 460)
+        .frame(width: 560, height: 520)
         #else
         NavigationStack {
             Form {
+                AccountsSection(model: accounts, client: accountsClient)
                 Section {
                     NavigationLink { PrivacyForm(model: model) } label: { row("Privacy", "hand.raised") }
                     NavigationLink { SecurityForm(model: model) } label: { row("Security", "lock.shield") }
@@ -307,11 +317,11 @@ private struct AboutForm: View {
 }
 
 #Preview("Settings") {
-    SettingsView(model: SettingsModel(client: .fixture()))
+    SettingsView(settings: .fixture(), accounts: .fixture())
 }
 
 #Preview("Settings, dark, large type") {
-    SettingsView(model: SettingsModel(client: .fixture()))
+    SettingsView(settings: .fixture(), accounts: .fixture())
         .preferredColorScheme(.dark)
         .dynamicTypeSize(.accessibility2)
 }

@@ -188,3 +188,72 @@ extension SettingsClient {
         )
     }
 }
+
+extension AccountsClient {
+    /// `Fixtures.accounts` in memory: switches switch, removals remove.
+    @MainActor
+    public static func fixture() -> AccountsClient {
+        final class Store: @unchecked Sendable {
+            var accounts = Fixtures.accounts
+            var disabled: Set<String> = []
+            var status: [String: String] = [Fixtures.account: "At the beach until Monday"]
+            var websocket: [String: String] = [:]
+            var blocked = ["spam@example.net", "troll@example.org"]
+            let ticks = AsyncStream.makeStream(of: Void.self)
+
+            func list() -> [Account] {
+                accounts.map { account in
+                    var account = account
+                    if disabled.contains(account.jid) { account.connection = .disabled }
+                    return account
+                }
+            }
+
+            func changed() { ticks.continuation.yield() }
+        }
+        let store = Store()
+        return AccountsClient(
+            list: { store.list() },
+            changes: { store.ticks.stream },
+            setEnabled: { jid, enabled in
+                if enabled { store.disabled.remove(jid) } else { store.disabled.insert(jid) }
+                store.changed()
+            },
+            details: { jid in
+                store.list().first { $0.jid == jid }.map {
+                    AccountDetails(account: $0, enabled: !store.disabled.contains(jid), status: store.status[jid] ?? "", websocketURL: store.websocket[jid] ?? "")
+                }
+            },
+            setNickname: { jid, nickname in
+                if let index = store.accounts.firstIndex(where: { $0.jid == jid }) { store.accounts[index].name = nickname }
+                store.changed()
+            },
+            setStatus: { jid, status in store.status[jid] = status },
+            setWebsocketURL: { jid, url in store.websocket[jid] = url },
+            setPassword: { _, _, _ in },
+            avatar: { _ in nil },
+            publishAvatar: { _, _ in },
+            clearAvatar: { _ in },
+            clearHistory: { _ in },
+            remove: { jid in
+                store.accounts.removeAll { $0.jid == jid }
+                store.changed()
+            },
+            deleteFromServer: { jid in
+                store.accounts.removeAll { $0.jid == jid }
+                store.changed()
+            },
+            blocked: { _ in store.blocked },
+            unblock: { _, jids in store.blocked.removeAll { jids?.contains($0) ?? true } },
+            server: { jid in
+                ServerInfo(
+                    domain: jid.split(separator: "@").last.map(String.init) ?? jid,
+                    software: "ejabberd", version: "24.12", os: "Linux",
+                    push: .supported,
+                    identities: [.init(category: "server", type: "im", name: "ejabberd")],
+                    features: ["urn:xmpp:mam:2", "urn:xmpp:blocking", "urn:xmpp:push:0", "urn:xmpp:http:upload:0", "urn:example:unknown"]
+                )
+            }
+        )
+    }
+}

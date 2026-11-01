@@ -23,7 +23,7 @@ struct AnotherIMMacApp: App {
                 TranscriptSpikeView()
                     .frame(minWidth: 480, minHeight: 600)
             } else if UserDefaults.standard.bool(forKey: "SettingsScreen") {
-                SettingsView(model: SettingsModel(client: .fixture()))
+                SettingsView(settings: .fixture(), accounts: .fixture())
             } else if let mode = UserDefaults.standard.string(forKey: "LockScreen") {
                 // Fixtures until the Mac has AppEnvironment (UI-REDESIGN.md, FeatureLock).
                 LockScreen(model: LockModel(mode: mode == "setup" ? .setUp : .unlock, client: .fixture()))
@@ -35,14 +35,14 @@ struct AnotherIMMacApp: App {
                 DesignGallery()
                     .frame(minWidth: 480, minHeight: 600)
             } else {
-                AppShell(settings: .fixture())
+                AppShell(settings: .fixture(), accounts: .fixture())
                     .frame(minWidth: 640, minHeight: 480)
             }
         }
         .defaultSize(width: 1200, height: 780)
         Settings {
             // Fixtures until the Mac has AppEnvironment (UI-REDESIGN.md, FeatureSettings).
-            SettingsView(model: SettingsModel(client: .fixture()))
+            SettingsView(settings: .fixture(), accounts: .fixture())
         }
     }
 }

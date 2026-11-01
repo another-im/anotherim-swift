@@ -1,0 +1,155 @@
+import Foundation
+
+/// One account's page in the settings: what the backend keeps for it.
+public struct AccountDetails: Equatable, Sendable {
+    public var account: Account
+    public var enabled: Bool
+    /// The status message sent with the presence; works offline.
+    public var status: String
+    /// "" connects over TCP.
+    public var websocketURL: String
+
+    /// Profile, password change and deletion need the session up.
+    public var isOnline: Bool {
+        switch account.connection {
+        case .online, .synchronizing: enabled
+        default: false
+        }
+    }
+
+    public init(account: Account, enabled: Bool, status: String, websocketURL: String) {
+        (self.account, self.enabled, self.status, self.websocketURL) = (account, enabled, status, websocketURL)
+    }
+}
+
+/// What the account's server says of itself.
+public struct ServerInfo: Equatable, Sendable {
+    public enum Push: Sendable { case supported, unsupported, unknown }
+
+    public struct Identity: Hashable, Sendable {
+        public var category: String
+        public var type: String
+        public var name: String
+
+        public init(category: String, type: String, name: String) {
+            (self.category, self.type, self.name) = (category, type, name)
+        }
+    }
+
+    public var domain: String
+    public var software: String
+    public var version: String
+    public var os: String
+    /// The WebSocket URL, or host:port; "" when the server's own.
+    public var endpoint: String
+    public var push: Push
+    public var identities: [Identity]
+    /// Feature namespaces (XEP-0030).
+    public var features: [String]
+
+    public init(domain: String, software: String = "", version: String = "", os: String = "", endpoint: String = "", push: Push = .unknown, identities: [Identity] = [], features: [String] = []) {
+        (self.domain, self.software, self.version, self.os, self.endpoint, self.push, self.identities, self.features) =
+            (domain, software, version, os, endpoint, push, identities, features)
+    }
+
+    /// The XEP a feature namespace comes from, for the ones worth naming.
+    public static func xep(for feature: String) -> (number: String, title: String)? {
+        knownFeatures[feature]
+    }
+
+    private static let knownFeatures: [String: (number: String, title: String)] = [
+        "http://jabber.org/protocol/disco#info": ("XEP-0030", "Service Discovery"),
+        "http://jabber.org/protocol/pubsub": ("XEP-0060", "Publish-Subscribe"),
+        "jabber:iq:register": ("XEP-0077", "In-Band Registration"),
+        "jabber:iq:version": ("XEP-0092", "Software Version"),
+        "urn:xmpp:receipts": ("XEP-0184", "Delivery Receipts"),
+        "urn:xmpp:blocking": ("XEP-0191", "Blocking Command"),
+        "urn:xmpp:sm:3": ("XEP-0198", "Stream Management"),
+        "urn:xmpp:ping": ("XEP-0199", "XMPP Ping"),
+        "urn:xmpp:time": ("XEP-0202", "Entity Time"),
+        "urn:xmpp:carbons:2": ("XEP-0280", "Message Carbons"),
+        "urn:xmpp:message-correct:0": ("XEP-0308", "Last Message Correction"),
+        "urn:xmpp:mam:2": ("XEP-0313", "Message Archive Management"),
+        "urn:xmpp:chat-markers:0": ("XEP-0333", "Chat Markers"),
+        "urn:xmpp:csi:0": ("XEP-0352", "Client State Indication"),
+        "urn:xmpp:push:0": ("XEP-0357", "Push Notifications"),
+        "urn:xmpp:http:upload:0": ("XEP-0363", "HTTP File Upload"),
+        "urn:xmpp:bookmarks:1": ("XEP-0402", "PEP Native Bookmarks"),
+        "urn:xmpp:message-retract:1": ("XEP-0424", "Message Retraction"),
+        "urn:xmpp:fallback:0": ("XEP-0428", "Fallback Indication"),
+        "urn:xmpp:reactions:0": ("XEP-0444", "Message Reactions"),
+        "urn:xmpp:reply:0": ("XEP-0461", "Message Replies"),
+        "urn:xmpp:sasl:2": ("XEP-0388", "Extensible SASL Profile"),
+        "urn:xmpp:fast:0": ("XEP-0484", "Fast Authentication Streamlining Tokens")
+    ]
+}
+
+/// The accounts, as the settings need them. Errors are thrown in the
+/// backend's words (`localizedDescription`).
+public struct AccountsClient: Sendable {
+    /// Every account, sorted by address; `.disabled` connection when off.
+    public var list: @MainActor @Sendable () async throws -> [Account]
+    /// Ticks whenever an account, its connection or its nickname changes.
+    public var changes: @MainActor @Sendable () -> AsyncStream<Void>
+    public var setEnabled: @MainActor @Sendable (_ jid: String, _ enabled: Bool) async throws -> Void
+    /// Nil when the account is gone.
+    public var details: @MainActor @Sendable (_ jid: String) async throws -> AccountDetails?
+    public var setNickname: @MainActor @Sendable (_ jid: String, _ nickname: String) async throws -> Void
+    public var setStatus: @MainActor @Sendable (_ jid: String, _ status: String) async throws -> Void
+    /// "" goes back to TCP; takes effect at the next connect.
+    public var setWebsocketURL: @MainActor @Sendable (_ jid: String, _ url: String) async -> Void
+    /// `atServer`: changed at the server (XEP-0077) and kept here; else only the copy kept here.
+    public var setPassword: @MainActor @Sendable (_ jid: String, _ password: String, _ atServer: Bool) async throws -> Void
+    /// The picture's bytes; nil when none.
+    public var avatar: @MainActor @Sendable (_ jid: String) -> Data?
+    public var publishAvatar: @MainActor @Sendable (_ jid: String, _ data: Data) async throws -> Void
+    public var clearAvatar: @MainActor @Sendable (_ jid: String) async throws -> Void
+    public var clearHistory: @MainActor @Sendable (_ jid: String) async throws -> Void
+    /// The account, its history, files and keys go from this device; it stays on the server.
+    public var remove: @MainActor @Sendable (_ jid: String) async throws -> Void
+    /// Deleted at the server (XEP-0077), then here.
+    public var deleteFromServer: @MainActor @Sendable (_ jid: String) async throws -> Void
+    /// The blocked addresses; nil when the server cannot block (XEP-0191).
+    public var blocked: @MainActor @Sendable (_ jid: String) async throws -> [String]?
+    /// `jids` nil unblocks everyone.
+    public var unblock: @MainActor @Sendable (_ jid: String, _ jids: [String]?) async throws -> Void
+    public var server: @MainActor @Sendable (_ jid: String) async throws -> ServerInfo
+
+    public init(
+        list: @escaping @MainActor @Sendable () async throws -> [Account],
+        changes: @escaping @MainActor @Sendable () -> AsyncStream<Void>,
+        setEnabled: @escaping @MainActor @Sendable (String, Bool) async throws -> Void,
+        details: @escaping @MainActor @Sendable (String) async throws -> AccountDetails?,
+        setNickname: @escaping @MainActor @Sendable (String, String) async throws -> Void,
+        setStatus: @escaping @MainActor @Sendable (String, String) async throws -> Void,
+        setWebsocketURL: @escaping @MainActor @Sendable (String, String) async -> Void,
+        setPassword: @escaping @MainActor @Sendable (String, String, Bool) async throws -> Void,
+        avatar: @escaping @MainActor @Sendable (String) -> Data?,
+        publishAvatar: @escaping @MainActor @Sendable (String, Data) async throws -> Void,
+        clearAvatar: @escaping @MainActor @Sendable (String) async throws -> Void,
+        clearHistory: @escaping @MainActor @Sendable (String) async throws -> Void,
+        remove: @escaping @MainActor @Sendable (String) async throws -> Void,
+        deleteFromServer: @escaping @MainActor @Sendable (String) async throws -> Void,
+        blocked: @escaping @MainActor @Sendable (String) async throws -> [String]?,
+        unblock: @escaping @MainActor @Sendable (String, [String]?) async throws -> Void,
+        server: @escaping @MainActor @Sendable (String) async throws -> ServerInfo
+    ) {
+        self.list = list
+        self.changes = changes
+        self.setEnabled = setEnabled
+        self.details = details
+        self.setNickname = setNickname
+        self.setStatus = setStatus
+        self.setWebsocketURL = setWebsocketURL
+        self.setPassword = setPassword
+        self.avatar = avatar
+        self.publishAvatar = publishAvatar
+        self.clearAvatar = clearAvatar
+        self.clearHistory = clearHistory
+        self.remove = remove
+        self.deleteFromServer = deleteFromServer
+        self.blocked = blocked
+        self.unblock = unblock
+        self.server = server
+    }
+}

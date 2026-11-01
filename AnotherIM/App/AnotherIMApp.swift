@@ -28,7 +28,7 @@ struct AnotherIMApp: App {
             if UserDefaults.standard.bool(forKey: "TranscriptSpike") {
                 TranscriptSpikeView()
             } else if UserDefaults.standard.bool(forKey: "SettingsScreen") {
-                SettingsView(model: SettingsModel(client: .fixture()))
+                SettingsView(settings: .fixture(), accounts: .fixture())
             } else if let mode = UserDefaults.standard.string(forKey: "LockScreen") {
                 LockScreen(model: LockModel(mode: mode == "setup" ? .setUp : .unlock, client: .fixture()))
             } else if UserDefaults.standard.bool(forKey: "ComponentGallery") {

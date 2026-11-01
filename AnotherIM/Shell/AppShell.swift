@@ -20,6 +20,7 @@ enum ShellSection: Hashable {
 /// then fixtures.
 struct AppShell: View {
     let settings: SettingsClient
+    let accounts: AccountsClient
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var width
     #endif
@@ -28,12 +29,12 @@ struct AppShell: View {
         Group {
             #if os(iOS)
             if width == .compact {
-                PhoneTabs(settings: settings)
+                PhoneTabs(settings: settings, accounts: accounts)
             } else {
-                Columns(section: nil, settings: settings)
+                Columns(section: nil, settings: settings, accounts: accounts)
             }
             #else
-            Columns(section: nil, settings: settings)
+            Columns(section: nil, settings: settings, accounts: accounts)
             #endif
         }
         .tint(.accent)
@@ -43,12 +44,13 @@ struct AppShell: View {
 #if os(iOS)
 private struct PhoneTabs: View {
     let settings: SettingsClient
+    let accounts: AccountsClient
 
     var body: some View {
         TabView {
-            Tab("Chats", systemImage: "message") { Columns(section: .chats, settings: settings) }
-            Tab("Calls", systemImage: "phone") { Columns(section: .calls, settings: settings) }
-            Tab("Settings", systemImage: "gear") { SettingsView(model: SettingsModel(client: settings)) }
+            Tab("Chats", systemImage: "message") { Columns(section: .chats, settings: settings, accounts: accounts) }
+            Tab("Calls", systemImage: "phone") { Columns(section: .calls, settings: settings, accounts: accounts) }
+            Tab("Settings", systemImage: "gear") { SettingsView(settings: settings, accounts: accounts) }
         }
         .modifier(MinimizeTabBarOnScroll())
     }
@@ -60,6 +62,7 @@ private struct PhoneTabs: View {
 private struct Columns: View {
     let section: ShellSection?
     let settings: SettingsClient
+    let accounts: AccountsClient
     @State private var picked: ShellSection = .chats
     // -ShellChat <jid> and -ShellInfo YES open a chat and its info at launch,
     // for screenshots where nothing taps (the Mac).
@@ -97,7 +100,7 @@ private struct Columns: View {
                         }
                     }
                 }
-                .sheet(isPresented: $showsSettings) { SettingsView(model: SettingsModel(client: settings)) }
+                .sheet(isPresented: $showsSettings) { SettingsView(settings: settings, accounts: accounts) }
         } detail: {
             if shown == .chats, let chat = selection.flatMap({ id in Fixtures.chats.first { $0.id == id } }) {
                 ChatPlaceholder(chat: chat, showsInfo: $showsInfo)

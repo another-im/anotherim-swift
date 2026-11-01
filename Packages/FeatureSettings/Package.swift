@@ -15,12 +15,14 @@ var targets: [Target] = [
 ]
 #if !os(Linux)
 dependencies.append(.package(path: "../AnotherDesign"))
+dependencies.append(.package(path: "../AnotherComponents"))
 products.append(.library(name: "SettingsUI", targets: ["SettingsUI"]))
 targets.append(.target(
     name: "SettingsUI",
     dependencies: [
         "SettingsCore",
         .product(name: "AnotherDesign", package: "AnotherDesign"),
+        .product(name: "AnotherComponents", package: "AnotherComponents"),
         .product(name: "AnotherModelsFixtures", package: "AnotherModels")
     ],
     resources: [.process("Localizable.xcstrings")]

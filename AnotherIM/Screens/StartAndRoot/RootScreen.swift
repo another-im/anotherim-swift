@@ -54,7 +54,7 @@ struct RootScreen: View {
             LockScreen(model: LockModel(mode: .unlock, client: .live(env)))
 
         case .main where newUI:
-            AppShell(settings: .live(env))
+            AppShell(settings: .live(env), accounts: .live(env))
 
         case .setupPin:
             PinCodeScreen(viewModel: PinCodeViewModel(mode: .setup, env: env))

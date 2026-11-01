@@ -89,10 +89,10 @@ final class AccountSettingsViewModel: ObservableObject {
         }
     }
 
-    func publishAvatar(_ image: UIImage) async {
+    func publishAvatar(_ data: Data) async {
         errorMessage = nil
         do {
-            try await appEnv.avatars.publishAvatar(image, account: bareJID)
+            try await appEnv.avatars.publish(data, account: bareJID)
         } catch {
             errorMessage = XMPPError.from(error).message
         }

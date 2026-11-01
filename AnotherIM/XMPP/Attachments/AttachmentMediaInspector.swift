@@ -1,7 +1,6 @@
 import AVFoundation
 import Foundation
 import ImageIO
-import UIKit
 import UniformTypeIdentifiers
 
 /// A small JPEG the app derives from a picture or a video, with its size.
@@ -77,7 +76,7 @@ enum AttachmentMediaInspector {
         }
         if mediaType.hasPrefix("video/") {
             guard let poster = await videoPoster(url: url, maximumPixelSize: previewMaximumPixelSize) else { return nil }
-            return poster.jpegData(compressionQuality: 0.82)
+            return jpegData(poster, compressionQuality: 0.82)
         }
         return nil
     }
@@ -222,11 +221,11 @@ private extension AttachmentMediaInspector {
         return nil
     }
 
-    static func fitWireThumbnail(_ image: UIImage) -> AttachmentThumbnail? {
+    static func fitWireThumbnail(_ image: CGImage) -> AttachmentThumbnail? {
         for quality in [0.65, 0.5, 0.35, 0.25] {
-            guard let jpeg = image.jpegData(compressionQuality: quality) else { continue }
+            guard let jpeg = jpegData(image, compressionQuality: quality) else { continue }
             if jpeg.count <= wireThumbnailMaximumByteCount {
-                return AttachmentThumbnail(jpeg: jpeg, width: Int(image.size.width * image.scale), height: Int(image.size.height * image.scale))
+                return AttachmentThumbnail(jpeg: jpeg, width: image.width, height: image.height)
             }
         }
         return nil
@@ -249,21 +248,31 @@ private extension AttachmentMediaInspector {
         ) else {
             return nil
         }
-        guard let jpeg = UIImage(cgImage: image).jpegData(compressionQuality: compressionQuality) else { return nil }
+        guard let jpeg = jpegData(image, compressionQuality: compressionQuality) else { return nil }
         return AttachmentThumbnail(jpeg: jpeg, width: image.width, height: image.height)
     }
 
     /// The first frame of a video, scaled to fit `maximumPixelSize`.
-    static func videoPoster(url: URL, maximumPixelSize: Int) async -> UIImage? {
+    static func videoPoster(url: URL, maximumPixelSize: Int) async -> CGImage? {
         let asset = AVURLAsset(url: url)
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: maximumPixelSize, height: maximumPixelSize)
         do {
             let result = try await generator.image(at: .zero)
-            return UIImage(cgImage: result.image)
+            return result.image
         } catch {
             return nil
         }
+    }
+
+    /// A JPEG of `image`, through ImageIO so both platforms share it.
+    static func jpegData(_ image: CGImage, compressionQuality: CGFloat) -> Data? {
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else {
+            return nil
+        }
+        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: compressionQuality] as CFDictionary)
+        return CGImageDestinationFinalize(destination) ? data as Data : nil
     }
 }

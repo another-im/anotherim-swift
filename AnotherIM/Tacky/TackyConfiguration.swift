@@ -1,6 +1,8 @@
 import Foundation
 #if os(iOS)
+#if os(iOS)
 import UIKit
+#endif
 #endif
 
 /// How the app starts the backend: the arguments every host passes

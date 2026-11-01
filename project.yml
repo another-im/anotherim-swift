@@ -134,13 +134,20 @@ targets:
           - .nvim
           - Mac
           - Shell
+          - Tacky
+          - XMPP
+          - Extensions/Foundation
+          - Resources/Strings
         destinationFilters: [iOS]
       - path: AnotherIM/Mac
         destinationFilters: [macOS]
-      # The new UI's shell, both platforms.
+      # The new UI's shell and the backend layer, both platforms.
       - path: AnotherIM/Shell
+      - path: AnotherIM/Tacky
+      - path: AnotherIM/XMPP
+      - path: AnotherIM/Extensions/Foundation
+      - path: AnotherIM/Resources/Strings
       - path: AnotherIMShared
-        destinationFilters: [iOS]
     settings:
       groups:
         - sharedVersioning

@@ -488,13 +488,10 @@ private extension AccountSettingsScreen {
         viewModel.errorMessage = nil
 
         do {
-            guard
-                let data = try await item.loadTransferable(type: Data.self),
-                let image = UIImage(data: data)
-            else {
+            guard let data = try await item.loadTransferable(type: Data.self) else {
                 throw CocoaError(.fileReadCorruptFile)
             }
-            await viewModel.publishAvatar(image)
+            await viewModel.publishAvatar(data)
         } catch {
             viewModel.errorMessage = error.localizedDescription
         }

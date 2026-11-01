@@ -40,6 +40,8 @@ packages:
     path: Packages/AnotherComponents
   AnotherModels:
     path: Packages/AnotherModels
+  FeatureLock:
+    path: Packages/FeatureLock
   SwiftfulRouting:
     url: https://github.com/SwiftfulThinking/SwiftfulRouting
     majorVersion: 5.3.5
@@ -188,6 +190,12 @@ targets:
         link: true
       - package: AnotherModels
         product: AnotherModels
+        link: true
+      - package: FeatureLock
+        product: LockCore
+        link: true
+      - package: FeatureLock
+        product: LockUI
         link: true
       # ponytail: the shell runs on fixtures until AnotherIM/Live has clients; then out of the app.
       - package: AnotherModels

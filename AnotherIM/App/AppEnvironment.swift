@@ -1,4 +1,5 @@
 import LocalAuthentication
+import LockCore
 import SwiftUI
 import UIKit
 import UserNotifications
@@ -442,7 +443,7 @@ extension AppEnvironment {
     enum PinUnlockResult: Equatable {
         case opened
         /// The backend refused, in its words ("incorrect pin"): a miss,
-        /// which `AppPinPolicy` counts.
+        /// which `PinAttempts` counts.
         case refused(String)
         /// Face ID, Touch ID or the passcode did not confirm the person, or
         /// the key behind them did not open: not a PIN miss. Empty when the
@@ -771,7 +772,7 @@ extension AppEnvironment {
             try await runtime.api.storageDestroy()
             AppDeviceKey.reset()
             presence.reset()
-            AppPinPolicy.recordSuccess()
+            PinAttempts().recordSuccess()
             pinGatePassed = false
             accounts = []
             avatars.removeAll()

@@ -4,50 +4,8 @@ import LocalAuthentication
 import XCTest
 @testable import AnotherIM
 
-/// The PIN's rules, as anotherim-js `state/app-lock.ts` has them, and the
-/// device key sealed under the Secure Enclave's key (in the simulator, the
-/// software key under the same Keychain class).
-final class PinPolicyTests: XCTestCase {
-    override func setUp() {
-        super.setUp()
-        AppPinPolicy.defaults = UserDefaults(suiteName: "PinPolicyTests") ?? .standard
-        AppPinPolicy.defaults.removePersistentDomain(forName: "PinPolicyTests")
-    }
-
-    override func tearDown() {
-        AppPinPolicy.defaults.removePersistentDomain(forName: "PinPolicyTests")
-        AppPinPolicy.defaults = .standard
-        super.tearDown()
-    }
-
-    func testPredictablePinsAreRefusedAsTheWebClientDoes() {
-        for pin in ["000000", "999999", "123456", "654321", "012345", "890123", "210987"] {
-            XCTAssertNotNil(AppPinPolicy.strengthProblem(pin), pin)
-        }
-        for pin in ["12345", "1234567", "12a456"] {
-            XCTAssertNotNil(AppPinPolicy.strengthProblem(pin), pin)
-        }
-        for pin in ["135790", "482913", "112233"] {
-            XCTAssertNil(AppPinPolicy.strengthProblem(pin), pin)
-        }
-    }
-
-    func testThreeMissesAreFreeThenTheWaitDoublesToFifteenMinutes() {
-        XCTAssertEqual((0 ... 9).map { AppPinPolicy.waitAfter(failures: $0) }, [0, 0, 0, 30, 60, 120, 240, 480, 900, 900])
-    }
-
-    func testAMissStartsTheWaitAndASuccessClearsIt() {
-        let now = Date(timeIntervalSince1970: 1_000_000)
-        for _ in 0 ..< 3 { AppPinPolicy.recordFailure(now: now) }
-        XCTAssertEqual(AppPinPolicy.failures, 3)
-        XCTAssertEqual(AppPinPolicy.remainingWait(now: now), 30)
-        XCTAssertEqual(AppPinPolicy.remainingWait(now: now.addingTimeInterval(31)), 0)
-        AppPinPolicy.recordSuccess()
-        XCTAssertEqual(AppPinPolicy.failures, 0)
-        XCTAssertEqual(AppPinPolicy.remainingWait(now: now), 0)
-    }
-}
-
+/// The device key sealed under the Secure Enclave's key (in the simulator,
+/// the software key under the same Keychain class).
 final class DeviceKeyTests: XCTestCase {
     override func setUp() {
         super.setUp()

@@ -1,6 +1,10 @@
 import AnotherComponents
 import AnotherDesign
+import AnotherModels
+import AnotherModelsFixtures
 import CTacky
+import LockCore
+import LockUI
 import SwiftUI
 import TranscriptSpikeUI
 
@@ -15,6 +19,10 @@ struct AnotherIMMacApp: App {
         WindowGroup {
             if UserDefaults.standard.bool(forKey: "TranscriptSpike") {
                 TranscriptSpikeView()
+                    .frame(minWidth: 480, minHeight: 600)
+            } else if let mode = UserDefaults.standard.string(forKey: "LockScreen") {
+                // Fixtures until the Mac has AppEnvironment (UI-REDESIGN.md, FeatureLock).
+                LockScreen(model: LockModel(mode: mode == "setup" ? .setUp : .unlock, client: .fixture()))
                     .frame(minWidth: 480, minHeight: 600)
             } else if UserDefaults.standard.bool(forKey: "ComponentGallery") {
                 ComponentGallery()

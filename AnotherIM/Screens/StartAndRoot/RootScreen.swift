@@ -1,3 +1,5 @@
+import LockCore
+import LockUI
 import SwiftfulRouting
 import SwiftUI
 import UIKit
@@ -19,6 +21,9 @@ enum RootState: Equatable {
 /// Features/Certificates), the user's answer stored by the backend.
 struct RootScreen: View {
     @EnvironmentObject private var env: AppEnvironment
+    /// UI-REDESIGN.md: the new screens take over the gate and the main
+    /// screen as they come; phase 6 drops the switch.
+    private let newUI = UserDefaults.standard.bool(forKey: "NewUI")
 
     var body: some View {
         ZStack {
@@ -41,6 +46,15 @@ struct RootScreen: View {
         switch env.rootState {
         case .loading:
             StartScreen()
+
+        case .setupPin where newUI:
+            LockScreen(model: LockModel(mode: .setUp, client: .live(env)))
+
+        case .locked where newUI:
+            LockScreen(model: LockModel(mode: .unlock, client: .live(env)))
+
+        case .main where newUI:
+            AppShell()
 
         case .setupPin:
             PinCodeScreen(viewModel: PinCodeViewModel(mode: .setup, env: env))

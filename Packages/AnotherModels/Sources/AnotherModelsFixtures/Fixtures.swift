@@ -138,3 +138,20 @@ public enum Fixtures {
         Account(jid: "me@work.example.com", name: "Me at work", connection: .reconnecting(retryIn: 8))
     ]
 }
+
+extension LockClient {
+    /// A store `Fixtures.pin` opens, with Face ID that always confirms.
+    public static func fixture(biometry: Biometry? = .faceID) -> LockClient {
+        LockClient(
+            biometry: { biometry },
+            setUp: { _ in nil },
+            unlock: { pin, _ in pin == Fixtures.pin ? .opened : .refused("incorrect pin") },
+            unlockWithBiometry: { _ in nil },
+            reset: { nil }
+        )
+    }
+}
+
+extension Fixtures {
+    public static let pin = "135790"
+}

@@ -1,4 +1,5 @@
 import LocalAuthentication
+import LockCore
 import SwiftUI
 
 enum PinCodeMode: Equatable {
@@ -78,7 +79,7 @@ final class PinCodeViewModel: ObservableObject {
         if let err, !err.isEmpty {
             fail(err)
         } else if err == nil {
-            AppPinPolicy.recordSuccess()
+            PinAttempts().recordSuccess()
         }
     }
 
@@ -113,7 +114,7 @@ final class PinCodeViewModel: ObservableObject {
 
     private func setup() async {
         if firstPin == nil {
-            if let problem = AppPinPolicy.strengthProblem(pinCode) {
+            if let problem = PinPolicy.problem(pinCode).map(Self.text) {
                 fail(problem)
                 return
             }
@@ -142,7 +143,7 @@ final class PinCodeViewModel: ObservableObject {
     }
 
     /// The PIN, unless a wait after misses is still running (the web
-    /// client's rule, `AppPinPolicy`): a miss counts, a success clears.
+    /// client's rule, `PinPolicy`): a miss counts, a success clears.
     private func unlock() async {
         if let wait = waitMessage() {
             fail(wait)
@@ -154,10 +155,10 @@ final class PinCodeViewModel: ObservableObject {
         splittingNotice = nil
         switch result {
         case .opened:
-            AppPinPolicy.recordSuccess()
+            PinAttempts().recordSuccess()
 
         case .refused:
-            AppPinPolicy.recordFailure()
+            PinAttempts().recordFailure()
             fail(waitMessage() ?? String(localized: .pinCodeWrong))
 
         case .notPresent(let text):
@@ -183,10 +184,21 @@ final class PinCodeViewModel: ObservableObject {
 
     /// "Try again in …" while a wait runs, else nil.
     private func waitMessage() -> String? {
-        let seconds = Int(AppPinPolicy.remainingWait().rounded(.up))
+        let seconds = Int(PinAttempts().remainingWait().rounded(.up))
         guard seconds > 0 else { return nil }
         let left = Duration.seconds(seconds).formatted(.units(allowed: [.minutes, .seconds], width: .wide))
         return String(localized: "PinCode.wait", defaultValue: "Too many wrong PINs. Try again in \(left).")
+    }
+
+    private static func text(_ problem: PinProblem) -> String {
+        switch problem {
+        case .length:
+            String(localized: "PinCode.strength.length", defaultValue: "The PIN must be \(PinPolicy.length) digits long.")
+        case .digits:
+            String(localized: "PinCode.strength.digits", defaultValue: "The PIN may contain digits only.")
+        case .predictable:
+            String(localized: "PinCode.strength.predictable", defaultValue: "Please choose a less predictable PIN.")
+        }
     }
 
     private func fail(_ text: String) {

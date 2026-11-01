@@ -1,0 +1,71 @@
+import AnotherFormat
+import Foundation
+
+/// A call that happened, as its history row and its transcript row show it.
+public struct CallLog: Hashable, Sendable {
+    public enum Outcome: String, Hashable, Sendable {
+        case ended, missed, declined, unanswered, failed
+        case otherDevice = "other_device"
+    }
+
+    public var outcome: Outcome
+    /// From the call's own `direction`: a call row's `is_outgoing` is always false.
+    public var outgoing: Bool
+    public var video: Bool
+    public var duration: Double
+
+    public init(outcome: Outcome, outgoing: Bool, video: Bool = false, duration: Double = 0) {
+        (self.outcome, self.outgoing, self.video, self.duration) = (outcome, outgoing, video, duration)
+    }
+
+    /// The wire's `state` and `direction`.
+    public init(state: String, direction: String, video: Bool, durationMilliseconds: Int64) {
+        self.init(
+            outcome: Outcome(rawValue: state) ?? .ended, outgoing: direction == "out",
+            video: video, duration: Double(durationMilliseconds) / 1000
+        )
+    }
+
+    /// Red in the log and the transcript: only what the user missed, or what
+    /// broke (as the system's Phone does); a declined or unanswered call is
+    /// the ordinary grey.
+    public var isAlarming: Bool {
+        outcome == .missed || outcome == .failed
+    }
+
+    public var title: String {
+        let call = video ? "video call" : "call"
+        switch outcome {
+        case .ended: return outgoing ? "Outgoing \(call)" : "Incoming \(call)"
+        case .missed: return "Missed \(call)"
+        case .declined: return "Declined \(call)"
+        case .unanswered: return outgoing ? "No answer" : "Missed \(call)"
+        case .failed: return "Failed \(call)"
+        case .otherDevice: return "Answered elsewhere"
+        }
+    }
+
+    public var symbol: String {
+        if isAlarming { return video ? "video.slash" : "phone.down" }
+        if video { return "video" }
+        return outgoing ? "phone.arrow.up.right" : "phone.arrow.down.left"
+    }
+
+    /// The length, only for a call that was talked.
+    public var durationText: String? {
+        outcome == .ended && duration > 0 ? AnotherFormat.duration(duration) : nil
+    }
+}
+
+/// A row of the call history.
+public struct CallItem: Identifiable, Hashable, Sendable {
+    public var id: String
+    public var peer: ChatID
+    public var name: String
+    public var date: Date
+    public var log: CallLog
+
+    public init(id: String, peer: ChatID, name: String, date: Date, log: CallLog) {
+        (self.id, self.peer, self.name, self.date, self.log) = (id, peer, name, date, log)
+    }
+}

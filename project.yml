@@ -38,6 +38,8 @@ packages:
     path: Packages/AnotherDesign
   AnotherComponents:
     path: Packages/AnotherComponents
+  AnotherModels:
+    path: Packages/AnotherModels
   SwiftfulRouting:
     url: https://github.com/SwiftfulThinking/SwiftfulRouting
     majorVersion: 5.3.5
@@ -173,6 +175,9 @@ targets:
         link: true
       - package: AnotherComponents
         product: AnotherComponents
+        link: true
+      - package: AnotherModels
+        product: AnotherModels
         link: true
       - sdk: PhotosUI.framework
         destinationFilters: [iOS]

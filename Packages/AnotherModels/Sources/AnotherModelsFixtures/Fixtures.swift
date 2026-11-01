@@ -1,0 +1,140 @@
+import AnotherModels
+import Foundation
+
+/// Made-up data for previews, galleries and tests: the same on every run,
+/// relative to a fixed `now`, covering every state a screen has to draw.
+public enum Fixtures {
+    /// Sunday, 1 November 2026, 12:00 UTC.
+    public static let now = Date(timeIntervalSince1970: 1_793_534_400)
+    public static let account = "me@example.org"
+
+    public static let me = Sender(jid: account, name: "Me", isMe: true)
+    public static let alice = Sender(jid: "alice@example.org", name: "Alice Smith")
+    public static let bob = Sender(jid: "bob@example.org", name: "bob")
+
+    static func ago(_ minutes: Double) -> Date { now.addingTimeInterval(-minutes * 60) }
+    static func key(_ date: Date) -> Int64 { Int64(date.timeIntervalSince1970 * 1_000_000) }
+    static func chat(_ jid: String) -> ChatID { ChatID(account: account, jid: jid) }
+
+    /// One message of every kind, oldest first, between me and Alice.
+    public static let transcript: [MessageItem] = {
+        var minutes = 600.0
+        func next(_ sender: Sender, _ kind: MessageItem.Kind = .text, _ body: String = "", own: String = "", build: (inout MessageItem) -> Void = { _ in }) -> MessageItem {
+            minutes -= 17
+            var item = MessageItem(key: key(ago(minutes)), ownID: own, sender: sender, kind: kind, body: body)
+            if sender.isMe { item.delivery = .read }
+            build(&item)
+            return item
+        }
+        return [
+            next(alice, .text, "Are we still on for Saturday?"),
+            next(me, .text, "Yes! Leaving at 8 from the station.", own: "o1"),
+            next(alice, .media, "The route", build: {
+                $0.attachments = [Attachment(kind: .image, name: "route.jpg", mime: "image/jpeg", size: 812_000, aspect: 4.0 / 3)]
+            }),
+            next(me, .media, own: "o2", build: {
+                $0.attachments = [Attachment(kind: .voice, mime: "audio/ogg", size: 48_000, duration: 14)]
+            }),
+            next(alice, .media, build: {
+                $0.attachments = [Attachment(kind: .file, name: "Hiking route, autumn 2026.pdf", mime: "application/pdf", size: 2_481_000)]
+            }),
+            next(alice, .media, build: {
+                $0.attachments = [
+                    Attachment(kind: .image, mime: "image/jpeg", aspect: 1),
+                    Attachment(kind: .video, mime: "video/mp4", aspect: 16.0 / 9, duration: 75)
+                ]
+            }),
+            next(me, .text, "Looks great", own: "o3", build: {
+                $0.reply = Reply(key: nil, author: "Alice Smith", authorJID: alice.jid, preview: MessagePreview(symbol: "photo", text: "The route"))
+                $0.reactions = [Reaction(emoji: "👍", reactors: [alice.jid], mine: false)]
+            }),
+            next(alice, .call(CallLog(outcome: .missed, outgoing: false))),
+            next(me, .call(CallLog(outcome: .ended, outgoing: true, video: true, duration: 312))),
+            next(alice, .sticker(emoji: "🏔️")),
+            next(alice, .location("Mount Ostrý")),
+            next(alice, .text, "Forwarding the weather", build: { $0.forward = Forward(author: "Weather bot", date: ago(300)) }),
+            next(alice, .unreadable(count: 3), build: { $0.encryption = .unreadable }),
+            next(alice, .retracted),
+            next(me, .text, "Edited: see you at 8:15", own: "o4", build: { $0.edited = true; $0.encryption = .omemo }),
+            next(me, .text, "On my way", own: "o5", build: { $0.delivery = .delivered }),
+            next(me, .text, "Bringing coffee", own: "o6", build: { $0.delivery = .sent }),
+            next(me, .text, "Train is late", own: "o7", build: { $0.delivery = .sending }),
+            next(me, .text, "Did you get this?", own: "o8", build: { $0.delivery = .failed; $0.failReason = "Recipient unavailable" })
+        ]
+    }()
+
+    /// Thirty chat rows: 1:1 and rooms, pinned, muted, with a draft, typing,
+    /// mentions, an invitation, blocked, empty.
+    public static let chats: [ChatSummary] = {
+        let names = [
+            "Alice Smith", "bob", "Hiking club", "Dmitry Ivanov", "Mum", "Work", "Eve", "Frank Miller",
+            "Book club", "Grace", "Heidi Klum", "Ivan", "Judy", "Climbing", "Kate", "Leo", "Mallory",
+            "Neighbours", "Olivia", "Peggy", "Quentin", "Rupert", "Sybil", "Trent", "Uma", "Victor",
+            "Walter", "Xena", "Yuri", "Zoe"
+        ]
+        let rooms: Set = ["Hiking club", "Work", "Book club", "Climbing", "Neighbours"]
+        return names.enumerated().map { index, name in
+            let isRoom = rooms.contains(name)
+            let jid = name.lowercased().replacingOccurrences(of: " ", with: ".") + (isRoom ? "@conference.example.org" : "@example.org")
+            let date = ago(Double(index * index) * 37 + 3)
+            var chat = ChatSummary(
+                id: chat(jid), title: name, isRoom: isRoom,
+                presence: isRoom ? nil : [Presence.online, .away, .busy, .offline][index % 4],
+                last: MessagePreview(text: "Message \(index + 1) about the weekend plans and the train", author: index % 3 == 0 ? "You" : (isRoom ? "Alice" : nil)),
+                date: date, unread: [0, 2, 0, 120, 0, 1][index % 6]
+            )
+            switch index {
+            case 0: chat.pinned = 1; chat.typing = ["Alice"]
+            case 2: chat.pinned = 2; chat.unreadMentions = 1; chat.unread = 5
+            case 5: chat.mute = .forever; chat.unread = 34
+            case 6: chat.draft = "half-written reply"
+            case 7: chat.last = MessagePreview(transcript[3])
+            case 8: chat.invited = true; chat.last = nil
+            case 9: chat.mute = .until(now.addingTimeInterval(3600))
+            case 12: chat.blocked = true; chat.unread = 0
+            case 13: chat.roomState = .joining
+            case 29: chat.last = nil; chat.date = nil
+            default: break
+            }
+            chat.encrypted = !isRoom && index % 2 == 0
+            return chat
+        }
+    }()
+
+    /// Every outcome, both ways, audio and video.
+    public static let calls: [CallItem] = {
+        let outcomes: [CallLog.Outcome] = [.ended, .missed, .declined, .unanswered, .failed, .otherDevice]
+        return outcomes.enumerated().flatMap { index, outcome in
+            [false, true].map { outgoing in
+                let minutes = Double(index * 2 + (outgoing ? 1 : 0)) * 300
+                return CallItem(
+                    id: "call-\(index)-\(outgoing)", peer: chat(index % 2 == 0 ? alice.jid : bob.jid),
+                    name: index % 2 == 0 ? alice.name : bob.name, date: ago(minutes),
+                    log: CallLog(outcome: outcome, outgoing: outgoing, video: index % 3 == 0, duration: outcome == .ended ? 754 : 0)
+                )
+            }
+        }
+    }()
+
+    public static let contacts: [Contact] = [
+        Contact(jid: alice.jid, name: alice.name, presence: .online, status: "Packing for Saturday"),
+        Contact(jid: bob.jid, name: bob.name, presence: .away, lastSeen: ago(5)),
+        Contact(jid: "dima@example.org", name: "Dmitry Ivanov", presence: .busy),
+        Contact(jid: "eve@example.org", name: "Eve", subscription: .weShare, presence: .offline, lastSeen: ago(60 * 26)),
+        Contact(jid: "frank@example.org", name: "Frank Miller", subscription: .none, requested: true),
+        Contact(jid: "mallory@example.org", name: "Mallory", blocked: true)
+    ]
+
+    public static let occupants: [Occupant] = [
+        Occupant(nick: "Alice", jid: alice.jid, rank: .owner),
+        Occupant(nick: "Me", jid: account, rank: .admin, isMe: true),
+        Occupant(nick: "Dima", rank: .moderator, presence: .busy),
+        Occupant(nick: "bob", jid: bob.jid, rank: .member, presence: .away),
+        Occupant(nick: "guest42", rank: .reader, presence: .offline)
+    ]
+
+    public static let accounts: [Account] = [
+        Account(jid: account, name: "Me", connection: .online),
+        Account(jid: "me@work.example.com", name: "Me at work", connection: .reconnecting(retryIn: 8))
+    ]
+}

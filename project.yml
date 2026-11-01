@@ -62,11 +62,16 @@ settingGroups:
 
 
 targets:
-  # iOS App
+  # The app, iOS and macOS. Until the new UI (UI-REDESIGN.md) has a macOS
+  # shell, the macOS build is AnotherIM/Mac alone, linked against the backend;
+  # everything else, and what only iOS has (CallKit, PushKit, the UIKit-only
+  # packages), carries destinationFilters: [iOS].
   AnotherIM:
     type: application
-    platform: iOS
-    deploymentTarget: 18.1
+    supportedDestinations: [iOS, macOS]
+    deploymentTarget:
+      iOS: "26.0"
+      macOS: "26.0"
     scheme:
       testTargets:
         - AnotherIMTests
@@ -121,7 +126,12 @@ targets:
         excludes:
           - local
           - .nvim
+          - Mac
+        destinationFilters: [iOS]
+      - path: AnotherIM/Mac
+        destinationFilters: [macOS]
       - path: AnotherIMShared
+        destinationFilters: [iOS]
     settings:
       groups:
         - sharedVersioning
@@ -139,28 +149,41 @@ targets:
     dependencies:
       - sdk: Security.framework
       - sdk: CryptoKit.framework
-      - sdk: PhotosUI.framework
-      - sdk: AVFoundation.framework
-      - sdk: CallKit.framework
       - package: AnotherTacky
         product: AnotherTacky
         link: true
+      - sdk: PhotosUI.framework
+        destinationFilters: [iOS]
+      - sdk: AVFoundation.framework
+        destinationFilters: [iOS]
+      - sdk: CallKit.framework
+        destinationFilters: [iOS]
       - sdk: LocalAuthentication.framework
+        destinationFilters: [iOS]
       - sdk: WebKit.framework
+        destinationFilters: [iOS]
       - sdk: Network.framework
+        destinationFilters: [iOS]
       - sdk: PushKit.framework
+        destinationFilters: [iOS]
       - target: AnotherIMNotificationService
         embed: true
+        destinationFilters: [iOS]
       - package: SwiftfulRouting
         link: true
+        destinationFilters: [iOS]
       - package: Collections
         link: true
+        destinationFilters: [iOS]
       - package: WebRTC
         link: true
+        destinationFilters: [iOS]
       - package: ChatLayout
         link: true
+        destinationFilters: [iOS]
       - package: DifferenceKit
         link: true
+        destinationFilters: [iOS]
     preBuildScripts:
       - script: |
           export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
@@ -217,7 +240,7 @@ targets:
   AnotherIMNotificationService:
     type: app-extension
     platform: iOS
-    deploymentTarget: 18.1
+    deploymentTarget: "26.0"
     info:
       path: AnotherIMNotificationService/Info.plist
       properties:
@@ -265,7 +288,7 @@ targets:
   AnotherIMTests:
     type: bundle.unit-test
     platform: iOS
-    deploymentTarget: 18.1
+    deploymentTarget: "26.0"
     sources:
       - path: AnotherIMTests
     dependencies:

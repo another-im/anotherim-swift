@@ -13,7 +13,7 @@ has everything the build reads, and the build writes only under `build/`.
 
 What the Mac needs:
 
-- Xcode 16.1 or later (the first with the iOS 18.1 SDK), simulator runtime included
+- Xcode 26 or later (the iOS 26 and macOS 26 SDKs), simulator runtime included
   (`xcode-select -p` pointing at it; the project is Swift 6, the backend's
   `Package.swift` swift-tools 6.0);
 - Homebrew: `brew install make cmake ninja xcodegen swiftlint`
@@ -22,7 +22,8 @@ What the Mac needs:
   that bundles the backend's script image is one on PATH or, failing that,
   built by `gmake backend` from the backend's pinned Tcl 9.0 under
   `build/backend/host` (Homebrew's `tcl-tk` is 9.1);
-- Rust through rustup, with the two iOS targets:
+- Rust through rustup, with the two iOS targets (the macOS slice is the
+  host's own, aarch64-apple-darwin):
   `rustup target add aarch64-apple-ios aarch64-apple-ios-sim`;
 - the network on the first build: the backend's make fetches the Tcl,
   tcllib and LibreSSL source tarballs (pinned by checksum), and xcodebuild
@@ -42,10 +43,10 @@ gmake archive     # a Release device archive, signed as project.yml says
 
 | target | what it does |
 |---|---|
-| `backend` (`xcframework`) | `make -C tacky -f platforms/ios.mk libtacky-ios` with every tree under `build/backend`: per slice LibreSSL and the Rust archives -- tacky-core, tacky-crypto, tacky-omemo (`ios/`), the interpreter, its Tcl sources and the merged archive (`tacky/ios-<sdk>`), the LibreSSL tarball (`dl/`), and the package `project.yml` links (`AnotherTacky/`) |
+| `backend` (`xcframework`) | `make -C tacky -f platforms/ios.mk libtacky-ios` with every tree under `build/backend`: per slice LibreSSL and the Rust archives -- tacky-core, tacky-crypto, tacky-omemo (`ios/`), the interpreter, its Tcl sources and the merged archive (`tacky/ios-<sdk>`), the LibreSSL tarball (`dl/`), and the package `project.yml` links (`AnotherTacky/`); then the backend's native `lib` for macOS (`macos/`), folded into the xcframework as a third slice, with `AnotherTacky.Package.swift` as the package |
 | `project` | `xcodegen generate` from `project.yml` |
 | `app-ios` | simulator build (`IOS_DESTINATION`, `BUILD_SIGNING=CODE_SIGNING_ALLOWED=NO`, `CONFIG=Debug`) |
-| `app-macos` | the app on an Apple-silicon Mac, "Designed for iPad" (`MACOS_DESTINATION`); it runs the device slice, so it needs no macOS slice of the backend |
+| `app-macos` | the native macOS app on an Apple-silicon Mac (`MACOS_DESTINATION`), against the backend's macOS slice |
 | `app` | both of the above |
 | `archive` | `build/AnotherIM.xcarchive` (`ARCHIVE_DESTINATION=generic/platform=iOS`, `ARCHIVE_SIGNING`, e.g. `DEVELOPMENT_TEAM=…`) |
 | `test` | `xcodebuild test` on `TEST_DESTINATION` (`platform=iOS Simulator,name=iPhone 16`), results in `build/AnotherIM.xcresult` |

@@ -28,7 +28,11 @@ enum AppSharedPaths {
     private static let legacyTackyDirectoryName = "tacky"
     /// The profile's root in the app's own Application Support (appdirs' `libtacky`).
     private static let tackyDirectoryName = "libtacky"
+    #if os(iOS)
     private static let tackyProductName = "another-im-ios"
+    #else
+    private static let tackyProductName = "another-im-macos"
+    #endif
     private static let storageGeneration = "tacky-v1"
     private static let storageGenerationFileName = "storage-generation"
     private static let muteMirrorFileName = "mutes.json"

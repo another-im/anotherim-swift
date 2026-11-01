@@ -44,10 +44,12 @@ PACKAGE_DIR := $(BACKEND_ABS)/AnotherTacky
 PACKAGE     := $(PACKAGE_DIR)/Package.swift
 XCFRAMEWORK := $(PACKAGE_DIR)/AnotherTacky.xcframework
 
-# The slices and the deployment target. project.yml's deploymentTarget is the
-# same 18.1; the simulator slice is arm64 only (project.yml's EXCLUDED_ARCHS).
-IOS_SDKS ?= iphoneos iphonesimulator
-IOS_MIN  ?= 18.1
+# The slices and the deployment targets. project.yml's deploymentTarget is the
+# same 26.0; the simulator slice is arm64 only (project.yml's EXCLUDED_ARCHS),
+# and so is the macOS one (Apple silicon).
+IOS_SDKS  ?= iphoneos iphonesimulator
+IOS_MIN   ?= 26.0
+MACOS_MIN ?= 26.0
 
 # What platforms/ios.mk is told, on the command line: its XC_DIR is assigned
 # with := and only a command-line value outranks that, and command-line values
@@ -93,12 +95,9 @@ RESULTS   ?= build/AnotherIM.xcresult
 
 # iOS: any simulator, so no device or signing is needed.
 IOS_DESTINATION   ?= generic/platform=iOS Simulator
-# macOS: the iPhone/iPad app on an Apple-silicon Mac ("Designed for iPad"),
-# which runs the device slice; a Mac Catalyst or native macOS build would need
-# a slice the backend's platforms/ios.mk does not build. CHECK ON THE MAC:
-# `xcodebuild -project AnotherIM.xcodeproj -scheme AnotherIM -showdestinations`
-# prints the spelling the installed Xcode takes.
-MACOS_DESTINATION ?= platform=macOS,arch=arm64,variant=Designed for iPad
+# macOS: the native app (project.yml's supportedDestinations) on an
+# Apple-silicon Mac, the xcframework's macOS slice being arm64 only.
+MACOS_DESTINATION ?= platform=macOS,arch=arm64
 # The device archive.
 ARCHIVE_DESTINATION ?= generic/platform=iOS
 # The tests: a named simulator (xcodebuild test wants a concrete one).
@@ -154,9 +153,10 @@ check-make:
 	    echo "GNU make $(MAKE_VERSION) is too old: the backend's platforms/ios.mk needs 4.3 or later;" >&2; \
 	    echo "  brew install make, then run gmake instead of make" >&2; exit 1;; esac
 
-## backend: the backend's iOS archive, as build/backend/AnotherTacky -- the
-##   xcframework (a device and a simulator slice) and the Swift package
-##   project.yml links -- through the backend's platforms/ios.mk libtacky-ios.
+## backend: the backend's archives, as build/backend/AnotherTacky -- the
+##   xcframework (device, simulator and macOS slices) and the Swift package
+##   project.yml links -- through the backend's platforms/ios.mk libtacky-ios
+##   and its native `lib` for macOS (MACOS_MK).
 ##   Every build tree is under build/backend. Needs a Mac with Xcode, cmake,
 ##   ninja and a Rust with the two iOS targets; the tclsh9.0 is built here
 ##   when PATH has none (HOST_TCLSH above).
@@ -164,9 +164,34 @@ check-make:
 ##   `make app` asks only when the package is missing.
 backend: check-make tacky-checkout $(filter $(HOST_TCL_DIR)/%,$(HOST_TCLSH))
 	+$(IOS_MK) libtacky-ios
+	+$(MACOS_MK) lib
+	rm -rf $(XCFRAMEWORK)
+	xcodebuild -create-xcframework \
+	    $(foreach s,$(IOS_SDKS),-library $(BACKEND_ABS)/lib/libtacky-$(s).a -headers $(BACKEND_ABS)/ios/dist/headers) \
+	    -library $(MACOS_LIB) -headers $(BACKEND_ABS)/ios/dist/headers \
+	    -output $(XCFRAMEWORK)
+	cp -f AnotherTacky.Package.swift $(PACKAGE)
 
 $(HOST_TCL_DIR)/_build/local/bin/tclsh9.0: | tacky-checkout
 	+$(MAKE) -C $(TACKY_ABS) BASEDIR=$(HOST_TCL_DIR) DEPSDIR=$(HOST_TCL_DIR)/deps $@
+
+# macOS: the backend's native archive, its tcl.mk `lib` -- what anotherim-js's
+# `make libtacky` builds on a Mac for its Tauri shell -- under
+# build/backend/macos, at MACOS_MIN. The backend's ios.mk knows only iOS, so
+# `backend` folds this archive into the xcframework as a third slice after
+# ios.mk has made its two, and puts this repository's AnotherTacky.Package.swift
+# (both platforms, macOS's frameworks) in place of the iOS-only one it wrote.
+# The desktop archive registers the a/v binding as a shim with nothing linked
+# behind it (-DTACKYMEDIA_NO_LINKED); the app runs `-media-backend host` on
+# macOS as on iOS. CHECK ON THE MAC: the first run.
+MACOS_LIB := $(BACKEND_ABS)/lib/libtacky-macosx.a
+MACOS_MK = MACOSX_DEPLOYMENT_TARGET=$(MACOS_MIN) $(MAKE) -C $(TACKY_ABS) \
+    BUILDDIR=$(BACKEND_ABS)/macos/tacky DEPSDIR=$(BACKEND_ABS)/macos/deps \
+    LIBRESSL_BUILD=$(BACKEND_ABS)/macos/libressl SQLCIPHER_BUILD=$(BACKEND_ABS)/macos/sqlcipher \
+    TACKY_MEDIA_BUILD=$(BACKEND_ABS)/macos/media TACKY_MEDIA_DL=$(BACKEND_ABS)/dl \
+    CARGO_TARGET_DIR=$(BACKEND_ABS)/macos/target CARGO_PROFILE=release \
+    LIBOUT=$(MACOS_LIB) \
+    $(if $(JOBS),JOBS=$(JOBS))
 
 ## xcframework: the same as backend
 xcframework: backend
@@ -185,7 +210,7 @@ app: app-ios app-macos
 app-ios: $(PACKAGE) project
 	$(XCB) -configuration $(CONFIG) -destination '$(IOS_DESTINATION)' $(BUILD_SIGNING) build
 
-## app-macos: the app on an Apple-silicon Mac, "Designed for iPad"
+## app-macos: the native macOS app on an Apple-silicon Mac
 ##   (MACOS_DESTINATION, BUILD_SIGNING, CONFIG)
 app-macos: $(PACKAGE) project
 	$(XCB) -configuration $(CONFIG) -destination '$(MACOS_DESTINATION)' $(BUILD_SIGNING) build

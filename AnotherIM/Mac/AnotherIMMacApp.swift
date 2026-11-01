@@ -5,6 +5,8 @@ import AnotherModelsFixtures
 import CTacky
 import LockCore
 import LockUI
+import SettingsCore
+import SettingsUI
 import SwiftUI
 import TranscriptSpikeUI
 
@@ -20,6 +22,8 @@ struct AnotherIMMacApp: App {
             if UserDefaults.standard.bool(forKey: "TranscriptSpike") {
                 TranscriptSpikeView()
                     .frame(minWidth: 480, minHeight: 600)
+            } else if UserDefaults.standard.bool(forKey: "SettingsScreen") {
+                SettingsView(model: SettingsModel(client: .fixture()))
             } else if let mode = UserDefaults.standard.string(forKey: "LockScreen") {
                 // Fixtures until the Mac has AppEnvironment (UI-REDESIGN.md, FeatureLock).
                 LockScreen(model: LockModel(mode: mode == "setup" ? .setUp : .unlock, client: .fixture()))
@@ -31,14 +35,14 @@ struct AnotherIMMacApp: App {
                 DesignGallery()
                     .frame(minWidth: 480, minHeight: 600)
             } else {
-                AppShell()
+                AppShell(settings: .fixture())
                     .frame(minWidth: 640, minHeight: 480)
             }
         }
         .defaultSize(width: 1200, height: 780)
         Settings {
-            SettingsPlaceholder()
-                .frame(width: 520, height: 480)
+            // Fixtures until the Mac has AppEnvironment (UI-REDESIGN.md, FeatureSettings).
+            SettingsView(model: SettingsModel(client: .fixture()))
         }
     }
 }

@@ -1,0 +1,59 @@
+import AnotherModels
+import Foundation
+
+extension SettingsClient {
+    /// The app-wide settings in `AppEnvironment` and the app's defaults.
+    @MainActor
+    static func live(_ env: AppEnvironment) -> SettingsClient {
+        SettingsClient(
+            privacy: {
+                let settings = env.privacySettings
+                return PrivacySettings(
+                    deliveryReceipts: settings.deliveryReceipts,
+                    typingStatus: settings.typingStatus,
+                    messagesFromStrangers: settings.messagesFromUnknown,
+                    callsFromStrangers: settings.callsFromUnknown
+                )
+            },
+            setPrivacy: { new in
+                let old = env.privacySettings
+                if new.deliveryReceipts != old.deliveryReceipts { await env.setDeliveryReceiptsEnabled(new.deliveryReceipts) }
+                if new.typingStatus != old.typingStatus { await env.setTypingStatusEnabled(new.typingStatus) }
+                if new.messagesFromStrangers != old.messagesFromUnknown { await env.setMessagesFromUnknownEnabled(new.messagesFromStrangers) }
+                if new.callsFromStrangers != old.callsFromUnknown { env.setCallsFromUnknownEnabled(new.callsFromStrangers) }
+            },
+            // The key RootScreen's @AppStorage reads, so a change shows at once.
+            appearance: { UserDefaults.standard.string(forKey: "AppAppearance").flatMap(Appearance.init) ?? .system },
+            setAppearance: { UserDefaults.standard.set($0.rawValue, forKey: "AppAppearance") },
+            chatAutofocus: { env.interfaceSettings.chatAutofocus },
+            setChatAutofocus: { env.setChatAutofocusEnabled($0) },
+            attachments: {
+                let settings = env.attachmentSettings
+                return AttachmentSettings(
+                    automaticDownload: settings.automaticDownload,
+                    accessFromFiles: settings.accessFromFiles,
+                    wifiLimitMegabytes: settings.wifiLimitMegabytes,
+                    cellularLimitMegabytes: settings.cellularLimitMegabytes
+                )
+            },
+            setAttachments: { new in
+                let old = env.attachmentSettings
+                if new.automaticDownload != old.automaticDownload { await env.setAttachmentAutomaticDownloadEnabled(new.automaticDownload) }
+                if new.accessFromFiles != old.accessFromFiles { env.setAttachmentAccessFromFilesEnabled(new.accessFromFiles) }
+                if new.wifiLimitMegabytes != old.wifiLimitMegabytes { await env.setAttachmentWifiDownloadLimit(new.wifiLimitMegabytes) }
+                if new.cellularLimitMegabytes != old.cellularLimitMegabytes { await env.setAttachmentCellularDownloadLimit(new.cellularLimitMegabytes) }
+            },
+            autolock: { try? await env.api().storageLockInfo().autolockSeconds },
+            setAutolock: { await env.setAutolock(seconds: $0) },
+            lockNow: { await env.lock() },
+            biometry: { deviceBiometry() },
+            presenceKey: {
+                guard env.presence.isAvailable() else { return .noPasscode }
+                return env.presence.isHardwareBacked() ? .hardware : .software
+            },
+            versions: { (app: AppVersion.version, backend: AppVersion.tacky) },
+            exportLogs: { try await env.exportLogURL() },
+            deleteLogs: { try await env.clearLogs() }
+        )
+    }
+}

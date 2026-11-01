@@ -6,17 +6,7 @@ extension LockClient {
     @MainActor
     static func live(_ env: AppEnvironment) -> LockClient {
         LockClient(
-            biometry: {
-                guard env.canUnlockWithBiometrics else { return nil }
-                let context = LAContext()
-                _ = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
-                switch context.biometryType {
-                case .faceID: return .faceID
-                case .touchID: return .touchID
-                case .opticID: return .opticID
-                default: return nil
-                }
-            },
+            biometry: { env.canUnlockWithBiometrics ? deviceBiometry() : nil },
             setUp: { pin in await env.setupPin(pin) },
             unlock: { pin, onSplitting in
                 switch await env.unlock(pin: pin, onSplitting: onSplitting) {
@@ -28,5 +18,17 @@ extension LockClient {
             unlockWithBiometry: { onSplitting in await env.unlockWithBiometrics(onSplitting: onSplitting) },
             reset: { await env.resetStore() }
         )
+    }
+}
+
+/// Face ID, Touch ID or Optic ID, when the device has it set up and lets this app use it.
+func deviceBiometry() -> Biometry? {
+    let context = LAContext()
+    guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) else { return nil }
+    switch context.biometryType {
+    case .faceID: return .faceID
+    case .touchID: return .touchID
+    case .opticID: return .opticID
+    default: return nil
     }
 }

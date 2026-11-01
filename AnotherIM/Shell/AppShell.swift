@@ -2,6 +2,8 @@ import AnotherComponents
 import AnotherDesign
 import AnotherModels
 import AnotherModelsFixtures
+import SettingsCore
+import SettingsUI
 import SwiftUI
 
 /// What the list column shows: the tabs of a phone, the sidebar's switch elsewhere.
@@ -17,6 +19,7 @@ enum ShellSection: Hashable {
 /// column slid under the chat. Feature screens fill it as they come; until
 /// then fixtures.
 struct AppShell: View {
+    let settings: SettingsClient
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var width
     #endif
@@ -25,12 +28,12 @@ struct AppShell: View {
         Group {
             #if os(iOS)
             if width == .compact {
-                PhoneTabs()
+                PhoneTabs(settings: settings)
             } else {
-                Columns(section: nil)
+                Columns(section: nil, settings: settings)
             }
             #else
-            Columns(section: nil)
+            Columns(section: nil, settings: settings)
             #endif
         }
         .tint(.accent)
@@ -39,11 +42,13 @@ struct AppShell: View {
 
 #if os(iOS)
 private struct PhoneTabs: View {
+    let settings: SettingsClient
+
     var body: some View {
         TabView {
-            Tab("Chats", systemImage: "message") { Columns(section: .chats) }
-            Tab("Calls", systemImage: "phone") { Columns(section: .calls) }
-            Tab("Settings", systemImage: "gear") { SettingsPlaceholder() }
+            Tab("Chats", systemImage: "message") { Columns(section: .chats, settings: settings) }
+            Tab("Calls", systemImage: "phone") { Columns(section: .calls, settings: settings) }
+            Tab("Settings", systemImage: "gear") { SettingsView(model: SettingsModel(client: settings)) }
         }
         .modifier(MinimizeTabBarOnScroll())
     }
@@ -54,6 +59,7 @@ private struct PhoneTabs: View {
 /// the chat's info in an inspector. `section` nil: the list switches itself.
 private struct Columns: View {
     let section: ShellSection?
+    let settings: SettingsClient
     @State private var picked: ShellSection = .chats
     // -ShellChat <jid> and -ShellInfo YES open a chat and its info at launch,
     // for screenshots where nothing taps (the Mac).
@@ -91,7 +97,7 @@ private struct Columns: View {
                         }
                     }
                 }
-                .sheet(isPresented: $showsSettings) { SettingsPlaceholder() }
+                .sheet(isPresented: $showsSettings) { SettingsView(model: SettingsModel(client: settings)) }
         } detail: {
             if shown == .chats, let chat = selection.flatMap({ id in Fixtures.chats.first { $0.id == id } }) {
                 ChatPlaceholder(chat: chat, showsInfo: $showsInfo)
@@ -159,26 +165,6 @@ private struct ChatPlaceholder: View {
                 }
                 .inspectorColumnWidth(min: 260, ideal: 320)
             }
-    }
-}
-
-/// Stands in for FeatureSettings: a tab on iOS, the Settings window on the Mac.
-struct SettingsPlaceholder: View {
-    var body: some View {
-        NavigationStack {
-            Form {
-                PeerHeader(Text(verbatim: Fixtures.accounts[0].name), subtitle: Text(verbatim: Fixtures.accounts[0].jid), avatar: Avatar(name: "Me", jid: Fixtures.account), size: .large)
-                    .listRowBackground(Color.clear)
-                Section {
-                    NavigationLink { Text(verbatim: "Privacy") } label: { Label("Privacy", systemImage: "hand.raised") }
-                    NavigationLink { Text(verbatim: "Appearance") } label: { Label("Appearance", systemImage: "paintbrush") }
-                    NavigationLink { Text(verbatim: "Notifications") } label: { Label("Notifications", systemImage: "bell") }
-                }
-            }
-            .formStyle(.grouped)
-            .navigationTitle("Settings")
-        }
-        .tint(.accent)
     }
 }
 

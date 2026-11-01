@@ -155,3 +155,36 @@ extension LockClient {
 extension Fixtures {
     public static let pin = "135790"
 }
+
+extension SettingsClient {
+    /// Settings kept in memory, so a preview's switches switch.
+    @MainActor
+    public static func fixture() -> SettingsClient {
+        final class Store: @unchecked Sendable {
+            var privacy = PrivacySettings(deliveryReceipts: true, typingStatus: true, messagesFromStrangers: false, callsFromStrangers: true)
+            var appearance = Appearance.system
+            var chatAutofocus = false
+            var attachments = AttachmentSettings(automaticDownload: true, accessFromFiles: true, wifiLimitMegabytes: 32, cellularLimitMegabytes: 5)
+            var autolock = 300
+        }
+        let store = Store()
+        return SettingsClient(
+            privacy: { store.privacy },
+            setPrivacy: { store.privacy = $0 },
+            appearance: { store.appearance },
+            setAppearance: { store.appearance = $0 },
+            chatAutofocus: { store.chatAutofocus },
+            setChatAutofocus: { store.chatAutofocus = $0 },
+            attachments: { store.attachments },
+            setAttachments: { store.attachments = $0 },
+            autolock: { store.autolock },
+            setAutolock: { store.autolock = $0; return nil },
+            lockNow: {},
+            biometry: { .faceID },
+            presenceKey: { .hardware },
+            versions: { (app: "v 1.0.2 build 92 (feat/ui-redesign@0000000)", backend: "libtacky v1.1.6") },
+            exportLogs: { nil },
+            deleteLogs: {}
+        )
+    }
+}

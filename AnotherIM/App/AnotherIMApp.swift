@@ -4,6 +4,8 @@ import AnotherModels
 import AnotherModelsFixtures
 import LockCore
 import LockUI
+import SettingsCore
+import SettingsUI
 import SwiftUI
 import TranscriptSpikeUI
 import UIKit
@@ -25,6 +27,8 @@ struct AnotherIMApp: App {
             // UI-REDESIGN.md, phase 0: `remote.sh run -TranscriptSpike YES`.
             if UserDefaults.standard.bool(forKey: "TranscriptSpike") {
                 TranscriptSpikeView()
+            } else if UserDefaults.standard.bool(forKey: "SettingsScreen") {
+                SettingsView(model: SettingsModel(client: .fixture()))
             } else if let mode = UserDefaults.standard.string(forKey: "LockScreen") {
                 LockScreen(model: LockModel(mode: mode == "setup" ? .setUp : .unlock, client: .fixture()))
             } else if UserDefaults.standard.bool(forKey: "ComponentGallery") {

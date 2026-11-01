@@ -1,0 +1,317 @@
+import AnotherDesign
+import AnotherModels
+import AnotherModelsFixtures
+import SettingsCore
+import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
+
+/// The app-wide settings: a list of sections on a phone and an iPad, the
+/// Settings window's tabs on the Mac. Everything is the system's own:
+/// `Form`, `Toggle`, `Picker`, `LabeledContent`, `Link`, `ShareLink`.
+public struct SettingsView: View {
+    @State private var model: SettingsModel
+
+    public init(model: SettingsModel) {
+        _model = State(initialValue: model)
+    }
+
+    public var body: some View {
+        content
+            .tint(.accent)
+            .task { await model.load() }
+            .alert(Text("Not changed", bundle: .module), isPresented: Binding(
+                get: { model.error != nil },
+                set: { if !$0 { model.error = nil } }
+            )) {
+                Button(role: .cancel) {} label: { Text("OK", bundle: .module) }
+            } message: {
+                Text(verbatim: model.error ?? "")
+            }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        #if os(macOS)
+        TabView {
+            PrivacyForm(model: model).tabItem { row("Privacy", "hand.raised") }
+            SecurityForm(model: model).tabItem { row("Security", "lock.shield") }
+            AppearanceForm(model: model).tabItem { row("Appearance", "paintpalette") }
+            DataForm(model: model).tabItem { row("Data and Storage", "arrow.down.circle") }
+            AboutForm(model: model).tabItem { row("About", "info.circle") }
+        }
+        .formStyle(.grouped)
+        .frame(width: 520, height: 460)
+        #else
+        NavigationStack {
+            Form {
+                Section {
+                    NavigationLink { PrivacyForm(model: model) } label: { row("Privacy", "hand.raised") }
+                    NavigationLink { SecurityForm(model: model) } label: { row("Security", "lock.shield") }
+                }
+                Section {
+                    NavigationLink { AppearanceForm(model: model) } label: { row("Appearance", "paintpalette") }
+                    NavigationLink { DataForm(model: model) } label: { row("Data and Storage", "arrow.down.circle") }
+                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                        Link(destination: url) { row("System Settings", "gear") }
+                    }
+                }
+                Section {
+                    NavigationLink { AboutForm(model: model) } label: { row("About", "info.circle") }
+                }
+            }
+            .navigationTitle(Text("Settings", bundle: .module))
+        }
+        #endif
+    }
+}
+
+/// A row's title and symbol.
+func row(_ title: LocalizedStringKey, _ symbol: String) -> some View {
+    Label {
+        Text(title, bundle: .module)
+    } icon: {
+        Image(systemName: symbol)
+    }
+}
+
+// MARK: - Sections
+
+private struct PrivacyForm: View {
+    @Bindable var model: SettingsModel
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle(isOn: $model.privacy.deliveryReceipts) { Text("Delivery Receipts", bundle: .module) }
+                Toggle(isOn: $model.privacy.typingStatus) { Text("Typing Status", bundle: .module) }
+            } footer: {
+                Text("Control whether others receive delivery and typing status information.", bundle: .module)
+            }
+            Section {
+                Toggle(isOn: $model.privacy.messagesFromStrangers) { Text("Messages", bundle: .module) }
+                Toggle(isOn: $model.privacy.callsFromStrangers) { Text("Calls", bundle: .module) }
+            } header: {
+                Text("From people not in your contacts", bundle: .module)
+            } footer: {
+                Text("Decide if people outside your contacts can reach you.", bundle: .module)
+            }
+        }
+        .navigationTitle(Text("Privacy", bundle: .module))
+    }
+}
+
+private struct SecurityForm: View {
+    let model: SettingsModel
+
+    var body: some View {
+        Form {
+            Section {
+                Picker(selection: Binding(
+                    get: { model.autolock ?? 0 },
+                    set: { seconds in Task { await model.setAutolock(seconds) } }
+                )) {
+                    ForEach(SettingsModel.autolockChoices, id: \.self) { seconds in
+                        delay(seconds).tag(seconds)
+                    }
+                } label: {
+                    Text("Lock again after", bundle: .module)
+                }
+                .disabled(model.autolock == nil)
+            } footer: {
+                Text("The PIN is asked again when you come back after this long away. A call answered from the lock screen opens only what the call needs.", bundle: .module)
+            }
+            Section {
+                Button(role: .destructive) {
+                    Task { await model.lockNow() }
+                } label: {
+                    row("Lock Now", "lock.fill")
+                }
+                .accessibilityIdentifier("settings.lockNow")
+            }
+            Section {
+                LabeledContent {
+                    Image(systemName: model.biometry == nil ? "xmark.circle" : "checkmark.circle.fill")
+                        .foregroundStyle(model.biometry == nil ? Color.secondary : Color.positive)
+                        .accessibilityHidden(true)
+                } label: {
+                    biometryTitle
+                }
+            } footer: {
+                VStack(alignment: .leading, spacing: Space.small) {
+                    biometryNote
+                    presenceNote
+                }
+            }
+        }
+        .navigationTitle(Text("Security", bundle: .module))
+    }
+
+    private func delay(_ seconds: Int) -> Text {
+        switch seconds {
+        case 0: Text("Never", bundle: .module)
+        case 60: Text("1 minute", bundle: .module)
+        case 300: Text("5 minutes", bundle: .module)
+        default: Text("15 minutes", bundle: .module)
+        }
+    }
+
+    private var biometryTitle: Text {
+        switch model.biometry {
+        case .faceID: Text("Face ID", bundle: .module)
+        case .touchID: Text("Touch ID", bundle: .module)
+        case .opticID: Text("Optic ID", bundle: .module)
+        case nil: Text("Biometric unlock", bundle: .module)
+        }
+    }
+
+    private var biometryNote: Text {
+        model.biometry == nil
+            ? Text("Not set up on this device, or not allowed for this app in System Settings. The PIN always works.", bundle: .module)
+            : Text("Your messages open only with you here: the PIN with Face ID, Touch ID or the passcode, or the biometric alone. Calls can still be answered from the lock screen.", bundle: .module)
+    }
+
+    @ViewBuilder
+    private var presenceNote: some View {
+        switch model.presenceKey {
+        case .hardware:
+            EmptyView()
+
+        case .software:
+            Text("This device has no Secure Enclave, so the key that opens your messages is not hardware-protected here.", bundle: .module)
+
+        case .noPasscode:
+            Text("This device has no passcode, so it cannot ask for you: your messages open with the PIN and this device's key alone. Turn the passcode on, and the next unlock gives them a key only you can open.", bundle: .module)
+        }
+    }
+}
+
+private struct AppearanceForm: View {
+    @Bindable var model: SettingsModel
+
+    var body: some View {
+        Form {
+            Picker(selection: $model.appearance) {
+                Text("System", bundle: .module).tag(Appearance.system)
+                Text("Light", bundle: .module).tag(Appearance.light)
+                Text("Dark", bundle: .module).tag(Appearance.dark)
+            } label: {
+                Text("Appearance", bundle: .module)
+            }
+            .pickerStyle(.inline)
+            Section {
+                Toggle(isOn: $model.chatAutofocus) { Text("Keyboard When a Chat Opens", bundle: .module) }
+            }
+        }
+        .navigationTitle(Text("Appearance", bundle: .module))
+    }
+}
+
+private struct DataForm: View {
+    @Bindable var model: SettingsModel
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle(isOn: $model.attachments.automaticDownload) { Text("Auto-download", bundle: .module) }
+                #if os(iOS)
+                Toggle(isOn: $model.attachments.accessFromFiles) { Text("Access from Files", bundle: .module) }
+                #endif
+            }
+            Section {
+                limit(Text("Wi-Fi Downloads", bundle: .module), $model.attachments.wifiLimitMegabytes)
+                limit(Text("Cellular Downloads", bundle: .module), $model.attachments.cellularLimitMegabytes)
+            } header: {
+                Text("File Size Limits", bundle: .module)
+            }
+            .disabled(!model.attachments.automaticDownload)
+        }
+        .navigationTitle(Text("Data and Storage", bundle: .module))
+    }
+
+    private func limit(_ title: Text, _ megabytes: Binding<Int>) -> some View {
+        let range = AttachmentSettings.limits
+        return VStack(alignment: .leading) {
+            LabeledContent {
+                Text(Measurement(value: Double(megabytes.wrappedValue), unit: UnitInformationStorage.megabytes), format: .measurement(width: .abbreviated))
+                    .monospacedDigit()
+            } label: {
+                title
+            }
+            Slider(
+                value: Binding(get: { Double(megabytes.wrappedValue) }, set: { megabytes.wrappedValue = Int($0.rounded()) }),
+                in: Double(range.lowerBound)...Double(range.upperBound)
+            ) {
+                title
+            }
+            .labelsHidden()
+        }
+    }
+}
+
+private struct AboutForm: View {
+    let model: SettingsModel
+    @State private var logs: URL?
+    @State private var confirmingDelete = false
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent { Text(verbatim: model.versions.app).textSelection(.enabled) } label: { Text("Version", bundle: .module) }
+                LabeledContent { Text(verbatim: model.versions.backend).textSelection(.enabled) } label: { Text("Backend", bundle: .module) }
+            }
+            Section {
+                link("About another.im", "https://another.im/about.html")
+                link("Privacy Policy", "https://another.im/privacy.html")
+                link("Source Code", "https://another.im/source.html")
+                link("Contact Us", "https://another.im/contact.html")
+            }
+            Section {
+                if let logs {
+                    ShareLink(item: logs) { row("Share Logs", "square.and.arrow.up") }
+                    Button(role: .destructive) {
+                        confirmingDelete = true
+                    } label: {
+                        row("Delete Logs", "trash")
+                    }
+                } else {
+                    Text("No log file is available", bundle: .module).foregroundStyle(.secondary)
+                }
+            } header: {
+                Text("Diagnostics", bundle: .module)
+            } footer: {
+                Text("The app's log file, to send when something went wrong.", bundle: .module)
+            }
+        }
+        .navigationTitle(Text("About", bundle: .module))
+        .task { logs = try? await model.exportLogs() }
+        .confirmationDialog(Text("Delete the current application log file?", bundle: .module), isPresented: $confirmingDelete, titleVisibility: .visible) {
+            Button(role: .destructive) {
+                Task {
+                    try? await model.deleteLogs()
+                    logs = try? await model.exportLogs()
+                }
+            } label: {
+                Text("Delete Logs", bundle: .module)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func link(_ title: LocalizedStringKey, _ address: String) -> some View {
+        if let url = URL(string: address) {
+            Link(destination: url) { Text(title, bundle: .module) }
+        }
+    }
+}
+
+#Preview("Settings") {
+    SettingsView(model: SettingsModel(client: .fixture()))
+}
+
+#Preview("Settings, dark, large type") {
+    SettingsView(model: SettingsModel(client: .fixture()))
+        .preferredColorScheme(.dark)
+        .dynamicTypeSize(.accessibility2)
+}

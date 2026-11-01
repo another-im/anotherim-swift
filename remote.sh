@@ -1,0 +1,257 @@
+#!/bin/bash
+# remote.sh -- the watchman: builds, tests and drives the simulator on the Mac
+# for an agent that edits this checkout from a Linux container with no Xcode.
+#
+#   On the Mac, from the checkout:   ./remote.sh serve
+#   In the container:                ./remote.sh <verb> [args...]
+#
+# The two sides share this directory (the container mounts the checkout) and
+# talk through .remote/ (git-ignored): the client writes a job, one argument a
+# line, to .remote/queue/<id>.job; the watchman runs it and leaves
+# .remote/out/<id>.log, .remote/out/<id>.status (the exit code) and, for
+# `shot`, .remote/out/<id>.png. Jobs run one at a time, oldest first, each
+# under a time limit. The watchman touches .remote/alive every second; a
+# client that finds it stale says so instead of waiting.
+#
+# Only the verbs below run, with their arguments checked; nothing from a job
+# reaches a shell as code. The builds do run this checkout's own Makefile,
+# project and build scripts, which the agent edits: serving means trusting
+# what is checked out here.
+#
+# Verbs:
+#   ping                       Xcode, macOS, the simulator, the tools found
+#   project                    make project (xcodegen)
+#   backend                    make backend (hours, once per libtacky pin)
+#   build [ios|mac]            make app-ios (ad hoc signed, runs on the simulator) / app-macos
+#   test [Target[/Class[/m]]...]  make test on the simulator, optionally -only-testing
+#   pkgtest <Package>          swift test --package-path Packages/<Package>
+#   run [launch-args...]       build ios, install, launch on the simulator
+#   launch [launch-args...]    relaunch what is installed
+#   stop | uninstall           terminate / remove the app on the simulator
+#   shot [ios|mac]             screenshot of the simulator / the Mac's screen -> <id>.png
+#   ui                         the simulator's accessibility tree (axe describe-ui)
+#   tap <x> <y> | tap-id <id> | tap-label <label>
+#   type <text> | swipe <x1> <y1> <x2> <y2> | button <home|lock|siri|side-button>
+#   openurl <url>              xmpp:, anotherim: or https: link into the simulator
+#   appearance <light|dark>
+#   logs [minutes]             the app's unified log on the simulator (default 5)
+#
+# Environment (Mac side): REMOTE_SIM, the simulator's name (default: the booted
+# one, else "iPhone 17 Pro", else the first iPhone); MAKE (default gmake, the
+# backend wants GNU make 4.3). Client side: REMOTE_WAIT, seconds to wait for a
+# job (default 10800); REMOTE_TAIL, log lines to print (default 200).
+#
+# The UI verbs need AXe (brew install cameroncooke/axe/axe). CHECK ON THE MAC:
+# its flags as written here (tap -x/-y, --id, --label, swipe --start-x...,
+# button, describe-ui, all with --udid).
+
+set -u
+
+ROOT=$(cd "$(dirname "$0")" && pwd)
+Q=$ROOT/.remote
+BUNDLE_ID=im.narayana.anotherim.ios
+APP=$ROOT/build/DerivedData/Build/Products/Debug-iphonesimulator/AnotherIM.app
+# Ad hoc, as the Makefile's TEST_SIGNING: an unsigned app has no keychain
+# entitlements on the simulator and the device key fails with -34018.
+ADHOC='CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER='
+
+mkdir -p "$Q/queue" "$Q/out"
+
+die() { echo "remote.sh: $*" >&2; exit 2; }
+
+# ---------------------------------------------------------------------------
+# Mac side.
+
+make_() { "${MAKE:-$(command -v gmake || echo make)}" "$@"; }
+
+sim() {
+    local udid name
+    udid=$(xcrun simctl list devices booted | sed -n 's/.*(\([0-9A-F-]\{36\}\)) (Booted).*/\1/p' | head -1)
+    if [ -z "$udid" ]; then
+        for name in "${REMOTE_SIM:-}" "iPhone 17 Pro"; do
+            [ -n "$name" ] || continue
+            udid=$(xcrun simctl list devices available | grep -F "    $name (" \
+                | sed -n 's/.*(\([0-9A-F-]\{36\}\)).*/\1/p' | head -1)
+            [ -n "$udid" ] && break
+        done
+        [ -n "$udid" ] || udid=$(xcrun simctl list devices available | grep '    iPhone' \
+            | sed -n 's/.*(\([0-9A-F-]\{36\}\)).*/\1/p' | head -1)
+        [ -n "$udid" ] || die "no iPhone simulator available"
+        xcrun simctl boot "$udid" >&2 || true
+        xcrun simctl bootstatus "$udid" -b >&2
+        open -a Simulator --args -CurrentDeviceUDID "$udid" || true
+    fi
+    echo "$udid"
+}
+
+axe_() {
+    command -v axe >/dev/null || die "axe not found: brew install cameroncooke/axe/axe"
+    axe "$@" --udid "$(sim)"
+}
+
+int() { [[ $1 =~ ^[0-9]+(\.[0-9]+)?$ ]] || die "not a number: $1"; }
+launch_args() { local a; for a in "$@"; do [[ $a =~ ^-?[A-Za-z0-9_.=:/,-]+$ ]] || die "bad launch argument: $a"; done; }
+
+build_ios() { make_ app-ios BUILD_SIGNING="$ADHOC"; }
+
+launch() {
+    local udid; udid=$(sim)
+    launch_args "$@"
+    xcrun simctl terminate "$udid" "$BUNDLE_ID" 2>/dev/null || true
+    xcrun simctl launch "$udid" "$BUNDLE_ID" "$@"
+}
+
+# The time limit of a verb, in seconds.
+limit() {
+    case $1 in
+        backend) echo 10800 ;;
+        project|build|test|pkgtest|run) echo 3600 ;;
+        *) echo 300 ;;
+    esac
+}
+
+dispatch() {
+    local verb=${1:-}; shift || true
+    case $verb in
+        ping)
+            sw_vers; xcodebuild -version; make_ --version | head -1
+            for t in xcodegen axe swiftlint; do printf '%s: %s\n' "$t" "$(command -v $t || echo missing)"; done
+            echo "simulator: $(sim)" ;;
+        project) make_ project ;;
+        backend) make_ backend ;;
+        build)
+            case ${1:-ios} in
+                ios) build_ios ;;
+                mac) make_ app-macos ;;
+                *) die "build ios|mac" ;;
+            esac ;;
+        test)
+            local f flags=""
+            for f in "$@"; do
+                [[ $f =~ ^[A-Za-z0-9_]+(/[A-Za-z0-9_]+){0,2}$ ]] || die "bad test filter: $f"
+                flags="$flags -only-testing:$f"
+            done
+            make_ test TEST_DESTINATION="platform=iOS Simulator,id=$(sim)" XCODEBUILD_FLAGS="$flags" ;;
+        pkgtest)
+            [[ ${1:-} =~ ^[A-Za-z0-9_-]+$ ]] || die "pkgtest <Package>"
+            swift test --package-path "Packages/$1" ;;
+        run)
+            launch_args "$@"
+            build_ios || exit
+            xcrun simctl install "$(sim)" "$APP" || exit
+            launch "$@" ;;
+        launch) launch "$@" ;;
+        stop) xcrun simctl terminate "$(sim)" "$BUNDLE_ID" ;;
+        uninstall) xcrun simctl uninstall "$(sim)" "$BUNDLE_ID" ;;
+        shot)
+            case ${1:-ios} in
+                ios) xcrun simctl io "$(sim)" screenshot "$SHOT" ;;
+                mac) screencapture -x "$SHOT" ;;
+                *) die "shot ios|mac" ;;
+            esac && echo "screenshot: $SHOT" ;;
+        ui) axe_ describe-ui ;;
+        tap) int "${1:-x}"; int "${2:-x}"; axe_ tap -x "$1" -y "$2" ;;
+        tap-id) [ -n "${1:-}" ] || die "tap-id <id>"; axe_ tap --id "$1" ;;
+        tap-label) [ -n "${1:-}" ] || die "tap-label <label>"; axe_ tap --label "$1" ;;
+        type) [ -n "${1:-}" ] || die "type <text>"; axe_ type "$1" ;;
+        swipe)
+            int "${1:-x}"; int "${2:-x}"; int "${3:-x}"; int "${4:-x}"
+            axe_ swipe --start-x "$1" --start-y "$2" --end-x "$3" --end-y "$4" ;;
+        button)
+            case ${1:-} in home|lock|siri|side-button) axe_ button "$1" ;; *) die "button home|lock|siri|side-button" ;; esac ;;
+        openurl)
+            [[ ${1:-} =~ ^(xmpp|anotherim|https): ]] || die "openurl takes xmpp:, anotherim: or https:"
+            xcrun simctl openurl "$(sim)" "$1" ;;
+        appearance)
+            case ${1:-} in light|dark) xcrun simctl ui "$(sim)" appearance "$1" ;; *) die "appearance light|dark" ;; esac ;;
+        logs)
+            local m=${1:-5}; [[ $m =~ ^[0-9]+$ ]] || die "logs [minutes]"
+            xcrun simctl spawn "$(sim)" log show --last "${m}m" --style compact \
+                --predicate "subsystem == \"$BUNDLE_ID\"" ;;
+        *) die "unknown verb: $verb" ;;
+    esac
+}
+
+run_job() {
+    local job=$1 id args=() line pid rc t=0 max
+    id=$(basename "$job" .job)
+    mv "$job" "$Q/out/$id.job" || return
+    while IFS= read -r line; do args+=("$line"); done < "$Q/out/$id.job"
+    max=$(limit "${args[0]:-}")
+    echo "$(date '+%H:%M:%S') $id: ${args[*]:-}"
+
+    # Its own process group (set -m), so a time-out stops make, xcodebuild and
+    # everything under them.
+    set -m
+    ( cd "$ROOT" && SHOT="$Q/out/$id.png" dispatch "${args[@]+"${args[@]}"}" ) > "$Q/out/$id.log" 2>&1 &
+    pid=$!
+    set +m
+    while kill -0 "$pid" 2>/dev/null; do
+        touch "$Q/alive"
+        sleep 1
+        t=$((t + 1))
+        if [ "$t" -ge "$max" ]; then
+            echo "remote.sh: timed out after ${max}s" >> "$Q/out/$id.log"
+            kill -TERM -- "-$pid" 2>/dev/null
+            sleep 5
+            kill -KILL -- "-$pid" 2>/dev/null
+            break
+        fi
+    done
+    wait "$pid"; rc=$?
+    echo "$rc" > "$Q/out/$id.status"
+    echo "$(date '+%H:%M:%S') $id: exit $rc (${t}s)"
+}
+
+serve() {
+    [ "$(uname -s)" = Darwin ] || die "serve runs on the Mac"
+    echo "remote.sh: serving $ROOT (Ctrl-C to stop)"
+    local job
+    while :; do
+        touch "$Q/alive"
+        for job in "$Q"/queue/*.job; do
+            [ -e "$job" ] && run_job "$job"
+        done
+        sleep 1
+    done
+}
+
+# ---------------------------------------------------------------------------
+# Container side.
+
+stale() {
+    # Seconds since the watchman's last heartbeat (large when it never ran).
+    local now then
+    now=$(date +%s)
+    then=$(stat -c %Y "$Q/alive" 2>/dev/null || stat -f %m "$Q/alive" 2>/dev/null || echo 0)
+    echo $((now - then))
+}
+
+submit() {
+    local a id waited=0 rc
+    for a in "$@"; do case $a in *$'\n'*) die "an argument may not hold a newline" ;; esac; done
+    [ "$(stale)" -le 15 ] || die "the watchman is not running: on the Mac, ./remote.sh serve"
+    id=$(date +%s)-$$
+    printf '%s\n' "$@" > "$Q/queue/$id.tmp" && mv "$Q/queue/$id.tmp" "$Q/queue/$id.job"
+    while [ ! -e "$Q/out/$id.status" ]; do
+        sleep 2
+        waited=$((waited + 2))
+        if [ "$waited" -ge "${REMOTE_WAIT:-10800}" ]; then
+            echo "remote.sh: gave up waiting for $id" >&2; exit 3
+        fi
+        if [ -e "$Q/queue/$id.job" ] && [ "$(stale)" -gt 15 ]; then
+            rm -f "$Q/queue/$id.job"; die "the watchman stopped: on the Mac, ./remote.sh serve"
+        fi
+    done
+    rc=$(cat "$Q/out/$id.status")
+    tail -n "${REMOTE_TAIL:-200}" "$Q/out/$id.log"
+    echo "--- job $id: exit $rc, log $Q/out/$id.log"
+    [ -e "$Q/out/$id.png" ] && echo "--- screenshot $Q/out/$id.png"
+    exit "$rc"
+}
+
+case ${1:-} in
+    serve) serve ;;
+    ""|-h|--help) sed -n '2,/^$/s/^# \{0,1\}//p' "$0" ;;
+    *) submit "$@" ;;
+esac

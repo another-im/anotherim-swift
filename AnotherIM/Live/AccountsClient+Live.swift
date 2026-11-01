@@ -39,14 +39,8 @@ extension AccountsClient {
                 AsyncStream { continuation in
                     let task = Task { @MainActor in
                         guard let runtime = try? env.xmppRuntime() else { return continuation.finish() }
-                        for await event in await runtime.events() {
-                            switch event.kind {
-                            case .accountAdded, .accountRemoved, .accountEnabled, .accountDisabled,
-                                 .connectionState, .authError, .connError, .disconnected, .nickChanged:
-                                continuation.yield()
-                            default:
-                                break
-                            }
+                        for await event in await runtime.events() where event.kind.changesAnAccount {
+                            continuation.yield()
                         }
                         continuation.finish()
                     }
@@ -143,6 +137,19 @@ extension Account.Connection {
         case .ready: self = .online
         case .reconnecting(_, let milliseconds): self = .reconnecting(retryIn: Double(milliseconds) / 1000)
         case .failed(let error): self = .failed(error.message)
+        }
+    }
+}
+
+private extension XMPPEventKind {
+    /// An account came or went, or its connection or nickname changed.
+    var changesAnAccount: Bool {
+        switch self {
+        case .accountAdded, .accountRemoved, .accountEnabled, .accountDisabled, .connectionState, .authError, .connError, .disconnected, .nickChanged:
+            true
+
+        default:
+            false
         }
     }
 }

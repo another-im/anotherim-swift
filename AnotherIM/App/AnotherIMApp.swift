@@ -4,6 +4,7 @@ import AnotherModels
 import AnotherModelsFixtures
 import LockCore
 import LockUI
+import OnboardingUI
 import SettingsCore
 import SettingsUI
 import SwiftUI
@@ -27,6 +28,8 @@ struct AnotherIMApp: App {
             // UI-REDESIGN.md, phase 0: `remote.sh run -TranscriptSpike YES`.
             if UserDefaults.standard.bool(forKey: "TranscriptSpike") {
                 TranscriptSpikeView()
+            } else if UserDefaults.standard.bool(forKey: "WelcomeScreen") {
+                WelcomeView(client: .fixture())
             } else if UserDefaults.standard.bool(forKey: "SettingsScreen") {
                 SettingsView(settings: .fixture(), accounts: .fixture())
             } else if let mode = UserDefaults.standard.string(forKey: "LockScreen") {

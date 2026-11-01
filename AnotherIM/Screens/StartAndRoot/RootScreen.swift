@@ -1,5 +1,6 @@
 import LockCore
 import LockUI
+import OnboardingUI
 import SwiftfulRouting
 import SwiftUI
 import UIKit
@@ -53,8 +54,11 @@ struct RootScreen: View {
         case .locked where newUI:
             LockScreen(model: LockModel(mode: .unlock, client: .live(env)))
 
+        case .welcome where newUI:
+            WelcomeView(client: .live(env))
+
         case .main where newUI:
-            AppShell(settings: .live(env), accounts: .live(env))
+            AppShell(settings: .live(env), accounts: .live(env), onboarding: .live(env))
 
         case .setupPin:
             PinCodeScreen(viewModel: PinCodeViewModel(mode: .setup, env: env))

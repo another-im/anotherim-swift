@@ -5,17 +5,20 @@
 import PackageDescription
 
 var products: [Product] = [.library(name: "OnboardingCore", targets: ["OnboardingCore"])]
-var dependencies: [Package.Dependency] = [.package(path: "../AnotherModels")]
+var dependencies: [Package.Dependency] = [.package(path: "../AnotherModels"), .package(path: "../AnotherComponents")]
 var targets: [Target] = [
-    .target(name: "OnboardingCore", dependencies: [.product(name: "AnotherModels", package: "AnotherModels")]),
+    .target(name: "OnboardingCore", dependencies: [
+        .product(name: "AnotherModels", package: "AnotherModels"),
+        .product(name: "AnotherFormat", package: "AnotherComponents")
+    ]),
     .testTarget(name: "OnboardingCoreTests", dependencies: [
         "OnboardingCore",
-        .product(name: "AnotherModelsFixtures", package: "AnotherModels")
+        .product(name: "AnotherModelsFixtures", package: "AnotherModels"),
+        .product(name: "AnotherFormat", package: "AnotherComponents")
     ])
 ]
 #if !os(Linux)
 dependencies.append(.package(path: "../AnotherDesign"))
-dependencies.append(.package(path: "../AnotherComponents"))
 products.append(.library(name: "OnboardingUI", targets: ["OnboardingUI"]))
 targets.append(.target(
     name: "OnboardingUI",

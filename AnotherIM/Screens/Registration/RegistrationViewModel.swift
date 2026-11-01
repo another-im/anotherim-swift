@@ -253,7 +253,7 @@ private extension RegistrationViewModel {
 
     func handle(_ event: XMPPEvent, runtime: XMPPRuntime) async {
         switch event.kind {
-        case .registerForm(let token) where token == self.token:
+        case .registerForm(let token, _, _) where token == self.token:
             await askForm(runtime: runtime)
 
         case .registerMediaReady(let token, let variable) where token == self.token:

@@ -1,3 +1,4 @@
+import AnotherFormat
 import AnotherModels
 import Foundation
 import Observation
@@ -152,8 +153,8 @@ public final class RegistrationModel {
             }
 
         case .media(let variable):
-            guard let data = try? await client.registerMedia(token, variable),
-                  let index = form?.fields.firstIndex(where: { $0.variable == variable }) else { return }
+            let index = form?.fields.firstIndex { $0.variable == variable }
+            guard let index, let data = try? await client.registerMedia(token, variable) else { return }
             form?.fields[index].media = data
 
         case .success:

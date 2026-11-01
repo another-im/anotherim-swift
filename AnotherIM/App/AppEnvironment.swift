@@ -872,6 +872,11 @@ extension AppEnvironment {
         await accountsDidChange(bareJID)
     }
 
+    /// A sign-in the new onboarding watched has connected: show the account.
+    func accountSignedIn(_ bareJID: BareJID) async {
+        await accountsDidChange(bareJID)
+    }
+
     private func accountsDidChange(_ bareJID: BareJID) async {
         await attachments?.resumeAccount(bareJID)
         await publishAccountsChange()

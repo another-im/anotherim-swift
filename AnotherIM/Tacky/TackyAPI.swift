@@ -93,6 +93,19 @@ extension TackyAPI {
 
     /// The other side: add the account an `xmpp:…?login` URI names; answers
     /// the bare JID, which the caller then enables.
+    /// The provider's sign-in page (XEP-0493 OAuth) for this address, as
+    /// anotherim-js asks it: client `anotherim`, named another.im.
+    func accountOAuthBegin(_ acc: String, redirect: String) async throws -> URL {
+        let reply = try await backend.request(TackyWire.Account.oauthBegin(acc: acc, clientId: "anotherim", clientName: "another.im", redirectUri: redirect))
+        guard let url = URL(string: reply["url"].stringValue) else { throw TackyError.badReply("oauth_begin answered no url") }
+        return url
+    }
+
+    /// The page came back to `url`: the account is added and enabled; answers its address.
+    func accountOAuthFinish(_ acc: String, url: String) async throws -> String {
+        try await backend.request(TackyWire.Account.oauthFinish(acc: acc, url: url)).stringValue
+    }
+
     func accountAddFromUri(_ uri: String) async throws -> String {
         try await backend.request(TackyWire.Account.addFromUri(uri: uri)).stringValue
     }
@@ -1173,6 +1186,11 @@ extension TackyAPI {
 
     func registerCancel(token: String) async {
         await backend.notify(TackyWire.Register.cancel(token: token))
+    }
+
+    /// `captcha` or `pow`, among what the `Form` event offered.
+    func registerSetChallenge(token: String, challenge: String) async {
+        await backend.notify(TackyWire.Register.setChallenge(challenge: challenge, token: token))
     }
 }
 

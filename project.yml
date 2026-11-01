@@ -44,6 +44,8 @@ packages:
     path: Packages/FeatureLock
   FeatureSettings:
     path: Packages/FeatureSettings
+  FeatureOnboarding:
+    path: Packages/FeatureOnboarding
   SwiftfulRouting:
     url: https://github.com/SwiftfulThinking/SwiftfulRouting
     majorVersion: 5.3.5
@@ -204,6 +206,12 @@ targets:
         link: true
       - package: FeatureSettings
         product: SettingsUI
+        link: true
+      - package: FeatureOnboarding
+        product: OnboardingCore
+        link: true
+      - package: FeatureOnboarding
+        product: OnboardingUI
         link: true
       # ponytail: the shell runs on fixtures until AnotherIM/Live has clients; then out of the app.
       - package: AnotherModels

@@ -51,3 +51,8 @@ public enum AvatarTone: String, CaseIterable, Sendable {
     /// A call screen's background.
     public var background: Color { Color("avatar/\(rawValue)Bg", bundle: .module) }
 }
+
+public extension Image {
+    /// The another.im mark (welcome, about).
+    static let logo = Image("logo", bundle: .module)
+}

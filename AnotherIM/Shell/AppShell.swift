@@ -2,6 +2,7 @@ import AnotherComponents
 import AnotherDesign
 import AnotherModels
 import AnotherModelsFixtures
+import OnboardingUI
 import SettingsCore
 import SettingsUI
 import SwiftUI
@@ -21,6 +22,7 @@ enum ShellSection: Hashable {
 struct AppShell: View {
     let settings: SettingsClient
     let accounts: AccountsClient
+    let onboarding: OnboardingClient
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var width
     #endif
@@ -29,12 +31,12 @@ struct AppShell: View {
         Group {
             #if os(iOS)
             if width == .compact {
-                PhoneTabs(settings: settings, accounts: accounts)
+                PhoneTabs(settings: settings, accounts: accounts, onboarding: onboarding)
             } else {
-                Columns(section: nil, settings: settings, accounts: accounts)
+                Columns(section: nil, settings: settings, accounts: accounts, onboarding: onboarding)
             }
             #else
-            Columns(section: nil, settings: settings, accounts: accounts)
+            Columns(section: nil, settings: settings, accounts: accounts, onboarding: onboarding)
             #endif
         }
         .tint(.accent)
@@ -45,14 +47,17 @@ struct AppShell: View {
 private struct PhoneTabs: View {
     let settings: SettingsClient
     let accounts: AccountsClient
+    let onboarding: OnboardingClient
+    @State private var addingAccount = false
 
     var body: some View {
         TabView {
-            Tab("Chats", systemImage: "message") { Columns(section: .chats, settings: settings, accounts: accounts) }
-            Tab("Calls", systemImage: "phone") { Columns(section: .calls, settings: settings, accounts: accounts) }
-            Tab("Settings", systemImage: "gear") { SettingsView(settings: settings, accounts: accounts) }
+            Tab("Chats", systemImage: "message") { Columns(section: .chats, settings: settings, accounts: accounts, onboarding: onboarding) }
+            Tab("Calls", systemImage: "phone") { Columns(section: .calls, settings: settings, accounts: accounts, onboarding: onboarding) }
+            Tab("Settings", systemImage: "gear") { SettingsView(settings: settings, accounts: accounts, onAddAccount: { addingAccount = true }) }
         }
         .modifier(MinimizeTabBarOnScroll())
+        .sheet(isPresented: $addingAccount) { AddAccountView(client: onboarding) }
     }
 }
 #endif
@@ -63,12 +68,14 @@ private struct Columns: View {
     let section: ShellSection?
     let settings: SettingsClient
     let accounts: AccountsClient
+    let onboarding: OnboardingClient
     @State private var picked: ShellSection = .chats
     // -ShellChat <jid> and -ShellInfo YES open a chat and its info at launch,
     // for screenshots where nothing taps (the Mac).
     @State private var selection = UserDefaults.standard.string(forKey: "ShellChat").map { ChatID(account: Fixtures.account, jid: $0) }
     @State private var showsInfo = UserDefaults.standard.bool(forKey: "ShellInfo")
     @State private var showsSettings = false
+    @State private var addingAccount = false
 
     private var shown: ShellSection { section ?? picked }
 
@@ -100,7 +107,10 @@ private struct Columns: View {
                         }
                     }
                 }
-                .sheet(isPresented: $showsSettings) { SettingsView(settings: settings, accounts: accounts) }
+                .sheet(isPresented: $showsSettings) {
+                    SettingsView(settings: settings, accounts: accounts, onAddAccount: { addingAccount = true })
+                        .sheet(isPresented: $addingAccount) { AddAccountView(client: onboarding) }
+                }
         } detail: {
             if shown == .chats, let chat = selection.flatMap({ id in Fixtures.chats.first { $0.id == id } }) {
                 ChatPlaceholder(chat: chat, showsInfo: $showsInfo)

@@ -117,7 +117,8 @@ enum XMPPEventKind: Equatable, Sendable {
     case omemoIdentityReady(device: Int, fingerprint: String)
 
     // -- registration (keyed by the client's token) --
-    case registerForm(token: String)
+    /// `challenges` the server offers (`captcha`, `pow`), `challenge` the one in force.
+    case registerForm(token: String, challenges: [String], challenge: String)
     case registerMediaReady(token: String, variable: String)
     case registerSuccess(token: String)
     case registerError(token: String, message: String)
@@ -298,7 +299,11 @@ struct XMPPEvent: Equatable, Sendable {
         case ("omemo", "IdentityReady"):
             return .omemoIdentityReady(device: args["device"].intValue, fingerprint: args["fingerprint"].stringValue)
 
-        case ("register", "Form"): return .registerForm(token: args["token"].stringValue)
+        case ("register", "Form"):
+            // A list, or one space-separated string.
+            let offered = args["challenges"].arrayValue.map(\.stringValue)
+            let challenges = offered.isEmpty ? args["challenges"].stringValue.split(separator: " ").map(String.init) : offered
+            return .registerForm(token: args["token"].stringValue, challenges: challenges, challenge: args["challenge"].stringValue)
         case ("register", "MediaReady"): return .registerMediaReady(token: args["token"].stringValue, variable: args["var"].stringValue)
         case ("register", "Success"): return .registerSuccess(token: args["token"].stringValue)
         case ("register", "Error"): return .registerError(token: args["token"].stringValue, message: args["message"].stringValue)

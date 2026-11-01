@@ -5,6 +5,7 @@ import AnotherModelsFixtures
 import CTacky
 import LockCore
 import LockUI
+import OnboardingUI
 import SettingsCore
 import SettingsUI
 import SwiftUI
@@ -22,6 +23,9 @@ struct AnotherIMMacApp: App {
             if UserDefaults.standard.bool(forKey: "TranscriptSpike") {
                 TranscriptSpikeView()
                     .frame(minWidth: 480, minHeight: 600)
+            } else if UserDefaults.standard.bool(forKey: "WelcomeScreen") {
+                WelcomeView(client: .fixture())
+                    .frame(minWidth: 480, minHeight: 640)
             } else if UserDefaults.standard.bool(forKey: "SettingsScreen") {
                 SettingsView(settings: .fixture(), accounts: .fixture())
             } else if let mode = UserDefaults.standard.string(forKey: "LockScreen") {
@@ -35,7 +39,7 @@ struct AnotherIMMacApp: App {
                 DesignGallery()
                     .frame(minWidth: 480, minHeight: 600)
             } else {
-                AppShell(settings: .fixture(), accounts: .fixture())
+                AppShell(settings: .fixture(), accounts: .fixture(), onboarding: .fixture())
                     .frame(minWidth: 640, minHeight: 480)
             }
         }

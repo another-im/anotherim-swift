@@ -8,6 +8,7 @@ import SwiftUI
 struct AccountsSection: View {
     let model: AccountsListModel
     let client: AccountsClient
+    let onAdd: (() -> Void)?
 
     var body: some View {
         Section {
@@ -25,6 +26,10 @@ struct AccountsSection: View {
                     }
                 }
                 .accessibilityIdentifier("settings.account.\(account.jid)")
+            }
+            if let onAdd {
+                Button(action: onAdd) { row("Add Account", "person.badge.plus") }
+                    .accessibilityIdentifier("settings.addAccount")
             }
         } header: {
             Text("Accounts", bundle: .module)
@@ -116,24 +121,6 @@ struct AccountView: View {
         } message: {
             Text("Disabling the last active account will return you to the welcome screen.", bundle: .module)
         }
-        .confirmationDialog(confirmationTitle, isPresented: Binding(
-            get: { confirming != nil },
-            set: { if !$0 { confirming = nil } }
-        ), titleVisibility: .visible, presenting: confirming) { which in
-            Button(role: .destructive) {
-                Task {
-                    switch which {
-                    case .clearHistory: await model.clearHistory()
-                    case .remove: await model.remove()
-                    case .delete: await model.deleteFromServer()
-                    }
-                }
-            } label: {
-                confirmationAction(which)
-            }
-        } message: { which in
-            confirmationMessage(which)
-        }
     }
 
     // MARK: Sections
@@ -222,14 +209,37 @@ struct AccountView: View {
 
     private func actions(_ details: AccountDetails) -> some View {
         Section {
-            Button(role: .destructive) { confirming = .clearHistory } label: { Text("Clear local message history", bundle: .module) }
-            Button(role: .destructive) { confirming = .remove } label: { Text("Remove account from this device", bundle: .module) }
-            Button(role: .destructive) { confirming = .delete } label: { Text("Delete account from server", bundle: .module) }
+            confirmed(.clearHistory) { Text("Clear local message history", bundle: .module) }
+            confirmed(.remove) { Text("Remove account from this device", bundle: .module) }
+            confirmed(.delete) { Text("Delete account from server", bundle: .module) }
                 .disabled(!details.isOnline)
         }
     }
 
     // MARK: Confirmations
+
+    /// A destructive button that asks first, its dialog anchored to it.
+    private func confirmed(_ which: Confirmation, label: () -> Text) -> some View {
+        Button(role: .destructive) { confirming = which } label: { label() }
+            .confirmationDialog(confirmationTitle, isPresented: Binding(
+                get: { confirming == which },
+                set: { if !$0 { confirming = nil } }
+            ), titleVisibility: .visible) {
+                Button(role: .destructive) {
+                    Task {
+                        switch which {
+                        case .clearHistory: await model.clearHistory()
+                        case .remove: await model.remove()
+                        case .delete: await model.deleteFromServer()
+                        }
+                    }
+                } label: {
+                    confirmationAction(which)
+                }
+            } message: {
+                confirmationMessage(which)
+            }
+    }
 
     private var confirmationTitle: Text {
         switch confirming {

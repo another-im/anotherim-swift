@@ -14,8 +14,11 @@ public struct SettingsView: View {
     @State private var model: SettingsModel
     @State private var accounts: AccountsListModel
     private let accountsClient: AccountsClient
+    private let onAddAccount: (() -> Void)?
 
-    public init(settings: SettingsClient, accounts: AccountsClient) {
+    /// `onAddAccount`: the app opens the sign-in (another feature's screen).
+    public init(settings: SettingsClient, accounts: AccountsClient, onAddAccount: (() -> Void)? = nil) {
+        self.onAddAccount = onAddAccount
         _model = State(initialValue: SettingsModel(client: settings))
         _accounts = State(initialValue: AccountsListModel(client: accounts))
         accountsClient = accounts
@@ -40,7 +43,7 @@ public struct SettingsView: View {
         #if os(macOS)
         TabView {
             NavigationStack {
-                Form { AccountsSection(model: accounts, client: accountsClient) }
+                Form { AccountsSection(model: accounts, client: accountsClient, onAdd: onAddAccount) }
                     .formStyle(.grouped)
             }
             .tabItem { row("Accounts", "at") }
@@ -55,7 +58,7 @@ public struct SettingsView: View {
         #else
         NavigationStack {
             Form {
-                AccountsSection(model: accounts, client: accountsClient)
+                AccountsSection(model: accounts, client: accountsClient, onAdd: onAddAccount)
                 Section {
                     NavigationLink { PrivacyForm(model: model) } label: { row("Privacy", "hand.raised") }
                     NavigationLink { SecurityForm(model: model) } label: { row("Security", "lock.shield") }

@@ -110,9 +110,14 @@ public final class RegistrationModel {
         guard let form else { return }
         problem = nil
         state = .submitting
+        // Every field but the fixed ones, hidden ones too: a CAPTCHA's
+        // `challenge` and `sid` (XEP-0158) are hidden, and without them the
+        // server cannot tell which picture was answered.
         var values: [String: [String]] = [:]
-        for field in form.fields where field.kind != .fixed && field.kind != .hidden {
-            values[field.variable] = answers[field.variable] ?? []
+        for field in form.fields where field.kind != .fixed {
+            // A hidden field is the server's, from the latest form: a retry
+            // brings a new challenge, and the old one would fail it.
+            values[field.variable] = field.kind == .hidden ? field.values : answers[field.variable] ?? []
         }
         await client.registerSubmit(token, values)
     }
@@ -143,7 +148,7 @@ public final class RegistrationModel {
             do {
                 let fetched = try await client.registerForm(token)
                 // What the person typed wins over the server's prefill.
-                for field in fetched.fields where answers[field.variable] == nil && !field.values.isEmpty {
+                for field in fetched.fields where field.kind != .hidden && answers[field.variable] == nil && !field.values.isEmpty {
                     answers[field.variable] = field.values
                 }
                 form = fetched
@@ -156,6 +161,8 @@ public final class RegistrationModel {
             let index = form?.fields.firstIndex { $0.variable == variable }
             guard let index, let data = try? await client.registerMedia(token, variable) else { return }
             form?.fields[index].media = data
+            // A new picture: what was typed answered the old one.
+            answers[variable] = nil
 
         case .success:
             state = .registered

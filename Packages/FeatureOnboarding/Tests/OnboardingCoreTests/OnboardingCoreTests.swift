@@ -117,7 +117,7 @@ struct RegistrationModelTests {
         #expect(model.problem == .mismatch)
     }
 
-    @Test func theValuesLeaveOutTheRepeatAndTheCreatedAccountSignsIn() async {
+    @Test func theValuesKeepHiddenFieldsLeaveOutTheRepeatAndTheCreatedAccountSignsIn() async {
         var client = OnboardingClient.fixture()
         var sent: [String: [String]] = [:]
         client.registerSubmit = { _, values in sent = values }
@@ -125,12 +125,40 @@ struct RegistrationModelTests {
         await model.handle(.form(challenges: [], challenge: ""))
         model.answers = ["username": ["newbie"], "password": ["secret"], RegistrationModel.repeatVariable: ["secret"], "ocr": ["x7k2"]]
         await model.submit()
-        #expect(sent == ["username": ["newbie"], "password": ["secret"], "ocr": ["x7k2"]])
+        #expect(sent == ["FORM_TYPE": ["jabber:iq:register"], "username": ["newbie"], "password": ["secret"], "ocr": ["x7k2"]])
 
         await model.handle(.success)
         #expect(model.state == .registered)
         #expect(model.created?.jid == "newbie@another.im")
         #expect(model.created?.password == "secret")
+    }
+
+    @Test func aRetryAnswersTheNewChallengeNotTheOld() async {
+        var client = OnboardingClient.fixture()
+        var round = 0
+        var sent: [String: [String]] = [:]
+        client.registerForm = { _ in
+            round += 1
+            return DataForm(fields: [
+                FormField(variable: "challenge", kind: .hidden, values: ["c\(round)"]),
+                FormField(variable: "ocr", kind: .text, label: "Enter the text you see", required: true)
+            ])
+        }
+        client.registerSubmit = { _, values in sent = values }
+        let model = RegistrationModel(client: client)
+        await model.handle(.form(challenges: ["captcha"], challenge: "captcha"))
+        await model.handle(.form(challenges: ["captcha"], challenge: "captcha"))
+        model.answers["ocr"] = ["af552d"]
+        await model.submit()
+        #expect(sent["challenge"] == ["c2"])
+    }
+
+    @Test func aNewPictureClearsTheOldAnswer() async {
+        let model = await ready()
+        model.answers["ocr"] = ["244479"]
+        await model.handle(.media(variable: "ocr"))
+        #expect(model.answers["ocr"] == nil)
+        #expect(model.fields.first { $0.variable == "ocr" }?.media != nil)
     }
 
     @Test func typedAnswersWinOverThePrefillOnARetry() async {

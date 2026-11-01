@@ -28,6 +28,7 @@
 #   run [mac] [launch-args...] build, install and launch on the simulator, or on the Mac
 #   launch [launch-args...]    relaunch what is installed
 #   stop [mac] | uninstall     terminate the app (simulator or Mac) / remove it from the simulator
+#   key <hid-code> [times]     press a key (42 Backspace, 40 Return)
 #   enter                      press Return (HID key 40)
 #   faceid match|nomatch       answer the simulator's Face ID prompt
 #   shutdown                   shut the chosen simulator down (the next verb boots another)
@@ -244,6 +245,7 @@ for f in walk(json.load(sys.stdin)):
         tap-label) [ -n "${1:-}" ] || die "tap-label <label>"; axe_ tap --label "$1" ;;
         type) [ -n "${1:-}" ] || die "type <text>"; axe_ type "$1" ;;
         enter) axe_ key 40 ;;
+        key) int "${1:-x}"; int "${2:-1}"; for _ in $(seq "${2:-1}"); do axe_ key "$1"; done ;;
         swipe)
             int "${1:-x}"; int "${2:-x}"; int "${3:-x}"; int "${4:-x}"
             if [ -n "${5:-}" ]; then

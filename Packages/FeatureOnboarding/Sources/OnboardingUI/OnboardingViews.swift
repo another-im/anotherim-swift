@@ -245,6 +245,8 @@ struct ProviderView: View {
     @Binding var server: ServerChoice
     @State private var draft: ServerChoice
     @State private var other: Bool
+    /// The custom server's name, apart from the provider's: empty until typed.
+    @State private var custom: String
     @State private var port: String
     @Environment(\.dismiss) private var dismiss
 
@@ -253,10 +255,11 @@ struct ProviderView: View {
         let current = server.wrappedValue
         _draft = State(initialValue: current)
         _other = State(initialValue: current.domain != ServerChoice.default)
+        _custom = State(initialValue: current.domain == ServerChoice.default ? "" : current.domain)
         _port = State(initialValue: current.port.map(String.init) ?? "")
     }
 
-    private var chosen: String { other ? draft.domain.trimmingCharacters(in: .whitespaces).lowercased() : ServerChoice.default }
+    private var chosen: String { other ? custom.trimmingCharacters(in: .whitespaces).lowercased() : ServerChoice.default }
     private var valid: Bool { !other || AddressTarget.isServer(chosen) }
 
     var body: some View {
@@ -271,7 +274,7 @@ struct ProviderView: View {
                 .pickerStyle(.inline)
                 .labelsHidden()
                 if other {
-                    TextField(text: $draft.domain, prompt: Text("Enter server address here…", bundle: .module)) {
+                    TextField(text: $custom, prompt: Text("Enter server address here…", bundle: .module)) {
                         Text("Custom server", bundle: .module)
                     }
                     .autocorrectionDisabled()
@@ -281,9 +284,9 @@ struct ProviderView: View {
                     #endif
                 }
             } footer: {
-                if other, !draft.domain.isEmpty, !valid {
+                if other, !custom.isEmpty, !valid {
                     Text("That is not a server name.", bundle: .module).foregroundStyle(.negative)
-                } else if other, draft.domain.isEmpty, draft.hasAdvanced {
+                } else if other, custom.isEmpty, draft.hasAdvanced {
                     Text("Type the server's name: the part of your address after @.", bundle: .module).foregroundStyle(.negative)
                 }
             }

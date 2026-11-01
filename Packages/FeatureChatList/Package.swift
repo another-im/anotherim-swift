@@ -1,5 +1,5 @@
 // swift-tools-version: 6.0
-// UI-REDESIGN.md, phase 3: the chat list. ChatListCore is the screen's logic
+// The UI redesign, phase 3: the chat list. ChatListCore is the screen's logic
 // (Foundation and Observation, tested on Linux); ChatListUI is
 // left out of the manifest there.
 import PackageDescription

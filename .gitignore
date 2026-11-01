@@ -129,3 +129,6 @@ xcuserdata
 
 # remote.sh job queue and results
 /.remote
+
+# The UI redesign plan and handoff: a local working document, not part of the repository.
+UI-REDESIGN.md

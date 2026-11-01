@@ -31,7 +31,7 @@ packages:
   # package lands at the same place.
   AnotherTacky:
     path: build/backend/AnotherTacky
-  # The new UI's local packages (UI-REDESIGN.md), Packages/<name>.
+  # The new UI's local packages (the UI redesign), Packages/<name>.
   TranscriptSpike:
     path: Packages/TranscriptSpike
   AnotherDesign:
@@ -298,7 +298,7 @@ targets:
           - webcredentials:another.im
 
 
-  # The Mac app: the new UI over the app's environment (UI-REDESIGN.md). Its
+  # The Mac app: the new UI over the app's environment (the UI redesign). Its
   # own bundle id so it has its own profile; signed with the team, so the
   # store's keys live in the data-protection keychain. Calls are stubs and
   # push is off until phase 5 and its push work.

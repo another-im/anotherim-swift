@@ -1,5 +1,5 @@
 // swift-tools-version: 6.0
-// UI-REDESIGN.md, phase 1: the new UI's colours, type roles, metrics and glass.
+// The UI redesign, phase 1: the new UI's colours, type roles, metrics and glass.
 // The tests read the colour catalog's JSON, so `swift test` runs on Linux; the
 // SwiftUI target is left out of the manifest there.
 import PackageDescription

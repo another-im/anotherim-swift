@@ -10,7 +10,7 @@ import UIKit
 /// Features/Certificates), the user's answer stored by the backend.
 struct RootScreen: View {
     @EnvironmentObject private var env: AppEnvironment
-    /// UI-REDESIGN.md: the new screens take over the gate and the main
+    /// The UI redesign: the new screens take over the gate and the main
     /// screen as they come; phase 6 drops the switch.
     private let newUI = UserDefaults.standard.bool(forKey: "NewUI")
 

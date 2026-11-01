@@ -1,5 +1,5 @@
 // swift-tools-version: 6.0
-// UI-REDESIGN.md, phase 0: is a SwiftUI ScrollView + LazyVStack transcript
+// The UI redesign, phase 0: is a SwiftUI ScrollView + LazyVStack transcript
 // good enough for the chat (10 000 messages, older ones prepended without a
 // jump, new ones sticking to the bottom, a jump to any id)? Thrown away once
 // answered. The Core target is Foundation + Observation, so `swift test`

@@ -1,5 +1,5 @@
 // swift-tools-version: 6.0
-// UI-REDESIGN.md, phase 1: what the new screens show, as plain values, and
+// The UI redesign, phase 1: what the new screens show, as plain values, and
 // the rules that turn the wire's words into them (one place each, tested).
 // Foundation only: everything here, fixtures included, runs on Linux.
 import PackageDescription

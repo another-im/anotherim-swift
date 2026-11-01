@@ -1,6 +1,6 @@
 import Foundation
 
-// ponytail: calls on the Mac come with FeatureCalls (phase 5, UI-REDESIGN.md);
+// ponytail: calls on the Mac come with FeatureCalls (phase 5 of the UI redesign);
 // until then the environment's calls answer nothing and ring nothing.
 
 final class CallKitController: Sendable {

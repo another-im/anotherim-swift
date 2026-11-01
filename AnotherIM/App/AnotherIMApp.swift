@@ -25,7 +25,7 @@ struct AnotherIMApp: App {
 
     var body: some Scene {
         WindowGroup {
-            // UI-REDESIGN.md, phase 0: `remote.sh run -TranscriptSpike YES`.
+            // The UI redesign, phase 0: `remote.sh run -TranscriptSpike YES`.
             if UserDefaults.standard.bool(forKey: "TranscriptSpike") {
                 TranscriptSpikeView()
             } else if UserDefaults.standard.bool(forKey: "WelcomeScreen") {

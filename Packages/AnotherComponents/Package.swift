@@ -1,5 +1,5 @@
 // swift-tools-version: 6.0
-// UI-REDESIGN.md, phase 1: what more than one screen shows. AnotherFormat is
+// The UI redesign, phase 1: what more than one screen shows. AnotherFormat is
 // Foundation only (text and small types, tested on Linux); the SwiftUI target
 // is left out of the manifest there.
 import PackageDescription

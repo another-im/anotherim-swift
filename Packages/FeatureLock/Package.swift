@@ -1,5 +1,5 @@
 // swift-tools-version: 6.0
-// UI-REDESIGN.md, phase 2: the PIN gate. LockCore is the screen's logic and
+// The UI redesign, phase 2: the PIN gate. LockCore is the screen's logic and
 // the PIN's rules (Foundation and Observation, tested on Linux); LockUI is
 // left out of the manifest there.
 import PackageDescription

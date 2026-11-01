@@ -4,9 +4,9 @@ import CTacky
 import SwiftUI
 import TranscriptSpikeUI
 
-/// The macOS app until the new shell (UI-REDESIGN.md, phase 1) replaces it:
-/// one window, with the backend linked in -- `tacky_destroy` taken as a value
-/// makes the linker resolve the archive's macOS slice.
+/// The macOS app: the new UI's shell and the Settings window, with the
+/// backend linked in -- `tacky_destroy` taken as a value makes the linker
+/// resolve the archive's macOS slice.
 @main
 struct AnotherIMMacApp: App {
     private let backendLinked: Any = tacky_destroy
@@ -19,10 +19,18 @@ struct AnotherIMMacApp: App {
             } else if UserDefaults.standard.bool(forKey: "ComponentGallery") {
                 ComponentGallery()
                     .frame(minWidth: 480, minHeight: 1100)
-            } else {
+            } else if UserDefaults.standard.bool(forKey: "DesignGallery") {
                 DesignGallery()
                     .frame(minWidth: 480, minHeight: 600)
+            } else {
+                AppShell()
+                    .frame(minWidth: 640, minHeight: 480)
             }
+        }
+        .defaultSize(width: 1200, height: 780)
+        Settings {
+            SettingsPlaceholder()
+                .frame(width: 520, height: 480)
         }
     }
 }

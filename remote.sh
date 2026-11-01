@@ -115,7 +115,7 @@ axe_() {
 }
 
 int() { [[ $1 =~ ^[0-9]+(\.[0-9]+)?$ ]] || die "not a number: $1"; }
-launch_args() { local a; for a in "$@"; do [[ $a =~ ^-?[A-Za-z0-9_.=:/,-]+$ ]] || die "bad launch argument: $a"; done; }
+launch_args() { local a; for a in "$@"; do [[ $a =~ ^-?[A-Za-z0-9_.=:/,@-]+$ ]] || die "bad launch argument: $a"; done; }
 
 build_ios() { make_ app-ios BUILD_SIGNING="$ADHOC"; }
 build_mac() { make_ app-macos BUILD_SIGNING="$ADHOC"; }

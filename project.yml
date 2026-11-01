@@ -133,9 +133,12 @@ targets:
           - local
           - .nvim
           - Mac
+          - Shell
         destinationFilters: [iOS]
       - path: AnotherIM/Mac
         destinationFilters: [macOS]
+      # The new UI's shell, both platforms.
+      - path: AnotherIM/Shell
       - path: AnotherIMShared
         destinationFilters: [iOS]
     settings:
@@ -178,6 +181,10 @@ targets:
         link: true
       - package: AnotherModels
         product: AnotherModels
+        link: true
+      # ponytail: the shell runs on fixtures until AnotherIM/Live has clients; then out of the app.
+      - package: AnotherModels
+        product: AnotherModelsFixtures
         link: true
       - sdk: PhotosUI.framework
         destinationFilters: [iOS]

@@ -18,6 +18,17 @@ struct WireRulesTests {
         #expect(Delivery(server: "", remote: "") == .sent)
     }
 
+    @Test func attachmentKindByKindThenTypeThenMime() {
+        #expect(Attachment.Kind(kind: "voice", type: "audio", mime: "audio/ogg") == .voice)
+        #expect(Attachment.Kind(kind: "video_note", type: "video", mime: "video/mp4") == .videoNote)
+        #expect(Attachment.Kind(kind: "sticker", type: "image", mime: "image/webp") == .sticker)
+        #expect(Attachment.Kind(kind: "", type: "", mime: "IMAGE/GIF") == .gif)
+        #expect(Attachment.Kind(kind: "", type: "image", mime: "") == .image)
+        #expect(Attachment.Kind(kind: "", type: "", mime: "video/quicktime") == .video)
+        #expect(Attachment.Kind(kind: "", type: "", mime: "audio/mpeg") == .audio)
+        #expect(Attachment.Kind(kind: "", type: "", mime: "application/pdf") == .file)
+    }
+
     @Test func presenceHasTwoConventions() {
         #expect(Presence(show: "") == .online)
         #expect(Presence(show: "chat") == .online)

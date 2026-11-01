@@ -323,3 +323,44 @@ extension OnboardingClient {
 extension Fixtures {
     public static let password = "12345"
 }
+
+extension ChatListClient {
+    /// `Fixtures.chats` in memory; every action changes the row and says so.
+    @MainActor
+    public static func fixture() -> ChatListClient {
+        final class Store: @unchecked Sendable {
+            var rows = Fixtures.chats
+            let ticks = AsyncStream.makeStream(of: ChatListChange.self)
+
+            func change(_ id: ChatID, _ edit: (inout ChatSummary) -> Void) {
+                guard let index = rows.firstIndex(where: { $0.id == id }) else { return }
+                edit(&rows[index])
+                ticks.continuation.yield(.upsert(rows[index]))
+            }
+
+            func drop(_ id: ChatID) {
+                rows.removeAll { $0.id == id }
+                ticks.continuation.yield(.remove(id))
+            }
+        }
+        let store = Store()
+        return ChatListClient(
+            load: { store.rows },
+            changes: { store.ticks.stream },
+            markRead: { chat in store.change(chat.id) { $0.unread = 0; $0.unreadMentions = 0 } },
+            setPinned: { chat, pinned in
+                let next = (store.rows.map(\.pinned).max() ?? 0) + 1
+                store.change(chat.id) { $0.pinned = pinned ? next : 0 }
+            },
+            mute: { chat, duration in
+                store.change(chat.id) { $0.mute = duration.seconds.map { .until(Fixtures.now.addingTimeInterval(Double($0))) } ?? .forever }
+            },
+            setNotify: { chat, level in store.change(chat.id) { $0.mute = nil; if $0.isRoom { $0.notify = level } } },
+            close: { chat in store.drop(chat.id) },
+            leave: { chat in store.drop(chat.id) },
+            acceptInvitation: { chat in store.change(chat.id) { $0.invited = false } },
+            declineInvitation: { chat in store.drop(chat.id) },
+            setBlocked: { chat, blocked in store.change(chat.id) { $0.blocked = blocked } }
+        )
+    }
+}

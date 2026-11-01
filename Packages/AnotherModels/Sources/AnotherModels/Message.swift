@@ -105,6 +105,30 @@ public struct Attachment: Hashable, Sendable {
     }
 }
 
+public extension Attachment.Kind {
+    /// A file's `kind` (`voice`, `video_note`, `sticker` or ""), `type` and media type.
+    init(kind: String, type: String, mime: String) {
+        let mime = mime.lowercased()
+        switch kind {
+        case "voice": self = .voice
+        case "video_note": self = .videoNote
+        case "sticker": self = .sticker
+        default:
+            if mime == "image/gif" {
+                self = .gif
+            } else if type == "image" || mime.hasPrefix("image/") {
+                self = .image
+            } else if type == "video" || mime.hasPrefix("video/") {
+                self = .video
+            } else if type == "audio" || mime.hasPrefix("audio/") {
+                self = .audio
+            } else {
+                self = .file
+            }
+        }
+    }
+}
+
 public struct Reply: Hashable, Sendable {
     /// The quoted row's key, to jump to it; nil when it is not known here.
     public var key: Int64?

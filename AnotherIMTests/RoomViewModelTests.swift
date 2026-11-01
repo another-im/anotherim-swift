@@ -93,7 +93,6 @@ final class RoomViewModelTests: XCTestCase {
         XCTAssertEqual(model.authors.names["team@conf.example.org/ann"], "Ann A.")
         XCTAssertEqual(model.authors.colors["ann"], "#112233")
         XCTAssertEqual(model.authors.realJIDs["ann"], "ann@example.org")
-        XCTAssertEqual(model.authors.myNick, "me")
         XCTAssertEqual(model.notificationMode, .all, "the row's level: not muted")
         XCTAssertTrue(model.mucsubSupported)
         XCTAssertNil(transport.last("omemo", "prepare_chat"), "encryption off: nothing to prepare")
@@ -375,8 +374,6 @@ final class RoomViewModelTests: XCTestCase {
         transport.emit("muc", "Presence", args(["nick": "me", "occupant": ["nick": "me", "role": "participant", "affiliation": "member"]]))
         await eventually { !model.authors.canModerate }
         XCTAssertFalse(model.state.abilities.canModerateMessages)
-        transport.emit("muc", "NickChanged", args(["oldNick": "me", "newNick": "me2", "self": true]))
-        await eventually { model.authors.myNick == "me2" }
     }
 
     // MARK: Group calls

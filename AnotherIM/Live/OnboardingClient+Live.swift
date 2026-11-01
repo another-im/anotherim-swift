@@ -67,7 +67,10 @@ extension OnboardingClient {
                         guard let runtime = try? env.xmppRuntime() else { return continuation.finish() }
                         for await event in await runtime.events() {
                             switch event.kind {
-                            case .registerForm(token, let challenges, let challenge): continuation.yield(.form(challenges: challenges, challenge: challenge))
+                            case .registerForm(token, let challenges, let challenge):
+                                env.logger.log("[register]", .info, "form", ["challenges": challenges.joined(separator: " "), "challenge": challenge])
+                                continuation.yield(.form(challenges: challenges, challenge: challenge))
+
                             case .registerMediaReady(token, let variable): continuation.yield(.media(variable: variable))
                             case .registerSuccess(token): continuation.yield(.success)
                             case .registerError(token, let message): continuation.yield(.failure(message))

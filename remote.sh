@@ -249,11 +249,11 @@ for f in walk(json.load(sys.stdin)):
         logs)
             if [ "${1:-}" = mac ]; then
                 shift; local mm=${1:-5}; [[ $mm =~ ^[0-9]+$ ]] || die "logs mac [minutes]"
-                log show --last "${mm}m" --style compact --predicate "subsystem == \"$BUNDLE_ID\""
+                log show --last "${mm}m" --style compact --info --predicate "subsystem == \"$BUNDLE_ID\""
                 exit
             fi
             local m=${1:-5}; [[ $m =~ ^[0-9]+$ ]] || die "logs [minutes]"
-            xcrun simctl spawn "$(sim)" log show --last "${m}m" --style compact \
+            xcrun simctl spawn "$(sim)" log show --last "${m}m" --style compact --info \
                 --predicate "subsystem == \"$BUNDLE_ID\"" ;;
         *) die "unknown verb: $verb" ;;
     esac

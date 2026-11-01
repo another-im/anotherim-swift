@@ -93,21 +93,25 @@ struct SignInView: View {
         Form {
             ProviderRow(server: $model.server)
             Section {
-                TextField(text: $model.address, prompt: Text("Username", bundle: .module)) {
-                    Text("Your address", bundle: .module)
-                }
-                .textContentType(.username)
-                .autocorrectionDisabled()
-                #if os(iOS)
-                .keyboardType(.emailAddress)
-                .textInputAutocapitalization(.never)
-                #endif
-                .overlay(alignment: .trailing) {
+                // The provider's suffix beside the field, not over it: the Mac's
+                // form puts a field's text on the right, where an overlay sat on it.
+                HStack(spacing: 0) {
+                    TextField(text: $model.address, prompt: Text("Username", bundle: .module)) {
+                        Text("Your address", bundle: .module)
+                    }
+                    .labelsHidden()
+                    .multilineTextAlignment(.leading)
+                    .textContentType(.username)
+                    .autocorrectionDisabled()
+                    #if os(iOS)
+                    .keyboardType(.emailAddress)
+                    .textInputAutocapitalization(.never)
+                    #endif
+                    .accessibilityIdentifier("signIn.address")
                     if !model.address.contains("@") {
-                        Text(verbatim: "@\(model.server.domain)").foregroundStyle(.secondary).allowsHitTesting(false)
+                        Text(verbatim: "@\(model.server.domain)").foregroundStyle(.secondary)
                     }
                 }
-                .accessibilityIdentifier("signIn.address")
                 if model.showsPassword {
                     SecureField(text: $model.password, prompt: Text("Password", bundle: .module)) {
                         Text("Password", bundle: .module)

@@ -79,13 +79,11 @@ settingGroups:
 
 
 targets:
-  # The app, iOS and macOS. Until the new UI (UI-REDESIGN.md) has a macOS
-  # shell, the macOS build is AnotherIM/Mac alone, linked against the backend;
-  # everything else, and what only iOS has (CallKit, PushKit, the UIKit-only
-  # packages), carries destinationFilters: [iOS].
+  # The iOS app. The Mac is AnotherIMMac below, a target of its own with its
+  # own bundle id (im.narayana.anotherim.mac), signed with the team.
   AnotherIM:
     type: application
-    supportedDestinations: [iOS, macOS]
+    supportedDestinations: [iOS]
     scheme:
       testTargets:
         - AnotherIMTests
@@ -141,36 +139,6 @@ targets:
           - local
           - .nvim
           - Mac
-          - Shell
-          - Tacky
-          - XMPP
-          - Extensions/Foundation
-          - Resources/Strings
-          - App
-          - Live
-        destinationFilters: [iOS]
-      # The old UI's app entry, its delegate (PushKit, CallKit) and calls: iOS only.
-      - path: AnotherIM/App/AnotherIMApp.swift
-        destinationFilters: [iOS]
-      - path: AnotherIM/App/AppDelegate.swift
-        destinationFilters: [iOS]
-      - path: AnotherIM/App/Calls
-        destinationFilters: [iOS]
-      - path: AnotherIM/Mac
-        destinationFilters: [macOS]
-      # The new UI's shell and the backend layer, both platforms.
-      - path: AnotherIM/Shell
-      - path: AnotherIM/Tacky
-      - path: AnotherIM/XMPP
-      - path: AnotherIM/Extensions/Foundation
-      # The app's environment and the new UI's live clients, both platforms.
-      - path: AnotherIM/App
-        excludes:
-          - AnotherIMApp.swift
-          - AppDelegate.swift
-          - Calls
-      - path: AnotherIM/Live
-      - path: AnotherIM/Resources/Strings
       - path: AnotherIMShared
     settings:
       groups:
@@ -181,14 +149,9 @@ targets:
         # supportedDestinations at the SDK's version otherwise (the app wanted
         # iOS 26.5 on a 26.1 simulator).
         IPHONEOS_DEPLOYMENT_TARGET: "18.1"
-        MACOSX_DEPLOYMENT_TARGET: "15.0"
         DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
         PRODUCT_BUNDLE_IDENTIFIER: im.narayana.anotherim.ios
         CODE_SIGN_ENTITLEMENTS: AnotherIM/AnotherIM.entitlements
-        # The iOS entitlements (keychain and app groups, push, associated
-        # domains) need a provisioning profile on macOS even ad hoc; the macOS
-        # placeholder has none until it signs with the team (UI-REDESIGN.md).
-        CODE_SIGN_ENTITLEMENTS[sdk=macosx*]: ""
         DEAD_CODE_STRIPPING: true
         SWIFT_VERSION: "6"
         ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS: true
@@ -274,7 +237,8 @@ targets:
         link: true
         destinationFilters: [iOS]
     preBuildScripts:
-      - script: |
+      - &swiftlint
+        script: |
           export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 
           if command -v swiftlint >/dev/null 2>&1; then
@@ -287,7 +251,8 @@ targets:
 
     # insert git branch name and commit hash
     postBuildScripts:
-      - name: Inject Git info
+      - &gitinfo
+        name: Inject Git info
         shell: /bin/sh
         script: |
           set -eu
@@ -325,6 +290,98 @@ targets:
       associatedDomains:
         domains:
           - webcredentials:another.im
+
+
+  # The Mac app: the new UI over the app's environment (UI-REDESIGN.md). Its
+  # own bundle id so it has its own profile; signed with the team, so the
+  # store's keys live in the data-protection keychain. Calls are stubs and
+  # push is off until phase 5 and its push work.
+  AnotherIMMac:
+    type: application
+    platform: macOS
+    deploymentTarget: "15.0"
+    info:
+      path: AnotherIM/Mac/Info.plist
+      properties:
+        CFBundleDisplayName: $(PROJECT_NAME)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.social-networking
+        NSCameraUsageDescription: Allow another.im to use the camera for video calls
+        NSMicrophoneUsageDescription: Allow another.im to use the microphone for audio and video calls
+        NSLocalNetworkUsageDescription: Allow another.im to reach devices on your local network, so a call between two devices on the same network connects directly
+        NSPhotoLibraryUsageDescription: Allow another.im to access photos you choose to send or to use as your picture
+        ANOTHERIM_KEYCHAIN_ACCESS_GROUP: $(AppIdentifierPrefix)im.narayana.anotherim.mac
+        SSO_BROKER_URL: https://sso.gosplan.ee
+    entitlements:
+      path: AnotherIM/Mac/AnotherIM-mac.entitlements
+      properties:
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)im.narayana.anotherim.mac
+    sources:
+      - path: AnotherIM/Mac
+      - path: AnotherIM/Shell
+      - path: AnotherIM/Tacky
+      - path: AnotherIM/XMPP
+      - path: AnotherIM/Extensions/Foundation
+      - path: AnotherIM/App
+        excludes:
+          - AnotherIMApp.swift
+          - AppDelegate.swift
+          - Calls
+      - path: AnotherIM/Live
+      - path: AnotherIM/Resources/Strings
+      - path: AnotherIMShared
+    settings:
+      groups:
+        - sharedVersioning
+      base:
+        PRODUCT_NAME: AnotherIM
+        PRODUCT_BUNDLE_IDENTIFIER: im.narayana.anotherim.mac
+        CODE_SIGN_STYLE: Automatic
+        DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
+        DEAD_CODE_STRIPPING: true
+        SWIFT_VERSION: "6"
+        ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS: true
+        ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: false
+        STRING_CATALOG_GENERATE_SYMBOLS: true
+        SWIFT_EMIT_LOC_STRINGS: true
+        ENABLE_HARDENED_RUNTIME: true
+    dependencies:
+      - sdk: Security.framework
+      - sdk: CryptoKit.framework
+      - package: AnotherTacky
+        product: AnotherTacky
+      - package: TranscriptSpike
+        product: TranscriptSpikeUI
+      - package: AnotherDesign
+        product: AnotherDesign
+      - package: AnotherComponents
+        product: AnotherComponents
+      - package: AnotherModels
+        product: AnotherModels
+      - package: AnotherModels
+        product: AnotherModelsFixtures
+      - package: FeatureLock
+        product: LockCore
+      - package: FeatureLock
+        product: LockUI
+      - package: FeatureSettings
+        product: SettingsCore
+      - package: FeatureSettings
+        product: SettingsUI
+      - package: FeatureOnboarding
+        product: OnboardingCore
+      - package: FeatureOnboarding
+        product: OnboardingUI
+      - package: FeatureChatList
+        product: ChatListCore
+      - package: FeatureChatList
+        product: ChatListUI
+    preBuildScripts:
+      - *swiftlint
+    postBuildScripts:
+      - *gitinfo
 
   AnotherIMNotificationService:
     type: app-extension

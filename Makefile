@@ -87,6 +87,8 @@ IOS_MK = $(MAKE) -C $(TACKY_ABS) -f platforms/ios.mk \
 # DEVELOPMENT_TEAM of project.yml) unless told otherwise.
 PROJECT   := AnotherIM.xcodeproj
 SCHEME    ?= AnotherIM
+# The Mac app, a target of its own (bundle id im.narayana.anotherim.mac).
+MACOS_SCHEME ?= AnotherIMMac
 CONFIG    ?= Debug
 # DerivedData, archives and test results under build/, beside the backend.
 DERIVED   ?= build/DerivedData
@@ -114,9 +116,9 @@ BUILD_SIGNING    ?= CODE_SIGNING_ALLOWED=NO
 # so the device key's tests could not run.
 TEST_SIGNING     ?= CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER=
 ARCHIVE_SIGNING  ?=
-# With the team (a Mac profile and this Mac registered):
-#   MACOS_SIGNING='CODE_SIGN_STYLE=Automatic -allowProvisioningUpdates'
-MACOS_SIGNING    ?= $(BUILD_SIGNING)
+# The Mac signs with the team, automatically: open the project in Xcode once
+# so it fetches the profile and registers the Mac.
+MACOS_SIGNING    ?= -allowProvisioningUpdates
 XCODEBUILD_FLAGS ?=
 
 XCB = $(XCODEBUILD) -project $(PROJECT) -scheme $(SCHEME) -derivedDataPath $(DERIVED) $(XCODEBUILD_FLAGS)
@@ -217,7 +219,7 @@ app-ios: $(PACKAGE) project
 ##   team (its keys live in the data-protection keychain, which wants the
 ##   entitlement an ad hoc build lacks)  (MACOS_DESTINATION, MACOS_SIGNING, CONFIG)
 app-macos: $(PACKAGE) project
-	$(XCB) -configuration $(CONFIG) -destination '$(MACOS_DESTINATION)' $(MACOS_SIGNING) build
+	$(XCODEBUILD) -project $(PROJECT) -scheme $(MACOS_SCHEME) -derivedDataPath $(DERIVED) $(XCODEBUILD_FLAGS) -configuration $(CONFIG) -destination '$(MACOS_DESTINATION)' $(MACOS_SIGNING) build
 
 ## archive: a Release device archive at build/AnotherIM.xcarchive, signed as
 ##   project.yml says unless ARCHIVE_SIGNING says otherwise (ARCHIVE,

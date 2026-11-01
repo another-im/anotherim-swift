@@ -248,10 +248,10 @@ for f in walk(json.load(sys.stdin)):
         enter) axe_ key 40 ;;
         profiles)
             # The provisioning profiles installed here: name, platform, app id, expiry.
-            for f in "$HOME"/Library/Developer/Xcode/UserData/Provisioning\ Profiles/* "$HOME"/Library/MobileDevice/Provisioning\ Profiles/*; do
+            for f in "$HOME"/Library/Developer/Xcode/UserData/Provisioning\ Profiles/* "$HOME"/Library/MobileDevice/Provisioning\ Profiles/* "$HOME"/Downloads/*.provisionprofile "$HOME"/Downloads/*.mobileprovision; do
                 [ -f "$f" ] || continue
                 security cms -D -i "$f" 2>/dev/null > /tmp/aim-profile.plist || continue
-                printf '%s | %s | %s | %s\n' \
+                printf '%s | %s | %s | %s | %s\n' "${f##*/}" \
                     "$(plutil -extract Name raw /tmp/aim-profile.plist 2>/dev/null)" \
                     "$(plutil -extract Platform.0 raw /tmp/aim-profile.plist 2>/dev/null)" \
                     "$(plutil -extract Entitlements.com\\.apple\\.application-identifier raw /tmp/aim-profile.plist 2>/dev/null || plutil -extract Entitlements.application-identifier raw /tmp/aim-profile.plist 2>/dev/null)" \

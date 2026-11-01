@@ -43,7 +43,6 @@ public struct ComponentGallery: View {
                         UnreadBadge(count: 120)
                         UnreadBadge(count: 2, mention: true)
                         UnreadBadge(count: 7, muted: true)
-                        UnreadBadge(count: 0, markedUnread: true)
                         TypingDots()
                     }
                     HStack(spacing: Space.large) {

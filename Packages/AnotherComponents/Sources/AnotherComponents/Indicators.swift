@@ -2,26 +2,21 @@ import AnotherDesign
 import AnotherFormat
 import SwiftUI
 
-/// Unread count, a mention, or a dot for a chat marked unread; dimmed when
+/// Unread count and a mention; dimmed when
 /// muted (the accent is grey in the dark theme, so grey alone would not show it).
 public struct UnreadBadge: View {
     let unread: Int
     let mention: Bool
-    let markedUnread: Bool
     let muted: Bool
 
-    public init(count: Int, mention: Bool = false, markedUnread: Bool = false, muted: Bool = false) {
-        (self.unread, self.mention, self.markedUnread, self.muted) = (count, mention, markedUnread, muted)
+    public init(count: Int, mention: Bool = false, muted: Bool = false) {
+        (self.unread, self.mention, self.muted) = (count, mention, muted)
     }
 
     public var body: some View {
         HStack(spacing: Space.tight) {
             if mention { badge(Text(verbatim: "@")) }
-            if unread > 0 {
-                badge(Text(verbatim: badgeText(unread)))
-            } else if markedUnread && !mention {
-                Circle().fill(fill).frame(width: 10, height: 10)
-            }
+            if unread > 0 { badge(Text(verbatim: badgeText(unread))) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(mention ? Text("Mentioned, \(unread) unread") : Text("\(unread) unread"))

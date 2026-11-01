@@ -114,6 +114,9 @@ BUILD_SIGNING    ?= CODE_SIGNING_ALLOWED=NO
 # so the device key's tests could not run.
 TEST_SIGNING     ?= CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER=
 ARCHIVE_SIGNING  ?=
+# With the team (a Mac profile and this Mac registered):
+#   MACOS_SIGNING='CODE_SIGN_STYLE=Automatic -allowProvisioningUpdates'
+MACOS_SIGNING    ?= $(BUILD_SIGNING)
 XCODEBUILD_FLAGS ?=
 
 XCB = $(XCODEBUILD) -project $(PROJECT) -scheme $(SCHEME) -derivedDataPath $(DERIVED) $(XCODEBUILD_FLAGS)
@@ -210,10 +213,11 @@ app: app-ios app-macos
 app-ios: $(PACKAGE) project
 	$(XCB) -configuration $(CONFIG) -destination '$(IOS_DESTINATION)' $(BUILD_SIGNING) build
 
-## app-macos: the native macOS app on an Apple-silicon Mac
-##   (MACOS_DESTINATION, BUILD_SIGNING, CONFIG)
+## app-macos: the native macOS app on an Apple-silicon Mac, signed with the
+##   team (its keys live in the data-protection keychain, which wants the
+##   entitlement an ad hoc build lacks)  (MACOS_DESTINATION, MACOS_SIGNING, CONFIG)
 app-macos: $(PACKAGE) project
-	$(XCB) -configuration $(CONFIG) -destination '$(MACOS_DESTINATION)' $(BUILD_SIGNING) build
+	$(XCB) -configuration $(CONFIG) -destination '$(MACOS_DESTINATION)' $(MACOS_SIGNING) build
 
 ## archive: a Release device archive at build/AnotherIM.xcarchive, signed as
 ##   project.yml says unless ARCHIVE_SIGNING says otherwise (ARCHIVE,

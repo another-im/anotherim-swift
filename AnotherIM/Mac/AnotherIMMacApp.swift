@@ -1,3 +1,4 @@
+import AnotherComponents
 import AnotherDesign
 import CTacky
 import SwiftUI
@@ -15,6 +16,9 @@ struct AnotherIMMacApp: App {
             if UserDefaults.standard.bool(forKey: "TranscriptSpike") {
                 TranscriptSpikeView()
                     .frame(minWidth: 480, minHeight: 600)
+            } else if UserDefaults.standard.bool(forKey: "ComponentGallery") {
+                ComponentGallery()
+                    .frame(minWidth: 480, minHeight: 1100)
             } else {
                 DesignGallery()
                     .frame(minWidth: 480, minHeight: 600)

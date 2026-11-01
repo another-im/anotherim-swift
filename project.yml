@@ -36,6 +36,8 @@ packages:
     path: Packages/TranscriptSpike
   AnotherDesign:
     path: Packages/AnotherDesign
+  AnotherComponents:
+    path: Packages/AnotherComponents
   SwiftfulRouting:
     url: https://github.com/SwiftfulThinking/SwiftfulRouting
     majorVersion: 5.3.5
@@ -168,6 +170,9 @@ targets:
         link: true
       - package: AnotherDesign
         product: AnotherDesign
+        link: true
+      - package: AnotherComponents
+        product: AnotherComponents
         link: true
       - sdk: PhotosUI.framework
         destinationFilters: [iOS]

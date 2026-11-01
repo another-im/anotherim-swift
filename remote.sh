@@ -209,7 +209,7 @@ func area(_ window: [String: Any]) -> Double {
     return (bounds["Height"] ?? 0) > 100 ? (bounds["Width"] ?? 0) * (bounds["Height"] ?? 0) : 0
 }
 let big = mine.filter { area($0) > 0 }.max { area($0) < area($1) }
-if let number = big?["kCGWindowNumber"] as? Int { print(number) }
+if let number = big?["kCGWindowNumber"] as? Int { print(number) } else { print("none", pid, mine.count, all.count) }
 SWIFT
 )
                     [[ $wid =~ ^[0-9]+$ ]] || die "no AnotherIM window: $wid"

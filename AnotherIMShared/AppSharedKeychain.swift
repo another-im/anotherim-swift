@@ -7,6 +7,16 @@ enum AppSharedKeychain {
     /// The app's tests run inside the app on a simulator that may hold a
     /// real store, and reset these keys; under XCTest (Debug only) they get
     /// a service of their own, or every test run left that store unopenable.
+    // ponytail: the Mac keeps the store's keys in the file keychain until team signing; then true everywhere.
+    /// The data-protection keychain needs the app's keychain entitlement;
+    /// the Mac build is signed ad hoc, without one, until it is signed with
+    /// the team (the UI redesign's temporary list).
+    #if os(macOS)
+    static let usesDataProtection = false
+    #else
+    static let usesDataProtection = true
+    #endif
+
     static let storeKeyService: String = {
         #if DEBUG
         if NSClassFromString("XCTestCase") != nil { return "im.narayana.anotherim.tacky.tests" }

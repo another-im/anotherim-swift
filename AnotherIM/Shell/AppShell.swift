@@ -2,6 +2,8 @@ import AnotherComponents
 import AnotherDesign
 import AnotherModels
 import AnotherModelsFixtures
+import ChatListCore
+import ChatListUI
 import OnboardingUI
 import SettingsCore
 import SettingsUI
@@ -23,20 +25,26 @@ struct AppShell: View {
     let settings: SettingsClient
     let accounts: AccountsClient
     let onboarding: OnboardingClient
+    @State private var chats: ChatListModel
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var width
     #endif
+
+    init(settings: SettingsClient, accounts: AccountsClient, onboarding: OnboardingClient, chatList: ChatListClient) {
+        (self.settings, self.accounts, self.onboarding) = (settings, accounts, onboarding)
+        _chats = State(initialValue: ChatListModel(client: chatList))
+    }
 
     var body: some View {
         Group {
             #if os(iOS)
             if width == .compact {
-                PhoneTabs(settings: settings, accounts: accounts, onboarding: onboarding)
+                PhoneTabs(settings: settings, accounts: accounts, onboarding: onboarding, chats: chats)
             } else {
-                Columns(section: nil, settings: settings, accounts: accounts, onboarding: onboarding)
+                Columns(section: nil, settings: settings, accounts: accounts, onboarding: onboarding, chats: chats)
             }
             #else
-            Columns(section: nil, settings: settings, accounts: accounts, onboarding: onboarding)
+            Columns(section: nil, settings: settings, accounts: accounts, onboarding: onboarding, chats: chats)
             #endif
         }
         .tint(.accent)
@@ -48,12 +56,14 @@ private struct PhoneTabs: View {
     let settings: SettingsClient
     let accounts: AccountsClient
     let onboarding: OnboardingClient
+    let chats: ChatListModel
     @State private var addingAccount = false
 
     var body: some View {
         TabView {
-            Tab("Chats", systemImage: "message") { Columns(section: .chats, settings: settings, accounts: accounts, onboarding: onboarding) }
-            Tab("Calls", systemImage: "phone") { Columns(section: .calls, settings: settings, accounts: accounts, onboarding: onboarding) }
+            Tab("Chats", systemImage: "message") { Columns(section: .chats, settings: settings, accounts: accounts, onboarding: onboarding, chats: chats) }
+                .badge(chats.totalUnread)
+            Tab("Calls", systemImage: "phone") { Columns(section: .calls, settings: settings, accounts: accounts, onboarding: onboarding, chats: chats) }
             Tab("Settings", systemImage: "gear") { SettingsView(settings: settings, accounts: accounts, onAddAccount: { addingAccount = true }) }
         }
         .modifier(MinimizeTabBarOnScroll())
@@ -69,6 +79,7 @@ private struct Columns: View {
     let settings: SettingsClient
     let accounts: AccountsClient
     let onboarding: OnboardingClient
+    let chats: ChatListModel
     @State private var picked: ShellSection = .chats
     // -ShellChat <jid> and -ShellInfo YES open a chat and its info at launch,
     // for screenshots where nothing taps (the Mac).
@@ -112,7 +123,7 @@ private struct Columns: View {
                         .sheet(isPresented: $addingAccount) { AddAccountView(client: onboarding) }
                 }
         } detail: {
-            if shown == .chats, let chat = selection.flatMap({ id in Fixtures.chats.first { $0.id == id } }) {
+            if shown == .chats, let chat = selection.flatMap(chats.chat) {
                 ChatPlaceholder(chat: chat, showsInfo: $showsInfo)
             } else {
                 ContentUnavailableView(shown == .chats ? "No chat selected" : "No call selected", systemImage: shown == .chats ? "bubble.left.and.bubble.right" : "phone")
@@ -123,16 +134,7 @@ private struct Columns: View {
     @ViewBuilder private var list: some View {
         switch shown {
         case .chats:
-            // ponytail: a stand-in list until FeatureChatList, only to drive the shell.
-            List(Fixtures.chats, selection: $selection) { chat in
-                PeerRow(
-                    Text(verbatim: chat.title),
-                    subtitle: chat.last.map { Text(verbatim: $0.text) },
-                    avatar: Avatar(name: chat.title, jid: chat.id.jid, shape: chat.isRoom ? .room : .person, presence: chat.presence)
-                )
-                .tag(chat.id)
-            }
-            .navigationTitle("Chats")
+            ChatListView(model: chats, selection: $selection)
 
         case .calls:
             ContentUnavailableView("Calls", systemImage: "phone", description: Text(verbatim: "FeatureCalls, phase 5"))

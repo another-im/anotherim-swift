@@ -38,7 +38,7 @@ struct AnotherIMMacApp: App {
                 DesignGallery()
                     .frame(minWidth: 480, minHeight: 600)
             } else if UserDefaults.standard.bool(forKey: "ShellFixtures") {
-                AppShell(settings: .fixture(), accounts: .fixture(), onboarding: .fixture())
+                AppShell(settings: .fixture(), accounts: .fixture(), onboarding: .fixture(), chatList: .fixture())
                     .frame(minWidth: 640, minHeight: 480)
             } else {
                 LiveRoot(env: env)

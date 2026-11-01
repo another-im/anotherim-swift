@@ -41,12 +41,6 @@ public enum Mute: Hashable, Sendable {
     }
 }
 
-/// What a room tells about: everything, mentions only (the default for a
-/// muted room), or nothing.
-public enum NotifyLevel: String, Hashable, Sendable {
-    case all, mentions, none
-}
-
 /// A room's link to the server, as its row shows it.
 public enum RoomState: String, Hashable, Sendable {
     case joined, joining, idle, disconnected, error
@@ -81,13 +75,15 @@ public struct ChatSummary: Identifiable, Hashable, Sendable {
     public var draftDate: Date?
     /// Our own last message's delivery; nil when the last is not ours.
     public var lastDelivery: Delivery?
+    /// The last message's key (read markers, an invitation's answer).
+    public var lastKey: Int64?
 
     public init(
         id: ChatID, title: String, avatar: AvatarRef? = nil, isRoom: Bool = false, presence: Presence? = nil,
         roomState: RoomState? = nil, last: MessagePreview? = nil, date: Date? = nil, unread: Int = 0,
         unreadMentions: Int = 0, pinned: Int = 0, mute: Mute? = nil, draft: String? = nil, typing: [String] = [],
         encrypted: Bool = false, invited: Bool = false, blocked: Bool = false, isSelf: Bool = false,
-        notify: NotifyLevel? = nil, draftDate: Date? = nil, lastDelivery: Delivery? = nil
+        notify: NotifyLevel? = nil, draftDate: Date? = nil, lastDelivery: Delivery? = nil, lastKey: Int64? = nil
     ) {
         self.id = id
         self.title = title
@@ -110,5 +106,6 @@ public struct ChatSummary: Identifiable, Hashable, Sendable {
         self.notify = notify
         self.draftDate = draftDate
         self.lastDelivery = lastDelivery
+        self.lastKey = lastKey
     }
 }

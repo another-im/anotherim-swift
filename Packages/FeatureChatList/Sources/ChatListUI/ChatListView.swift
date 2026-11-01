@@ -1,0 +1,308 @@
+import AnotherComponents
+import AnotherDesign
+import AnotherModels
+import AnotherModelsFixtures
+import ChatListCore
+import SwiftUI
+
+/// The chat list: invitations on top, a section per account, the filter
+/// chips, search, swipes (read and pin on the left, mute and close on the
+/// right) and the row's menu with the rest. A chosen chat is `selection`;
+/// the shell opens it.
+public struct ChatListView: View {
+    @State private var model: ChatListModel
+    @Binding var selection: ChatID?
+    @State private var confirming: Confirm?
+
+    private enum Confirm: Identifiable {
+        case leave(ChatSummary), block(ChatSummary)
+        var id: String {
+            switch self {
+            case .leave(let chat): "leave \(chat.id.account) \(chat.id.jid)"
+            case .block(let chat): "block \(chat.id.account) \(chat.id.jid)"
+            }
+        }
+    }
+
+    public init(model: ChatListModel, selection: Binding<ChatID?>) {
+        _model = State(initialValue: model)
+        _selection = selection
+    }
+
+    public var body: some View {
+        @Bindable var model = model
+        List(selection: $selection) {
+            Section {
+                Picker(selection: $model.filter) {
+                    Text("All", bundle: .module).tag(ChatListModel.Filter.all)
+                    Text("Unread", bundle: .module).tag(ChatListModel.Filter.unread)
+                    Text("Groups", bundle: .module).tag(ChatListModel.Filter.groups)
+                } label: {
+                    Text("Show", bundle: .module)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .listRowSeparator(.hidden)
+            }
+            if !model.invitations.isEmpty {
+                Section {
+                    ForEach(model.invitations) { chat in
+                        PeerRow(Text(verbatim: chat.title), subtitle: Text("Group invitation", bundle: .module), avatar: avatar(chat)) {
+                            DecisionButtons(
+                                accept: "Join",
+                                onAccept: { Task { await model.accept(chat) } },
+                                onDecline: { Task { await model.decline(chat) } }
+                            )
+                        }
+                    }
+                } header: {
+                    Text("Invitations", bundle: .module)
+                }
+            }
+            ForEach(model.sections) { section in
+                Section {
+                    ForEach(section.chats) { chat in
+                        ChatRow(chat: chat, line: model.line(for: chat), now: model.clock)
+                            .tag(chat.id)
+                            .swipeActions(edge: .leading) { leadingSwipes(chat) }
+                            .swipeActions(edge: .trailing) { trailingSwipes(chat) }
+                            .contextMenu { menu(chat) }
+                    }
+                } header: {
+                    if model.showsAccounts { Text(verbatim: section.account) }
+                }
+            }
+        }
+        .searchable(text: $model.query)
+        .overlay { emptyState }
+        .navigationTitle(Text("Chats", bundle: .module))
+        .modifier(Subtitle(text: model.isSynchronizing ? Text("Synchronizing…", bundle: .module) : nil))
+        .task { await model.watch() }
+        .alert(Text("Not done", bundle: .module), isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
+            Button(role: .cancel) {} label: { Text("OK", bundle: .module) }
+        } message: {
+            Text(verbatim: model.error ?? "")
+        }
+        .confirmationDialog(confirmTitle, isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }), titleVisibility: .visible, presenting: confirming) { which in
+            switch which {
+            case .leave(let chat):
+                Button(role: .destructive) { Task { await model.leave(chat) } } label: { Text("Leave and close", bundle: .module) }
+
+            case .block(let chat):
+                Button(role: .destructive) { Task { await model.setBlocked(chat, true) } } label: { Text("Block", bundle: .module) }
+            }
+        } message: { which in
+            switch which {
+            case .leave:
+                Text("You leave the room and its chat leaves your list; the history is kept. The bookmark stays, with automatic joining turned off, so you can join again from Rooms.", bundle: .module)
+
+            case .block:
+                Text("They will not be able to message or call you, and will not be told. You can unblock them any time.", bundle: .module)
+            }
+        }
+    }
+
+    // MARK: Pieces
+
+    @ViewBuilder
+    private var emptyState: some View {
+        if model.isLoaded, model.isEmpty {
+            ContentUnavailableView { Label { Text("No conversations yet.", bundle: .module) } icon: { Image(systemName: "bubble.left.and.bubble.right") } }
+        } else if model.isLoaded, model.sections.isEmpty, model.invitations.isEmpty {
+            if model.query.isEmpty {
+                ContentUnavailableView { Label { Text("Nothing matches.", bundle: .module) } icon: { Image(systemName: "line.3.horizontal.decrease") } }
+            } else {
+                ContentUnavailableView.search(text: model.query)
+            }
+        }
+    }
+
+    private var confirmTitle: Text {
+        switch confirming {
+        case .leave(let chat): Text("Leave and close \(chat.title)?", bundle: .module)
+        case .block(let chat): Text("Block \(chat.title)?", bundle: .module)
+        case nil: Text(verbatim: "")
+        }
+    }
+
+    @ViewBuilder
+    private func leadingSwipes(_ chat: ChatSummary) -> some View {
+        if chat.unread > 0 {
+            Button { Task { await model.markRead(chat) } } label: { Label { Text("Mark read", bundle: .module) } icon: { Image(systemName: "envelope.open") } }
+                .tint(.accent)
+        }
+        Button { Task { await model.setPinned(chat, chat.pinned == 0) } } label: {
+            chat.pinned == 0
+                ? Label { Text("Pin", bundle: .module) } icon: { Image(systemName: "pin") }
+                : Label { Text("Unpin", bundle: .module) } icon: { Image(systemName: "pin.slash") }
+        }
+        .tint(.warning)
+    }
+
+    @ViewBuilder
+    private func trailingSwipes(_ chat: ChatSummary) -> some View {
+        if !chat.isSelf {
+            Button { close(chat) } label: { Label { Text("Close", bundle: .module) } icon: { Image(systemName: "xmark") } }
+                .tint(.negative)
+            Button {
+                Task {
+                    if chat.mute == nil { await model.mute(chat, for: .forever) } else { await model.setNotify(chat, chat.isRoom ? .mentions : .all) }
+                }
+            } label: {
+                chat.mute == nil
+                    ? Label { Text("Mute", bundle: .module) } icon: { Image(systemName: "bell.slash") }
+                    : Label { Text("Unmute", bundle: .module) } icon: { Image(systemName: "bell") }
+            }
+            .tint(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private func menu(_ chat: ChatSummary) -> some View {
+        Button { selection = chat.id } label: { Label { Text("Open chat", bundle: .module) } icon: { Image(systemName: "bubble.left") } }
+        if chat.unread > 0, chat.last != nil {
+            Button { Task { await model.markRead(chat) } } label: { Label { Text("Mark read", bundle: .module) } icon: { Image(systemName: "envelope.open") } }
+        }
+        Button { Task { await model.setPinned(chat, chat.pinned == 0) } } label: {
+            chat.pinned == 0
+                ? Label { Text("Pin chat", bundle: .module) } icon: { Image(systemName: "pin") }
+                : Label { Text("Unpin chat", bundle: .module) } icon: { Image(systemName: "pin.slash") }
+        }
+        if !chat.isSelf {
+            MuteMenu(
+                isMuted: chat.mute != nil,
+                level: chat.isRoom ? (chat.notify ?? .mentions) : nil,
+                onMute: { duration in Task { await model.mute(chat, for: duration) } },
+                onNotify: { level in Task { await model.setNotify(chat, level) } }
+            )
+            if !chat.isRoom {
+                if chat.blocked {
+                    Button { Task { await model.setBlocked(chat, false) } } label: { Label { Text("Unblock", bundle: .module) } icon: { Image(systemName: "hand.raised.slash") } }
+                } else {
+                    Button(role: .destructive) { confirming = .block(chat) } label: { Label { Text("Block…", bundle: .module) } icon: { Image(systemName: "hand.raised") } }
+                }
+            }
+            Divider()
+            if chat.isRoom, chat.roomState == .joined || chat.roomState == .joining {
+                Button(role: .destructive) { confirming = .leave(chat) } label: { Label { Text("Leave and close…", bundle: .module) } icon: { Image(systemName: "rectangle.portrait.and.arrow.right") } }
+            } else {
+                Button(role: .destructive) { close(chat) } label: { Label { Text("Close chat", bundle: .module) } icon: { Image(systemName: "xmark") } }
+            }
+        }
+    }
+
+    private func close(_ chat: ChatSummary) {
+        if chat.isRoom, chat.roomState == .joined || chat.roomState == .joining {
+            confirming = .leave(chat)
+        } else {
+            Task { await model.close(chat) }
+        }
+        if selection == chat.id { selection = nil }
+    }
+
+    private func avatar(_ chat: ChatSummary) -> Avatar {
+        Avatar(name: chat.title, jid: chat.id.jid, shape: chat.isRoom ? .room : .person, presence: chat.presence)
+    }
+}
+
+/// The connection's state under the title, where the system has the place for it.
+private struct Subtitle: ViewModifier {
+    let text: Text?
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content.navigationSubtitle(text ?? Text(verbatim: ""))
+        #else
+        if #available(iOS 26, *) {
+            content.navigationSubtitle(text ?? Text(verbatim: ""))
+        } else {
+            content
+        }
+        #endif
+    }
+}
+
+/// A chat's row: its picture with presence, name, time; the second line
+/// (typing, a draft, the last message with its ticks) and the marks (pinned,
+/// muted, the unread badge with a mention).
+struct ChatRow: View {
+    let chat: ChatSummary
+    let line: ChatListModel.Line
+    let now: Date
+
+    var body: some View {
+        HStack(spacing: Space.medium) {
+            AvatarView(Avatar(name: chat.title, jid: chat.id.jid, shape: chat.isRoom ? .room : .person, presence: chat.isRoom ? nil : chat.presence), size: AvatarSize.header)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: Space.tight) {
+                    if chat.isRoom { Image(systemName: "person.2.fill").font(.caption).foregroundStyle(.secondary) }
+                    Text(verbatim: chat.isSelf ? String(localized: "Saved messages", bundle: .module) : chat.title)
+                        .font(.listTitle)
+                        .foregroundStyle(chat.roomState == .error ? AnyShapeStyle(.negative) : AnyShapeStyle(.primary))
+                        .lineLimit(1)
+                    if chat.blocked { Tag(Text("Blocked", bundle: .module), style: .tinted(.negative)) }
+                    Spacer(minLength: Space.small)
+                    if let date = chat.date {
+                        Text(verbatim: TimeText().stamp(date, now: now)).font(.listMeta).foregroundStyle(.secondary)
+                    }
+                }
+                HStack(alignment: .top, spacing: Space.tight) {
+                    second.font(.listPreview).foregroundStyle(.secondary).lineLimit(2)
+                    Spacer(minLength: Space.small)
+                    marks
+                }
+            }
+        }
+        .padding(.vertical, Space.tight)
+    }
+
+    @ViewBuilder
+    private var second: some View {
+        switch line {
+        case .typing(let names):
+            HStack(spacing: Space.tight) {
+                TypingDots()
+                typingText(names)
+            }
+            .foregroundStyle(.accent)
+
+        case .draft(let text):
+            Text("Draft:", bundle: .module).foregroundStyle(.negative) + Text(verbatim: " " + text)
+
+        case .message(let preview):
+            HStack(spacing: Space.tight) {
+                if let delivery = chat.lastDelivery { DeliveryTicks(delivery) }
+                if let symbol = preview.symbol { Image(systemName: symbol) }
+                Text(verbatim: [preview.author.map { "\($0):" }, preview.text].compactMap(\.self).joined(separator: " "))
+            }
+
+        case .empty:
+            Text("No messages yet", bundle: .module)
+        }
+    }
+
+    private func typingText(_ names: [String]) -> Text {
+        if names.allSatisfy(\.isEmpty) { return Text("typing", bundle: .module) }
+        return switch names.count {
+        case 1: Text("\(names[0]) is typing", bundle: .module)
+        case 2: Text("\(names[0]) and \(names[1]) are typing", bundle: .module)
+        default: Text("\(names.count) people are typing", bundle: .module)
+        }
+    }
+
+    private var marks: some View {
+        HStack(spacing: Space.tight) {
+            if chat.pinned > 0 { Image(systemName: "pin.fill").font(.caption).foregroundStyle(.secondary) }
+            if chat.mute != nil { Image(systemName: "bell.slash.fill").font(.caption).foregroundStyle(.secondary) }
+            if chat.unread > 0 || chat.unreadMentions > 0 {
+                UnreadBadge(count: chat.unread, mention: chat.unreadMentions > 0, muted: chat.mute != nil)
+            }
+        }
+    }
+}
+
+#Preview("Chats") {
+    NavigationStack {
+        ChatListView(model: ChatListModel(client: .fixture()), selection: .constant(nil))
+    }
+}

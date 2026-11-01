@@ -113,6 +113,7 @@ public extension Attachment.Kind {
         case "voice": self = .voice
         case "video_note": self = .videoNote
         case "sticker": self = .sticker
+
         default:
             if mime == "image/gif" {
                 self = .gif

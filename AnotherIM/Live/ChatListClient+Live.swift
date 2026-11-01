@@ -1,0 +1,133 @@
+import AnotherModels
+import Foundation
+
+extension ChatListClient {
+    /// Every enabled account's `chatlist`, followed by its events; the
+    /// backend sends a row again on a draft, a mute, presence or a message.
+    @MainActor
+    static func live(_ env: AppEnvironment) -> ChatListClient {
+        func api() throws -> TackyAPI { try env.api() }
+
+        func rows(_ account: String) async throws -> [ChatSummary] {
+            let entries = try await api().chatList(account)
+            if let bare = try? BareJID(account) { env.noteMutes(account: bare, entries: entries) }
+            return entries.filter(RoomPresentation.isListed).map { ChatSummary($0, account: account) }
+        }
+
+        return ChatListClient(
+            load: {
+                var all: [ChatSummary] = []
+                for account in try await env.reloadAccounts() where account.enabled {
+                    all += try await rows(account.bareJID.rawValue)
+                }
+                return all
+            },
+            changes: {
+                AsyncStream { continuation in
+                    let task = Task { @MainActor in
+                        guard let runtime = try? env.xmppRuntime() else { return continuation.finish() }
+                        for await event in await runtime.events() {
+                            guard let account = event.account?.rawValue, let change = Self.change(event.kind, account: account) else { continue }
+                            continuation.yield(change)
+                        }
+                        continuation.finish()
+                    }
+                    continuation.onTermination = { _ in task.cancel() }
+                }
+            },
+            markRead: { chat in
+                guard let api = try? api(), let stamp = chat.lastKey else { return }
+                await api.messageMarkOwnRead(chat.id.account, chat: chat.wireJID, timestamp: stamp)
+                await api.messageMarkDisplayed(chat.id.account, chat: chat.wireJID, timestamp: stamp)
+            },
+            setPinned: { chat, pinned in
+                guard let api = try? api() else { return }
+                if pinned { await api.chatPin(chat.id.account, jid: chat.wireJID) } else { await api.chatUnpin(chat.id.account, jid: chat.wireJID) }
+            },
+            mute: { chat, duration in
+                await (try? api())?.chatMute(chat.id.account, jid: chat.wireJID, untilSeconds: duration.seconds)
+            },
+            setNotify: { chat, level in
+                guard let api = try? api() else { return }
+                switch level {
+                case .all where chat.isRoom: await api.notifySet(chat.id.account, chat: chat.wireJID, muted: false)
+                case .none: await api.chatMute(chat.id.account, jid: chat.wireJID, untilSeconds: nil)
+                default: await api.chatUnmute(chat.id.account, jid: chat.wireJID)
+                }
+            },
+            close: { chat in await (try? api())?.chatClose(chat.id.account, jid: chat.wireJID) },
+            leave: { chat in
+                guard let api = try? api() else { return }
+                await api.bookmarksLeave(chat.id.account, jid: chat.id.jid)
+                await api.chatClose(chat.id.account, jid: chat.wireJID)
+                if (try? await api.mucsubSubscribed(chat.id.account, jid: chat.id.jid)) == true {
+                    try? await api.mucsubUnsubscribe(chat.id.account, jid: chat.id.jid)
+                }
+            },
+            acceptInvitation: { chat in
+                do {
+                    let api = try api()
+                    if let stamp = chat.lastKey {
+                        try await api.mucAcceptInvite(chat.id.account, chat: chat.wireJID, timestamp: stamp)
+                    } else {
+                        await api.bookmarksJoin(chat.id.account, jid: chat.id.jid)
+                    }
+                } catch {
+                    throw XMPPError.from(error)
+                }
+            },
+            declineInvitation: { chat in
+                do {
+                    let api = try api()
+                    if let stamp = chat.lastKey {
+                        try await api.mucDeclineInvite(chat.id.account, chat: chat.wireJID, timestamp: stamp)
+                    } else {
+                        await api.chatClose(chat.id.account, jid: chat.wireJID)
+                    }
+                } catch {
+                    throw XMPPError.from(error)
+                }
+            },
+            setBlocked: { chat, blocked in
+                do {
+                    let api = try api()
+                    if blocked { try await api.block(chat.id.account, jids: [chat.id.jid]) } else { try await api.unblock(chat.id.account, jids: [chat.id.jid]) }
+                } catch {
+                    throw XMPPError.from(error)
+                }
+            }
+        )
+    }
+
+    /// An event as a change of the list; nil when it changes nothing there.
+    private static func change(_ kind: XMPPEventKind, account: String) -> ChatListChange? {
+        switch kind {
+        case .chatListItem(let entry):
+            guard RoomPresentation.isListed(entry) else {
+                return .remove(ChatID(account: account, jid: entry.bareJID))
+            }
+            return .upsert(ChatSummary(entry, account: account))
+
+        case .chatListRemove(let jid):
+            return .remove(ChatID(account: account, jid: ChatEntry.stripJoin(jid)))
+
+        case .chatListChanged, .messageCleared, .connectionState(.ready):
+            return .reload(account: account)
+
+        case .messageChatState(let jid, let state, let nick):
+            return .chatState(ChatID(account: account, jid: ChatEntry.stripJoin(jid)), nick: nick.isEmpty ? nil : nick, state: state)
+
+        case .messageNew(let jid, let message) where !message.isOutgoing:
+            return .messageFrom(ChatID(account: account, jid: ChatEntry.stripJoin(jid)), nick: message.nick.isEmpty ? nil : message.nick)
+
+        case .messageCatchupStarted(let jid) where jid.isEmpty:
+            return .synchronizing(true)
+
+        case .messageCatchupDone(let jid, _) where jid.isEmpty:
+            return .synchronizing(false)
+
+        default:
+            return nil
+        }
+    }
+}

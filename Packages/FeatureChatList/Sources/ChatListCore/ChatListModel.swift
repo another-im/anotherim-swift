@@ -113,6 +113,8 @@ public final class ChatListModel {
 
     public var isEmpty: Bool { rows.isEmpty }
 
+    public func chat(_ id: ChatID) -> ChatSummary? { rows[id] }
+
     /// Unread messages, muted chats left out.
     public var totalUnread: Int {
         rows.values.filter { $0.mute == nil }.reduce(0) { $0 + $1.unread }
@@ -121,8 +123,8 @@ public final class ChatListModel {
     public func line(for chat: ChatSummary) -> Line {
         let typing = tracker.typing(in: chat.id, now: clock)
         if !typing.isEmpty { return .typing(typing) }
-        if let draft = chat.draft?.trimmingCharacters(in: .whitespacesAndNewlines), !draft.isEmpty, chat.unread == 0,
-           (chat.draftDate ?? .distantPast) >= (chat.date ?? .distantPast) {
+        let draftIsNewer = (chat.draftDate ?? .distantPast) >= (chat.date ?? .distantPast)
+        if let draft = chat.draft?.trimmingCharacters(in: .whitespacesAndNewlines), !draft.isEmpty, chat.unread == 0, draftIsNewer {
             return .draft(String(draft.split(separator: "\n", maxSplits: 1).first ?? ""))
         }
         if let last = chat.last { return .message(last) }
@@ -132,14 +134,14 @@ public final class ChatListModel {
     /// Pinned first, by place, a pinned self chat before them; then the latest; then the address.
     public nonisolated static func ordered(_ chats: [ChatSummary]) -> [ChatSummary] {
         chats.sorted { lhs, rhs in
-            let (lp, rp) = (lhs.pinned > 0, rhs.pinned > 0)
-            if lp != rp { return lp }
-            if lp {
+            let (leftPinned, rightPinned) = (lhs.pinned > 0, rhs.pinned > 0)
+            if leftPinned != rightPinned { return leftPinned }
+            if leftPinned {
                 if lhs.isSelf != rhs.isSelf { return lhs.isSelf }
                 if lhs.pinned != rhs.pinned { return lhs.pinned < rhs.pinned }
             }
-            let (ld, rd) = (lhs.date ?? .distantPast, rhs.date ?? .distantPast)
-            if ld != rd { return ld > rd }
+            let (left, right) = (lhs.date ?? .distantPast, rhs.date ?? .distantPast)
+            if left != right { return left > right }
             return lhs.id.jid < rhs.id.jid
         }
     }
@@ -185,6 +187,7 @@ public final class ChatListModel {
         case .remove(let id): rows[id] = nil
         case .reload: await load()
         case .synchronizing(let on): isSynchronizing = on
+
         case .chatState, .messageFrom:
             tracker.apply(change, now: now())
             refreshClock()

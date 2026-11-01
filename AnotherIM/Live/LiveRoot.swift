@@ -25,7 +25,7 @@ struct LiveRoot: View {
             WelcomeView(client: .live(env))
 
         case .main:
-            AppShell(settings: .live(env), accounts: .live(env), onboarding: .live(env))
+            AppShell(settings: .live(env), accounts: .live(env), onboarding: .live(env), chatList: .live(env))
                 .id(env.clientScopeRevision)
 
         case .failed(let reason):

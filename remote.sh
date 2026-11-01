@@ -65,21 +65,29 @@ die() { echo "remote.sh: $*" >&2; exit 2; }
 
 make_() { "${MAKE:-$(command -v gmake || echo make)}" "$@"; }
 
+# The UDID of an iPhone simulator on iOS 26 or later (the app's floor): a
+# booted one, else REMOTE_SIM by name, else "iPhone 17 Pro", else the first.
+sim_pick() {
+    xcrun simctl list devices available | awk -v want="$1" -v state="$2" '
+        /^-- iOS / { split($3, v, "."); ok = (v[1] + 0 >= 26); next }
+        /^-- / { ok = 0; next }
+        ok && /iPhone/ && (want == "" || index($0, "    " want " (") == 1) \
+           && (state == "" || index($0, "(" state ")")) \
+           && match($0, /\([0-9A-F-]+\)/) && RLENGTH == 38 {
+            print substr($0, RSTART + 1, 36); exit
+        }'
+}
+
 sim() {
-    local udid name
-    udid=$(xcrun simctl list devices booted | sed -n 's/.*(\([0-9A-F-]\{36\}\)) (Booted).*/\1/p' | head -1)
+    local udid
+    udid=$(sim_pick "" Booted)
     if [ -z "$udid" ]; then
-        for name in "${REMOTE_SIM:-}" "iPhone 17 Pro"; do
-            [ -n "$name" ] || continue
-            udid=$(xcrun simctl list devices available | grep -F "    $name (" \
-                | sed -n 's/.*(\([0-9A-F-]\{36\}\)).*/\1/p' | head -1)
-            [ -n "$udid" ] && break
-        done
-        [ -n "$udid" ] || udid=$(xcrun simctl list devices available | grep '    iPhone' \
-            | sed -n 's/.*(\([0-9A-F-]\{36\}\)).*/\1/p' | head -1)
-        [ -n "$udid" ] || die "no iPhone simulator available"
+        udid=$(sim_pick "${REMOTE_SIM:-}" "")
+        [ -n "$udid" ] || udid=$(sim_pick "iPhone 17 Pro" "")
+        [ -n "$udid" ] || udid=$(sim_pick "" "")
+        [ -n "$udid" ] || die "no iPhone simulator on iOS 26 or later (xcrun simctl list runtimes)"
         xcrun simctl boot "$udid" >&2 || true
-        xcrun simctl bootstatus "$udid" -b >&2
+        xcrun simctl bootstatus "$udid" -b >/dev/null
         open -a Simulator --args -CurrentDeviceUDID "$udid" || true
     fi
     echo "$udid"
@@ -118,7 +126,9 @@ dispatch() {
         ping)
             sw_vers; xcodebuild -version; make_ --version | head -1
             for t in xcodegen axe swiftlint; do printf '%s: %s\n' "$t" "$(command -v $t || echo missing)"; done
-            echo "simulator: $(sim)" ;;
+            xcrun simctl list runtimes
+            echo "simulator: $(sim)"
+            xcrun simctl list devices | grep -F "$(sim)" ;;
         project) make_ project ;;
         backend) make_ backend ;;
         build)
@@ -187,13 +197,14 @@ run_job() {
     id=$(basename "$job" .job)
     mv "$job" "$Q/out/$id.job" || return
     while IFS= read -r line; do args+=("$line"); done < "$Q/out/$id.job"
-    max=$(limit "${args[0]:-}")
+    max=$("$ROOT/remote.sh" __limit "${args[0]:-}")
     echo "$(date '+%H:%M:%S') $id: ${args[*]:-}"
 
     # Its own process group (set -m), so a time-out stops make, xcodebuild and
-    # everything under them.
+    # everything under them. The script as it is on disk now runs the job, so
+    # an edit to a verb needs no restart of the watchman.
     set -m
-    ( cd "$ROOT" && SHOT="$Q/out/$id.png" dispatch "${args[@]+"${args[@]}"}" ) > "$Q/out/$id.log" 2>&1 &
+    ( cd "$ROOT" && SHOT="$Q/out/$id.png" exec "$ROOT/remote.sh" __job "${args[@]+"${args[@]}"}" ) > "$Q/out/$id.log" 2>&1 &
     pid=$!
     set +m
     while kill -0 "$pid" 2>/dev/null; do
@@ -262,6 +273,8 @@ submit() {
 
 case ${1:-} in
     serve) serve ;;
+    __job) shift; dispatch "$@" ;;
+    __limit) limit "${2:-}" ;;
     ""|-h|--help) sed -n '2,/^$/s/^# \{0,1\}//p' "$0" ;;
     *) submit "$@" ;;
 esac

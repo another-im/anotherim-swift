@@ -35,8 +35,32 @@ public extension ShapeStyle where Self == LinearGradient {
 }
 
 /// The chat wallpapers' gradient stops, `wallpaper/gradient1…5`.
-public enum Wallpaper {
-    public static let gradient: [Color] = (1...5).map { Color("wallpaper/gradient\($0)", bundle: .module) }
+public enum Wallpaper: String, CaseIterable, Sendable {
+    case plain, gradient
+
+    public static let stops: [Color] = (1...5).map { Color("wallpaper/gradient\($0)", bundle: .module) }
+    /// Where the chosen one is kept (`@AppStorage`): the settings write it, a chat reads it.
+    public static let storageKey = "chatWallpaper"
+}
+
+/// What is behind a conversation: the base colour, or the gradient under its veil.
+public struct WallpaperBackground: View {
+    let wallpaper: Wallpaper
+
+    public init(_ wallpaper: Wallpaper) {
+        self.wallpaper = wallpaper
+    }
+
+    public var body: some View {
+        switch wallpaper {
+        case .plain:
+            Color.wallpaperBase
+
+        case .gradient:
+            LinearGradient(colors: Wallpaper.stops, startPoint: .topLeading, endPoint: .bottomTrailing)
+                .overlay(Color.wallpaperOverlay)
+        }
+    }
 }
 
 /// An avatar's tone. The order is the one the old UI hashed JIDs into

@@ -48,6 +48,10 @@ packages:
     path: Packages/FeatureOnboarding
   FeatureChatList:
     path: Packages/FeatureChatList
+  FeatureCompose:
+    path: Packages/FeatureCompose
+  FeatureConversation:
+    path: Packages/FeatureConversation
   SwiftfulRouting:
     url: https://github.com/SwiftfulThinking/SwiftfulRouting
     majorVersion: 5.3.5
@@ -205,6 +209,18 @@ targets:
         link: true
       - package: FeatureChatList
         product: ChatListUI
+        link: true
+      - package: FeatureCompose
+        product: ComposeCore
+        link: true
+      - package: FeatureCompose
+        product: ComposeUI
+        link: true
+      - package: FeatureConversation
+        product: ConversationCore
+        link: true
+      - package: FeatureConversation
+        product: ConversationUI
         link: true
       # ponytail: the shell runs on fixtures until AnotherIM/Live has clients; then out of the app.
       - package: AnotherModels
@@ -384,6 +400,14 @@ targets:
         product: ChatListCore
       - package: FeatureChatList
         product: ChatListUI
+      - package: FeatureCompose
+        product: ComposeCore
+      - package: FeatureCompose
+        product: ComposeUI
+      - package: FeatureConversation
+        product: ConversationCore
+      - package: FeatureConversation
+        product: ConversationUI
     preBuildScripts:
       - *swiftlint
     postBuildScripts:

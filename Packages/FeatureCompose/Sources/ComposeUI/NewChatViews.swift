@@ -1,0 +1,548 @@
+import AnotherComponents
+import AnotherDesign
+import AnotherModels
+import AnotherModelsFixtures
+import ComposeCore
+import SwiftUI
+
+/// New chat, as Signal has it: New Group, Add Contact and Join Group on
+/// top, the people asking to be contacts, then the account's contacts by
+/// letter with an index, searched by name or address; a typed address that
+/// is no contact can be written to at once. A chosen chat goes out through
+/// `onOpenChat` and the sheet closes.
+public struct NewChatView: View {
+    @State private var model: NewChatModel
+    @State private var requests: ContactRequestsModel
+    @State private var path: [Route] = []
+    @Environment(\.dismiss) private var dismiss
+    let onOpenChat: (ChatID) -> Void
+
+    enum Route: Hashable {
+        case addContact(String), joinGroup(String), newGroup(String), requests
+    }
+
+    public init(model: NewChatModel, onOpenChat: @escaping (ChatID) -> Void) {
+        _model = State(initialValue: model)
+        _requests = State(initialValue: ContactRequestsModel(client: model.client))
+        self.onOpenChat = onOpenChat
+    }
+
+    public var body: some View {
+        @Bindable var model = model
+        NavigationStack(path: $path) {
+            List {
+                if model.showsAccounts, let account = model.account {
+                    Section {
+                        Picker(selection: Binding(get: { account }, set: { picked in Task { await model.choose(account: picked) } })) {
+                            ForEach(model.accounts) { Text(verbatim: $0.jid).tag($0.jid) }
+                        } label: {
+                            Text("Account", bundle: .module)
+                        }
+                        .accessibilityIdentifier("compose.account")
+                    }
+                }
+                if let account = model.account {
+                    Section {
+                        NavigationLink(value: Route.newGroup(account)) { action("New Group", "person.2") }
+                            .accessibilityIdentifier("compose.newGroup")
+                        NavigationLink(value: Route.addContact(account)) { action("Add Contact", "person.badge.plus") }
+                            .accessibilityIdentifier("compose.addContact")
+                        NavigationLink(value: Route.joinGroup(account)) { action("Join Group", "rectangle.stack.badge.person.crop") }
+                            .accessibilityIdentifier("compose.joinGroup")
+                        if !requests.requests.isEmpty {
+                            NavigationLink(value: Route.requests) {
+                                action("Contact Requests", "person.crop.circle.badge.questionmark")
+                                    .badge(requests.requests.count)
+                            }
+                            .accessibilityIdentifier("compose.requests")
+                        }
+                    }
+                }
+                if let offer = model.addressOffer {
+                    Section {
+                        Button { open(model.chat(with: offer)) } label: {
+                            PeerRow(Text(verbatim: offer), subtitle: Text("Write to this address", bundle: .module), avatar: Avatar(name: offer, jid: offer))
+                        }
+                        .accessibilityIdentifier("compose.writeTo")
+                    }
+                }
+                ForEach(model.sections) { section in
+                    Section {
+                        ForEach(section.items) { contact in
+                            Button { open(model.chat(with: contact.jid)) } label: { ContactRow(contact: contact) }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("compose.contact.\(contact.jid)")
+                        }
+                    } header: {
+                        Text(verbatim: section.letter)
+                    }
+                    .modifier(IndexLabel(letter: section.letter))
+                }
+            }
+            .modifier(IndexVisible())
+            .searchable(text: $model.query, prompt: Text("Name or address", bundle: .module))
+            .overlay {
+                if model.isLoaded, model.sections.isEmpty, model.addressOffer == nil {
+                    if model.query.isEmpty {
+                        ContentUnavailableView {
+                            Label { Text("No contacts yet", bundle: .module) } icon: { Image(systemName: "person.2") }
+                        } description: {
+                            Text("Add a contact by their address, or search for one.", bundle: .module)
+                        }
+                    } else {
+                        ContentUnavailableView.search(text: model.query)
+                    }
+                }
+            }
+            .navigationTitle(Text("New Chat", bundle: .module))
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { dismiss() } label: { Text("Cancel", bundle: .module) }
+                }
+            }
+            .navigationDestination(for: Route.self) { route in
+                switch route {
+                case .addContact(let account):
+                    AddContactView(model: AddContactModel(client: model.client, account: account, address: model.query), onDone: open)
+
+                case .joinGroup(let account):
+                    JoinGroupView(model: JoinGroupModel(client: model.client, account: account, address: Address.room(model.query) == nil ? "" : model.query), onDone: open)
+
+                case .newGroup(let account):
+                    NewGroupMembersView(model: NewGroupModel(client: model.client, account: account), onDone: open)
+
+                case .requests:
+                    ContactRequestsView(model: requests, onOpenChat: open)
+                }
+            }
+            .task { await model.load() }
+            .task { await requests.watch() }
+            .alert(Text("Not loaded", bundle: .module), isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
+                Button(role: .cancel) {} label: { Text("OK", bundle: .module) }
+            } message: {
+                Text(verbatim: model.error ?? "")
+            }
+        }
+        #if os(macOS)
+        .frame(minWidth: 420, minHeight: 520)
+        #endif
+    }
+
+    private func action(_ title: LocalizedStringKey, _ symbol: String) -> some View {
+        Label { Text(title, bundle: .module) } icon: { Image(systemName: symbol) }
+    }
+
+    private func open(_ chat: ChatID?) {
+        guard let chat else { return }
+        dismiss()
+        onOpenChat(chat)
+    }
+}
+
+/// A contact: picture with presence, name, their status or address.
+struct ContactRow: View {
+    let contact: Contact
+
+    var body: some View {
+        PeerRow(
+            Text(verbatim: contact.name.isEmpty ? contact.jid : contact.name),
+            subtitle: Text(verbatim: contact.status?.isEmpty == false ? contact.status ?? "" : contact.jid),
+            avatar: Avatar(name: contact.name.isEmpty ? contact.jid : contact.name, jid: contact.jid, presence: contact.presence)
+        ) {
+            if contact.blocked { Tag(Text("Blocked", bundle: .module), style: .tinted(.negative)) }
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+/// Add contact: the address, looked up once the typing stops (its server
+/// must answer), and a name, which their published one stands in for.
+struct AddContactView: View {
+    @State private var model: AddContactModel
+    let onDone: (ChatID) -> Void
+
+    init(model: AddContactModel, onDone: @escaping (ChatID) -> Void) {
+        _model = State(initialValue: model)
+        self.onDone = onDone
+    }
+
+    var body: some View {
+        @Bindable var model = model
+        Form {
+            Section {
+                TextField(text: $model.address, prompt: Text(verbatim: "name@example.org")) { Text("Address", bundle: .module) }
+                    .modifier(AddressInput())
+                    .accessibilityIdentifier("compose.add.address")
+                TextField(text: $model.name, prompt: model.suggestedName.map { Text(verbatim: $0) } ?? Text("Optional", bundle: .module)) {
+                    Text("Name", bundle: .module)
+                }
+                .accessibilityIdentifier("compose.add.name")
+            } footer: {
+                checkLine
+            }
+            Section {
+                Button {
+                    Task { if let chat = await model.save() { onDone(chat) } }
+                } label: {
+                    Text("Add Contact", bundle: .module).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!model.canSave)
+                .keyboardShortcut(.defaultAction)
+                .accessibilityIdentifier("compose.add.save")
+            } footer: {
+                Text("They are asked to share their status with you; you can write to them right away.", bundle: .module)
+            }
+        }
+        .formStyle(.grouped)
+        .navigationTitle(Text("Add Contact", bundle: .module))
+        .task(id: model.jid) {
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            await model.lookUp()
+        }
+        .alert(Text("Not added", bundle: .module), isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
+            Button(role: .cancel) {} label: { Text("OK", bundle: .module) }
+        } message: {
+            Text(verbatim: model.error ?? "")
+        }
+    }
+
+    @ViewBuilder private var checkLine: some View {
+        if !model.address.isEmpty, model.jid == nil {
+            Text("That is not an address.", bundle: .module).foregroundStyle(.negative)
+        } else {
+            switch model.check {
+            case .none: EmptyView()
+            case .checking: Text("Looking them up…", bundle: .module)
+            case .found(let name?): Text("Found: \(name)", bundle: .module).foregroundStyle(.positive)
+            case .found(nil): Text("Their server answers.", bundle: .module).foregroundStyle(.positive)
+            case .failed(let why): Text("Their server cannot be reached: \(why)", bundle: .module).foregroundStyle(.negative)
+            }
+        }
+    }
+}
+
+/// Join group: the address or link, the room's own description, the nick,
+/// a password when it wants one, and the service's directory.
+struct JoinGroupView: View {
+    @State private var model: JoinGroupModel
+    let onDone: (ChatID) -> Void
+
+    init(model: JoinGroupModel, onDone: @escaping (ChatID) -> Void) {
+        _model = State(initialValue: model)
+        self.onDone = onDone
+    }
+
+    var body: some View {
+        @Bindable var model = model
+        Form {
+            Section {
+                TextField(text: $model.address, prompt: Text(verbatim: "room@conference.example.org")) { Text("Address or link", bundle: .module) }
+                    .modifier(AddressInput())
+                    .accessibilityIdentifier("compose.join.address")
+            } footer: {
+                if !model.address.isEmpty, model.room == nil {
+                    Text("That is not a group address.", bundle: .module).foregroundStyle(.negative)
+                }
+            }
+            if let preview = model.preview {
+                Section {
+                    VStack(alignment: .leading, spacing: Space.tight) {
+                        Text(verbatim: preview.name.isEmpty ? preview.jid : preview.name).font(.headline)
+                        if !preview.description.isEmpty { Text(verbatim: preview.description) }
+                        Text(verbatim: flags(preview)).font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            Section {
+                TextField(text: $model.nick) { Text("Nickname", bundle: .module) }
+                    .accessibilityIdentifier("compose.join.nick")
+                if model.needsPassword {
+                    SecureField(text: $model.password) { Text("Password", bundle: .module) }
+                }
+            }
+            Section {
+                Button {
+                    Task { if let chat = await model.join() { onDone(chat) } }
+                } label: {
+                    Text("Join", bundle: .module).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!model.canJoin)
+                .keyboardShortcut(.defaultAction)
+                .accessibilityIdentifier("compose.join.join")
+            }
+            directory
+        }
+        .formStyle(.grouped)
+        .navigationTitle(Text("Join Group", bundle: .module))
+        .task { await model.start() }
+        .task(id: model.room) {
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            await model.lookUp()
+        }
+        .alert(Text("Not joined", bundle: .module), isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
+            Button(role: .cancel) {} label: { Text("OK", bundle: .module) }
+        } message: {
+            Text(verbatim: model.error ?? "")
+        }
+    }
+
+    private var directory: some View {
+        @Bindable var model = model
+        return Section {
+            HStack {
+                TextField(text: $model.service) { Text("Service", bundle: .module) }
+                    .modifier(AddressInput())
+                Button { Task { await model.browse() } } label: { Text("Browse", bundle: .module) }
+                    .disabled(model.service.isEmpty || model.isBrowsing)
+                    .accessibilityIdentifier("compose.join.browse")
+            }
+            if model.isBrowsing { ProgressView() }
+            if let why = model.browseError {
+                Text("Could not list the groups: \(why)", bundle: .module).foregroundStyle(.secondary)
+            } else if model.rooms?.isEmpty == true {
+                Text("That service lists no groups.", bundle: .module).foregroundStyle(.secondary)
+            }
+            ForEach(model.rooms ?? []) { room in
+                Button { model.pick(room) } label: {
+                    PeerRow(Text(verbatim: room.name.isEmpty ? room.jid : room.name), subtitle: Text(verbatim: room.jid), avatar: Avatar(name: room.name.isEmpty ? room.jid : room.name, jid: room.jid, shape: .room)) {
+                        if let count = room.occupants { Text(verbatim: "\(count)").foregroundStyle(.secondary) }
+                        if model.room == room.jid { SelectionMark(true) }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        } header: {
+            Text("Directory", bundle: .module)
+        }
+    }
+
+    private func flags(_ preview: RoomPreview) -> String {
+        var parts: [String] = []
+        if let count = preview.occupants { parts.append(String(localized: "\(count) people", bundle: .module)) }
+        if preview.passwordProtected { parts.append(String(localized: "password", bundle: .module)) }
+        if preview.membersOnly { parts.append(String(localized: "members only", bundle: .module)) }
+        if preview.archived { parts.append(String(localized: "history kept", bundle: .module)) }
+        return parts.joined(separator: " · ")
+    }
+}
+
+/// New group, first step: whom to add, ticked, the chosen in a strip on top.
+struct NewGroupMembersView: View {
+    @State private var model: NewGroupModel
+    let onDone: (ChatID) -> Void
+
+    init(model: NewGroupModel, onDone: @escaping (ChatID) -> Void) {
+        _model = State(initialValue: model)
+        self.onDone = onDone
+    }
+
+    var body: some View {
+        @Bindable var model = model
+        List {
+            if !model.chosen.isEmpty {
+                Section {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: Space.small) {
+                            ForEach(model.chosen) { contact in
+                                Button { model.toggle(contact) } label: {
+                                    Pill {
+                                        Text(verbatim: contact.name.isEmpty ? contact.jid : contact.name)
+                                        Image(systemName: "xmark.circle.fill")
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+            }
+            ForEach(model.sections) { section in
+                Section {
+                    ForEach(section.items) { contact in
+                        Button { model.toggle(contact) } label: {
+                            HStack {
+                                ContactRow(contact: contact)
+                                SelectionMark(model.isSelected(contact))
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(model.isSelected(contact) ? .isSelected : [])
+                        .accessibilityIdentifier("compose.member.\(contact.jid)")
+                    }
+                } header: {
+                    Text(verbatim: section.letter)
+                }
+                .modifier(IndexLabel(letter: section.letter))
+            }
+        }
+        .modifier(IndexVisible())
+        .searchable(text: $model.query, prompt: Text("Name or address", bundle: .module))
+        .navigationTitle(Text("Add Members", bundle: .module))
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                NavigationLink {
+                    NewGroupDetailsView(model: model, onDone: onDone)
+                } label: {
+                    Text("Next", bundle: .module)
+                }
+                .accessibilityIdentifier("compose.group.next")
+            }
+        }
+        .task { await model.load() }
+    }
+}
+
+/// New group, second step: the picture, the name, a description, the kind,
+/// encryption for a private group, a channel's address, the nick.
+struct NewGroupDetailsView: View {
+    let model: NewGroupModel
+    let onDone: (ChatID) -> Void
+    @State private var created: CreatedGroup?
+
+    var body: some View {
+        @Bindable var model = model
+        Form {
+            Section {
+                HStack {
+                    Spacer()
+                    EditableAvatar(
+                        Avatar(name: model.name.isEmpty ? "?" : model.name, jid: model.name, image: model.avatar.flatMap(Image.init(data:)), shape: .room),
+                        size: AvatarSize.profile,
+                        onPick: { model.avatar = $0 },
+                        onRemove: model.avatar == nil ? nil : { model.avatar = nil }
+                    )
+                    Spacer()
+                }
+                .listRowBackground(Color.clear)
+            }
+            Section {
+                TextField(text: $model.name) { Text("Group name", bundle: .module) }
+                    .accessibilityIdentifier("compose.group.name")
+                TextField(text: $model.details, axis: .vertical) { Text("Description", bundle: .module) }
+                    .lineLimit(1 ... 4)
+            }
+            Section {
+                Picker(selection: $model.kind) {
+                    Text("Private group", bundle: .module).tag(NewGroup.Kind.privateGroup)
+                    Text("Public channel", bundle: .module).tag(NewGroup.Kind.publicChannel)
+                } label: {
+                    Text("Kind", bundle: .module)
+                }
+                .accessibilityIdentifier("compose.group.kind")
+                if model.kind == .privateGroup {
+                    Toggle(isOn: $model.encrypted) { Text("End-to-end encryption", bundle: .module) }
+                        .accessibilityIdentifier("compose.group.encrypted")
+                } else {
+                    TextField(text: $model.localpart, prompt: Text(verbatim: "weekend-walks")) { Text("Address", bundle: .module) }
+                        .modifier(AddressInput())
+                        .accessibilityIdentifier("compose.group.address")
+                }
+            } footer: {
+                model.kind == .privateGroup
+                    ? Text("Only invited people can join, and members see each other's addresses.", bundle: .module)
+                    : Text("Anyone can find and join it. End-to-end encryption is not available, and only moderators see addresses.", bundle: .module)
+            }
+            Section {
+                TextField(text: $model.nick) { Text("Your nickname", bundle: .module) }
+            }
+            Section {
+                Button {
+                    Task {
+                        guard let group = await model.create() else { return }
+                        if group.notes.isEmpty { onDone(ChatID(account: model.account, jid: group.room)) } else { created = group }
+                    }
+                } label: {
+                    HStack {
+                        Spacer()
+                        if model.isCreating { ProgressView().controlSize(.small) }
+                        Text("Create", bundle: .module)
+                        Spacer()
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!model.canCreate)
+                .keyboardShortcut(.defaultAction)
+                .accessibilityIdentifier("compose.group.create")
+            } footer: {
+                if !model.chosen.isEmpty {
+                    Text("\(model.chosen.count) people will be invited.", bundle: .module)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .disabled(model.isCreating)
+        .navigationTitle(Text("New Group", bundle: .module))
+        .alert(Text("Not created", bundle: .module), isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
+            Button(role: .cancel) {} label: { Text("OK", bundle: .module) }
+        } message: {
+            Text(verbatim: model.error ?? "")
+        }
+        .alert(Text("The group is made", bundle: .module), isPresented: Binding(get: { created != nil }, set: { if !$0 { created = nil } }), presenting: created) { group in
+            Button { onDone(ChatID(account: model.account, jid: group.room)) } label: { Text("Open", bundle: .module) }
+        } message: { group in
+            Text(verbatim: group.notes.joined(separator: "\n"))
+        }
+    }
+}
+
+// MARK: Platform pieces
+
+/// An address field: no capitals, no corrections, the email keyboard.
+struct AddressInput: ViewModifier {
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        content
+            .keyboardType(.emailAddress)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+        #else
+        content.autocorrectionDisabled()
+        #endif
+    }
+}
+
+/// The letter a section shows in the list's index, on iOS 26 and later.
+struct IndexLabel: ViewModifier {
+    let letter: String
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26, macOS 26, *) {
+            content.sectionIndexLabel(Text(verbatim: letter))
+        } else {
+            content
+        }
+    }
+}
+
+/// The index at the list's edge, on iOS 26 and later; the Mac has none.
+struct IndexVisible: ViewModifier {
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        if #available(iOS 26, *) {
+            content.listSectionIndexVisibility(.visible)
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
+    }
+}
+
+#Preview("New chat") {
+    NewChatView(model: NewChatModel(client: .fixture())) { _ in }
+}
+
+#Preview("New group") {
+    NavigationStack {
+        NewGroupMembersView(model: NewGroupModel(client: .fixture(), account: Fixtures.account)) { _ in }
+    }
+}

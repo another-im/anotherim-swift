@@ -4,10 +4,26 @@ import AnotherModels
 import AnotherModelsFixtures
 import ChatListCore
 import ChatListUI
+import ComposeCore
+import ComposeUI
+import ConversationCore
+import ConversationUI
 import OnboardingUI
 import SettingsCore
 import SettingsUI
 import SwiftUI
+
+/// What leaves the features for the backend: their clients, and a call to start.
+struct ShellClients {
+    var settings: SettingsClient
+    var accounts: AccountsClient
+    var onboarding: OnboardingClient
+    var chatList: ChatListClient
+    var conversation: ConversationClient
+    var compose: ComposeClient
+    var avatars: AvatarPictures
+    var call: @MainActor (ChatID, Bool) -> Void
+}
 
 /// What the list column shows: the tabs of a phone, the sidebar's switch elsewhere.
 enum ShellSection: Hashable {
@@ -16,77 +32,81 @@ enum ShellSection: Hashable {
 
 /// The new UI's frame (the UI redesign's decisions). A phone gets the tabs
 /// Chats · Calls · Settings. The Mac and a wide iPad get one split view, the
-/// list beside the chat, with Chats | Calls switched at the foot of the list
-/// and Settings in their own window (Mac) or a sheet (iPad): a TabView
-/// sidebar around a split view nests two sidebars, and on the Mac the list
-/// column slid under the chat. Feature screens fill it as they come; until
-/// then fixtures.
+/// list beside the chat, with Chats | Calls switched in the list's toolbar
+/// (Mac) or at its foot (iPad) and Settings in their own window (Mac) or a
+/// sheet (iPad): a TabView sidebar around a split view nests two sidebars,
+/// and on the Mac the list column slid under the chat. Features never see
+/// each other: the shell carries a chat from the list, a search hit or New
+/// Chat into the conversation, and a message to forward into the picker.
 struct AppShell: View {
-    let settings: SettingsClient
-    let accounts: AccountsClient
-    let onboarding: OnboardingClient
+    let clients: ShellClients
     @State private var chats: ChatListModel
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var width
     #endif
 
-    init(settings: SettingsClient, accounts: AccountsClient, onboarding: OnboardingClient, chatList: ChatListClient) {
-        (self.settings, self.accounts, self.onboarding) = (settings, accounts, onboarding)
-        _chats = State(initialValue: ChatListModel(client: chatList))
+    init(clients: ShellClients) {
+        self.clients = clients
+        _chats = State(initialValue: ChatListModel(client: clients.chatList))
     }
 
     var body: some View {
         Group {
             #if os(iOS)
             if width == .compact {
-                PhoneTabs(settings: settings, accounts: accounts, onboarding: onboarding, chats: chats)
+                PhoneTabs(clients: clients, chats: chats)
             } else {
-                Columns(section: nil, settings: settings, accounts: accounts, onboarding: onboarding, chats: chats)
+                Columns(section: nil, clients: clients, chats: chats)
             }
             #else
-            Columns(section: nil, settings: settings, accounts: accounts, onboarding: onboarding, chats: chats)
+            Columns(section: nil, clients: clients, chats: chats)
             #endif
         }
+        .environment(\.avatarPictures, clients.avatars)
         .tint(.accent)
     }
 }
 
 #if os(iOS)
 private struct PhoneTabs: View {
-    let settings: SettingsClient
-    let accounts: AccountsClient
-    let onboarding: OnboardingClient
+    let clients: ShellClients
     let chats: ChatListModel
     @State private var addingAccount = false
 
     var body: some View {
         TabView {
-            Tab("Chats", systemImage: "message") { Columns(section: .chats, settings: settings, accounts: accounts, onboarding: onboarding, chats: chats) }
+            Tab("Chats", systemImage: "message") { Columns(section: .chats, clients: clients, chats: chats) }
                 .badge(chats.totalUnread)
-            Tab("Calls", systemImage: "phone") { Columns(section: .calls, settings: settings, accounts: accounts, onboarding: onboarding, chats: chats) }
-            Tab("Settings", systemImage: "gear") { SettingsView(settings: settings, accounts: accounts, onAddAccount: { addingAccount = true }) }
+            Tab("Calls", systemImage: "phone") { Columns(section: .calls, clients: clients, chats: chats) }
+            Tab("Settings", systemImage: "gear") { SettingsView(settings: clients.settings, accounts: clients.accounts, onAddAccount: { addingAccount = true }) }
         }
         .modifier(MinimizeTabBarOnScroll())
-        .sheet(isPresented: $addingAccount) { AddAccountView(client: onboarding) }
+        .sheet(isPresented: $addingAccount) { AddAccountView(client: clients.onboarding) }
     }
 }
 #endif
+
+/// A chat to open, and where in it: a search hit's message.
+private struct OpenChat: Hashable {
+    var id: ChatID
+    var jump: Int64?
+}
 
 /// The list beside the chat (collapsing to one stack on a phone by itself),
 /// the chat's info in an inspector. `section` nil: the list switches itself.
 private struct Columns: View {
     let section: ShellSection?
-    let settings: SettingsClient
-    let accounts: AccountsClient
-    let onboarding: OnboardingClient
+    let clients: ShellClients
     let chats: ChatListModel
     @State private var picked: ShellSection = .chats
     // -ShellChat <jid> and -ShellInfo YES open a chat and its info at launch,
     // for screenshots where nothing taps (the Mac).
-    @State private var selection = UserDefaults.standard.string(forKey: "ShellChat").map { ChatID(account: Fixtures.account, jid: $0) }
+    @State private var selection = UserDefaults.standard.string(forKey: "ShellChat").map { ChatID(account: UserDefaults.standard.string(forKey: "ShellAccount") ?? Fixtures.account, jid: $0) }
+    @State private var jump: (chat: ChatID, key: Int64)?
     @State private var showsInfo = UserDefaults.standard.bool(forKey: "ShellInfo")
     @State private var showsSettings = false
     @State private var addingAccount = false
+    @State private var composing = false
 
     private var shown: ShellSection { section ?? picked }
 
@@ -114,17 +134,61 @@ private struct Columns: View {
                         ToolbarItem { Button("Settings", systemImage: "gear") { showsSettings = true } }
                         #endif
                     }
+                    if shown == .chats {
+                        ToolbarItem(placement: .primaryAction) {
+                            Button("New Chat", systemImage: "square.and.pencil") { composing = true }
+                                .keyboardShortcut("n", modifiers: .command)
+                                .accessibilityIdentifier("chatlist.compose")
+                        }
+                    }
                 }
                 .sheet(isPresented: $showsSettings) {
-                    SettingsView(settings: settings, accounts: accounts, onAddAccount: { addingAccount = true })
-                        .sheet(isPresented: $addingAccount) { AddAccountView(client: onboarding) }
+                    SettingsView(settings: clients.settings, accounts: clients.accounts, onAddAccount: { addingAccount = true })
+                        .sheet(isPresented: $addingAccount) { AddAccountView(client: clients.onboarding) }
+                }
+                .sheet(isPresented: $composing) {
+                    NewChatView(model: NewChatModel(client: clients.compose)) { chat in
+                        jump = nil
+                        selection = chat
+                    }
+                    #if os(macOS)
+                    .frame(minWidth: 420, minHeight: 520)
+                    #endif
                 }
         } detail: {
-            if shown == .chats, let chat = selection.flatMap(chats.chat) {
-                ChatPlaceholder(chat: chat, showsInfo: $showsInfo)
+            if shown == .chats, let chat = selection {
+                conversation(chat)
+                    .id(OpenChat(id: chat, jump: jump?.chat == chat ? jump?.key : nil))
             } else {
                 ContentUnavailableView(shown == .chats ? "No chat selected" : "No call selected", systemImage: shown == .chats ? "bubble.left.and.bubble.right" : "phone")
             }
+        }
+    }
+
+    private func conversation(_ chat: ChatID) -> some View {
+        let row = chats.chat(chat)
+        let header = ChatHeader(title: row?.title ?? chats.title(of: chat), isRoom: row?.isRoom ?? false, isSelf: row?.isSelf ?? false, encrypted: row?.encrypted ?? false)
+        return ConversationView(
+            model: ConversationModel(chat: chat, client: clients.conversation, header: header),
+            jumpTo: jump?.chat == chat ? jump?.key : nil,
+            onInfo: { showsInfo.toggle() },
+            onCall: { video in clients.call(chat, video) },
+            recipientPicker: { onDone in
+                AnyView(RecipientPicker(
+                    title: Text("Forward"), action: Text("Send"), client: clients.compose, account: chat.account,
+                    model: RecipientPickerModel(), onDone: onDone
+                ))
+            }
+        )
+        .inspector(isPresented: $showsInfo) {
+            ScrollView {
+                PeerHeader(
+                    Text(verbatim: header.title), subtitle: Text(verbatim: chat.jid),
+                    avatar: Avatar(name: header.title, jid: chat.jid, account: chat.account, shape: header.isRoom ? .room : .person), size: .large
+                )
+                .padding(.vertical, Space.large)
+            }
+            .inspectorColumnWidth(min: 260, ideal: 320)
         }
     }
 
@@ -140,52 +204,15 @@ private struct Columns: View {
     @ViewBuilder private var list: some View {
         switch shown {
         case .chats:
-            ChatListView(model: chats, selection: $selection)
+            ChatListView(model: chats, selection: $selection) { chat, key in
+                jump = (chat, key)
+                selection = chat
+            }
 
         case .calls:
             ContentUnavailableView("Calls", systemImage: "phone", description: Text(verbatim: "FeatureCalls, phase 5"))
                 .navigationTitle("Calls")
         }
-    }
-}
-
-/// Stands in for FeatureConversation: the header, the info button, the inspector.
-private struct ChatPlaceholder: View {
-    let chat: ChatSummary
-    @Binding var showsInfo: Bool
-
-    private var avatar: Avatar {
-        Avatar(name: chat.title, jid: chat.id.jid, shape: chat.isRoom ? .room : .person, presence: chat.presence)
-    }
-
-    var body: some View {
-        ContentUnavailableView(chat.title, systemImage: "text.bubble", description: Text(verbatim: "FeatureConversation, phase 3"))
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color.wallpaperBase.ignoresSafeArea())
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    PeerHeader(Text(verbatim: chat.title), subtitle: chat.isRoom ? nil : Text(verbatim: "online"), avatar: avatar, size: .compact)
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    Button("Info", systemImage: "info.circle") { showsInfo.toggle() }
-                }
-            }
-            // The window's name (Window menu, Mission Control); the header shows it.
-            .navigationTitle(chat.title)
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            // A chat takes the whole screen on a phone, as in every messenger.
-            .toolbar(.hidden, for: .tabBar)
-            #else
-            .toolbar(removing: .title)
-            #endif
-            .inspector(isPresented: $showsInfo) {
-                ScrollView {
-                    PeerHeader(Text(verbatim: chat.title), subtitle: Text(verbatim: chat.id.jid), avatar: avatar, size: .large)
-                        .padding(.vertical, Space.large)
-                }
-                .inspectorColumnWidth(min: 260, ideal: 320)
-            }
     }
 }
 

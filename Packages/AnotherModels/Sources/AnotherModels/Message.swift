@@ -22,6 +22,16 @@ public struct MessageItem: Identifiable, Hashable, Sendable {
     public var failReason: String?
     public var edited: Bool
     public var encryption: Encryption
+    /// The body's XEP-0393 styling; nil draws it plain.
+    public var styled: [StyledBlock]?
+    public var mentions: [Mention] = []
+    /// It names us (libtacky's rules: noping, roles, our nick).
+    public var mentionsMe = false
+    /// OMEMO from a device not trusted (yet).
+    public var untrustedSender = false
+    public var links: [LinkPreview] = []
+    /// Earlier forms are kept (`revisions` lists them).
+    public var hasHistory = false
 
     public init(
         key: Int64, ownID: String = "", sender: Sender, kind: Kind = .text, body: String = "",

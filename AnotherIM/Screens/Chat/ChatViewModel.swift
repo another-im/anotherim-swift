@@ -1,4 +1,5 @@
 import Combine
+import ConversationCore
 import Foundation
 import SwiftUI
 import UIKit

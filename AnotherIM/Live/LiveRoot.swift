@@ -1,3 +1,6 @@
+import AnotherComponents
+import AnotherModels
+import AnotherModelsFixtures
 import LockCore
 import LockUI
 import OnboardingUI
@@ -25,7 +28,7 @@ struct LiveRoot: View {
             WelcomeView(client: .live(env))
 
         case .main:
-            AppShell(settings: .live(env), accounts: .live(env), onboarding: .live(env), chatList: .live(env))
+            AppShell(clients: .live(env))
                 .id(env.clientScopeRevision)
 
         case .failed(let reason):
@@ -37,5 +40,31 @@ struct LiveRoot: View {
                 Button("Try Again") { Task { await env.retryBootstrap() } }
             }
         }
+    }
+}
+
+extension ShellClients {
+    /// The backend's clients; calls go to the calls model (a stub on the Mac until phase 5).
+    @MainActor
+    static func live(_ env: AppEnvironment) -> ShellClients {
+        ShellClients(
+            settings: .live(env), accounts: .live(env), onboarding: .live(env), chatList: .live(env),
+            conversation: .live(env), compose: .live(env), avatars: .live(env),
+            call: { chat, video in
+                #if os(iOS)
+                guard let calls = env.calls, let peer = try? BareJID(chat.jid), let account = try? BareJID(chat.account) else { return }
+                Task { await calls.startCall(to: peer, account: account, video: video) }
+                #endif
+            }
+        )
+    }
+
+    /// Every client on fixtures (`-ShellFixtures YES`).
+    @MainActor
+    static func fixture() -> ShellClients {
+        ShellClients(
+            settings: .fixture(), accounts: .fixture(), onboarding: .fixture(), chatList: .fixture(),
+            conversation: .fixture(), compose: .fixture(), avatars: .none, call: { _, _ in }
+        )
     }
 }

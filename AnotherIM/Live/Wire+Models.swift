@@ -16,21 +16,20 @@ extension MessageItem {
         let content = wire.content
         var kind = MessageItem.Kind.text
         var attachments: [Attachment] = []
+        var body = wire.body
         if wire.retracted {
             kind = .retracted
-        } else if !wire.unreadable.isEmpty || content?.type == .unreadable {
+        } else if wire.isUnreadableRun {
+            kind = .unreadable(count: max(1, content?.count ?? 1))
+        } else if !wire.unreadable.isEmpty {
             kind = .unreadable(count: 1)
         } else if let content {
             switch content.type {
             case .media:
                 kind = .media
-                attachments = content.attachments.map { file in
-                    Attachment(
-                        kind: Attachment.Kind(kind: file.kind, type: file.type, mime: file.mime),
-                        name: file.name, mime: file.mime, size: file.size > 0 ? file.size : nil,
-                        duration: file.durationMilliseconds > 0 ? Double(file.durationMilliseconds) / 1000 : nil
-                    )
-                }
+                body = content.caption.isEmpty ? wire.body : content.caption
+                attachments = content.attachments.map(Attachment.init)
+                if attachments.count == 1, attachments[0].kind == .sticker { kind = .sticker(emoji: body.isEmpty ? nil : body) }
 
             case .call:
                 kind = .call(CallLog(state: content.state, direction: content.direction, video: content.video, durationMilliseconds: content.durationMilliseconds))
@@ -48,15 +47,90 @@ extension MessageItem {
                 kind = .text
             }
         }
+        var reply: Reply?
+        if wire.replyToTimestamp != 0 || !wire.replyID.isEmpty {
+            let author = wire.replyAuthorJID
+            let name = author == me ? "You" : (RoomAddress.nick(ofOccupant: author) ?? author.split(separator: "@").first.map(String.init) ?? author)
+            let symbol: String? = switch wire.replyKind {
+            case "image": "photo"
+            case "video", "video_note": "video"
+            case "audio", "voice": "mic"
+            case "file": "doc"
+            case "sticker": "face.smiling"
+            default: nil
+            }
+            reply = Reply(
+                key: wire.replyToTimestamp == 0 ? nil : wire.replyToTimestamp, author: name, authorJID: author,
+                preview: MessagePreview(symbol: symbol, text: wire.replyBody)
+            )
+        }
         self.init(
             key: wire.timestamp,
             ownID: wire.ownID,
             sender: sender,
             kind: kind,
-            body: wire.body,
+            body: body,
             attachments: attachments,
+            reply: reply,
+            forward: wire.forwardAuthor.isEmpty ? nil : Forward(author: wire.forwardAuthor, date: wire.forwardDate > 0 ? Date(timeIntervalSince1970: Double(wire.forwardDate)) : nil),
+            reactions: wire.reactions.sorted { $0.key < $1.key }.map { Reaction(emoji: $0.key, reactors: $0.value.reactors, mine: $0.value.mine) },
             delivery: mine ? Delivery(server: wire.serverStatus, remote: wire.remoteStatus) : nil,
-            edited: wire.edited
+            failReason: wire.serverStatus == "failed" ? [wire.error, wire.failReason].first { !$0.isEmpty } : nil,
+            edited: wire.edited,
+            encryption: wire.encryption == "omemo" ? .omemo : .none
+        )
+        styled = Self.styled(wire.styled)
+        mentions = wire.mentions.compactMap { mention in
+            guard mention.end > mention.begin else { return nil }
+            return Mention(range: mention.begin ..< mention.end, target: mention.jid ?? mention.uri)
+        }
+        mentionsMe = wire.mentionsMe
+        untrustedSender = wire.raw["untrusted_sender"].boolValue
+        hasHistory = wire.hasHistory
+        links = wire.raw["link_metadata"].arrayValue.compactMap { item in
+            guard let url = URL(string: item["url"].stringValue) else { return nil }
+            return LinkPreview(
+                url: url, title: item["title"].stringValue, summary: item["description"].stringValue,
+                site: item["site"].stringValue, image: Self.dataURI(item["image"].stringValue)
+            )
+        }
+    }
+
+    /// libtacky's `styled` tree (XEP-0393), nil when the row has none.
+    static func styled(_ value: JSONValue) -> [StyledBlock]? {
+        let blocks = value.arrayValue
+        guard !blocks.isEmpty else { return nil }
+        return blocks.map(block)
+    }
+
+    private static func block(_ value: JSONValue) -> StyledBlock {
+        switch value["kind"].stringValue {
+        case "quote": .quote(value["blocks"].arrayValue.map(block))
+        case "pre": .pre(value["text"].stringValue)
+        default: .plain(value["runs"].arrayValue.map { run in
+            StyledRun(text: run["text"].stringValue, styles: Set(run["styles"].stringArray.compactMap(StyledRun.Style.init(rawValue:))), marker: run["marker"].boolValue)
+        })
+        }
+    }
+
+    /// A `data:` URI's bytes.
+    static func dataURI(_ text: String) -> Data? {
+        guard text.hasPrefix("data:"), let comma = text.firstIndex(of: ",") else { return nil }
+        let payload = String(text[text.index(after: comma)...])
+        return text[..<comma].hasSuffix(";base64") ? Data(base64Encoded: payload) : payload.removingPercentEncoding?.data(using: .utf8)
+    }
+}
+
+extension Attachment {
+    /// A file of a row: its box from the thumbnail's sides, its tiny preview from the data URI.
+    init(_ file: TackyAttachment) {
+        self.init(
+            kind: Attachment.Kind(kind: file.kind, type: file.type, mime: file.mime),
+            name: file.name, mime: file.mime, size: file.size > 0 ? file.size : nil,
+            aspect: file.thumbWidth > 0 && file.thumbHeight > 0 ? Double(file.thumbWidth) / Double(file.thumbHeight) : nil,
+            duration: file.durationMilliseconds > 0 ? Double(file.durationMilliseconds) / 1000 : nil,
+            thumbnail: MessageItem.dataURI(file.thumb),
+            url: URL(string: file.url)
         )
     }
 }

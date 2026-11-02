@@ -38,6 +38,8 @@ struct AnotherIMApp: App {
                 ComponentGallery()
             } else if UserDefaults.standard.bool(forKey: "DesignGallery") {
                 DesignGallery()
+            } else if UserDefaults.standard.bool(forKey: "ShellFixtures") {
+                AppShell(clients: .fixture())
             } else {
                 rootScreen
             }

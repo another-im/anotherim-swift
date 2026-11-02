@@ -5,9 +5,11 @@ import ConversationCore
 import SwiftUI
 
 /// What the screen does that the cell asks for: forward (the shell picks
-/// the chats), show a message's info, open the emoji picker.
+/// the chats), show a message's info, open the emoji picker, show a picture
+/// or video (the shell's viewer; Quick Look without one).
 struct MessageActions {
     var forward: (MessageItem) -> Void = { _ in }
+    var openMedia: ((MessageItem, Int) -> Void)?
     var info: (MessageItem) -> Void = { _ in }
     var moreReactions: (MessageItem) -> Void = { _ in }
 }

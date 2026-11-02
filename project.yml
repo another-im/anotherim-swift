@@ -54,6 +54,8 @@ packages:
     path: Packages/FeatureConversation
   FeatureChatDetails:
     path: Packages/FeatureChatDetails
+  FeatureMedia:
+    path: Packages/FeatureMedia
   SwiftfulRouting:
     url: https://github.com/SwiftfulThinking/SwiftfulRouting
     majorVersion: 5.3.5
@@ -229,6 +231,12 @@ targets:
         link: true
       - package: FeatureChatDetails
         product: ChatDetailsUI
+        link: true
+      - package: FeatureMedia
+        product: MediaCore
+        link: true
+      - package: FeatureMedia
+        product: MediaUI
         link: true
       # ponytail: the shell runs on fixtures until AnotherIM/Live has clients; then out of the app.
       - package: AnotherModels
@@ -420,6 +428,10 @@ targets:
         product: ChatDetailsCore
       - package: FeatureChatDetails
         product: ChatDetailsUI
+      - package: FeatureMedia
+        product: MediaCore
+      - package: FeatureMedia
+        product: MediaUI
     preBuildScripts:
       - *swiftlint
     postBuildScripts:

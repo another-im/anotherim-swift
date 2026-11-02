@@ -10,8 +10,7 @@ extension ConversationClient {
     /// is read, which the screen does first.
     @MainActor
     // swiftlint:disable:next function_body_length
-    static func live(_ env: AppEnvironment) -> ConversationClient {
-        let context = LiveConversations(env)
+    static func live(_ env: AppEnvironment, context: LiveConversations) -> ConversationClient {
 
         return ConversationClient(
             header: { chat in await context.header(chat) },
@@ -248,7 +247,7 @@ extension ConversationClient {
 /// rooms, their members, the wire rows behind the items (for a reply's ids
 /// and the files), and a header channel per open chat.
 @MainActor
-private final class LiveConversations {
+final class LiveConversations {
     let env: AppEnvironment
     private var rooms = Set<ChatID>()
     private var selves = Set<ChatID>()

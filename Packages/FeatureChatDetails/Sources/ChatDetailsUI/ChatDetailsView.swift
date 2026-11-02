@@ -15,6 +15,8 @@ public struct ChatDetailsView: View {
     let onCall: ((Bool) -> Void)?
     let onSecurity: (() -> Void)?
     let invitePicker: ((@escaping ([String]) -> Void) -> AnyView)?
+    /// The chat's media (the shell's, from the media feature), under the top.
+    let media: AnyView?
     let onGone: () -> Void
 
     @State private var rosterName = ""
@@ -35,10 +37,10 @@ public struct ChatDetailsView: View {
 
     public init(
         model: ChatDetailsModel, onCall: ((Bool) -> Void)? = nil, onSecurity: (() -> Void)? = nil,
-        invitePicker: ((@escaping ([String]) -> Void) -> AnyView)? = nil, onGone: @escaping () -> Void = {}
+        invitePicker: ((@escaping ([String]) -> Void) -> AnyView)? = nil, media: AnyView? = nil, onGone: @escaping () -> Void = {}
     ) {
         _model = State(initialValue: model)
-        (self.onCall, self.onSecurity, self.invitePicker, self.onGone) = (onCall, onSecurity, invitePicker, onGone)
+        (self.onCall, self.onSecurity, self.invitePicker, self.media, self.onGone) = (onCall, onSecurity, invitePicker, media, onGone)
     }
 
     private var header: ChatHeader { model.header }
@@ -47,6 +49,7 @@ public struct ChatDetailsView: View {
     public var body: some View {
         Form {
             top
+            if let media { media }
             if let room = details.room { roomSection(room) }
             if let contact = details.contact { contactSections(contact) }
             if !header.isSelf { encryption }

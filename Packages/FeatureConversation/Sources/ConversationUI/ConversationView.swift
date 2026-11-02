@@ -16,6 +16,7 @@ public struct ConversationView: View {
     let onInfo: () -> Void
     let onCall: (Bool) -> Void
     let recipientPicker: (@escaping ([ChatID]) -> Void) -> AnyView
+    let onOpenMedia: ((MessageItem, Int) -> Void)?
     @AppStorage(Wallpaper.storageKey) private var wallpaper = Wallpaper.plain
     @FocusState private var focused: Bool
     @State private var forwarding: [MessageItem]?
@@ -30,13 +31,15 @@ public struct ConversationView: View {
         jumpTo: Int64? = nil,
         onInfo: @escaping () -> Void = {},
         onCall: @escaping (Bool) -> Void = { _ in },
-        recipientPicker: @escaping (@escaping ([ChatID]) -> Void) -> AnyView = { _ in AnyView(EmptyView()) }
+        recipientPicker: @escaping (@escaping ([ChatID]) -> Void) -> AnyView = { _ in AnyView(EmptyView()) },
+        onOpenMedia: ((MessageItem, Int) -> Void)? = nil
     ) {
         _model = State(initialValue: model)
         self.jumpTo = jumpTo
         self.onInfo = onInfo
         self.onCall = onCall
         self.recipientPicker = recipientPicker
+        self.onOpenMedia = onOpenMedia
     }
 
     private let jumpTo: Int64?
@@ -51,6 +54,7 @@ public struct ConversationView: View {
             .environment(model)
             .environment(\.messageActions, MessageActions(
                 forward: { forwarding = [$0] },
+                openMedia: onOpenMedia,
                 info: { info = $0 },
                 moreReactions: { reacting = $0 }
             ))

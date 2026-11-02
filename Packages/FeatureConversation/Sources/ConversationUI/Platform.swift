@@ -10,11 +10,7 @@ import AppKit
 
 enum Platform {
     static func image(_ data: Data) -> Image? {
-        #if canImport(UIKit)
-        UIImage(data: data).map(Image.init(uiImage:))
-        #else
-        NSImage(data: data).map(Image.init(nsImage:))
-        #endif
+        Image(data: data)
     }
 
     static func copy(_ text: String) {

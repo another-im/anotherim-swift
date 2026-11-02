@@ -97,12 +97,14 @@ struct MediaTile: View {
     let index: Int
     let attachment: Attachment
     @Environment(ConversationModel.self) private var model
+    @Environment(\.messageActions) private var actions
     @State private var image: Image?
     @State private var opened: URL?
 
     var body: some View {
         MediaFollower(message: message, index: index) { state in
             Button {
+                if let openMedia = actions.openMedia, attachment.kind != .sticker { return openMedia(message, index) }
                 switch state {
                 case .loaded(let file, _): opened = file
                 case .remote, .failed: Task { await model.fetchMedia(message, index) }

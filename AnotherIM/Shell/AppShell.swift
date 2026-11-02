@@ -10,6 +10,8 @@ import ComposeCore
 import ComposeUI
 import ConversationCore
 import ConversationUI
+import MediaCore
+import MediaUI
 import OnboardingUI
 import SettingsCore
 import SettingsUI
@@ -24,6 +26,7 @@ struct ShellClients {
     var conversation: ConversationClient
     var compose: ComposeClient
     var details: ChatDetailsClient
+    var media: MediaClient
     var avatars: AvatarPictures
     var call: @MainActor (ChatID, Bool) -> Void
 }
@@ -110,6 +113,7 @@ private struct Columns: View {
     @State private var showsSettings = false
     @State private var addingAccount = false
     @State private var composing = false
+    @State private var viewing: MediaViewerModel?
 
     private var shown: ShellSection { section ?? picked }
 
@@ -191,8 +195,12 @@ private struct Columns: View {
                     title: Text("Forward"), action: Text("Send"), client: clients.compose, account: chat.account,
                     model: RecipientPickerModel(), onDone: onDone
                 ))
+            },
+            onOpenMedia: { message, index in
+                viewing = MediaViewerModel(chat: chat, client: clients.media, message: message, index: index)
             }
         )
+        .mediaViewer($viewing)
     }
 
     private func header(_ chat: ChatID) -> ChatHeader {
@@ -214,6 +222,7 @@ private struct Columns: View {
                     model: RecipientPickerModel(), onDone: { chats in onDone(chats.map(\.jid)) }
                 ))
             },
+            media: AnyView(MediaStrip(chat: chat, client: clients.media)),
             onGone: {
                 showsInfo = false
                 selection = nil

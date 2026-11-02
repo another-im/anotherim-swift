@@ -42,7 +42,29 @@ public struct ContactDetails: Hashable, Sendable {
     }
 }
 
-/// A room as its page needs it; the members are the header's.
+/// What one may do to someone in a room, as the room grants it to us.
+public enum MemberAction: String, CaseIterable, Hashable, Sendable {
+    case grantVoice, revokeVoice, makeModerator, revokeModerator, grantMembership, revokeMembership
+    case makeAdmin, removeAdmin, makeOwner, kick, ban
+
+    /// Asks first, and offers a reason.
+    public var isDestructive: Bool { [.kick, .ban, .revokeMembership].contains(self) }
+}
+
+/// Someone on a room's member list who is not in it now.
+public struct AbsentMember: Identifiable, Hashable, Sendable {
+    public var id: String { jid }
+    public var jid: String
+    public var nick: String?
+    public var rank: Occupant.Rank
+    public var actions: [MemberAction]
+
+    public init(jid: String, nick: String? = nil, rank: Occupant.Rank = .member, actions: [MemberAction] = []) {
+        (self.jid, self.nick, self.rank, self.actions) = (jid, nick, rank, actions)
+    }
+}
+
+/// A room as its page needs it; those in it now are the header's members.
 public struct RoomDetails: Hashable, Sendable {
     public var description: String
     public var subject: String
@@ -50,9 +72,23 @@ public struct RoomDetails: Hashable, Sendable {
     public var nick: String
     public var canInvite: Bool
     public var canChangeSubject: Bool
+    public var canConfigure: Bool
+    public var canSetAvatar: Bool
+    public var canDestroy: Bool
+    /// What we may do to each one present, by nick.
+    public var actions: [String: [MemberAction]]
+    /// The member list's people who are not in the room now.
+    public var absent: [AbsentMember]
+    /// The ban list; nil when we may not see it.
+    public var banned: [String]?
 
-    public init(description: String = "", subject: String = "", nick: String = "", canInvite: Bool = false, canChangeSubject: Bool = false) {
+    public init(
+        description: String = "", subject: String = "", nick: String = "", canInvite: Bool = false, canChangeSubject: Bool = false,
+        canConfigure: Bool = false, canSetAvatar: Bool = false, canDestroy: Bool = false, actions: [String: [MemberAction]] = [:],
+        absent: [AbsentMember] = [], banned: [String]? = nil
+    ) {
         (self.description, self.subject, self.nick, self.canInvite, self.canChangeSubject) = (description, subject, nick, canInvite, canChangeSubject)
+        (self.canConfigure, self.canSetAvatar, self.canDestroy, self.actions, self.absent, self.banned) = (canConfigure, canSetAvatar, canDestroy, actions, absent, banned)
     }
 }
 
@@ -84,6 +120,18 @@ public struct ChatDetailsClient: Sendable {
     /// Leave and forget the room, its history with it.
     public var removeRoom: @MainActor @Sendable (_ chat: ChatID) async -> Void
 
+    /// An action on someone: `nick` when present, `jid` (bare) for what is set on the address.
+    public var perform: @MainActor @Sendable (_ chat: ChatID, _ action: MemberAction, _ nick: String, _ jid: String, _ reason: String?) async throws -> Void
+    public var unban: @MainActor @Sendable (_ chat: ChatID, _ jid: String) async throws -> Void
+    /// The room's settings form, as the server has it now.
+    public var roomForm: @MainActor @Sendable (_ chat: ChatID) async throws -> DataForm
+    /// Send the answers of the form `roomForm` gave; only the changed ones go.
+    public var saveRoomForm: @MainActor @Sendable (_ chat: ChatID, _ answers: [String: [String]]) async throws -> Void
+    /// A picture's bytes (any format the platform reads), or nil to remove it.
+    public var setRoomAvatar: @MainActor @Sendable (_ chat: ChatID, _ image: Data?) async throws -> Void
+    /// Close the room for everyone.
+    public var destroyRoom: @MainActor @Sendable (_ chat: ChatID, _ reason: String) async throws -> Void
+
     public init(
         details: @escaping @MainActor @Sendable (ChatID) async -> ChatDetails,
         changes: @escaping @MainActor @Sendable (ChatID) -> AsyncStream<Void>,
@@ -99,10 +147,17 @@ public struct ChatDetailsClient: Sendable {
         setNick: @escaping @MainActor @Sendable (ChatID, String) async throws -> Void,
         invite: @escaping @MainActor @Sendable (ChatID, [String]) async -> [String: String],
         leave: @escaping @MainActor @Sendable (ChatID) async -> Void,
-        removeRoom: @escaping @MainActor @Sendable (ChatID) async -> Void
+        removeRoom: @escaping @MainActor @Sendable (ChatID) async -> Void,
+        perform: @escaping @MainActor @Sendable (ChatID, MemberAction, String, String, String?) async throws -> Void,
+        unban: @escaping @MainActor @Sendable (ChatID, String) async throws -> Void,
+        roomForm: @escaping @MainActor @Sendable (ChatID) async throws -> DataForm,
+        saveRoomForm: @escaping @MainActor @Sendable (ChatID, [String: [String]]) async throws -> Void,
+        setRoomAvatar: @escaping @MainActor @Sendable (ChatID, Data?) async throws -> Void,
+        destroyRoom: @escaping @MainActor @Sendable (ChatID, String) async throws -> Void
     ) {
         (self.details, self.changes, self.rename, self.requestSubscription, self.setSharing) = (details, changes, rename, requestSubscription, setSharing)
         (self.removeContact, self.setBlocked, self.mute, self.setNotify, self.setEncrypted) = (removeContact, setBlocked, mute, setNotify, setEncrypted)
         (self.setSubject, self.setNick, self.invite, self.leave, self.removeRoom) = (setSubject, setNick, invite, leave, removeRoom)
+        (self.perform, self.unban, self.roomForm, self.saveRoomForm, self.setRoomAvatar, self.destroyRoom) = (perform, unban, roomForm, saveRoomForm, setRoomAvatar, destroyRoom)
     }
 }

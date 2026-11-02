@@ -123,19 +123,57 @@ public final class ChatDetailsModel {
         isGone = true
     }
 
+    // MARK: Running the room
+
+    /// What we may do to someone present.
+    public func actions(for occupant: Occupant) -> [MemberAction] {
+        details.room?.actions[occupant.nick] ?? []
+    }
+
+    public func perform(_ action: MemberAction, nick: String, jid: String?, reason: String = "") async {
+        let reason = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        await run { try await $0.perform(self.chat, action, nick, jid ?? "", reason.isEmpty ? nil : reason) }
+    }
+
+    public func unban(_ jid: String) async { await run { try await $0.unban(self.chat, jid) } }
+    public func setRoomAvatar(_ image: Data?) async { await run { try await $0.setRoomAvatar(self.chat, image) } }
+
+    /// The settings form, or nil (and `error`) when the room would not give it.
+    public func roomForm() async -> DataForm? {
+        do {
+            return try await client.roomForm(chat)
+        } catch {
+            self.error = error.localizedDescription
+            return nil
+        }
+    }
+
+    /// Whether the room took the settings.
+    public func saveRoomForm(_ answers: [String: [String]]) async -> Bool {
+        await run { try await $0.saveRoomForm(self.chat, answers) }
+    }
+
+    public func destroyRoom(reason: String) async {
+        if await run({ try await $0.destroyRoom(self.chat, reason.trimmingCharacters(in: .whitespacesAndNewlines)) }) { isGone = true }
+    }
+
     /// One write at a time; the page is read again after it, as not every
-    /// backend tells of its own writes.
-    private func run(_ body: @escaping (ChatDetailsClient) async throws -> Void) async {
-        guard !isWorking else { return }
+    /// backend tells of its own writes. Whether it went through.
+    @discardableResult
+    private func run(_ body: @escaping (ChatDetailsClient) async throws -> Void) async -> Bool {
+        guard !isWorking else { return false }
         isWorking = true
         defer { isWorking = false }
+        var done = true
         do {
             try await body(client)
         } catch is CancellationError {
-            return
+            return false
         } catch {
             self.error = error.localizedDescription
+            done = false
         }
         await reload()
+        return done
     }
 }

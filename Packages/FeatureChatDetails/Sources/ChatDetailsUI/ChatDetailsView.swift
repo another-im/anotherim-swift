@@ -8,8 +8,10 @@ import SwiftUI
 /// A chat's details: an inspector beside the chat on the Mac and a wide
 /// iPad, a page pushed after it on a phone. The contact or the room at the
 /// top, calls and mute as tiles, then what the roster or the room says,
-/// encryption, the room's people, and the ways out. What belongs to another
-/// feature is the shell's: a call, the keys to review, the invitation picker.
+/// encryption, the room's people (each a card of what we may do to them),
+/// its running for those who may, and the ways out. What belongs to another
+/// feature is the shell's: a call, the keys to review, the invitation
+/// picker, the media, a chat with someone.
 public struct ChatDetailsView: View {
     @State private var model: ChatDetailsModel
     let onCall: ((Bool) -> Void)?
@@ -17,6 +19,8 @@ public struct ChatDetailsView: View {
     let invitePicker: ((@escaping ([String]) -> Void) -> AnyView)?
     /// The chat's media (the shell's, from the media feature), under the top.
     let media: AnyView?
+    /// Open the chat with someone (a room's member, by address).
+    let onMessage: ((String) -> Void)?
     let onGone: () -> Void
 
     @State private var rosterName = ""
@@ -24,6 +28,11 @@ public struct ChatDetailsView: View {
     @State private var draft = ""
     @State private var confirming: Confirm?
     @State private var inviting = false
+    @State private var member: MemberTarget?
+    @State private var showsSettings = false
+    @State private var showsBanned = false
+    @State private var destroying = false
+    @State private var reason = ""
 
     private enum Edit: Identifiable {
         case subject, nick
@@ -37,10 +46,12 @@ public struct ChatDetailsView: View {
 
     public init(
         model: ChatDetailsModel, onCall: ((Bool) -> Void)? = nil, onSecurity: (() -> Void)? = nil,
-        invitePicker: ((@escaping ([String]) -> Void) -> AnyView)? = nil, media: AnyView? = nil, onGone: @escaping () -> Void = {}
+        invitePicker: ((@escaping ([String]) -> Void) -> AnyView)? = nil, media: AnyView? = nil,
+        onMessage: ((String) -> Void)? = nil, onGone: @escaping () -> Void = {}
     ) {
         _model = State(initialValue: model)
-        (self.onCall, self.onSecurity, self.invitePicker, self.media, self.onGone) = (onCall, onSecurity, invitePicker, media, onGone)
+        (self.onCall, self.onSecurity, self.invitePicker, self.media) = (onCall, onSecurity, invitePicker, media)
+        (self.onMessage, self.onGone) = (onMessage, onGone)
     }
 
     private var header: ChatHeader { model.header }
@@ -54,6 +65,7 @@ public struct ChatDetailsView: View {
             if let contact = details.contact { contactSections(contact) }
             if !header.isSelf { encryption }
             if header.isRoom { members }
+            if let room = details.room { running(room) }
             exits
         }
         .formStyle(.grouped)
@@ -99,6 +111,21 @@ public struct ChatDetailsView: View {
         .sheet(isPresented: $inviting) {
             invitePicker? { jids in Task { await model.invite(jids) } }
         }
+        .sheet(item: $member) { target in
+            MemberCard(target: target, model: model, onMessage: onMessage)
+        }
+        .sheet(isPresented: $showsSettings) { RoomSettingsSheet(model: model) }
+        .sheet(isPresented: $showsBanned) { BannedSheet(model: model) }
+        .alert(Text("Delete \(header.title) for everyone?", bundle: .module), isPresented: $destroying) {
+            TextField(text: $reason) { Text("Reason (optional)", bundle: .module) }
+            Button(role: .cancel) {} label: { Text("Cancel", bundle: .module) }
+            Button(role: .destructive) {
+                let reason = reason
+                Task { await model.destroyRoom(reason: reason) }
+            } label: { Text("Delete", bundle: .module) }
+        } message: {
+            Text("The group closes for all its members.", bundle: .module)
+        }
     }
 
     // MARK: Top
@@ -106,11 +133,20 @@ public struct ChatDetailsView: View {
     private var top: some View {
         Section {
             VStack(spacing: Space.small) {
-                PeerHeader(
-                    Text(verbatim: header.title), subtitle: header.isSelf ? nil : Text(verbatim: model.chat.jid),
-                    avatar: Avatar(name: header.title, jid: model.chat.jid, account: model.chat.account, shape: header.isRoom ? .room : .person, presence: presence),
-                    size: .large
-                )
+                if details.room?.canSetAvatar == true {
+                    EditableAvatar(
+                        avatar, size: AvatarSize.profile,
+                        onPick: { data in Task { await model.setRoomAvatar(data) } },
+                        onRemove: { Task { await model.setRoomAvatar(nil) } }
+                    )
+                    Text(verbatim: header.title).font(.title2.weight(.semibold)).multilineTextAlignment(.center)
+                    Text(verbatim: model.chat.jid).font(.subheadline).foregroundStyle(.secondary)
+                } else {
+                    PeerHeader(
+                        Text(verbatim: header.title), subtitle: header.isSelf ? nil : Text(verbatim: model.chat.jid),
+                        avatar: avatar, size: .large
+                    )
+                }
                 if let status { status.font(.subheadline).foregroundStyle(.secondary) }
                 if let words = details.contact?.status, !words.isEmpty {
                     Text(verbatim: words).font(.subheadline).multilineTextAlignment(.center)
@@ -138,6 +174,10 @@ public struct ChatDetailsView: View {
                 )
             }
         }
+    }
+
+    private var avatar: Avatar {
+        Avatar(name: header.title, jid: model.chat.jid, account: model.chat.account, shape: header.isRoom ? .room : .person, presence: presence)
     }
 
     private var presence: Presence? {
@@ -259,39 +299,89 @@ public struct ChatDetailsView: View {
     // MARK: Members
 
     @ViewBuilder private var members: some View {
-        if details.room?.canInvite == true, invitePicker != nil {
-            Section {
+        Section {
+            if details.room?.canInvite == true, invitePicker != nil {
                 Button { inviting = true } label: {
                     Label { Text("Invite", bundle: .module) } icon: { Image(systemName: "person.badge.plus") }
+                }
+            }
+            if let link = URL(string: "xmpp:\(model.chat.jid)?join") {
+                ShareLink(item: link) {
+                    Label { Text("Share invitation link", bundle: .module) } icon: { Image(systemName: "link") }
                 }
             }
         }
         if !model.members.isEmpty {
             Section {
                 ForEach(model.members) { member in
-                    PeerRow(
-                        Text(verbatim: member.nick),
-                        subtitle: member.jid.map { Text(verbatim: $0) },
-                        avatar: Avatar(name: member.nick, jid: member.jid ?? "\(member.nick)@\(model.chat.jid)", account: model.chat.account, presence: member.presence)
-                    ) {
-                        if let badge = member.isMe ? Text("You", bundle: .module) : rankTitle(member.rank) {
-                            badge.font(.caption).foregroundStyle(.secondary)
+                    Button { self.member = MemberTarget(member, actions: model.actions(for: member)) } label: {
+                        PeerRow(
+                            Text(verbatim: member.nick),
+                            subtitle: member.jid.map { Text(verbatim: $0) },
+                            avatar: Avatar(name: member.nick, jid: member.jid ?? "\(member.nick)@\(model.chat.jid)", account: model.chat.account, presence: member.presence)
+                        ) {
+                            if let badge = member.isMe ? Text("You", bundle: .module) : rankText(member.rank) {
+                                badge.font(.caption).foregroundStyle(.secondary)
+                            }
                         }
                     }
+                    .tint(.primary)
                 }
             } header: {
                 Text("\(model.members.count) members", bundle: .module)
             }
         }
+        if let absent = details.room?.absent, !absent.isEmpty {
+            Section {
+                ForEach(absent) { person in
+                    Button { member = MemberTarget(person) } label: {
+                        PeerRow(
+                            Text(verbatim: person.nick ?? person.jid),
+                            subtitle: person.nick == nil ? nil : Text(verbatim: person.jid),
+                            avatar: Avatar(name: person.nick ?? person.jid, jid: person.jid, account: model.chat.account)
+                        ) {
+                            rankText(person.rank)?.font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .tint(.primary)
+                }
+            } header: {
+                Text("Not in the group now", bundle: .module)
+            }
+        }
     }
 
-    private func rankTitle(_ rank: Occupant.Rank) -> Text? {
-        switch rank {
-        case .owner: Text("Owner", bundle: .module)
-        case .admin: Text("Admin", bundle: .module)
-        case .moderator: Text("Moderator", bundle: .module)
-        case .reader: Text("Reader", bundle: .module)
-        case .member, .none: nil
+    // MARK: Running the room
+
+    @ViewBuilder private func running(_ room: RoomDetails) -> some View {
+        if room.canConfigure || room.banned != nil || room.canDestroy {
+            Section {
+                if room.canConfigure {
+                    Button { showsSettings = true } label: {
+                        Label { Text("Group settings", bundle: .module) } icon: { Image(systemName: "slider.horizontal.3") }
+                    }
+                }
+                if let banned = room.banned {
+                    Button { showsBanned = true } label: {
+                        LabeledContent {
+                            Text(verbatim: "\(banned.count)")
+                        } label: {
+                            Label { Text("Banned", bundle: .module) } icon: { Image(systemName: "nosign") }
+                        }
+                    }
+                }
+                if room.canDestroy {
+                    Button(role: .destructive) {
+                        reason = ""
+                        destroying = true
+                    } label: {
+                        Label { Text("Delete for everyone", bundle: .module) } icon: { Image(systemName: "trash") }
+                    }
+                }
+            } header: {
+                Text("Administration", bundle: .module)
+            }
+            .tint(.primary)
         }
     }
 

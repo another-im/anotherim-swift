@@ -11,6 +11,7 @@ extension ChatDetailsClient {
     /// `Fixtures.contacts` (or none: a stranger); Frank asks to see our status. Inviting anyone on `.invalid`
     /// is refused; what is written comes back on `changes`.
     @MainActor
+    // swiftlint:disable:next function_body_length
     public static func fixture() -> ChatDetailsClient {
         final class Store: @unchecked Sendable {
             var details: [ChatID: ChatDetails] = [:]
@@ -27,7 +28,17 @@ extension ChatDetailsClient {
                 let header = ChatHeader(title: title, isRoom: true, status: .members(Fixtures.occupants.count), encrypted: true, members: Fixtures.occupants)
                 let room = RoomDetails(
                     description: "Weekend walks and the gear for them.", subject: "Saturday: the ridge, 9:00 at the station",
-                    nick: "Me", canInvite: true, canChangeSubject: true
+                    nick: "Me", canInvite: true, canChangeSubject: true, canConfigure: true, canSetAvatar: true,
+                    actions: [
+                        "Dima": [.revokeModerator, .kick],
+                        "bob": [.revokeVoice, .makeModerator, .revokeMembership, .kick, .ban],
+                        "guest42": [.grantVoice, .kick]
+                    ],
+                    absent: [
+                        AbsentMember(jid: "carol@example.net", nick: "Carol", actions: [.revokeMembership, .ban]),
+                        AbsentMember(jid: "founder@example.org", rank: .owner)
+                    ],
+                    banned: ["spam@example.com"]
                 )
                 return ChatDetails(header: header, mute: row?.mute, notify: row?.notify ?? .all, room: room)
             }
@@ -130,7 +141,44 @@ extension ChatDetailsClient {
                 return Dictionary(uniqueKeysWithValues: refused.map { ($0, "Remote server not found") })
             },
             leave: { chat in change(chat) { $0.header.lock = .notJoined } },
-            removeRoom: { chat in store.details[chat] = nil }
+            removeRoom: { chat in store.details[chat] = nil },
+            perform: { chat, action, nick, jid, _ in
+                change(chat) { details in
+                    let rank: Occupant.Rank? = switch action {
+                    case .grantVoice, .revokeModerator, .grantMembership: .member
+                    case .revokeVoice: .reader
+                    case .makeModerator: .moderator
+                    case .makeAdmin: .admin
+                    case .makeOwner: .owner
+                    case .removeAdmin, .revokeMembership: Occupant.Rank.none
+                    case .kick, .ban: nil
+                    }
+                    if let place = details.header.members.firstIndex(where: { $0.nick == nick }) {
+                        if let rank { details.header.members[place].rank = rank } else { details.header.members.remove(at: place) }
+                    }
+                    details.room?.absent.removeAll { $0.jid == jid && rank == nil }
+                    if action == .ban { details.room?.banned?.append(jid) }
+                }
+            },
+            unban: { chat, jid in change(chat) { $0.room?.banned?.removeAll { $0 == jid } } },
+            roomForm: { _ in
+                DataForm(title: "Room settings", fields: [
+                    FormField(variable: "muc#roomconfig_roomname", kind: .text, label: "Name", values: ["Hiking club"]),
+                    FormField(variable: "muc#roomconfig_roomdesc", kind: .text, label: "Description", values: ["Weekend walks and the gear for them."]),
+                    FormField(variable: "muc#roomconfig_membersonly", kind: .boolean, label: "Members only", values: ["1"]),
+                    FormField(variable: "muc#roomconfig_whois", kind: .listSingle, label: "Who may see addresses", values: ["moderators"], options: [
+                        FormField.Option(label: "Moderators", value: "moderators"), FormField.Option(label: "Anyone", value: "anyone")
+                    ])
+                ])
+            },
+            saveRoomForm: { chat, answers in
+                change(chat) { details in
+                    if let name = answers["muc#roomconfig_roomname"]?.first { details.header.title = name }
+                    if let text = answers["muc#roomconfig_roomdesc"]?.first { details.room?.description = text }
+                }
+            },
+            setRoomAvatar: { _, _ in },
+            destroyRoom: { chat, _ in store.details[chat] = nil }
         )
     }
 }

@@ -84,4 +84,29 @@ struct ChatDetailsModelTests {
         try await client.setSubject(room, "Moved to Sunday")
         while model.details.room?.subject != "Moved to Sunday" { await Task.yield() }
     }
+
+    @Test func whatTheRoomLetsUsDoToSomeone() async throws {
+        let model = await model(room)
+        let bob = try #require(model.header.members.first { $0.nick == "bob" })
+        let me = try #require(model.header.members.first { $0.isMe })
+        #expect(model.actions(for: bob).contains(.ban))
+        #expect(model.actions(for: me).isEmpty)
+        await model.perform(.makeModerator, nick: "bob", jid: bob.jid)
+        #expect(model.header.members.first { $0.nick == "bob" }?.rank == .moderator)
+        await model.perform(.ban, nick: "guest42", jid: "guest@example.org", reason: "  spam ")
+        #expect(!model.header.members.contains { $0.nick == "guest42" })
+        #expect(model.details.room?.banned?.contains("guest@example.org") == true)
+        await model.unban("guest@example.org")
+        #expect(model.details.room?.banned?.contains("guest@example.org") == false)
+    }
+
+    @Test func settingsAndTheEnd() async {
+        let model = await model(room)
+        let form = await model.roomForm()
+        #expect(form?.fields.first?.variable == "muc#roomconfig_roomname")
+        #expect(await model.saveRoomForm(["muc#roomconfig_roomname": ["Walkers"]]))
+        #expect(model.header.title == "Walkers")
+        await model.destroyRoom(reason: "")
+        #expect(model.isGone)
+    }
 }

@@ -24,6 +24,9 @@ extension ChatDetailsClient {
             do { try await body() } catch { throw XMPPError.from(error) }
         }
 
+        /// The settings forms read, for the submission of their answers.
+        let forms = RoomForms()
+
         func room(_ chat: ChatID) throws -> RoomService {
             RoomService(api: try api(), account: chat.account, room: chat.jid)
         }
@@ -60,11 +63,7 @@ extension ChatDetailsClient {
                 let summary = await row(chat, isRoom: header.isRoom)
                 var details = ChatDetails(header: header, mute: summary.mute, notify: summary.notify)
                 if header.isRoom, let service = try? room(chat) {
-                    let state = await service.load()
-                    details.room = RoomDetails(
-                        description: state.info?.description ?? "", subject: state.subject, nick: state.me.nick,
-                        canInvite: state.abilities.canInvite, canChangeSubject: state.abilities.canChangeSubject
-                    )
+                    details.room = await Self.room(service, account: chat.account)
                 } else if !header.isSelf {
                     details.contact = await contact(chat, header: header)
                 }
@@ -129,7 +128,69 @@ extension ChatDetailsClient {
                 guard let service = try? room(chat) else { return }
                 let subscribed = (try? await service.api.mucsubSubscribed(chat.account, jid: chat.jid)) == true
                 await service.remove(unsubscribe: subscribed, clearHistory: true)
+            },
+            perform: { chat, action, nick, jid, reason in
+                guard let action = OccupantAction(rawValue: action.rawValue) else { return }
+                try await throwing { try await room(chat).perform(action, nick: nick, jid: jid, reason: reason) }
+            },
+            unban: { chat, jid in
+                try await throwing { try await room(chat).unban(jid) }
+            },
+            roomForm: { chat in
+                let form: DataForm
+                do { form = try await api().mucConfigGet(chat.account, jid: chat.jid) } catch { throw XMPPError.from(error) }
+                forms.kept[chat] = form
+                return AnotherFormat.DataForm(title: form.title, instructions: form.instructions, fields: form.fields.map { field in
+                    FormField(
+                        variable: field.variable, kind: FormField.Kind(field.type), label: field.label, description: field.description,
+                        required: field.required, values: field.values, options: field.options.map { FormField.Option(label: $0.label, value: $0.value) }
+                    )
+                })
+            },
+            saveRoomForm: { chat, answers in
+                guard let form = forms.kept[chat] else { return }
+                let original = Dictionary(form.fields.map { ($0.variable, $0.values) }, uniquingKeysWith: { first, _ in first })
+                let submission = RoomConfigForm.submission(from: form, values: answers.filter { original[$0.key] != $0.value })
+                try await throwing { try await api().mucSetConfig(chat.account, jid: chat.jid, form: submission.form) }
+                forms.kept[chat] = nil
+            },
+            setRoomAvatar: { chat, image in
+                let png = image.flatMap { AvatarService.encode($0, edge: 512) }
+                if image != nil, png == nil { throw XMPPError.from(CocoaError(.fileReadCorruptFile)) }
+                try await throwing { try await api().mucSetAvatar(chat.account, jid: chat.jid, data: png) }
+            },
+            destroyRoom: { chat, reason in
+                try await throwing { try await room(chat).destroy(reason: reason.isEmpty ? nil : reason) }
             }
+        )
+    }
+
+    /// A room's page: what we may do there and to whom, from the room's own
+    /// state as the old group page read it; the member list for a
+    /// members-only room or when we run it, the ban list when we may see it.
+    private static func room(_ service: RoomService, account: String) async -> RoomDetails {
+        let state = await service.load()
+        let abilities = state.abilities
+        var actions: [String: [MemberAction]] = [:]
+        for occupant in state.occupants.values {
+            actions[occupant.nick] = OccupantAction.available(for: occupant, me: state.me).compactMap { MemberAction(rawValue: $0.rawValue) }
+        }
+        var absent: [AbsentMember] = []
+        if state.info?.membersOnly == true || state.me.isAdminOrOwner, let members = await service.members() {
+            let present = Set(state.occupants.values.compactMap { $0.jid.map { String($0.split(separator: "/").first ?? "").lowercased() } })
+            absent = members.filter { !present.contains($0.jid.lowercased()) && $0.jid.lowercased() != account.lowercased() }.map { member in
+                AbsentMember(
+                    jid: member.jid, nick: member.nick.flatMap { $0.isEmpty ? nil : $0 }, rank: Occupant.Rank(role: "", affiliation: member.affiliation),
+                    actions: OccupantAction.available(forMember: member, me: state.me, myJID: account).compactMap { MemberAction(rawValue: $0.rawValue) }
+                )
+            }
+            .sorted { ($0.rank, $0.jid) < ($1.rank, $1.jid) }
+        }
+        let banned = abilities.canSeeBanList ? (try? await service.outcasts())?.map(\.jid) : nil
+        return RoomDetails(
+            description: state.info?.description ?? "", subject: state.subject, nick: state.me.nick,
+            canInvite: abilities.canInvite, canChangeSubject: abilities.canChangeSubject, canConfigure: abilities.canConfigure,
+            canSetAvatar: abilities.canSetAvatar, canDestroy: abilities.canDestroy, actions: actions, absent: absent, banned: banned
         )
     }
 
@@ -149,4 +210,9 @@ extension ChatDetailsClient {
         default: return false
         }
     }
+}
+
+@MainActor
+private final class RoomForms {
+    var kept: [ChatID: DataForm] = [:]
 }

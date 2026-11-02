@@ -84,14 +84,28 @@ public struct DataFormView: View {
                 .textContentType(.newPassword)
 
         case .jidSingle, .text:
-            TextField(text: text(field), prompt: label(field)) { label(field) }
-                .autocorrectionDisabled()
-                #if os(iOS)
-                .textInputAutocapitalization(.never)
-                .keyboardType(field.kind == .jidSingle ? .emailAddress : .default)
-                .textContentType(field.variable == "username" ? .username : nil)
-                #endif
+            #if os(iOS)
+            // A field the server filled (a room's settings) keeps its name in
+            // sight: a phone's form shows a field's label only as its prompt.
+            if field.values.isEmpty {
+                textField(field)
+            } else {
+                LabeledContent { textField(field).multilineTextAlignment(.trailing) } label: { label(field) }
+            }
+            #else
+            textField(field)
+            #endif
         }
+    }
+
+    private func textField(_ field: FormField) -> some View {
+        TextField(text: text(field), prompt: label(field)) { label(field) }
+            .autocorrectionDisabled()
+            #if os(iOS)
+            .textInputAutocapitalization(.never)
+            .keyboardType(field.kind == .jidSingle ? .emailAddress : .default)
+            .textContentType(field.variable == "username" ? .username : nil)
+            #endif
     }
 
     private func first(_ field: FormField) -> String {

@@ -223,6 +223,11 @@ private struct Columns: View {
                 ))
             },
             media: AnyView(MediaStrip(chat: chat, client: clients.media)),
+            onMessage: { jid in
+                showsInfo = false
+                jump = nil
+                selection = ChatID(account: chat.account, jid: jid)
+            },
             onGone: {
                 showsInfo = false
                 selection = nil

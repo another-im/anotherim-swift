@@ -202,6 +202,8 @@ private struct SecurityForm: View {
 
 private struct AppearanceForm: View {
     @Bindable var model: SettingsModel
+    /// Read by every chat (`Wallpaper.storageKey`).
+    @AppStorage(Wallpaper.storageKey) private var wallpaper = Wallpaper.plain
 
     var body: some View {
         Form {
@@ -214,6 +216,19 @@ private struct AppearanceForm: View {
             }
             .pickerStyle(.inline)
             Section {
+                Picker(selection: $wallpaper) {
+                    ForEach(Wallpaper.allCases, id: \.self) { choice in
+                        Label {
+                            Text(choice == .plain ? "Plain" : "Gradient", bundle: .module)
+                        } icon: {
+                            WallpaperBackground(choice).frame(width: 28, height: 28).clipShape(.rect(cornerRadius: 6))
+                        }
+                        .tag(choice)
+                    }
+                } label: {
+                    Text("Chat Wallpaper", bundle: .module)
+                }
+                .accessibilityIdentifier("settings.wallpaper")
                 Toggle(isOn: $model.chatAutofocus) { Text("Keyboard When a Chat Opens", bundle: .module) }
             }
         }

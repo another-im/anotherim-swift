@@ -90,6 +90,7 @@ struct CallTests {
         #expect(CallLog(outcome: .failed, outgoing: true).isAlarming)
         #expect(!CallLog(outcome: .declined, outgoing: false).isAlarming)
         #expect(!CallLog(outcome: .unanswered, outgoing: true).isAlarming)
+        #expect(CallLog(outcome: .unanswered, outgoing: false).isAlarming)
     }
 
     @Test func titles() {
@@ -98,6 +99,17 @@ struct CallTests {
         #expect(CallLog(outcome: .unanswered, outgoing: true).title == "No answer")
         #expect(CallLog(outcome: .missed, outgoing: false, video: true).title == "Missed video call")
         #expect(CallLog(outcome: .missed, outgoing: false).durationText == nil)
+    }
+
+    @Test func groupCallLegs() {
+        typealias Participant = GroupCall.Participant
+        #expect(Participant.leg(state: "active", preparing: true, jid: "a@b") == .preparing)
+        #expect(Participant.leg(state: "active", preparing: false, jid: "a@b") == .connected)
+        #expect(Participant.leg(state: "proceeded", preparing: false, jid: "a@b") == .connecting)
+        #expect(Participant.leg(state: "ended", preparing: false, jid: "a@b") == .left)
+        #expect(Participant.leg(state: "expected", preparing: false, jid: "a@b") == .waiting)
+        #expect(Participant.leg(state: "expected", preparing: false, jid: "") == .unreachable)
+        #expect(Participant.leg(state: "none", preparing: false, jid: nil) == .unreachable)
     }
 }
 

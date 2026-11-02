@@ -1,4 +1,6 @@
+#if os(iOS)
 import CallKit
+#endif
 import Combine
 import Foundation
 
@@ -126,6 +128,9 @@ final class CallsModel: ObservableObject {
 
     func start() {
         guard runtimeTask == nil else { return }
+        #if os(macOS)
+        logger.log("[calls]", .info, "calls model started (WebRTC, no CallKit)")
+        #endif
         runtimeTask = Task { [weak self, runtime] in
             let events = await runtime.events()
             for await event in events {
@@ -172,7 +177,10 @@ final class CallsModel: ObservableObject {
     }
 
     func setForeground(_ foreground: Bool) {
+        // A Mac app behind other windows still rings (a notification).
+        #if os(iOS)
         acceptsIncomingCalls = foreground
+        #endif
     }
 
     func setCallsFromUnknownEnabled(_ enabled: Bool) {

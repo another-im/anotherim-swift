@@ -27,7 +27,7 @@ struct AnotherIMMacApp: App {
                 WelcomeView(client: .fixture())
                     .frame(minWidth: 480, minHeight: 640)
             } else if UserDefaults.standard.bool(forKey: "SettingsScreen") {
-                SettingsView(settings: .fixture(), accounts: .fixture())
+                SettingsView(settings: .fixture(), accounts: .fixture(), security: .fixture())
             } else if let mode = UserDefaults.standard.string(forKey: "LockScreen") {
                 LockScreen(model: LockModel(mode: mode == "setup" ? .setUp : .unlock, client: .fixture()))
                     .frame(minWidth: 480, minHeight: 600)
@@ -55,7 +55,7 @@ struct AnotherIMMacApp: App {
         .defaultSize(width: 1200, height: 780)
         Settings {
             if env.rootState == .main {
-                SettingsView(settings: .live(env), accounts: .live(env))
+                SettingsView(settings: .live(env), accounts: .live(env), security: .live(env))
             } else {
                 Text("Settings open once the app is unlocked.")
                     .padding()

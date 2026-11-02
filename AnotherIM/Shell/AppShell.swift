@@ -2,6 +2,8 @@ import AnotherComponents
 import AnotherDesign
 import AnotherModels
 import AnotherModelsFixtures
+import CallsCore
+import CallsUI
 import ChatDetailsCore
 import ChatDetailsUI
 import ChatListCore
@@ -13,6 +15,8 @@ import ConversationUI
 import MediaCore
 import MediaUI
 import OnboardingUI
+import SecurityCore
+import SecurityUI
 import SettingsCore
 import SettingsUI
 import SwiftUI
@@ -27,6 +31,10 @@ struct ShellClients {
     var compose: ComposeClient
     var details: ChatDetailsClient
     var media: MediaClient
+    var security: SecurityClient
+    var calls: CallsClient
+    /// A call's video, drawn by the app.
+    var callVideo: @MainActor (CallVideo) -> AnyView
     var avatars: AvatarPictures
     var call: @MainActor (ChatID, Bool) -> Void
 }
@@ -47,6 +55,8 @@ enum ShellSection: Hashable {
 struct AppShell: View {
     let clients: ShellClients
     @State private var chats: ChatListModel
+    @State private var callsLog: CallsLogModel
+    @State private var call: CallModel
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var width
     #endif
@@ -54,21 +64,25 @@ struct AppShell: View {
     init(clients: ShellClients) {
         self.clients = clients
         _chats = State(initialValue: ChatListModel(client: clients.chatList))
+        _callsLog = State(initialValue: CallsLogModel(client: clients.calls))
+        _call = State(initialValue: CallModel(client: clients.calls))
     }
 
     var body: some View {
         Group {
             #if os(iOS)
             if width == .compact {
-                PhoneTabs(clients: clients, chats: chats)
+                PhoneTabs(clients: clients, chats: chats, callsLog: callsLog)
             } else {
-                Columns(section: nil, clients: clients, chats: chats)
+                Columns(section: nil, clients: clients, chats: chats, callsLog: callsLog)
             }
             #else
-            Columns(section: nil, clients: clients, chats: chats)
+            Columns(section: nil, clients: clients, chats: chats, callsLog: callsLog)
             #endif
         }
+        .callScreen(call, video: clients.callVideo, groupTitle: { chats.title(of: $0) })
         .environment(\.avatarPictures, clients.avatars)
+        .certificatePrompt(clients.security)
         .tint(.accent)
     }
 }
@@ -77,14 +91,15 @@ struct AppShell: View {
 private struct PhoneTabs: View {
     let clients: ShellClients
     let chats: ChatListModel
+    let callsLog: CallsLogModel
     @State private var addingAccount = false
 
     var body: some View {
         TabView {
-            Tab("Chats", systemImage: "message") { Columns(section: .chats, clients: clients, chats: chats) }
+            Tab("Chats", systemImage: "message") { Columns(section: .chats, clients: clients, chats: chats, callsLog: callsLog) }
                 .badge(chats.totalUnread)
-            Tab("Calls", systemImage: "phone") { Columns(section: .calls, clients: clients, chats: chats) }
-            Tab("Settings", systemImage: "gear") { SettingsView(settings: clients.settings, accounts: clients.accounts, onAddAccount: { addingAccount = true }) }
+            Tab("Calls", systemImage: "phone") { Columns(section: .calls, clients: clients, chats: chats, callsLog: callsLog) }
+            Tab("Settings", systemImage: "gear") { SettingsView(settings: clients.settings, accounts: clients.accounts, security: clients.security, onAddAccount: { addingAccount = true }) }
         }
         .modifier(MinimizeTabBarOnScroll())
         .sheet(isPresented: $addingAccount) { AddAccountView(client: clients.onboarding) }
@@ -104,7 +119,10 @@ private struct Columns: View {
     let section: ShellSection?
     let clients: ShellClients
     let chats: ChatListModel
+    let callsLog: CallsLogModel
     @State private var picked: ShellSection = .chats
+    /// The logged call whose chat the calls section shows.
+    @State private var pickedCall: CallItem?
     // -ShellChat <jid> and -ShellInfo YES open a chat and its info at launch,
     // for screenshots where nothing taps (the Mac).
     @State private var selection = UserDefaults.standard.string(forKey: "ShellChat").map { ChatID(account: UserDefaults.standard.string(forKey: "ShellAccount") ?? Fixtures.account, jid: $0) }
@@ -114,6 +132,7 @@ private struct Columns: View {
     @State private var addingAccount = false
     @State private var composing = false
     @State private var viewing: MediaViewerModel?
+    @State private var showsSecurity = false
 
     private var shown: ShellSection { section ?? picked }
 
@@ -150,7 +169,7 @@ private struct Columns: View {
                     }
                 }
                 .sheet(isPresented: $showsSettings) {
-                    SettingsView(settings: clients.settings, accounts: clients.accounts, onAddAccount: { addingAccount = true })
+                    SettingsView(settings: clients.settings, accounts: clients.accounts, security: clients.security, onAddAccount: { addingAccount = true })
                         .sheet(isPresented: $addingAccount) { AddAccountView(client: clients.onboarding) }
                 }
                 .sheet(isPresented: $composing) {
@@ -163,18 +182,30 @@ private struct Columns: View {
                     #endif
                 }
         } detail: {
-            if shown == .chats, let chat = selection {
+            if let chat = shown == .chats ? selection : pickedCall?.peer {
                 // A phone pushes the chat's details after it, so the chat's column has a stack of its own.
                 if section != nil {
                     NavigationStack {
                         conversation(chat)
-                            .navigationDestination(isPresented: $showsInfo) { details(chat) }
+                            .navigationDestination(isPresented: $showsInfo) {
+                                details(chat).navigationDestination(isPresented: $showsSecurity) { security(chat) }
+                            }
                     }
                     .id(OpenChat(id: chat, jump: jump?.chat == chat ? jump?.key : nil))
                 } else {
                     conversation(chat)
                         .inspector(isPresented: $showsInfo) {
                             details(chat).inspectorColumnWidth(min: 280, ideal: 340)
+                                .sheet(isPresented: $showsSecurity) {
+                                    NavigationStack {
+                                        security(chat).toolbar {
+                                            ToolbarItem(placement: .confirmationAction) { Button("Done") { showsSecurity = false } }
+                                        }
+                                    }
+                                    #if os(macOS)
+                                    .frame(minWidth: 480, minHeight: 600)
+                                    #endif
+                                }
                         }
                         .id(OpenChat(id: chat, jump: jump?.chat == chat ? jump?.key : nil))
                 }
@@ -216,6 +247,7 @@ private struct Columns: View {
         return ChatDetailsView(
             model: ChatDetailsModel(chat: chat, client: clients.details, header: header(chat)),
             onCall: { video in clients.call(chat, video) },
+            onSecurity: { showsSecurity = true },
             invitePicker: { onDone in
                 AnyView(RecipientPicker(
                     title: Text("Invite"), action: Text("Invite"), client: people, account: chat.account,
@@ -233,6 +265,11 @@ private struct Columns: View {
                 selection = nil
             }
         )
+    }
+
+    /// A chat's keys: pushed after its details on a phone, a sheet beside the inspector.
+    private func security(_ chat: ChatID) -> some View {
+        ChatSecurityView(model: ChatSecurityModel(chat: chat, client: clients.security))
     }
 
     private var sectionPicker: some View {
@@ -262,8 +299,7 @@ private struct Columns: View {
             )
 
         case .calls:
-            ContentUnavailableView("Calls", systemImage: "phone", description: Text(verbatim: "FeatureCalls, phase 5"))
-                .navigationTitle("Calls")
+            CallsLogView(model: callsLog, selection: $pickedCall)
         }
     }
 }
@@ -280,5 +316,16 @@ private struct MinimizeTabBarOnScroll: ViewModifier {
         #else
         content
         #endif
+    }
+}
+
+extension SettingsView {
+    /// The settings with what the security feature adds: an account's keys and certificates, the app's certificates.
+    init(settings: SettingsClient, accounts: AccountsClient, security: SecurityClient, onAddAccount: (() -> Void)? = nil) {
+        self.init(
+            settings: settings, accounts: accounts, onAddAccount: onAddAccount,
+            accountSecurity: { AnyView(AccountSecurityView(account: $0, client: security)) },
+            appCertificates: AnyView(CertificatesSection(account: nil, client: security))
+        )
     }
 }

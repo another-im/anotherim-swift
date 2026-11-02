@@ -1,3 +1,5 @@
+#if os(iOS)
+// The Mac's stand-in is AnotherIM/Mac/Calls+Mac.swift.
 import AVFoundation
 import CallKit
 import Foundation
@@ -246,3 +248,4 @@ private extension NSLock {
         return body()
     }
 }
+#endif

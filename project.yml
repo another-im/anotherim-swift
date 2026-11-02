@@ -56,6 +56,10 @@ packages:
     path: Packages/FeatureChatDetails
   FeatureMedia:
     path: Packages/FeatureMedia
+  FeatureSecurity:
+    path: Packages/FeatureSecurity
+  FeatureCalls:
+    path: Packages/FeatureCalls
   SwiftfulRouting:
     url: https://github.com/SwiftfulThinking/SwiftfulRouting
     majorVersion: 5.3.5
@@ -238,6 +242,18 @@ targets:
       - package: FeatureMedia
         product: MediaUI
         link: true
+      - package: FeatureSecurity
+        product: SecurityCore
+        link: true
+      - package: FeatureSecurity
+        product: SecurityUI
+        link: true
+      - package: FeatureCalls
+        product: CallsCore
+        link: true
+      - package: FeatureCalls
+        product: CallsUI
+        link: true
       # ponytail: the shell runs on fixtures until AnotherIM/Live has clients; then out of the app.
       - package: AnotherModels
         product: AnotherModelsFixtures
@@ -332,8 +348,9 @@ targets:
 
   # The Mac app: the new UI over the app's environment (the UI redesign). Its
   # own bundle id so it has its own profile; signed with the team, so the
-  # store's keys live in the data-protection keychain. Calls are stubs and
-  # push is off until phase 5 and its push work.
+  # store's keys live in the data-protection keychain. Calls run on WebRTC
+  # without CallKit (AnotherIM/Mac/Calls+Mac.swift); push is off until its
+  # push work.
   AnotherIMMac:
     type: application
     platform: macOS
@@ -356,6 +373,9 @@ targets:
       properties:
         keychain-access-groups:
           - $(AppIdentifierPrefix)im.narayana.anotherim.mac
+        # The hardened runtime's own: calls (not sandboxed, so no network client).
+        com.apple.security.device.audio-input: true
+        com.apple.security.device.camera: true
     sources:
       - path: AnotherIM/Mac
       - path: AnotherIM/Shell
@@ -366,7 +386,6 @@ targets:
         excludes:
           - AnotherIMApp.swift
           - AppDelegate.swift
-          - Calls
       - path: AnotherIM/Live
       - path: AnotherIM/Resources/Strings
       - path: AnotherIMShared
@@ -432,6 +451,15 @@ targets:
         product: MediaCore
       - package: FeatureMedia
         product: MediaUI
+      - package: FeatureSecurity
+        product: SecurityCore
+      - package: FeatureSecurity
+        product: SecurityUI
+      - package: FeatureCalls
+        product: CallsCore
+      - package: FeatureCalls
+        product: CallsUI
+      - package: WebRTC
     preBuildScripts:
       - *swiftlint
     postBuildScripts:

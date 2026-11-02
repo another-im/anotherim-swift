@@ -1473,10 +1473,14 @@ extension AppEnvironment {
             await relockAfterBackgroundWake()
             if let runtime, isStoreOpen {
                 await runtime.setApplicationActive(false)
+                // A Mac app hidden or minimised keeps running and keeps its
+                // accounts: messages and calls still come in.
+                #if os(iOS)
                 let activeAccount = calls?.activeAccount
                 if calls?.hasLiveCall != true || activeAccount != nil {
                     await runtime.suspendAccounts(excluding: activeAccount)
                 }
+                #endif
             }
 
         case .inactive:

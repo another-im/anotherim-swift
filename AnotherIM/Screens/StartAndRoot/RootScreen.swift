@@ -17,12 +17,14 @@ struct RootScreen: View {
     var body: some View {
         ZStack {
             content
-            if let calls = env.calls {
+            // The new UI's shell shows its own call screen; over its lock screen this one still does.
+            if let calls = env.calls, !newUI || env.rootState != .main {
                 CallOverlay(calls: calls)
             }
         }
+        // The new UI asks its own way (LiveRoot, the shell).
         .sheet(item: Binding(
-            get: { env.pendingCertificate },
+            get: { newUI ? nil : env.pendingCertificate },
             set: { if $0 == nil { env.dismissPendingCertificate() } }
         )) { certificate in
             CertificatePromptSheet(certificate: certificate)

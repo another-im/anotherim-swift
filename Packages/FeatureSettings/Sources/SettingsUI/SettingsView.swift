@@ -15,10 +15,18 @@ public struct SettingsView: View {
     @State private var accounts: AccountsListModel
     private let accountsClient: AccountsClient
     private let onAddAccount: (() -> Void)?
+    private let accountSecurity: ((String) -> AnyView)?
+    private let appCertificates: AnyView?
 
     /// `onAddAccount`: the app opens the sign-in (another feature's screen).
-    public init(settings: SettingsClient, accounts: AccountsClient, onAddAccount: (() -> Void)? = nil) {
-        self.onAddAccount = onAddAccount
+    /// `accountSecurity`: an account's keys and certificates, a page of its
+    /// own; `appCertificates`: the app's accepted certificates, a section of
+    /// Security (both the security feature's, from the app).
+    public init(
+        settings: SettingsClient, accounts: AccountsClient, onAddAccount: (() -> Void)? = nil,
+        accountSecurity: ((String) -> AnyView)? = nil, appCertificates: AnyView? = nil
+    ) {
+        (self.onAddAccount, self.accountSecurity, self.appCertificates) = (onAddAccount, accountSecurity, appCertificates)
         _model = State(initialValue: SettingsModel(client: settings))
         _accounts = State(initialValue: AccountsListModel(client: accounts))
         accountsClient = accounts
@@ -43,12 +51,12 @@ public struct SettingsView: View {
         #if os(macOS)
         TabView {
             NavigationStack {
-                Form { AccountsSection(model: accounts, client: accountsClient, onAdd: onAddAccount) }
+                Form { AccountsSection(model: accounts, client: accountsClient, onAdd: onAddAccount, security: accountSecurity) }
                     .formStyle(.grouped)
             }
             .tabItem { row("Accounts", "at") }
             PrivacyForm(model: model).tabItem { row("Privacy", "hand.raised") }
-            SecurityForm(model: model).tabItem { row("Security", "lock.shield") }
+            SecurityForm(model: model, certificates: appCertificates).tabItem { row("Security", "lock.shield") }
             AppearanceForm(model: model).tabItem { row("Appearance", "paintpalette") }
             DataForm(model: model).tabItem { row("Data and Storage", "arrow.down.circle") }
             AboutForm(model: model).tabItem { row("About", "info.circle") }
@@ -58,10 +66,10 @@ public struct SettingsView: View {
         #else
         NavigationStack {
             Form {
-                AccountsSection(model: accounts, client: accountsClient, onAdd: onAddAccount)
+                AccountsSection(model: accounts, client: accountsClient, onAdd: onAddAccount, security: accountSecurity)
                 Section {
                     NavigationLink { PrivacyForm(model: model) } label: { row("Privacy", "hand.raised") }
-                    NavigationLink { SecurityForm(model: model) } label: { row("Security", "lock.shield") }
+                    NavigationLink { SecurityForm(model: model, certificates: appCertificates) } label: { row("Security", "lock.shield") }
                 }
                 Section {
                     NavigationLink { AppearanceForm(model: model) } label: { row("Appearance", "paintpalette") }
@@ -117,6 +125,7 @@ private struct PrivacyForm: View {
 
 private struct SecurityForm: View {
     let model: SettingsModel
+    let certificates: AnyView?
 
     var body: some View {
         Form {
@@ -157,6 +166,7 @@ private struct SecurityForm: View {
                     presenceNote
                 }
             }
+            if let certificates { certificates }
         }
         .navigationTitle(Text("Security", bundle: .module))
     }

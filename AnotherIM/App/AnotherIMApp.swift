@@ -31,7 +31,7 @@ struct AnotherIMApp: App {
             } else if UserDefaults.standard.bool(forKey: "WelcomeScreen") {
                 WelcomeView(client: .fixture())
             } else if UserDefaults.standard.bool(forKey: "SettingsScreen") {
-                SettingsView(settings: .fixture(), accounts: .fixture())
+                SettingsView(settings: .fixture(), accounts: .fixture(), security: .fixture())
             } else if let mode = UserDefaults.standard.string(forKey: "LockScreen") {
                 LockScreen(model: LockModel(mode: mode == "setup" ? .setUp : .unlock, client: .fixture()))
             } else if UserDefaults.standard.bool(forKey: "ComponentGallery") {

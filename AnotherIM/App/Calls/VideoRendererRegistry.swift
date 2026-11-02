@@ -1,6 +1,12 @@
 import Foundation
 @preconcurrency import WebRTC
 
+#if os(iOS)
+typealias RTCVideoView = RTCMTLVideoView
+#else
+typealias RTCVideoView = RTCMTLNSVideoView
+#endif
+
 final class RTCVideoTrackBox: @unchecked Sendable {
     let value: RTCVideoTrack
 
@@ -16,12 +22,12 @@ final class VideoRendererRegistry {
         case remote
     }
 
-    private weak var local: RTCMTLVideoView?
-    private weak var remote: RTCMTLVideoView?
+    private weak var local: RTCVideoView?
+    private weak var remote: RTCVideoView?
     private var localTrack: RTCVideoTrackBox?
     private var remoteTrack: RTCVideoTrackBox?
 
-    func install(_ view: RTCMTLVideoView, kind: Kind) {
+    func install(_ view: RTCVideoView, kind: Kind) {
         switch kind {
         case .local:
             local = view
@@ -33,7 +39,7 @@ final class VideoRendererRegistry {
         }
     }
 
-    func remove(_ view: RTCMTLVideoView, kind: Kind) {
+    func remove(_ view: RTCVideoView, kind: Kind) {
         switch kind {
         case .local:
             localTrack?.value.remove(view)

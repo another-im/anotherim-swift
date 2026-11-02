@@ -97,12 +97,14 @@ final actor WebRTCWrapper {
 
     init(registry: VideoRendererRegistry) {
         RTCInitializeSSL()
+        #if os(iOS)
         let audio = RTCAudioSession.sharedInstance()
         audio.useManualAudio = true
         audio.lockForConfiguration()
         try? audio.setConfiguration(RTCAudioSessionConfiguration.webRTC())
         audio.isAudioEnabled = false
         audio.unlockForConfiguration()
+        #endif
         factory = RTCPeerConnectionFactory(
             encoderFactory: RTCDefaultVideoEncoderFactory(),
             decoderFactory: RTCDefaultVideoDecoderFactory()
@@ -177,8 +179,14 @@ final actor WebRTCWrapper {
         }
     }
 
+    // The Mac has no audio session: WebRTC's device module opens Core Audio
+    // itself, and the output is whatever the system's is. These are iOS's.
+
     /// Route the output to the loudspeaker (or back to the receiver).
     func setSpeaker(_ enabled: Bool) -> Bool {
+        #if os(macOS)
+        return false
+        #else
         let audio = RTCAudioSession.sharedInstance()
         audio.lockForConfiguration()
         defer { audio.unlockForConfiguration() }
@@ -188,10 +196,12 @@ final actor WebRTCWrapper {
         } catch {
             return false
         }
+        #endif
     }
 
     /// CallKit activated (or deactivated) the audio session.
     func configureAudioSession(enabled: Bool) {
+        #if os(iOS)
         let audio = RTCAudioSession.sharedInstance()
         let systemAudio = AVAudioSession.sharedInstance()
         audio.useManualAudio = true
@@ -203,11 +213,13 @@ final actor WebRTCWrapper {
             audio.isAudioEnabled = false
             audio.audioSessionDidDeactivate(systemAudio)
         }
+        #endif
     }
 
     /// A call CallKit does not know about (its transaction failed) still
     /// needs an active audio session.
     func setAudioActiveWithoutCallKit(_ active: Bool) {
+        #if os(iOS)
         let audio = RTCAudioSession.sharedInstance()
         audio.lockForConfiguration()
         defer { audio.unlockForConfiguration() }
@@ -222,6 +234,7 @@ final actor WebRTCWrapper {
             audio.isAudioEnabled = false
             try? audio.setActive(false)
         }
+        #endif
     }
 
     func switchCamera() async {

@@ -27,10 +27,10 @@ public struct CallLog: Hashable, Sendable {
     }
 
     /// Red in the log and the transcript: only what the user missed, or what
-    /// broke (as the system's Phone does); a declined or unanswered call is
-    /// the ordinary grey.
+    /// broke (as the system's Phone does): an incoming call nobody answered
+    /// is missed too; a declined one, or ours unanswered, is the ordinary grey.
     public var isAlarming: Bool {
-        outcome == .missed || outcome == .failed
+        outcome == .missed || outcome == .failed || (outcome == .unanswered && !outgoing)
     }
 
     public var title: String {
@@ -64,8 +64,11 @@ public struct CallItem: Identifiable, Hashable, Sendable {
     public var name: String
     public var date: Date
     public var log: CallLog
+    /// The history row's timestamp (microseconds): where the next page starts, what deleting it names.
+    public var key: Int64
 
-    public init(id: String, peer: ChatID, name: String, date: Date, log: CallLog) {
+    public init(id: String, peer: ChatID, name: String, date: Date, log: CallLog, key: Int64? = nil) {
         (self.id, self.peer, self.name, self.date, self.log) = (id, peer, name, date, log)
+        self.key = key ?? Int64(date.timeIntervalSince1970 * 1_000_000)
     }
 }

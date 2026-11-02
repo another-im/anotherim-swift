@@ -1,4 +1,6 @@
+#if os(iOS)
 import CallKit
+#endif
 import Foundation
 
 extension CallsModel {

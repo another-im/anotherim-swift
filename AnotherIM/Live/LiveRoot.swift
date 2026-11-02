@@ -4,6 +4,7 @@ import AnotherModelsFixtures
 import LockCore
 import LockUI
 import OnboardingUI
+import SecurityUI
 import SwiftUI
 
 /// The new UI over the app's environment: the storage gate, the welcome,
@@ -25,7 +26,9 @@ struct LiveRoot: View {
             LockScreen(model: LockModel(mode: .unlock, client: .live(env)))
 
         case .welcome:
+            // A sign-up's certificate is asked about here; the shell asks its own.
             WelcomeView(client: .live(env))
+                .certificatePrompt(.live(env))
 
         case .main:
             LiveShell(env: env)
@@ -59,31 +62,34 @@ private struct LiveShell: View {
 }
 
 extension ShellClients {
-    /// The backend's clients; calls go to the calls model (a stub on the Mac until phase 5).
+    /// The backend's clients; calls go to the calls model.
     @MainActor
     static func live(_ env: AppEnvironment) -> ShellClients {
         let conversations = LiveConversations(env)
         let conversation = ConversationClient.live(env, context: conversations)
         let chatList = ChatListClient.live(env)
+        let calls = CallsClient.live(env)
         return ShellClients(
             settings: .live(env), accounts: .live(env), onboarding: .live(env), chatList: chatList,
             conversation: conversation, compose: .live(env), details: .live(env, conversation: conversation, chatList: chatList),
-            media: .live(env, context: conversations, conversation: conversation), avatars: .live(env),
-            call: { chat, video in
-                #if os(iOS)
-                guard let calls = env.calls, let peer = try? BareJID(chat.jid), let account = try? BareJID(chat.account) else { return }
-                Task { await calls.startCall(to: peer, account: account, video: video) }
-                #endif
-            }
+            media: .live(env, context: conversations, conversation: conversation), security: .live(env), calls: calls, callVideo: CallVideo.liveView(env),
+            avatars: .live(env), call: calls.start
         )
     }
 
-    /// Every client on fixtures (`-ShellFixtures YES`).
+    /// Every client on fixtures (`-ShellFixtures YES`); `-CallScreen audio|video|incoming|ended|group` starts with a call,
+    /// `-ShellCertificate YES` with a certificate to ask about.
     @MainActor
     static func fixture() -> ShellClients {
-        ShellClients(
+        let calls = CallsClient.fixture(Fixtures.callsState(UserDefaults.standard.string(forKey: "CallScreen")))
+        return ShellClients(
             settings: .fixture(), accounts: .fixture(), onboarding: .fixture(), chatList: .fixture(),
-            conversation: .fixture(), compose: .fixture(), details: .fixture(), media: .fixture(), avatars: .none, call: { _, _ in }
+            conversation: .fixture(), compose: .fixture(), details: .fixture(), media: .fixture(),
+            security: .fixture(question: UserDefaults.standard.bool(forKey: "ShellCertificate") ? Fixtures.certificateQuestion : nil), calls: calls,
+            callVideo: { source in
+                AnyView(LinearGradient(colors: source == .remote ? [.teal, .indigo] : [.orange, .pink], startPoint: .top, endPoint: .bottom))
+            },
+            avatars: .none, call: calls.start
         )
     }
 }

@@ -9,12 +9,13 @@ struct AccountsSection: View {
     let model: AccountsListModel
     let client: AccountsClient
     let onAdd: (() -> Void)?
+    let security: ((String) -> AnyView)?
 
     var body: some View {
         Section {
             ForEach(model.accounts) { account in
                 NavigationLink {
-                    AccountView(model: AccountModel(jid: account.jid, client: client), client: client)
+                    AccountView(model: AccountModel(jid: account.jid, client: client), client: client, security: security)
                 } label: {
                     HStack(spacing: Space.medium) {
                         AvatarView(Avatar(name: account.name, jid: account.jid), size: AvatarSize.list)
@@ -68,10 +69,23 @@ struct ConnectionLabel: View {
     }
 }
 
+/// An account's keys and certificates, the security feature's page. The
+/// same for the same account: a destination made anew with each redraw
+/// (a closure's view) kept the navigation updating it without end.
+private struct SecurityPage: View, Equatable {
+    let jid: String
+    let make: (String) -> AnyView
+
+    var body: some View { make(jid) }
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.jid == rhs.jid }
+}
+
 /// One account: profile, status, connection, and the ways to remove it.
 struct AccountView: View {
     @State private var model: AccountModel
     let client: AccountsClient
+    let security: ((String) -> AnyView)?
     @Environment(\.dismiss) private var dismiss
     @State private var confirming: Confirmation?
 
@@ -80,9 +94,9 @@ struct AccountView: View {
         var id: Self { self }
     }
 
-    init(model: AccountModel, client: AccountsClient) {
+    init(model: AccountModel, client: AccountsClient, security: ((String) -> AnyView)?) {
         _model = State(initialValue: model)
-        self.client = client
+        (self.client, self.security) = (client, security)
     }
 
     var body: some View {
@@ -97,6 +111,10 @@ struct AccountView: View {
                     }
                     NavigationLink { ServerView(jid: model.jid, client: client) } label: {
                         row("Server", "server.rack")
+                    }
+                    if let security {
+                        NavigationLink { SecurityPage(jid: model.jid, make: security).equatable() } label: { row("Keys and Certificates", "lock.shield") }
+                            .accessibilityIdentifier("settings.account.security")
                     }
                 }
                 actions(details)

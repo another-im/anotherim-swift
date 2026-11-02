@@ -296,11 +296,16 @@ public struct ChatDetailsView: View {
             Toggle(isOn: Binding(get: { header.encrypted }, set: { on in Task { await model.setEncrypted(on) } })) {
                 Label { Text("Encrypted (OMEMO)", bundle: .module) } icon: { Image(systemName: "lock") }
             }
-            if header.keysToReview, let onSecurity {
+            if let onSecurity {
                 Button(action: onSecurity) {
-                    Label { Text("New keys to review", bundle: .module) } icon: { Image(systemName: "exclamationmark.shield") }
+                    if header.keysToReview {
+                        Label { Text("New keys to review", bundle: .module) } icon: { Image(systemName: "exclamationmark.shield") }
+                    } else {
+                        Label { Text("Encryption keys", bundle: .module) } icon: { Image(systemName: "key") }
+                    }
                 }
-                .tint(.warning)
+                .tint(header.keysToReview ? .warning : .primary)
+                .accessibilityIdentifier("details.security")
             }
         } footer: {
             if header.encrypted { Text("Messages can be read only on the devices you trust.", bundle: .module) }

@@ -81,7 +81,16 @@ public final class ChatListModel {
     /// Moves when a typing indicator should go, so rows look again.
     public private(set) var clock = Date()
 
+    /// The search's messages, newest first, every account's.
+    public private(set) var messageHits: [MessageHit] = []
+    public private(set) var isSearchingMessages = false
+    public private(set) var messageSearchFailed = false
+
     private var rows: [ChatID: ChatSummary] = [:]
+    private var roster: [ContactHit]?
+    /// Accounts with another page of hits, and where it starts.
+    private var cursors: [String: MessageHitPage.Cursor] = [:]
+    private var searchGeneration = 0
     private var tracker = TypingTracker()
     private let client: ChatListClient
     private let now: () -> Date
@@ -120,6 +129,27 @@ public final class ChatListModel {
         rows.values.filter { $0.mute == nil }.reduce(0) { $0 + $1.unread }
     }
 
+    /// What a chat is called here: its row's title, the roster's name, else the address's name.
+    public func title(of id: ChatID) -> String {
+        if let row = rows[id] { return row.title }
+        if let name = roster?.first(where: { $0.id == id })?.name, !name.isEmpty { return name }
+        return id.jid.split(separator: "@").first.map(String.init) ?? id.jid
+    }
+
+    /// Roster contacts the search finds that are no row of the list (anotherim-js's
+    /// "Contacts": never written to, or closed), by name.
+    public var contactHits: [ContactHit] {
+        let query = trimmedQuery
+        guard !query.isEmpty, let roster else { return [] }
+        return roster
+            .filter { rows[$0.id] == nil && ($0.name.localizedStandardContains(query) || $0.id.jid.localizedStandardContains(query)) }
+            .sorted { ($0.name.isEmpty ? $0.id.jid : $0.name).localizedStandardCompare($1.name.isEmpty ? $1.id.jid : $1.name) == .orderedAscending }
+    }
+
+    public var hasMoreMessages: Bool { !cursors.isEmpty }
+
+    private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+
     public func line(for chat: ChatSummary) -> Line {
         let typing = tracker.typing(in: chat.id, now: clock)
         if !typing.isEmpty { return .typing(typing) }
@@ -155,7 +185,7 @@ public final class ChatListModel {
     }
 
     private func matches(_ chat: ChatSummary) -> Bool {
-        let query = query.trimmingCharacters(in: .whitespaces)
+        let query = trimmedQuery
         guard !query.isEmpty else { return true }
         return [chat.title, chat.id.jid, chat.last?.text ?? ""].contains { $0.localizedStandardContains(query) }
     }
@@ -185,7 +215,9 @@ public final class ChatListModel {
         switch change {
         case .upsert(let chat): rows[chat.id] = chat
         case .remove(let id): rows[id] = nil
-        case .reload: await load()
+        case .reload:
+            roster = nil
+            await load()
         case .synchronizing(let on): isSynchronizing = on
 
         case .chatState, .messageFrom:
@@ -205,6 +237,64 @@ public final class ChatListModel {
             guard !Task.isCancelled else { return }
             self?.refreshClock()
         }
+    }
+
+    // MARK: Searching
+
+    /// Search for the query now, once typing has paused (150 ms, as
+    /// anotherim-js): the roster once, each account's first page of messages.
+    /// A newer call, or an empty query, drops what this one would show.
+    public func search(debounce: Duration = .milliseconds(150)) async {
+        searchGeneration += 1
+        let generation = searchGeneration
+        let query = trimmedQuery
+        guard !query.isEmpty else {
+            (messageHits, cursors, isSearchingMessages, messageSearchFailed) = ([], [:], false, false)
+            return
+        }
+        try? await Task.sleep(for: debounce)
+        guard !Task.isCancelled, generation == searchGeneration else { return }
+        if roster == nil { roster = await client.roster() }
+        isSearchingMessages = true
+        messageSearchFailed = false
+        var hits: [MessageHit] = []
+        var next: [String: MessageHitPage.Cursor] = [:]
+        for account in Set(rows.keys.map(\.account)).sorted() {
+            do {
+                let page = try await client.searchMessages(account, query, nil)
+                hits += page.hits
+                next[account] = page.next
+            } catch {
+                messageSearchFailed = !(error is CancellationError)
+            }
+            guard generation == searchGeneration else { return }
+        }
+        messageHits = hits.sorted { $0.key > $1.key }
+        cursors = next
+        isSearchingMessages = false
+    }
+
+    /// The next page of every account that has one.
+    public func loadMoreMessages() async {
+        guard !isSearchingMessages, !cursors.isEmpty else { return }
+        let generation = searchGeneration
+        let query = trimmedQuery
+        isSearchingMessages = true
+        var hits: [MessageHit] = []
+        var next: [String: MessageHitPage.Cursor] = [:]
+        for (account, cursor) in cursors.sorted(by: { $0.key < $1.key }) {
+            do {
+                let page = try await client.searchMessages(account, query, cursor)
+                hits += page.hits
+                next[account] = page.next
+            } catch {
+                messageSearchFailed = !(error is CancellationError)
+            }
+            guard generation == searchGeneration else { return }
+        }
+        messageHits += hits.sorted { $0.key > $1.key }
+        cursors = next
+        isSearchingMessages = false
     }
 
     // MARK: Acting

@@ -360,7 +360,21 @@ extension ChatListClient {
             leave: { chat in store.drop(chat.id) },
             acceptInvitation: { chat in store.change(chat.id) { $0.invited = false } },
             declineInvitation: { chat in store.drop(chat.id) },
-            setBlocked: { chat, blocked in store.change(chat.id) { $0.blocked = blocked } }
+            setBlocked: { chat, blocked in store.change(chat.id) { $0.blocked = blocked } },
+            roster: {
+                Fixtures.contacts.map { ContactHit(id: Fixtures.chat($0.jid), name: $0.name) }
+                    + [ContactHit(id: Fixtures.chat("walker@example.org"), name: "Walker Texas")]
+            },
+            searchMessages: { account, query, after in
+                // Two pages of the transcript's words, as if from Alice's chat.
+                let found = Fixtures.transcript.filter { $0.body.localizedStandardContains(query) }
+                let hits = found.map { MessageHit(chat: Fixtures.chat(Fixtures.alice.jid), key: $0.key, isRoom: false, preview: MessagePreview($0)) }
+                guard account == Fixtures.account else { return MessageHitPage(hits: [], next: nil) }
+                let start = after.flatMap { cursor in hits.firstIndex { $0.key == cursor.key }.map { $0 + 1 } } ?? 0
+                let page = Array(hits.dropFirst(start).prefix(2))
+                let more = start + page.count < hits.count
+                return MessageHitPage(hits: page, next: more ? page.last.map { .init(key: $0.key, chat: $0.chat.jid) } : nil)
+            }
         )
     }
 }

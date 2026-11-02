@@ -9,12 +9,14 @@ public struct Avatar: Sendable {
     public var name: String
     /// Picks the tone, so a person keeps their colour wherever they appear.
     public var jid: String
+    /// Whose view of `jid` the picture is: set, the view asks `AvatarPictures` for it.
+    public var account: String?
     public var image: Image?
     public var shape: Shape
     public var presence: Presence?
 
-    public init(name: String, jid: String, image: Image? = nil, shape: Shape = .person, presence: Presence? = nil) {
-        (self.name, self.jid, self.image, self.shape, self.presence) = (name, jid, image, shape, presence)
+    public init(name: String, jid: String, account: String? = nil, image: Image? = nil, shape: Shape = .person, presence: Presence? = nil) {
+        (self.name, self.jid, self.account, self.image, self.shape, self.presence) = (name, jid, account, image, shape, presence)
     }
 
     public var tone: AvatarTone {
@@ -22,20 +24,49 @@ public struct Avatar: Sendable {
     }
 }
 
+/// Where every screen's avatars come from: the app hands its pictures in
+/// through the environment (`.environment(\.avatarPictures, …)`), so a row,
+/// a header and a bubble show the same one. `image` is read while a body
+/// is drawn, so an observable store behind it redraws the views it fed.
+public struct AvatarPictures: Sendable {
+    public var image: @MainActor @Sendable (_ account: String, _ jid: String) -> Image?
+    /// Say the picture is wanted; it arrives through `image` later.
+    public var request: @MainActor @Sendable (_ account: String, _ jid: String) async -> Void
+
+    public init(
+        image: @escaping @MainActor @Sendable (String, String) -> Image?,
+        request: @escaping @MainActor @Sendable (String, String) async -> Void
+    ) {
+        (self.image, self.request) = (image, request)
+    }
+
+    /// Initials only: previews and fixtures.
+    public static let none = AvatarPictures(image: { _, _ in nil }, request: { _, _ in })
+}
+
+public extension EnvironmentValues {
+    @Entry var avatarPictures = AvatarPictures.none
+}
+
 /// A picture, or initials on the person's tone; a circle for a person, a
 /// rounded square for a room; presence at the corner.
 public struct AvatarView: View {
     let avatar: Avatar
     let size: CGFloat
+    @Environment(\.avatarPictures) private var pictures
 
     public init(_ avatar: Avatar, size: CGFloat) {
         (self.avatar, self.size) = (avatar, size)
     }
 
+    private var picture: Image? {
+        avatar.image ?? avatar.account.flatMap { pictures.image($0, avatar.jid) }
+    }
+
     public var body: some View {
         let clip = avatar.shape == .room ? AnyShape(.rect(cornerRadius: size / 4)) : AnyShape(.circle)
         Group {
-            if let image = avatar.image {
+            if let image = picture {
                 image.resizable().scaledToFill()
             } else {
                 Text(verbatim: initials(of: avatar.name))
@@ -53,6 +84,9 @@ public struct AvatarView: View {
             }
         }
         .accessibilityHidden(true)
+        .task(id: avatar.account.map { "\($0) \(avatar.jid)" }) {
+            if avatar.image == nil, let account = avatar.account { await pictures.request(account, avatar.jid) }
+        }
     }
 }
 

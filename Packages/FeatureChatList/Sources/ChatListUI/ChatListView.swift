@@ -8,10 +8,13 @@ import SwiftUI
 /// The chat list: invitations on top, a section per account, the filter
 /// chips, search, swipes (read and pin on the left, mute and close on the
 /// right) and the row's menu with the rest. A chosen chat is `selection`;
-/// the shell opens it.
+/// the shell opens it. While the search holds words, the roster's other
+/// contacts and the messages that match follow the chats; a message opens
+/// its chat at it (`onOpenMessage`).
 public struct ChatListView: View {
     @State private var model: ChatListModel
     @Binding var selection: ChatID?
+    let onOpenMessage: (ChatID, Int64) -> Void
     @State private var confirming: Confirm?
 
     private enum Confirm: Identifiable {
@@ -24,9 +27,10 @@ public struct ChatListView: View {
         }
     }
 
-    public init(model: ChatListModel, selection: Binding<ChatID?>) {
+    public init(model: ChatListModel, selection: Binding<ChatID?>, onOpenMessage: @escaping (ChatID, Int64) -> Void = { _, _ in }) {
         _model = State(initialValue: model)
         _selection = selection
+        self.onOpenMessage = onOpenMessage
     }
 
     public var body: some View {
@@ -68,6 +72,7 @@ public struct ChatListView: View {
                     if model.showsAccounts { Text(verbatim: section.account) }
                 }
             }
+            searchSections
         }
         #if os(macOS)
         // The Mac's sidebar has its search on top and its filter in its toolbar, as Mail and Notes.
@@ -84,6 +89,7 @@ public struct ChatListView: View {
         .navigationTitle(Text("Chats", bundle: .module))
         .modifier(Subtitle(text: model.isSynchronizing ? Text("Synchronizing…", bundle: .module) : nil))
         .task { await model.watch() }
+        .task(id: model.query) { await model.search() }
         .alert(Text("Not done", bundle: .module), isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
             Button(role: .cancel) {} label: { Text("OK", bundle: .module) }
         } message: {
@@ -121,11 +127,52 @@ public struct ChatListView: View {
         }
     }
 
+    /// The search's other halves: contacts with no chat, then the messages, a page at a time.
+    @ViewBuilder
+    private var searchSections: some View {
+        if !model.contactHits.isEmpty {
+            Section {
+                ForEach(model.contactHits) { hit in
+                    PeerRow(
+                        Text(verbatim: hit.name.isEmpty ? model.title(of: hit.id) : hit.name),
+                        subtitle: Text(verbatim: hit.id.jid),
+                        avatar: Avatar(name: hit.name.isEmpty ? hit.id.jid : hit.name, jid: hit.id.jid, account: hit.id.account)
+                    )
+                    .tag(hit.id)
+                }
+            } header: {
+                Text("Contacts", bundle: .module)
+            }
+        }
+        if !model.messageHits.isEmpty || model.isSearchingMessages || model.messageSearchFailed {
+            Section {
+                ForEach(model.messageHits) { hit in
+                    Button { onOpenMessage(hit.chat, hit.key) } label: {
+                        MessageHitRow(hit: hit, title: model.title(of: hit.chat), now: model.clock)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("chatlist.hit")
+                }
+                if model.isSearchingMessages {
+                    ProgressView().frame(maxWidth: .infinity)
+                } else if model.hasMoreMessages {
+                    Button { Task { await model.loadMoreMessages() } } label: { Text("More messages", bundle: .module) }
+                        .frame(maxWidth: .infinity)
+                        .onAppear { Task { await model.loadMoreMessages() } }
+                } else if model.messageSearchFailed {
+                    Text("The search did not finish.", bundle: .module).foregroundStyle(.secondary)
+                }
+            } header: {
+                Text("Messages", bundle: .module)
+            }
+        }
+    }
+
     @ViewBuilder
     private var emptyState: some View {
-        if model.isLoaded, model.isEmpty {
+        if model.isLoaded, model.isEmpty, model.query.isEmpty {
             ContentUnavailableView { Label { Text("No conversations yet.", bundle: .module) } icon: { Image(systemName: "bubble.left.and.bubble.right") } }
-        } else if model.isLoaded, model.sections.isEmpty, model.invitations.isEmpty {
+        } else if model.isLoaded, model.sections.isEmpty, model.invitations.isEmpty, model.contactHits.isEmpty, model.messageHits.isEmpty, !model.isSearchingMessages {
             if model.query.isEmpty {
                 ContentUnavailableView { Label { Text("Nothing matches.", bundle: .module) } icon: { Image(systemName: "line.3.horizontal.decrease") } }
             } else {
@@ -218,7 +265,7 @@ public struct ChatListView: View {
     }
 
     private func avatar(_ chat: ChatSummary) -> Avatar {
-        Avatar(name: chat.title, jid: chat.id.jid, shape: chat.isRoom ? .room : .person, presence: chat.presence)
+        Avatar(name: chat.title, jid: chat.id.jid, account: chat.id.account, shape: chat.isRoom ? .room : .person, presence: chat.presence)
     }
 }
 
@@ -239,6 +286,36 @@ private struct Subtitle: ViewModifier {
     }
 }
 
+/// A message the search found, as the row of its chat: the message in the
+/// place of the last one, its time on the right.
+struct MessageHitRow: View {
+    let hit: MessageHit
+    let title: String
+    let now: Date
+
+    var body: some View {
+        HStack(spacing: Space.medium) {
+            AvatarView(Avatar(name: title, jid: hit.chat.jid, account: hit.chat.account, shape: hit.isRoom ? .room : .person), size: ChatRow.avatarSize)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: Space.tight) {
+                    Text(verbatim: title).font(.listTitle).lineLimit(1)
+                    Spacer(minLength: Space.small)
+                    Text(verbatim: TimeText().stamp(hit.date, now: now)).font(.listMeta).foregroundStyle(.secondary)
+                }
+                HStack(spacing: Space.tight) {
+                    if let symbol = hit.preview.symbol { Image(systemName: symbol) }
+                    Text(verbatim: [hit.preview.author.map { "\($0):" }, hit.preview.text].compactMap(\.self).joined(separator: " "))
+                }
+                .font(.listPreview)
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+            }
+        }
+        .padding(.vertical, Space.tight)
+        .contentShape(.rect)
+    }
+}
+
 /// A chat's row: its picture with presence, name, time; the second line
 /// (typing, a draft, the last message with its ticks) and the marks (pinned,
 /// muted, the unread badge with a mention).
@@ -255,7 +332,7 @@ struct ChatRow: View {
 
     var body: some View {
         HStack(spacing: Space.medium) {
-            AvatarView(Avatar(name: chat.title, jid: chat.id.jid, shape: chat.isRoom ? .room : .person, presence: chat.isRoom ? nil : chat.presence), size: Self.avatarSize)
+            AvatarView(Avatar(name: chat.title, jid: chat.id.jid, account: chat.id.account, shape: chat.isRoom ? .room : .person, presence: chat.isRoom ? nil : chat.presence), size: Self.avatarSize)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: Space.tight) {
                     if chat.isRoom { Image(systemName: "person.2.fill").font(.caption).foregroundStyle(.secondary) }

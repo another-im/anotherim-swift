@@ -95,6 +95,39 @@ extension ChatListClient {
                 } catch {
                     throw XMPPError.from(error)
                 }
+            },
+            roster: {
+                guard let api = try? api(), let accounts = try? await env.reloadAccounts() else { return [] }
+                var hits: [ContactHit] = []
+                for account in accounts where account.enabled {
+                    let acc = account.bareJID.rawValue
+                    for item in (try? await api.rosterGet(acc)) ?? [] {
+                        hits.append(ContactHit(id: ChatID(account: acc, jid: item.jid), name: item.name))
+                    }
+                }
+                return hits
+            },
+            searchMessages: { account, query, after in
+                let tag = "anotherim/chatlist/search"
+                do {
+                    let api = try api()
+                    // A new search drops the one before, as anotherim-js's does.
+                    if after == nil { await api.messageCancel(account, tag: tag) }
+                    let page = try await api.messageSearch(account, chat: nil, query: query, tag: tag, before: after?.key, beforeChatJID: after?.chat)
+                    let hits = zip(page.messages, page.chatJIDs).map { wire, chat in
+                        let inRoom = chat.hasSuffix("?join")
+                        return MessageHit(
+                            chat: ChatID(account: account, jid: ChatEntry.stripJoin(chat)),
+                            key: wire.timestamp,
+                            isRoom: inRoom,
+                            preview: MessagePreview(MessageItem(wire, me: account, inRoom: inRoom), inRoom: inRoom)
+                        )
+                    }
+                    let more = !page.complete && page.last != 0
+                    return MessageHitPage(hits: hits, next: more ? MessageHitPage.Cursor(key: page.last, chat: page.lastChatJID) : nil)
+                } catch {
+                    throw XMPPError.from(error)
+                }
             }
         )
     }

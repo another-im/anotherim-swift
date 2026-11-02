@@ -103,6 +103,46 @@ struct ChatListModelTests {
     }
 }
 
+@MainActor
+struct ChatListSearchTests {
+    @Test func contactsAreTheRosterBeyondTheRowsAndMessagesPage() async {
+        let model = ChatListModel(client: .fixture(), now: { Fixtures.now })
+        await model.load()
+        model.query = "a"
+        await model.search(debounce: .zero)
+        let listed = Set(model.sections.flatMap(\.chats).map(\.id))
+        #expect(!model.contactHits.isEmpty)
+        #expect(model.contactHits.allSatisfy { !listed.contains($0.id) }, "a contact with a row is found as the row")
+        #expect(model.contactHits.contains { $0.name == "Walker Texas" })
+
+        model.query = "the"
+        await model.search(debounce: .zero)
+        #expect(model.messageHits.count == 2)
+        #expect(model.hasMoreMessages)
+        await model.loadMoreMessages()
+        #expect(model.messageHits.count > 2)
+        #expect(Set(model.messageHits.map(\.id)).count == model.messageHits.count)
+        while model.hasMoreMessages { await model.loadMoreMessages() }
+        #expect(model.messageHits.allSatisfy { $0.preview.text.localizedStandardContains("the") })
+
+        model.query = " "
+        await model.search(debounce: .zero)
+        #expect(model.messageHits.isEmpty && model.contactHits.isEmpty && !model.hasMoreMessages)
+    }
+
+    @Test func aSearchOvertakenByANewerOneShowsNothing() async {
+        let model = ChatListModel(client: .fixture(), now: { Fixtures.now })
+        await model.load()
+        model.query = "the"
+        async let first: Void = model.search(debounce: .milliseconds(50))
+        model.query = ""
+        await model.search(debounce: .zero)
+        await first
+        #expect(model.messageHits.isEmpty)
+        #expect(!model.isSearchingMessages)
+    }
+}
+
 struct TypingTrackerTests {
     @Test func composingHoldsAMinutePausedLingersThreeSeconds() {
         let room = ChatID(account: me, jid: "team@rooms.x.org")

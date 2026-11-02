@@ -1,7 +1,7 @@
 import Foundation
 
-/// The avatar tone a JID gets: FNV-1a 64 over its UTF-8, as the old UI
-/// (`SharedStyle.Avatar`) did, so nobody's colour changes.
+/// The avatar tone a JID gets: FNV-1a 64 over its UTF-8, as it always
+/// was, so nobody's colour changes.
 public func avatarIndex(of jid: String, count: Int) -> Int {
     var hash: UInt64 = 14_695_981_039_346_656_037
     for byte in jid.utf8 {
@@ -17,16 +17,6 @@ public func initials(of name: String) -> String {
     let local = name.split(separator: "@").first.map(String.init) ?? name
     let words = local.split { !$0.isLetter && !$0.isNumber }
     return words.prefix(2).compactMap(\.first).map { String($0).uppercased() }.joined()
-}
-
-/// The name a peer goes by, the first one there is: what the user called them,
-/// their nick in the room, their vCard's, their address's local part.
-public func displayName(roster: String? = nil, nick: String? = nil, vcard: String? = nil, jid: String) -> String {
-    for name in [roster, nick, vcard] {
-        if let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty { return name }
-    }
-    let local = jid.split(separator: "@").first.map(String.init) ?? ""
-    return local.isEmpty ? jid : local
 }
 
 /// An unread count as a badge shows it.

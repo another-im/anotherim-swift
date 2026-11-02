@@ -163,8 +163,8 @@ public struct ChatDetailsView: View {
     private var tiles: some View {
         HStack(spacing: Space.small) {
             if let onCall, header.callable, !header.isRoom, header.lock != .blocked {
-                ActionButton("Audio", systemImage: "phone") { onCall(false) }
-                ActionButton("Video", systemImage: "video") { onCall(true) }
+                ActionButton(Text("Audio", bundle: .module), systemImage: "phone") { onCall(false) }
+                ActionButton(Text("Video", bundle: .module), systemImage: "video") { onCall(true) }
             }
             ActionMenu(muteTitle, systemImage: muteSymbol) {
                 MuteMenu(
@@ -177,9 +177,9 @@ public struct ChatDetailsView: View {
     }
 
     /// A room that tells of mentions only is muted on the wire; it says so.
-    private var muteTitle: LocalizedStringKey {
-        if details.notify == .mentions { return "Mentions" }
-        return details.mute == nil ? "Mute" : "Muted"
+    private var muteTitle: Text {
+        if details.notify == .mentions { return Text("Mentions", bundle: .module) }
+        return details.mute == nil ? Text("Mute", bundle: .module) : Text("Muted", bundle: .module)
     }
 
     private var muteSymbol: String {

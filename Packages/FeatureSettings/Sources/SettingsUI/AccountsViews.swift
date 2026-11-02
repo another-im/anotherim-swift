@@ -39,7 +39,7 @@ struct AccountsSection: View {
     }
 }
 
-/// An account's connection in a word, coloured as the old list had it.
+/// An account's connection in a word, coloured.
 struct ConnectionLabel: View {
     let connection: Account.Connection
 

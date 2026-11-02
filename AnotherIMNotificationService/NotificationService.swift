@@ -20,9 +20,6 @@ final class NotificationService: UNNotificationServiceExtension {
 
     override func didReceive(_ request: UNNotificationRequest, withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void) {
         defer { logger.flush() }
-        #if DEBUG
-            AppPushDiagnosticsStore.recordRegularPushReceived()
-        #endif
 
         logger.log(
             "[nse]",
@@ -32,9 +29,6 @@ final class NotificationService: UNNotificationServiceExtension {
         )
 
         guard let envelope = request.content.userInfo["apushEncrypted"] as? String else {
-            #if DEBUG
-                AppPushDiagnosticsStore.recordRegularDecrypt("missing envelope")
-            #endif
             logger.log("[nse]", .warn, "encrypted envelope missing")
             contentHandler(request.content)
             return
@@ -44,21 +38,12 @@ final class NotificationService: UNNotificationServiceExtension {
         do {
             let payload = try AppPushEncryption.decryptPayload(envelope)
             guard case .summary(let value) = payload else {
-                #if DEBUG
-                    AppPushDiagnosticsStore.recordRegularDecrypt("wrong payload kind=\(payload)")
-                #endif
                 logger.log("[nse]", .error, "a push other than a message on the alert channel")
                 contentHandler(request.content)
                 return
             }
             summary = value
-            #if DEBUG
-                AppPushDiagnosticsStore.recordRegularDecrypt("success kind=summary")
-            #endif
         } catch {
-            #if DEBUG
-                AppPushDiagnosticsStore.recordRegularDecrypt("failed error=\(error)")
-            #endif
             logger.log("[nse]", .error, "push payload decryption or parsing failed", ["error": String(describing: error)])
             contentHandler(request.content)
             return

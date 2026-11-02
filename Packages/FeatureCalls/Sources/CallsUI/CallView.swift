@@ -116,7 +116,6 @@ private struct OneToOneCallView: View {
     let call: OngoingCall
     let model: CallModel
     let video: (CallVideo) -> AnyView
-    @Environment(\.avatarPictures) private var pictures
     /// Our own video fills the screen, the peer's is the tile.
     @State private var swapped = false
     @State private var controlsHidden = false
@@ -263,38 +262,38 @@ private struct OneToOneCallView: View {
                 }
                 HStack(spacing: Space.large * 2) {
                     if CallModel.canCallAgain(call) {
-                        ActionButton("Call Again", systemImage: "arrow.clockwise", style: .circle) { model.send(.callAgain) }
+                        ActionButton(Text("Call Again", bundle: .module), systemImage: "arrow.clockwise", style: .circle) { model.send(.callAgain) }
                             .accessibilityIdentifier("call.callAgain")
                     }
-                    ActionButton("Close", systemImage: "xmark", style: .circle) { model.send(.close) }
+                    ActionButton(Text("Close", bundle: .module), systemImage: "xmark", style: .circle) { model.send(.close) }
                         .accessibilityIdentifier("call.close")
                 }
             }
         } else if call.isRinging {
             HStack(spacing: Space.large * 3) {
-                ActionButton("Decline", systemImage: "phone.down.fill", role: .destructive, style: .circle) { model.send(.decline) }
+                ActionButton(Text("Decline", bundle: .module), systemImage: "phone.down.fill", role: .destructive, style: .circle) { model.send(.decline) }
                     .accessibilityIdentifier("call.decline")
                 AcceptButton(video: call.video) { model.send(.accept) }
             }
         } else {
             HStack(alignment: .top, spacing: Space.medium) {
-                ActionButton("Mute", systemImage: call.muted ? "mic.slash.fill" : "mic.fill", style: .circle, isOn: call.muted) { model.send(.mute) }
+                ActionButton(Text("Mute", bundle: .module), systemImage: call.muted ? "mic.slash.fill" : "mic.fill", style: .circle, isOn: call.muted) { model.send(.mute) }
                     .accessibilityIdentifier("call.mute")
                 #if os(iOS)
-                ActionButton("Speaker", systemImage: "speaker.wave.2.fill", style: .circle, isOn: call.speaker) { model.send(.speaker) }
+                ActionButton(Text("Speaker", bundle: .module), systemImage: "speaker.wave.2.fill", style: .circle, isOn: call.speaker) { model.send(.speaker) }
                     .accessibilityIdentifier("call.speaker")
                 #endif
                 if call.video {
-                    ActionButton("Camera", systemImage: call.cameraOn ? "video.fill" : "video.slash.fill", style: .circle, isOn: call.cameraOn) { model.send(.camera) }
+                    ActionButton(Text("Camera", bundle: .module), systemImage: call.cameraOn ? "video.fill" : "video.slash.fill", style: .circle, isOn: call.cameraOn) { model.send(.camera) }
                         .accessibilityIdentifier("call.camera")
                     #if os(iOS)
                     if call.cameraOn {
-                        ActionButton("Flip", systemImage: "arrow.triangle.2.circlepath.camera.fill", style: .circle) { model.send(.switchCamera) }
+                        ActionButton(Text("Flip", bundle: .module), systemImage: "arrow.triangle.2.circlepath.camera.fill", style: .circle) { model.send(.switchCamera) }
                             .accessibilityIdentifier("call.flip")
                     }
                     #endif
                 }
-                ActionButton("End", systemImage: "phone.down.fill", role: .destructive, style: .circle) { model.send(.hangUp) }
+                ActionButton(Text("End", bundle: .module), systemImage: "phone.down.fill", role: .destructive, style: .circle) { model.send(.hangUp) }
                     .accessibilityIdentifier("call.end")
             }
         }
@@ -413,15 +412,15 @@ private struct GroupCallView: View {
                 }
             }
             HStack(alignment: .top, spacing: Space.medium) {
-                ActionButton("Mute", systemImage: group.muted ? "mic.slash.fill" : "mic.fill", style: .circle, isOn: group.muted) { model.send(.mute) }
+                ActionButton(Text("Mute", bundle: .module), systemImage: group.muted ? "mic.slash.fill" : "mic.fill", style: .circle, isOn: group.muted) { model.send(.mute) }
                     .accessibilityIdentifier("call.mute")
                 #if os(iOS)
-                ActionButton("Speaker", systemImage: "speaker.wave.2.fill", style: .circle, isOn: group.speaker) { model.send(.speaker) }
+                ActionButton(Text("Speaker", bundle: .module), systemImage: "speaker.wave.2.fill", style: .circle, isOn: group.speaker) { model.send(.speaker) }
                     .accessibilityIdentifier("call.speaker")
                 #endif
-                ActionButton("Camera", systemImage: group.cameraOn ? "video.fill" : "video.slash.fill", style: .circle, isOn: group.cameraOn) { model.send(.camera) }
+                ActionButton(Text("Camera", bundle: .module), systemImage: group.cameraOn ? "video.fill" : "video.slash.fill", style: .circle, isOn: group.cameraOn) { model.send(.camera) }
                     .accessibilityIdentifier("call.camera")
-                ActionButton("Leave", systemImage: "phone.down.fill", role: .destructive, style: .circle) { model.send(.leaveGroup) }
+                ActionButton(Text("Leave", bundle: .module), systemImage: "phone.down.fill", role: .destructive, style: .circle) { model.send(.leaveGroup) }
                     .accessibilityIdentifier("call.end")
             }
         }

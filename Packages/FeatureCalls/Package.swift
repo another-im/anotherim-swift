@@ -1,5 +1,5 @@
 // swift-tools-version: 6.0
-// The UI redesign, phase 5: the calls, their log and the call screen:
+// The calls, their log and the call screen:
 // the one-to-one call, the group call, the bar of a folded one. CallsCore is
 // its logic (Foundation and Observation, tested on Linux); CallsUI is left
 // out of the manifest there.

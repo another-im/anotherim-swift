@@ -2,12 +2,11 @@ import AnotherComponents
 import AnotherDesign
 import AnotherModels
 import ConversationCore
-import os
 import SwiftUI
 
 /// The transcript: a plain `ScrollView` over a `LazyVStack`, oldest at the
-/// top, one code for iOS and the Mac (the UI redesign's decision; the
-/// upside-down list broke iOS 26's chrome).
+/// top, one code for iOS and the Mac (an upside-down list broke iOS 26's
+/// chrome).
 ///
 /// - It pages when the reader comes within `max(400pt, a screen)` of an
 ///   edge, not when they hit it.
@@ -22,7 +21,6 @@ import SwiftUI
 ///   its own moved up with a page of its day, and the reader with it);
 ///   iOS 18 has the row put back too.
 /// - A jump lands on its row, before the opening's "go to the bottom".
-/// `-TranscriptTrace YES` logs every page and jump with what was visible.
 struct TranscriptView: View {
     @Environment(ConversationModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
@@ -40,9 +38,6 @@ struct TranscriptView: View {
     /// The opening page has been laid out at the bottom: before that the
     /// geometry still says "near the top", and pages above would pile up.
     @State private var settled = false
-
-    private let trace = UserDefaults.standard.bool(forKey: "TranscriptTrace")
-    private let log = Logger(subsystem: "im.narayana.anotherim.ios", category: "transcript")
 
     var body: some View {
         let rows = model.rows
@@ -81,7 +76,6 @@ struct TranscriptView: View {
         }
         // The window or its insets changed (the keyboard, a banner): the newest stays in view while followed.
         .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height } action: { old, new in
-            if trace { log.notice("container \(old) -> \(new) following=\(model.isFollowing)") }
             if old != new, model.isFollowing, model.window.atTail { scroller?.scrollTo("bottom", anchor: .bottom) }
         }
         .onScrollPhaseChange { old, phase in
@@ -89,7 +83,6 @@ struct TranscriptView: View {
             let reading = phase == .interacting || phase == .decelerating
             scrolling = reading
             model.window.holdsOlder = reading
-            if trace { log.notice("phase \(String(describing: phase), privacy: .public) atBottom=\(atBottom) nearTop=\(nearTop) settled=\(settled)") }
             // Only the reader stops following, or starts it again: a rest after their own scroll.
             if phase == .idle, old == .interacting || old == .decelerating { model.isFollowing = atBottom && model.window.atTail }
         }
@@ -116,14 +109,6 @@ struct TranscriptView: View {
             if nearBottom, !model.window.atTail { Task { await model.window.loadNewer() } }
         }
         .onChange(of: model.window.revision) { _, _ in
-            if trace { log.notice("rows \(model.window.messages.count) change=\(String(describing: model.window.change), privacy: .public) visible=\(visible.count)") }
-            if trace, case .prepended = model.window.change, let top = visible.first {
-                // A page that kept the reader in place leaves the same row on top.
-                Task {
-                    try? await Task.sleep(for: .milliseconds(400))
-                    log.notice("older settled top=\(visible.first ?? "-", privacy: .public) moved=\(rowsBetween(top, visible.first ?? "")) rows")
-                }
-            }
             follow()
         }
         .onChange(of: model.window.jumpedTo?.revision) { _, _ in land() }
@@ -182,7 +167,6 @@ struct TranscriptView: View {
         await model.window.loadOlder()
         model.window.willShow = nil
         let added = model.window.messages.count > before
-        if trace { log.notice("older \(before) -> \(model.window.messages.count) top=\(top ?? "-", privacy: .public)") }
         // Still at the top once the page is laid out (a short page): the next one.
         if added {
             try? await Task.sleep(for: .milliseconds(400))
@@ -190,19 +174,11 @@ struct TranscriptView: View {
         }
     }
 
-    /// How many rows lie between two of them, for the trace.
-    private func rowsBetween(_ first: String, _ second: String) -> Int {
-        let ids = model.rows.map(\.id)
-        guard let lhs = ids.firstIndex(of: first), let rhs = ids.firstIndex(of: second) else { return -1 }
-        return rhs - lhs
-    }
-
     /// A change of the rows: following, the newest stays in view; else the
     /// place stays where it is.
     private func follow() {
         guard model.window.change == .appended || model.window.change == .reset else { return }
         if model.isFollowing, model.window.atTail {
-            if trace { log.notice("follow \(model.window.messages.count)") }
             if model.window.change == .reset {
                 scroller?.scrollTo("bottom", anchor: .bottom)
             } else {
@@ -214,7 +190,6 @@ struct TranscriptView: View {
     private func land() {
         guard let key = model.window.jumpedTo?.key, let id = model.window.messages.first(where: { $0.key == key })?.id else { return }
         model.isFollowing = false
-        if trace { log.notice("jump \(key) id=\(id, privacy: .public)") }
         Task { @MainActor in scroller?.scrollTo(id, anchor: .center) }
     }
 

@@ -13,10 +13,6 @@ func dateFromMicroseconds(_ value: Int64) -> Date {
     Date(timeIntervalSince1970: TimeInterval(value) / 1_000_000)
 }
 
-func microseconds(from date: Date) -> Int64 {
-    Int64((date.timeIntervalSince1970 * 1_000_000).rounded())
-}
-
 /// An RFC 3339 stamp or a number of seconds/microseconds, as `Date`; `nil` when unreadable.
 func dateFromWireStamp(_ value: JSONValue) -> Date? {
     if let number = value.double, !(value.string?.contains("T") ?? false) {
@@ -64,26 +60,6 @@ struct AccountInfo: Equatable, Sendable {
         websocketURL = value["websocket_url"].stringValue
         resource = value["resource"].stringValue
         raw = value
-    }
-}
-
-/// `account link_device {acc}`: the sign-in code another device scans.
-struct DeviceLink: Equatable, Sendable {
-    let jid: String
-    let token: String
-    let userAgent: String
-    let mechanism: String
-    let websocketURL: String
-    /// The `xmpp:…?login` URI the QR code carries; the only part shown.
-    let uri: String
-
-    init(_ value: JSONValue) {
-        jid = value["jid"].stringValue
-        token = value["token"].stringValue
-        userAgent = value["ua"].stringValue
-        mechanism = value["mech"].stringValue
-        websocketURL = value["ws"].stringValue
-        uri = value["uri"].stringValue
     }
 }
 
@@ -147,9 +123,7 @@ struct StorageLockInfo: Equatable, Sendable {
         mainHardware = value["mainHardware"].isNull ? value["hardware"].stringArray : value["mainHardware"].stringArray
     }
 
-    var hasPin: Bool { slots.contains("pin") }
     var hasDeviceSlot: Bool { slots.contains("device") }
-    var hasPassphrase: Bool { slots.contains("passphrase") }
     /// Whether a device-slot unlock opens everything: the call tier's
     /// `device` slot, and on a split store the main tier's too.
     var deviceSlotOpensEverything: Bool { hasDeviceSlot && (!split || mainSlots.contains("device")) }
@@ -383,12 +357,6 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
         unreadable == "run" || content?.type == .unreadable
     }
 
-    /// Whether the row is a notice libtacky wrote into the chat (content
-    /// `omemo_session`) rather than something anyone said.
-    var isNotice: Bool {
-        content?.type == .omemoSession
-    }
-
     /// The text a bubble shows: a `text` content's body, a `media` one's
     /// caption, nothing for a tombstone or a call (`ChatModel::bodyOf`).
     var body: String {
@@ -397,54 +365,14 @@ struct TackyMessage: Equatable, Sendable, Identifiable {
         return content.type == .media ? content.caption : content.body
     }
 
-    /// A room invite (`content.type == "invite"`), answered with `muc accept_invite` / `decline_invite`.
-    var invite: TackyRoomInvite? {
-        guard !retracted, let content, content.type == .invite else { return nil }
-        return TackyRoomInvite(content)
-    }
-
-    /// A group-call invite (`content.type == "call_invite"`), answered with `groupcall join` / `decline`.
-    var callInvite: TackyCallInvite? {
-        guard !retracted, let content, content.type == .callInvite else { return nil }
-        return TackyCallInvite(content)
-    }
-
     var attachments: [TackyAttachment] {
         guard !retracted, let content else { return [] }
         return content.attachments
     }
 
-    /// A file (or album) whose words are a caption under it, set with
-    /// `message set_caption`; a sticker has none.
-    var isCaptioned: Bool {
-        content?.type == .media && !attachments.isEmpty && !attachments.contains(where: \.isSticker)
-    }
-
     var call: TackyCallLog? {
         guard !retracted, let content, content.type == .call else { return nil }
         return TackyCallLog(content)
-    }
-
-    var isForward: Bool {
-        !forwardAuthor.isEmpty || !forwardFrom.isEmpty
-    }
-
-    var isFailed: Bool {
-        serverStatus == "failed"
-    }
-
-    var isEncrypted: Bool {
-        encryption == "omemo"
-    }
-
-    /// A room moderator's retraction (XEP-0425): who, as the room names them
-    /// (`room/nick`), set on the row when `message Retracted` said so.
-    var moderatedBy: String {
-        raw["moderated_by"].stringValue
-    }
-
-    var moderationReason: String {
-        raw["moderation_reason"].stringValue
     }
 }
 
@@ -552,64 +480,6 @@ struct TackyMessageContent: Equatable, Sendable {
     }
 }
 
-/// A stored room invite (`content.type == "invite"`).
-struct TackyRoomInvite: Equatable, Sendable {
-    enum State: String, Sendable {
-        case pending
-        case joined
-        case declined
-    }
-
-    /// The room's bare JID; its chat is `room?join`.
-    let room: String
-    /// Who invites, bare; `""` when the room did not say.
-    let inviter: String
-    let reason: String
-    let state: State
-
-    init(_ content: TackyMessageContent) {
-        room = content.room
-        inviter = content.inviter
-        reason = content.reason
-        state = State(rawValue: content.state) ?? .pending
-    }
-}
-
-/// A stored group-call invite (`content.type == "call_invite"`).
-struct TackyCallInvite: Equatable, Sendable {
-    enum State: String, Sendable {
-        case pending
-        case joined
-        case declined
-        /// Any other word the backend has for an invite no longer answerable (`ended`, `left`, …).
-        case other
-    }
-
-    /// The call's room: what `groupcall` methods take as `jid`.
-    let room: String
-    let inviter: String
-    let video: Bool
-    let state: State
-    /// We are in that call now.
-    let active: Bool
-    /// Someone is in the call; `nil` while unknown.
-    let live: Bool?
-
-    init(_ content: TackyMessageContent) {
-        room = content.room
-        inviter = content.inviter
-        video = content.video
-        state = State(rawValue: content.state) ?? .other
-        active = content.active
-        live = content.live
-    }
-
-    /// Whether Join is still worth offering.
-    var isJoinable: Bool {
-        !active && state != .declined && live != false
-    }
-}
-
 /// A call that ended, as its history row records it (`content.type == "call"`).
 struct TackyCallLog: Equatable, Sendable {
     enum State: String, Sendable {
@@ -690,13 +560,6 @@ struct TackyAttachment: Equatable, Sendable {
         }
         return URL(string: url)
     }
-
-    var isImage: Bool { type == "image" || mime.lowercased().hasPrefix("image/") || kind == "sticker" }
-    var isVideo: Bool { kind == "video_note" || type == "video" || mime.lowercased().hasPrefix("video/") }
-    var isAudio: Bool { kind == "voice" || type == "audio" || mime.lowercased().hasPrefix("audio/") }
-    var isVoiceNote: Bool { kind == "voice" || (isAudio && durationMilliseconds > 0) }
-    var isVideoNote: Bool { kind == "video_note" }
-    var isSticker: Bool { kind == "sticker" }
 }
 
 /// `message goto` / `goto_reply`.
@@ -948,10 +811,8 @@ struct DataFormField: Equatable, Sendable, Identifiable {
         mediaType = value["media"]["type"].stringValue
     }
 
-    var isHidden: Bool { type == "hidden" }
     var isMulti: Bool { type.hasSuffix("-multi") }
     var isBoolean: Bool { type == "boolean" }
-    var isPassword: Bool { type == "text-private" }
 }
 
 /// `form`: as `register form`, `search form` and `adhoc execute` return it.
@@ -1001,9 +862,6 @@ struct TackyService: Equatable, Sendable, Identifiable {
             && lhs.features == rhs.features && lhs.identities.map(\.category) == rhs.identities.map(\.category)
             && lhs.identities.map(\.type) == rhs.identities.map(\.type)
     }
-
-    var isDirectory: Bool { features.contains("jabber:iq:search") }
-    var isGateway: Bool { category == "gateway" || identities.contains { $0.category == "gateway" } }
 }
 
 /// `caps server_identities` rows.

@@ -1,5 +1,3 @@
-import Foundation
-
 /// Certificates that do not verify (libtacky's account.tcl, CERTPIN).
 ///
 /// When an account's connection -- or one of its HTTPS transfers -- refuses
@@ -74,31 +72,5 @@ struct UntrustedCertificate: Equatable, Sendable, Identifiable {
         changed = args["changed"].boolValue
         previousSha256 = args["previous_sha256"].stringValue
         exceptionEnded = args["exception_ended"].boolValue
-    }
-
-    /// Why it was refused, in a sentence.
-    var reasonText: String {
-        switch reason {
-        case "self_signed":
-            return String(localized: "Certificates.reason.selfSigned", defaultValue: "The certificate is self-signed: no authority your system trusts vouches for it.")
-
-        case "unknown_issuer":
-            return String(localized: "Certificates.reason.unknownIssuer", defaultValue: "The certificate was issued by an authority your system does not trust.")
-
-        case "expired":
-            return String(localized: "Certificates.reason.expired", defaultValue: "The certificate has expired.")
-
-        case "not_yet_valid":
-            return String(localized: "Certificates.reason.notYetValid", defaultValue: "The certificate is not valid yet.")
-
-        case "hostname_mismatch":
-            return String(localized: "Certificates.reason.hostname", defaultValue: "The certificate is for a different server name.")
-
-        case "revoked":
-            return String(localized: "Certificates.reason.revoked", defaultValue: "The certificate has been revoked.")
-
-        default:
-            return String(localized: "Certificates.reason.other", defaultValue: "The certificate could not be verified.")
-        }
     }
 }

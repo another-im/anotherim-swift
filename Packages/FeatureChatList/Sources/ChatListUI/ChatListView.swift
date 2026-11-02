@@ -55,7 +55,7 @@ public struct ChatListView: View {
                     ForEach(model.invitations) { chat in
                         PeerRow(Text(verbatim: chat.title), subtitle: Text("Group invitation", bundle: .module), avatar: avatar(chat)) {
                             DecisionButtons(
-                                accept: "Join",
+                                accept: Text("Join", bundle: .module),
                                 onAccept: { Task { await model.accept(chat) } },
                                 onDecline: { Task { await model.decline(chat) } }
                             )

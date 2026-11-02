@@ -1,5 +1,4 @@
 import AnotherModels
-import Foundation
 
 extension ChatListClient {
     /// Every enabled account's `chatlist`, followed by its events; the

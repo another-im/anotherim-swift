@@ -30,26 +30,6 @@ enum AttachmentState: Equatable, Sendable {
     case loaded(fileURL: URL, previewURL: URL?)
     /// The last download failed; the words are for the reader.
     case failed(String)
-
-    var isLoaded: Bool {
-        if case .loaded = self { return true }
-        return false
-    }
-
-    var isLoading: Bool {
-        if case .loading = self { return true }
-        return false
-    }
-
-    var fileURL: URL? {
-        if case .loaded(let fileURL, _) = self { return fileURL }
-        return nil
-    }
-
-    var previewURL: URL? {
-        if case .loaded(_, let previewURL) = self { return previewURL }
-        return nil
-    }
 }
 
 /// An upload this client is carrying for a chat: asked for through
@@ -173,19 +153,6 @@ struct PickedAttachment: Identifiable, Equatable, Sendable {
         )
     }
 
-    /// Bytes already in memory (a pasted picture, a camera capture).
-    static func data(_ data: Data, name: String, declaredMIME: String? = nil, caption: String? = nil) -> PickedAttachment {
-        let fileName = AttachmentNaming.sanitizedName(name) ?? "file"
-        let mime = AttachmentMediaInspector.mediaType(for: data, declared: declaredMIME, name: fileName)
-        return PickedAttachment(
-            source: .data(data),
-            name: AttachmentNaming.name(fileName, mediaType: mime),
-            mime: mime,
-            size: Int64(data.count),
-            caption: caption
-        )
-    }
-
     var fileURL: URL? {
         if case .file(let url) = source { return url }
         return nil
@@ -194,21 +161,6 @@ struct PickedAttachment: Identifiable, Equatable, Sendable {
     var isVoiceNote: Bool {
         voiceDurationMilliseconds != nil
     }
-
-    var isImage: Bool {
-        mime.hasPrefix("image/")
-    }
-
-    var isVideo: Bool {
-        mime.hasPrefix("video/")
-    }
-}
-
-/// The bytes of a loaded attachment with the name and type a share sheet needs.
-struct AttachmentContent: Sendable {
-    let data: Data
-    let name: String
-    let mediaType: String
 }
 
 /// What the XEP-0454 fragment of an `aesgcm://` URL carries.
@@ -322,40 +274,15 @@ enum AttachmentNaming {
 }
 
 extension TackyAttachment {
-    /// A `data:` URI's bytes (the XEP-0264 thumbnail the sender inlined), or `nil`.
-    var thumbData: Data? {
-        AttachmentDataURI.decode(thumb)?.data
-    }
-
     /// Whether the app will fetch this URL at all (`https://` or `aesgcm://`).
     var isFetchable: Bool {
         guard let url = httpsURL, let scheme = url.scheme?.lowercased() else { return false }
         return scheme == "https"
     }
-
-    /// The width over the height the sender declared, or `nil`.
-    var declaredAspectRatio: CGFloat? {
-        guard thumbWidth > 0, thumbHeight > 0 else { return nil }
-        return CGFloat(thumbWidth) / CGFloat(thumbHeight)
-    }
 }
 
 /// `data:<type>;base64,<bytes>` in both directions.
 enum AttachmentDataURI {
-    static func decode(_ uri: String) -> (mediaType: String, data: Data)? {
-        guard uri.lowercased().hasPrefix("data:"), let comma = uri.firstIndex(of: ",") else { return nil }
-        let header = uri[uri.index(uri.startIndex, offsetBy: 5) ..< comma]
-        let payload = String(uri[uri.index(after: comma)...])
-        let parts = header.split(separator: ";").map(String.init)
-        let mediaType = parts.first.flatMap { AttachmentNaming.normalizedMediaType($0) } ?? "text/plain"
-        if parts.contains(where: { $0.lowercased() == "base64" }) {
-            guard let data = Data(base64Encoded: payload, options: .ignoreUnknownCharacters) else { return nil }
-            return (mediaType, data)
-        }
-        guard let text = payload.removingPercentEncoding, let data = text.data(using: .utf8) else { return nil }
-        return (mediaType, data)
-    }
-
     static func encode(_ data: Data, mediaType: String) -> String {
         "data:\(mediaType);base64,\(data.base64EncodedString())"
     }

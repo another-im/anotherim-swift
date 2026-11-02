@@ -187,12 +187,6 @@ final class JSONValueTests: XCTestCase {
 
     // MARK: - Argument building
 
-    func testCompactLeavesNilOut() {
-        let args = TackyArgs.compact([("acc", "a@b"), ("port", nil), ("tls", "starttls")])
-        XCTAssertEqual(args, ["acc": "a@b", "tls": "starttls"])
-        XCTAssertNil(args["port"])
-    }
-
     func testLiteralsAndInitialisers() {
         XCTAssertEqual(JSONValue(3), .number(3))
         XCTAssertEqual(JSONValue(true), .bool(true))

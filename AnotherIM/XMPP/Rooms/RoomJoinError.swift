@@ -81,27 +81,4 @@ enum RoomJoinError: Equatable, Sendable {
                 : String(localized: "Rooms.join.error.withReason", defaultValue: "Could not join: \(text)")
         }
     }
-
-    /// Worth a plain "Try again" (`bookmarks force_join`): the cause may pass.
-    var isRetryable: Bool {
-        switch self {
-        case .timeout, .unavailable, .other: return true
-        default: return false
-        }
-    }
-
-    /// A free nick to try after a conflict: `anna` → `anna_`, `anna_` → `anna2`,
-    /// `anna2` → `anna3`; never empty.
-    static func suggestedNick(after nick: String) -> String {
-        let trimmed = nick.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return "guest" }
-        let digits = trimmed.reversed().prefix { $0.isASCII && $0.isNumber }
-        if !digits.isEmpty, let number = Int(String(digits.reversed())), digits.count < trimmed.count {
-            return String(trimmed.dropLast(digits.count)) + String(number + 1)
-        }
-        if trimmed.hasSuffix("_") {
-            return String(trimmed.dropLast()) + "2"
-        }
-        return trimmed + "_"
-    }
 }

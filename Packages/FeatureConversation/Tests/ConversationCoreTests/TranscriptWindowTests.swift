@@ -122,7 +122,7 @@ struct TranscriptWindowTests {
         await window.open()
         await window.loadOlder()
         #expect(window.loadError == nil)
-        #expect(!window.isLoading(.older))
+        #expect(!window.isLoadingOlder)
     }
 
     @Test func liveRowsOnlyAtTheTailAndAJumpAwayFindsItsWayBack() async {

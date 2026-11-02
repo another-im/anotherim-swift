@@ -1,5 +1,5 @@
 // swift-tools-version: 6.0
-// The UI redesign, phase 4: a chat's media, the viewer and the gallery:
+// A chat's media, the viewer and the gallery:
 // pictures and videos one by one, and every file, voice note and link by month. MediaCore is its
 // logic (Foundation and Observation, tested on Linux); MediaUI is left out
 // of the manifest there.

@@ -42,8 +42,6 @@ public final class ChatSecurityModel {
         self.client = client
     }
 
-    public var isRoom: Bool { security.room != nil }
-
     public var status: Status {
         guard let encrypted = security.encrypted else { return .loading }
         guard encrypted else { return .disabled }

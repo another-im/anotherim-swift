@@ -20,9 +20,9 @@ struct RoomService: Sendable {
 
     // MARK: Loading
 
-    /// Everything the room screen reads when it opens. Each answer is
-    /// optional: a room we are not in refuses some, a server without
-    /// MUC/Sub or a group call answers errors, and the screen draws what came.
+    /// Everything the room's details read when they open. Each answer is
+    /// optional: a room we are not in refuses some, and the details draw
+    /// what came.
     func load() async -> RoomState {
         var state = RoomState(room: room, account: account)
         async let nick = try? api.mucMyNick(account, jid: room)
@@ -32,27 +32,12 @@ struct RoomService: Sendable {
         async let info = try? api.mucRoomInfo(account, jid: room)
         async let subject = try? api.mucGetSubject(account, jid: room)
         async let occupants = try? api.mucOccupants(account, jid: room)
-        async let omemo = try? api.omemoRoomStatus(account, jid: room)
-        async let call = try? api.groupcallStatus(account, room: room)
-        async let subscribed = try? api.mucsubSubscribed(account, jid: room)
 
         state.me = RoomSelf(nick: await nick ?? "", role: await role ?? "", affiliation: await affiliation ?? "", occupantID: await occupantID ?? "")
         if let info = await info, info.fetched { state.info = info }
-        if let subject = await subject {
-            state.subject = subject
-            state.subjectKnown = true
-        }
+        state.subject = await subject ?? ""
         for occupant in await occupants ?? [] where !occupant.nick.isEmpty {
             state.occupants[occupant.nick] = occupant
-        }
-        if state.me.isPresent { state.presence = .joined }
-        state.omemo = await omemo
-        if let call = await call, call.active || call.joined {
-            // A call held in the room itself; a hosted one is named by its events.
-            state.call = RoomCallState(room: room, active: call.active, count: call.count, joined: call.joined)
-        }
-        if await subscribed == true {
-            state.subscription = state.me.nick
         }
         return state
     }
@@ -120,16 +105,6 @@ struct RoomService: Sendable {
     }
 
     // MARK: Leaving
-
-    /// Leave and hide the chat (web's "Leave and close"): the bookmark stays
-    /// with autojoin off, the history stays, the MUC/Sub follow ends.
-    func leave(unsubscribe: Bool) async {
-        await api.bookmarksLeave(account, jid: room)
-        await api.chatClose(account, jid: chat)
-        if unsubscribe {
-            try? await api.mucsubUnsubscribe(account, jid: room)
-        }
-    }
 
     /// Forget the group: the bookmark goes (leaving first), the follow ends.
     func remove(unsubscribe: Bool, clearHistory: Bool) async {

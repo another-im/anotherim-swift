@@ -281,9 +281,6 @@ final class TackyAPITests: XCTestCase {
         try await api.storageSplit(mainKey: mainKey)
         XCTAssertEqual(transport.last("storage", "split")?.args, ["mainKey": mainB64])
 
-        try await api.storageSetPassphrase("correct horse")
-        XCTAssertEqual(transport.last("storage", "set_passphrase")?.args, ["passphrase": "correct horse"])
-
         try await api.storageSetPin("135790", deviceKey: callKey, mainDeviceKey: mainKey)
         XCTAssertEqual(transport.last("storage", "set_pin")?.args, ["pin": "135790", "deviceKey": callB64, "mainDeviceKey": mainB64])
         try await api.storageSetPin("135790", deviceKey: callKey)
@@ -417,18 +414,6 @@ final class TackyAPITests: XCTestCase {
     }
 
     // MARK: - OMEMO and connection
-
-    func testOmemoSetEnabledSendsValueAsZeroOrOne() async throws {
-        let (api, transport) = try await makeAPI()
-        await api.omemoSetEnabled("ann@example.org", jid: "reed@example.org", enabled: true)
-        let on = try XCTUnwrap(transport.last("omemo", "set_enabled"))
-        XCTAssertNil(on.token)
-        XCTAssertEqual(on.args, ["acc": "ann@example.org", "jid": "reed@example.org", "value": 1])
-        XCTAssertEqual(on.args["value"], .number(1))
-
-        await api.omemoSetEnabled("ann@example.org", jid: "reed@example.org", enabled: false)
-        XCTAssertEqual(transport.last("omemo", "set_enabled")?.args["value"], .number(0))
-    }
 
     func testConnSetActiveSendsActiveAsZeroOrOne() async throws {
         let (api, transport) = try await makeAPI()

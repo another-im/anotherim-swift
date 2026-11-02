@@ -22,7 +22,6 @@ import Observation
 @MainActor
 @Observable
 public final class TranscriptWindow {
-    public static let page = 50
     public static let highlightTime: Duration = .milliseconds(1600)
 
     /// What the last change to `messages` was, for the transcript's scrolling.
@@ -186,9 +185,6 @@ public final class TranscriptWindow {
             self?.highlight = nil
         }
     }
-
-    /// Whether a direction has a request out.
-    public func isLoading(_ direction: HistoryDirection) -> Bool { inflight[direction] != nil }
 
     // MARK: Requests
 

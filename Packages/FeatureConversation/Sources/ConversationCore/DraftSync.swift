@@ -13,9 +13,6 @@ import Foundation
 /// send resets what is remembered as published and publishes nothing (the
 /// backend retracts the draft in `message send`).
 ///
-/// Moved from the old chat screen for the UI redesign, phase 3; the old
-/// screen uses it from here until it goes.
-///
 /// The class holds the texts it was told about, keyed by account and chat,
 /// so it can be shared by every chat of the app or owned by one screen. The
 /// clock and the timer are injectable (`DraftSyncScheduling`) so the tests
@@ -107,22 +104,6 @@ public final class DraftSync {
         }
     }
 
-    /// Every chat with a pending timer: the app resigning active or going to the background.
-    public func flushAll() {
-        for key in Array(timers.keys) {
-            flush(acc: key.acc, jid: key.jid)
-        }
-    }
-
-    /// A draft from another device (`chats Draft`, or the chat row's
-    /// `draft`/`draft_ts`). Returns the text to show when the rule applies it,
-    /// `nil` when the local words win.
-    @discardableResult
-    public func incoming(acc: String, jid: String, text: String, stamp: String) -> String? {
-        let key = Key(acc: acc, jid: jid)
-        return incoming(key: key, text: text, stamp: stamp, isOpen: key == openKey)
-    }
-
     /// The same rule with the "is this chat's composer on screen" answer
     /// given outright, for a caller (or a test) that does not use `setOpenChat`.
     @discardableResult
@@ -150,21 +131,6 @@ public final class DraftSync {
         applying = false
         published[key] = text
         return text
-    }
-
-    /// What was last published (or applied) for the chat, for tests and the list.
-    public func published(acc: String, jid: String) -> String {
-        published[Key(acc: acc, jid: jid)] ?? ""
-    }
-
-    /// The text this holds for the chat (what the composer should show).
-    public func text(acc: String, jid: String) -> String {
-        texts[Key(acc: acc, jid: jid)] ?? ""
-    }
-
-    /// Whether a publish timer is pending for the chat (for tests).
-    public func isPending(acc: String, jid: String) -> Bool {
-        timers[Key(acc: acc, jid: jid)] != nil
     }
 
     /// An RFC 3339 stamp, or seconds/milliseconds since the epoch; `nil` when unreadable.

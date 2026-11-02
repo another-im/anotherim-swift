@@ -1,7 +1,6 @@
 import AnotherComponents
 import AnotherDesign
 import AnotherModels
-import AnotherModelsFixtures
 import CallsCore
 import CallsUI
 import ChatDetailsCore
@@ -17,7 +16,6 @@ import MediaUI
 import OnboardingUI
 import SecurityCore
 import SecurityUI
-import SettingsCore
 import SettingsUI
 import SwiftUI
 
@@ -44,7 +42,7 @@ enum ShellSection: Hashable {
     case chats, calls
 }
 
-/// The new UI's frame (the UI redesign's decisions). A phone gets the tabs
+/// The app's frame. A phone gets the tabs
 /// Chats · Calls · Settings. The Mac and a wide iPad get one split view, the
 /// list beside the chat, with Chats | Calls switched in the list's toolbar
 /// (Mac) or at its foot (iPad) and Settings in their own window (Mac) or a
@@ -83,7 +81,6 @@ struct AppShell: View {
         .callScreen(call, video: clients.callVideo, groupTitle: { chats.title(of: $0) })
         .environment(\.avatarPictures, clients.avatars)
         .certificatePrompt(clients.security)
-        .tint(.accent)
     }
 }
 
@@ -123,11 +120,9 @@ private struct Columns: View {
     @State private var picked: ShellSection = .chats
     /// The logged call whose chat the calls section shows.
     @State private var pickedCall: CallItem?
-    // -ShellChat <jid> and -ShellInfo YES open a chat and its info at launch,
-    // for screenshots where nothing taps (the Mac).
-    @State private var selection = UserDefaults.standard.string(forKey: "ShellChat").map { ChatID(account: UserDefaults.standard.string(forKey: "ShellAccount") ?? Fixtures.account, jid: $0) }
+    @State private var selection: ChatID?
     @State private var jump: (chat: ChatID, key: Int64)?
-    @State private var showsInfo = UserDefaults.standard.bool(forKey: "ShellInfo")
+    @State private var showsInfo = false
     @State private var showsSettings = false
     @State private var addingAccount = false
     @State private var composing = false

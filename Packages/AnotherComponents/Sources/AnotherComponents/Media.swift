@@ -25,7 +25,7 @@ public struct ProgressRing: View {
         }
         .frame(width: size, height: size)
         .accessibilityElement()
-        .accessibilityValue(progress.map { Text($0, format: .percent.precision(.fractionLength(0))) } ?? Text("Loading"))
+        .accessibilityValue(progress.map { Text($0, format: .percent.precision(.fractionLength(0))) } ?? Text("Loading", bundle: .module))
     }
 }
 

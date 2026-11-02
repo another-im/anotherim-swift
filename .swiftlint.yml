@@ -146,5 +146,3 @@ excluded:
   # written by the backend's tools/api/api.py gen --swift, not by hand
   - AnotherIM/Tacky/Generated
   - xmls
-  - Legacy
-  - Legacy2

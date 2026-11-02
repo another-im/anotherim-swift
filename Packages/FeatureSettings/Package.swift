@@ -1,5 +1,5 @@
 // swift-tools-version: 6.0
-// The UI redesign, phase 2: the settings. SettingsCore is the screens' logic
+// The settings. SettingsCore is the screens' logic
 // (Foundation and Observation, tested on Linux); SettingsUI is
 // left out of the manifest there.
 import PackageDescription

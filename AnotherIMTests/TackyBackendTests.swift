@@ -67,7 +67,6 @@ final class TackyBackendTests: XCTestCase {
             XCTFail("the request should have thrown")
         } catch {
             XCTAssertEqual(error as? TackyError, .backend("not implemented"))
-            XCTAssertEqual((error as? TackyError)?.backendMessage, "not implemented")
         }
     }
 

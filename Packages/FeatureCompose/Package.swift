@@ -1,5 +1,5 @@
 // swift-tools-version: 6.0
-// The UI redesign, phase 3: new chat, add contact, join and new group, the
+// New chat, add contact, join and new group, the
 // recipient picker and the contact requests. ComposeCore is the screens'
 // logic (Foundation and Observation, tested on Linux); ComposeUI is left out
 // of the manifest there.

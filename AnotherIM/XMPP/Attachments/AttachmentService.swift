@@ -198,20 +198,6 @@ actor AttachmentService {
         return .notLoaded
     }
 
-    /// The loaded bytes with a name and type, for a share sheet.
-    func content(of attachment: TackyAttachment, account: BareJID) async throws -> AttachmentContent {
-        guard case .loaded(let fileURL, _) = await state(of: attachment, account: account) else {
-            throw XMPPError(.notFound, String(localized: .chatAttachmentsErrorUnavailable))
-        }
-        let metadata = await store.metadata(key: AttachmentStore.key(for: attachment.url), account: account)
-        let data = try Data(contentsOf: fileURL, options: .mappedIfSafe)
-        return AttachmentContent(
-            data: data,
-            name: metadata?.name ?? AttachmentNaming.displayName(for: attachment),
-            mediaType: metadata?.mediaType ?? AttachmentNaming.mediaType(for: attachment)
-        )
-    }
-
     // MARK: - Downloading
 
     /// Make sure the attachment is on disk, or get it, and return once the
@@ -241,22 +227,6 @@ actor AttachmentService {
         for attachment in attachments {
             _ = await startFetch(attachment, account: account, automatic: true)
         }
-    }
-
-    func cancel(_ attachment: TackyAttachment, account: BareJID) async {
-        let key = Key(account: account, storeKey: AttachmentStore.key(for: attachment.url))
-        guard let download = downloads.removeValue(forKey: key) else { return }
-        download.task.cancel()
-        _ = await download.task.value
-        publish(key, url: download.url, state: .notLoaded)
-    }
-
-    /// Delete from cache: stop it, drop the file and the preview, back to "Tap to load".
-    func remove(_ attachment: TackyAttachment, account: BareJID) async {
-        await cancel(attachment, account: account)
-        let key = Key(account: account, storeKey: AttachmentStore.key(for: attachment.url))
-        await store.remove(key: key.storeKey, account: account)
-        publish(key, url: attachment.url, state: .notLoaded)
     }
 
     /// The download in flight for the attachment, started here or earlier;
@@ -452,38 +422,6 @@ actor AttachmentService {
             temporary: true
         )
         try await send(picked, account: account, chat: chat)
-    }
-
-    /// Try a failed upload again with the same file.
-    func retryUpload(id: String, account: BareJID) async throws {
-        let key = UploadKey(account: account, id: id)
-        guard let entry = uploads[key], entry.task == nil else { return }
-        guard !suspendedAccounts.contains(account) else { throw XMPPError.offline }
-        uploads[key]?.pending = PendingUpload(
-            id: id, chat: entry.pending.chat, name: entry.pending.name, fraction: 0, error: nil, finished: false
-        )
-        publishUpload(key)
-        await sendFile(try await runUpload(key), caption: entry.caption, account: account, chat: entry.pending.chat)
-        finishUpload(key, removeFile: true)
-    }
-
-    /// Drop an upload: a failed one from the list, a running one is stopped.
-    func dismissUpload(id: String, account: BareJID) async {
-        let key = UploadKey(account: account, id: id)
-        guard let entry = uploads[key] else { return }
-        if let task = entry.task {
-            task.cancel()
-            _ = try? await task.value
-        }
-        finishUpload(key, removeFile: true)
-    }
-
-    func pendingUploads(account: BareJID, chat: String) async -> [PendingUpload] {
-        uploads
-            .filter { $0.key.account == account && $0.value.pending.chat == chat }
-            .values
-            .sorted { $0.createdAt < $1.createdAt }
-            .map(\.pending)
     }
 
     /// Lists a new upload; false when one with its id is already listed.

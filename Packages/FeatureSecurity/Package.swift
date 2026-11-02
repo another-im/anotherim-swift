@@ -1,5 +1,5 @@
 // swift-tools-version: 6.0
-// The UI redesign, phase 4: encryption keys and certificates: a chat's
+// Encryption keys and certificates: a chat's
 // OMEMO devices and their trust, a room's encryption, the account's own
 // devices, and the server certificates accepted or asked about.
 // SecurityCore is its logic (Foundation and Observation, tested on Linux);

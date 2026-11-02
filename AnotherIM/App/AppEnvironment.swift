@@ -157,15 +157,6 @@ final class AppEnvironment: ObservableObject {
 
     static func makeDefault() -> AppEnvironment {
         let logger = AppEnvironment.makeLogger()
-        if ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PLAYGROUNDS"] == "1" {
-            let error = XMPPError.notRunning
-            return AppEnvironment(
-                rootState: .failed("Preview"),
-                runtime: nil,
-                runtimeCreationError: error,
-                logger: logger
-            )
-        }
         do {
             let didReset = try AppSharedPaths.prepareCurrentStorage()
             if didReset {
@@ -857,38 +848,6 @@ extension AppEnvironment {
         return accounts
     }
 
-    func ensureAccountCanBeAdded(_ bareJID: BareJID) async throws {
-        let runtime = try xmppRuntime()
-        guard try await runtime.containsAccount(bareJID) == false else {
-            throw AccountManagementError.alreadyExists(bareJID)
-        }
-    }
-
-    /// Sign in: add and enable, wait for the first verdict. Throws the
-    /// backend's reason; the account is removed again on failure.
-    func login(_ bareJID: BareJID, password: String, websocketURL: String? = nil) async throws {
-        let runtime = try xmppRuntime()
-        try await runtime.login(bareJID, password: password, websocketURL: websocketURL)
-        await accountsDidChange(bareJID)
-    }
-
-    /// Sign in with a device-link code (`xmpp:…?login`); answers the JID.
-    func loginFromUri(_ uri: String) async throws -> BareJID {
-        let runtime = try xmppRuntime()
-        let jid = try await runtime.loginFromUri(uri)
-        await accountsDidChange(jid)
-        return jid
-    }
-
-    /// An account that just signed up or was handed over by a broker: stored
-    /// and enabled without waiting (a bad password comes back as an event).
-    func addAccount(_ bareJID: BareJID, password: String, websocketURL: String? = nil) async throws {
-        let runtime = try xmppRuntime()
-        try await ensureAccountCanBeAdded(bareJID)
-        await runtime.addAccount(bareJID, password: password, websocketURL: websocketURL)
-        await accountsDidChange(bareJID)
-    }
-
     /// A sign-in the new onboarding watched has connected: show the account.
     func accountSignedIn(_ bareJID: BareJID) async {
         await accountsDidChange(bareJID)
@@ -975,9 +934,6 @@ extension AppEnvironment {
             return
         }
         logger.log("[push]", .trace, "APNs token changed", ["token": tokenHex])
-        #if DEBUG
-            AppPushDiagnosticsStore.clearRegistration(.regular)
-        #endif
         regularPushTokenHex = tokenHex
         await syncPushRegistrations()
     }
@@ -988,9 +944,6 @@ extension AppEnvironment {
             return
         }
         logger.log("[push]", .trace, "VoIP token changed", ["token": tokenHex])
-        #if DEBUG
-            AppPushDiagnosticsStore.clearRegistration(.voIP)
-        #endif
         voIPPushTokenHex = tokenHex
         await syncPushRegistrations()
     }
@@ -998,9 +951,6 @@ extension AppEnvironment {
     func invalidateVoIPPushToken() async {
         guard let voIPPushTokenHex else { return }
         logger.log("[push]", .warn, "VoIP token invalidated", ["token": voIPPushTokenHex])
-        #if DEBUG
-            AppPushDiagnosticsStore.clearRegistration(.voIP)
-        #endif
         self.voIPPushTokenHex = nil
         await removePushTarget(voIPPushTokenHex)
     }
@@ -1014,9 +964,6 @@ extension AppEnvironment {
         }
 
         guard let encryptedEnvelope else {
-            #if DEBUG
-                AppPushDiagnosticsStore.recordVoIPDecrypt("missing envelope")
-            #endif
             logger.log("[push]", .error, "VoIP push missing encrypted envelope")
             await reportFailedIncomingVoIPPush()
             await prepareForIncomingVoIPPush()
@@ -1026,9 +973,6 @@ extension AppEnvironment {
         do {
             let payload = try AppPushEncryption.decryptPayload(encryptedEnvelope)
             guard case .call(let callPush) = payload else {
-                #if DEBUG
-                    AppPushDiagnosticsStore.recordVoIPDecrypt("wrong payload kind=\(payload)")
-                #endif
                 logger.log("[push]", .error, "summary payload received on VoIP push channel")
                 await reportFailedIncomingVoIPPush()
                 await prepareForIncomingVoIPPush()
@@ -1036,13 +980,7 @@ extension AppEnvironment {
             }
 
             let media = callPush.media.map(\.rawValue).sorted().joined(separator: ",")
-            #if DEBUG
-                AppPushDiagnosticsStore.recordVoIPDecrypt("success kind=call id=\(callPush.sessionID) media=\(media)")
-            #endif
             let reported = await calls.reportIncomingVoIPPush(callPush)
-            #if DEBUG
-                AppPushDiagnosticsStore.recordVoIPCallKit("\(reported ? "reported" : "rejected") id=\(callPush.sessionID)")
-            #endif
             logger.log(
                 "[push]",
                 .trace,
@@ -1053,9 +991,6 @@ extension AppEnvironment {
                 await reportFailedIncomingVoIPPush(name: callPush.name ?? callPush.sender, video: callPush.media.contains(.video))
             }
         } catch {
-            #if DEBUG
-                AppPushDiagnosticsStore.recordVoIPDecrypt("failed error=\(error)")
-            #endif
             logger.log("[push]", .error, "VoIP push payload decryption or parsing failed", ["error": String(describing: error)])
             await reportFailedIncomingVoIPPush()
         }
@@ -1182,9 +1117,6 @@ extension AppEnvironment {
                 node: registration.token,
                 options: options
             )
-            #if DEBUG
-                AppPushDiagnosticsStore.recordRegistration(registration.isVoIP ? .voIP : .regular, account: account.rawValue, success: true)
-            #endif
             logger.log(
                 "[push]",
                 .trace,
@@ -1204,92 +1136,8 @@ extension AppEnvironment {
         for node in [regularPushTokenHex, voIPPushTokenHex].compactMap({ $0 }) {
             await runtime.api.pushRemoveTarget(account.rawValue, serviceJID: AppPushConfiguration.serviceJID, node: node)
         }
-        #if DEBUG
-            AppPushDiagnosticsStore.clearRegistration(.regular)
-            AppPushDiagnosticsStore.clearRegistration(.voIP)
-        #endif
     }
-
-    #if DEBUG
-        func pushDiagnosticsSnapshot() async -> AppPushDiagnosticsSnapshot {
-            let settings = await UNUserNotificationCenter.current().notificationSettings()
-            let stored = AppPushDiagnosticsStore.snapshot()
-            return AppPushDiagnosticsSnapshot(
-                apsEnvironment: "development",
-                authorization: Self.authorizationLabel(settings.authorizationStatus),
-                alerts: Self.notificationSettingLabel(settings.alertSetting),
-                sounds: Self.notificationSettingLabel(settings.soundSetting),
-                regularToken: Self.shortPushToken(regularPushTokenHex),
-                voIPToken: Self.shortPushToken(voIPPushTokenHex),
-                serviceJID: AppPushConfiguration.serviceJID,
-                pushModule: AppPushConfiguration.pushModule,
-                voipPushModule: AppPushConfiguration.voipPushModule,
-                regularCallPush: "<none> (normal-only)",
-                voIPCallPush: "exclusive (call-only)",
-                publicKeyFingerprint: (try? AppPushEncryption.publicKeyFingerprint()) ?? "unavailable",
-                regularRegistration: stored.regularRegistration,
-                voIPRegistration: stored.voIPRegistration,
-                regularPush: stored.regularPush,
-                regularDecrypt: stored.regularDecrypt,
-                voIPPush: stored.voIPPush,
-                voIPDecrypt: stored.voIPDecrypt,
-                voIPCallKit: stored.voIPCallKit,
-                voIPJMI: stored.voIPJMI
-            )
-        }
-
-        private static func shortPushToken(_ value: String?) -> String {
-            guard let value else { return "unavailable" }
-            guard value.count > 24 else { return value }
-            return "\(value.prefix(12))…\(value.suffix(8))"
-        }
-
-        private static func authorizationLabel(_ status: UNAuthorizationStatus) -> String {
-            switch status {
-            case .notDetermined: "not determined"
-            case .denied: "denied"
-            case .authorized: "authorized"
-            case .provisional: "provisional"
-            case .ephemeral: "ephemeral"
-            @unknown default: "unknown"
-            }
-        }
-
-        private static func notificationSettingLabel(_ setting: UNNotificationSetting) -> String {
-            switch setting {
-            case .notSupported: "not supported"
-            case .disabled: "disabled"
-            case .enabled: "enabled"
-            @unknown default: "unknown"
-            }
-        }
-    #endif
 }
-
-#if DEBUG
-    struct AppPushDiagnosticsSnapshot {
-        let apsEnvironment: String
-        let authorization: String
-        let alerts: String
-        let sounds: String
-        let regularToken: String
-        let voIPToken: String
-        let serviceJID: String
-        let pushModule: String
-        let voipPushModule: String
-        let regularCallPush: String
-        let voIPCallPush: String
-        let publicKeyFingerprint: String
-        let regularRegistration: String
-        let voIPRegistration: String
-        let regularPush: String
-        let regularDecrypt: String
-        let voIPPush: String
-        let voIPDecrypt: String
-        let voIPCallKit: String
-        let voIPJMI: String
-    }
-#endif
 
 // MARK: - Runtime events
 extension AppEnvironment {
@@ -1345,6 +1193,12 @@ extension AppEnvironment {
                 saveMuteMirror(mirror)
             }
 
+        case .messageOwnRead(let jid, _):
+            // The read point moved, here or on another device: that chat's notices go.
+            if let account = event.account {
+                ChatNotificationWithdrawal.withdraw(account: account, chat: ChatEntry.stripJoin(jid))
+            }
+
         case .certificateUntrusted(let certificate):
             noteUntrustedCertificate(certificate)
 
@@ -1383,11 +1237,6 @@ extension AppEnvironment {
         } catch {
             logger.log("[notify]", .error, "mute mirror save failed", ["error": error.localizedDescription])
         }
-    }
-
-    /// Whether a chat is muted, as the app last saw it.
-    func isMuted(account: BareJID, jid: String) -> Bool {
-        muteMirror.isMuted(account: account.rawValue, jid: ChatEntry.stripJoin(jid))
     }
 }
 
@@ -1518,19 +1367,6 @@ extension AppEnvironment {
 
 // MARK: - Logs
 extension AppEnvironment {
-    func logChatError(operation: String, owner: BareJID, dialog: BareJID, error: any Error) {
-        var metadata = [
-            "dialog": dialog.rawValue,
-            "operation": operation,
-            "owner": owner.rawValue
-        ]
-        if let error = error as? XMPPError {
-            metadata["kind"] = String(describing: error.kind)
-        }
-        metadata["error"] = error.localizedDescription
-        logger.log("[chat]", .error, "operation failed", metadata, nil)
-    }
-
     private static func makeLogger() -> AppLogger {
         AppLogger()
     }

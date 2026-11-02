@@ -1,0 +1,449 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Call.action.answer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Answer call"
+          }
+        }
+      }
+    },
+    "Call.action.decline" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Decline call"
+          }
+        }
+      }
+    },
+    "Call.action.video" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video"
+          }
+        }
+      }
+    },
+    "Call.finish.busy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "User is busy"
+          }
+        }
+      }
+    },
+    "Call.finish.permission" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Microphone or camera access is disabled"
+          }
+        }
+      }
+    },
+    "Call.status.incoming" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Incoming call"
+          }
+        }
+      }
+    },
+    "Calls" : {},
+    "Chat.Attachments.Error.invalidServerResponse" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The attachment server returned an invalid response"
+          }
+        }
+      }
+    },
+    "Chat.Attachments.Error.invalidSize" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The attachment has an invalid size"
+          }
+        }
+      }
+    },
+    "Chat.attachments.error.refused" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The file is on a server outside your account's domain; tap to load it anyway."
+          }
+        }
+      }
+    },
+    "Chat.Attachments.Error.tooLarge" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The attachment exceeds the allowed size"
+          }
+        }
+      }
+    },
+    "Chats" : {},
+    "Done" : {},
+    "Forward" : {},
+    "Global.cancel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel"
+          }
+        }
+      }
+    },
+    "Invite" : {},
+    "New Chat" : {},
+    "No call selected" : {},
+    "No chat selected" : {},
+    "PinCode.biometrics.reason" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Unlock another.im"
+          }
+        }
+      }
+    },
+    "PinCode.callLive" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "A call is on. Unlock when it has ended."
+          }
+        }
+      }
+    },
+    "PinCode.deviceKeyGone" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This device no longer has the key your PIN was bound to, so the PIN cannot open your messages here. Use “Forgot PIN?” to start over."
+          }
+        }
+      }
+    },
+    "PinCode.presence.failed" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Face ID, Touch ID or the passcode did not confirm it is you."
+          }
+        }
+      }
+    },
+    "PinCode.presence.missing" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The key on this iPhone that opens your messages did not open. Without it they cannot be read here; Forgot PIN? starts over."
+          }
+        }
+      }
+    },
+    "PinCode.presence.needed" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your messages are kept for Face ID, Touch ID or your iPhone passcode beside the PIN. Try again, and confirm it when asked."
+          }
+        }
+      }
+    },
+    "PinCode.presence.noPasscode" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your messages open with Face ID, Touch ID or the iPhone passcode beside the PIN. Turn the passcode on in Settings."
+          }
+        }
+      }
+    },
+    "PinCode.wrong" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wrong PIN"
+          }
+        }
+      }
+    },
+    "Push.newMessage" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "1 new message"
+          }
+        }
+      }
+    },
+    "Push.newMessages" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%lld new messages"
+          }
+        }
+      }
+    },
+    "Rooms.create.error.address" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The address may not contain spaces or \" & ' / : < > @."
+          }
+        }
+      }
+    },
+    "Rooms.create.error.config" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The server refused the group's settings: %@"
+          }
+        }
+      }
+    },
+    "Rooms.create.error.membersOnly" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "the server cannot make a members-only group"
+          }
+        }
+      }
+    },
+    "Rooms.create.error.name" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Give the group a name."
+          }
+        }
+      }
+    },
+    "Rooms.create.error.service" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your server offers no group chat service."
+          }
+        }
+      }
+    },
+    "Rooms.create.error.taken" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ is already taken."
+          }
+        }
+      }
+    },
+    "Rooms.error.notPresent" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "They are not in the group now."
+          }
+        }
+      }
+    },
+    "Rooms.error.unknownJID" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The group does not show their address."
+          }
+        }
+      }
+    },
+    "Rooms.join.error.banned" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "You are banned from this group."
+          }
+        }
+      }
+    },
+    "Rooms.join.error.generic" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Could not join the group."
+          }
+        }
+      }
+    },
+    "Rooms.join.error.membersOnly" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This group is for members only."
+          }
+        }
+      }
+    },
+    "Rooms.join.error.nick" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Someone in this group already uses that nickname."
+          }
+        }
+      }
+    },
+    "Rooms.join.error.notAllowed" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The server does not allow this."
+          }
+        }
+      }
+    },
+    "Rooms.join.error.notFound" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This group does not exist."
+          }
+        }
+      }
+    },
+    "Rooms.join.error.password" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This group needs a password."
+          }
+        }
+      }
+    },
+    "Rooms.join.error.timeout" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The group did not answer."
+          }
+        }
+      }
+    },
+    "Rooms.join.error.unavailable" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The group is not taking anyone right now."
+          }
+        }
+      }
+    },
+    "Rooms.join.error.withReason" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Could not join: %@"
+          }
+        }
+      }
+    },
+    "Section" : {},
+    "Send" : {},
+    "Settings" : {},
+    "Settings open once the app is unlocked." : {},
+    "The app could not start" : {},
+    "Try Again" : {}
+  },
+  "version" : "1.0"
+}

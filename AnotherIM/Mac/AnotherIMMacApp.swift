@@ -1,65 +1,39 @@
-import AnotherComponents
 import AnotherDesign
 import AnotherModels
-import AnotherModelsFixtures
-import LockCore
-import LockUI
-import OnboardingUI
-import SettingsCore
 import SettingsUI
 import SwiftUI
-import TranscriptSpikeUI
 
-/// The macOS app: the new UI over the app's environment (the storage gate,
-/// the welcome, the shell) and the Settings window. Launch arguments show a
-/// screen on fixtures instead; `-ShellFixtures YES` the shell alone.
+/// The macOS app: the UI over the app's environment, and the Settings window.
 @main
 struct AnotherIMMacApp: App {
     @StateObject private var env = AppEnvironment.makeDefault()
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(Appearance.key) private var appearance: Appearance = .system
 
     var body: some Scene {
         WindowGroup {
-            if UserDefaults.standard.bool(forKey: "TranscriptSpike") {
-                TranscriptSpikeView()
-                    .frame(minWidth: 480, minHeight: 600)
-            } else if UserDefaults.standard.bool(forKey: "WelcomeScreen") {
-                WelcomeView(client: .fixture())
-                    .frame(minWidth: 480, minHeight: 640)
-            } else if UserDefaults.standard.bool(forKey: "SettingsScreen") {
-                SettingsView(settings: .fixture(), accounts: .fixture(), security: .fixture())
-            } else if let mode = UserDefaults.standard.string(forKey: "LockScreen") {
-                LockScreen(model: LockModel(mode: mode == "setup" ? .setUp : .unlock, client: .fixture()))
-                    .frame(minWidth: 480, minHeight: 600)
-            } else if UserDefaults.standard.bool(forKey: "ComponentGallery") {
-                ComponentGallery()
-                    .frame(minWidth: 480, minHeight: 1100)
-            } else if UserDefaults.standard.bool(forKey: "DesignGallery") {
-                DesignGallery()
-                    .frame(minWidth: 480, minHeight: 600)
-            } else if UserDefaults.standard.bool(forKey: "ShellFixtures") {
-                AppShell(clients: .fixture())
-                    .frame(minWidth: 640, minHeight: 480)
-            } else {
-                LiveRoot(env: env)
-                    .frame(minWidth: 640, minHeight: 480)
-                    .task {
-                        await env.bootstrap()
-                        await env.handleScenePhase(scenePhase)
-                    }
-                    .onChange(of: scenePhase) { _, phase in
-                        Task { await env.handleScenePhase(phase) }
-                    }
-            }
+            LiveRoot(env: env)
+                .frame(minWidth: 640, minHeight: 480)
+                .task {
+                    await env.bootstrap()
+                    await env.handleScenePhase(scenePhase)
+                }
+                .onChange(of: scenePhase) { _, phase in
+                    Task { await env.handleScenePhase(phase) }
+                }
         }
         .defaultSize(width: 1200, height: 780)
         Settings {
-            if env.rootState == .main {
-                SettingsView(settings: .live(env), accounts: .live(env), security: .live(env))
-            } else {
-                Text("Settings open once the app is unlocked.")
-                    .padding()
+            Group {
+                if env.rootState == .main {
+                    SettingsView(settings: .live(env), accounts: .live(env), security: .live(env))
+                } else {
+                    Text("Settings open once the app is unlocked.")
+                        .padding()
+                }
             }
+            .tint(.accent)
+            .preferredColorScheme(appearance.colorScheme)
         }
     }
 }

@@ -19,7 +19,7 @@ public struct UnreadBadge: View {
             if unread > 0 { badge(Text(verbatim: badgeText(unread))) }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(mention ? Text("Mentioned, \(unread) unread") : Text("\(unread) unread"))
+        .accessibilityLabel(mention ? Text("Mentioned, \(unread) unread", bundle: .module) : Text("\(unread) unread", bundle: .module))
     }
 
     private var fill: AnyShapeStyle { muted ? AnyShapeStyle(.fill) : AnyShapeStyle(.accent) }
@@ -66,11 +66,11 @@ public struct DeliveryTicks: View {
 
     private var label: Text {
         switch delivery {
-        case .sending: Text("Sending")
-        case .sent: Text("Sent")
-        case .delivered: Text("Delivered")
-        case .read: Text("Read")
-        case .failed: Text("Not sent")
+        case .sending: Text("Sending", bundle: .module)
+        case .sent: Text("Sent", bundle: .module)
+        case .delivered: Text("Delivered", bundle: .module)
+        case .read: Text("Read", bundle: .module)
+        case .failed: Text("Not sent", bundle: .module)
         }
     }
 }
@@ -82,6 +82,6 @@ public struct TypingDots: View {
     public var body: some View {
         Image(systemName: "ellipsis")
             .symbolEffect(.variableColor.iterative.dimInactiveLayers, options: .repeating)
-            .accessibilityLabel(Text("Typing"))
+            .accessibilityLabel(Text("Typing", bundle: .module))
     }
 }

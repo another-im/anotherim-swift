@@ -12,10 +12,9 @@ final class RoomAddressTests: XCTestCase {
         XCTAssertEqual(RoomAddress.room(""), "")
     }
 
-    func testChatAndOccupantAreBuiltFromAnyForm() {
+    func testChatIsBuiltFromAnyForm() {
         XCTAssertEqual(RoomAddress.chat("Room@conf.example"), "room@conf.example?join")
         XCTAssertEqual(RoomAddress.chat("room@conf.example?join"), "room@conf.example?join", "never doubled")
-        XCTAssertEqual(RoomAddress.occupant(room: "room@conf.example?join", nick: "Ann/B"), "room@conf.example/Ann/B")
     }
 
     /// The chat screen matches every `message`/`chatlist` event with this:
@@ -33,37 +32,6 @@ final class RoomAddressTests: XCTestCase {
         XCTAssertEqual(RoomAddress.nick(ofOccupant: "room@conf/Ann/B"), "Ann/B")
         XCTAssertNil(RoomAddress.nick(ofOccupant: "room@conf"))
         XCTAssertNil(RoomAddress.nick(ofOccupant: "room@conf/"))
-    }
-
-    func testParseAcceptsABareJIDAndTheJoinSuffix() {
-        XCTAssertEqual(RoomAddress.parse("Room@Conf.Example"), .init(room: "room@conf.example", password: nil))
-        XCTAssertEqual(RoomAddress.parse("room@conf.example?join"), .init(room: "room@conf.example", password: nil))
-    }
-
-    func testParseReadsAnXMPPURIWithItsPassword() {
-        XCTAssertEqual(RoomAddress.parse("xmpp:room@conf.example?join"), .init(room: "room@conf.example", password: nil))
-        XCTAssertEqual(
-            RoomAddress.parse("XMPP:room@conf.example?join;password=s%20cret"),
-            .init(room: "room@conf.example", password: "s cret")
-        )
-        XCTAssertEqual(RoomAddress.parse("xmpp:room@conf.example?join;password="), .init(room: "room@conf.example", password: nil))
-        XCTAssertEqual(RoomAddress.parse("xmpp:caf%C3%A9@conf.example?join")?.room, "café@conf.example")
-    }
-
-    func testParseTakesTheAuthorityFormAndDropsTheAccount() {
-        XCTAssertEqual(RoomAddress.parse("xmpp://me@home.example/room@conf.example?join")?.room, "room@conf.example")
-        XCTAssertNil(RoomAddress.parse("xmpp://me@home.example"))
-    }
-
-    func testParseRefusesOtherActionsAndNonRooms() {
-        XCTAssertNil(RoomAddress.parse("xmpp:ann@example.org?message"), "a message link is not a room")
-        XCTAssertNil(RoomAddress.parse("xmpp:ann@example.org?subscribe"))
-        XCTAssertNil(RoomAddress.parse("conf.example"), "a domain has no localpart")
-        XCTAssertNil(RoomAddress.parse("room@conf.example/nick"), "an occupant is not a room")
-        XCTAssertNil(RoomAddress.parse(""))
-        XCTAssertNil(RoomAddress.parse("   "))
-        XCTAssertNil(RoomAddress.parse("@conf.example"))
-        XCTAssertNil(RoomAddress.parse("a b@conf.example"))
     }
 
     func testLocalpartRules() {
@@ -85,11 +53,6 @@ final class RoomAddressTests: XCTestCase {
         XCTAssertTrue(RoomAddress.isValidLocalpart(one))
         XCTAssertEqual(RoomAddress.randomLocalpart(length: 0, using: &generator).count, 1, "never empty")
         XCTAssertNotEqual(RoomAddress.randomLocalpart(), RoomAddress.randomLocalpart())
-    }
-
-    func testShareURI() {
-        XCTAssertEqual(RoomAddress.shareURI("Room@Conf.example?join"), "xmpp:room@conf.example?join")
-        XCTAssertEqual(RoomAddress.parse(RoomAddress.shareURI("room@conf.example"))?.room, "room@conf.example", "round trip")
     }
 }
 

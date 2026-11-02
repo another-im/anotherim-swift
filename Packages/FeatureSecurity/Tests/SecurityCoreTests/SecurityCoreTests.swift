@@ -135,7 +135,6 @@ struct ChatSecurityModelTests {
 
     @Test func aRoomsMembersWaitingComeFirst() async {
         let model = await model(room)
-        #expect(model.isRoom)
         #expect(model.status == .review)
         #expect(model.members.map(\.jid) == ["bob@example.org", "alice@example.org"])
         await model.setMode(.modern)

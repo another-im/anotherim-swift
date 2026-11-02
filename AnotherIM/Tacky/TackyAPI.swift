@@ -42,10 +42,6 @@ extension TackyAPI {
         AccountInfo(try await backend.request(TackyWire.Account.get(acc: acc)))
     }
 
-    func accountExists(_ acc: String) async throws -> Bool {
-        try await backend.request(TackyWire.Account.exists(acc: acc)).boolValue
-    }
-
     /// A notify: a bad password is reported later as `conn AuthError`.
     func accountAdd(
         _ acc: String,
@@ -85,12 +81,6 @@ extension TackyAPI {
         _ = try await backend.request(TackyWire.Account.unregister(acc: acc))
     }
 
-    /// A token another device can sign in with (XEP-0484 FAST): the reply
-    /// takes as long as a connect and its `uri` is what the QR code shows.
-    func accountLinkDevice(_ acc: String) async throws -> DeviceLink {
-        DeviceLink(try await backend.request(TackyWire.Account.linkDevice(acc: acc)))
-    }
-
     /// The other side: add the account an `xmpp:…?login` URI names; answers
     /// the bare JID, which the caller then enables.
     /// The provider's sign-in page (XEP-0493 OAuth) for this address, as
@@ -108,18 +98,6 @@ extension TackyAPI {
 
     func accountAddFromUri(_ uri: String) async throws -> String {
         try await backend.request(TackyWire.Account.addFromUri(uri: uri)).stringValue
-    }
-
-    /// What the account's server is and does, and what we advertise: the
-    /// connection's terms, disco#info, the XEP checklist, upload and push.
-    func accountServerInfo(_ acc: String) async throws -> TackyTypes.ServerInfo {
-        try await backend.call(TackyWire.Account.serverInfo(acc: acc))
-    }
-
-    /// Turn the account's XML console on or off: while on, every top-level
-    /// element sent or received comes as `account XmlConsole`.
-    func accountXmlConsole(_ acc: String, enabled: Bool) async throws -> TackyTypes.XmlConsoleState {
-        try await backend.call(TackyWire.Account.xmlConsole(acc: acc, enabled: enabled))
     }
 
     // Certificates that do not verify (libtacky's account.tcl, CERTPIN):
@@ -223,25 +201,6 @@ extension TackyAPI {
         )
     }
 
-    /// One exchange with a text body (the broker's token), answered with any status.
-    func httpRequest(
-        method: String,
-        url: String,
-        body: String? = nil,
-        contentType: String? = nil,
-        headers: [String: String]? = nil,
-        timeoutMilliseconds: Int? = nil
-    ) async throws -> TackyTypes.HttpRequestReply {
-        try await backend.call(TackyWire.Http.request(
-            method: method,
-            url: url,
-            body: body,
-            headers: headers,
-            timeoutMs: timeoutMilliseconds,
-            type: contentType
-        ))
-    }
-
     /// Stop the transfer named `id`: its request fails with `cancelled`.
     func httpCancel(_ id: String) async {
         await backend.notify(TackyWire.Http.cancel(id: id))
@@ -276,14 +235,6 @@ extension TackyAPI {
     func connNetworkChanged(_ acc: String? = nil) async {
         await backend.notify(TackyWire.Conn.networkChanged(acc: acc))
     }
-
-    /// Whether the host has a network at all (LIVENESS.md §9). Without an
-    /// account it reaches every session and is remembered for those built
-    /// later; told there is none, a session that would be reconnecting is
-    /// `offline` instead and dials the moment it is told the network is back.
-    func connSetOnline(_ online: Bool, acc: String? = nil) async {
-        await backend.notify(TackyWire.Conn.setOnline(online: online, acc: acc))
-    }
 }
 
 // MARK: - Storage
@@ -317,10 +268,6 @@ extension TackyAPI {
         ))
     }
 
-    func storageUnlock(passphrase: String) async throws {
-        _ = try await backend.request(TackyWire.Storage.unlock(passphrase: passphrase))
-    }
-
     /// Open the store with the device slot (K1, `key`), and on a split store
     /// the main tier's device slot with K2 (`mainKey`). K1 alone is a
     /// background wake's: `call` on a split store. From `call` the call tier
@@ -352,18 +299,6 @@ extension TackyAPI {
         ))
     }
 
-    /// Add the main tier's passphrase slot on a split store whose passphrase
-    /// opens the call tier but not yet the main one.
-    func storageSetPassphrase(_ passphrase: String) async throws {
-        _ = try await backend.request(TackyWire.Storage.setPassphrase(passphrase: passphrase))
-    }
-
-    /// Encrypt a plaintext store now, under this passphrase (the first
-    /// secret; a PIN is added with `storageSetPin`).
-    func storageEncrypt(passphrase: String) async throws {
-        _ = try await backend.request(TackyWire.Storage.encrypt(passphrase: passphrase))
-    }
-
     /// Encrypt a plaintext store with a PIN as its first (and only) slot; a
     /// device key is bound to it afterwards with `storageSetPin`.
     func storageEncrypt(pin: String) async throws {
@@ -376,18 +311,10 @@ extension TackyAPI {
         _ = try await backend.request(TackyWire.Storage.setPin(pin: pin, deviceKey: deviceKey, mainDeviceKey: mainDeviceKey))
     }
 
-    func storageClearPin() async throws {
-        _ = try await backend.request(TackyWire.Storage.clearPin())
-    }
-
     /// The device slot (K1); a split store needs `mainKey` (K2) for the
     /// main tier's device slot beside it.
     func storageSetDeviceKey(_ key: Data, mainKey: Data? = nil) async throws {
         _ = try await backend.request(TackyWire.Storage.setDeviceKey(key: key, mainKey: mainKey))
-    }
-
-    func storageClearDeviceKey() async throws {
-        _ = try await backend.request(TackyWire.Storage.clearDeviceKey())
     }
 
     func storageSetAutolock(seconds: Int) async throws {
@@ -396,14 +323,6 @@ extension TackyAPI {
 
     func storageLock() async throws {
         _ = try await backend.request(TackyWire.Storage.lock())
-    }
-
-    func storageRequestEncrypt() async throws {
-        _ = try await backend.request(TackyWire.Storage.requestEncrypt())
-    }
-
-    func storageRequestDecrypt() async throws {
-        _ = try await backend.request(TackyWire.Storage.requestDecrypt())
     }
 
     func storageCancelPending() async throws {
@@ -415,29 +334,6 @@ extension TackyAPI {
     /// empty store (`storage <Destroyed>`).
     func storageDestroy() async throws {
         _ = try await backend.request(TackyWire.Storage.destroy())
-    }
-
-    func storageDecrypt() async throws {
-        _ = try await backend.request(TackyWire.Storage.decrypt())
-    }
-
-    /// Write the install as a XEP-0227 document (`sealed` `.aimbak` under
-    /// `passphrase`, or `plain` `.xml`).
-    func storageExport(path: String, passphrase: String, format: String = "sealed", passwords: Bool = true) async throws -> JSONValue {
-        try await backend.request(TackyWire.Storage.export(
-            path: path,
-            format: TackyTypes.BackupFormat(wire: format),
-            passphrase: format == "sealed" ? passphrase : nil,
-            passwords: passwords ? nil : false
-        ))
-    }
-
-    func storageInspectBackup(path: String) async throws -> JSONValue {
-        try await backend.request(TackyWire.Storage.inspectBackup(path: path))
-    }
-
-    func storageImport(path: String, passphrase: String, pin: String = "") async throws -> JSONValue {
-        try await backend.request(TackyWire.Storage.import(passphrase: passphrase, path: path, pin: pin.isEmpty ? nil : pin))
     }
 }
 
@@ -532,37 +428,6 @@ extension TackyAPI {
 
     // The chat list's tags, Telegram's folders (tags.tcl).
 
-    /// Every tag in drawing order: the three built-in ones, then the custom ones as made.
-    func tagsList() async throws -> [TackyTypes.Tag] {
-        try await backend.call(TackyWire.Tags.list())
-    }
-
-    /// This device's active tag (`all` until one is chosen).
-    func tagsActive() async throws -> String {
-        try await backend.request(TackyWire.Tags.active()).stringValue
-    }
-
-    /// Put a tag in front on this device; `tags Changed` follows.
-    func tagsSelect(_ id: String) async throws {
-        _ = try await backend.request(TackyWire.Tags.select(id: id))
-    }
-
-    /// Make a custom tag (no id) or replace one's name and filter, whole; answers the tag as kept.
-    @discardableResult
-    func tagsSet(id: String? = nil, name: String, filter: TackyTypes.TagFilter) async throws -> TackyTypes.Tag {
-        try await backend.call(TackyWire.Tags.set(filter: filter.wireValue.objectValue, name: name, id: id))
-    }
-
-    /// Remove a custom tag; a built-in is refused.
-    func tagsRemove(_ id: String) async throws {
-        _ = try await backend.request(TackyWire.Tags.remove(id: id))
-    }
-
-    /// The chats a tag shows, over every account or `acc`'s alone.
-    func tagsMatch(_ id: String, acc: String? = nil) async throws -> [TackyTypes.TagMatch] {
-        try await backend.call(TackyWire.Tags.match(id: id, acc: acc))
-    }
-
     /// One window of a chat's history, oldest first. `tag` names the request
     /// for `messageCancel`; the chat screen uses `<chat>/<dir>`.
     func messageHistory(
@@ -591,10 +456,6 @@ extension TackyAPI {
     /// Drop a pending history/goto/search callback by its tag.
     func messageCancel(_ acc: String, tag: String) async {
         await backend.notify(TackyWire.Message.cancel(acc: acc, tag: tag))
-    }
-
-    func messageRawXML(_ acc: String, chat: String, timestamp: Int64) async throws -> String {
-        try await backend.request(TackyWire.Message.rawXml(acc: acc, chat: chat, timestamp: timestamp)).stringValue
     }
 
     /// A request: it answers the stored row's timestamp, the key its
@@ -637,10 +498,6 @@ extension TackyAPI {
         _ = try await backend.request(TackyWire.Message.react(acc: acc, chat: chat, emoji: emoji, timestamp: timestamp))
     }
 
-    func messageReactClear(_ acc: String, chat: String, timestamp: Int64) async {
-        await backend.tell(TackyWire.Message.clearReactions(acc: acc, chat: chat, timestamp: timestamp))
-    }
-
     /// Send a failed row again; `plaintext` drops OMEMO for this one send.
     func messageResend(_ acc: String, chat: String, timestamp: Int64, plaintext: Bool = false) async {
         await backend.notify(TackyWire.Message.resend(acc: acc, chat: chat, timestamp: timestamp, plaintext: plaintext))
@@ -648,13 +505,6 @@ extension TackyAPI {
 
     func messageRetryUpload(_ acc: String, chat: String, timestamp: Int64) async {
         await backend.tell(TackyWire.Message.retryUpload(acc: acc, chat: chat, timestamp: timestamp))
-    }
-
-    /// Every row of ours whose file is still only on this device --
-    /// `uploading`, or `failed` and waiting for `retry_upload` -- with the
-    /// path it is sent from, oldest first.
-    func messagePendingUploads(_ acc: String) async throws -> [TackyTypes.PendingUpload] {
-        try await backend.call(TackyWire.Message.pendingUploads(acc: acc))
     }
 
     /// Several files as one message, an album: each a path the backend
@@ -736,99 +586,6 @@ extension TackyAPI {
     func messageMediaCounts(_ acc: String, chat: String) async throws -> [String: Int] {
         try await backend.request(TackyWire.Message.mediaCounts(acc: acc, chat: chat)).objectValue.mapValues(\.intValue)
     }
-
-    /// The chat's XEP-0201 threads, newest activity first, roots included where stored.
-    func messageThreads(_ acc: String, chat: String) async throws -> [TackyTypes.ThreadRow] {
-        try await backend.call(TackyWire.Message.threads(acc: acc, chat: chat))
-    }
-
-    /// The thread the message at `timestamp` opens (THREADS.md §2): its id and
-    /// the thread the message is itself in; `thread` is "" for a message that
-    /// has no id yet and so cannot anchor one.
-    func messageThreadID(_ acc: String, chat: String, timestamp: Int64) async throws -> TackyTypes.MessageThreadAnchor {
-        try await backend.call(TackyWire.Message.threadId(acc: acc, chat: chat, timestamp: timestamp))
-    }
-
-    /// Whether a file for this chat would go straight to the contact's device
-    /// (JINGLE-FT.md §3.2): the full JID it would go to, or "" for a room, a
-    /// chat with oneself, a contact with no capable device online, or the
-    /// setting off.
-    func messageP2PTarget(_ acc: String, chat: String, size: Int64 = 0) async throws -> String {
-        try await backend.request(TackyWire.Message.p2pTarget(acc: acc, chat: chat, size: size > 0 ? Int(size) : nil)).stringValue
-    }
-
-    /// The url of a file this client uploaded for a row the backend already
-    /// has: the answer to `message UploadNeeded`.
-    func messageUploaded(_ acc: String, chat: String, timestamp: Int64, url: String) async {
-        await backend.tell(TackyWire.Message.uploaded(acc: acc, chat: chat, timestamp: timestamp, url: url))
-    }
-
-    /// Whether a chat's archive can search text, so a "Server" leg is worth
-    /// offering. A refused form request throws the server's words, and is
-    /// asked again next time (it answered false before libtacky 1.0.0-beta4).
-    func mamFulltextSupported(_ acc: String, chat: String) async throws -> Bool {
-        try await backend.request(TackyWire.Mam.fulltextSupported(acc: acc, chat: chat)).boolValue
-    }
-
-    /// `{from_jid: name}` for everyone who has written in a chat.
-    func authorGet(_ acc: String, chat: String) async throws -> [String: String] {
-        try await backend.request(TackyWire.Author.get(acc: acc, chat: chat)).objectValue.mapValues(\.stringValue)
-    }
-}
-
-// MARK: - Files
-
-extension TackyAPI {
-    /// The plain bytes of a file the backend holds (a `p2p:` url no HTTP GET
-    /// could fetch), decrypted when it keeps ciphertext. With `path`, our own
-    /// file the backend was handed by path is read from there first, and the
-    /// url is what it falls back to.
-    func fileRead(_ acc: String, url: String, path: String? = nil) async throws -> Data {
-        let reply = try await backend.request(TackyWire.File.read(acc: acc, path: path, url: url))
-        return reply["bytes"].base64Data ?? reply.base64Data ?? Data()
-    }
-
-    /// The thumbnail this client drew for an attachment and kept in the
-    /// account's store, or nil when none is kept. `width` and `height` are
-    /// the original's, as they were kept.
-    func fileThumbnail(_ acc: String, url: String) async throws -> TackyTypes.FileThumbnail? {
-        let reply = try await backend.request(TackyWire.File.getThumbnail(acc: acc, url: url))
-        guard !reply["data"].stringValue.isEmpty else { return nil }
-        return TackyTypes.FileThumbnail(fromWire: reply)
-    }
-
-    /// Keep a thumbnail drawn for an attachment in the account's store.
-    func fileKeepThumbnail(_ acc: String, url: String, data: Data, mime: String, width: Int, height: Int) async {
-        await backend.notify(TackyWire.File.setThumbnail(acc: acc, data: data, height: height, mime: mime, url: url, width: width))
-    }
-
-    /// Drop what the backend keeps for an attachment, its kept thumbnail included.
-    func fileUncache(_ acc: String, url: String) async {
-        await backend.notify(TackyWire.File.uncache(acc: acc, url: url))
-    }
-
-    /// Whether a file the backend was handed by path is still there (`file
-    /// describe -path`, its `downloaded`): what a failed upload is retried from.
-    func fileOnDisk(_ acc: String, path: String) async throws -> Bool {
-        try await backend.request(TackyWire.File.describe(acc: acc, path: path, url: ""))["downloaded"].boolValue
-    }
-
-    // Direct file transfers (JINGLE-FT.md §3.9).
-
-    /// Take a file a contact offered (`file Update` with state `offered`).
-    func fileAccept(_ acc: String, id: Int) async {
-        await backend.tell(TackyWire.File.accept(acc: acc, id: id))
-    }
-
-    /// Refuse one.
-    func fileDecline(_ acc: String, id: Int) async {
-        await backend.tell(TackyWire.File.decline(acc: acc, id: id))
-    }
-
-    /// Stop a transfer, in either direction.
-    func fileCancel(_ acc: String, id: Int) async {
-        await backend.notify(TackyWire.File.cancel(acc: acc, id: id))
-    }
 }
 
 // MARK: - Calls history
@@ -848,10 +605,6 @@ extension TackyAPI {
 // MARK: - Roster, presence, names
 
 extension TackyAPI {
-    func rosterRequest(_ acc: String) async {
-        await backend.tell(TackyWire.Roster.request(acc: acc))
-    }
-
     func rosterGet(_ acc: String) async throws -> [RosterItem] {
         try await backend.request(TackyWire.Roster.get(acc: acc)).arrayValue.map(RosterItem.init)
     }
@@ -877,21 +630,6 @@ extension TackyAPI {
         await backend.notify(TackyWire.Roster.deny(acc: acc, jid: jid))
     }
 
-    /// Withdraw our request, or stop receiving their presence (`unsubscribe`).
-    func rosterUnsubscribe(_ acc: String, jid: String) async {
-        await backend.notify(TackyWire.Roster.unsubscribe(acc: acc, jid: jid))
-    }
-
-    /// XEP-0379: a one-time `xmpp:` URI to hand someone in person.
-    func rosterInvite(_ acc: String) async throws -> String {
-        try await backend.request(TackyWire.Roster.invite(acc: acc)).stringValue
-    }
-
-    /// Accept an invitation link; answers the bare JID.
-    func rosterAcceptInvite(_ acc: String, uri: String) async throws -> String {
-        try await backend.request(TackyWire.Roster.acceptInvite(acc: acc, uri: uri)).stringValue
-    }
-
     /// XEP-0012: how long ago the contact was last online, as their server
     /// answers (libtacky 1.1.5); throws its refusal.
     func rosterLastActivity(_ acc: String, jid: String) async throws -> TackyTypes.LastActivity {
@@ -900,10 +638,6 @@ extension TackyAPI {
 
     func presenceGet(_ acc: String, jid: String) async throws -> TackyPresence {
         TackyPresence(try await backend.request(TackyWire.Presence.get(acc: acc, jid: jid)))
-    }
-
-    func presenceResources(_ acc: String, jid: String) async throws -> [String: TackyPresence] {
-        try await backend.request(TackyWire.Presence.resources(acc: acc, jid: jid)).objectValue.mapValues(TackyPresence.init)
     }
 
     /// Our own presence as last set: `show`, `status`, `priority`. The
@@ -919,10 +653,6 @@ extension TackyAPI {
         _ = try await backend.request(TackyWire.Presence.set(acc: acc, show: show, status: status))
     }
 
-    func presenceIsOnline(_ acc: String, jid: String) async throws -> Bool {
-        try await backend.request(TackyWire.Presence.isOnline(acc: acc, jid: jid)).boolValue
-    }
-
     func nickGet(_ acc: String, jid: String) async throws -> String {
         try await backend.request(TackyWire.Nick.get(acc: acc, jid: jid)).stringValue
     }
@@ -932,29 +662,11 @@ extension TackyAPI {
         _ = try await backend.request(TackyWire.Nick.set(acc: acc, nick: nick))
     }
 
-    func nickPublish(_ acc: String, nick: String) async throws {
-        _ = try await backend.request(TackyWire.Nick.publish(acc: acc, nick: nick))
-    }
-
     /// Their public vCard: the schema's VcardCard, the card's common fields
     /// with `email` and `tel` as lists, of which the app reads the four name
     /// fields (`fn`, `given`, `family`, `nickname`).
     func vcardFetch(_ acc: String, jid: String) async throws -> VCardInfo {
         VCardInfo(card: try await backend.call(TackyWire.Vcard.fetch(acc: acc, jid: jid)))
-    }
-
-    /// The account's own cached vCard (`fetched` false before the first
-    /// fetch). vcard.tcl's `get` has no `-jid`: a contact's card is `vcardFetch`.
-    func vcardOwn(_ acc: String) async throws -> VCardInfo {
-        VCardInfo(try await backend.request(TackyWire.Vcard.get(acc: acc)))
-    }
-
-    func vcardSetName(_ acc: String, fullName: String, given: String, family: String, nickname: String) async throws {
-        _ = try await backend.request(TackyWire.Vcard.setName(acc: acc, family: family, fn: fullName, given: given, nickname: nickname))
-    }
-
-    func vcardClearName(_ acc: String) async throws {
-        _ = try await backend.request(TackyWire.Vcard.clearName(acc: acc))
     }
 }
 
@@ -979,10 +691,6 @@ extension TackyAPI {
 
     func mucConfigGet(_ acc: String, jid: String) async throws -> DataForm {
         DataForm(try await backend.request(TackyWire.Muc.getConfig(acc: acc, jid: jid)))
-    }
-
-    func bookmarksRequest(_ acc: String) async {
-        await backend.tell(TackyWire.Bookmarks.request(acc: acc))
     }
 
     func bookmarksGet(_ acc: String) async throws -> [TackyTypes.Bookmark] {
@@ -1013,21 +721,6 @@ extension TackyAPI {
     }
 }
 
-// MARK: - Colours (XEP-0392)
-
-extension TackyAPI {
-    /// Colours for a list of JIDs and a list of nicks in one round trip,
-    /// keyed by the input as given; the backend hashes and converts.
-    func colorBatch(jids: [String], nicks: [String]) async throws -> [String: String] {
-        try await backend.call(TackyWire.Color.batch(jids: jids, nicks: nicks))
-    }
-
-    /// One colour, with the angle and the bytes beside the hex.
-    func colorFor(_ text: String) async throws -> TackyTypes.ColorOfReply {
-        try await backend.call(TackyWire.Color.of(text: text))
-    }
-}
-
 // MARK: - Avatars
 
 extension TackyAPI {
@@ -1035,10 +728,6 @@ extension TackyAPI {
     /// including one the backend already holds: the first read.
     func avatarVisible(_ acc: String, jid: String) async {
         await backend.notify(TackyWire.Avatar.visible(acc: acc, jid: jid))
-    }
-
-    func avatarRefresh(_ acc: String, jid: String) async {
-        await backend.tell(TackyWire.Avatar.refresh(acc: acc, jid: jid))
     }
 
     /// The published bytes, addressed by the hash an `avatar Update` carried; never resized.
@@ -1070,28 +759,13 @@ extension TackyAPI {
         try await backend.request(TackyWire.Omemo.trustList(acc: acc, jid: jid)).arrayValue.map(OmemoTrustRow.init)
     }
 
-    /// A notify; the outcome is `omemo Enabled`.
-    func omemoSetEnabled(_ acc: String, jid: String, enabled: Bool) async {
-        await backend.tell(TackyWire.Omemo.setEnabled(acc: acc, jid: jid, value: enabled))
-    }
-
     func omemoIsEnabled(_ acc: String, jid: String) async throws -> Bool {
         try await backend.request(TackyWire.Omemo.isEnabled(acc: acc, jid: jid)).boolValue
-    }
-
-    /// Whether a chat is encrypted, whether that is the user's choice, and why.
-    func omemoChatState(_ acc: String, jid: String) async throws -> TackyTypes.OmemoChatState {
-        try await backend.call(TackyWire.Omemo.chatState(acc: acc, jid: jid))
     }
 
     /// What OMEMO can do in a room, by its bare JID; `omemo RoomStatus` follows each change.
     func omemoRoomStatus(_ acc: String, jid: String) async throws -> TackyTypes.OmemoRoomStatus {
         try await backend.call(TackyWire.Omemo.roomStatus(acc: acc, jid: jid))
-    }
-
-    /// Our own published identities, read from the server.
-    func omemoOwnDevices(_ acc: String) async throws -> [TackyTypes.OmemoOwnDevice] {
-        try await backend.call(TackyWire.Omemo.ownDevices(acc: acc))
     }
 
     /// Take one of our other devices off our device lists and delete its keys.
@@ -1135,11 +809,6 @@ extension TackyAPI {
     /// `trusted`, `untrusted`, `undecided`; one notify per device.
     func omemoTrust(_ acc: String, jid: String, device: Int, state: String) async {
         await backend.tell(TackyWire.Omemo.trust(acc: acc, device: device, jid: jid, state: state))
-    }
-
-    /// Fetch the peer's keys ahead of the first send; notify only.
-    func omemoPrepareChat(_ acc: String, jid: String) async {
-        await backend.tell(TackyWire.Omemo.prepareChat(acc: acc, jid: jid))
     }
 
     /// Re-key every known device of the peer now (a fresh bundle and a key
@@ -1268,138 +937,18 @@ extension TackyAPI {
         await backend.tell(TackyWire.Media.hostEvent(pc: pc, type: type).merging(fields))
     }
 
-    func mediaBackend() async throws -> String {
-        try await backend.request(TackyWire.Media.backend()).stringValue
-    }
-
     // The remote media engine's four reports, in reply to `calls
     // MediaOpen`/`MediaRemote`/`MediaCandidate`/`MediaClose`; notifies,
     // which the backend turns into Jingle. The strings are the peer
     // connection's own.
 
-    /// `type` is `offer` or `answer`.
-    func callsLocalDescription(_ acc: String, sid: String, sdp: String, type: String) async {
-        await backend.tell(TackyWire.Calls.localDescription(acc: acc, sdp: sdp, sid: sid, type: type))
-    }
-
-    func callsLocalCandidate(_ acc: String, sid: String, candidate: String, mid: String) async {
-        await backend.tell(TackyWire.Calls.localCandidate(acc: acc, candidate: candidate, mid: mid, sid: sid))
-    }
-
-    func callsMediaState(_ acc: String, sid: String, state: String) async {
-        await backend.tell(TackyWire.Calls.mediaState(acc: acc, sid: sid, state: state))
-    }
-
-    /// This side could not do its half; the backend ends the session properly.
-    func callsMediaFailed(_ acc: String, sid: String, reason: String) async {
-        await backend.tell(TackyWire.Calls.mediaFailed(acc: acc, reason: reason, sid: sid))
-    }
-
     // The data channel's three reports (JINGLE-FT.md §2.3), for a peer
     // connection the backend opened with `data 1`: it carries a file.
-
-    /// `open` or `closed`.
-    func callsDataState(_ acc: String, sid: String, state: String) async {
-        await backend.tell(TackyWire.Calls.dataState(acc: acc, sid: sid, state: state))
-    }
-
-    func callsDataMessage(_ acc: String, sid: String, bytes: Data) async {
-        await backend.tell(TackyWire.Calls.dataMessage(acc: acc, b64: bytes, sid: sid))
-    }
-
-    /// The send buffer fell under the low mark: the backend may hand over another window.
-    func callsDataLow(_ acc: String, sid: String) async {
-        await backend.tell(TackyWire.Calls.dataLow(acc: acc, sid: sid))
-    }
-}
-
-// MARK: - Audio and video devices
-
-extension TackyAPI {
-    // Process-wide, so no `acc`: one pick applies to every live call on
-    // every account. The setters are notifies; `audio PreferredDevice`,
-    // `Volume` and `video PreferredCamera` confirm them.
-
-    /// `native` when the backend does a call's media itself, `remote` when it
-    /// hands the peer connection to the host.
-    func audioEngine() async throws -> TackyTypes.MediaEngine {
-        try await backend.call(TackyWire.Audio.engine())
-    }
-
-    func audioEnumerateDevices() async throws -> TackyTypes.AudioEnumerateDevicesReply {
-        try await backend.call(TackyWire.Audio.enumerateDevices())
-    }
-
-    /// 0...1 for the microphone (`capture`) or the speaker (`playback`).
-    func audioSetVolume(kind: String, volume: Double) async {
-        await backend.tell(TackyWire.Audio.setVolume(kind: kind, volume: volume))
-    }
-
-    /// Linear gain, 1.0 when never set; the setting table stores text, so it may come as a string.
-    func audioGetVolume(kind: String) async throws -> Double {
-        let reply = try await backend.request(TackyWire.Audio.getVolume(kind: kind))
-        return reply.double ?? Double(reply.stringValue) ?? 1
-    }
-
-    /// "" is the system default, which is also what a never-set pref reads as.
-    func audioGetPreferredDevice(kind: String) async throws -> String {
-        try await backend.request(TackyWire.Audio.getPreferredDevice(kind: kind)).stringValue
-    }
-
-    func audioSetPreferredDevice(kind: String, id: String) async {
-        await backend.tell(TackyWire.Audio.setPreferredDevice(id: id, kind: kind))
-    }
-
-    func videoEnumerateCameras() async throws -> [TackyTypes.CameraDevice] {
-        try await backend.call(TackyWire.Video.enumerateCameras())
-    }
-
-    func videoGetPreferredCamera() async throws -> String {
-        try await backend.request(TackyWire.Video.getPreferredCamera()).stringValue
-    }
-
-    func videoSetPreferredCamera(_ id: String) async {
-        await backend.tell(TackyWire.Video.setPreferredCamera(id: id))
-    }
-}
-
-// MARK: - People and gateways
-
-extension TackyAPI {
-    func searchServices(_ acc: String) async throws -> [TackyService] {
-        try await backend.request(TackyWire.Search.services(acc: acc)).arrayValue.map(TackyService.init)
-    }
-
-    func searchForm(_ acc: String, service: String) async throws -> DataForm {
-        DataForm(try await backend.request(TackyWire.Search.form(acc: acc, service: service)))
-    }
-
-    /// `{rows: [{jid, fields}]}`.
-    func searchSubmit(_ acc: String, service: String, form: DataForm, values: [String: JSONValue]) async throws -> [(jid: String, fields: [String: String])] {
-        try await backend.request(TackyWire.Search.submit(acc: acc, service: service, values: values, form: form.raw.objectValue))["rows"].arrayValue.map { ($0["jid"].stringValue, $0["fields"].objectValue.mapValues(\.stringValue)) }
-    }
-
-    func adhocList(_ acc: String, jid: String) async throws -> [(node: String, name: String, jid: String)] {
-        try await backend.request(TackyWire.Adhoc.list(acc: acc, jid: jid)).arrayValue.map {
-            ($0["node"].stringValue, $0["name"].stringValue, $0["jid"].stringValue)
-        }
-    }
-
-    func adhocExecute(_ acc: String, jid: String, node: String, sessionID: String? = nil, action: String? = nil, form: JSONValue? = nil, values: [String: JSONValue]? = nil) async throws -> JSONValue {
-        try await backend.request(TackyWire.Adhoc.execute(
-            acc: acc, jid: jid, node: node,
-            action: action, form: form?.objectValue, sessionid: sessionID, values: values
-        ))
-    }
 }
 
 // MARK: - Settings and log
 
 extension TackyAPI {
-    func settingGet(_ key: String, acc: String? = nil) async throws -> String {
-        try await backend.request(TackyWire.Setting.get(key: key, acc: acc)).stringValue
-    }
-
     func settingSet(_ key: String, value: String, acc: String? = nil) async {
         await backend.notify(TackyWire.Setting.set(key: key, value: value, acc: acc))
     }
@@ -1409,38 +958,5 @@ extension TackyAPI {
         await backend.tell(TackyWire.Log.setLevel(level: level))
     }
 
-    /// The threshold in force, for the whole log or for one object's subtree.
-    func logGetLevel(obj: String? = nil) async throws -> String {
-        try await backend.request(TackyWire.Log.getLevel(obj: obj)).stringValue
-    }
-
-    /// The native (WebRTC) loggers: `debug` or `none`.
-    func logSetNativeLevel(_ level: String) async {
-        await backend.tell(TackyWire.Log.setNativeLevel(level: level))
-    }
-
-    /// What one native logger is set to; an error means there are none here.
-    func logGetNativeLevel(source: String = "libdatachannel") async throws -> String {
-        try await backend.request(TackyWire.Log.getNativeLevel(source: source)).stringValue
-    }
-
-    func logSetEnabled(_ enabled: Bool) async {
-        await backend.tell(TackyWire.Log.setEnabled(enabled: enabled))
-    }
-
-    func logGetFile() async throws -> String {
-        try await backend.request(TackyWire.Log.getFile()).stringValue
-    }
-
-    /// The end of the log file, newest last: the last `lines` lines (the
-    /// backend's default, 2000, when nil) of at most its last 2 MiB; `path`
-    /// is "" where there is no log file.
-    func logRead(lines: Int? = nil) async throws -> TackyTypes.LogTail {
-        try await backend.call(TackyWire.Log.read(lines: lines))
-    }
-
-    func logWrite(level: String, text: String) async {
-        await backend.tell(TackyWire.Log.write(text: text, level: level, obj: "ios"))
-    }
 // swiftlint:disable:next file_length
 }

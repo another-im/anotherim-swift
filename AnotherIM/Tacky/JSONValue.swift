@@ -355,14 +355,3 @@ extension JSONValue: Codable {
 /// The arguments of one frame. Values that are `nil` are left out, which is
 /// how "keep whatever the backend has" is said on the wire.
 typealias TackyArgs = [String: JSONValue]
-
-extension Dictionary where Key == String, Value == JSONValue {
-    /// A dictionary without the entries whose value is `nil`.
-    static func compact(_ pairs: [(String, JSONValue?)]) -> TackyArgs {
-        var out: TackyArgs = [:]
-        for (key, value) in pairs {
-            if let value { out[key] = value }
-        }
-        return out
-    }
-}

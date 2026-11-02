@@ -1,5 +1,5 @@
 // swift-tools-version: 6.0
-// The UI redesign, phase 1: what more than one screen shows. AnotherFormat is
+// What more than one screen shows. AnotherFormat is
 // Foundation only (text and small types, tested on Linux); the SwiftUI target
 // is left out of the manifest there.
 import PackageDescription
@@ -13,11 +13,12 @@ var dependencies: [Package.Dependency] = []
 #if !os(Linux)
 dependencies.append(.package(path: "../AnotherDesign"))
 products.append(.library(name: "AnotherComponents", targets: ["AnotherComponents"]))
-targets.append(.target(name: "AnotherComponents", dependencies: ["AnotherFormat", "AnotherDesign"]))
+targets.append(.target(name: "AnotherComponents", dependencies: ["AnotherFormat", "AnotherDesign"], resources: [.process("Localizable.xcstrings")]))
 #endif
 
 let package = Package(
     name: "AnotherComponents",
+    defaultLocalization: "en",
     platforms: [.iOS(.v18), .macOS(.v15)],
     products: products,
     dependencies: dependencies,

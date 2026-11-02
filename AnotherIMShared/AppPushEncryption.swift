@@ -31,18 +31,6 @@ enum AppPushEncryption {
             .base64EncodedString()
     }
 
-    static func publicKeyFingerprint() throws -> String {
-        keyLock.lock()
-        defer { keyLock.unlock() }
-
-        let data = try privateKey(createIfMissing: false)
-            .publicKey
-            .rawRepresentation
-        return SHA256.hash(data: data)
-            .map { String(format: "%02x", $0) }
-            .joined()
-    }
-
     static func decryptPayload(_ encodedEnvelope: String) throws -> AppPushPayload {
         guard let envelope = Data(base64Encoded: encodedEnvelope), envelope.count >= 61 else {
             throw AppPushEncryptionError.invalidEnvelope

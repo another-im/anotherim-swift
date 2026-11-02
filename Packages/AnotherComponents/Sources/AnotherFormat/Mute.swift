@@ -1,5 +1,3 @@
-import Foundation
-
 /// How long a chat stays quiet.
 public enum MuteDuration: Hashable, Sendable, CaseIterable {
     case hour, eightHours, day, forever

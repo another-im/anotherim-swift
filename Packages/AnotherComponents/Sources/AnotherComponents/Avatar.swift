@@ -121,10 +121,10 @@ public struct PresenceDot: View {
 
     private var label: Text {
         switch presence {
-        case .online: Text("Online")
-        case .away: Text("Away")
-        case .busy: Text("Busy")
-        case .offline: Text("Offline")
+        case .online: Text("Online", bundle: .module)
+        case .away: Text("Away", bundle: .module)
+        case .busy: Text("Busy", bundle: .module)
+        case .offline: Text("Offline", bundle: .module)
         }
     }
 }

@@ -43,19 +43,6 @@ enum AttachmentMediaInspector {
         return mediaType(fromName: name) ?? "application/octet-stream"
     }
 
-    static func mediaType(for data: Data, declared: String?, name: String) -> String {
-        if let declared = AttachmentNaming.normalizedMediaType(declared), declared != "application/octet-stream" {
-            return declared
-        }
-        if let detected = binaryMediaType(data) {
-            return detected
-        }
-        if let source = CGImageSourceCreateWithData(data as CFData, nil), let type = imageType(source) {
-            return type
-        }
-        return mediaType(fromName: name) ?? "application/octet-stream"
-    }
-
     static func mediaType(fromName name: String) -> String? {
         let fileExtension = (name as NSString).pathExtension
         guard !fileExtension.isEmpty else { return nil }
@@ -91,19 +78,6 @@ enum AttachmentMediaInspector {
             return fitWireThumbnail(poster)
         }
         return nil
-    }
-
-    static func wireThumbnail(for data: Data, mediaType: String) -> AttachmentThumbnail? {
-        guard mediaType.hasPrefix("image/") else { return nil }
-        return wireThumbnail(source: CGImageSourceCreateWithData(data as CFData, nil))
-    }
-
-    /// The pixel size of a picture, orientation applied.
-    static func imageDimensions(forFileAt url: URL) -> (width: Int, height: Int)? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-        let dimensions = imageDimensions(source)
-        guard dimensions.0 > 0, dimensions.1 > 0 else { return nil }
-        return dimensions
     }
 }
 
@@ -185,21 +159,6 @@ private extension AttachmentMediaInspector {
             return nil
         }
         return type.preferredMIMEType
-    }
-
-    static func imageDimensions(_ source: CGImageSource) -> (Int, Int) {
-        guard
-            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-            let width = properties[kCGImagePropertyPixelWidth] as? NSNumber,
-            let height = properties[kCGImagePropertyPixelHeight] as? NSNumber
-        else {
-            return (0, 0)
-        }
-        let orientation = (properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
-        if (5 ... 8).contains(orientation) {
-            return (height.intValue, width.intValue)
-        }
-        return (width.intValue, height.intValue)
     }
 
     static func wireThumbnail(source: CGImageSource?) -> AttachmentThumbnail? {

@@ -28,7 +28,7 @@ public struct VoiceNoteView: View {
                     .background(tint.opacity(0.18), in: .circle)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(player.isPlaying ? Text("Pause") : Text("Play"))
+            .accessibilityLabel(player.isPlaying ? Text("Pause", bundle: .module) : Text("Play", bundle: .module))
             .accessibilityIdentifier("voice.play")
             VStack(alignment: .leading, spacing: 4) {
                 ProgressView(value: player.progress)
@@ -40,7 +40,7 @@ public struct VoiceNoteView: View {
                         Text(verbatim: player.rate == 1 ? "1×" : player.rate == 1.5 ? "1.5×" : "2×")
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(Text("Playback speed"))
+                    .accessibilityLabel(Text("Playback speed", bundle: .module))
                 }
                 .font(.messageMeta.monospacedDigit())
                 .foregroundStyle(.secondary)

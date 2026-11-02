@@ -1,5 +1,3 @@
-import Foundation
-
 /// The five ranks the screens show for XEP-0045's two dimensions
 /// (GROUPCHATS-SPEC.md §3.4): an affiliation of owner or admin wins, else the
 /// role decides; a member out of the room still reads as a participant.
@@ -43,10 +41,6 @@ struct RoomSelf: Equatable, Sendable {
     var role: String = ""
     var affiliation: String = ""
     var occupantID: String = ""
-
-    var rank: RoomRank {
-        RoomRank(affiliation: affiliation, role: role)
-    }
 
     var isOwner: Bool { affiliation.lowercased() == "owner" }
     var isAdminOrOwner: Bool { ["owner", "admin"].contains(affiliation.lowercased()) }
@@ -136,11 +130,6 @@ enum OccupantAction: String, CaseIterable, Sendable {
     case makeOwner
     case removeAdmin
 
-    /// Asks for confirmation (and offers a reason).
-    var isDestructive: Bool {
-        [.kick, .ban, .revokeMembership].contains(self)
-    }
-
     /// The occupant's actions as the room grants them to us: `caps` for the
     /// role and affiliation changes it vouches for, our own affiliation for
     /// the owner-only appointments. Nothing on ourselves, and a ban only
@@ -207,15 +196,5 @@ enum OccupantAction: String, CaseIterable, Sendable {
     enum Kind: Sendable {
         case role
         case affiliation
-    }
-}
-
-/// The owner's guard rails: the room must keep an owner.
-enum RoomOwnership {
-    /// Whether `jid` is the only owner among `members` (unknown when the list is not loaded).
-    static func isLastOwner(_ jid: String, members: [TackyTypes.MucMember]?) -> Bool {
-        guard let members else { return false }
-        let owners = members.filter { $0.affiliation.lowercased() == "owner" }.map { $0.jid.lowercased() }
-        return owners == [jid.lowercased()]
     }
 }

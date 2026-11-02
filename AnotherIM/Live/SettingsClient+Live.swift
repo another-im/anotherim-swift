@@ -22,9 +22,9 @@ extension SettingsClient {
                 if new.messagesFromStrangers != old.messagesFromUnknown { await env.setMessagesFromUnknownEnabled(new.messagesFromStrangers) }
                 if new.callsFromStrangers != old.callsFromUnknown { env.setCallsFromUnknownEnabled(new.callsFromStrangers) }
             },
-            // The key RootScreen's @AppStorage reads, so a change shows at once.
-            appearance: { UserDefaults.standard.string(forKey: "AppAppearance").flatMap(Appearance.init) ?? .system },
-            setAppearance: { UserDefaults.standard.set($0.rawValue, forKey: "AppAppearance") },
+            // The key LiveRoot's @AppStorage reads, so a change shows at once.
+            appearance: { UserDefaults.standard.string(forKey: Appearance.key).flatMap(Appearance.init) ?? .system },
+            setAppearance: { UserDefaults.standard.set($0.rawValue, forKey: Appearance.key) },
             chatAutofocus: { env.interfaceSettings.chatAutofocus },
             setChatAutofocus: { env.setChatAutofocusEnabled($0) },
             attachments: {

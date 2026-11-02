@@ -1,5 +1,5 @@
 // swift-tools-version: 6.0
-// The UI redesign, phase 2: signing in and up (anotherim-js's logic). OnboardingCore is the screens' logic
+// Signing in and up (anotherim-js's logic). OnboardingCore is the screens' logic
 // (Foundation and Observation, tested on Linux); OnboardingUI is
 // left out of the manifest there.
 import PackageDescription

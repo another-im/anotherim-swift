@@ -29,11 +29,6 @@ public struct TimeText: Sendable {
         return day(date, now: now, weekday: .wide, month: .wide)
     }
 
-    /// A month's heading in a gallery: "March 2026".
-    public func monthLabel(_ date: Date) -> String {
-        date.formatted(style.month(.wide).year()).capitalized(with: locale)
-    }
-
     /// When someone was last seen, or a device last active: "5 minutes ago".
     public func lastSeen(_ date: Date, now: Date = .now) -> String {
         Date.AnchoredRelativeFormatStyle(anchor: date, presentation: .numeric, unitsStyle: .wide, locale: locale, calendar: calendar).format(now)

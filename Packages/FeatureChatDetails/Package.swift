@@ -1,5 +1,5 @@
 // swift-tools-version: 6.0
-// The UI redesign, phase 4: a chat's details, the page beside or after it:
+// A chat's details, the page beside or after it:
 // the contact or the room, its people, mute, encryption. ChatDetailsCore is its
 // logic (Foundation and Observation, tested on Linux); ChatDetailsUI is left out
 // of the manifest there.

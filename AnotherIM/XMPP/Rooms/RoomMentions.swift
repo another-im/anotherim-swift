@@ -1,19 +1,7 @@
 import Foundation
 
-/// Someone the `@` autocomplete can offer: an occupant, or a member who is out.
-struct MentionCandidate: Equatable, Sendable, Identifiable {
-    let nick: String
-    /// The real bare JID, when the room shows it.
-    let jid: String
-    let rank: RoomRank
-    let isPresent: Bool
-
-    var id: String { nick }
-}
-
 /// XEP-0372 mentions in a room (GROUPCHATS-SPEC.md §3.5): what goes out with
-/// `message send`, what the composer offers after `@`, and what a bubble
-/// tints. Offsets on the wire are Unicode code points (`String.unicodeScalars`),
+/// `message send`. Offsets on the wire are Unicode code points (`String.unicodeScalars`),
 /// never UTF-16 units or grapheme clusters: an emoji or a flag before a nick
 /// moves them differently in each.
 enum RoomMentions {
@@ -25,17 +13,6 @@ enum RoomMentions {
         let begin = scalars.distance(from: scalars.startIndex, to: range.lowerBound.samePosition(in: scalars) ?? range.lowerBound)
         let end = scalars.distance(from: scalars.startIndex, to: range.upperBound.samePosition(in: scalars) ?? range.upperBound)
         return (begin, end)
-    }
-
-    /// Code-point offsets back as a range of `text`; `nil` when they fall
-    /// outside it, are reversed or empty, or split a character.
-    static func range(begin: Int, end: Int, in text: String) -> Range<String.Index>? {
-        let scalars = text.unicodeScalars
-        guard begin >= 0, end > begin, end <= scalars.count else { return nil }
-        let lower = scalars.index(scalars.startIndex, offsetBy: begin)
-        let upper = scalars.index(scalars.startIndex, offsetBy: end)
-        guard let low = lower.samePosition(in: text), let high = upper.samePosition(in: text) else { return nil }
-        return low ..< high
     }
 
     // MARK: Sending
@@ -63,14 +40,6 @@ enum RoomMentions {
         set.insert(charactersIn: "-._~!$'()*+,:@")
         return set
     }()
-
-    /// The nick an `xmpp:room@service/nick` URI names, when it is about `room`.
-    static func nick(fromURI uri: String, room: String) -> String? {
-        guard uri.lowercased().hasPrefix("xmpp:") else { return nil }
-        let rest = String(uri.dropFirst("xmpp:".count))
-        guard RoomAddress.room(rest) == RoomAddress.room(room), let nick = RoomAddress.nick(ofOccupant: rest) else { return nil }
-        return nick.removingPercentEncoding ?? nick
-    }
 
     /// Every `@nick` in `body` naming one of `nicks`, at the start of a word
     /// and ending at one; the longest nick wins where several match
@@ -113,90 +82,7 @@ enum RoomMentions {
         return !(next.isLetter || next.isNumber || next == "_")
     }
 
-    // MARK: The composer
-
-    /// The `@…` being typed at the end of the composer: from the last `@` at
-    /// a word start, on one line, at most 64 characters on.
-    struct Query: Equatable, Sendable {
-        /// Where the `@` is.
-        let at: String.Index
-        /// What follows it.
-        let text: String
-    }
-
-    static func activeQuery(in text: String) -> Query? {
-        guard let at = text.lastIndex(of: "@"), isWordStart(at, in: text) else { return nil }
-        let typed = String(text[text.index(after: at)...])
-        guard typed.count <= 64, !typed.contains(where: \.isNewline) else { return nil }
-        // Two spaces in a row, or a trailing one after a finished word, end the query.
-        guard !typed.contains("  "), !(typed.hasSuffix(" ") && typed.dropLast().contains(" ")) else { return nil }
-        return Query(at: at, text: typed)
-    }
-
-    /// Who `query` could mean: nicks starting with it first (present before
-    /// absent, then by rank and name), then nicks containing it; ourselves left out.
-    static func suggestions(for query: String, candidates: [MentionCandidate], excluding myNick: String, limit: Int = 8) -> [MentionCandidate] {
-        let needle = query.trimmingCharacters(in: .whitespaces).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
-        let pool = candidates.filter { !$0.nick.isEmpty && $0.nick != myNick }
-        let folded = { (nick: String) in nick.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
-        let order = { (lhs: MentionCandidate, rhs: MentionCandidate) -> Bool in
-            if lhs.isPresent != rhs.isPresent { return lhs.isPresent }
-            if lhs.rank != rhs.rank { return lhs.rank > rhs.rank }
-            return lhs.nick.localizedCaseInsensitiveCompare(rhs.nick) == .orderedAscending
-        }
-        var seen = Set<String>()
-        let unique = pool.filter { seen.insert($0.nick).inserted }
-        guard !needle.isEmpty else { return Array(unique.sorted(by: order).prefix(limit)) }
-        let prefix = unique.filter { folded($0.nick).hasPrefix(needle) }.sorted(by: order)
-        let inside = unique.filter { !folded($0.nick).hasPrefix(needle) && folded($0.nick).contains(needle) }.sorted(by: order)
-        return Array((prefix + inside).prefix(limit))
-    }
-
-    /// The composer with the query replaced by `@nick ` .
-    static func complete(_ text: String, query: Query, nick: String) -> String {
-        guard query.at >= text.startIndex, query.at < text.endIndex else { return text }
-        return String(text[..<query.at]) + "@" + nick + " "
-    }
-
-    /// A backspace that bit into an `@nick` token takes the whole token: the
-    /// composer's text after the edit, or `nil` when the edit was something
-    /// else (a typed character, a paste, a deletion outside a mention).
-    static func collapsePartialMention(old: String, new: String, nicks: [String]) -> String? {
-        let before = Array(old)
-        let after = Array(new)
-        guard before.count == after.count + 1 else { return nil }
-        var prefix = 0
-        while prefix < after.count, before[prefix] == after[prefix] {
-            prefix += 1
-        }
-        guard Array(before[(prefix + 1)...]) == Array(after[prefix...]) else { return nil }
-        let removed = prefix
-        for nick in Set(nicks.filter { !$0.isEmpty }) {
-            let token = Array("@" + nick)
-            var start = 0
-            while start + token.count <= before.count {
-                defer { start += 1 }
-                guard Array(before[start ..< start + token.count]) == token else { continue }
-                let end = start + token.count
-                let wordStart = start == 0 || before[start - 1].isWhitespace || "([{\"'«“‘<".contains(before[start - 1])
-                let wordEnd = end == before.count || !(before[end].isLetter || before[end].isNumber || before[end] == "_")
-                guard wordStart, wordEnd, removed > start, removed < end else { continue }
-                // Inside the nick (the `@` alone is an ordinary deletion): drop the token and one space after it.
-                var tail = end
-                if tail < before.count, before[tail] == " " { tail += 1 }
-                return String(before[..<start]) + String(before[tail...])
-            }
-        }
-        return nil
-    }
-
-    // MARK: Showing
-
-    /// The ranges of `body` the mentions name; ones that do not fit the body are passed over.
-    static func highlightRanges(in body: String, mentions: [TackyTypes.Mention]) -> [Range<String.Index>] {
-        mentions.compactMap { range(begin: $0.begin, end: $0.end, in: body) }
-            .sorted { $0.lowerBound < $1.lowerBound }
-    }
+    // MARK: Words
 
     static func containsWord(_ word: String, in text: String) -> Bool {
         var search = text.startIndex ..< text.endIndex

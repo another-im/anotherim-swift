@@ -1,24 +1,20 @@
 // swift-tools-version: 6.0
-// The UI redesign, phase 3: the chat list. ChatListCore is the screen's logic
+// The chat list. ChatListCore is the screen's logic
 // (Foundation and Observation, tested on Linux); ChatListUI is
 // left out of the manifest there.
 import PackageDescription
 
 var products: [Product] = [.library(name: "ChatListCore", targets: ["ChatListCore"])]
-var dependencies: [Package.Dependency] = [.package(path: "../AnotherModels"), .package(path: "../AnotherComponents")]
+var dependencies: [Package.Dependency] = [.package(path: "../AnotherModels")]
 var targets: [Target] = [
-    .target(name: "ChatListCore", dependencies: [
-        .product(name: "AnotherModels", package: "AnotherModels"),
-        .product(name: "AnotherFormat", package: "AnotherComponents")
-    ]),
+    .target(name: "ChatListCore", dependencies: [.product(name: "AnotherModels", package: "AnotherModels")]),
     .testTarget(name: "ChatListCoreTests", dependencies: [
         "ChatListCore",
-        .product(name: "AnotherModelsFixtures", package: "AnotherModels"),
-        .product(name: "AnotherFormat", package: "AnotherComponents")
+        .product(name: "AnotherModelsFixtures", package: "AnotherModels")
     ])
 ]
 #if !os(Linux)
-dependencies.append(.package(path: "../AnotherDesign"))
+dependencies += [.package(path: "../AnotherComponents"), .package(path: "../AnotherDesign")]
 products.append(.library(name: "ChatListUI", targets: ["ChatListUI"]))
 targets.append(.target(
     name: "ChatListUI",

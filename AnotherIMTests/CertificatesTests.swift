@@ -30,7 +30,6 @@ final class CertificatesTests: XCTestCase {
         XCTAssertEqual(cert.sha256, sha)
         XCTAssertEqual(cert.notAfter, 1_800_000_000)
         XCTAssertFalse(cert.changed)
-        XCTAssertTrue(cert.reasonText.contains("self-signed"))
     }
 
     func testAChangedCertificateNamesThePinItReplaced() {

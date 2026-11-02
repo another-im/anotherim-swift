@@ -1,6 +1,5 @@
 import Foundation
 import ImageIO
-import SwiftUI
 import UniformTypeIdentifiers
 #if canImport(UIKit)
 import UIKit
@@ -83,15 +82,6 @@ final class AvatarService: ObservableObject {
         await runtime.api.avatarVisible(account.rawValue, jid: jid.rawValue)
     }
 
-    #if os(iOS)
-    func iconType(for jid: BareJID, account: BareJID) -> SharedListRowIconType {
-        guard let image = images[Key(account: account, jid: jid)] else {
-            return .charCircle(jid)
-        }
-        return .image(Image(uiImage: image), .clear)
-    }
-    #endif
-
     /// The picture's bytes as published, from the disk cache.
     func imageData(for jid: BareJID, account: BareJID) -> Data? {
         hashes[Key(account: account, jid: jid)].flatMap { Self.readCache(hash: $0) }
@@ -99,28 +89,6 @@ final class AvatarService: ObservableObject {
 
     func image(for jid: BareJID, account: BareJID) -> PlatformImage? {
         images[Key(account: account, jid: jid)]
-    }
-
-    /// Whether a picture is on record: the hash is the truth, so the answer
-    /// does not blink while the bytes are fetched.
-    func hasAvatar(for jid: BareJID, account: BareJID) -> Bool {
-        hashes[Key(account: account, jid: jid)] != nil
-    }
-
-    func isUpdating(_ account: BareJID) -> Bool {
-        updatingAccounts.contains(account)
-    }
-
-    /// The last `avatar Progress` line for the account, while a publish is out.
-    func progressMessage(for account: BareJID) -> String? {
-        progressMessages[account]
-    }
-
-    /// Ask the server again, ignoring the cached hash ("Refresh avatar").
-    func refresh(_ jid: BareJID, account: BareJID) async {
-        guard let runtime else { return }
-        visible.insert(Key(account: account, jid: jid))
-        await runtime.api.avatarRefresh(account.rawValue, jid: jid.rawValue)
     }
 
     // MARK: - Publishing (own picture)
@@ -170,10 +138,6 @@ final class AvatarService: ObservableObject {
         hashes.removeValue(forKey: key)
         images.removeValue(forKey: key)
         progressMessages.removeValue(forKey: account)
-    }
-
-    func clear(account: BareJID) async throws {
-        try await clearAvatar(account: account)
     }
 
     // MARK: - Forgetting

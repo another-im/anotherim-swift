@@ -48,7 +48,7 @@ struct ColorCatalogTests {
         }
     }
 
-    /// The tones in the order the old UI hashed JIDs into.
+    /// The tones in the order JIDs have always hashed into.
     @Test func tonesKeepTheirOrder() throws {
         let code = try String(contentsOf: Self.sources.appendingPathComponent("Colors.swift"), encoding: .utf8)
         #expect(code.contains("case \(Self.tones.joined(separator: ", "))"))

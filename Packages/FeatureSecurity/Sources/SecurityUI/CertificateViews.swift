@@ -1,4 +1,3 @@
-import AnotherComponents
 import AnotherDesign
 import AnotherModels
 import AnotherModelsFixtures

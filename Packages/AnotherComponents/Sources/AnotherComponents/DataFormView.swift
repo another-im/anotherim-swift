@@ -47,7 +47,7 @@ public struct DataFormView: View {
             TextField(text: Binding(
                 get: { (answers[field.variable] ?? []).joined(separator: "\n") },
                 set: { answers[field.variable] = $0.split(separator: "\n", omittingEmptySubsequences: false).map(String.init) }
-            ), prompt: field.kind == .jidMulti ? Text("one address per line") : nil, axis: .vertical) { label(field) }
+            ), prompt: field.kind == .jidMulti ? Text("one address per line", bundle: .module) : nil, axis: .vertical) { label(field) }
             .lineLimit(3...8)
 
         case .listSingle:

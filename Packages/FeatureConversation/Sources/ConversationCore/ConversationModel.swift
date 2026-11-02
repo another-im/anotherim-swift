@@ -376,10 +376,6 @@ public final class ConversationModel {
         do { try await client.declineInvitation(chat, message) } catch { self.error = error.localizedDescription }
     }
 
-    public func setPinned(_ message: MessageItem, _ pinned: Bool) async {
-        do { try await client.setPinned(chat, message, pinned) } catch { self.error = error.localizedDescription }
-    }
-
     public func addContact() async {
         do { try await client.addContact(chat) } catch { self.error = error.localizedDescription }
     }

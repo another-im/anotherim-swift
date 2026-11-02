@@ -1,18 +1,6 @@
 ---
 name: AnotherIM
 
-# postGenCommand: xcodebuild -resolvePackageDependencies -project AnotherIM.xcodeproj -scheme AnotherIM
-#
-#  postGenCommand: |
-#    rm ./AnotherIM.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
-#    derivedData=$(xcodebuild -project AnotherIM.xcodeproj -scheme AnotherIM -showBuildSettings | grep BUILD_ROOT | cut -d "=" -f 2 - | rev | cut -d/ -f3- | rev)/SourcePackages/checkouts
-#    xcodebuild -resolvePackageDependencies -disablePackageRepositoryCache -project AnotherIM.xcodeproj -scheme AnotherIM
-# cd $derivedData/another-tca-swift/ && swift package update && ls
-# cd $derivedData/another-xmpp-swift/ && swift package update && ls
-# 
-# cd $derivedData/another-tca-swift && git checkout -
-# cd $derivedData/another-xmpp-swift && git checkout -
-
 # Very dirty hack, but no other way
 # check: 
 #   https://forums.swift.org/t/dependency-on-very-active-branch-doesnt-pull-new-commits/33204
@@ -31,9 +19,7 @@ packages:
   # package lands at the same place.
   AnotherTacky:
     path: build/backend/AnotherTacky
-  # The new UI's local packages (the UI redesign), Packages/<name>.
-  TranscriptSpike:
-    path: Packages/TranscriptSpike
+  # The UI's local packages, Packages/<name>.
   AnotherDesign:
     path: Packages/AnotherDesign
   AnotherComponents:
@@ -60,21 +46,9 @@ packages:
     path: Packages/FeatureSecurity
   FeatureCalls:
     path: Packages/FeatureCalls
-  SwiftfulRouting:
-    url: https://github.com/SwiftfulThinking/SwiftfulRouting
-    majorVersion: 5.3.5
-  Collections:
-    url: "https://github.com/apple/swift-collections.git"
-    majorVersion: 1.3.0
   WebRTC:
     url: https://github.com/stasel/WebRTC.git
     majorVersion: 140.0.0
-  ChatLayout:
-    url: http://github.com/ekazaev/ChatLayout.git
-    majorVersion: 2.4.2
-  DifferenceKit:
-    url: https://github.com/ra1028/DifferenceKit
-    majorVersion: 1.3.0
 
 settings:
   DEVELOPMENT_TEAM: K78H7BT98L
@@ -101,30 +75,24 @@ targets:
   # own bundle id (im.narayana.anotherim.mac), signed with the team.
   AnotherIM:
     type: application
-    supportedDestinations: [iOS]
+    platform: iOS
+    deploymentTarget: "18.1"
     scheme:
       testTargets:
         - AnotherIMTests
 
     info:
-      path: Info.plist
+      path: AnotherIM/iOS/Info.plist
       properties:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UILaunchStoryboardName: launchscreen.storyboard
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
         NSPhotoLibraryUsageDescription: Allow another.im to access photos and videos you choose to send as attachments
-        PHPhotoLibraryPreventAutomaticLimitedAccessAlert: true
-        NSCameraUsageDescription: Allow another.im to use the camera for attachment photos, videos, video calls and scanning a sign-in code
+        NSCameraUsageDescription: Allow another.im to use the camera for attachment photos, videos and video calls
         NSMicrophoneUsageDescription: Allow another.im to use the microphone for audio and video calls
         NSLocalNetworkUsageDescription: Allow another.im to reach devices on your local network, so a call between two phones on the same Wi-Fi connects directly
-        NSLocationWhenInUseUsageDescription: Allow app to take your geo to send it in attachment
-        NSLocationAlwaysAndWhenInUseUsageDescription: Allow app to take your geo to send it in attachment
         UISupportsDocumentBrowser: true
-        # UIViewControllerBasedStatusBarAppearance: NO
-        # UIStatusBarStyle: UIStatusBarStyleLightContent
-        # NSFaceIDUsageDescription: Required for accessing to account info
-        # UIUserInterfaceStyle: Light
         UIBackgroundModes:
           - audio
           # Required for PushKit VoIP delivery.
@@ -134,14 +102,11 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ANOTHERIM_APP_GROUP_IDENTIFIER: group.im.narayana.anotherim.ios
         ANOTHERIM_KEYCHAIN_ACCESS_GROUP: $(AppIdentifierPrefix)im.narayana.anotherim.shared
-        # The broker the "Sign in via SSO" button suggests (ONE-CLIENT.md
-        # 0.3; the sso_broker_url setting wins once set).
-        SSO_BROKER_URL: https://sso.gosplan.ee
         NSFaceIDUsageDescription: Open your messages with Face ID, alone or with the PIN
         NSPhotoLibraryAddUsageDescription: Allow another.im to save pictures you receive
 
     entitlements:
-      path: AnotherIM/AnotherIM.entitlements
+      path: AnotherIM/iOS/AnotherIM.entitlements
       properties:
         aps-environment: development
         com.apple.security.application-groups:
@@ -154,8 +119,6 @@ targets:
     sources:
       - path: AnotherIM
         excludes:
-          - local
-          - .nvim
           - Mac
       - path: AnotherIMShared
     settings:
@@ -163,13 +126,9 @@ targets:
         - sharedVersioning
       base:
         TARGETED_DEVICE_FAMILY: 1
-        # Set here, not as deploymentTarget: xcodegen leaves a target with
-        # supportedDestinations at the SDK's version otherwise (the app wanted
-        # iOS 26.5 on a 26.1 simulator).
-        IPHONEOS_DEPLOYMENT_TARGET: "18.1"
         DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
         PRODUCT_BUNDLE_IDENTIFIER: im.narayana.anotherim.ios
-        CODE_SIGN_ENTITLEMENTS: AnotherIM/AnotherIM.entitlements
+        CODE_SIGN_ENTITLEMENTS: AnotherIM/iOS/AnotherIM.entitlements
         DEAD_CODE_STRIPPING: true
         SWIFT_VERSION: "6"
         ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS: true
@@ -181,9 +140,6 @@ targets:
       - sdk: CryptoKit.framework
       - package: AnotherTacky
         product: AnotherTacky
-        link: true
-      - package: TranscriptSpike
-        product: TranscriptSpikeUI
         link: true
       - package: AnotherDesign
         product: AnotherDesign
@@ -254,42 +210,15 @@ targets:
       - package: FeatureCalls
         product: CallsUI
         link: true
-      # ponytail: the shell runs on fixtures until AnotherIM/Live has clients; then out of the app.
-      - package: AnotherModels
-        product: AnotherModelsFixtures
-        link: true
-      - sdk: PhotosUI.framework
-        destinationFilters: [iOS]
       - sdk: AVFoundation.framework
-        destinationFilters: [iOS]
       - sdk: CallKit.framework
-        destinationFilters: [iOS]
       - sdk: LocalAuthentication.framework
-        destinationFilters: [iOS]
-      - sdk: WebKit.framework
-        destinationFilters: [iOS]
       - sdk: Network.framework
-        destinationFilters: [iOS]
       - sdk: PushKit.framework
-        destinationFilters: [iOS]
       - target: AnotherIMNotificationService
         embed: true
-        destinationFilters: [iOS]
-      - package: SwiftfulRouting
-        link: true
-        destinationFilters: [iOS]
-      - package: Collections
-        link: true
-        destinationFilters: [iOS]
       - package: WebRTC
         link: true
-        destinationFilters: [iOS]
-      - package: ChatLayout
-        link: true
-        destinationFilters: [iOS]
-      - package: DifferenceKit
-        link: true
-        destinationFilters: [iOS]
     preBuildScripts:
       - &swiftlint
         script: |
@@ -346,8 +275,7 @@ targets:
           - webcredentials:another.im
 
 
-  # The Mac app: the new UI over the app's environment (the UI redesign). Its
-  # own bundle id so it has its own profile; signed with the team, so the
+  # The Mac app. Its own bundle id so it has its own profile; signed with the team, so the
   # store's keys live in the data-protection keychain. Calls run on WebRTC
   # without CallKit (AnotherIM/Mac/Calls+Mac.swift); push is off until its
   # push work.
@@ -367,7 +295,6 @@ targets:
         NSLocalNetworkUsageDescription: Allow another.im to reach devices on your local network, so a call between two devices on the same network connects directly
         NSPhotoLibraryUsageDescription: Allow another.im to access photos you choose to send or to use as your picture
         ANOTHERIM_KEYCHAIN_ACCESS_GROUP: $(AppIdentifierPrefix)im.narayana.anotherim.mac
-        SSO_BROKER_URL: https://sso.gosplan.ee
     entitlements:
       path: AnotherIM/Mac/AnotherIM-mac.entitlements
       properties:
@@ -377,17 +304,9 @@ targets:
         com.apple.security.device.audio-input: true
         com.apple.security.device.camera: true
     sources:
-      - path: AnotherIM/Mac
-      - path: AnotherIM/Shell
-      - path: AnotherIM/Tacky
-      - path: AnotherIM/XMPP
-      - path: AnotherIM/Extensions/Foundation
-      - path: AnotherIM/App
+      - path: AnotherIM
         excludes:
-          - AnotherIMApp.swift
-          - AppDelegate.swift
-      - path: AnotherIM/Live
-      - path: AnotherIM/Resources/Strings
+          - iOS
       - path: AnotherIMShared
     settings:
       groups:
@@ -409,16 +328,12 @@ targets:
       - sdk: CryptoKit.framework
       - package: AnotherTacky
         product: AnotherTacky
-      - package: TranscriptSpike
-        product: TranscriptSpikeUI
       - package: AnotherDesign
         product: AnotherDesign
       - package: AnotherComponents
         product: AnotherComponents
       - package: AnotherModels
         product: AnotherModels
-      - package: AnotherModels
-        product: AnotherModelsFixtures
       - package: FeatureLock
         product: LockCore
       - package: FeatureLock

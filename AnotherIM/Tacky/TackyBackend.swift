@@ -55,13 +55,6 @@ enum TackyError: Error, Equatable, LocalizedError, Sendable {
         case .badReply(let what): return "Unexpected reply from the backend: \(what)."
         }
     }
-
-    /// The backend's own message, for a screen that shows it; `nil` for the
-    /// app-side faults.
-    var backendMessage: String? {
-        if case .backend(let message) = self { return message }
-        return nil
-    }
 }
 
 /// The app's end of the JSON protocol: requests get a token and wait for the

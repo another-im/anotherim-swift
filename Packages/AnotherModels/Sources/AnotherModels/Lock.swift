@@ -1,5 +1,3 @@
-import Foundation
-
 /// What the device offers to unlock with besides the PIN, when the store's
 /// device slot opens everything.
 public enum Biometry: Sendable {

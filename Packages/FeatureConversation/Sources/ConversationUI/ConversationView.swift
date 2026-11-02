@@ -23,7 +23,6 @@ public struct ConversationView: View {
     @State private var info: MessageItem?
     @State private var reacting: MessageItem?
     @State private var searching = false
-    @Environment(\.dismiss) private var dismiss
 
     /// `jumpTo`: land on this message (a search hit) rather than the newest.
     public init(

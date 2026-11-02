@@ -37,11 +37,11 @@ public struct EditableAvatar: View {
     public var body: some View {
         Menu {
             PhotosPicker(selection: $item, matching: .images) {
-                Label { Text("Choose Photo") } icon: { Image(systemName: "photo") }
+                Label { Text("Choose Photo", bundle: .module) } icon: { Image(systemName: "photo") }
             }
             if let onRemove {
                 Button(role: .destructive, action: onRemove) {
-                    Label { Text("Remove Photo") } icon: { Image(systemName: "trash") }
+                    Label { Text("Remove Photo", bundle: .module) } icon: { Image(systemName: "trash") }
                 }
             }
         } label: {
@@ -55,7 +55,7 @@ public struct EditableAvatar: View {
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
-        .accessibilityLabel(Text("Change Photo"))
+        .accessibilityLabel(Text("Change Photo", bundle: .module))
         .onChange(of: item) { _, picked in
             guard let picked else { return }
             Task {

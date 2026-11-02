@@ -43,7 +43,7 @@ public struct PeerHeader: View {
 public struct ActionButton: View {
     public enum Style: Sendable { case tile, circle }
 
-    let title: LocalizedStringKey
+    let title: Text
     let systemImage: String
     let role: ButtonRole?
     let style: Style
@@ -51,7 +51,7 @@ public struct ActionButton: View {
     let action: () -> Void
 
     public init(
-        _ title: LocalizedStringKey, systemImage: String, role: ButtonRole? = nil, style: Style = .tile,
+        _ title: Text, systemImage: String, role: ButtonRole? = nil, style: Style = .tile,
         isOn: Bool = false, action: @escaping () -> Void
     ) {
         (self.title, self.systemImage, self.role, self.style, self.isOn, self.action) = (title, systemImage, role, style, isOn, action)
@@ -66,7 +66,7 @@ public struct ActionButton: View {
             case .circle:
                 VStack(spacing: Space.small) {
                     circle
-                    Text(title).font(.caption).foregroundStyle(.primary)
+                    title.font(.caption).foregroundStyle(.primary)
                 }
             }
         }
@@ -88,11 +88,11 @@ public struct ActionButton: View {
 
 /// A tile that opens a menu, beside `ActionButton` tiles (a profile's Mute).
 public struct ActionMenu<Items: View>: View {
-    let title: LocalizedStringKey
+    let title: Text
     let systemImage: String
     let items: Items
 
-    public init(_ title: LocalizedStringKey, systemImage: String, @ViewBuilder items: () -> Items) {
+    public init(_ title: Text, systemImage: String, @ViewBuilder items: () -> Items) {
         (self.title, self.systemImage, self.items) = (title, systemImage, items())
     }
 
@@ -105,14 +105,14 @@ public struct ActionMenu<Items: View>: View {
 }
 
 private struct TileLabel: View {
-    let title: LocalizedStringKey
+    let title: Text
     let systemImage: String
     let role: ButtonRole?
 
     var body: some View {
         VStack(spacing: Space.tight) {
             Image(systemName: systemImage).font(.title3).frame(height: 24)
-            Text(title).font(.caption)
+            title.font(.caption)
         }
         .foregroundStyle(role == .destructive ? AnyShapeStyle(.negative) : AnyShapeStyle(.accent))
         .frame(maxWidth: .infinity, minHeight: 56)

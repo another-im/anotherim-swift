@@ -96,18 +96,6 @@ struct DraftSyncTests {
         #expect(published.calls == ["\(reed):sent now"], "the same words typed again are new")
     }
 
-    @Test func flushAllPublishesEveryArmedChat() async {
-        let (sync, _, published) = make()
-        sync.onText(acc: acc, jid: reed, text: "to reed")
-        sync.onText(acc: acc, jid: mole, text: "to mole")
-        sync.flushAll()
-        await settle()
-        #expect(Set(published.calls) == ["\(reed):to reed", "\(mole):to mole"])
-        sync.flushAll()
-        await settle()
-        #expect(published.calls.count == 2)
-    }
-
     @Test func leavingTheOpenChatFlushesIt() async {
         let (sync, _, published) = make()
         sync.setOpenChat(acc: acc, jid: reed)
@@ -115,26 +103,6 @@ struct DraftSyncTests {
         sync.setOpenChat(acc: nil, jid: nil)
         await settle()
         #expect(published.calls == ["\(reed):bye"])
-    }
-
-    @Test func incomingDraftsFollowTheRule() async {
-        let (sync, clock, published) = make()
-        #expect(sync.incoming(acc: acc, jid: mole, text: "from the phone", stamp: stamp(clock.date), isOpen: false) == "from the phone")
-        #expect(sync.published(acc: acc, jid: mole) == "from the phone")
-
-        // A local edit in the open chat younger than the delay wins.
-        let edited = clock.date
-        sync.onText(acc: acc, jid: reed, text: "typing here")
-        clock.advance(by: 1)
-        #expect(sync.incoming(acc: acc, jid: reed, text: "elsewhere", stamp: stamp(edited.addingTimeInterval(1)), isOpen: true) == nil)
-        clock.advance(by: delay)
-        await settle()
-        #expect(published.calls == ["\(reed):typing here"])
-
-        // A stamp not newer than the last local edit is ignored; a later one applies.
-        #expect(sync.incoming(acc: acc, jid: reed, text: "earlier", stamp: stamp(edited.addingTimeInterval(-5)), isOpen: false) == nil)
-        #expect(sync.incoming(acc: acc, jid: reed, text: "later", stamp: stamp(edited.addingTimeInterval(60)), isOpen: false) == "later")
-        #expect(sync.incoming(acc: acc, jid: "x@example.org", text: "no stamp", stamp: "", isOpen: false) == "no stamp")
     }
 
     @Test func stampsReadAsRFC3339OrEpochSecondsOrMilliseconds() {

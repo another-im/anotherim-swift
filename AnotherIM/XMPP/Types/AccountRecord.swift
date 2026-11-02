@@ -1,20 +1,3 @@
-import Foundation
-
-enum AccountManagementError: Error, Equatable, LocalizedError {
-    case alreadyExists(BareJID)
-    case unavailable(BareJID)
-
-    var errorDescription: String? {
-        switch self {
-        case .alreadyExists:
-            return String(localized: .settingsAccountsErrorAlreadyExists)
-
-        case .unavailable:
-            return String(localized: .settingsAccountsErrorUnavailable)
-        }
-    }
-}
-
 enum AccountsAvailability: Equatable {
     case noAccounts
     case allDisabled

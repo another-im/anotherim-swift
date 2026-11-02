@@ -29,7 +29,7 @@ public struct Banner<Actions: View>: View {
             }
             Spacer(minLength: 0)
             if let onClose {
-                Button("Close", systemImage: "xmark", action: onClose)
+                Button(action: onClose) { Label { Text("Close", bundle: .module) } icon: { Image(systemName: "xmark") } }
                     .labelStyle(.iconOnly)
                     .foregroundStyle(.secondary)
                     .buttonStyle(.plain)

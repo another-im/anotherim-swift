@@ -3,9 +3,8 @@ import Foundation
 import Testing
 
 struct NamesTests {
-    /// The old UI's tones for these JIDs (SharedStyle.Avatar.index); a change
-    /// here recolours people.
-    @Test func avatarIndexIsTheOldHash() {
+    /// The tones these JIDs have always had; a change here recolours people.
+    @Test func avatarIndexKeepsItsHash() {
         #expect(avatarIndex(of: "alice@example.org", count: 10) == 9)
         #expect(avatarIndex(of: "bob@example.org", count: 10) == 2)
         #expect(avatarIndex(of: "room@conference.example.org", count: 10) == 6)
@@ -20,14 +19,6 @@ struct NamesTests {
         #expect(initials(of: "jean-luc@x") == "JL")
         #expect(initials(of: "Юрий") == "Ю")
         #expect(initials(of: "") == "")
-    }
-
-    @Test func displayNameTakesTheFirstThereIs() {
-        #expect(displayName(roster: "Mum", nick: "m", vcard: "Maria", jid: "maria@x") == "Mum")
-        #expect(displayName(roster: "  ", nick: "m", jid: "maria@x") == "m")
-        #expect(displayName(vcard: "Maria", jid: "maria@x") == "Maria")
-        #expect(displayName(jid: "maria@x") == "maria")
-        #expect(displayName(jid: "conference.x") == "conference.x")
     }
 
     @Test func badgeCapsAt99() {
@@ -90,8 +81,7 @@ struct TimeTests {
         #expect(text.dayLabel(ago(days: 400), now: now) == "September 27, 2025")
     }
 
-    @Test func monthAndLastSeen() {
-        #expect(text.monthLabel(now) == "November 2026")
+    @Test func lastSeen() {
         #expect(text.lastSeen(now.addingTimeInterval(-300), now: now) == "5 minutes ago")
     }
 

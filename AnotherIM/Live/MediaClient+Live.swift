@@ -1,5 +1,4 @@
 import AnotherModels
-import Foundation
 
 extension MediaClient {
     /// A chat's gallery through `message media`, and the bytes through the

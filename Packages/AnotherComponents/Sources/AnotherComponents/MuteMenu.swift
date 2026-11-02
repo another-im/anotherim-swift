@@ -20,28 +20,28 @@ public struct MuteMenu: View {
     public var body: some View {
         if isMuted {
             Button { onNotify(level == nil ? .all : .mentions) } label: {
-                Label("Unmute", systemImage: "bell")
+                Label { Text("Unmute", bundle: .module) } icon: { Image(systemName: "bell") }
             }
         } else if inline {
-            Section("Mute") { durations }
+            Section { durations } header: { Text("Mute", bundle: .module) }
         } else {
             Menu { durations } label: {
-                Label("Mute…", systemImage: "bell.slash")
+                Label { Text("Mute…", bundle: .module) } icon: { Image(systemName: "bell.slash") }
             }
         }
         if let level, !isMuted {
             Picker(selection: Binding(get: { level }, set: { onNotify($0) })) {
-                Text("Every message").tag(NotifyLevel.all)
-                Text("Mentions only").tag(NotifyLevel.mentions)
+                Text("Every message", bundle: .module).tag(NotifyLevel.all)
+                Text("Mentions only", bundle: .module).tag(NotifyLevel.mentions)
             } label: {
-                Label("Notify", systemImage: "bell.badge")
+                Label { Text("Notify", bundle: .module) } icon: { Image(systemName: "bell.badge") }
             }
         }
     }
 
     private var durations: some View {
         ForEach(MuteDuration.allCases, id: \.self) { duration in
-            Button { onMute(duration) } label: { Text(title(duration)) }
+            Button { onMute(duration) } label: { Text(title(duration), bundle: .module) }
         }
     }
 

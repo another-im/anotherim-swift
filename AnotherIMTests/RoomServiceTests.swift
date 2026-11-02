@@ -43,18 +43,14 @@ final class RoomServiceTests: XCTestCase {
         let (api, transport) = try await makeAPI()
         await api.mucInvite(account, jid: roomJID, to: "bob@x")
         await api.mucSetSubject(account, jid: roomJID, subject: "Topic")
-        await api.mucRequestVoice(account, jid: roomJID)
-        await api.mucAnswerVoiceRequest(account, jid: roomJID, nick: "v", requester: "", allow: true)
         await api.mucLeave(account, jid: roomJID)
-        await api.captchaCancel(account, id: "c1")
         await settle()
-        for (module, method) in [("muc", "invite"), ("muc", "subject"), ("muc", "request_voice"), ("muc", "answer_voice_request"), ("muc", "leave"), ("captcha", "cancel")] {
+        for (module, method) in [("muc", "invite"), ("muc", "subject"), ("muc", "leave")] {
             let frame = transport.last(module, method)
             XCTAssertNotNil(frame, "\(module) \(method)")
             XCTAssertNil(frame?.token, "\(module) \(method) is a notify")
         }
         XCTAssertEqual(transport.last("muc", "subject")?.args["body"], "Topic")
-        XCTAssertEqual(transport.last("muc", "answer_voice_request")?.args, ["acc": .string(account), "jid": .string(roomJID), "nick": "v", "allow": 1])
     }
 
     func testMessageSendCarriesMentionsOnlyWhenThereAreSome() async throws {
@@ -120,23 +116,15 @@ final class RoomServiceTests: XCTestCase {
             case ("muc", "room_info"): transport.answer(token, ["jid": "room@conf.example.org", "fetched": true, "members_only": true, "name": "Team"])
             case ("muc", "get_subject"): transport.answer(token, "Hello")
             case ("muc", "occupants"): transport.answer(token, [["nick": "me", "role": "moderator", "affiliation": "owner"], ["nick": "ann"], ["nick": ""]])
-            case ("omemo", "room_status"): transport.fail(token, "not a room")
-            case ("groupcall", "status"): transport.answer(token, ["active": true, "count": 2, "joined": false, "mode": "mesh"])
-            case ("mucsub", "subscribed"): transport.fail(token, "not implemented")
             default: transport.answer(token, "")
             }
         }
         let state = await RoomService(api: api, account: "ME@example.org", room: "Room@conf.example.org?join").load()
         XCTAssertEqual(state.room, roomJID)
         XCTAssertEqual(state.me, RoomSelf(nick: "me", role: "moderator", affiliation: "owner", occupantID: ""))
-        XCTAssertEqual(state.presence, .joined)
         XCTAssertEqual(state.info?.name, "Team")
         XCTAssertEqual(state.subject, "Hello")
-        XCTAssertTrue(state.subjectKnown)
         XCTAssertEqual(Set(state.occupants.keys), ["me", "ann"], "a nickless occupant is dropped")
-        XCTAssertNil(state.omemo)
-        XCTAssertEqual(state.call, RoomCallState(room: roomJID, active: true, count: 2, joined: false))
-        XCTAssertNil(state.subscription)
     }
 
     func testLoadOfARoomThatAnswersNothing() async throws {
@@ -153,15 +141,11 @@ final class RoomServiceTests: XCTestCase {
         transport.answerRequests { frame in
             switch frame.method {
             case "room_info": return ["jid": "room@conf.example.org", "fetched": false]
-            case "subscribed": return true
-            case "my_nick": return "me"
             default: return ""
             }
         }
         let state = await RoomService(api: api, account: account, room: roomJID).load()
         XCTAssertNil(state.info)
-        XCTAssertEqual(state.subscription, "me")
-        XCTAssertEqual(state.presence, .unknown, "no role: not in the room")
     }
 
     // MARK: - Actions
@@ -247,22 +231,11 @@ final class RoomServiceTests: XCTestCase {
         XCTAssertEqual(transport.calls("muc", "invite").count, 1)
     }
 
-    func testLeaveRemoveDestroy() async throws {
+    func testRemoveDestroy() async throws {
         let (api, transport) = try await makeAPI()
         transport.answerRequests { _ in "" }
         let service = RoomService(api: api, account: account, room: roomJID)
 
-        await service.leave(unsubscribe: true)
-        await settle()
-        XCTAssertEqual(transport.sentMethods, ["bookmarks leave", "chatlist close", "mucsub unsubscribe"])
-        XCTAssertEqual(transport.last("chatlist", "close")?.args["jid"], "room@conf.example.org?join", "the chat, not the room")
-
-        transport.clear()
-        await service.leave(unsubscribe: false)
-        await settle()
-        XCTAssertEqual(transport.sentMethods, ["bookmarks leave", "chatlist close"])
-
-        transport.clear()
         await service.remove(unsubscribe: true, clearHistory: true)
         await settle()
         XCTAssertEqual(transport.sentMethods, ["bookmarks remove", "mucsub unsubscribe", "message clear_history"])

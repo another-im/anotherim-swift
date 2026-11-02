@@ -23,6 +23,7 @@
 #   project                    make project (xcodegen)
 #   backend                    make backend (hours, once per libtacky pin)
 #   build [ios|mac]            make app-ios / app-macos, ad hoc signed so they run
+#   analyze [ios|mac]          a clean build, then swiftlint analyze over its log (unused code and imports)
 #   test [Target[/Class[/m]]...]  make test on the simulator, optionally -only-testing
 #   pkgtest <Package>          swift test --package-path Packages/<Package>
 #   run [mac] [launch-args...] build, install and launch on the simulator, or on the Mac
@@ -135,7 +136,7 @@ launch() {
 limit() {
     case $1 in
         backend) echo 10800 ;;
-        project|build|test|pkgtest|run) echo 3600 ;;
+        project|build|analyze|test|pkgtest|run) echo 3600 ;;
         *) echo 300 ;;
     esac
 }
@@ -145,7 +146,7 @@ dispatch() {
     local verb=${1:-}; shift || true
     # The simulator, once and before anything runs, so a missing one stops the job.
     case $verb:${1:-} in
-        ping:*|project:*|backend:*|build:*|pkgtest:*|*:mac) ;;
+        ping:*|project:*|backend:*|build:*|analyze:*|pkgtest:*|*:mac) ;;
         *) SIM=$(sim) || exit 2; export SIM ;;
     esac
     case $verb in
@@ -164,6 +165,23 @@ dispatch() {
                 mac) build_mac ;;
                 *) die "build ios|mac" ;;
             esac ;;
+        analyze)
+            # A build of its own from nothing, so the log has every file's compiler call.
+            local log=build/analyze.log
+            rm -rf build/Analyze
+            case ${1:-ios} in
+                ios) make_ app-ios BUILD_SIGNING="$ADHOC" DERIVED=build/Analyze >"$log" 2>&1 ;;
+                mac) make_ app-macos BUILD_SIGNING="$ADHOC" DERIVED=build/Analyze >"$log" 2>&1 ;;
+                *) die "analyze ios|mac" ;;
+            esac || { tail -50 "$log"; exit 1; }
+            # SourceKit can hang on a file edited while it reads; a stuck run ends after 20 minutes.
+            swiftlint analyze --compiler-log-path "$log" &
+            local lint=$!
+            ( trap 'kill $! 2>/dev/null' TERM; sleep 1200 & wait; kill "$lint" ) >/dev/null 2>&1 &
+            local guard=$!
+            wait "$lint"; local status=$?
+            kill "$guard" 2>/dev/null
+            exit "$status" ;;
         test)
             local f flags=""
             for f in "$@"; do

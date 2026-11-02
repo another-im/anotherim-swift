@@ -63,17 +63,6 @@ public struct Occupant: Identifiable, Hashable, Sendable {
         }
 
         public static func < (lhs: Rank, rhs: Rank) -> Bool { lhs.rawValue < rhs.rawValue }
-
-        /// The badge a list shows; nothing for the ordinary.
-        public var badge: String? {
-            switch self {
-            case .owner: "Owner"
-            case .admin: "Admin"
-            case .moderator: "Moderator"
-            case .reader: "Reader"
-            case .member, .none: nil
-            }
-        }
     }
 
     public var id: String { nick }

@@ -158,7 +158,6 @@ struct BubbleStack: Layout {
 struct MessageContent: View {
     let message: MessageItem
     let ink: Color
-    @Environment(ConversationModel.self) private var model
 
     var body: some View {
         switch message.kind {

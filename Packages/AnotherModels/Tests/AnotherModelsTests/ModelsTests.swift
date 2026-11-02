@@ -48,8 +48,6 @@ struct WireRulesTests {
         #expect(Occupant.Rank(role: "participant", affiliation: "none") == .member)
         #expect(Occupant.Rank(role: "none", affiliation: "member") == .member)
         #expect(Occupant.Rank(role: "moderator", affiliation: "outcast") == .none)
-        #expect(Occupant.Rank.member.badge == nil)
-        #expect(Occupant.Rank.reader.badge == "Reader")
     }
 
     @Test func muteExpires() {

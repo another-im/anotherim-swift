@@ -6,7 +6,7 @@ private struct CallsRefusal: LocalizedError {
 }
 
 public extension Fixtures {
-    /// A call screen's states by name (`-CallScreen audio|video|incoming|ended|group`); nothing for any other.
+    /// A call screen's states by name (audio, video, incoming, ended, group); nothing for any other.
     static func callsState(_ name: String?) -> CallsState {
         let alice = ChatID(account: account, jid: Self.alice.jid)
         let sas = [("🐶", "Dog"), ("🔑", "Key"), ("🌵", "Cactus"), ("🎸", "Guitar"), ("🚲", "Bicycle"), ("🍎", "Apple"), ("⚓️", "Anchor")]

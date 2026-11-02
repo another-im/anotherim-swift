@@ -1,8 +1,7 @@
 import AnotherModels
 import Foundation
 
-/// Addresses as people type them, read the way the old screens and
-/// anotherim-js read them.
+/// Addresses as people type them, read the way anotherim-js reads them.
 public enum Address {
     /// A person's bare address: trimmed and lowercased, an `xmpp:` link's
     /// query and a resource dropped; nil when it is not one.

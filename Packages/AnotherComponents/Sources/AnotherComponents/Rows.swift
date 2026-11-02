@@ -54,22 +54,24 @@ public struct SelectionMark: View {
 
 /// Decline and accept, side by side: invitations, requests, incoming calls.
 public struct DecisionButtons: View {
-    let accept: LocalizedStringKey
-    let decline: LocalizedStringKey
+    let accept: Text
+    let decline: Text
     let onAccept: () -> Void
     let onDecline: () -> Void
 
     public init(
-        accept: LocalizedStringKey = "Accept", decline: LocalizedStringKey = "Decline",
+        accept: Text? = nil, decline: Text? = nil,
         onAccept: @escaping () -> Void, onDecline: @escaping () -> Void
     ) {
-        (self.accept, self.decline, self.onAccept, self.onDecline) = (accept, decline, onAccept, onDecline)
+        self.accept = accept ?? Text("Accept", bundle: .module)
+        self.decline = decline ?? Text("Decline", bundle: .module)
+        (self.onAccept, self.onDecline) = (onAccept, onDecline)
     }
 
     public var body: some View {
         HStack(spacing: Space.small) {
-            Button(decline, role: .destructive, action: onDecline).buttonStyle(.bordered)
-            Button(accept, action: onAccept).buttonStyle(.borderedProminent)
+            Button(role: .destructive, action: onDecline) { decline }.buttonStyle(.bordered)
+            Button(action: onAccept) { accept }.buttonStyle(.borderedProminent)
         }
         .controlSize(.small)
         .tint(.accent)

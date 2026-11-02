@@ -166,7 +166,7 @@ extension ChatDetailsClient {
     }
 
     /// A room's page: what we may do there and to whom, from the room's own
-    /// state as the old group page read it; the member list for a
+    /// state; the member list for a
     /// members-only room or when we run it, the ban list when we may see it.
     private static func room(_ service: RoomService, account: String) async -> RoomDetails {
         let state = await service.load()

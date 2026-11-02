@@ -1,5 +1,3 @@
-import Foundation
-
 /// The events the screens switch on, read off the backend's frames.
 ///
 /// Every backend event reaches the app: the ones a screen needs are typed

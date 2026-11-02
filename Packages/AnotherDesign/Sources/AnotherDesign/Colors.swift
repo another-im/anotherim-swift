@@ -63,8 +63,8 @@ public struct WallpaperBackground: View {
     }
 }
 
-/// An avatar's tone. The order is the one the old UI hashed JIDs into
-/// (`SharedStyle.Avatar`): reordering it recolours everyone.
+/// An avatar's tone. The order is the one JIDs have always hashed into
+/// (`avatarIndex`): reordering it recolours everyone.
 public enum AvatarTone: String, CaseIterable, Sendable {
     case terracotta, amber, olive, moss, fern, teal, steel, indigo, plum, crimson
 

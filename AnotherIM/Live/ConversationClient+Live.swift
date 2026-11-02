@@ -387,7 +387,7 @@ final class LiveConversations {
             let mine = (try? await api.mucMyNick(chat.account, jid: chat.jid)) ?? ""
             header.members = occupants.map { occupant in
                 Occupant(
-                    nick: occupant.nick, jid: occupant.jid,
+                    nick: occupant.nick, jid: occupant.jid.map { String($0.split(separator: "/", maxSplits: 1).first ?? "") },
                     rank: Occupant.Rank(role: occupant.role ?? "", affiliation: occupant.affiliation ?? ""),
                     presence: Presence(show: occupant.show ?? ""), isMe: occupant.nick == mine
                 )

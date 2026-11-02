@@ -78,22 +78,24 @@ public struct NewChatView: View {
                     }
                     .modifier(IndexLabel(letter: section.letter))
                 }
+                // Under the actions, not over them.
+                if model.isLoaded, model.sections.isEmpty, model.addressOffer == nil {
+                    Section {
+                        if model.query.isEmpty {
+                            ContentUnavailableView {
+                                Label { Text("No contacts yet", bundle: .module) } icon: { Image(systemName: "person.2") }
+                            } description: {
+                                Text("Add a contact by their address, or search for one.", bundle: .module)
+                            }
+                        } else {
+                            ContentUnavailableView.search(text: model.query)
+                        }
+                    }
+                    .listRowBackground(Color.clear)
+                }
             }
             .modifier(IndexVisible())
             .searchable(text: $model.query, prompt: Text("Name or address", bundle: .module))
-            .overlay {
-                if model.isLoaded, model.sections.isEmpty, model.addressOffer == nil {
-                    if model.query.isEmpty {
-                        ContentUnavailableView {
-                            Label { Text("No contacts yet", bundle: .module) } icon: { Image(systemName: "person.2") }
-                        } description: {
-                            Text("Add a contact by their address, or search for one.", bundle: .module)
-                        }
-                    } else {
-                        ContentUnavailableView.search(text: model.query)
-                    }
-                }
-            }
             .navigationTitle(Text("New Chat", bundle: .module))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)

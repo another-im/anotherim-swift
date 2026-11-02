@@ -166,7 +166,7 @@ public struct ChatDetailsView: View {
                 ActionButton("Audio", systemImage: "phone") { onCall(false) }
                 ActionButton("Video", systemImage: "video") { onCall(true) }
             }
-            ActionMenu(details.mute == nil ? "Mute" : "Muted", systemImage: details.mute == nil ? "bell" : "bell.slash") {
+            ActionMenu(muteTitle, systemImage: muteSymbol) {
                 MuteMenu(
                     isMuted: details.mute != nil, level: details.notify, inline: true,
                     onMute: { duration in Task { await model.mute(duration) } },
@@ -174,6 +174,17 @@ public struct ChatDetailsView: View {
                 )
             }
         }
+    }
+
+    /// A room that tells of mentions only is muted on the wire; it says so.
+    private var muteTitle: LocalizedStringKey {
+        if details.notify == .mentions { return "Mentions" }
+        return details.mute == nil ? "Mute" : "Muted"
+    }
+
+    private var muteSymbol: String {
+        if details.notify == .mentions { return "at" }
+        return details.mute == nil ? "bell" : "bell.slash"
     }
 
     private var avatar: Avatar {

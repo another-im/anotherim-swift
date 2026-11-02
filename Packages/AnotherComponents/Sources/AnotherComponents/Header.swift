@@ -61,13 +61,7 @@ public struct ActionButton: View {
         Button(role: role, action: action) {
             switch style {
             case .tile:
-                VStack(spacing: Space.tight) {
-                    Image(systemName: systemImage).font(.title3)
-                    Text(title).font(.caption)
-                }
-                .foregroundStyle(role == .destructive ? AnyShapeStyle(.negative) : AnyShapeStyle(.accent))
-                .frame(maxWidth: .infinity, minHeight: 56)
-                .background(.fill.tertiary, in: .rect(cornerRadius: 12))
+                TileLabel(title: title, systemImage: systemImage, role: role)
 
             case .circle:
                 VStack(spacing: Space.small) {
@@ -89,5 +83,39 @@ public struct ActionButton: View {
         } else {
             glyph.foregroundStyle(.primary).anotherGlass(in: .circle)
         }
+    }
+}
+
+/// A tile that opens a menu, beside `ActionButton` tiles (a profile's Mute).
+public struct ActionMenu<Items: View>: View {
+    let title: LocalizedStringKey
+    let systemImage: String
+    let items: Items
+
+    public init(_ title: LocalizedStringKey, systemImage: String, @ViewBuilder items: () -> Items) {
+        (self.title, self.systemImage, self.items) = (title, systemImage, items())
+    }
+
+    public var body: some View {
+        Menu { items } label: { TileLabel(title: title, systemImage: systemImage, role: nil) }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+    }
+}
+
+private struct TileLabel: View {
+    let title: LocalizedStringKey
+    let systemImage: String
+    let role: ButtonRole?
+
+    var body: some View {
+        VStack(spacing: Space.tight) {
+            Image(systemName: systemImage).font(.title3).frame(height: 24)
+            Text(title).font(.caption)
+        }
+        .foregroundStyle(role == .destructive ? AnyShapeStyle(.negative) : AnyShapeStyle(.accent))
+        .frame(maxWidth: .infinity, minHeight: 56)
+        .background(.fill.tertiary, in: .rect(cornerRadius: 12))
     }
 }

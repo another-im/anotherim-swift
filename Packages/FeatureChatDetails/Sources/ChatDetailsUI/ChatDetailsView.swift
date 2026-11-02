@@ -1,0 +1,358 @@
+import AnotherComponents
+import AnotherDesign
+import AnotherModels
+import AnotherModelsFixtures
+import ChatDetailsCore
+import SwiftUI
+
+/// A chat's details: an inspector beside the chat on the Mac and a wide
+/// iPad, a page pushed after it on a phone. The contact or the room at the
+/// top, calls and mute as tiles, then what the roster or the room says,
+/// encryption, the room's people, and the ways out. What belongs to another
+/// feature is the shell's: a call, the keys to review, the invitation picker.
+public struct ChatDetailsView: View {
+    @State private var model: ChatDetailsModel
+    let onCall: ((Bool) -> Void)?
+    let onSecurity: (() -> Void)?
+    let invitePicker: ((@escaping ([String]) -> Void) -> AnyView)?
+    let onGone: () -> Void
+
+    @State private var rosterName = ""
+    @State private var editing: Edit?
+    @State private var draft = ""
+    @State private var confirming: Confirm?
+    @State private var inviting = false
+
+    private enum Edit: Identifiable {
+        case subject, nick
+        var id: Self { self }
+    }
+
+    private enum Confirm: Identifiable {
+        case removeContact, block, leave, removeRoom
+        var id: Self { self }
+    }
+
+    public init(
+        model: ChatDetailsModel, onCall: ((Bool) -> Void)? = nil, onSecurity: (() -> Void)? = nil,
+        invitePicker: ((@escaping ([String]) -> Void) -> AnyView)? = nil, onGone: @escaping () -> Void = {}
+    ) {
+        _model = State(initialValue: model)
+        (self.onCall, self.onSecurity, self.invitePicker, self.onGone) = (onCall, onSecurity, invitePicker, onGone)
+    }
+
+    private var header: ChatHeader { model.header }
+    private var details: ChatDetails { model.details }
+
+    public var body: some View {
+        Form {
+            top
+            if let room = details.room { roomSection(room) }
+            if let contact = details.contact { contactSections(contact) }
+            if !header.isSelf { encryption }
+            if header.isRoom { members }
+            exits
+        }
+        .formStyle(.grouped)
+        .navigationTitle(header.isRoom ? Text("Group info", bundle: .module) : Text("Info", bundle: .module))
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .task { await model.follow() }
+        .onChange(of: details.contact?.rosterName, initial: true) { _, name in rosterName = name ?? "" }
+        .onChange(of: model.isGone) { _, gone in if gone { onGone() } }
+        .alert(Text("Not done", bundle: .module), isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
+            Button(role: .cancel) {} label: { Text("OK", bundle: .module) }
+        } message: {
+            Text(verbatim: model.error ?? "")
+        }
+        .alert(Text("Not invited", bundle: .module), isPresented: Binding(get: { !model.refused.isEmpty }, set: { if !$0 { model.refused = [:] } })) {
+            Button(role: .cancel) {} label: { Text("OK", bundle: .module) }
+        } message: {
+            Text(verbatim: model.refused.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" }.joined(separator: "\n"))
+        }
+        .alert(editTitle, isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } }), presenting: editing) { edit in
+            TextField(text: $draft) { Text(edit == .subject ? "Topic" : "Nickname", bundle: .module) }
+            Button(role: .cancel) {} label: { Text("Cancel", bundle: .module) }
+            Button {
+                let text = draft
+                Task { edit == .subject ? await model.setSubject(text) : await model.setNick(text) }
+            } label: { Text("Save", bundle: .module) }
+        }
+        .confirmationDialog(confirmTitle, isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }), titleVisibility: .visible, presenting: confirming) { confirm in
+            Button(role: .destructive) {
+                Task {
+                    switch confirm {
+                    case .removeContact: await model.removeContact()
+                    case .block: await model.setBlocked(true)
+                    case .leave: await model.leave()
+                    case .removeRoom: await model.removeRoom()
+                    }
+                }
+            } label: { confirmAction(confirm) }
+        } message: { confirm in
+            confirmMessage(confirm)
+        }
+        .sheet(isPresented: $inviting) {
+            invitePicker? { jids in Task { await model.invite(jids) } }
+        }
+    }
+
+    // MARK: Top
+
+    private var top: some View {
+        Section {
+            VStack(spacing: Space.small) {
+                PeerHeader(
+                    Text(verbatim: header.title), subtitle: header.isSelf ? nil : Text(verbatim: model.chat.jid),
+                    avatar: Avatar(name: header.title, jid: model.chat.jid, account: model.chat.account, shape: header.isRoom ? .room : .person, presence: presence),
+                    size: .large
+                )
+                if let status { status.font(.subheadline).foregroundStyle(.secondary) }
+                if let words = details.contact?.status, !words.isEmpty {
+                    Text(verbatim: words).font(.subheadline).multilineTextAlignment(.center)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .textSelection(.enabled)
+            if !header.isSelf { tiles }
+        }
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+    }
+
+    private var tiles: some View {
+        HStack(spacing: Space.small) {
+            if let onCall, header.callable, !header.isRoom, header.lock != .blocked {
+                ActionButton("Audio", systemImage: "phone") { onCall(false) }
+                ActionButton("Video", systemImage: "video") { onCall(true) }
+            }
+            ActionMenu(details.mute == nil ? "Mute" : "Muted", systemImage: details.mute == nil ? "bell" : "bell.slash") {
+                MuteMenu(
+                    isMuted: details.mute != nil, level: details.notify, inline: true,
+                    onMute: { duration in Task { await model.mute(duration) } },
+                    onNotify: { level in Task { await model.setNotify(level) } }
+                )
+            }
+        }
+    }
+
+    private var presence: Presence? {
+        if case .presence(let presence) = header.status { return presence }
+        return nil
+    }
+
+    private var status: Text? {
+        switch header.status {
+        case .presence(.online): Text("online", bundle: .module)
+        case .presence(.away): Text("away", bundle: .module)
+        case .presence(.busy): Text("busy", bundle: .module)
+        case .presence(.offline): Text("offline", bundle: .module)
+        case .lastSeen(let date): Text(verbatim: TimeText().lastSeen(date))
+        case .members(let count): Text("\(count) members", bundle: .module)
+        case .none: nil
+        }
+    }
+
+    // MARK: Room
+
+    @ViewBuilder private func roomSection(_ room: RoomDetails) -> some View {
+        Section {
+            if !room.description.isEmpty {
+                Text(verbatim: room.description).textSelection(.enabled)
+            }
+            editable(.subject, value: room.subject, enabled: room.canChangeSubject) {
+                LabeledContent { Text(verbatim: room.subject) } label: { Text("Topic", bundle: .module) }
+            }
+            editable(.nick, value: room.nick, enabled: true) {
+                LabeledContent { Text(verbatim: room.nick) } label: { Text("Your nickname", bundle: .module) }
+            }
+        }
+    }
+
+    @ViewBuilder private func editable(_ edit: Edit, value: String, enabled: Bool, @ViewBuilder label: () -> some View) -> some View {
+        if enabled {
+            Button {
+                draft = value
+                editing = edit
+            } label: { label() }
+            .tint(.primary)
+        } else if !value.isEmpty {
+            label()
+        }
+    }
+
+    private var editTitle: Text {
+        editing == .subject ? Text("Topic", bundle: .module) : Text("Your nickname in this group", bundle: .module)
+    }
+
+    // MARK: Contact
+
+    @ViewBuilder private func contactSections(_ contact: ContactDetails) -> some View {
+        if contact.inRoster {
+            Section {
+                TextField(text: $rosterName, prompt: Text(verbatim: contact.ownName ?? header.title)) { Text("Name", bundle: .module) }
+                    .onSubmit { Task { await model.rename(rosterName) } }
+                    .submitLabel(.done)
+            } header: {
+                Text("Name", bundle: .module)
+            } footer: {
+                if let own = contact.ownName { Text("They call themselves \(own).", bundle: .module) }
+            }
+        }
+        Section {
+            if contact.asksUs {
+                LabeledContent {
+                    DecisionButtons(onAccept: { Task { await model.setSharing(true) } }, onDecline: { Task { await model.setSharing(false) } })
+                } label: {
+                    Text("Wants to see your status", bundle: .module)
+                }
+            }
+            if model.canRequestSubscription {
+                Button { Task { await model.requestSubscription() } } label: {
+                    Text(contact.inRoster ? "Ask to see their status" : "Add to contacts", bundle: .module)
+                }
+            }
+            if model.canStopSharing {
+                Button(role: .destructive) { Task { await model.setSharing(false) } } label: {
+                    Text("Stop sharing my status", bundle: .module)
+                }
+            }
+        } header: {
+            Text("Status", bundle: .module)
+        } footer: {
+            if let sharing = model.sharing { sharingNote(sharing) }
+        }
+    }
+
+    private func sharingNote(_ sharing: ChatDetailsModel.Sharing) -> Text {
+        switch sharing {
+        case .mutual: Text("You can each see the other's status.", bundle: .module)
+        case .theyShare: Text("You see their status. They cannot see yours.", bundle: .module)
+        case .weShare: Text("They see your status. You cannot see theirs.", bundle: .module)
+        case .asked: Text("Waiting for them to approve your request.", bundle: .module)
+        case .neither: Text("Neither of you can see the other's status.", bundle: .module)
+        }
+    }
+
+    // MARK: Encryption
+
+    private var encryption: some View {
+        Section {
+            Toggle(isOn: Binding(get: { header.encrypted }, set: { on in Task { await model.setEncrypted(on) } })) {
+                Label { Text("Encrypted (OMEMO)", bundle: .module) } icon: { Image(systemName: "lock") }
+            }
+            if header.keysToReview, let onSecurity {
+                Button(action: onSecurity) {
+                    Label { Text("New keys to review", bundle: .module) } icon: { Image(systemName: "exclamationmark.shield") }
+                }
+                .tint(.warning)
+            }
+        } footer: {
+            if header.encrypted { Text("Messages can be read only on the devices you trust.", bundle: .module) }
+        }
+    }
+
+    // MARK: Members
+
+    @ViewBuilder private var members: some View {
+        if details.room?.canInvite == true, invitePicker != nil {
+            Section {
+                Button { inviting = true } label: {
+                    Label { Text("Invite", bundle: .module) } icon: { Image(systemName: "person.badge.plus") }
+                }
+            }
+        }
+        if !model.members.isEmpty {
+            Section {
+                ForEach(model.members) { member in
+                    PeerRow(
+                        Text(verbatim: member.nick),
+                        subtitle: member.jid.map { Text(verbatim: $0) },
+                        avatar: Avatar(name: member.nick, jid: member.jid ?? "\(member.nick)@\(model.chat.jid)", account: model.chat.account, presence: member.presence)
+                    ) {
+                        if let badge = member.isMe ? Text("You", bundle: .module) : rankTitle(member.rank) {
+                            badge.font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            } header: {
+                Text("\(model.members.count) members", bundle: .module)
+            }
+        }
+    }
+
+    private func rankTitle(_ rank: Occupant.Rank) -> Text? {
+        switch rank {
+        case .owner: Text("Owner", bundle: .module)
+        case .admin: Text("Admin", bundle: .module)
+        case .moderator: Text("Moderator", bundle: .module)
+        case .reader: Text("Reader", bundle: .module)
+        case .member, .none: nil
+        }
+    }
+
+    // MARK: The ways out
+
+    @ViewBuilder private var exits: some View {
+        if let contact = details.contact {
+            Section {
+                if contact.blocked {
+                    Button { Task { await model.setBlocked(false) } } label: { Text("Unblock", bundle: .module) }
+                } else {
+                    Button(role: .destructive) { confirming = .block } label: { Text("Block", bundle: .module) }
+                }
+                if contact.inRoster {
+                    Button(role: .destructive) { confirming = .removeContact } label: { Text("Remove from contacts", bundle: .module) }
+                }
+            }
+        } else if header.isRoom {
+            Section {
+                if header.lock != .notJoined {
+                    Button(role: .destructive) { confirming = .leave } label: { Text("Leave group", bundle: .module) }
+                }
+                Button(role: .destructive) { confirming = .removeRoom } label: { Text("Delete group", bundle: .module) }
+            }
+        }
+    }
+
+    private var confirmTitle: Text {
+        switch confirming {
+        case .removeContact: Text("Remove \(header.title) from contacts?", bundle: .module)
+        case .block: Text("Block \(header.title)?", bundle: .module)
+        case .leave: Text("Leave \(header.title)?", bundle: .module)
+        case .removeRoom: Text("Delete \(header.title)?", bundle: .module)
+        case nil: Text(verbatim: "")
+        }
+    }
+
+    private func confirmAction(_ confirm: Confirm) -> Text {
+        switch confirm {
+        case .removeContact: Text("Remove", bundle: .module)
+        case .block: Text("Block", bundle: .module)
+        case .leave: Text("Leave", bundle: .module)
+        case .removeRoom: Text("Delete", bundle: .module)
+        }
+    }
+
+    private func confirmMessage(_ confirm: Confirm) -> Text {
+        switch confirm {
+        case .removeContact: Text("You stop seeing each other's status. The chat stays.", bundle: .module)
+        case .block: Text("They cannot write to you or see your status.", bundle: .module)
+        case .leave: Text("The group stays in your list; you can join again.", bundle: .module)
+        case .removeRoom: Text("You leave the group, and its history goes from this device.", bundle: .module)
+        }
+    }
+}
+
+#Preview("Contact") {
+    NavigationStack {
+        ChatDetailsView(model: ChatDetailsModel(chat: ChatID(account: Fixtures.account, jid: Fixtures.alice.jid), client: .fixture(), header: Fixtures.aliceHeader), onCall: { _ in })
+    }
+}
+
+#Preview("Group") {
+    NavigationStack {
+        ChatDetailsView(model: ChatDetailsModel(chat: ChatID(account: Fixtures.account, jid: "hiking.club@conference.example.org"), client: .fixture(), header: ChatHeader(title: "Hiking club", isRoom: true)))
+    }
+}

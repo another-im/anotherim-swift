@@ -1,0 +1,141 @@
+import AnotherModels
+import Foundation
+import Observation
+
+/// A chat's details page: read when it opens and again on every change;
+/// a write that fails says why once, in `error`.
+@MainActor
+@Observable
+public final class ChatDetailsModel {
+    /// Who sees whose status, as the page says it.
+    public enum Sharing: Hashable, Sendable {
+        case mutual, theyShare, weShare, asked, neither
+    }
+
+    public let chat: ChatID
+    public let client: ChatDetailsClient
+    public private(set) var details: ChatDetails
+    public private(set) var isLoaded = false
+    public private(set) var isWorking = false
+    /// The room was left for good: the page has nothing more to show.
+    public private(set) var isGone = false
+    public var error: String?
+    /// The addresses the room refused, with its words, after an invitation.
+    public var refused: [String: String] = [:]
+
+    /// `header`: what the conversation already knows, shown until the page is read.
+    public init(chat: ChatID, client: ChatDetailsClient, header: ChatHeader) {
+        self.chat = chat
+        self.client = client
+        details = ChatDetails(header: header)
+    }
+
+    public var header: ChatHeader { details.header }
+
+    /// The room's people by rank, owners first, the ordinary and those
+    /// without a rank together; ourselves first among our rank.
+    public var members: [Occupant] {
+        func rank(_ occupant: Occupant) -> Occupant.Rank { occupant.rank == .none ? .member : occupant.rank }
+        return header.members.sorted { lhs, rhs in
+            if rank(lhs) != rank(rhs) { return rank(lhs) < rank(rhs) }
+            if lhs.isMe != rhs.isMe { return lhs.isMe }
+            return lhs.nick.localizedCaseInsensitiveCompare(rhs.nick) == .orderedAscending
+        }
+    }
+
+    public var sharing: Sharing? {
+        guard let contact = details.contact else { return nil }
+        switch contact.subscription {
+        case .mutual: return .mutual
+        case .theyShare: return .theyShare
+        case .weShare: return contact.requested ? .asked : .weShare
+        case .none: return contact.requested ? .asked : .neither
+        }
+    }
+
+    /// Neither seen nor asked: we may ask to see their status.
+    public var canRequestSubscription: Bool {
+        guard let contact = details.contact else { return false }
+        return !contact.requested && contact.subscription != .mutual && contact.subscription != .theyShare
+    }
+
+    /// They see our status and did not just ask: we may stop that.
+    public var canStopSharing: Bool {
+        guard let contact = details.contact else { return false }
+        return !contact.asksUs && (contact.subscription == .mutual || contact.subscription == .weShare)
+    }
+
+    // MARK: Reading
+
+    /// Read the page, then again on every change, while the page is up.
+    public func follow() async {
+        let changes = client.changes(chat)
+        await reload()
+        for await _ in changes {
+            await reload()
+        }
+    }
+
+    public func reload() async {
+        details = await client.details(chat)
+        isLoaded = true
+    }
+
+    // MARK: Writing
+
+    public func rename(_ name: String) async {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard name != details.contact?.rosterName else { return }
+        await run { try await $0.rename(self.chat, name) }
+    }
+
+    public func requestSubscription() async { await run { try await $0.requestSubscription(self.chat) } }
+    public func setSharing(_ shared: Bool) async { await run { try await $0.setSharing(self.chat, shared) } }
+    public func removeContact() async { await run { try await $0.removeContact(self.chat) } }
+    public func setBlocked(_ blocked: Bool) async { await run { try await $0.setBlocked(self.chat, blocked) } }
+    public func mute(_ duration: MuteDuration) async { await run { await $0.mute(self.chat, duration) } }
+    public func setNotify(_ level: NotifyLevel) async { await run { await $0.setNotify(self.chat, level) } }
+    public func setEncrypted(_ on: Bool) async { await run { await $0.setEncrypted(self.chat, on) } }
+
+    public func setSubject(_ subject: String) async {
+        let subject = subject.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard subject != details.room?.subject else { return }
+        await run { try await $0.setSubject(self.chat, subject) }
+    }
+
+    public func setNick(_ nick: String) async {
+        let nick = nick.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard nick != details.room?.nick else { return }
+        await run { try await $0.setNick(self.chat, nick) }
+    }
+
+    public func invite(_ jids: [String]) async {
+        guard !jids.isEmpty else { return }
+        await run { self.refused = await $0.invite(self.chat, jids) }
+    }
+
+    public func leave() async {
+        await run { await $0.leave(self.chat) }
+    }
+
+    public func removeRoom() async {
+        await run { await $0.removeRoom(self.chat) }
+        isGone = true
+    }
+
+    /// One write at a time; the page is read again after it, as not every
+    /// backend tells of its own writes.
+    private func run(_ body: @escaping (ChatDetailsClient) async throws -> Void) async {
+        guard !isWorking else { return }
+        isWorking = true
+        defer { isWorking = false }
+        do {
+            try await body(client)
+        } catch is CancellationError {
+            return
+        } catch {
+            self.error = error.localizedDescription
+        }
+        await reload()
+    }
+}

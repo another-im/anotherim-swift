@@ -47,9 +47,11 @@ extension ShellClients {
     /// The backend's clients; calls go to the calls model (a stub on the Mac until phase 5).
     @MainActor
     static func live(_ env: AppEnvironment) -> ShellClients {
-        ShellClients(
-            settings: .live(env), accounts: .live(env), onboarding: .live(env), chatList: .live(env),
-            conversation: .live(env), compose: .live(env), avatars: .live(env),
+        let conversation = ConversationClient.live(env)
+        let chatList = ChatListClient.live(env)
+        return ShellClients(
+            settings: .live(env), accounts: .live(env), onboarding: .live(env), chatList: chatList,
+            conversation: conversation, compose: .live(env), details: .live(env, conversation: conversation, chatList: chatList), avatars: .live(env),
             call: { chat, video in
                 #if os(iOS)
                 guard let calls = env.calls, let peer = try? BareJID(chat.jid), let account = try? BareJID(chat.account) else { return }
@@ -64,7 +66,7 @@ extension ShellClients {
     static func fixture() -> ShellClients {
         ShellClients(
             settings: .fixture(), accounts: .fixture(), onboarding: .fixture(), chatList: .fixture(),
-            conversation: .fixture(), compose: .fixture(), avatars: .none, call: { _, _ in }
+            conversation: .fixture(), compose: .fixture(), details: .fixture(), avatars: .none, call: { _, _ in }
         )
     }
 }

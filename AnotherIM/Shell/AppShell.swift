@@ -2,6 +2,8 @@ import AnotherComponents
 import AnotherDesign
 import AnotherModels
 import AnotherModelsFixtures
+import ChatDetailsCore
+import ChatDetailsUI
 import ChatListCore
 import ChatListUI
 import ComposeCore
@@ -21,6 +23,7 @@ struct ShellClients {
     var chatList: ChatListClient
     var conversation: ConversationClient
     var compose: ComposeClient
+    var details: ChatDetailsClient
     var avatars: AvatarPictures
     var call: @MainActor (ChatID, Bool) -> Void
 }
@@ -157,8 +160,20 @@ private struct Columns: View {
                 }
         } detail: {
             if shown == .chats, let chat = selection {
-                conversation(chat)
+                // A phone pushes the chat's details after it, so the chat's column has a stack of its own.
+                if section != nil {
+                    NavigationStack {
+                        conversation(chat)
+                            .navigationDestination(isPresented: $showsInfo) { details(chat) }
+                    }
                     .id(OpenChat(id: chat, jump: jump?.chat == chat ? jump?.key : nil))
+                } else {
+                    conversation(chat)
+                        .inspector(isPresented: $showsInfo) {
+                            details(chat).inspectorColumnWidth(min: 280, ideal: 340)
+                        }
+                        .id(OpenChat(id: chat, jump: jump?.chat == chat ? jump?.key : nil))
+                }
             } else {
                 ContentUnavailableView(shown == .chats ? "No chat selected" : "No call selected", systemImage: shown == .chats ? "bubble.left.and.bubble.right" : "phone")
             }
@@ -166,10 +181,8 @@ private struct Columns: View {
     }
 
     private func conversation(_ chat: ChatID) -> some View {
-        let row = chats.chat(chat)
-        let header = ChatHeader(title: row?.title ?? chats.title(of: chat), isRoom: row?.isRoom ?? false, isSelf: row?.isSelf ?? false, encrypted: row?.encrypted ?? false)
-        return ConversationView(
-            model: ConversationModel(chat: chat, client: clients.conversation, header: header),
+        ConversationView(
+            model: ConversationModel(chat: chat, client: clients.conversation, header: header(chat)),
             jumpTo: jump?.chat == chat ? jump?.key : nil,
             onInfo: { showsInfo.toggle() },
             onCall: { video in clients.call(chat, video) },
@@ -180,16 +193,32 @@ private struct Columns: View {
                 ))
             }
         )
-        .inspector(isPresented: $showsInfo) {
-            ScrollView {
-                PeerHeader(
-                    Text(verbatim: header.title), subtitle: Text(verbatim: chat.jid),
-                    avatar: Avatar(name: header.title, jid: chat.jid, account: chat.account, shape: header.isRoom ? .room : .person), size: .large
-                )
-                .padding(.vertical, Space.large)
+    }
+
+    private func header(_ chat: ChatID) -> ChatHeader {
+        let row = chats.chat(chat)
+        return ChatHeader(title: row?.title ?? chats.title(of: chat), isRoom: row?.isRoom ?? false, isSelf: row?.isSelf ?? false, encrypted: row?.encrypted ?? false)
+    }
+
+    /// The chat's details; the invitation picker offers people, not rooms.
+    private func details(_ chat: ChatID) -> some View {
+        var people = clients.compose
+        let all = clients.compose.recipients
+        people.recipients = { account in try await all(account).filter { !$0.isRoom } }
+        return ChatDetailsView(
+            model: ChatDetailsModel(chat: chat, client: clients.details, header: header(chat)),
+            onCall: { video in clients.call(chat, video) },
+            invitePicker: { onDone in
+                AnyView(RecipientPicker(
+                    title: Text("Invite"), action: Text("Invite"), client: people, account: chat.account,
+                    model: RecipientPickerModel(), onDone: { chats in onDone(chats.map(\.jid)) }
+                ))
+            },
+            onGone: {
+                showsInfo = false
+                selection = nil
             }
-            .inspectorColumnWidth(min: 260, ideal: 320)
-        }
+        )
     }
 
     private var sectionPicker: some View {

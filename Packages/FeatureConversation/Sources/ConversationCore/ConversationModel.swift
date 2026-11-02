@@ -44,6 +44,9 @@ public final class ConversationModel {
         didSet { if isFollowing { unseenBelow = 0 } }
     }
 
+    /// A look without reading: a preview marks nothing read and tells nobody it is there.
+    public var readOnly = false
+
     private let client: ConversationClient
     private let drafts: DraftSync
     /// The read mark fixed when the chat opened, for "New messages".
@@ -84,6 +87,13 @@ public final class ConversationModel {
     }
 
     // MARK: Following
+
+    /// The newest page and the header, for a look; nothing followed.
+    public func peek() async {
+        readOnly = true
+        header = await client.header(chat)
+        await window.open()
+    }
 
     /// Open the chat and follow it until the task is cancelled.
     public func run() async {
@@ -285,7 +295,7 @@ public final class ConversationModel {
     /// A row came into view: mark the newest incoming one seen as read, a
     /// moment later, so a fast scroll is one mark.
     public func saw(_ message: MessageItem) {
-        guard !message.sender.isMe, message.key > markedRead else { return }
+        guard !readOnly, !message.sender.isMe, message.key > markedRead else { return }
         markedRead = message.key
         markTask?.cancel()
         let key = message.key

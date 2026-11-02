@@ -7,11 +7,14 @@ extension ChatListClient {
     @MainActor
     static func live(_ env: AppEnvironment) -> ChatListClient {
         func api() throws -> TackyAPI { try env.api() }
+        // Blocked is the XEP-0191 list's word, as anotherim-js reads it, not the row's.
+        let blocking = BlockedLists()
 
         func rows(_ account: String) async throws -> [ChatSummary] {
             let entries = try await api().chatList(account)
             if let bare = try? BareJID(account) { env.noteMutes(account: bare, entries: entries) }
-            return entries.filter(RoomPresentation.isListed).map { ChatSummary($0, account: account) }
+            blocking.lists[account] = Set(((try? await api().blockingList(account)) ?? []).map { $0.lowercased() })
+            return entries.filter(RoomPresentation.isListed).map { blocking.mark(ChatSummary($0, account: account)) }
         }
 
         return ChatListClient(
@@ -27,7 +30,10 @@ extension ChatListClient {
                     let task = Task { @MainActor in
                         guard let runtime = try? env.xmppRuntime() else { return continuation.finish() }
                         for await event in await runtime.events() {
-                            guard let account = event.account?.rawValue, let change = Self.change(event.kind, account: account) else { continue }
+                            guard let account = event.account?.rawValue else { continue }
+                            if case .blockingChanged(let list) = event.kind { blocking.lists[account] = Set(list.map { $0.lowercased() }) }
+                            guard var change = Self.change(event.kind, account: account) else { continue }
+                            if case .upsert(let row) = change { change = .upsert(blocking.mark(row)) }
                             continuation.yield(change)
                         }
                         continuation.finish()
@@ -144,7 +150,8 @@ extension ChatListClient {
         case .chatListRemove(let jid):
             return .remove(ChatID(account: account, jid: ChatEntry.stripJoin(jid)))
 
-        case .chatListChanged, .messageCleared, .connectionState(.ready):
+        // A row does not come again when its peer is blocked or unblocked.
+        case .chatListChanged, .messageCleared, .connectionState(.ready), .blockingChanged:
             return .reload(account: account)
 
         case .messageChatState(let jid, let state, let nick):
@@ -162,5 +169,18 @@ extension ChatListClient {
         default:
             return nil
         }
+    }
+}
+
+/// Each account's blocked addresses, from `blocking list` and `<Changed>`.
+@MainActor
+private final class BlockedLists {
+    var lists: [String: Set<String>] = [:]
+
+    func mark(_ row: ChatSummary) -> ChatSummary {
+        guard !row.isRoom else { return row }
+        var row = row
+        row.blocked = lists[row.id.account]?.contains(row.id.jid.lowercased()) ?? false
+        return row
     }
 }

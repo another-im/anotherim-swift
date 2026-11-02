@@ -295,6 +295,25 @@ private struct ChatSearch<Results: View>: ViewModifier {
     }
 }
 
+/// A chat's newest messages, read-only: a chat list row's menu preview.
+public struct ConversationPeek: View {
+    @State private var model: ConversationModel
+    @AppStorage(Wallpaper.storageKey) private var wallpaper = Wallpaper.plain
+
+    public init(chat: ChatID, client: ConversationClient, header: ChatHeader) {
+        _model = State(initialValue: ConversationModel(chat: chat, client: client, header: header))
+    }
+
+    public var body: some View {
+        TranscriptView(onCall: { _ in })
+            .environment(model)
+            .allowsHitTesting(false)
+            .background { WallpaperBackground(wallpaper) }
+            .frame(width: 340, height: 460)
+            .task { await model.peek() }
+    }
+}
+
 #Preview("Chat with Alice") {
     NavigationStack {
         ConversationView(model: ConversationModel(chat: ChatID(account: Fixtures.account, jid: Fixtures.alice.jid), client: .fixture()))

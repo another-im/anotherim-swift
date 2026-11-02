@@ -414,8 +414,8 @@ private final class LiveConversations {
             } else if let last = try? await api.rosterLastActivity(chat.account, jid: chat.jid), last.seconds > 0 {
                 header.status = .lastSeen(Date().addingTimeInterval(-Double(last.seconds)))
             }
-            var blocked = entry?.blocked ?? false
-            if entry == nil, let list = try? await api.blockingList(chat.account) { blocked = list.contains(chat.jid) }
+            // The XEP-0191 list's word, as anotherim-js reads it.
+            let blocked = ((try? await api.blockingList(chat.account)) ?? []).contains { $0.lowercased() == chat.jid.lowercased() }
             if blocked { header.lock = .blocked }
             header.stranger = !blocked && chat.jid.contains("@") && !roster.contains { $0.jid == chat.jid }
             header.encrypted = (try? await api.omemoIsEnabled(chat.account, jid: chat.jid)) ?? false

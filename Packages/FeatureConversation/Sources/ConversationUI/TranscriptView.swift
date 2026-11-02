@@ -28,6 +28,9 @@ struct TranscriptView: View {
     @Environment(\.scenePhase) private var scenePhase
     let onCall: (Bool) -> Void
     @State private var position = ScrollPosition(idType: String.self)
+    /// Every scroll the transcript makes goes through the proxy: a
+    /// `ScrollPosition` set to the value it holds already does not move.
+    @State private var scroller: ScrollViewProxy?
     @State private var visible: [String] = []
     @State private var atBottom = true
     @State private var scrolling = false
@@ -43,6 +46,7 @@ struct TranscriptView: View {
 
     var body: some View {
         let rows = model.rows
+        ScrollViewReader { proxy in
         ScrollView {
             LazyVStack(spacing: 0) {
                 // Nothing comes and goes above the rows (a spinner would): the
@@ -56,6 +60,8 @@ struct TranscriptView: View {
                 Color.clear.frame(height: Space.small).id("bottom")
             }
             .scrollTargetLayout()
+        }
+        .onAppear { scroller = proxy }
         }
         .environment(\.bubbleWidth, min(width * Bubble.maxWidthFraction, Bubble.readableWidth))
         .defaultScrollAnchor(.bottom)
@@ -76,15 +82,16 @@ struct TranscriptView: View {
         // The window or its insets changed (the keyboard, a banner): the newest stays in view while followed.
         .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height } action: { old, new in
             if trace { log.notice("container \(old) -> \(new) following=\(model.isFollowing)") }
-            if old != new, model.isFollowing, model.window.atTail { position.scrollTo(id: "bottom", anchor: .bottom) }
+            if old != new, model.isFollowing, model.window.atTail { scroller?.scrollTo("bottom", anchor: .bottom) }
         }
-        .onScrollPhaseChange { _, phase in
+        .onScrollPhaseChange { old, phase in
             // The reader's own scrolling, not a scroll the transcript made.
-            scrolling = phase == .interacting || phase == .decelerating
-            model.window.holdsOlder = phase == .interacting || phase == .decelerating
+            let reading = phase == .interacting || phase == .decelerating
+            scrolling = reading
+            model.window.holdsOlder = reading
             if trace { log.notice("phase \(String(describing: phase), privacy: .public) atBottom=\(atBottom) nearTop=\(nearTop) settled=\(settled)") }
-            // Only the reader stops following, or starts it again.
-            if phase == .idle { model.isFollowing = atBottom && model.window.atTail }
+            // Only the reader stops following, or starts it again: a rest after their own scroll.
+            if phase == .idle, old == .interacting || old == .decelerating { model.isFollowing = atBottom && model.window.atTail }
         }
         .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.3) { ids in
             visible = ids
@@ -97,7 +104,11 @@ struct TranscriptView: View {
         }
         .task(id: model.window.messages.isEmpty) {
             guard !model.window.messages.isEmpty, !settled else { return }
-            try? await Task.sleep(for: .milliseconds(600))
+            // iOS 18 lays the rows out over a few passes, the first "go to
+            // the bottom" landing short: once more when they have settled.
+            try? await Task.sleep(for: .milliseconds(300))
+            if model.isFollowing, model.window.jumpedTo == nil { scroller?.scrollTo("bottom", anchor: .bottom) }
+            try? await Task.sleep(for: .milliseconds(300))
             settled = true
             if nearTop { await loadOlder() }
         }
@@ -117,7 +128,7 @@ struct TranscriptView: View {
         }
         .onChange(of: model.window.jumpedTo?.revision) { _, _ in land() }
         .onChange(of: model.typing) { _, typing in
-            if !typing.isEmpty, model.isFollowing { position.scrollTo(id: "typing") }
+            if !typing.isEmpty, model.isFollowing { scroller?.scrollTo("typing") }
         }
         .overlay(alignment: .top) {
             if let error = model.window.loadError {
@@ -163,8 +174,8 @@ struct TranscriptView: View {
         // back in the turn the rows go in, before they are drawn.
         #if os(iOS)
         if #unavailable(iOS 26), let top {
-            model.window.willShow = { [position = $position] change in
-                if case .prepended = change { position.wrappedValue.scrollTo(id: top, anchor: .top) }
+            model.window.willShow = { [scroller] change in
+                if case .prepended = change { scroller?.scrollTo(top, anchor: .top) }
             }
         }
         #endif
@@ -192,7 +203,11 @@ struct TranscriptView: View {
         guard model.window.change == .appended || model.window.change == .reset else { return }
         if model.isFollowing, model.window.atTail {
             if trace { log.notice("follow \(model.window.messages.count)") }
-            withAnimation(.easeOut(duration: 0.2)) { position.scrollTo(id: "bottom", anchor: .bottom) }
+            if model.window.change == .reset {
+                scroller?.scrollTo("bottom", anchor: .bottom)
+            } else {
+                withAnimation(.easeOut(duration: 0.2)) { scroller?.scrollTo("bottom", anchor: .bottom) }
+            }
         }
     }
 
@@ -200,7 +215,7 @@ struct TranscriptView: View {
         guard let key = model.window.jumpedTo?.key, let id = model.window.messages.first(where: { $0.key == key })?.id else { return }
         model.isFollowing = false
         if trace { log.notice("jump \(key) id=\(id, privacy: .public)") }
-        Task { @MainActor in position.scrollTo(id: id, anchor: .center) }
+        Task { @MainActor in scroller?.scrollTo(id, anchor: .center) }
     }
 
     private func markSeen(_ ids: [String]) {
@@ -226,11 +241,11 @@ struct TranscriptView: View {
 
     @ViewBuilder
     private var downButton: some View {
-        if !atBottom || !model.window.atTail {
+        if !model.readOnly, !atBottom || !model.window.atTail {
             Button {
                 Task {
                     await model.goToBottom()
-                    position.scrollTo(id: "bottom", anchor: .bottom)
+                    scroller?.scrollTo("bottom", anchor: .bottom)
                 }
             } label: {
                 Image(systemName: "chevron.down")

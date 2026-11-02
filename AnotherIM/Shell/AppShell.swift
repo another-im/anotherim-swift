@@ -204,10 +204,19 @@ private struct Columns: View {
     @ViewBuilder private var list: some View {
         switch shown {
         case .chats:
-            ChatListView(model: chats, selection: $selection) { chat, key in
-                jump = (chat, key)
-                selection = chat
-            }
+            ChatListView(
+                model: chats, selection: $selection,
+                onOpenMessage: { chat, key in
+                    jump = (chat, key)
+                    selection = chat
+                },
+                preview: { chat in
+                    AnyView(ConversationPeek(
+                        chat: chat.id, client: clients.conversation,
+                        header: ChatHeader(title: chat.title, isRoom: chat.isRoom, isSelf: chat.isSelf)
+                    ))
+                }
+            )
 
         case .calls:
             ContentUnavailableView("Calls", systemImage: "phone", description: Text(verbatim: "FeatureCalls, phase 5"))

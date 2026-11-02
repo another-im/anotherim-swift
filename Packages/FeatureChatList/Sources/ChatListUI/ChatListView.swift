@@ -15,6 +15,8 @@ public struct ChatListView: View {
     @State private var model: ChatListModel
     @Binding var selection: ChatID?
     let onOpenMessage: (ChatID, Int64) -> Void
+    /// The chat's newest messages, the row menu's preview (the shell's; nil: none).
+    let preview: ((ChatSummary) -> AnyView)?
     @State private var confirming: Confirm?
 
     private enum Confirm: Identifiable {
@@ -27,10 +29,14 @@ public struct ChatListView: View {
         }
     }
 
-    public init(model: ChatListModel, selection: Binding<ChatID?>, onOpenMessage: @escaping (ChatID, Int64) -> Void = { _, _ in }) {
+    public init(
+        model: ChatListModel, selection: Binding<ChatID?>, onOpenMessage: @escaping (ChatID, Int64) -> Void = { _, _ in },
+        preview: ((ChatSummary) -> AnyView)? = nil
+    ) {
         _model = State(initialValue: model)
         _selection = selection
         self.onOpenMessage = onOpenMessage
+        self.preview = preview
     }
 
     public var body: some View {
@@ -66,7 +72,7 @@ public struct ChatListView: View {
                             .tag(chat.id)
                             .swipeActions(edge: .leading) { leadingSwipes(chat) }
                             .swipeActions(edge: .trailing) { trailingSwipes(chat) }
-                            .contextMenu { menu(chat) }
+                            .modifier(RowMenu(chat: chat, menu: { menu(chat) }, preview: preview))
                     }
                 } header: {
                     if model.showsAccounts { Text(verbatim: section.account) }
@@ -266,6 +272,21 @@ public struct ChatListView: View {
 
     private func avatar(_ chat: ChatSummary) -> Avatar {
         Avatar(name: chat.title, jid: chat.id.jid, account: chat.id.account, shape: chat.isRoom ? .room : .person, presence: chat.presence)
+    }
+}
+
+/// The row's menu, with the chat's newest messages over it where the shell gives them.
+private struct RowMenu<Menu: View>: ViewModifier {
+    let chat: ChatSummary
+    @ViewBuilder let menu: () -> Menu
+    let preview: ((ChatSummary) -> AnyView)?
+
+    func body(content: Content) -> some View {
+        if let preview, !chat.invited {
+            content.contextMenu { menu() } preview: { preview(chat) }
+        } else {
+            content.contextMenu { menu() }
+        }
     }
 }
 

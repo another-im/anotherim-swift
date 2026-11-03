@@ -20,6 +20,9 @@
     "Accept" : {
 
     },
+    "Add a contact in New Chat to call them." : {
+
+    },
     "Address hidden" : {
 
     },
@@ -63,6 +66,9 @@
 
     },
     "Camera on" : {
+
+    },
+    "Cancel" : {
 
     },
     "Close" : {
@@ -125,10 +131,19 @@
     "Mute" : {
 
     },
+    "Name or address" : {
+
+    },
+    "New Call" : {
+
+    },
     "No answer" : {
 
     },
     "No calls yet" : {
+
+    },
+    "No contacts yet" : {
 
     },
     "No missed calls" : {
@@ -153,6 +168,9 @@
 
     },
     "Speaker" : {
+
+    },
+    "Start a Call" : {
 
     },
     "Swap videos" : {

@@ -38,16 +38,20 @@ public extension ShapeStyle where Self == LinearGradient {
     }
 }
 
-/// The chat wallpapers' gradient stops, `wallpaper/gradient1…5`.
+/// What is behind a chat: the base colour, the gradient, or the gradient
+/// with doodles over it (the default, as messengers have it).
 public enum Wallpaper: String, CaseIterable, Sendable {
-    case plain, gradient
+    case pattern, gradient, plain
 
+    /// The gradient's stops, `wallpaper/gradient1…5`.
     public static let stops: [Color] = (1...5).map { Color("wallpaper/gradient\($0)", bundle: .module) }
     /// Where the chosen one is kept (`@AppStorage`): the settings write it, a chat reads it.
     public static let storageKey = "chatWallpaper"
+    /// Before anyone has chosen.
+    public static let standard = Wallpaper.pattern
 }
 
-/// What is behind a conversation: the base colour, or the gradient under its veil.
+/// What is behind a conversation, an empty screen or the lock: `Wallpaper`.
 public struct WallpaperBackground: View {
     let wallpaper: Wallpaper
 
@@ -61,9 +65,60 @@ public struct WallpaperBackground: View {
             Color.wallpaperBase
 
         case .gradient:
-            LinearGradient(colors: Wallpaper.stops, startPoint: .topLeading, endPoint: .bottomTrailing)
-                .overlay(Color.wallpaperOverlay)
+            gradient
+
+        case .pattern:
+            gradient.overlay(Doodles())
         }
+    }
+
+    private var gradient: some View {
+        LinearGradient(colors: Wallpaper.stops, startPoint: .topLeading, endPoint: .bottomTrailing)
+            .overlay(Color.wallpaperOverlay)
+    }
+}
+
+/// The pattern's doodles: line symbols in staggered rows, each turned its
+/// own way, faint in the text colour. Drawn, not a picture: the theme's
+/// colour on either platform, and nothing to license.
+struct Doodles: View {
+    private static let symbols = [
+        "bubble.left", "paperplane", "heart", "camera", "music.note", "star", "phone",
+        "face.smiling", "leaf", "envelope", "moon", "cloud", "bell", "mic", "globe", "gift"
+    ]
+    /// Turns in degrees, picked through by position so the rows do not repeat in step.
+    private static let turns: [Double] = [-18, 12, -6, 24, 0, -24, 8, 16, -12, 4]
+    private static let cell: CGFloat = 64
+
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        Canvas { context, size in
+            let glyphs = Self.symbols.indices.compactMap { context.resolveSymbol(id: $0) }
+            guard !glyphs.isEmpty else { return }
+            context.opacity = scheme == .dark ? 0.09 : 0.07
+            let rows = Int(size.height / Self.cell) + 2
+            let columns = Int(size.width / Self.cell) + 2
+            for row in 0..<rows {
+                for column in 0..<columns {
+                    let index = row * 7 + column * 3
+                    let shift = row.isMultiple(of: 2) ? 0 : Self.cell / 2
+                    var cell = context
+                    cell.translateBy(x: CGFloat(column) * Self.cell + shift, y: CGFloat(row) * Self.cell)
+                    cell.rotate(by: .degrees(Self.turns[index % Self.turns.count]))
+                    cell.draw(glyphs[index % glyphs.count], at: .zero)
+                }
+            }
+        } symbols: {
+            ForEach(Self.symbols.indices, id: \.self) { index in
+                Image(systemName: Self.symbols[index])
+                    .font(.system(size: 22, weight: .light))
+                    .foregroundStyle(.primary)
+                    .tag(index)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
@@ -83,4 +138,18 @@ public enum AvatarTone: String, CaseIterable, Sendable {
 public extension Image {
     /// The another.im mark (welcome, about).
     static let logo = Image("logo", bundle: .module)
+}
+
+/// A switch in the system's green whatever the tint around it: the accent
+/// is for actions, and an iPhone's switch that is on reads green.
+public struct SystemSwitchStyle: ToggleStyle {
+    public init() {}
+
+    public func makeBody(configuration: Configuration) -> some View {
+        Toggle(configuration).toggleStyle(.switch).tint(.green)
+    }
+}
+
+public extension ToggleStyle where Self == SystemSwitchStyle {
+    static var systemSwitch: SystemSwitchStyle { SystemSwitchStyle() }
 }

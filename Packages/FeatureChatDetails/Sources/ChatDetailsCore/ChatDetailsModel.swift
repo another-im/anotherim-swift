@@ -113,6 +113,23 @@ public final class ChatDetailsModel {
         return !contact.asksUs && (contact.subscription == .mutual || contact.subscription == .weShare)
     }
 
+    /// The header's Audio and Video: a 1:1 with someone else who can be called and is not blocked.
+    public var canCall: Bool {
+        header.callable && canBeCalled
+    }
+
+    /// A contact one could call at all -- not a room, ourselves or someone
+    /// blocked -- whether or not a call can be made now (`canCall`).
+    public var canBeCalled: Bool {
+        !header.isRoom && !header.isSelf && header.lock != .blocked
+    }
+
+    /// A room's Call: into its call going on, or a new one; not while we
+    /// are out of the room or in its call already.
+    public var canGroupCall: Bool {
+        header.isRoom && header.lock == nil && header.roomCall?.joined != true
+    }
+
     // MARK: Reading
 
     /// Read the page, then again on every change, while the page is up.
@@ -145,6 +162,10 @@ public final class ChatDetailsModel {
     public func setNotify(_ level: NotifyLevel) async { await run { await $0.setNotify(self.chat, level) } }
     public func cancelRequest() async { await run { try await $0.cancelRequest(self.chat) } }
     public func refreshAvatar() async { await client.refreshAvatar(chat) }
+    public func groupCall(video: Bool) async {
+        guard canGroupCall else { return }
+        await run { try await $0.groupCall(self.chat, video) }
+    }
     /// A refusal is said, and the switch shows what the server keeps.
     public func setEncrypted(_ on: Bool) async { await run { try await $0.setEncrypted(self.chat, on) } }
 

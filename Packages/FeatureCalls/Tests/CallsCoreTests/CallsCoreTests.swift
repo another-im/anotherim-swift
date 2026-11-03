@@ -185,3 +185,31 @@ struct CallModelTests {
         #expect(!model.isActive)
     }
 }
+
+@MainActor
+struct NewCallModelTests {
+    @Test func contactsByLetterAndSearched() async {
+        let model = NewCallModel(client: .fixture())
+        await model.load()
+        #expect(model.isLoaded)
+        #expect(model.sections.map(\.letter) == ["A", "B", "D", "E", "F", "W", "Z"], "no Mallory: blocked")
+        #expect(model.sections.last?.items.first?.shownName == "zed@example.org", "no name: the address")
+        #expect(!model.showsAccounts)
+        model.query = "ivanov"
+        #expect(model.sections.flatMap(\.items).map(\.id.jid) == ["dima@example.org"])
+        model.query = "walker@"
+        #expect(model.sections.flatMap(\.items).map(\.name) == ["Walker Texas"])
+    }
+
+    @Test func callsWithTheMediaAskedButNotDuringACall() async throws {
+        let model = NewCallModel(client: .fixture())
+        await model.load()
+        let bob = try #require(model.contacts.first { $0.id.jid == Fixtures.bob.jid })
+        model.call(bob, video: true)
+        #expect(model.client.state().call?.peer == bob.id)
+        #expect(model.client.state().call?.video == true)
+        let first = model.client.state().call?.id
+        model.call(bob, video: false)
+        #expect(model.client.state().call?.id == first, "a call is under way")
+    }
+}

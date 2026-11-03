@@ -9,10 +9,12 @@ import SwiftUI
 /// (the only red); the call button at a row's end calls back with the same
 /// media, not while a call is under way; a swipe deletes. A chosen row is `selection`; the shell opens its
 /// chat. The filter (All | Missed) heads the list on a phone and sits in the
-/// toolbar on the Mac, as the chat list's.
+/// toolbar on the Mac, as the chat list's. New Call (the toolbar's, and the
+/// empty log's) calls anyone in the rosters.
 public struct CallsLogView: View {
     let model: CallsLogModel
     @Binding var selection: CallItem?
+    @State private var isComposing = false
 
     public init(model: CallsLogModel, selection: Binding<CallItem?>) {
         self.model = model
@@ -23,11 +25,10 @@ public struct CallsLogView: View {
         @Bindable var model = model
         List(selection: $selection) {
             #if os(iOS)
-            Section {
-                filterPicker
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .listRowSeparator(.hidden)
+            if !isBlank {
+                Section {
+                    filterChips.listRowSeparator(.hidden)
+                }
             }
             #endif
             ForEach(model.days) { day in
@@ -58,15 +59,30 @@ public struct CallsLogView: View {
                 ProgressView().frame(maxWidth: .infinity)
             }
         }
-        #if os(macOS)
         .toolbar {
+            #if os(macOS)
             ToolbarItem { filterPicker.pickerStyle(.menu) }
+            #endif
+            ToolbarItem(placement: .primaryAction) {
+                Button { isComposing = true } label: {
+                    Label { Text("New Call", bundle: .module) } icon: { Image(systemName: "phone.badge.plus") }
+                }
+                .accessibilityIdentifier("calls.new")
+            }
         }
-        #else
+        #if os(iOS)
         // As the chat list and the Phone app: rows, not cards.
         .listStyle(.plain)
         #endif
         .overlay { emptyState }
+        #if os(iOS)
+        // An empty log over the pattern; a filled one on the system's background.
+        .scrollContentBackground(isBlank ? .hidden : .automatic)
+        .background { if isBlank { WallpaperBackground(.pattern).ignoresSafeArea() } }
+        #endif
+        .sheet(isPresented: $isComposing) {
+            NewCallView(model: NewCallModel(client: model.client), canCall: !model.isCallLive)
+        }
         .refreshable { await model.reload() }
         .navigationTitle(Text("Calls", bundle: .module))
         .accessibilityIdentifier("calls.list")
@@ -79,6 +95,20 @@ public struct CallsLogView: View {
         }
     }
 
+    #if os(iOS)
+    /// Nothing logged at all: no filter to choose, the pattern behind.
+    private var isBlank: Bool {
+        model.isLoaded && model.items.isEmpty
+    }
+
+    private var filterChips: some View {
+        @Bindable var model = model
+        return FilterChips(selection: $model.filter, options: [
+            .init(.all, Text("All", bundle: .module), id: "calls.filter.all"),
+            .init(.missed, Text("Missed", bundle: .module), id: "calls.filter.missed")
+        ])
+    }
+    #else
     private var filterPicker: some View {
         @Bindable var model = model
         return Picker(selection: $model.filter) {
@@ -89,6 +119,7 @@ public struct CallsLogView: View {
         }
         .accessibilityIdentifier("calls.filter")
     }
+    #endif
 
     @ViewBuilder
     private var emptyState: some View {
@@ -102,6 +133,10 @@ public struct CallsLogView: View {
                     Label { Text("No calls yet", bundle: .module) } icon: { Image(systemName: "phone") }
                 } description: {
                     Text("Calls you make and receive appear here.", bundle: .module)
+                } actions: {
+                    Button { isComposing = true } label: { Text("Start a Call", bundle: .module) }
+                        .prominentButton()
+                        .accessibilityIdentifier("calls.empty.new")
                 }
             }
         }

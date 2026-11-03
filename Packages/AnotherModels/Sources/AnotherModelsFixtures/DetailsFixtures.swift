@@ -180,7 +180,8 @@ extension ChatDetailsClient {
             setRoomAvatar: { _, _ in },
             destroyRoom: { chat, _ in store.details[chat] = nil },
             cancelRequest: { chat in change(chat) { $0.contact?.requested = false } },
-            refreshAvatar: { _ in }
+            refreshAvatar: { _ in },
+            groupCall: { chat, _ in change(chat) { $0.header.roomCall = RoomCall(room: "call-\(chat.jid)", count: 1, joined: true) } }
         )
     }
 }

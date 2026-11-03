@@ -118,8 +118,11 @@ public struct Attachment: Hashable, Sendable {
 }
 
 public extension Attachment.Kind {
-    /// A file's `kind` (`voice`, `video_note`, `sticker` or ""), `type` and media type.
-    init(kind: String, type: String, mime: String) {
+    /// A file's `kind` (`voice`, `video_note`, `sticker` or ""), `type` and
+    /// media type; with neither saying more than "a file", its `name`'s
+    /// extension (an encrypted share comes with no media type, and the
+    /// backend types only pictures by name).
+    init(kind: String, type: String, mime: String, name: String = "") {
         let mime = mime.lowercased()
         switch kind {
         case "voice": self = .voice
@@ -135,11 +138,20 @@ public extension Attachment.Kind {
                 self = .video
             } else if type == "audio" || mime.hasPrefix("audio/") {
                 self = .audio
+            } else if mime.isEmpty || mime == "application/octet-stream" {
+                self = Self.byExtension[(name as NSString).pathExtension.lowercased()] ?? .file
             } else {
                 self = .file
             }
         }
     }
+
+    private static let byExtension: [String: Self] = [
+        "png": .image, "jpg": .image, "jpeg": .image, "heic": .image, "heif": .image, "webp": .image, "bmp": .image, "tif": .image, "tiff": .image,
+        "gif": .gif,
+        "mov": .video, "mp4": .video, "m4v": .video, "webm": .video, "mkv": .video, "avi": .video, "3gp": .video,
+        "mp3": .audio, "m4a": .audio, "aac": .audio, "wav": .audio, "ogg": .audio, "oga": .audio, "opus": .audio, "flac": .audio
+    ]
 }
 
 public struct Reply: Hashable, Sendable {

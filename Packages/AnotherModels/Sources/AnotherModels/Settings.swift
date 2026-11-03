@@ -61,6 +61,11 @@ public struct SettingsClient: Sendable {
     /// The error text, or nil.
     public var setAutolock: @MainActor @Sendable (Int) async -> String?
     public var lockNow: @MainActor @Sendable () async -> Void
+    /// Whether the app's own PIN is on (the person chose it).
+    public var pinEnabled: @MainActor @Sendable () async -> Bool
+    /// Turn the app's PIN off, after the system's prompt: the error text,
+    /// empty when the person cancelled, nil when done.
+    public var clearPin: @MainActor @Sendable () async -> String?
     /// Face ID, Touch ID or Optic ID when the device has it set up for this app.
     public var biometry: @MainActor @Sendable () -> Biometry?
     public var presenceKey: @MainActor @Sendable () -> PresenceKey
@@ -82,6 +87,8 @@ public struct SettingsClient: Sendable {
         autolock: @escaping @MainActor @Sendable () async -> Int?,
         setAutolock: @escaping @MainActor @Sendable (Int) async -> String?,
         lockNow: @escaping @MainActor @Sendable () async -> Void,
+        pinEnabled: @escaping @MainActor @Sendable () async -> Bool = { false },
+        clearPin: @escaping @MainActor @Sendable () async -> String? = { nil },
         biometry: @escaping @MainActor @Sendable () -> Biometry?,
         presenceKey: @escaping @MainActor @Sendable () -> PresenceKey,
         versions: @escaping @MainActor @Sendable () -> (app: String, backend: String),
@@ -99,6 +106,8 @@ public struct SettingsClient: Sendable {
         self.autolock = autolock
         self.setAutolock = setAutolock
         self.lockNow = lockNow
+        self.pinEnabled = pinEnabled
+        self.clearPin = clearPin
         self.biometry = biometry
         self.presenceKey = presenceKey
         self.versions = versions

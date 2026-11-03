@@ -11,6 +11,8 @@ import ComposeCore
 import ComposeUI
 import ConversationCore
 import ConversationUI
+import LockCore
+import LockUI
 import MediaCore
 import MediaUI
 import OnboardingUI
@@ -30,6 +32,8 @@ struct ShellClients {
     var details: ChatDetailsClient
     var media: MediaClient
     var security: SecurityClient
+    /// The lock's, for Settings' new PIN.
+    var lock: LockClient
     var calls: CallsClient
     /// A call's video, drawn by the app.
     var callVideo: @MainActor (CallVideo) -> AnyView
@@ -107,7 +111,7 @@ private struct PhoneTabs: View {
             Tab("Chats", systemImage: "message") { Columns(section: .chats, clients: clients, chats: chats, callsLog: callsLog) }
                 .badge(chats.totalUnread)
             Tab("Calls", systemImage: "phone") { Columns(section: .calls, clients: clients, chats: chats, callsLog: callsLog) }
-            Tab("Settings", systemImage: "gear") { SettingsView(settings: clients.settings, accounts: clients.accounts, security: clients.security, onAddAccount: { addingAccount = true }) }
+            Tab("Settings", systemImage: "gear") { SettingsView(settings: clients.settings, accounts: clients.accounts, security: clients.security, lock: clients.lock, onAddAccount: { addingAccount = true }) }
         }
         .modifier(MinimizeTabBarOnScroll())
         .sheet(isPresented: $addingAccount) { AddAccountView(client: clients.onboarding) }
@@ -134,6 +138,8 @@ private struct Columns: View {
     @State private var selection: ChatID?
     @State private var jump: (chat: ChatID, key: Int64)?
     @State private var showsInfo = false
+    /// The details' Search: the open chat's search comes up.
+    @State private var searchRequests = 0
     @State private var showsSettings = false
     @State private var addingAccount = false
     @State private var composing = false
@@ -177,7 +183,7 @@ private struct Columns: View {
                 }
                 .sheet(isPresented: $showsSettings) {
                     SettingsView(
-                        settings: clients.settings, accounts: clients.accounts, security: clients.security,
+                        settings: clients.settings, accounts: clients.accounts, security: clients.security, lock: clients.lock,
                         onAddAccount: { addingAccount = true }, onClose: { showsSettings = false }
                     )
                     .sheet(isPresented: $addingAccount) { AddAccountView(client: clients.onboarding) }
@@ -240,6 +246,7 @@ private struct Columns: View {
                 }
             } else {
                 ContentUnavailableView(shown == .chats ? "No chat selected" : "No call selected", systemImage: shown == .chats ? "bubble.left.and.bubble.right" : "phone")
+                    .background { WallpaperBackground(.pattern).ignoresSafeArea() }
             }
         }
         .focusedSceneValue(\.shellActions, section == nil ? ShellActions(
@@ -259,6 +266,7 @@ private struct Columns: View {
         ConversationView(
             model: ConversationModel(chat: chat, client: clients.conversation, header: header(chat)),
             jumpTo: jump?.chat == chat ? jump?.key : nil,
+            searchRequests: searchRequests,
             onInfo: {
                 member = nil
                 showsInfo.toggle()
@@ -298,7 +306,12 @@ private struct Columns: View {
         people.recipients = { account in try await all(account).filter { !$0.isRoom } }
         return ChatDetailsView(
             model: ChatDetailsModel(chat: chat, client: clients.details, header: header(chat)),
-            onCall: { video in clients.call(chat, video) },
+            onCall: { jid, video in clients.call(ChatID(account: chat.account, jid: jid), video) },
+            // A phone's details cover the chat: back to it, with its search open.
+            onSearch: {
+                if section != nil { showsInfo = false }
+                searchRequests += 1
+            },
             onSecurity: { showsSecurity = true },
             invitePicker: { members, note, onDone in
                 AnyView(RecipientPicker(
@@ -450,12 +463,38 @@ private struct MinimizeTabBarOnScroll: ViewModifier {
 }
 
 extension SettingsView {
-    /// The settings with what the security feature adds: an account's keys and certificates, the app's certificates.
-    init(settings: SettingsClient, accounts: AccountsClient, security: SecurityClient, onAddAccount: (() -> Void)? = nil, onClose: (() -> Void)? = nil) {
+    /// The settings with what the security feature adds -- an account's keys
+    /// and certificates, the app's certificates -- and the lock's new PIN.
+    init(
+        settings: SettingsClient, accounts: AccountsClient, security: SecurityClient, lock: LockClient,
+        onAddAccount: (() -> Void)? = nil, onClose: (() -> Void)? = nil
+    ) {
         self.init(
             settings: settings, accounts: accounts, onAddAccount: onAddAccount, onClose: onClose,
             accountSecurity: { AnyView(AccountSecurityView(account: $0, client: security)) },
-            appCertificates: AnyView(CertificatesSection(account: nil, client: security))
+            appCertificates: AnyView(CertificatesSection(account: nil, client: security)),
+            newPin: { done in AnyView(NewPinSheet(client: lock, done: done)) }
         )
+    }
+}
+
+/// The lock screen making a PIN for the open store, in a sheet with a way out.
+private struct NewPinSheet: View {
+    let client: LockClient
+    let done: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            LockScreen(model: LockModel(mode: .change, client: client), onDone: done)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        CloseButton(fallback: Text("Cancel")) { dismiss() }
+                    }
+                }
+        }
+        #if os(macOS)
+        .frame(minWidth: 420, minHeight: 480)
+        #endif
     }
 }

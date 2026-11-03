@@ -63,6 +63,7 @@ extension ChatDetailsClient {
                 let header = await conversation.header(chat)
                 let summary = await row(chat, isRoom: header.isRoom)
                 var details = ChatDetails(header: header, mute: summary.mute, notify: summary.notify)
+                details.otherAccounts = env.accounts.count > 1
                 if header.isRoom, let service = try? room(chat) {
                     details.room = await Self.room(service, account: chat.account)
                 } else if !header.isSelf {
@@ -171,7 +172,8 @@ extension ChatDetailsClient {
             },
             refreshAvatar: { chat in
                 await (try? api())?.backend.tell(TackyWire.Avatar.refresh(acc: chat.account, jid: chat.jid))
-            }
+            },
+            groupCall: conversation.groupCall
         )
     }
 

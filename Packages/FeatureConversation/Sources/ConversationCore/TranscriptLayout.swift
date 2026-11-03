@@ -11,6 +11,10 @@ public struct TranscriptRow: Identifiable, Equatable, Sendable {
         case message(MessageRow)
         /// Centred, not a bubble: a notice, a call, unreadable messages.
         case event(MessageItem)
+        /// Notices one after another with nothing between them (key changes,
+        /// joins), folded into "N events" that opens in place, as Signal's
+        /// "3 updates in the group".
+        case notices([MessageItem])
     }
 
     /// The day's header above, on its first message.
@@ -19,11 +23,20 @@ public struct TranscriptRow: Identifiable, Equatable, Sendable {
     public var unreadAbove: Bool
     public var item: Item
 
+    /// The row's message; of folded notices the newest, so a page of older
+    /// ones arriving above joins the fold without changing its id.
     public var message: MessageItem {
         switch item {
         case .message(let row): row.message
         case .event(let message): message
+        case .notices(let notices): notices[notices.count - 1]
         }
+    }
+
+    /// Every message the row stands for.
+    public var messages: [MessageItem] {
+        if case .notices(let notices) = item { return notices }
+        return [message]
     }
 
     public var id: String { message.id }
@@ -45,7 +58,8 @@ public struct MessageRow: Equatable, Sendable {
 /// The window's messages (oldest first) as rows: a header where the day
 /// changes, "New messages" over the first unread, and runs: one author's
 /// messages less than five minutes apart join, with the name over the first
-/// and the picture beside the last (Signal's rule).
+/// and the picture beside the last (Signal's rule). Notices in a row of the
+/// same day fold into one.
 public enum TranscriptLayout {
     public static let runGap: TimeInterval = 5 * 60
 
@@ -62,6 +76,10 @@ public enum TranscriptLayout {
             let newDay = previous.map { !calendar.isDate($0.date, inSameDayAs: message.date) } ?? true
             let day = newDay ? calendar.startOfDay(for: message.date) : nil
             if isEvent(message) {
+                if case .notice = message.kind, day == nil, index != unreadIndex, let last = rows.last, case .notice = last.message.kind {
+                    rows[rows.count - 1].item = .notices(last.messages + [message])
+                    continue
+                }
                 rows.append(TranscriptRow(day: day, unreadAbove: index == unreadIndex, item: .event(message)))
                 continue
             }

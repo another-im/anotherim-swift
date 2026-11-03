@@ -51,17 +51,9 @@ extension MessageItem {
         if wire.replyToTimestamp != 0 || !wire.replyID.isEmpty {
             let author = wire.replyAuthorJID
             let name = author == me ? "You" : (RoomAddress.nick(ofOccupant: author) ?? author.split(separator: "@").first.map(String.init) ?? author)
-            let symbol: String? = switch wire.replyKind {
-            case "image": "photo"
-            case "video", "video_note": "video"
-            case "audio", "voice": "mic"
-            case "file": "doc"
-            case "sticker": "face.smiling"
-            default: nil
-            }
             reply = Reply(
                 key: wire.replyToTimestamp == 0 ? nil : wire.replyToTimestamp, author: name, authorJID: author,
-                preview: MessagePreview(symbol: symbol, text: wire.replyBody)
+                preview: MessagePreview(replyKind: wire.replyKind, text: wire.replyBody)
             )
         }
         self.init(
@@ -126,7 +118,7 @@ extension Attachment {
     /// A file of a row: its box from the thumbnail's sides, its tiny preview from the data URI.
     init(_ file: TackyAttachment) {
         self.init(
-            kind: Attachment.Kind(kind: file.kind, type: file.type, mime: file.mime),
+            kind: Attachment.Kind(kind: file.kind, type: file.type, mime: file.mime, name: file.name),
             name: file.name, mime: file.mime, size: file.size > 0 ? file.size : nil,
             aspect: file.thumbWidth > 0 && file.thumbHeight > 0 ? Double(file.thumbWidth) / Double(file.thumbHeight) : nil,
             duration: file.durationMilliseconds > 0 ? Double(file.durationMilliseconds) / 1000 : nil,

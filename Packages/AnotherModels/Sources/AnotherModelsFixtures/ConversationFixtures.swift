@@ -4,7 +4,9 @@ import Foundation
 
 public extension Fixtures {
     /// A long chat with Alice: `count` lines of small talk, one every few
-    /// minutes over several days, then the transcript of every kind.
+    /// minutes over several days, encrypted, then the transcript of every
+    /// kind. Just before it: three notices in a row, a picture without a
+    /// caption and a line that went in the clear.
     static func history(count: Int = 240) -> [MessageItem] {
         let start = transcript.first?.date ?? now
         let lines = [
@@ -21,8 +23,31 @@ public extension Fixtures {
                 sender: mine ? me : alice, body: "\(lines[index % lines.count]) (\(index + 1))"
             )
             if mine { item.delivery = .read }
+            item.encryption = .omemo
+            switch count - index {
+            case 4 ... 6:
+                item.kind = .notice
+                item.body = "Alice's devices changed"
+                item.delivery = nil
+
+            case 2:
+                item.kind = .media
+                item.body = ""
+                item.attachments = [Attachment(kind: .image, name: "summit.jpg", mime: "image/jpeg", size: 640_000, aspect: 3.0 / 4)]
+
+            case 1:
+                item.body = "Sent from the old phone"
+                item.encryption = .none
+
+            default:
+                break
+            }
             return item
-        } + transcript
+        } + transcript.map { row in
+            var row = row
+            if row.encryption == .none { row.encryption = .omemo }
+            return row
+        }
     }
 
     static let aliceHeader = ChatHeader(

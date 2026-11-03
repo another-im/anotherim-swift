@@ -60,12 +60,14 @@ struct MemberTarget: Identifiable {
     var name: String { nick.isEmpty ? (jid ?? "") : nick }
 }
 
-/// One of a room's people: who, a chat with them, and what we may do to them;
-/// a removal or ban asks first and takes a reason, handing over the room asks first.
+/// One of a room's people: who, a row of tiles (a chat with them, a call),
+/// and what we may do to them; a removal or ban asks first and takes a
+/// reason, handing over the room asks first.
 struct MemberCard: View {
     let target: MemberTarget
     let model: ChatDetailsModel
     let onMessage: ((String) -> Void)?
+    let onCall: ((_ jid: String, _ video: Bool) -> Void)?
     @Environment(\.dismiss) private var dismiss
     @State private var confirming: MemberAction?
     @State private var reason = ""
@@ -83,18 +85,12 @@ struct MemberCard: View {
                         if let rank = rankText(target.rank) { Tag(rank) }
                     }
                     .frame(maxWidth: .infinity)
-                }
-                .listRowBackground(Color.clear)
-                if let jid = target.jid, !target.isMe, let onMessage {
-                    Section {
-                        Button {
-                            dismiss()
-                            onMessage(jid)
-                        } label: {
-                            Label { Text("Message", bundle: .module) } icon: { Image(systemName: "message") }
-                        }
+                    if let jid = target.jid, !target.isMe, onMessage != nil || onCall != nil {
+                        tiles(jid)
                     }
                 }
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
                 let plain = target.actions.filter { !$0.isDestructive }
                 if !plain.isEmpty {
                     Section {
@@ -148,6 +144,31 @@ struct MemberCard: View {
         #if os(macOS)
         .frame(minWidth: 360, minHeight: 420)
         #endif
+    }
+
+    /// Known by address only in a room that shows addresses to us.
+    private func tiles(_ jid: String) -> some View {
+        HStack(spacing: Space.small) {
+            if let onMessage {
+                ActionButton(Text("Message", bundle: .module), systemImage: "message") {
+                    dismiss()
+                    onMessage(jid)
+                }
+                .accessibilityIdentifier("details.member.message")
+            }
+            if let onCall {
+                ActionButton(Text("Audio", bundle: .module), systemImage: "phone") {
+                    dismiss()
+                    onCall(jid, false)
+                }
+                .accessibilityIdentifier("details.member.audio")
+                ActionButton(Text("Video", bundle: .module), systemImage: "video") {
+                    dismiss()
+                    onCall(jid, true)
+                }
+                .accessibilityIdentifier("details.member.video")
+            }
+        }
     }
 
     private func run(_ action: MemberAction) {

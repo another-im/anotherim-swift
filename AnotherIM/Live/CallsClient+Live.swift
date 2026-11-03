@@ -95,6 +95,19 @@ extension CallsClient {
                 case .dismissNotice: calls.dismissNotice()
                 case .leaveGroup: try await groups.leave()
                 }
+            },
+            // The roster, as New Chat reads it, without its presences: a call is offered to anyone.
+            contacts: {
+                guard let api = try? env.api(), let accounts = try? await env.reloadAccounts() else { return [] }
+                var hits: [ContactHit] = []
+                for account in accounts where account.enabled {
+                    let owner = account.bareJID.rawValue
+                    let blocked = Set((try? await api.blockingList(owner)) ?? [])
+                    for item in (try? await api.rosterGet(owner)) ?? [] where item.jid != owner && !blocked.contains(item.jid) {
+                        hits.append(ContactHit(id: ChatID(account: owner, jid: item.jid), name: item.name))
+                    }
+                }
+                return hits
             }
         )
     }

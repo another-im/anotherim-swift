@@ -48,6 +48,23 @@ struct ChatDetailsModelTests {
         #expect(eve.canRequestSubscription)
     }
 
+    @Test func whoCanBeCalled() async {
+        let alice = await model(chat(Fixtures.alice.jid))
+        #expect(alice.canCall)
+        #expect(!alice.canGroupCall)
+
+        var blocked = alice.header
+        blocked.lock = .blocked
+        #expect(!ChatDetailsModel(chat: alice.chat, client: .fixture(), header: blocked).canCall)
+
+        let hiking = await model(room)
+        #expect(!hiking.canCall)
+        #expect(hiking.canGroupCall)
+        await hiking.groupCall(video: false)
+        #expect(hiking.header.roomCall?.joined == true)
+        #expect(!hiking.canGroupCall, "we are in its call already")
+    }
+
     @Test func aWriteIsReadBack() async {
         let model = await model(chat("stranger@example.net"))
         #expect(model.header.stranger)

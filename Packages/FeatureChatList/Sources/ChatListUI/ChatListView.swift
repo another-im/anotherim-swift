@@ -50,11 +50,10 @@ public struct ChatListView: View {
         @Bindable var model = model
         List(selection: $selection) {
             #if os(iOS)
-            Section {
-                filterPicker
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .listRowSeparator(.hidden)
+            if !model.isEmpty {
+                Section {
+                    filterChips.listRowSeparator(.hidden)
+                }
             }
             #endif
             if !model.invitations.isEmpty {
@@ -76,9 +75,13 @@ public struct ChatListView: View {
                 // One row, as Signal's message requests: the people and the answers are on its page.
                 Section {
                     Button(action: onOpenRequests) {
-                        Label { Text("Contact Requests", bundle: .module) } icon: { Image(systemName: "person.crop.circle.badge.questionmark") }
-                            .badge(model.requests.count)
+                        HStack {
+                            Label { Text("Contact Requests", bundle: .module).foregroundStyle(.primary) } icon: { Image(systemName: "person.crop.circle.badge.questionmark") }
+                            Spacer(minLength: Space.small)
+                            UnreadBadge(count: model.requests.count).accessibilityHidden(true)
+                        }
                     }
+                    .accessibilityValue(Text(verbatim: "\(model.requests.count)"))
                     .accessibilityIdentifier("chatlist.requests")
                 }
             }
@@ -112,6 +115,12 @@ public struct ChatListView: View {
         #endif
         .refreshable { await model.load() }
         .overlay { emptyState }
+        #if os(iOS)
+        // An empty list over the pattern, as an empty chat; a filled one on the system's background.
+        // The Mac's sidebar keeps its own material.
+        .scrollContentBackground(isBlank ? .hidden : .automatic)
+        .background { if isBlank { WallpaperBackground(.pattern).ignoresSafeArea() } }
+        #endif
         .navigationTitle(Text("Chats", bundle: .module))
         .modifier(Subtitle(text: model.isSynchronizing ? Text("Synchronizing…", bundle: .module) : nil))
         .task { await model.watch() }
@@ -145,6 +154,21 @@ public struct ChatListView: View {
 extension ChatListView {
     // MARK: Pieces
 
+    #if os(iOS)
+    /// No chats, no requests, nothing searched: the empty state over the pattern.
+    private var isBlank: Bool {
+        model.isLoaded && model.isEmpty && model.query.isEmpty
+    }
+
+    private var filterChips: some View {
+        @Bindable var model = model
+        return FilterChips(selection: $model.filter, options: [
+            .init(.all, Text("All", bundle: .module), id: "chatlist.filter.all"),
+            .init(.unread, Text("Unread", bundle: .module), id: "chatlist.filter.unread"),
+            .init(.groups, Text("Groups", bundle: .module), id: "chatlist.filter.groups")
+        ])
+    }
+    #else
     private var filterPicker: some View {
         @Bindable var model = model
         return Picker(selection: $model.filter) {
@@ -155,6 +179,7 @@ extension ChatListView {
             Label { Text("Show", bundle: .module) } icon: { Image(systemName: "line.3.horizontal.decrease.circle") }
         }
     }
+    #endif
 
     /// The search's other halves: contacts with no chat, then the messages, a page at a time.
     @ViewBuilder
@@ -441,7 +466,9 @@ struct ChatRow: View {
                     if chat.blocked { Tag(Text("Blocked", bundle: .module), style: .tinted(.negative)) }
                     Spacer(minLength: Space.small)
                     if let date = chat.date {
-                        Text(verbatim: TimeText().stamp(date, now: now)).font(.listMeta).foregroundStyle(.secondary)
+                        // Unread and heard: the time in the accent, as the badge under it.
+                        Text(verbatim: TimeText().stamp(date, now: now)).font(.listMeta)
+                            .foregroundStyle(isLoud ? AnyShapeStyle(.accent) : AnyShapeStyle(.secondary))
                     }
                 }
                 HStack(alignment: .top, spacing: Space.tight) {
@@ -453,6 +480,10 @@ struct ChatRow: View {
         }
         .padding(.vertical, Space.tight)
         .accessibilityElement(children: .combine)
+    }
+
+    private var isLoud: Bool {
+        (chat.unread > 0 || chat.unreadMentions > 0) && chat.mute == nil
     }
 
     @ViewBuilder

@@ -43,6 +43,8 @@ public final class SettingsModel {
 
     /// Nil until the backend has said.
     public private(set) var autolock: Int?
+    /// Whether the app's PIN is on; nil until read.
+    public private(set) var pinEnabled: Bool?
     /// The last change the backend refused, in its words.
     public var error: String?
 
@@ -68,6 +70,7 @@ public final class SettingsModel {
     /// Read what only the backend knows. An auto-lock the backend did not
     /// say stays unknown (the picker off), not "Never".
     public func load() async {
+        pinEnabled = await client.pinEnabled()
         guard let seconds = await client.autolock() else { return }
         autolock = Self.autolockChoices.contains(seconds) ? seconds : 0
     }
@@ -79,6 +82,20 @@ public final class SettingsModel {
             autolock = previous
             error = refusal
         }
+    }
+
+    /// The PIN was set or changed (the new-PIN screen is done): read it again.
+    public func pinChanged() async {
+        pinEnabled = await client.pinEnabled()
+    }
+
+    /// Turn the PIN off: the system's prompt confirms it first. A cancel
+    /// leaves it on and says nothing.
+    public func turnPinOff() async {
+        if let refusal = await client.clearPin(), !refusal.isEmpty {
+            error = refusal
+        }
+        pinEnabled = await client.pinEnabled()
     }
 
     public func lockNow() async {

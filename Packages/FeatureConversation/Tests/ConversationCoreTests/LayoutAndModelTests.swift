@@ -49,12 +49,39 @@ struct TranscriptLayoutTests {
             switch row.item {
             case .message: return head + "msg"
             case .event: return head + "event"
+            case .notices: return head + "notices"
             }
         }
         #expect(kinds == ["day msg", "day msg", "unread msg", "msg", "event"])
         guard case .message(let first) = rows[2].item else { return #expect(Bool(false)) }
         #expect(first.isFirst, "the divider breaks a run")
         #expect(rows.map(\.id) == messages.map(\.id), "every row is a message's")
+    }
+
+    @Test func noticesInARowFoldUnderTheNewestsIdBrokenByAnythingElseADayOrTheDivider() throws {
+        let notice = MessageItem.Kind.notice
+        let messages = [
+            say(Fixtures.alice, minutes: -60 * 24, kind: notice),
+            say(Fixtures.alice, minutes: 0, kind: notice), say(Fixtures.alice, minutes: 1, kind: notice), say(Fixtures.alice, minutes: 2, kind: notice),
+            say(Fixtures.alice, minutes: 3),
+            say(Fixtures.alice, minutes: 4, kind: notice),
+            say(Fixtures.alice, minutes: 5, kind: .call(CallLog(outcome: .missed, outgoing: false))),
+            say(Fixtures.alice, minutes: 6, kind: notice), say(Fixtures.alice, minutes: 7, kind: notice)
+        ]
+        let rows = TranscriptLayout.rows(messages, inRoom: false, unreadAfter: messages[7].key, calendar: utc)
+        let folded = rows.map(\.messages.count)
+        #expect(folded == [1, 3, 1, 1, 1, 1, 1], "a new day and the divider start a fold of their own")
+        #expect(rows[1].id == messages[3].id, "a fold goes by its newest")
+        #expect(rows[1].day != nil)
+        guard case .notices = rows[1].item else { return #expect(Bool(false)) }
+        guard case .event = rows[3].item else { return #expect(Bool(false)) }
+
+        // A page of older notices arriving above joins the fold; its id stays.
+        let later = TranscriptLayout.rows(Array(messages[2...4]), inRoom: false, calendar: utc)
+        let earlier = TranscriptLayout.rows(Array(messages[1...4]), inRoom: false, calendar: utc)
+        let first = try #require(later.first)
+        #expect(earlier.first?.id == first.id)
+        #expect(earlier.first?.messages.count == 3)
     }
 }
 

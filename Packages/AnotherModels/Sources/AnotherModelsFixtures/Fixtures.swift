@@ -141,13 +141,15 @@ public enum Fixtures {
 }
 
 extension LockClient {
-    /// A store `Fixtures.pin` opens, with Face ID that always confirms.
-    public static func fixture(biometry: Biometry? = .faceID) -> LockClient {
+    /// A store Face ID opens, or `Fixtures.pin` with it when `needsPin`.
+    public static func fixture(biometry: Biometry? = .faceID, needsPin: Bool = false, canAskForThePerson: Bool = true) -> LockClient {
         LockClient(
             biometry: { biometry },
+            canAskForThePerson: { canAskForThePerson },
+            needsPin: { needsPin },
             setUp: { _ in nil },
             unlock: { pin, _ in pin == Fixtures.pin ? .opened : .refused("incorrect pin") },
-            unlockWithBiometry: { _ in nil },
+            unlockWithSystem: { _ in nil },
             reset: { nil }
         )
     }

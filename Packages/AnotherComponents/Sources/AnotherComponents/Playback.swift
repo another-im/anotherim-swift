@@ -3,15 +3,19 @@ import AnotherFormat
 import AVFoundation
 import SwiftUI
 
-/// A voice message: play and pause, how far along, the time, and the speed
-/// (1×, 1.5×, 2×). It plays the file it is given; without one (not yet
-/// downloaded) the button asks for it through `onLoad`.
+/// A voice message: play and pause, its loudness as bars filled as far as
+/// it has played (a tap on them goes there), the time, and the speed (1×,
+/// 1.5×, 2×). It plays the file it is given; without one (not yet
+/// downloaded) the bars are flat and the button asks for it through `onLoad`.
 public struct VoiceNoteView: View {
     let file: URL?
     let duration: TimeInterval?
     let tint: Color
     let onLoad: () -> Void
     @State private var player = VoicePlayer()
+    @State private var levels: [Float] = []
+    @State private var barsWidth: CGFloat = 1
+    @ScaledMetric(relativeTo: .body) private var barsHeight: CGFloat = 24
 
     public init(file: URL?, duration: TimeInterval?, tint: Color = .accent, onLoad: @escaping () -> Void = {}) {
         (self.file, self.duration, self.tint, self.onLoad) = (file, duration, tint, onLoad)
@@ -31,8 +35,15 @@ public struct VoiceNoteView: View {
             .accessibilityLabel(player.isPlaying ? Text("Pause", bundle: .module) : Text("Play", bundle: .module))
             .accessibilityIdentifier("voice.play")
             VStack(alignment: .leading, spacing: 4) {
-                ProgressView(value: player.progress)
-                    .tint(tint)
+                // A tap, not a drag: a drag in the transcript would take its scrolling.
+                Waveform(levels: levels, progress: player.progress, tint: tint)
+                    .frame(height: barsHeight)
+                    .contentShape(.rect)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { barsWidth = max($0, 1) }
+                    .onTapGesture { location in
+                        if let file { player.seek(file, to: location.x / barsWidth) }
+                    }
+                    .accessibilityHidden(true)
                 HStack {
                     Text(verbatim: AnotherFormat.duration(player.isPlaying || player.progress > 0 ? player.elapsed : (duration ?? 0)))
                     Spacer()
@@ -48,6 +59,63 @@ public struct VoiceNoteView: View {
         }
         .frame(minWidth: 180, maxWidth: 260)
         .onDisappear { player.stop() }
+        .task(id: file) {
+            if let file { levels = await VoiceLevels.levels(of: file, count: Waveform.bars) }
+        }
+    }
+}
+
+/// A voice note's loudness as bars, those already played in `tint`, the
+/// rest faded; flat while the levels are not known.
+struct Waveform: View {
+    static let bars = 40
+    let levels: [Float]
+    let progress: Double
+    let tint: Color
+
+    var body: some View {
+        Canvas { context, size in
+            let step = size.width / CGFloat(Self.bars)
+            let barWidth = max(1, step * 0.6)
+            for index in 0 ..< Self.bars {
+                let level = index < levels.count ? CGFloat(levels[index]) : 0
+                let height = max(3, size.height * max(level, 0.12))
+                let rect = CGRect(x: CGFloat(index) * step + (step - barWidth) / 2, y: (size.height - height) / 2, width: barWidth, height: height)
+                let played = (Double(index) + 0.5) / Double(Self.bars) <= progress
+                context.fill(Capsule().path(in: rect), with: .color(played ? tint : tint.opacity(0.35)))
+            }
+        }
+    }
+}
+
+/// A voice note's loudness: the RMS of each of `count` equal stretches of
+/// it, the loudest 1. Read off the main actor once per file; empty when
+/// the file cannot be read.
+@MainActor
+enum VoiceLevels {
+    private static var cache: [URL: [Float]] = [:]
+
+    static func levels(of file: URL, count: Int) async -> [Float] {
+        if let cached = cache[file] { return cached }
+        let levels = await Task.detached(priority: .utility) { read(file, count: count) }.value
+        cache[file] = levels
+        return levels
+    }
+
+    /// Stretch by stretch, so a long note is never all in memory.
+    nonisolated static func read(_ file: URL, count: Int) -> [Float] {
+        guard let audio = try? AVAudioFile(forReading: file), audio.length > 0 else { return [] }
+        let stretch = AVAudioFrameCount(max(1, audio.length / AVAudioFramePosition(count)))
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: audio.processingFormat, frameCapacity: stretch) else { return [] }
+        var levels: [Float] = []
+        while levels.count < count, (try? audio.read(into: buffer, frameCount: stretch)) != nil, buffer.frameLength > 0, let samples = buffer.floatChannelData?[0] {
+            let frames = Int(buffer.frameLength)
+            var sum: Float = 0
+            for index in 0 ..< frames { sum += samples[index] * samples[index] }
+            levels.append((sum / Float(frames)).squareRoot())
+        }
+        let loudest = levels.max() ?? 0
+        return loudest > 0 ? levels.map { $0 / loudest } : []
     }
 }
 
@@ -68,15 +136,7 @@ final class VoicePlayer: NSObject, AVAudioPlayerDelegate {
             isPlaying = false
             return
         }
-        if player?.url != file {
-            #if os(iOS)
-            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
-            try? AVAudioSession.sharedInstance().setActive(true)
-            #endif
-            player = try? AVAudioPlayer(contentsOf: file)
-            player?.enableRate = true
-            player?.delegate = self
-        }
+        prepare(file)
         player?.rate = rate
         isPlaying = player?.play() ?? false
         ticker?.cancel()
@@ -86,6 +146,25 @@ final class VoicePlayer: NSObject, AVAudioPlayerDelegate {
                 try? await Task.sleep(for: .milliseconds(100))
             }
         }
+    }
+
+    /// Go to `fraction` of the note, playing or not.
+    func seek(_ file: URL, to fraction: Double) {
+        prepare(file)
+        guard let player else { return }
+        player.currentTime = player.duration * min(max(fraction, 0), 1)
+        tick()
+    }
+
+    private func prepare(_ file: URL) {
+        guard player?.url != file else { return }
+        #if os(iOS)
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        #endif
+        player = try? AVAudioPlayer(contentsOf: file)
+        player?.enableRate = true
+        player?.delegate = self
     }
 
     func nextRate() {

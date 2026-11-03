@@ -22,12 +22,6 @@
     "Repeat the PIN" : {
 
     },
-    "Six digits that open your messages on this device." : {
-
-    },
-    "Start over without the PIN?" : {
-
-    },
     "The PIN may contain digits only." : {
 
     },
@@ -46,22 +40,64 @@
     "Updating your vault… Your messages get a key of their own, which only you can open." : {
 
     },
-    "Use Face ID" : {
-
-    },
-    "Use Optic ID" : {
-
-    },
-    "Use Touch ID" : {
-
-    },
-    "Without the PIN this device's messages and keys cannot be opened. Starting over deletes them and every account here; the accounts stay on their servers and can be signed in to again." : {
-
-    },
     "Wrong PIN." : {
 
     },
     "Your messages on this device are locked." : {
+
+    },
+    "Continue" : {
+
+    },
+    "Face ID" : {
+
+    },
+    "New PIN" : {
+
+    },
+    "Not Now" : {
+
+    },
+    "Optic ID" : {
+
+    },
+    "Protect your messages" : {
+
+    },
+    "Six digits, asked for after %@." : {
+
+    },
+    "Start Over…" : {
+
+    },
+    "Start over?" : {
+
+    },
+    "This device has no passcode, so a PIN is the only lock on your messages here." : {
+
+    },
+    "Touch ID" : {
+
+    },
+    "Unlock" : {
+
+    },
+    "Without the key that opens them, this device's messages and keys cannot be read. Starting over deletes them and every account here; the accounts stay on their servers and can be signed in to again." : {
+
+    },
+    "Your messages on this device will open with %@, and with nothing else." : {
+
+    },
+    "Your messages open with %@." : {
+
+    },
+    "another.im is locked" : {
+
+    },
+    "your Mac's password" : {
+
+    },
+    "your passcode" : {
 
     }
   },

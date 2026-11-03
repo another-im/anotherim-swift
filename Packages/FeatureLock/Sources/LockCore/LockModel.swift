@@ -2,16 +2,19 @@ import AnotherModels
 import Foundation
 import Observation
 
-/// The six-digit gate over the backend's keyring (TACKY-MIGRATION.md §8.2):
-/// setting up encrypts the store under the PIN, typed twice; unlocking
-/// opens it with the PIN (the client asks for Face ID, Touch ID or the
-/// passcode in the same go) or with Face ID / Touch ID alone. The PIN goes
+/// The gate over the backend's keyring (TACKY-MIGRATION.md §8.2). The
+/// device's own lock opens the app: setting up encrypts the store under
+/// the device's keys behind one system prompt, and unlocking is that
+/// prompt again, put up by itself. A PIN of the app's own -- typed twice
+/// when it is made -- is an extra the person turns on in Settings (`change`),
+/// and the setup's only lock on a device without a passcode; the PIN goes
 /// out by itself once six digits are in.
 @MainActor
 @Observable
 public final class LockModel {
     public enum Mode: Sendable {
-        case setUp, unlock
+        /// A new store. `change`: a new PIN for an open one, from Settings.
+        case setUp, unlock, change
     }
 
     /// What the screen asks for.
@@ -32,8 +35,13 @@ public final class LockModel {
     }
 
     public let mode: Mode
-    /// Face ID, Touch ID or Optic ID when unlocking can use it.
+    /// What the system's prompt asks with; nil for the passcode alone.
     public let biometry: Biometry?
+    /// Whether this screen takes a PIN: an unlock where the person turned
+    /// one on, a setup on a device that cannot ask for its owner, a change.
+    public let usesPin: Bool
+    /// A change's new PIN is set: the sheet closes.
+    public private(set) var isDone = false
     public private(set) var pin = ""
     public private(set) var prompt: Prompt
     public private(set) var problem: Problem?
@@ -48,7 +56,7 @@ public final class LockModel {
     private let attempts: PinAttempts
     private let now: () -> Date
     private var firstPin: String?
-    private var biometryTried = false
+    private var systemTried = false
     /// The submission six digits started, for the tests to wait on.
     private(set) var submission: Task<Void, Never>?
 
@@ -57,7 +65,12 @@ public final class LockModel {
         self.client = client
         self.attempts = attempts
         self.now = now
-        biometry = mode == .unlock ? client.biometry() : nil
+        biometry = client.biometry()
+        switch mode {
+        case .unlock: usesPin = client.needsPin()
+        case .setUp: usesPin = !client.canAskForThePerson()
+        case .change: usesPin = true
+        }
         prompt = mode == .unlock ? .enter : .create
     }
 
@@ -69,11 +82,16 @@ public final class LockModel {
         submission = Task { await submit() }
     }
 
-    /// Face ID / Touch ID, then the device slot. A cancelled prompt says nothing.
-    public func unlockWithBiometry() async {
-        guard biometry != nil, !isBusy else { return }
+    /// The system's prompt, then the device's keys: an unlock without the
+    /// PIN, or a setup without one (on a device without a passcode, "Not
+    /// Now" to the PIN). A cancelled prompt says nothing.
+    public func openWithSystem() async {
+        guard !isBusy, mode == .setUp || (mode == .unlock && !usesPin) else { return }
         isBusy = true
-        let error = await client.unlockWithBiometry { [weak self] in self?.isSplitting = true }
+        problem = nil
+        let error = mode == .setUp
+            ? await client.setUp(nil)
+            : await client.unlockWithSystem { [weak self] in self?.isSplitting = true }
         isBusy = false
         isSplitting = false
         switch error {
@@ -83,11 +101,12 @@ public final class LockModel {
         }
     }
 
-    /// The one automatic prompt when the unlock screen first shows.
-    public func promptBiometryOnce() async {
-        guard !biometryTried else { return }
-        biometryTried = true
-        await unlockWithBiometry()
+    /// The one automatic prompt when the screen first shows, where no PIN
+    /// is asked for.
+    public func promptOnce() async {
+        guard !systemTried, !usesPin, mode != .change else { return }
+        systemTried = true
+        await openWithSystem()
     }
 
     /// "Forgot PIN?": the store and every account here go, and the app
@@ -107,7 +126,7 @@ public final class LockModel {
     private func submit() async {
         switch mode {
         case .unlock: await unlock()
-        case .setUp: await setUp()
+        case .setUp, .change: await setUp()
         }
     }
 
@@ -133,6 +152,8 @@ public final class LockModel {
         if let error {
             // Nothing was encrypted; start over and say why.
             startSetUpOver(.other(error))
+        } else if mode == .change {
+            isDone = true
         }
     }
 

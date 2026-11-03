@@ -305,6 +305,18 @@ extension TackyAPI {
         _ = try await backend.request(TackyWire.Storage.encrypt(pin: pin))
     }
 
+    /// Encrypt a plaintext store with the device slot (K1) as its first slot:
+    /// a store with no PIN, which the split then gives K2's main slot.
+    func storageEncrypt(key: Data) async throws {
+        _ = try await backend.request(TackyWire.Storage.encrypt(key: key))
+    }
+
+    /// Remove the PIN slot from every keyring that has it (refused where it
+    /// is the last slot).
+    func storageClearPin() async throws {
+        _ = try await backend.request(TackyWire.Storage.clearPin())
+    }
+
     /// Add or replace the PIN slot, two-factor with 32 host-held bytes (K1);
     /// on a split store the main tier's too, bound to `mainDeviceKey` (K2).
     func storageSetPin(_ pin: String, deviceKey: Data?, mainDeviceKey: Data? = nil) async throws {

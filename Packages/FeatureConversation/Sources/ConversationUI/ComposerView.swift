@@ -9,9 +9,10 @@ import UniformTypeIdentifiers
 /// The composer, floating over the transcript on the glass: what it answers
 /// or edits, the files going with it, @-suggestions in a room; the field
 /// growing to six lines; "+" for photos, the camera and files; the
-/// microphone (hold to record, slide up to keep recording, left to cancel)
-/// that becomes Send once there is something to send (its menu: without a
-/// sound). A chat one may not write to shows why instead, and the way back
+/// camera (a phone's) and the microphone (hold to record, slide up to keep
+/// recording, left to cancel) that give way to Send once there is something
+/// to send (its menu: without a sound); an open lock when the chat is not
+/// encrypted. A chat one may not write to shows why instead, and the way back
 /// when there is one (Unblock, Join).
 struct ComposerView: View {
     @Environment(ConversationModel.self) private var model
@@ -122,12 +123,13 @@ struct ComposerView: View {
             .onPasteCommand(of: [.fileURL, .image]) { providers in Task { await paste(providers) } }
             #endif
 
-            if model.header.encrypted {
-                Image(systemName: "lock.fill")
+            // Encryption is the rule: only its absence is shown.
+            if !model.header.encrypted {
+                Image(systemName: "lock.open")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .frame(height: 44)
-                    .accessibilityLabel(Text("Encrypted", bundle: .module))
+                    .accessibilityLabel(Text("Not encrypted", bundle: .module))
             }
 
             if model.composer.canSend {
@@ -152,6 +154,9 @@ struct ComposerView: View {
                 .accessibilityLabel(model.composer.mode.isEdit ? Text("Save", bundle: .module) : Text("Send", bundle: .module))
                 .accessibilityIdentifier("composer.send")
             } else {
+                #if os(iOS)
+                if Platform.hasCamera { camera }
+                #endif
                 microphone
             }
         }
@@ -343,6 +348,24 @@ struct ComposerView: View {
     }
     #endif
 }
+
+#if os(iOS)
+private extension ComposerView {
+    /// The camera beside the microphone while there is nothing to send: the "+" menu's Camera.
+    var camera: some View {
+        Button { shooting = true } label: {
+            Image(systemName: "camera")
+                .font(.title3)
+                .frame(width: control, height: control)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("Camera", bundle: .module))
+        .accessibilityIdentifier("composer.camera")
+    }
+}
+#endif
 
 private extension Composer.Mode {
     var isEdit: Bool {

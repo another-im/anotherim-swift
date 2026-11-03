@@ -8,25 +8,36 @@ import SwiftUI
 /// A message's files: pictures and videos as an album (two columns, a
 /// third alone across the top), each file a tile, voice notes a player.
 /// Each one's box keeps its size from the metadata before its bytes come.
+/// `flush`: edge to edge in the bubble, which rounds them.
 struct AttachmentsView: View {
     let message: MessageItem
     let ink: Color
+    var flush = false
     @Environment(\.bubbleWidth) private var width
 
+    static let visualKinds: Set<Attachment.Kind> = [.image, .video, .gif, .sticker, .videoNote]
+
+    /// How wide the pictures are in a bubble at most `width` wide.
+    static func mediaWidth(_ width: CGFloat, flush: Bool) -> CGFloat {
+        min(width - (flush ? 0 : 8), 300)
+    }
+
     private var visual: [(Int, Attachment)] {
-        message.attachments.enumerated().filter { [.image, .video, .gif, .sticker, .videoNote].contains($0.element.kind) }.map { ($0.offset, $0.element) }
+        message.attachments.enumerated().filter { Self.visualKinds.contains($0.element.kind) }.map { ($0.offset, $0.element) }
     }
 
     private var others: [(Int, Attachment)] {
-        message.attachments.enumerated().filter { ![.image, .video, .gif, .sticker, .videoNote].contains($0.element.kind) }.map { ($0.offset, $0.element) }
+        message.attachments.enumerated().filter { !Self.visualKinds.contains($0.element.kind) }.map { ($0.offset, $0.element) }
     }
+
+    private var corner: CGFloat { flush ? 0 : Bubble.radius - 6 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.tight) {
             if visual.count == 1, let (index, attachment) = visual.first {
                 MediaTile(message: message, index: index, attachment: attachment)
                     .frame(width: single(attachment).width, height: single(attachment).height)
-                    .clipShape(.rect(cornerRadius: Bubble.radius - 6))
+                    .clipShape(.rect(cornerRadius: corner))
             } else if !visual.isEmpty {
                 album
             }
@@ -42,13 +53,13 @@ struct AttachmentsView: View {
 
     /// One picture: as wide as the bubble may be, as tall as its sides say, within reason.
     private func single(_ attachment: Attachment) -> CGSize {
-        let side = min(width - 8, 300)
+        let side = Self.mediaWidth(width, flush: flush)
         let aspect = min(max(attachment.aspect ?? 4.0 / 3, 0.5), 2.5)
         return CGSize(width: side, height: side / aspect)
     }
 
     private var album: some View {
-        let side = (min(width - 8, 300) - 2) / 2
+        let side = (Self.mediaWidth(width, flush: flush) - 2) / 2
         let items = visual
         let lead = items.count % 2 == 1 ? items.first : nil
         let pairs = Array(items.dropFirst(lead == nil ? 0 : 1))
@@ -66,7 +77,7 @@ struct AttachmentsView: View {
                 }
             }
         }
-        .clipShape(.rect(cornerRadius: Bubble.radius - 6))
+        .clipShape(.rect(cornerRadius: corner))
     }
 }
 

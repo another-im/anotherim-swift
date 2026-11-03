@@ -2,12 +2,14 @@ import AnotherModels
 import LocalAuthentication
 
 extension LockClient {
-    /// The store's gate in `AppEnvironment` (the PIN, the device keys, Face ID).
+    /// The store's gate in `AppEnvironment`: the system's prompt and the device keys, the PIN where chosen.
     @MainActor
     static func live(_ env: AppEnvironment) -> LockClient {
         LockClient(
-            biometry: { env.canUnlockWithBiometrics ? deviceBiometry() : nil },
-            setUp: { pin in await env.setupPin(pin) },
+            biometry: { deviceBiometry() },
+            canAskForThePerson: { env.presence.isAvailable() },
+            needsPin: { env.unlockNeedsPin },
+            setUp: { pin in await env.setUpStore(pin: pin) },
             unlock: { pin, onSplitting in
                 switch await env.unlock(pin: pin, onSplitting: onSplitting) {
                 case .opened: .opened
@@ -15,7 +17,7 @@ extension LockClient {
                 case .notPresent(let text): .notPresent(text)
                 }
             },
-            unlockWithBiometry: { onSplitting in await env.unlockWithBiometrics(onSplitting: onSplitting) },
+            unlockWithSystem: { onSplitting in await env.unlockWithSystem(onSplitting: onSplitting) },
             reset: { await env.resetStore() }
         )
     }
@@ -30,5 +32,18 @@ func deviceBiometry() -> Biometry? {
     case .touchID: return .touchID
     case .opticID: return .opticID
     default: return nil
+    }
+}
+
+extension LockClient {
+    /// A new PIN for the open store, from Settings: `LockModel(mode: .change)`.
+    @MainActor
+    static func newPin(_ env: AppEnvironment) -> LockClient {
+        var client = LockClient.live(env)
+        client.setUp = { pin in
+            guard let pin else { return nil }
+            return await env.setPin(pin)
+        }
+        return client
     }
 }

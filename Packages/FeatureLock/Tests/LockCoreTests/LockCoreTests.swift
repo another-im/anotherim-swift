@@ -39,24 +39,29 @@ struct PinPolicyTests {
 /// What the screen sent, and what the backend answers.
 @MainActor
 private final class Backend {
-    var setUps: [String] = []
+    var setUps: [String?] = []
     var unlocks: [String] = []
+    var systemUnlocks = 0
     var resets = 0
     var setUpError: String?
     var unlockOutcome: (String) -> PinUnlockOutcome = { $0 == Fixtures.pin ? .opened : .refused("incorrect pin") }
-    var biometryError: String?
+    var systemError: String?
     var splits = false
+    var needsPin = true
+    var canAsk = true
 
     var client: LockClient {
         LockClient(
             biometry: { .faceID },
+            canAskForThePerson: { self.canAsk },
+            needsPin: { self.needsPin },
             setUp: { pin in self.setUps.append(pin); return self.setUpError },
             unlock: { pin, onSplitting in
                 self.unlocks.append(pin)
                 if self.splits { onSplitting() }
                 return self.unlockOutcome(pin)
             },
-            unlockWithBiometry: { _ in self.biometryError },
+            unlockWithSystem: { _ in self.systemUnlocks += 1; return self.systemError },
             reset: { self.resets += 1; return nil }
         )
     }
@@ -78,19 +83,68 @@ struct LockModelTests {
         await model.submission?.value
     }
 
-    @Test func settingUpTakesTheSamePinTwice() async {
-        let model = model(.setUp)
+    @Test func aNewPinTakesTheSameSixDigitsTwiceAndThenIsDone() async {
+        let model = model(.change)
+        #expect(model.usesPin)
         #expect(model.prompt == .create)
-        #expect(model.biometry == nil)
         await type(Fixtures.pin, into: model)
         #expect(model.prompt == .confirm)
         #expect(model.pin.isEmpty)
+        #expect(!model.isDone)
         await type(Fixtures.pin, into: model)
         #expect(backend.setUps == [Fixtures.pin])
+        #expect(model.isDone)
+    }
+
+    @Test func aNewStoreIsSetUpBehindTheSystemPromptByItselfOnce() async {
+        let model = model(.setUp)
+        #expect(!model.usesPin)
+        await model.promptOnce()
+        await model.promptOnce()
+        #expect(backend.setUps == [nil])
+    }
+
+    @Test func withoutAPasscodeTheSetupOffersAPinOrGoesWithoutOne() async {
+        backend.canAsk = false
+        let model = model(.setUp)
+        #expect(model.usesPin)
+        await model.promptOnce()
+        #expect(backend.setUps.isEmpty, "nothing by itself: the person chooses")
+        await model.openWithSystem()
+        #expect(backend.setUps == [nil])
+
+        let withPin = self.model(.setUp)
+        await type(Fixtures.pin, into: withPin)
+        await type(Fixtures.pin, into: withPin)
+        #expect(backend.setUps == [nil, Fixtures.pin])
+    }
+
+    @Test func withoutAPinTheSystemPromptUnlocksByItselfOnceAndACancelSaysNothing() async {
+        backend.needsPin = false
+        backend.systemError = ""
+        let model = model(.unlock)
+        #expect(!model.usesPin)
+        await model.promptOnce()
+        await model.promptOnce()
+        #expect(backend.systemUnlocks == 1)
+        #expect(model.problem == nil)
+
+        backend.systemError = "Face ID is locked"
+        await model.openWithSystem()
+        #expect(model.problem == .other("Face ID is locked"))
+        #expect(backend.unlocks.isEmpty)
+    }
+
+    @Test func withAPinNothingIsPromptedByItself() async {
+        let model = model(.unlock)
+        #expect(model.usesPin)
+        await model.promptOnce()
+        await model.openWithSystem()
+        #expect(backend.systemUnlocks == 0)
     }
 
     @Test func aWeakPinIsRefusedBeforeTheConfirmation() async {
-        let model = model(.setUp)
+        let model = model(.change)
         await type("123456", into: model)
         #expect(model.problem == .weak(.predictable))
         #expect(model.prompt == .create)
@@ -98,7 +152,7 @@ struct LockModelTests {
     }
 
     @Test func aDifferentSecondPinStartsOver() async {
-        let model = model(.setUp)
+        let model = model(.change)
         await type(Fixtures.pin, into: model)
         await type("246801", into: model)
         #expect(model.problem == .mismatch)
@@ -108,11 +162,12 @@ struct LockModelTests {
 
     @Test func aFailedSetupStartsOverWithTheReason() async {
         backend.setUpError = "disk full"
-        let model = model(.setUp)
+        let model = model(.change)
         await type(Fixtures.pin, into: model)
         await type(Fixtures.pin, into: model)
         #expect(model.problem == .other("disk full"))
         #expect(model.prompt == .create)
+        #expect(!model.isDone)
     }
 
     @Test func onlyDigitsGoInAndTheSixthSendsThePin() async {
@@ -162,19 +217,6 @@ struct LockModelTests {
         let model = model(.unlock)
         await type(Fixtures.pin, into: model)
         #expect(!model.isSplitting)
-    }
-
-    @Test func faceIDIsOfferedOnceByItselfAndACancelSaysNothing() async {
-        backend.biometryError = ""
-        let model = model(.unlock)
-        #expect(model.biometry == .faceID)
-        await model.promptBiometryOnce()
-        await model.promptBiometryOnce()
-        #expect(model.problem == nil)
-
-        backend.biometryError = "Face ID is locked"
-        await model.unlockWithBiometry()
-        #expect(model.problem == .other("Face ID is locked"))
     }
 
     @Test func forgettingThePinResetsAndClearsTheMisses() async {

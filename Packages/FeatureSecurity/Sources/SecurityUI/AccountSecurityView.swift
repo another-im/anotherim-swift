@@ -56,21 +56,18 @@ public struct AccountSecurityView: View {
                     Text("Trust new devices automatically", bundle: .module)
                 }
                 .accessibilityIdentifier("security.blindTrust")
-                if model.devices.canSetAll {
-                    SetAllRow(devices: model.devices) { choice in Task { await model.setAll(choice) } }
-                }
                 ForEach(model.devices) { device in
-                    DeviceRow(
-                        device: device,
-                        onPick: { choice in Task { await model.setTrust(device, choice) } },
-                        onRemove: { Task { await model.remove(device) } }
-                    )
+                    DeviceRow(device: device, actions: DeviceActions(
+                        latest: { id in model.keys.devices.first { $0.id == id } },
+                        pick: { device, choice in Task { await model.setTrust(device, choice) } },
+                        remove: { device in Task { await model.remove(device) } }
+                    ))
                 }
                 if model.devices.isEmpty {
                     Text(model.isLoaded ? "No other devices yet." : "Reading your devices…", bundle: .module).foregroundStyle(.secondary)
                 }
             } header: {
-                Text("Other devices", bundle: .module)
+                DevicesHeader(title: Text("Other devices", bundle: .module), devices: model.devices) { choice in Task { await model.setAll(choice) } }
             } footer: {
                 Text("Blind trust applies to this account: new keys are trusted until you decide otherwise.", bundle: .module)
             }

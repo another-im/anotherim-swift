@@ -25,6 +25,9 @@ struct LiveRoot: View {
             }
         }
         .tint(.accent)
+        #if os(iOS)
+        .toggleStyle(.systemSwitch)
+        #endif
         .preferredColorScheme(appearance.colorScheme)
     }
 
@@ -34,7 +37,7 @@ struct LiveRoot: View {
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-        case .setupPin:
+        case .setUp:
             LockScreen(model: LockModel(mode: .setUp, client: .live(env)))
 
         case .locked:
@@ -99,7 +102,7 @@ extension ShellClients {
         return ShellClients(
             settings: .live(env), accounts: .live(env), onboarding: .live(env), chatList: chatList,
             conversation: conversation, compose: .live(env), details: .live(env, conversation: conversation, chatList: chatList),
-            media: .live(env, context: conversations, conversation: conversation), security: .live(env), calls: calls, callVideo: CallVideo.liveView(env),
+            media: .live(env, context: conversations, conversation: conversation), security: .live(env), lock: .newPin(env), calls: calls, callVideo: CallVideo.liveView(env),
             avatars: .live(env), call: calls.start
         )
     }

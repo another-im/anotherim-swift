@@ -58,7 +58,7 @@ private struct MacSettings: View {
     @State private var addingAccount = false
 
     var body: some View {
-        SettingsView(settings: .live(env), accounts: .live(env), security: .live(env), onAddAccount: { addingAccount = true })
+        SettingsView(settings: .live(env), accounts: .live(env), security: .live(env), lock: .newPin(env), onAddAccount: { addingAccount = true })
             .sheet(isPresented: $addingAccount) {
                 AddAccountView(client: .live(env))
                     .frame(minWidth: 460, minHeight: 560)

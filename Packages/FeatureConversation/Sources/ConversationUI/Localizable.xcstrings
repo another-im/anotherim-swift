@@ -7,6 +7,7 @@
     "%@ declined the invitation" : {},
     "%@ removed you from this group." : {},
     "%@ typing…" : {},
+    "%lld events" : {},
     "%lld in it" : {},
     "%lld members" : {
       "localizations" : {
@@ -63,13 +64,13 @@
     "Edit history" : {},
     "Editing" : {},
     "Encrypt" : {},
-    "Encrypted" : {},
     "Encryption" : {},
     "File" : {},
     "Forward" : {},
     "Forwarded from %@" : {},
     "Go to Message Field" : {},
     "Group call" : {},
+    "Hides them" : {},
     "Info" : {},
     "Invitation to a group" : {},
     "It is not stored on this device." : {},
@@ -124,6 +125,7 @@
     "Sent" : {},
     "Shows all of it" : {},
     "Shows one line" : {},
+    "Shows them" : {},
     "Slide left to cancel, up to lock" : {},
     "Someone in this group already uses your nickname." : {},
     "Status" : {},
@@ -160,6 +162,7 @@
     "away" : {},
     "busy" : {},
     "edited" : {},
+    "not encrypted" : {},
     "online" : {},
     "typing" : {},
     "typing…" : {}

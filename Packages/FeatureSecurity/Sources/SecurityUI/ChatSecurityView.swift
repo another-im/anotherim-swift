@@ -4,8 +4,8 @@ import AnotherModelsFixtures
 import SecurityCore
 import SwiftUI
 
-/// A chat's encryption: the switch, the peer's devices with a trust picker
-/// each (or every member's in a room, with its OMEMO version and who stopped
+/// A chat's encryption: the switch, the peer's devices, each opening its
+/// page with its key and trust (or every member's in a room, with its OMEMO version and who stopped
 /// the last send), and this device's key with the way to compare keys.
 /// Pushed after the chat's details on a phone, a sheet beside the inspector.
 public struct ChatSecurityView: View {
@@ -137,16 +137,13 @@ public struct ChatSecurityView: View {
 
     @ViewBuilder private var devices: some View {
         Section {
-            if model.devices.canSetAll {
-                SetAllRow(devices: model.devices) { choice in Task { await model.setAll(choice) } }
-            }
             ForEach(model.devices) { device in row(device) }
             if model.devices.isEmpty {
                 // A row from the start: an empty section has no views, and so no task.
                 Text(!model.isLoaded ? "Reading their keys…" : model.inactive.isEmpty ? "No keys seen for this contact yet." : "None of their devices is in use now.", bundle: .module).foregroundStyle(.secondary)
             }
         } header: {
-            Text("Their devices", bundle: .module)
+            DevicesHeader(title: Text("Their devices", bundle: .module), devices: model.devices) { choice in Task { await model.setAll(choice) } }
         } footer: {
             Text("Compare a fingerprint with the one their device shows before you trust it.", bundle: .module)
         }
@@ -170,11 +167,12 @@ public struct ChatSecurityView: View {
     }
 
     private func row(_ device: KeyDevice) -> some View {
-        DeviceRow(
-            device: device,
-            onPick: { choice in Task { await model.setTrust(device, choice) } },
-            onAccept: { Task { await model.acceptKey(device) } }
-        )
+        DeviceRow(device: device, actions: DeviceActions(
+            latest: { id in model.security.devices.first { $0.id == id } },
+            pick: { device, choice in Task { await model.setTrust(device, choice) } },
+            accept: { device in Task { await model.acceptKey(device) } },
+            compare: security.room == nil ? model : nil
+        ))
     }
 
     // MARK: A room's members

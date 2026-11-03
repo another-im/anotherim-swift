@@ -250,6 +250,8 @@ enum AppPresenceKey {
 @MainActor
 struct PresenceKeys {
     var isAvailable: @MainActor () -> Bool
+    /// Face ID, Touch ID or Optic ID is set up and this app may use it.
+    var hasBiometrics: @MainActor () -> Bool
     var isHardwareBacked: @MainActor () -> Bool
     var authenticate: @MainActor (LAContext, LAPolicy, String) async throws -> Void
     var load: @MainActor (LAContext) throws -> Data?
@@ -258,6 +260,7 @@ struct PresenceKeys {
 
     static let system = PresenceKeys(
         isAvailable: { AppPresenceKey.isAvailable },
+        hasBiometrics: { LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) },
         isHardwareBacked: { AppPresenceKey.isHardwareBacked },
         authenticate: { context, policy, reason in
             try await AppPresenceKey.authenticate(context, policy: policy, reason: reason)

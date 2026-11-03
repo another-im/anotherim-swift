@@ -5,21 +5,23 @@ import SwiftUI
 
 /// A message's words: XEP-0393 styling as libtacky parsed it (bold,
 /// italic, strike, code, quotes, code blocks), links found in the text, and
-/// mentions marked. Selectable on the Mac.
+/// mentions marked. Selectable on the Mac. `trailer` closes the last
+/// line (the footer's clear copy) when the words end in one.
 struct BodyText: View {
     let message: MessageItem
     let ink: Color
+    var trailer: Text?
 
     var body: some View {
         Group {
             if let blocks = message.styled, !blocks.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
-                    ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
-                        BlockView(block: block, ink: ink)
+                    ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
+                        BlockView(block: block, ink: ink, trailer: index == blocks.count - 1 ? trailer : nil)
                     }
                 }
             } else {
-                Text(Self.plain(message.body, mentions: message.mentions, ink: ink))
+                Text(Self.plain(message.body, mentions: message.mentions, ink: ink)) + (trailer ?? Text(verbatim: ""))
             }
         }
         .font(.messageBody)
@@ -28,6 +30,23 @@ struct BodyText: View {
         #if os(macOS)
         .textSelection(.enabled)
         #endif
+    }
+
+    /// The words end in a line of text (not a quote or a code block).
+    static func endsInLine(_ message: MessageItem) -> Bool {
+        guard let last = message.styled?.last else { return true }
+        if case .plain = last { return true }
+        return false
+    }
+
+    /// The words' first letter is Hebrew or Arabic script (and so, by the
+    /// Unicode rules, their paragraph runs right to left).
+    static func isRightToLeft(_ body: String) -> Bool {
+        guard let first = body.unicodeScalars.first(where: \.properties.isAlphabetic) else { return false }
+        switch first.value {
+        case 0x0590 ... 0x08FF, 0xFB1D ... 0xFDFF, 0xFE70 ... 0xFEFF: return true
+        default: return false
+        }
     }
 
     /// Plain words with their links and mentions (code points into the body).
@@ -74,11 +93,12 @@ struct BodyText: View {
 private struct BlockView: View {
     let block: StyledBlock
     let ink: Color
+    var trailer: Text?
 
     var body: some View {
         switch block {
         case .plain(let runs):
-            Text(Self.line(runs, ink: ink))
+            Text(Self.line(runs, ink: ink)) + (trailer ?? Text(verbatim: ""))
 
         case .quote(let blocks):
             HStack(alignment: .top, spacing: Space.small) {

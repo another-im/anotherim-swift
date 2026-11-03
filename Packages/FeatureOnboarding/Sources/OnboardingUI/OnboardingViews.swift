@@ -29,6 +29,7 @@ public struct WelcomeView: View {
                 }
                 .scrollBounceBehavior(.basedOnSize)
             }
+            .background { WallpaperBackground(.pattern).ignoresSafeArea() }
             #if os(iOS)
             .toolbar(.hidden, for: .navigationBar)
             #endif

@@ -32,6 +32,8 @@ struct TranscriptView: View {
     @State private var visible: [String] = []
     @State private var atBottom = true
     @State private var scrolling = false
+    /// The floating day: on while the reader scrolls, and a second after.
+    @State private var showsDate = false
     @State private var width: CGFloat = 400
     @State private var nearTop = false
     @State private var nearBottom = false
@@ -115,6 +117,13 @@ struct TranscriptView: View {
             follow()
         }
         .onChange(of: model.window.jumpedTo?.revision) { _, _ in land() }
+        // A timer, cancelled by the next change of `scrolling` (not a request: nothing is lost).
+        .task(id: scrolling) {
+            if !scrolling {
+                guard (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+            }
+            withAnimation(.easeInOut(duration: 0.25)) { showsDate = scrolling }
+        }
         .onChange(of: model.typing) { _, typing in
             if !typing.isEmpty, model.isFollowing { scroller?.scrollTo("typing") }
         }
@@ -147,6 +156,7 @@ struct TranscriptView: View {
             if row.unreadAbove { UnreadDivider() }
             switch row.item {
             case .event(let message): EventRowView(message: message, onCall: onCall)
+            case .notices(let notices): NoticesRow(notices: notices, onCall: onCall)
             case .message(let bubble): MessageCell(row: bubble)
             }
         }
@@ -191,7 +201,8 @@ struct TranscriptView: View {
     }
 
     private func land() {
-        guard let key = model.window.jumpedTo?.key, let id = model.window.messages.first(where: { $0.key == key })?.id else { return }
+        // Folded notices go by their newest's id.
+        guard let key = model.window.jumpedTo?.key, let id = model.rows.first(where: { $0.messages.contains { $0.key == key } })?.id else { return }
         model.isFollowing = false
         Task { @MainActor in scroller?.scrollTo(id, anchor: .center) }
     }
@@ -208,7 +219,7 @@ struct TranscriptView: View {
 
     @ViewBuilder
     private var floatingDate: some View {
-        if scrolling, let first = visible.first,
+        if showsDate, let first = visible.first,
            let message = model.window.messages.first(where: { $0.id == first }) {
             Pill(floating: true) { Text(verbatim: TimeText().dayLabel(message.date)).font(.systemPill.weight(.semibold)).foregroundStyle(.systemMessageText) }
                 .padding(.top, Space.small)

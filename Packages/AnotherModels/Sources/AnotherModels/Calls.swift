@@ -186,6 +186,9 @@ public struct CallsClient: Sendable {
     public var state: @MainActor @Sendable () -> CallsState
     public var stateChanges: @MainActor @Sendable () -> AsyncStream<CallsState>
     public var perform: @MainActor @Sendable (_ action: CallAction) async throws -> Void
+    /// Every enabled account's contacts who can be called (not ourselves, not
+    /// the blocked), for New Call.
+    public var contacts: @MainActor @Sendable () async -> [ContactHit]
 
     public init(
         history: @escaping @MainActor @Sendable (CallItem?) async throws -> [CallItem],
@@ -194,9 +197,10 @@ public struct CallsClient: Sendable {
         start: @escaping @MainActor @Sendable (ChatID, Bool) -> Void,
         state: @escaping @MainActor @Sendable () -> CallsState,
         stateChanges: @escaping @MainActor @Sendable () -> AsyncStream<CallsState>,
-        perform: @escaping @MainActor @Sendable (CallAction) async throws -> Void
+        perform: @escaping @MainActor @Sendable (CallAction) async throws -> Void,
+        contacts: @escaping @MainActor @Sendable () async -> [ContactHit] = { [] }
     ) {
         (self.history, self.historyChanges, self.delete, self.start) = (history, historyChanges, delete, start)
-        (self.state, self.stateChanges, self.perform) = (state, stateChanges, perform)
+        (self.state, self.stateChanges, self.perform, self.contacts) = (state, stateChanges, perform, contacts)
     }
 }

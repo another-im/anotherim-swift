@@ -19,17 +19,21 @@ public struct SettingsView: View {
     private let onClose: (() -> Void)?
     private let accountSecurity: ((String) -> AnyView)?
     private let appCertificates: AnyView?
+    private let newPin: NewPin?
 
     /// `onAddAccount`: the app opens the sign-in (another feature's screen).
     /// `accountSecurity`: an account's keys and certificates, a page of its
     /// own; `appCertificates`: the app's accepted certificates, a section of
     /// Security (both the security feature's, from the app). `onClose`: the
     /// settings are a sheet (an iPad's), with a button that closes it.
+    /// `newPin`: the lock feature's screen that makes a PIN, shown in a
+    /// sheet, which calls its argument when the PIN is set.
     public init(
         settings: SettingsClient, accounts: AccountsClient, onAddAccount: (() -> Void)? = nil, onClose: (() -> Void)? = nil,
-        accountSecurity: ((String) -> AnyView)? = nil, appCertificates: AnyView? = nil
+        accountSecurity: ((String) -> AnyView)? = nil, appCertificates: AnyView? = nil, newPin: NewPin? = nil
     ) {
         (self.onAddAccount, self.onClose, self.accountSecurity, self.appCertificates) = (onAddAccount, onClose, accountSecurity, appCertificates)
+        self.newPin = newPin
         _model = State(initialValue: SettingsModel(client: settings))
         _accounts = State(initialValue: AccountsListModel(client: accounts))
         accountsClient = accounts
@@ -59,7 +63,7 @@ public struct SettingsView: View {
             }
             .tabItem { row("Accounts", "at") }
             PrivacyForm(model: model).tabItem { row("Privacy", "hand.raised") }
-            SecurityForm(model: model, certificates: appCertificates).tabItem { row("Security", "lock.shield") }
+            SecurityForm(model: model, certificates: appCertificates, newPin: newPin).tabItem { row("Security", "lock.shield") }
             AppearanceForm(model: model).tabItem { row("Appearance", "paintpalette") }
             DataForm(model: model).tabItem { row("Data and Storage", "arrow.down.circle") }
             AboutForm(model: model).tabItem { row("About", "info.circle") }
@@ -75,7 +79,7 @@ public struct SettingsView: View {
                 Section {
                     NavigationLink { PrivacyForm(model: model) } label: { row("Privacy", "hand.raised") }
                         .accessibilityIdentifier("settings.privacy")
-                    NavigationLink { SecurityForm(model: model, certificates: appCertificates) } label: { row("Security", "lock.shield") }
+                    NavigationLink { SecurityForm(model: model, certificates: appCertificates, newPin: newPin) } label: { row("Security", "lock.shield") }
                         .accessibilityIdentifier("settings.security")
                 }
                 Section {
@@ -143,12 +147,44 @@ private struct PrivacyForm: View {
     }
 }
 
+/// The lock feature's new-PIN screen; its argument is called once the PIN is set.
+public typealias NewPin = (_ done: @escaping () -> Void) -> AnyView
+
 private struct SecurityForm: View {
     let model: SettingsModel
     let certificates: AnyView?
+    let newPin: NewPin?
+    @State private var makingPin = false
 
     var body: some View {
         Form {
+            if let newPin {
+                Section {
+                    Toggle(isOn: Binding(
+                        get: { model.pinEnabled ?? false },
+                        set: { on in
+                            if on { makingPin = true } else { Task { await model.turnPinOff() } }
+                        }
+                    )) {
+                        Text("App PIN", bundle: .module)
+                    }
+                    .disabled(model.pinEnabled == nil)
+                    .accessibilityIdentifier("settings.pin")
+                    // On the row: a Section's modifiers go to its rows, and a sheet there never shows.
+                    .sheet(isPresented: $makingPin) {
+                        newPin {
+                            makingPin = false
+                            Task { await model.pinChanged() }
+                        }
+                    }
+                    if model.pinEnabled == true {
+                        Button { makingPin = true } label: { Text("Change PIN", bundle: .module) }
+                            .accessibilityIdentifier("settings.pin.change")
+                    }
+                } footer: {
+                    Text("Six digits asked for after Face ID, Touch ID or the passcode, as a second lock on your messages here.", bundle: .module)
+                }
+            }
             Section {
                 Picker(selection: Binding(
                     get: { model.autolock ?? 0 },
@@ -162,7 +198,7 @@ private struct SecurityForm: View {
                 }
                 .disabled(model.autolock == nil)
             } footer: {
-                Text("The PIN is asked again when you come back after this long away. A call answered from the lock screen opens only what the call needs.", bundle: .module)
+                Text("The app locks again when you come back after this long away. A call answered from the lock screen opens only what the call needs.", bundle: .module)
             }
             Section {
                 Button {
@@ -209,13 +245,13 @@ private struct SecurityForm: View {
 
     private var biometryNote: Text {
         #if os(iOS)
-        let unavailable = Text("Not set up on this device, or not allowed for this app in Settings. The PIN always works.", bundle: .module)
+        let unavailable = Text("Not set up on this device, or not allowed for this app in Settings. The passcode always works.", bundle: .module)
         #else
-        let unavailable = Text("Not set up on this device, or not allowed for this app in System Settings. The PIN always works.", bundle: .module)
+        let unavailable = Text("Not set up on this Mac, or not allowed for this app in System Settings. Your Mac's password always works.", bundle: .module)
         #endif
         return model.biometry == nil
             ? unavailable
-            : Text("Your messages open only with you here: the PIN with Face ID, Touch ID or the passcode, or the biometric alone. Calls can still be answered from the lock screen.", bundle: .module)
+            : Text("Your messages open only with you here: Face ID, Touch ID or the passcode. Calls can still be answered from the lock screen.", bundle: .module)
     }
 
     @ViewBuilder
@@ -228,7 +264,7 @@ private struct SecurityForm: View {
             Text("This device has no Secure Enclave, so the key that opens your messages is not hardware-protected here.", bundle: .module)
 
         case .noPasscode:
-            Text("This device has no passcode, so it cannot ask for you: your messages open with the PIN and this device's key alone. Turn the passcode on, and the next unlock gives them a key only you can open.", bundle: .module)
+            Text("This device has no passcode, so it cannot ask for you: your messages open with this device's key, and the app's PIN if you turn it on. Turn the passcode on, and the next unlock gives them a key only you can open.", bundle: .module)
         }
     }
 }
@@ -236,7 +272,7 @@ private struct SecurityForm: View {
 private struct AppearanceForm: View {
     @Bindable var model: SettingsModel
     /// Read by every chat (`Wallpaper.storageKey`).
-    @AppStorage(Wallpaper.storageKey) private var wallpaper = Wallpaper.plain
+    @AppStorage(Wallpaper.storageKey) private var wallpaper = Wallpaper.standard
 
     var body: some View {
         Form {
@@ -252,7 +288,11 @@ private struct AppearanceForm: View {
                 Picker(selection: $wallpaper) {
                     ForEach(Wallpaper.allCases, id: \.self) { choice in
                         Label {
-                            Text(choice == .plain ? "Plain" : "Gradient", bundle: .module)
+                            switch choice {
+                            case .pattern: Text("Pattern", bundle: .module)
+                            case .gradient: Text("Gradient", bundle: .module)
+                            case .plain: Text("Plain", bundle: .module)
+                            }
                         } icon: {
                             WallpaperBackground(choice).frame(width: 28, height: 28).clipShape(.rect(cornerRadius: 6))
                         }

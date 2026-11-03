@@ -6,11 +6,14 @@ import ChatDetailsCore
 import SwiftUI
 
 /// A chat's details: an inspector beside the chat on the Mac and a wide
-/// iPad, a page pushed after it on a phone. The contact or the room at the
-/// top, calls and mute as tiles, then what the roster or the room says,
-/// encryption, the room's people (each a card of what we may do to them),
-/// its running for those who may, and the ways out. What belongs to another
-/// feature is the shell's: a call, the keys to review, the invitation
+/// iPad, a page pushed after it on a phone. As the messengers have it: the
+/// contact or the room at the top with a row of tiles (calls, mute, search,
+/// invite), then what they say of themselves, the media, encryption, the
+/// room's people (each a card of what we may do to them), its running for
+/// those who may, our part in a contact's status, and the ways out last. The
+/// technical (copy the address, fetch the picture again) is in the toolbar's
+/// menu, renaming behind Edit. What belongs to another feature is the
+/// shell's: a call, the chat's search, the keys to review, the invitation
 /// picker, the media, a chat with someone. `focus`, a nick, opens that
 /// person's card once the room is read (a sender tapped in the chat).
 public struct ChatDetailsView: View {
@@ -19,7 +22,10 @@ public struct ChatDetailsView: View {
     public typealias InvitePicker = (_ members: [String], _ note: Text?, _ onDone: @escaping ([String]) -> Void) -> AnyView
 
     @State private var model: ChatDetailsModel
-    let onCall: ((Bool) -> Void)?
+    /// Call someone (the contact, or a room's member), by address; video or not.
+    let onCall: ((_ jid: String, _ video: Bool) -> Void)?
+    /// The chat's own search, which lives with the chat.
+    let onSearch: (() -> Void)?
     let onSecurity: (() -> Void)?
     let invitePicker: InvitePicker?
     /// The chat's media (the shell's, from the media feature), under the top.
@@ -29,9 +35,8 @@ public struct ChatDetailsView: View {
     let onGone: () -> Void
     let focus: String?
 
-    @State private var rosterName = ""
-    @FocusState private var editsName: Bool
     @State private var focused = false
+    @State private var renaming = false
     @State private var editing: Edit?
     @State private var draft = ""
     @State private var confirming: Confirm?
@@ -53,12 +58,12 @@ public struct ChatDetailsView: View {
     }
 
     public init(
-        model: ChatDetailsModel, onCall: ((Bool) -> Void)? = nil, onSecurity: (() -> Void)? = nil,
-        invitePicker: InvitePicker? = nil, media: AnyView? = nil,
+        model: ChatDetailsModel, onCall: ((_ jid: String, _ video: Bool) -> Void)? = nil, onSearch: (() -> Void)? = nil,
+        onSecurity: (() -> Void)? = nil, invitePicker: InvitePicker? = nil, media: AnyView? = nil,
         onMessage: ((String) -> Void)? = nil, onGone: @escaping () -> Void = {}, focus: String? = nil
     ) {
         _model = State(initialValue: model)
-        (self.onCall, self.onSecurity, self.invitePicker, self.media) = (onCall, onSecurity, invitePicker, media)
+        (self.onCall, self.onSearch, self.onSecurity, self.invitePicker, self.media) = (onCall, onSearch, onSecurity, invitePicker, media)
         (self.onMessage, self.onGone, self.focus) = (onMessage, onGone, focus)
     }
 
@@ -68,13 +73,13 @@ public struct ChatDetailsView: View {
     public var body: some View {
         Form {
             top
-            if !header.isSelf { info }
+            about
             if let media { media }
-            if let room = details.room { roomSection(room) }
-            if let contact = details.contact { contactSections(contact) }
             if !header.isSelf { encryption }
             if header.isRoom { members }
             if let room = details.room { running(room) }
+            if let contact = details.contact { status(contact) }
+            account
             exits
         }
         .formStyle(.grouped)
@@ -82,8 +87,8 @@ public struct ChatDetailsView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
+        .toolbar { toolbar }
         .task { await model.follow() }
-        .onChange(of: details.contact?.rosterName, initial: true) { _, name in rosterName = name ?? "" }
         .onChange(of: model.isGone) { _, gone in if gone { onGone() } }
         .onChange(of: model.details, initial: true) { openFocusedCard() }
         .alert(Text("Not done", bundle: .module), isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
@@ -124,9 +129,10 @@ public struct ChatDetailsView: View {
             invitePicker?(model.memberJIDs, inviteNote) { jids in Task { await model.invite(jids) } }
         }
         .sheet(item: $member) { target in
-            MemberCard(target: target, model: model, onMessage: onMessage)
+            MemberCard(target: target, model: model, onMessage: onMessage, onCall: onCall)
                 .presentationDetents([.medium, .large])
         }
+        .sheet(isPresented: $renaming) { RenameSheet(model: model) }
         .sheet(isPresented: $showsSettings) { RoomSettingsSheet(model: model) }
         .sheet(isPresented: $showsBanned) { BannedSheet(model: model) }
         .alert(Text("Delete \(header.title) for everyone?", bundle: .module), isPresented: $destroying) {
@@ -153,40 +159,96 @@ public struct ChatDetailsView: View {
                         onRemove: { Task { await model.setRoomAvatar(nil) } }
                     )
                     Text(verbatim: header.title).font(.title2.weight(.semibold)).multilineTextAlignment(.center)
-                    Text(verbatim: model.chat.jid).font(.subheadline).foregroundStyle(.secondary)
+                    presenceLine?.font(.subheadline).foregroundStyle(.secondary)
                 } else {
-                    PeerHeader(
-                        Text(verbatim: header.title), subtitle: header.isSelf ? nil : Text(verbatim: model.chat.jid),
-                        avatar: avatar, size: .large
-                    )
+                    PeerHeader(Text(verbatim: header.title), subtitle: presenceLine, avatar: avatar, size: .large)
                 }
-                if let status { status.font(.subheadline).foregroundStyle(.secondary) }
-                if let words = details.contact?.status, !words.isEmpty {
-                    Text(verbatim: words).font(.subheadline).multilineTextAlignment(.center)
+                if !header.isSelf {
+                    Text(verbatim: model.chat.jid).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
             }
             .frame(maxWidth: .infinity)
             .textSelection(.enabled)
-            if !header.isSelf { tiles }
+            if !header.isSelf || onSearch != nil { tiles }
         }
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
     }
 
+    /// The row of equal tiles under the name: what one does with a chat
+    /// most, as the messengers put it there. A room's call is audio, as its
+    /// header's.
     private var tiles: some View {
         HStack(spacing: Space.small) {
-            if let onCall, header.callable, !header.isRoom, header.lock != .blocked {
-                ActionButton(Text("Audio", bundle: .module), systemImage: "phone") { onCall(false) }
-                ActionButton(Text("Video", bundle: .module), systemImage: "video") { onCall(true) }
+            // A contact's calls stay in the row while they cannot be made
+            // (offline, no device that takes calls), dimmed, so the row keeps
+            // its shape.
+            if let onCall, model.canBeCalled {
+                Group {
+                    ActionButton(Text("Audio", bundle: .module), systemImage: "phone") { onCall(model.chat.jid, false) }
+                        .accessibilityIdentifier("details.audio")
+                    ActionButton(Text("Video", bundle: .module), systemImage: "video") { onCall(model.chat.jid, true) }
+                        .accessibilityIdentifier("details.video")
+                }
+                .disabled(!model.canCall)
             }
-            ActionMenu(muteTitle, systemImage: muteSymbol) {
-                MuteMenu(
-                    isMuted: details.mute != nil, level: details.notify, inline: true,
-                    onMute: { duration in Task { await model.mute(duration) } },
-                    onNotify: { level in Task { await model.setNotify(level) } }
-                )
+            if model.canGroupCall {
+                ActionButton(header.roomCall == nil ? Text("Call", bundle: .module) : Text("Join", bundle: .module), systemImage: "phone") {
+                    Task { await model.groupCall(video: false) }
+                }
+                .accessibilityIdentifier("details.groupcall")
+            }
+            if !header.isSelf {
+                ActionMenu(muteTitle, systemImage: muteSymbol) {
+                    MuteMenu(
+                        isMuted: details.mute != nil, level: details.notify, inline: true,
+                        onMute: { duration in Task { await model.mute(duration) } },
+                        onNotify: { level in Task { await model.setNotify(level) } }
+                    )
+                }
+                .accessibilityIdentifier("details.mute")
+            }
+            if let onSearch {
+                ActionButton(Text("Search", bundle: .module), systemImage: "magnifyingglass", action: onSearch)
+                    .accessibilityIdentifier("details.search")
+            }
+            if details.room?.canInvite == true, invitePicker != nil {
+                ActionButton(Text("Invite", bundle: .module), systemImage: "person.badge.plus") { inviting = true }
+                    .accessibilityIdentifier("details.invite")
             }
         }
+    }
+
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        if details.contact?.inRoster == true {
+            ToolbarItem(placement: .primaryAction) {
+                Button { renaming = true } label: { Text("Edit", bundle: .module) }
+                    .accessibilityIdentifier("details.edit")
+            }
+        }
+        if !header.isSelf {
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    Button { PlatformPasteboard.copy(model.chat.jid) } label: {
+                        Label { Text("Copy address", bundle: .module) } icon: { Image(systemName: "doc.on.doc") }
+                    }
+                    .accessibilityIdentifier("details.copy")
+                    Button { Task { await model.refreshAvatar() } } label: {
+                        Label { Text("Refresh picture", bundle: .module) } icon: { Image(systemName: "arrow.clockwise") }
+                    }
+                    .accessibilityIdentifier("details.refresh")
+                } label: {
+                    Label { Text("More", bundle: .module) } icon: { Image(systemName: moreSymbol) }
+                }
+                .accessibilityIdentifier("details.more")
+            }
+        }
+    }
+
+    /// The glass circle draws its own ring on 26; before, the symbol has it.
+    private var moreSymbol: String {
+        if #available(iOS 26, macOS 26, *) { return "ellipsis" }
+        return "ellipsis.circle"
     }
 
     /// A room that tells of mentions only is muted on the wire; it says so.
@@ -209,7 +271,7 @@ public struct ChatDetailsView: View {
         return nil
     }
 
-    private var status: Text? {
+    private var presenceLine: Text? {
         switch header.status {
         case .presence(.online): Text("online", bundle: .module)
         case .presence(.away): Text("away", bundle: .module)
@@ -221,19 +283,22 @@ public struct ChatDetailsView: View {
         }
     }
 
-    /// Which of our accounts this is, the address to copy, the picture to fetch again.
-    private var info: some View {
-        Section {
-            LabeledContent { Text(verbatim: model.chat.account) } label: { Text("Account", bundle: .module) }
-            Button { PlatformPasteboard.copy(model.chat.jid) } label: {
-                Label { Text("Copy address", bundle: .module) } icon: { Image(systemName: "doc.on.doc") }
-            }
-            .accessibilityIdentifier("details.copy")
-            Button { Task { await model.refreshAvatar() } } label: {
-                Label { Text("Refresh picture", bundle: .module) } icon: { Image(systemName: "arrow.clockwise") }
+    /// What they say of themselves: a contact's status message, a room's
+    /// description, topic and our nickname there.
+    @ViewBuilder private var about: some View {
+        if let words = details.contact?.status, !words.isEmpty {
+            Section { Text(verbatim: words).textSelection(.enabled) }
+        }
+        if let room = details.room { roomSection(room) }
+    }
+
+    /// Which of our accounts the chat is on, when there is more than one.
+    @ViewBuilder private var account: some View {
+        if details.otherAccounts {
+            Section {
+                LabeledContent { Text(verbatim: model.chat.account) } label: { Text("Account", bundle: .module) }
             }
         }
-        .tint(.primary)
     }
 
     // MARK: Room
@@ -272,21 +337,8 @@ public struct ChatDetailsView: View {
 extension ChatDetailsView {
     // MARK: Contact
 
-    @ViewBuilder private func contactSections(_ contact: ContactDetails) -> some View {
-        if contact.inRoster {
-            Section {
-                TextField(text: $rosterName, prompt: Text(verbatim: contact.ownName ?? header.title)) { Text("Name", bundle: .module) }
-                    .focused($editsName)
-                    .onSubmit(saveName)
-                    .onChange(of: editsName) { _, editing in if !editing { saveName() } }
-                    .onDisappear(perform: saveName)
-                    .submitLabel(.done)
-            } header: {
-                Text("Name", bundle: .module)
-            } footer: {
-                if let own = contact.ownName { Text("They call themselves \(own).", bundle: .module) }
-            }
-        }
+    /// Who sees whose status, and what we may ask or take back.
+    private func status(_ contact: ContactDetails) -> some View {
         Section {
             if contact.asksUs {
                 LabeledContent {
@@ -333,11 +385,6 @@ extension ChatDetailsView {
         }
     }
 
-    private func saveName() {
-        let name = rosterName
-        Task { await model.rename(name) }
-    }
-
     // MARK: Encryption
 
     private var encryption: some View {
@@ -367,11 +414,6 @@ extension ChatDetailsView {
 
     @ViewBuilder private var members: some View {
         Section {
-            if details.room?.canInvite == true, invitePicker != nil {
-                Button { inviting = true } label: {
-                    Label { Text("Invite", bundle: .module) } icon: { Image(systemName: "person.badge.plus") }
-                }
-            }
             if let link = URL(string: "xmpp:\(model.chat.jid)?join") {
                 ShareLink(item: link) {
                     Label { Text("Share invitation link", bundle: .module) } icon: { Image(systemName: "link") }
@@ -541,14 +583,90 @@ extension ChatDetailsView {
     }
 }
 
+/// The roster's name for a contact, behind Edit: Save or Return keeps it,
+/// Cancel leaves it as it was.
+struct RenameSheet: View {
+    let model: ChatDetailsModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @FocusState private var focused: Bool
+
+    private var contact: ContactDetails? { model.details.contact }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField(text: $name, prompt: Text(verbatim: contact?.ownName ?? model.header.title)) { Text("Name", bundle: .module) }
+                        .focused($focused)
+                        .onSubmit(save)
+                        .submitLabel(.done)
+                        .accessibilityIdentifier("details.name")
+                } footer: {
+                    if let own = contact?.ownName { Text("They call themselves \(own).", bundle: .module) }
+                }
+            }
+            .formStyle(.grouped)
+            .disabled(model.isWorking)
+            .navigationTitle(Text("Edit Contact", bundle: .module))
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    CloseButton(fallback: Text("Cancel", bundle: .module)) { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    ConfirmButton(Text("Save", bundle: .module), action: save)
+                        .accessibilityIdentifier("details.name.save")
+                }
+            }
+            .onAppear {
+                name = contact?.rosterName ?? ""
+                focused = true
+            }
+            .modifier(ErrorAlert(model: model))
+        }
+        .presentationDetents([.medium])
+        #if os(macOS)
+        .frame(minWidth: 360, minHeight: 200)
+        #endif
+    }
+
+    private func save() {
+        let name = name
+        Task {
+            await model.rename(name)
+            if model.error == nil { dismiss() }
+        }
+    }
+}
+
 #Preview("Contact") {
     NavigationStack {
-        ChatDetailsView(model: ChatDetailsModel(chat: ChatID(account: Fixtures.account, jid: Fixtures.alice.jid), client: .fixture(), header: Fixtures.aliceHeader), onCall: { _ in })
+        ChatDetailsView(
+            model: ChatDetailsModel(chat: ChatID(account: Fixtures.account, jid: Fixtures.alice.jid), client: .fixture(), header: Fixtures.aliceHeader),
+            onCall: { _, _ in }, onSearch: {}
+        )
     }
+}
+
+#Preview("Contact, dark") {
+    NavigationStack {
+        ChatDetailsView(
+            model: ChatDetailsModel(chat: ChatID(account: Fixtures.account, jid: Fixtures.alice.jid), client: .fixture(), header: Fixtures.aliceHeader),
+            onCall: { _, _ in }, onSearch: {}
+        )
+    }
+    .preferredColorScheme(.dark)
 }
 
 #Preview("Group") {
     NavigationStack {
-        ChatDetailsView(model: ChatDetailsModel(chat: ChatID(account: Fixtures.account, jid: "hiking.club@conference.example.org"), client: .fixture(), header: ChatHeader(title: "Hiking club", isRoom: true)))
+        ChatDetailsView(
+            model: ChatDetailsModel(chat: ChatID(account: Fixtures.account, jid: "hiking.club@conference.example.org"), client: .fixture(), header: ChatHeader(title: "Hiking club", isRoom: true)),
+            onCall: { _, _ in }, onSearch: {}, invitePicker: { _, _, _ in AnyView(EmptyView()) }
+        )
     }
+    .preferredColorScheme(.dark)
 }

@@ -4,7 +4,9 @@ import AnotherModels
 import SettingsCore
 import SwiftUI
 
-/// The accounts on the settings root: each with its connection, opening its page.
+/// The accounts on the settings root, first of all as "you" is in Signal
+/// and Telegram: a card each, its picture, name, address and connection,
+/// opening its profile; Add Account under them.
 struct AccountsSection: View {
     let model: AccountsListModel
     let client: AccountsClient
@@ -18,13 +20,17 @@ struct AccountsSection: View {
                     AccountView(model: AccountModel(jid: account.jid, client: client), client: client, security: security)
                 } label: {
                     HStack(spacing: Space.medium) {
-                        AvatarView(Avatar(name: account.name, jid: account.jid), size: AvatarSize.list)
+                        AvatarView(
+                            Avatar(name: account.name, jid: account.jid, image: client.avatar(account.jid).flatMap(Image.init(data:))),
+                            size: AvatarSize.header
+                        )
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(verbatim: account.name).font(.listTitle)
-                            Text(verbatim: account.jid).font(.listPreview).foregroundStyle(.secondary)
+                            Text(verbatim: account.name).font(.title3.weight(.semibold)).lineLimit(1)
+                            Text(verbatim: account.jid).font(.listPreview).foregroundStyle(.secondary).lineLimit(1)
                             ConnectionLabel(connection: account.connection)
                         }
                     }
+                    .padding(.vertical, Space.tight)
                 }
                 .accessibilityIdentifier("settings.account.\(account.jid)")
             }
@@ -34,8 +40,6 @@ struct AccountsSection: View {
                     .tint(.primary)
                     .accessibilityIdentifier("settings.addAccount")
             }
-        } header: {
-            Text("Accounts", bundle: .module)
         }
         .task { await model.watch() }
     }
@@ -87,18 +91,17 @@ private struct SecurityPage: View, Equatable {
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.jid == rhs.jid }
 }
 
-/// One account: profile, status, connection, and the ways to remove it.
+/// One account's profile: its picture, name, address and status, then the
+/// account itself (connection, server, passwords, removal), its keys and
+/// certificates, and the people it blocks, each a page of its own.
 struct AccountView: View {
     @State private var model: AccountModel
     let client: AccountsClient
     let security: ((String) -> AnyView)?
     @Environment(\.dismiss) private var dismiss
-    @State private var confirming: Confirmation?
-
-    private enum Confirmation: Identifiable {
-        case clearHistory, remove, delete
-        var id: Self { self }
-    }
+    /// The account page is open (on top, or under a page of its own): its
+    /// alert, not this one, says what went wrong, so only one asks.
+    @State private var showsAccount = false
 
     init(model: AccountModel, client: AccountsClient, security: ((String) -> AnyView)?) {
         _model = State(initialValue: model)
@@ -109,23 +112,27 @@ struct AccountView: View {
         Form {
             if let details = model.details {
                 profile(details)
-                status(details)
-                connection(details)
+                status
                 Section {
-                    NavigationLink { BlockedView(model: BlockedModel(jid: model.jid, client: client)) } label: {
-                        row("Blocked Contacts", "hand.raised.slash")
+                    NavigationLink {
+                        AccountSettingsView(model: model, client: client).onAppear { showsAccount = true }
+                    } label: {
+                        LabeledContent {
+                            ConnectionLabel(connection: details.account.connection)
+                        } label: {
+                            row("Account", "at")
+                        }
                     }
-                    .accessibilityIdentifier("settings.account.blocked")
-                    NavigationLink { ServerView(jid: model.jid, client: client) } label: {
-                        row("Server", "server.rack")
-                    }
-                    .accessibilityIdentifier("settings.account.server")
+                    .accessibilityIdentifier("settings.account.connection")
                     if let security {
                         NavigationLink { SecurityPage(jid: model.jid, make: security).equatable() } label: { row("Keys and Certificates", "lock.shield") }
                             .accessibilityIdentifier("settings.account.security")
                     }
+                    NavigationLink { BlockedView(model: BlockedModel(jid: model.jid, client: client)) } label: {
+                        row("Blocked Contacts", "hand.raised.slash")
+                    }
+                    .accessibilityIdentifier("settings.account.blocked")
                 }
-                actions(details)
             }
         }
         .formStyle(.grouped)
@@ -133,6 +140,11 @@ struct AccountView: View {
             if model.details == nil { ProgressView() }
         }
         .navigationTitle(Text(verbatim: model.details?.account.name ?? model.jid))
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        // Back from any page over it; a page over the account page keeps it set.
+        .onAppear { showsAccount = false }
         .disabled(model.isWorking)
         .toolbar {
             if model.isWorking {
@@ -141,28 +153,15 @@ struct AccountView: View {
         }
         .task { await model.watch() }
         .onChange(of: model.isGone) { _, gone in if gone { dismiss() } }
-        .alert(Text("Not changed", bundle: .module), isPresented: Binding(
-            get: { model.error != nil },
-            set: { if !$0 { model.error = nil } }
-        )) {
-            Button(role: .cancel) {} label: { Text("OK", bundle: .module) }
-        } message: {
-            Text(verbatim: model.error ?? "")
-        }
-        .alert(Text("You will be logged out", bundle: .module), isPresented: $model.pendingDisable) {
-            Button(role: .cancel) {} label: { Text("Cancel", bundle: .module) }
-            Button(role: .destructive) { Task { await model.confirmDisable() } } label: { Text("Disable Account", bundle: .module) }
-        } message: {
-            Text("Disabling the last active account will return you to the welcome screen.", bundle: .module)
-        }
+        .notChangedAlert(model, when: !showsAccount)
     }
 
-    // MARK: Sections
-
+    @ViewBuilder
     private func profile(_ details: AccountDetails) -> some View {
+        // A section of its own: sharing one with the name, the clear header
+        // took the name row's top corners.
         Section {
-            HStack {
-                Spacer()
+            VStack(spacing: Space.small) {
                 EditableAvatar(
                     Avatar(name: details.account.name, jid: model.jid, image: model.avatar.flatMap(Image.init(data:))),
                     size: AvatarSize.profile,
@@ -170,10 +169,14 @@ struct AccountView: View {
                     onRemove: model.avatar == nil ? nil : { Task { await model.clearAvatar() } }
                 )
                 .disabled(!details.isOnline)
-                Spacer()
+                Text(verbatim: details.account.name).font(.title2.weight(.semibold)).multilineTextAlignment(.center)
+                Text(verbatim: model.jid).font(.subheadline).foregroundStyle(.secondary).textSelection(.enabled)
             }
+            .frame(maxWidth: .infinity)
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
+        }
+        Section {
             LabeledContent {
                 TextField(text: $model.nicknameDraft, prompt: Text(verbatim: details.account.name)) {
                     Text("Name", bundle: .module)
@@ -181,16 +184,12 @@ struct AccountView: View {
                 .multilineTextAlignment(.trailing)
                 .onSubmit { Task { await model.saveNickname() } }
                 .disabled(!details.isOnline)
+                .accessibilityIdentifier("settings.account.name")
             } label: {
                 Text("Name", bundle: .module)
             }
             if model.isNicknameChanged {
                 Button { Task { await model.saveNickname() } } label: { Text("Save Name", bundle: .module) }
-            }
-            LabeledContent {
-                Text(verbatim: model.jid).textSelection(.enabled)
-            } label: {
-                Text("Address", bundle: .module)
             }
         } footer: {
             if !details.isOnline {
@@ -199,11 +198,12 @@ struct AccountView: View {
         }
     }
 
-    private func status(_ details: AccountDetails) -> some View {
+    private var status: some View {
         Section {
             TextField(text: $model.statusDraft, prompt: Text("Status", bundle: .module), axis: .vertical) {
                 Text("Status", bundle: .module)
             }
+            .accessibilityIdentifier("settings.account.status")
             if model.isStatusChanged {
                 Button { Task { await model.saveStatus() } } label: { Text("Save Status", bundle: .module) }
             }
@@ -213,12 +213,70 @@ struct AccountView: View {
             Text("Used for your current presence when online and as the initial presence after reconnecting.", bundle: .module)
         }
     }
+}
+
+private extension View {
+    /// What the account model could not do, while this page is the one on top.
+    func notChangedAlert(_ model: AccountModel, when visible: Bool = true) -> some View {
+        alert(Text("Not changed", bundle: .module), isPresented: Binding(
+            get: { visible && model.error != nil },
+            set: { if !$0 { model.error = nil } }
+        )) {
+            Button(role: .cancel) {} label: { Text("OK", bundle: .module) }
+        } message: {
+            Text(verbatim: model.error ?? "")
+        }
+    }
+}
+
+/// The account behind the profile: whether it is on and how it connects,
+/// its passwords and server, and at the bottom the ways to remove it.
+private struct AccountSettingsView: View {
+    @Bindable var model: AccountModel
+    let client: AccountsClient
+    @State private var confirming: Confirmation?
+
+    private enum Confirmation: Identifiable {
+        case clearHistory, remove, delete
+        var id: Self { self }
+    }
+
+    var body: some View {
+        Form {
+            if let details = model.details {
+                connection(details)
+                Section {
+                    NavigationLink { ServerView(jid: model.jid, client: client) } label: {
+                        row("Server", "server.rack")
+                    }
+                    .accessibilityIdentifier("settings.account.server")
+                }
+                actions(details)
+            }
+        }
+        .formStyle(.grouped)
+        .navigationTitle(Text("Account", bundle: .module))
+        .disabled(model.isWorking)
+        .toolbar {
+            if model.isWorking {
+                ToolbarItem(placement: .primaryAction) { ProgressView().controlSize(.small) }
+            }
+        }
+        .notChangedAlert(model)
+        .alert(Text("You will be logged out", bundle: .module), isPresented: $model.pendingDisable) {
+            Button(role: .cancel) {} label: { Text("Cancel", bundle: .module) }
+            Button(role: .destructive) { Task { await model.confirmDisable() } } label: { Text("Disable Account", bundle: .module) }
+        } message: {
+            Text("Disabling the last active account will return you to the welcome screen.", bundle: .module)
+        }
+    }
 
     private func connection(_ details: AccountDetails) -> some View {
         Section {
             Toggle(isOn: Binding(get: { details.enabled }, set: { on in Task { await model.setEnabled(on) } })) {
                 Text("Enabled", bundle: .module)
             }
+            .accessibilityIdentifier("settings.account.enabled")
             LabeledContent {
                 ConnectionLabel(connection: details.account.connection)
             } label: {
@@ -233,11 +291,12 @@ struct AccountView: View {
                     Text("WebSocket URL", bundle: .module)
                 }
             }
+            .accessibilityIdentifier("settings.account.websocket")
             NavigationLink { PasswordForm(model: model, atServer: true) } label: { Text("Change Password", bundle: .module) }
                 .disabled(!details.isOnline)
+                .accessibilityIdentifier("settings.account.changePassword")
             NavigationLink { PasswordForm(model: model, atServer: false) } label: { Text("Stored Password", bundle: .module) }
-        } header: {
-            Text("Account", bundle: .module)
+                .accessibilityIdentifier("settings.account.storedPassword")
         }
     }
 

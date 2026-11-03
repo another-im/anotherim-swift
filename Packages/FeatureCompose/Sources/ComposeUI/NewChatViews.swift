@@ -76,7 +76,7 @@ public struct NewChatView: View {
                     } header: {
                         Text(verbatim: section.letter)
                     }
-                    .modifier(IndexLabel(letter: section.letter))
+                    .sectionIndex(section.letter)
                 }
                 // Under the actions, not over them.
                 if model.isLoaded, model.sections.isEmpty, model.addressOffer == nil {
@@ -94,7 +94,7 @@ public struct NewChatView: View {
                     .listRowBackground(Color.clear)
                 }
             }
-            .modifier(IndexVisible())
+            .sectionIndexShown()
             .searchable(text: $model.query, prompt: Text("Name or address", bundle: .module))
             .navigationTitle(Text("New Chat", bundle: .module))
             #if os(iOS)
@@ -388,10 +388,10 @@ struct NewGroupMembersView: View {
                 } header: {
                     Text(verbatim: section.letter)
                 }
-                .modifier(IndexLabel(letter: section.letter))
+                .sectionIndex(section.letter)
             }
         }
-        .modifier(IndexVisible())
+        .sectionIndexShown()
         .searchable(text: $model.query, prompt: Text("Name or address", bundle: .module))
         .navigationTitle(Text("Add Members", bundle: .module))
         .toolbar {
@@ -512,34 +512,6 @@ struct AddressInput: ViewModifier {
             .autocorrectionDisabled()
         #else
         content.autocorrectionDisabled()
-        #endif
-    }
-}
-
-/// The letter a section shows in the list's index, on iOS 26 and later.
-struct IndexLabel: ViewModifier {
-    let letter: String
-
-    func body(content: Content) -> some View {
-        if #available(iOS 26, macOS 26, *) {
-            content.sectionIndexLabel(Text(verbatim: letter))
-        } else {
-            content
-        }
-    }
-}
-
-/// The index at the list's edge, on iOS 26 and later; the Mac has none.
-struct IndexVisible: ViewModifier {
-    func body(content: Content) -> some View {
-        #if os(iOS)
-        if #available(iOS 26, *) {
-            content.listSectionIndexVisibility(.visible)
-        } else {
-            content
-        }
-        #else
-        content
         #endif
     }
 }

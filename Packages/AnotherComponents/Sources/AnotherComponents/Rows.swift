@@ -80,8 +80,8 @@ public struct DecisionButtons: View {
 
     public var body: some View {
         HStack(spacing: Space.small) {
-            // Not destructive (nothing is lost) and not in the pale accent: plain text on the grey fill.
-            Button(action: onDecline) { decline }.buttonStyle(.bordered).foregroundStyle(.primary)
+            // Not destructive (nothing is lost) and not in the accent: plain text on the grey fill.
+            Button(action: onDecline) { decline }.buttonStyle(.bordered).tint(.secondary).foregroundStyle(.primary)
                 .accessibilityIdentifier("decision.decline")
             Button(action: onAccept) { accept }.prominentButton()
                 .accessibilityIdentifier("decision.accept")

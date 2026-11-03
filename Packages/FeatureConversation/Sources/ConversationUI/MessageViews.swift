@@ -65,11 +65,12 @@ struct MessageRowView<SpokenActions: View>: View {
         .contentShape(.rect)
     }
 
-    /// "You" or who, what it is, the time, edited, how it went.
+    /// "You" or who, what it is, the time, edited, not encrypted, how it went.
     private var spokenLabel: Text {
         let who = mine ? String(localized: "You", bundle: .module) : (message.sender.name.isEmpty ? model.header.title : message.sender.name)
         var parts = [who, MessagePreview(message).text, TimeText().clock(message.date)]
         if message.edited { parts.append(String(localized: "edited", bundle: .module)) }
+        if Footer.lock(message, chatEncrypted: model.header.encrypted) == "lock.open" { parts.append(String(localized: "not encrypted", bundle: .module)) }
         if mine, let delivery = message.delivery {
             let state: String = switch delivery {
             case .sending: String(localized: "Sending", bundle: .module)
@@ -84,59 +85,54 @@ struct MessageRowView<SpokenActions: View>: View {
     }
 }
 
-/// The bubble: what it quotes, its content, its footer.
+/// The bubble: what it quotes, its content, its footer. The footer ends
+/// the words' last line when it fits there (a clear copy of it closes the
+/// text and keeps its place), else it takes a line of its own; a picture
+/// or an album goes edge to edge, the footer over it when no words go with it.
 struct MessageBubble: View {
     let row: MessageRow
     let highlighted: Bool
     @Environment(ConversationModel.self) private var model
     @Environment(\.messageActions) private var actions
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.bubbleWidth) private var width
 
     private var message: MessageItem { row.message }
     private var mine: Bool { message.sender.isMe }
     private var ink: Color { mine ? .bubbleOutgoingText : .bubbleIncomingText }
+    private var seen: Bool { model.lastReadByPeer == message.key && model.header.isRoom }
 
-    /// A sticker or a lone picture goes without the bubble's padding.
+    /// A sticker goes without the bubble.
     private var bare: Bool {
         if case .sticker = message.kind { return true }
         return false
     }
 
-    var body: some View {
-        BubbleStack(spacing: Space.tight) {
-            if row.showsName {
-                Text(verbatim: message.sender.name)
-                    .font(.senderName)
-                    .foregroundStyle(Avatar(name: message.sender.name, jid: message.sender.jid).tone.ink)
-                    .onTapGesture { if model.header.isRoom, model.selection == nil { actions.openMember(message.sender.name) } }
-            }
-            if let forward = message.forward {
-                Label { Text("Forwarded from \(forward.author)", bundle: .module) } icon: { Image(systemName: "arrowshape.turn.up.right") }
-                    .font(.messageMeta)
-                    .foregroundStyle(ink.opacity(0.7))
-            }
-            if let reply = message.reply {
-                Button { Task { await model.window.jump(to: .reply(of: message)) } } label: {
-                    QuoteView(
-                        author: reply.author,
-                        tint: mine ? ink : Avatar(name: reply.author, jid: reply.authorJID).tone.ink,
-                        snippet: Snippet(reply.preview.text, symbol: reply.preview.symbol)
-                    )
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("message.quote")
-            }
-            MessageContent(message: message, ink: ink)
-            if let link = message.links.first {
-                LinkPreviewCard(url: link.url, title: link.title, summary: link.summary, site: link.site, image: link.image.flatMap(Platform.image))
-            }
-            Footer(message: message, ink: ink, seen: model.lastReadByPeer == message.key && model.header.isRoom)
+    /// Pictures and videos only (a caption allowed): edge to edge.
+    private var edgeToEdge: Bool {
+        guard case .media = message.kind, message.links.isEmpty, !message.attachments.isEmpty else { return false }
+        return message.attachments.allSatisfy { AttachmentsView.visualKinds.contains($0.kind) }
+    }
+
+    /// The words are the bubble's last line and run the way the screen
+    /// does (a right-to-left line in a left-to-right screen ends on the
+    /// other side from the footer).
+    private var footerInline: Bool {
+        let words: Bool = switch message.kind {
+        case .text: true
+        case .media: !message.body.isEmpty
+        default: false
         }
-        .padding(bare ? EdgeInsets() : Bubble.padding)
-        .background {
-            if !bare {
-                shape.fill(mine ? AnyShapeStyle(.bubbleOutgoing) : AnyShapeStyle(.bubbleIncoming))
-            }
+        guard words, message.links.isEmpty, BodyText.endsInLine(message) else { return false }
+        return BodyText.isRightToLeft(message.body) == (layoutDirection == .rightToLeft)
+    }
+
+    private var hasHeader: Bool { row.showsName || message.forward != nil || message.reply != nil }
+
+    var body: some View {
+        Group {
+            if edgeToEdge { mediaBody } else { padded }
         }
         .overlay {
             if highlighted { shape.fill(.accent.opacity(0.25)).allowsHitTesting(false) }
@@ -145,6 +141,93 @@ struct MessageBubble: View {
         #if os(iOS)
         .contentShape(.contextMenuPreview, shape)
         #endif
+    }
+
+    private var padded: some View {
+        let inline = footerInline
+        return withFooter(inline: inline) {
+            header
+            MessageContent(message: message, ink: ink, trailer: inline ? Footer.space(message, seen: seen, chatEncrypted: model.header.encrypted) : nil)
+            if let link = message.links.first {
+                LinkPreviewCard(url: link.url, title: link.title, summary: link.summary, site: link.site, image: link.image.flatMap(Platform.image))
+            }
+        }
+        .padding(bare ? EdgeInsets() : Bubble.padding)
+        .background {
+            if !bare { shape.fill(fill) }
+        }
+    }
+
+    /// The pictures flush with the bubble's sides (and its top, with nothing
+    /// above them), the caption under them; without one the footer sits on
+    /// the picture.
+    private var mediaBody: some View {
+        let inline = footerInline
+        return VStack(alignment: .leading, spacing: 0) {
+            if hasHeader {
+                BubbleStack(spacing: Space.tight, trailingLast: false) { header }
+                    .padding(.horizontal, Bubble.padding.leading)
+                    .padding(.top, Bubble.padding.top)
+                    .padding(.bottom, Space.small)
+            }
+            AttachmentsView(message: message, ink: ink, flush: true)
+            if !message.body.isEmpty {
+                withFooter(inline: inline) {
+                    BodyText(message: message, ink: ink, trailer: inline ? Footer.space(message, seen: seen, chatEncrypted: model.header.encrypted) : nil)
+                }
+                .padding(Bubble.padding)
+            }
+        }
+        .frame(width: AttachmentsView.mediaWidth(width, flush: true), alignment: .leading)
+        .background(fill)
+        .clipShape(shape)
+        .overlay(alignment: .bottomTrailing) {
+            if message.body.isEmpty {
+                Footer(message: message, ink: .white, seen: seen, onMedia: true).padding(Space.small)
+            }
+        }
+    }
+
+    /// The pieces one under another, the footer last on a line of its own
+    /// or over the end of the words' last line.
+    private func withFooter(inline: Bool, @ViewBuilder _ content: () -> some View) -> some View {
+        BubbleStack(spacing: Space.tight, trailingLast: !inline) {
+            content()
+            if !inline { Footer(message: message, ink: ink, seen: seen) }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if inline { Footer(message: message, ink: ink, seen: seen) }
+        }
+    }
+
+    /// The name of a room's author, a forward, a quote.
+    @ViewBuilder private var header: some View {
+        if row.showsName {
+            Text(verbatim: message.sender.name)
+                .font(.senderName)
+                .foregroundStyle(Avatar(name: message.sender.name, jid: message.sender.jid).tone.ink)
+                .onTapGesture { if model.header.isRoom, model.selection == nil { actions.openMember(message.sender.name) } }
+        }
+        if let forward = message.forward {
+            Label { Text("Forwarded from \(forward.author)", bundle: .module) } icon: { Image(systemName: "arrowshape.turn.up.right") }
+                .font(.messageMeta)
+                .foregroundStyle(ink.opacity(0.7))
+        }
+        if let reply = message.reply {
+            Button { Task { await model.window.jump(to: .reply(of: message)) } } label: {
+                QuoteView(
+                    author: reply.author,
+                    tint: mine ? ink : Avatar(name: reply.author, jid: reply.authorJID).tone.ink,
+                    snippet: Snippet(reply.preview.text, symbol: reply.preview.symbol)
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("message.quote")
+        }
+    }
+
+    private var fill: AnyShapeStyle {
+        mine ? AnyShapeStyle(.bubbleOutgoing) : AnyShapeStyle(.bubbleIncoming)
     }
 
     /// Round, with the corners a run joins smaller (Signal's).
@@ -158,9 +241,11 @@ struct MessageBubble: View {
 }
 
 /// A bubble's insides, one under another, as wide as the widest of them
-/// (not as wide as offered), the last one (the footer) at the right.
+/// (not as wide as offered), the last one (the footer on a line of its own)
+/// at the right unless `trailingLast` is off.
 struct BubbleStack: Layout {
     var spacing: CGFloat
+    var trailingLast = true
 
     /// The widest child's own width (a line of text unwrapped, a quote
     /// without its spacer), no wider than offered.
@@ -178,7 +263,7 @@ struct BubbleStack: Layout {
     func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
         var y = bounds.minY
         for (index, subview) in subviews.enumerated() {
-            let last = index == subviews.count - 1
+            let last = trailingLast && index == subviews.count - 1
             let size = subview.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
             let width = last ? min(size.width, bounds.width) : bounds.width
             subview.place(at: CGPoint(x: last ? bounds.maxX - width : bounds.minX, y: y), proposal: ProposedViewSize(width: width, height: size.height))
@@ -192,17 +277,19 @@ struct BubbleStack: Layout {
 struct MessageContent: View {
     let message: MessageItem
     let ink: Color
+    /// The footer's clear copy, closing the words.
+    var trailer: Text?
     @ScaledMetric(relativeTo: .largeTitle) private var stickerSize: CGFloat = 64
 
     var body: some View {
         switch message.kind {
         case .text:
-            BodyText(message: message, ink: ink)
+            BodyText(message: message, ink: ink, trailer: trailer)
 
         case .media:
             VStack(alignment: .leading, spacing: Space.tight) {
                 AttachmentsView(message: message, ink: ink)
-                if !message.body.isEmpty { BodyText(message: message, ink: ink) }
+                if !message.body.isEmpty { BodyText(message: message, ink: ink, trailer: trailer) }
             }
 
         case .sticker(let emoji):
@@ -234,26 +321,62 @@ struct MessageContent: View {
     }
 }
 
-/// Time, "edited", the lock of an encrypted message, our ticks, and the eye
-/// on the last message a room's members have read.
+/// Time, "edited", an open lock on a message that went or came in the
+/// clear (encryption is the rule, so an encrypted one goes without), a
+/// warning on one from a device not trusted, our ticks, and the eye on the
+/// last message a room's members have read. Over a picture: white on dark
+/// glass.
 struct Footer: View {
     let message: MessageItem
     let ink: Color
     let seen: Bool
+    var onMedia = false
+    @Environment(ConversationModel.self) private var model
 
     var body: some View {
         HStack(spacing: 3) {
             if message.edited { Text("edited", bundle: .module) }
-            if message.encryption == .omemo {
-                Image(systemName: message.untrustedSender ? "lock.trianglebadge.exclamationmark" : "lock.fill")
-                    .imageScale(.small)
-            }
+            if let symbol = Self.lock(message, chatEncrypted: model.header.encrypted) { Image(systemName: symbol).imageScale(.small) }
             Text(verbatim: TimeText().clock(message.date))
             if seen { Image(systemName: "eye").imageScale(.small) }
             if let delivery = message.delivery, message.sender.isMe { DeliveryTicks(delivery) }
         }
         .font(.messageMeta)
-        .foregroundStyle(ink.opacity(0.65))
+        .foregroundStyle(onMedia ? AnyShapeStyle(.white) : AnyShapeStyle(ink.opacity(0.65)))
+        .padding(.horizontal, onMedia ? 6 : 0)
+        .padding(.vertical, onMedia ? 2 : 0)
+        .background(onMedia ? AnyShapeStyle(.black.opacity(0.45)) : AnyShapeStyle(.clear), in: .capsule)
+    }
+
+    /// The lock a message shows: none when encrypted, as it should be; an
+    /// open one only where it stands out -- a message in the clear in a chat
+    /// that is encrypted. A chat in the clear says so once, in its banner
+    /// and composer, not on every message.
+    static func lock(_ message: MessageItem, chatEncrypted: Bool) -> String? {
+        if case .retracted = message.kind { return nil }
+        switch message.encryption {
+        case .none: return chatEncrypted ? "lock.open" : nil
+        case .omemo: return message.untrustedSender ? "lock.trianglebadge.exclamationmark" : nil
+        case .unreadable: return nil
+        }
+    }
+
+    /// The footer in clear text, as wide as the footer or a little wider:
+    /// put at the end of the words, it keeps the footer's place on their
+    /// last line, or wraps to a line of its own when the line is full.
+    static func space(_ message: MessageItem, seen: Bool, chatEncrypted: Bool) -> Text {
+        let gap = Text(verbatim: " ")
+        var pieces = [gap, gap]
+        if message.edited { pieces += [Text("edited", bundle: .module), gap] }
+        if let symbol = lock(message, chatEncrypted: chatEncrypted) { pieces += [Text(Image(systemName: symbol)), gap] }
+        pieces.append(Text(verbatim: TimeText().clock(message.date)))
+        if seen { pieces += [gap, Text(Image(systemName: "eye"))] }
+        if message.sender.isMe, let delivery = message.delivery {
+            pieces += [gap, Text(Image(systemName: "checkmark.circle"))]
+            // Two ticks, or the spinner of one being sent, which is wider than one.
+            if delivery != .sent, delivery != .failed { pieces.append(Text(Image(systemName: "checkmark.circle"))) }
+        }
+        return pieces.reduce(Text(verbatim: ""), +).font(.messageMeta).foregroundStyle(Color.clear)
     }
 }
 
@@ -361,7 +484,8 @@ struct InvitationCard: View {
 }
 
 /// A row in the middle of the transcript: a call, a notice, messages this
-/// device could not read (tap for why).
+/// device could not read (tap for why). Plain words under a small symbol's
+/// lead, not a capsule: the capsule is the day's.
 struct EventRowView: View {
     let message: MessageItem
     let onCall: (Bool) -> Void
@@ -372,37 +496,33 @@ struct EventRowView: View {
         Group {
             switch message.kind {
             case .call(let log):
-                let pill = Pill {
-                    Label {
-                        Text(verbatim: [log.title, log.durationText, TimeText().clock(message.date)].compactMap(\.self).joined(separator: " · "))
-                    } icon: {
-                        Image(systemName: log.symbol)
-                    }
-                    .foregroundStyle(log.isAlarming ? AnyShapeStyle(.negative) : AnyShapeStyle(.systemMessageText))
+                let line = Label {
+                    Text(verbatim: [log.title, log.durationText, TimeText().clock(message.date)].compactMap(\.self).joined(separator: " · "))
+                } icon: {
+                    Image(systemName: log.symbol)
                 }
+                .foregroundStyle(log.isAlarming ? AnyShapeStyle(.negative) : AnyShapeStyle(.systemMessageText))
                 // A 1:1 one calls back when it may; a room's joins its call going on; else it only says.
                 if model.canCall {
-                    Button { onCall(log.video) } label: { pill }
+                    Button { onCall(log.video) } label: { line }
                         .buttonStyle(.plain)
                         .accessibilityHint(Text("Calls back", bundle: .module))
                 } else if model.header.roomCall != nil, model.canGroupCall {
-                    Button { Task { await model.groupCall(video: log.video) } } label: { pill }
+                    Button { Task { await model.groupCall(video: log.video) } } label: { line }
                         .buttonStyle(.plain)
                         .accessibilityHint(Text("Joins the call", bundle: .module))
                 } else {
-                    pill
+                    line
                 }
 
             case .unreadable(let count):
                 Button { explaining = true } label: {
-                    Pill {
-                        Label {
-                            count == 1 ? Text("A message could not be decrypted", bundle: .module) : Text("\(count) messages could not be decrypted", bundle: .module)
-                        } icon: {
-                            Image(systemName: "lock.slash")
-                        }
-                        .foregroundStyle(.systemMessageText)
+                    Label {
+                        count == 1 ? Text("A message could not be decrypted", bundle: .module) : Text("\(count) messages could not be decrypted", bundle: .module)
+                    } icon: {
+                        Image(systemName: "lock.slash")
                     }
+                    .foregroundStyle(.systemMessageText)
                 }
                 .buttonStyle(.plain)
                 .alert(Text("Not decrypted", bundle: .module), isPresented: $explaining) {
@@ -412,12 +532,49 @@ struct EventRowView: View {
                 }
 
             default:
-                Pill { Text(verbatim: message.body).foregroundStyle(.systemMessageText) }
+                Label { Text(verbatim: message.body) } icon: { Image(systemName: "info.circle") }
+                    .foregroundStyle(.systemMessageText)
             }
         }
         .font(.systemPill)
+        .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
+        .padding(.horizontal, Space.large)
         .padding(.vertical, Space.tight)
+    }
+}
+
+/// Notices one after another, folded: "N events" and a chevron that opens
+/// them in place (Signal's "3 updates in the group").
+struct NoticesRow: View {
+    let notices: [MessageItem]
+    let onCall: (Bool) -> Void
+    @State private var expanded = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Button {
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { expanded.toggle() }
+            } label: {
+                HStack(spacing: Space.tight) {
+                    Text("\(notices.count) events", bundle: .module)
+                    Image(systemName: "chevron.down")
+                        .imageScale(.small)
+                        .rotationEffect(.degrees(expanded ? 180 : 0))
+                }
+                .font(.systemPill)
+                .foregroundStyle(.systemMessageText)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(Text(expanded ? "Hides them" : "Shows them", bundle: .module))
+            .accessibilityIdentifier("transcript.events")
+            if expanded {
+                ForEach(notices) { EventRowView(message: $0, onCall: onCall) }
+            }
+        }
     }
 }
 

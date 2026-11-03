@@ -50,7 +50,8 @@ public extension Fixtures {
 
 extension CallsClient {
     /// `Fixtures.calls` in memory, five to a page; deleting a call with
-    /// someone on `.invalid` is refused. The call screen starts at `state`
+    /// someone on `.invalid` is refused; the contacts are `Fixtures.contacts`'
+    /// unblocked and two more. The call screen starts at `state`
     /// and follows the actions: hanging up ends the call, closing clears it.
     @MainActor
     // swiftlint:disable:next function_body_length
@@ -124,6 +125,10 @@ extension CallsClient {
                         state.group = nil
                     }
                 }
+            },
+            contacts: {
+                Fixtures.contacts.filter { !$0.blocked }.map { ContactHit(id: Fixtures.chat($0.jid), name: $0.name) }
+                    + [ContactHit(id: Fixtures.chat("walker@example.org"), name: "Walker Texas"), ContactHit(id: Fixtures.chat("zed@example.org"), name: "")]
             }
         )
     }

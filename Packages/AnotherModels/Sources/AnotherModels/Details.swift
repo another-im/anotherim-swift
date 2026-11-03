@@ -11,6 +11,8 @@ public struct ChatDetails: Hashable, Sendable {
     /// A 1:1 with someone else; nil for a room and the chat with oneself.
     public var contact: ContactDetails?
     public var room: RoomDetails?
+    /// We have more than one account: the page says which this chat is on.
+    public var otherAccounts = false
 
     public init(header: ChatHeader, mute: Mute? = nil, notify: NotifyLevel? = nil, contact: ContactDetails? = nil, room: RoomDetails? = nil) {
         (self.header, self.mute, self.notify, self.contact, self.room) = (header, mute, notify, contact, room)
@@ -140,6 +142,8 @@ public struct ChatDetailsClient: Sendable {
     public var setRoomAvatar: @MainActor @Sendable (_ chat: ChatID, _ image: Data?) async throws -> Void
     /// Close the room for everyone.
     public var destroyRoom: @MainActor @Sendable (_ chat: ChatID, _ reason: String) async throws -> Void
+    /// Into the room's call going on, or a new one (the conversation's).
+    public var groupCall: @MainActor @Sendable (_ chat: ChatID, _ video: Bool) async throws -> Void
 
     public init(
         details: @escaping @MainActor @Sendable (ChatID) async -> ChatDetails,
@@ -164,12 +168,13 @@ public struct ChatDetailsClient: Sendable {
         setRoomAvatar: @escaping @MainActor @Sendable (ChatID, Data?) async throws -> Void,
         destroyRoom: @escaping @MainActor @Sendable (ChatID, String) async throws -> Void,
         cancelRequest: @escaping @MainActor @Sendable (ChatID) async throws -> Void = { _ in },
-        refreshAvatar: @escaping @MainActor @Sendable (ChatID) async -> Void = { _ in }
+        refreshAvatar: @escaping @MainActor @Sendable (ChatID) async -> Void = { _ in },
+        groupCall: @escaping @MainActor @Sendable (ChatID, Bool) async throws -> Void = { _, _ in }
     ) {
         (self.details, self.changes, self.rename, self.requestSubscription, self.setSharing) = (details, changes, rename, requestSubscription, setSharing)
         (self.removeContact, self.setBlocked, self.mute, self.setNotify, self.setEncrypted) = (removeContact, setBlocked, mute, setNotify, setEncrypted)
         (self.setSubject, self.setNick, self.invite, self.leave, self.removeRoom) = (setSubject, setNick, invite, leave, removeRoom)
         (self.perform, self.unban, self.roomForm, self.saveRoomForm, self.setRoomAvatar, self.destroyRoom) = (perform, unban, roomForm, saveRoomForm, setRoomAvatar, destroyRoom)
-        (self.cancelRequest, self.refreshAvatar) = (cancelRequest, refreshAvatar)
+        (self.cancelRequest, self.refreshAvatar, self.groupCall) = (cancelRequest, refreshAvatar, groupCall)
     }
 }

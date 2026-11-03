@@ -27,6 +27,26 @@ public struct MessagePreview: Hashable, Sendable {
         self.init(symbol: symbol, text: forwarded, author: author)
     }
 
+    /// A quote as the backend words it: the quoted row's `reply_kind`
+    /// (`image`, `video`, `video_note`, `audio`, `voice`, `file`, `sticker`,
+    /// `album`; "" for text) and its words (the caption; a file's or a
+    /// sound's name when it has none). Said as the row itself would be.
+    public init(replyKind: String, text: String) {
+        switch replyKind {
+        case "":
+            self.init(text: text)
+
+        case "album":
+            self.init(symbol: "photo.on.rectangle", text: text.isEmpty ? "Album" : text)
+
+        default:
+            let named = replyKind == "file" || replyKind == "audio"
+            let kind = Attachment.Kind(kind: replyKind, type: replyKind, mime: "", name: named ? text : "")
+            let (symbol, words) = Self.media([Attachment(kind: kind, name: named ? text : "")], caption: named ? "" : text)
+            self.init(symbol: symbol, text: words)
+        }
+    }
+
     private static func parts(_ message: MessageItem) -> (String?, String) {
         let caption = message.body.trimmingCharacters(in: .whitespacesAndNewlines)
         switch message.kind {

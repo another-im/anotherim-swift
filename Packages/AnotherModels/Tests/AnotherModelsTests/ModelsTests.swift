@@ -29,6 +29,30 @@ struct WireRulesTests {
         #expect(Attachment.Kind(kind: "", type: "", mime: "application/pdf") == .file)
     }
 
+    @Test func attachmentKindByNameWhenTheTypesSayFile() {
+        #expect(Attachment.Kind(kind: "", type: "file", mime: "", name: "72E19D7A-30DD-B4D8.MOV") == .video)
+        #expect(Attachment.Kind(kind: "", type: "file", mime: "application/octet-stream", name: "a.m4a") == .audio)
+        #expect(Attachment.Kind(kind: "", type: "file", mime: "", name: "cat.gif") == .gif)
+        #expect(Attachment.Kind(kind: "", type: "file", mime: "", name: "IMG_1.heic") == .image)
+        #expect(Attachment.Kind(kind: "", type: "file", mime: "", name: "report.pdf") == .file)
+        #expect(Attachment.Kind(kind: "", type: "file", mime: "", name: "README") == .file)
+        #expect(Attachment.Kind(kind: "", type: "file", mime: "application/pdf", name: "clip.mov") == .file, "a media type that says what it is wins")
+        #expect(Attachment.Kind(kind: "", type: "", mime: "audio/mpeg", name: "x.mov") == .audio, "a media type wins over the name")
+    }
+
+    @Test func quotesAreSaidAsTheirRows() {
+        #expect(MessagePreview(replyKind: "", text: "hi") == MessagePreview(text: "hi"))
+        #expect(MessagePreview(replyKind: "image", text: "") == MessagePreview(symbol: "photo", text: "Photo"))
+        #expect(MessagePreview(replyKind: "image", text: "The route") == MessagePreview(symbol: "photo", text: "The route"))
+        #expect(MessagePreview(replyKind: "video_note", text: "") == MessagePreview(symbol: "video.circle", text: "Video message"))
+        #expect(MessagePreview(replyKind: "voice", text: "") == MessagePreview(symbol: "mic", text: "Voice message"))
+        #expect(MessagePreview(replyKind: "sticker", text: "") == MessagePreview(symbol: "face.smiling", text: "Sticker"))
+        #expect(MessagePreview(replyKind: "album", text: "") == MessagePreview(symbol: "photo.on.rectangle", text: "Album"))
+        #expect(MessagePreview(replyKind: "file", text: "72E19D7A.mov") == MessagePreview(symbol: "video", text: "Video"))
+        #expect(MessagePreview(replyKind: "file", text: "report.pdf") == MessagePreview(symbol: "doc", text: "report.pdf"))
+        #expect(MessagePreview(replyKind: "audio", text: "song.mp3") == MessagePreview(symbol: "music.note", text: "song.mp3"))
+    }
+
     @Test func presenceHasTwoConventions() {
         #expect(Presence(show: "") == .online)
         #expect(Presence(show: "chat") == .online)
@@ -150,6 +174,7 @@ struct MessageTests {
         #expect(preview([Attachment(kind: .video, name: "clip.mp4")]).text == "Video")
         #expect(preview([Attachment(kind: .voice)]).text == "Voice message")
         #expect(preview([Attachment(kind: .file, name: "a.pdf")]).text == "a.pdf")
+        #expect(preview([Attachment(kind: .gif)]).text == "GIF")
         #expect(preview([Attachment(kind: .image), Attachment(kind: .video)]).text == "Album")
         #expect(preview([Attachment(kind: .image), Attachment(kind: .file)]).text == "2 attachments")
         #expect(preview(kind: .retracted).text == "Message deleted")

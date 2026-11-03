@@ -31,9 +31,6 @@
     "Add Account" : {
 
     },
-    "Address" : {
-
-    },
     "Appearance" : {
 
     },
@@ -223,12 +220,6 @@
     "Not changed" : {
 
     },
-    "Not set up on this device, or not allowed for this app in Settings. The PIN always works." : {
-
-    },
-    "Not set up on this device, or not allowed for this app in System Settings. The PIN always works." : {
-
-    },
     "Not supported" : {
 
     },
@@ -340,9 +331,6 @@
     "The app's log file, to send when something went wrong." : {
 
     },
-    "The PIN is asked again when you come back after this long away. A call answered from the lock screen opens only what the call needs." : {
-
-    },
     "The server does not support XMPP blocking." : {
 
     },
@@ -350,9 +338,6 @@
 
     },
     "This deletes its local cache: the message history, the files and the encryption keys on this device. The account stays on the server." : {
-
-    },
-    "This device has no passcode, so it cannot ask for you: your messages open with the PIN and this device's key alone. Turn the passcode on, and the next unlock gives them a key only you can open." : {
 
     },
     "This device has no Secure Enclave, so the key that opens your messages is not hardware-protected here." : {
@@ -397,7 +382,31 @@
     "You will be logged out" : {
 
     },
-    "Your messages open only with you here: the PIN with Face ID, Touch ID or the passcode, or the biometric alone. Calls can still be answered from the lock screen." : {
+    "App PIN" : {
+
+    },
+    "Change PIN" : {
+
+    },
+    "Not set up on this Mac, or not allowed for this app in System Settings. Your Mac's password always works." : {
+
+    },
+    "Not set up on this device, or not allowed for this app in Settings. The passcode always works." : {
+
+    },
+    "Pattern" : {
+
+    },
+    "Six digits asked for after Face ID, Touch ID or the passcode, as a second lock on your messages here." : {
+
+    },
+    "The app locks again when you come back after this long away. A call answered from the lock screen opens only what the call needs." : {
+
+    },
+    "This device has no passcode, so it cannot ask for you: your messages open with this device's key, and the app's PIN if you turn it on. Turn the passcode on, and the next unlock gives them a key only you can open." : {
+
+    },
+    "Your messages open only with you here: Face ID, Touch ID or the passcode. Calls can still be answered from the lock screen." : {
 
     }
   },

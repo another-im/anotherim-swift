@@ -123,12 +123,24 @@ private struct TileLabel: View {
     var body: some View {
         VStack(spacing: Space.tight) {
             Image(systemName: systemImage).font(.title3).frame(height: 24)
-            title.font(.caption)
+            // Four in a narrow inspector: a long word shrinks, not wraps.
+            title.font(.caption).lineLimit(1).minimumScaleFactor(0.7)
         }
+        .padding(.horizontal, Space.tight)
         .foregroundStyle(role == .destructive ? AnyShapeStyle(.negative) : AnyShapeStyle(.accent))
         // Shares a row evenly, but a tile alone is not a bar across the page.
         .frame(maxWidth: 120, minHeight: 56)
-        .background(.fill.tertiary, in: .rect(cornerRadius: 12))
+        .background(Self.fill, in: .rect(cornerRadius: 12))
         .frame(maxWidth: .infinity)
+    }
+
+    /// A phone's tiles are cells on the grouped page, as the messengers draw
+    /// them; the Mac's grouped form has no such colour, the fill reads there.
+    private static var fill: AnyShapeStyle {
+        #if os(iOS)
+        AnyShapeStyle(Color(uiColor: .secondarySystemGroupedBackground))
+        #else
+        AnyShapeStyle(.fill.tertiary)
+        #endif
     }
 }

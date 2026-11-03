@@ -25,6 +25,7 @@ targets.append(.target(
         "SecurityCore",
         .product(name: "AnotherDesign", package: "AnotherDesign"),
         .product(name: "AnotherComponents", package: "AnotherComponents"),
+        .product(name: "AnotherFormat", package: "AnotherComponents"),
         .product(name: "AnotherModelsFixtures", package: "AnotherModels")
     ],
     resources: [.process("Localizable.xcstrings")]

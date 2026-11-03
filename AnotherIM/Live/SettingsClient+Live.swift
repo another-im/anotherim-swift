@@ -46,6 +46,8 @@ extension SettingsClient {
             autolock: { try? await env.api().storageLockInfo().autolockSeconds },
             setAutolock: { await env.setAutolock(seconds: $0) },
             lockNow: { await env.lock() },
+            pinEnabled: { await env.hasChosenPin() },
+            clearPin: { await env.clearPin() },
             biometry: { deviceBiometry() },
             presenceKey: {
                 guard env.presence.isAvailable() else { return .noPasscode }

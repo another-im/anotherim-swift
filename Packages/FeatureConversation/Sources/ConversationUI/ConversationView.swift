@@ -20,7 +20,7 @@ public struct ConversationView: View {
     let onOpenMedia: ((MessageItem, Int) -> Void)?
     let onOpenMember: (String) -> Void
     let onMessagePrivately: (String) -> Void
-    @AppStorage(Wallpaper.storageKey) private var wallpaper = Wallpaper.plain
+    @AppStorage(Wallpaper.storageKey) private var wallpaper = Wallpaper.standard
     @FocusState private var focused: Bool
     @State private var forwarding: [MessageItem]?
     @State private var info: MessageItem?
@@ -35,6 +35,7 @@ public struct ConversationView: View {
     public init(
         model: ConversationModel,
         jumpTo: Int64? = nil,
+        searchRequests: Int = 0,
         onInfo: @escaping () -> Void = {},
         onCall: @escaping (Bool) -> Void = { _ in },
         recipientPicker: @escaping (@escaping ([ChatID]) -> Void) -> AnyView = { _ in AnyView(EmptyView()) },
@@ -44,6 +45,7 @@ public struct ConversationView: View {
     ) {
         _model = State(initialValue: model)
         self.jumpTo = jumpTo
+        self.searchRequests = searchRequests
         self.onInfo = onInfo
         self.onCall = onCall
         self.recipientPicker = recipientPicker
@@ -53,9 +55,12 @@ public struct ConversationView: View {
     }
 
     private let jumpTo: Int64?
+    /// Goes up when another screen asks for the chat's search (the details' Search).
+    private let searchRequests: Int
 
     public var body: some View {
         TranscriptView(onCall: onCall)
+            .onChange(of: searchRequests) { searching = true }
             .modifier(EdgeBar(edge: .top) { banners })
             .modifier(EdgeBar(edge: .bottom) {
                 if model.selection != nil { selectionBar } else { ComposerView(focused: $focused) }
@@ -469,7 +474,7 @@ private struct ChatSearch<Results: View>: ViewModifier {
 /// A chat's newest messages, read-only: a chat list row's menu preview.
 public struct ConversationPeek: View {
     @State private var model: ConversationModel
-    @AppStorage(Wallpaper.storageKey) private var wallpaper = Wallpaper.plain
+    @AppStorage(Wallpaper.storageKey) private var wallpaper = Wallpaper.standard
 
     public init(chat: ChatID, client: ConversationClient, header: ChatHeader) {
         _model = State(initialValue: ConversationModel(chat: chat, client: client, header: header))

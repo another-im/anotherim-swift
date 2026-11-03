@@ -125,15 +125,20 @@ struct MessageBubble: View {
     private var ink: Color { mine ? .bubbleOutgoingText : .bubbleIncomingText }
     private var seen: Bool { model.lastReadByPeer == message.key && model.header.isRoom }
 
-    /// A sticker goes without the bubble.
+    /// A sticker goes without the bubble, and a round video note.
     private var bare: Bool {
         if case .sticker = message.kind { return true }
-        return false
+        return isVideoNote
+    }
+
+    /// A video message alone (Telegram's round one): a circle, no bubble.
+    private var isVideoNote: Bool {
+        message.attachments.count == 1 && message.attachments[0].kind == .videoNote && message.body.isEmpty
     }
 
     /// Pictures and videos only (a caption allowed): edge to edge.
     private var edgeToEdge: Bool {
-        guard case .media = message.kind, message.links.isEmpty, !message.attachments.isEmpty else { return false }
+        guard case .media = message.kind, message.links.isEmpty, !message.attachments.isEmpty, !isVideoNote else { return false }
         return message.attachments.allSatisfy { AttachmentsView.visualKinds.contains($0.kind) }
     }
 

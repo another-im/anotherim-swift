@@ -381,6 +381,11 @@ public final class ConversationModel {
         return nil
     }
 
+    public func sendVideoNote(_ file: URL, duration: TimeInterval) async {
+        isFollowing = true
+        do { try await client.sendVideoNote(chat, file, duration) } catch { self.error = error.localizedDescription }
+    }
+
     public func sendVoice(_ file: URL, duration: TimeInterval) async {
         isFollowing = true
         do {

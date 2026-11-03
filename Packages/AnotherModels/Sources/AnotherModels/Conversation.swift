@@ -526,6 +526,8 @@ public struct ConversationClient: Sendable {
     public var closePoll: @MainActor @Sendable (_ chat: ChatID, _ poll: String) async throws -> Void
     /// Block them and report them to the server as spam (XEP-0377).
     public var reportSpam: @MainActor @Sendable (_ chat: ChatID) async throws -> Void
+    /// A recorded round video message (a square mp4).
+    public var sendVideoNote: @MainActor @Sendable (_ chat: ChatID, _ file: URL, _ duration: TimeInterval) async throws -> Void
     /// The messages waiting for their time, soonest first.
     public var scheduledMessages: @MainActor @Sendable (_ chat: ChatID) async throws -> [ScheduledMessage]
     /// Release one now, or cancel it; it leaves the list either way.
@@ -583,6 +585,7 @@ public struct ConversationClient: Sendable {
         vote: @escaping @MainActor @Sendable (ChatID, String, [Int]) async throws -> Void = { _, _, _ in },
         closePoll: @escaping @MainActor @Sendable (ChatID, String) async throws -> Void = { _, _ in },
         reportSpam: @escaping @MainActor @Sendable (ChatID) async throws -> Void = { _ in },
+        sendVideoNote: @escaping @MainActor @Sendable (ChatID, URL, TimeInterval) async throws -> Void = { _, _, _ in },
         stickerPacks: @escaping @MainActor @Sendable (String) async -> [StickerPack] = { _ in [] },
         stickerCatalogue: @escaping @MainActor @Sendable (String) async throws -> [StickerPack] = { _ in [] },
         importStickers: @escaping @MainActor @Sendable (String, String) async throws -> Void = { _, _ in },
@@ -637,6 +640,7 @@ public struct ConversationClient: Sendable {
         self.selectAction = selectAction
         self.scheduledMessages = scheduledMessages
         self.stickerPacks = stickerPacks
+        self.sendVideoNote = sendVideoNote
         self.stickerCatalogue = stickerCatalogue
         self.importStickers = importStickers
         self.removeStickers = removeStickers

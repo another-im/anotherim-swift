@@ -19,6 +19,7 @@ struct ComposerView: View {
     @FocusState.Binding var focused: Bool
     @State private var scheduling = false
     @State private var choosingSticker = false
+    @State private var recordingNote = false
     @State private var text = ""
     @State private var picking = false
     @State private var photos: [PhotosPickerItem] = []
@@ -67,6 +68,9 @@ struct ComposerView: View {
                 if case .success(let urls) = result { add(urls) }
             }
             #if os(iOS)
+            .sheet(isPresented: $recordingNote) {
+                VideoNoteSheet { file, length in Task { await model.sendVideoNote(file, duration: length) } }
+            }
             .fullScreenCover(isPresented: $shooting) {
                 CameraPicker { url in
                     shooting = false
@@ -87,6 +91,7 @@ struct ComposerView: View {
                 #if os(iOS)
                 if Platform.hasCamera {
                     Button { shooting = true } label: { Label { Text("Camera", bundle: .module) } icon: { Image(systemName: "camera") } }
+                    Button { recordingNote = true } label: { Label { Text("Video Message", bundle: .module) } icon: { Image(systemName: "video.circle") } }
                 }
                 #endif
                 if model.filesAllowed {

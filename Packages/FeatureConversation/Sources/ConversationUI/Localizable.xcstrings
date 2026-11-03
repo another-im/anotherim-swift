@@ -1239,6 +1239,34 @@
         }
       }
     },
+    "Allow the camera and the microphone in Settings to record a video message." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para grabar un videomensaje, permite la cámara y el micrófono en Ajustes."
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Videosõnumi salvestamiseks luba kaamera ja mikrofon jaotises „Seaded”."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чтобы записать видеосообщение, разрешите камеру и микрофон в «Настройках»."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Щоб записати відеоповідомлення, дозвольте камеру й мікрофон у «Параметрах»."
+          }
+        }
+      }
+    },
     "Attach" : {
       "localizations" : {
         "es" : {
@@ -3943,6 +3971,34 @@
         }
       }
     },
+    "Record" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grabar"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salvesta"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запись"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запис"
+          }
+        }
+      }
+    },
     "Record a voice message" : {
       "localizations" : {
         "es" : {
@@ -4945,6 +5001,34 @@
         }
       }
     },
+    "Stop" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detener"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peata"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Стоп"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зупинити"
+          }
+        }
+      }
+    },
     "The call could not start" : {
       "localizations" : {
         "es" : {
@@ -5137,6 +5221,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Сервер цього не дозволяє."
+          }
+        }
+      }
+    },
+    "There is no camera to record with." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay cámara para grabar."
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salvestamiseks pole kaamerat."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет камеры для записи."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Немає камери для запису."
           }
         }
       }
@@ -5641,6 +5753,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Груповий відеодзвінок"
+          }
+        }
+      }
+    },
+    "Video Message" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Videomensaje"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Videosõnum"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видеосообщение"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відеоповідомлення"
           }
         }
       }

@@ -107,6 +107,8 @@ struct PickedAttachment: Identifiable, Equatable, Sendable {
     let voiceDurationMilliseconds: Int64?
     /// The file is the app's own temporary copy, removed once sent.
     let temporary: Bool
+    /// A recorded round video message (`kind: "video_note"`), its length in `voiceDurationMilliseconds`.
+    var isVideoNote = false
 
     init(
         source: Source,

@@ -415,6 +415,13 @@ actor AttachmentService {
     }
 
     /// A recorded voice note: `kind: "voice"` with its length.
+    /// A recorded round video message: `kind: "video_note"` with its length.
+    func sendVideoNote(fileURL: URL, durationMilliseconds: Int64, account: BareJID, chat: String) async throws {
+        var picked = try PickedAttachment.file(fileURL, voiceDurationMilliseconds: max(0, durationMilliseconds), temporary: true)
+        picked.isVideoNote = true
+        try await send(picked, account: account, chat: chat)
+    }
+
     func sendVoiceNote(fileURL: URL, durationMilliseconds: Int64, account: BareJID, chat: String) async throws {
         let picked = try PickedAttachment.file(
             fileURL,
@@ -450,7 +457,7 @@ actor AttachmentService {
             thumb: file.thumb?.dataURI ?? "",
             thumbWidth: file.thumb?.width ?? 0,
             thumbHeight: file.thumb?.height ?? 0,
-            kind: picked.isVoiceNote ? "voice" : nil,
+            kind: picked.isVideoNote ? "video_note" : picked.isVoiceNote ? "voice" : nil,
             durationMilliseconds: picked.voiceDurationMilliseconds ?? 0,
             hash: file.hash,
             caption: caption ?? ""

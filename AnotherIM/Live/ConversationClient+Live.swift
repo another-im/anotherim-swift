@@ -298,6 +298,15 @@ extension ConversationClient {
                 }
             },
             reportSpam: { chat in try await reportAsSpam(env, chat) },
+            sendVideoNote: { chat, file, duration in
+                do {
+                    try await env.attachmentService().sendVideoNote(
+                        fileURL: file, durationMilliseconds: Int64(duration * 1000), account: BareJID(chat.account), chat: context.wire(chat)
+                    )
+                } catch {
+                    throw XMPPError.from(error)
+                }
+            },
             stickerPacks: { account in
                 ((try? await env.api().backend.call(TackyWire.Stickers.packs(acc: account))) ?? []).map(StickerPack.init)
             },

@@ -16,6 +16,8 @@ struct AttachmentsView: View {
     @Environment(\.bubbleWidth) private var width
 
     static let visualKinds: Set<Attachment.Kind> = [.image, .video, .gif, .sticker, .videoNote]
+    /// A round video message's side.
+    static let noteSide: CGFloat = 220
 
     /// How wide the pictures are in a bubble at most `width` wide.
     static func mediaWidth(_ width: CGFloat, flush: Bool) -> CGFloat {
@@ -34,7 +36,12 @@ struct AttachmentsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.tight) {
-            if visual.count == 1, let (index, attachment) = visual.first {
+            if visual.count == 1, let (index, attachment) = visual.first, attachment.kind == .videoNote {
+                // A round video message, as Telegram draws one.
+                MediaTile(message: message, index: index, attachment: attachment)
+                    .frame(width: Self.noteSide, height: Self.noteSide)
+                    .clipShape(.circle)
+            } else if visual.count == 1, let (index, attachment) = visual.first {
                 MediaTile(message: message, index: index, attachment: attachment)
                     .frame(width: single(attachment).width, height: single(attachment).height)
                     .clipShape(.rect(cornerRadius: corner))

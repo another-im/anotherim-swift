@@ -1,3 +1,4 @@
+import AnotherFormat
 import AnotherModels
 import Foundation
 
@@ -200,4 +201,19 @@ extension ChatSummary {
 
     /// The chat's address on the wire: a room's with its `?join`.
     var wireJID: String { isRoom ? "\(id.jid)?join" : id.jid }
+}
+
+extension AnotherFormat.DataForm {
+    /// A wire form with the pictures its fields point at (a CAPTCHA, a QR code to scan), as DataFormView draws it.
+    init(_ wire: TackyTypes.DataForm, media: [String: TackyTypes.AdhocStageMedia] = [:]) {
+        self.init(title: wire.title ?? "", instructions: wire.instructions ?? "", fields: wire.fields.map { field in
+            let variable = field.var ?? ""
+            return FormField(
+                variable: variable, kind: FormField.Kind(field.type), label: field.label, description: field.desc ?? "",
+                required: field.required, values: field.value,
+                options: (field.options ?? []).map { FormField.Option(label: $0.label ?? "", value: $0.value ?? "") },
+                media: media[variable]?.data.flatMap { Data(base64Encoded: $0) }
+            )
+        })
+    }
 }

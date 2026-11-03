@@ -260,7 +260,7 @@ private final class CaptchaQueue {
             case .captchaChallenge(let challenge) where challenge.known:
                 let question = CaptchaQuestion(
                     id: challenge.id, account: challenge.acc, asker: AppPushThread.bareJID(challenge.from),
-                    text: challenge.text, form: Self.form(challenge.form, media: challenge.media)
+                    text: challenge.text, form: AnotherFormat.DataForm(challenge.form, media: challenge.media)
                 )
                 entries.removeAll { $0.question.account == question.account && $0.question.asker == question.asker }
                 entries.append(Entry(question: question))
@@ -292,17 +292,5 @@ private final class CaptchaQueue {
     func spend(_ account: String, _ asker: String) {
         guard let index = entries.firstIndex(where: { $0.question.account == account && $0.question.asker == asker }) else { return }
         entries[index].spent = true
-    }
-
-    private static func form(_ wire: TackyTypes.DataForm, media: [String: TackyTypes.AdhocStageMedia]) -> AnotherFormat.DataForm {
-        AnotherFormat.DataForm(title: wire.title ?? "", instructions: wire.instructions ?? "", fields: wire.fields.map { field in
-            let variable = field.var ?? ""
-            return FormField(
-                variable: variable, kind: FormField.Kind(field.type), label: field.label, description: field.desc ?? "",
-                required: field.required, values: field.value,
-                options: (field.options ?? []).map { FormField.Option(label: $0.label ?? "", value: $0.value ?? "") },
-                media: media[variable]?.data.flatMap { Data(base64Encoded: $0) }
-            )
-        })
     }
 }

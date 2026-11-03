@@ -2073,6 +2073,34 @@
         }
       }
     },
+    "Link" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vincular"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ссылка"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Посилання"
+          }
+        }
+      }
+    },
     "Link a Device" : {
       "localizations" : {
         "es" : {
@@ -2125,6 +2153,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Попередній перегляд посилань"
+          }
+        }
+      }
+    },
+    "Linked" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vinculado"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seotud"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключено"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прив’язано"
           }
         }
       }
@@ -2853,6 +2909,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Організація"
+          }
+        }
+      }
+    },
+    "Other Networks" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otras redes"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muud võrgud"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Другие сети"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Інші мережі"
           }
         }
       }
@@ -4397,6 +4481,90 @@
         }
       }
     },
+    "Unlink" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desvincular"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seo lahti"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отвязать"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відв’язати"
+          }
+        }
+      }
+    },
+    "Unlink %@?" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Desvincular %@?"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kas siduda %@ lahti?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отвязать %@?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відв’язати %@?"
+          }
+        }
+      }
+    },
+    "Unlinking removes its people from your contacts." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al desvincularla, sus contactos se quitan de los tuyos."
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lahtisidumine eemaldab selle inimesed sinu kontaktidest."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "При отвязке её контакты удаляются из ваших."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Під час відв’язування її контакти видаляються з ваших."
+          }
+        }
+      }
+    },
     "Version" : {
       "localizations" : {
         "es" : {
@@ -4589,6 +4757,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Тут ваші повідомлення відкриваються лише вами: через Face ID, Touch ID або код допуску. На дзвінки й надалі можна відповідати з екрана блокування."
+          }
+        }
+      }
+    },
+    "Your server offers no gateways to other networks." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu servidor no ofrece pasarelas a otras redes."
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sinu server ei paku lüüse teistesse võrkudesse."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваш сервер не предлагает шлюзов в другие сети."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваш сервер не пропонує шлюзів до інших мереж."
           }
         }
       }

@@ -23,6 +23,34 @@ public struct AccountDetails: Equatable, Sendable {
 }
 
 /// What the account's server says of itself.
+/// A gateway the account's domain offers (XEP-0100): Telegram, Matrix, SMS…,
+/// and whether the account is linked to it.
+public struct Gateway: Identifiable, Hashable, Sendable {
+    public var id: String { jid }
+    public var jid: String
+    public var name: String
+    /// The disco identity's type: `telegram`, `matrix`, `sms`, …
+    public var network: String
+    public var linked: Bool
+
+    public init(jid: String, name: String, network: String, linked: Bool) {
+        (self.jid, self.name, self.network, self.linked) = (jid, name, network, linked)
+    }
+}
+
+/// What linking to a gateway asks (XEP-0077): its words and form, or that it is done.
+public struct GatewayStep: Equatable, Sendable {
+    public var linked: Bool
+    public var instructions: String
+    public var form: DataForm?
+    /// The service's refusal of the last answer, "" for none.
+    public var error: String
+
+    public init(linked: Bool, instructions: String = "", form: DataForm? = nil, error: String = "") {
+        (self.linked, self.instructions, self.form, self.error) = (linked, instructions, form, error)
+    }
+}
+
 /// What our vCard says of us (XEP-0292 with its vcard-temp copy), and who
 /// may read it. "" or [] for what it does not say.
 public struct Profile: Equatable, Sendable {
@@ -159,6 +187,11 @@ public struct AccountsClient: Sendable {
     /// Our vCard, and its writing (`vcard set`: vCard4 to PEP and the vcard-temp copy; what it does not name stays).
     public var profile: @MainActor @Sendable (_ jid: String) async throws -> Profile
     public var saveProfile: @MainActor @Sendable (_ jid: String, _ profile: Profile) async throws -> Void
+    /// The domain's gateways, and linking the account to one: its form, the answers, and letting go.
+    public var gateways: @MainActor @Sendable (_ jid: String) async -> [Gateway]
+    public var gatewayStep: @MainActor @Sendable (_ jid: String, _ gateway: String) async throws -> GatewayStep
+    public var linkGateway: @MainActor @Sendable (_ jid: String, _ gateway: String, _ answers: [String: [String]]) async throws -> GatewayStep
+    public var unlinkGateway: @MainActor @Sendable (_ jid: String, _ gateway: String) async throws -> Void
 
     public init(
         list: @escaping @MainActor @Sendable () async throws -> [Account],
@@ -181,7 +214,11 @@ public struct AccountsClient: Sendable {
         linkDevice: @escaping @MainActor @Sendable (String) async throws -> String = { _ in "" },
         sessions: @escaping @MainActor @Sendable (String) async -> [AccountSession] = { _ in [] },
         profile: @escaping @MainActor @Sendable (String) async throws -> Profile = { _ in Profile() },
-        saveProfile: @escaping @MainActor @Sendable (String, Profile) async throws -> Void = { _, _ in }
+        saveProfile: @escaping @MainActor @Sendable (String, Profile) async throws -> Void = { _, _ in },
+        gateways: @escaping @MainActor @Sendable (String) async -> [Gateway] = { _ in [] },
+        gatewayStep: @escaping @MainActor @Sendable (String, String) async throws -> GatewayStep = { _, _ in GatewayStep(linked: false) },
+        linkGateway: @escaping @MainActor @Sendable (String, String, [String: [String]]) async throws -> GatewayStep = { _, _, _ in GatewayStep(linked: true) },
+        unlinkGateway: @escaping @MainActor @Sendable (String, String) async throws -> Void = { _, _ in }
     ) {
         self.list = list
         self.changes = changes
@@ -204,5 +241,9 @@ public struct AccountsClient: Sendable {
         self.sessions = sessions
         self.profile = profile
         self.saveProfile = saveProfile
+        self.gateways = gateways
+        self.gatewayStep = gatewayStep
+        self.linkGateway = linkGateway
+        self.unlinkGateway = unlinkGateway
     }
 }

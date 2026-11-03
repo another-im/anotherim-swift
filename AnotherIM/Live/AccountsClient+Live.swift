@@ -1,3 +1,4 @@
+import AnotherFormat
 import AnotherModels
 import Foundation
 
@@ -27,6 +28,7 @@ extension AccountsClient {
             return Account(jid: jid.rawValue, name: name, connection: Account.Connection(await runtime.state(for: jid)))
         }
 
+        let shownForms = ShownGatewayForms()
         return AccountsClient(
             list: {
                 try await wire {
@@ -141,7 +143,23 @@ extension AccountsClient {
                 return resources.keys.sorted().map { AccountSession(id: $0, name: $0, connected: true) }
             },
             profile: { jid in try await wire { try await readProfile(api(), jid) } },
-            saveProfile: { jid, profile in try await wire { try await writeProfile(api(), jid, profile) } }
+            saveProfile: { jid, profile in try await wire { try await writeProfile(api(), jid, profile) } },
+            gateways: { jid in (try? await listGateways(api(), jid)) ?? [] },
+            gatewayStep: { jid, gateway in
+                try await wire {
+                    let asked = try await api().backend.call(TackyWire.Gateway.registration(acc: jid, jid: gateway))
+                    shownForms.forms[gateway] = asked
+                    return GatewayStep(asked)
+                }
+            },
+            linkGateway: { jid, gateway, answers in
+                try await wire {
+                    let step = try await register(api(), jid, gateway, answers, shown: shownForms.forms[gateway])
+                    shownForms.forms[gateway] = step.next
+                    return GatewayStep(step.reply)
+                }
+            },
+            unlinkGateway: { jid, gateway in try await wire { _ = try await api().backend.request(TackyWire.Gateway.unregister(acc: jid, jid: gateway)) } }
         )
     }
 }
@@ -188,6 +206,51 @@ private func writeProfile(_ api: TackyAPI, _ jid: String, _ profile: Profile) as
         desc: profile.about, email: profile.emails, fn: profile.fullName, locality: profile.locality,
         org: profile.organization, pronouns: profile.pronouns, tel: profile.phones, title: profile.title, url: profile.website
     ))
+}
+
+/// The domain's services that say they are gateways (disco category `gateway`), each asked whether we are registered.
+@MainActor
+private func listGateways(_ api: TackyAPI, _ jid: String) async throws -> [Gateway] {
+    var out: [Gateway] = []
+    for service in try await api.backend.call(TackyWire.Search.services(acc: jid)) {
+        guard let identity = (service.identities ?? []).first(where: { $0["category"]?.stringValue == "gateway" }) else { continue }
+        let address = service.raw["jid"].stringValue
+        guard !address.isEmpty else { continue }
+        let linked = (try? await api.backend.call(TackyWire.Gateway.registration(acc: jid, jid: address)))?.registered ?? false
+        let name = identity["name"]?.stringValue ?? ""
+        out.append(Gateway(jid: address, name: name.isEmpty ? address : name, network: identity["type"]?.stringValue ?? "", linked: linked))
+    }
+    return out
+}
+
+/// The form the page shows for each gateway, answered as it was shown (a CAPTCHA's or a QR code's changes each asking).
+@MainActor
+private final class ShownGatewayForms {
+    var forms: [String: TackyTypes.GatewayRegistration] = [:]
+}
+
+/// The registration form answered: done, or the next form with the service's words.
+@MainActor
+private func register(
+    _ api: TackyAPI, _ jid: String, _ gateway: String, _ answers: [String: [String]], shown: TackyTypes.GatewayRegistration?
+) async throws -> (reply: TackyTypes.GatewayRegistration, next: TackyTypes.GatewayRegistration?) {
+    let asked = if let shown { shown } else { try await api.backend.call(TackyWire.Gateway.registration(acc: jid, jid: gateway)) }
+    let multi = Set((asked.form?.fields ?? []).filter { ["list-multi", "jid-multi", "text-multi"].contains($0.type) }.compactMap(\.var))
+    var values = TackyArgs()
+    for (variable, list) in answers {
+        values[variable] = multi.contains(variable) ? .array(list.map(JSONValue.string)) : .string(list.first ?? "")
+    }
+    let reply = try await api.backend.call(TackyWire.Gateway.register(acc: jid, form: asked.raw.objectValue, jid: gateway, values: values))
+    return (reply, reply.form == nil ? nil : reply)
+}
+
+extension GatewayStep {
+    init(_ wire: TackyTypes.GatewayRegistration) {
+        self.init(
+            linked: wire.registered, instructions: wire.instructions ?? "",
+            form: wire.form.map { AnotherFormat.DataForm($0, media: wire.media ?? [:]) }, error: wire.error ?? ""
+        )
+    }
 }
 
 private extension XMPPEventKind {

@@ -146,6 +146,10 @@ struct AccountView: View {
                         row("Profile", "person.text.rectangle")
                     }
                     .accessibilityIdentifier("settings.account.profile")
+                    NavigationLink { GatewaysView(jid: model.jid, client: client) } label: {
+                        row("Other Networks", "point.3.connected.trianglepath.dotted")
+                    }
+                    .accessibilityIdentifier("settings.account.gateways")
                     NavigationLink { SessionsView(jid: model.jid, client: client) } label: {
                         row("Sessions", "laptopcomputer.and.iphone")
                     }
@@ -802,6 +806,141 @@ private struct ProfileEditor: View {
                 self.profile = profile
                 saved = profile
                 problem = nil
+            } catch {
+                problem = error.localizedDescription
+            }
+        }
+    }
+}
+
+/// The gateways the account's server offers (Telegram, Matrix, SMS…): linked
+/// or not; each opens its page.
+private struct GatewaysView: View {
+    let jid: String
+    let client: AccountsClient
+    @State private var gateways: [Gateway]?
+
+    var body: some View {
+        List {
+            if let gateways {
+                if gateways.isEmpty {
+                    Text("Your server offers no gateways to other networks.", bundle: .module).foregroundStyle(.secondary)
+                }
+                ForEach(gateways) { gateway in
+                    NavigationLink { GatewayPage(jid: jid, gateway: gateway, client: client) } label: {
+                        LabeledContent {
+                            if gateway.linked { Tag(Text("Linked", bundle: .module), style: .tinted(.positive)) }
+                        } label: {
+                            VStack(alignment: .leading) {
+                                Text(verbatim: gateway.name)
+                                if gateway.name != gateway.jid {
+                                    Text(verbatim: gateway.jid).font(.footnote).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                ProgressView()
+            }
+        }
+        .navigationTitle(Text("Other Networks", bundle: .module))
+        .task { gateways = await client.gateways(jid) }
+    }
+}
+
+/// Linking the account to one gateway: the service's words and form (a
+/// phone number, a code, a QR code to scan with the other app), Link, then
+/// its next form until it says done; once linked, Unlink.
+private struct GatewayPage: View {
+    let jid: String
+    let gateway: Gateway
+    let client: AccountsClient
+    @State private var step: GatewayStep?
+    @State private var answers: [String: [String]] = [:]
+    @State private var problem: String?
+    @State private var isWorking = false
+    @State private var confirmingUnlink = false
+
+    var body: some View {
+        Form {
+            if let step {
+                if step.linked {
+                    Section {
+                        Label { Text("Linked", bundle: .module) } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.positive) }
+                        Button(role: .destructive) { confirmingUnlink = true } label: { Text("Unlink", bundle: .module) }
+                    } footer: {
+                        Text("Unlinking removes its people from your contacts.", bundle: .module)
+                    }
+                } else {
+                    if !step.instructions.isEmpty {
+                        Section { Text(verbatim: step.instructions) }
+                    }
+                    if let form = step.form {
+                        Section {
+                            DataFormView(fields: form.fields, answers: $answers)
+                        } footer: {
+                            if !step.error.isEmpty { Text(verbatim: step.error).foregroundStyle(.negative) }
+                        }
+                    }
+                }
+            } else if problem == nil {
+                ProgressView()
+            }
+            if let problem {
+                Text(verbatim: problem).foregroundStyle(.negative)
+            }
+        }
+        .formStyle(.grouped)
+        .navigationTitle(Text(verbatim: gateway.name))
+        .disabled(isWorking)
+        .toolbar {
+            if let step, !step.linked, step.form != nil {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(action: link) { Text("Link", bundle: .module) }
+                        .accessibilityIdentifier("settings.gateway.link")
+                }
+            }
+        }
+        .confirmationDialog(Text("Unlink \(gateway.name)?", bundle: .module), isPresented: $confirmingUnlink, titleVisibility: .visible) {
+            Button(role: .destructive, action: unlink) { Text("Unlink", bundle: .module) }
+        }
+        .task { await read() }
+    }
+
+    private func read() async {
+        do {
+            let next = try await client.gatewayStep(jid, gateway.jid)
+            answers = Dictionary((next.form?.fields ?? []).map { ($0.variable, $0.values) }, uniquingKeysWith: { first, _ in first })
+            step = next
+            problem = nil
+        } catch {
+            problem = error.localizedDescription
+        }
+    }
+
+    private func link() {
+        isWorking = true
+        Task {
+            defer { isWorking = false }
+            do {
+                let next = try await client.linkGateway(jid, gateway.jid, answers)
+                if let form = next.form { answers = Dictionary(form.fields.map { ($0.variable, $0.values) }, uniquingKeysWith: { first, _ in first }) }
+                step = next.form == nil && next.error.isEmpty ? GatewayStep(linked: true) : next
+                problem = nil
+            } catch {
+                problem = error.localizedDescription
+            }
+        }
+    }
+
+    private func unlink() {
+        isWorking = true
+        Task {
+            defer { isWorking = false }
+            do {
+                try await client.unlinkGateway(jid, gateway.jid)
+                await read()
             } catch {
                 problem = error.localizedDescription
             }

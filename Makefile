@@ -193,6 +193,7 @@ MACOS_LIB := $(BACKEND_ABS)/lib/libtacky-macosx.a
 MACOS_MK = MACOSX_DEPLOYMENT_TARGET=$(MACOS_MIN) $(MAKE) -C $(TACKY_ABS) \
     BUILDDIR=$(BACKEND_ABS)/macos/tacky DEPSDIR=$(BACKEND_ABS)/macos/deps \
     LIBRESSL_BUILD=$(BACKEND_ABS)/macos/libressl SQLCIPHER_BUILD=$(BACKEND_ABS)/macos/sqlcipher \
+    'LIBRESSL_TAR=$(BACKEND_ABS)/dl/libressl-$$(LIBRESSL_VER).tar.gz' \
     TACKY_MEDIA_BUILD=$(BACKEND_ABS)/macos/media TACKY_MEDIA_DL=$(BACKEND_ABS)/dl \
     CARGO_TARGET_DIR=$(BACKEND_ABS)/macos/target CARGO_PROFILE=release \
     LIBOUT=$(MACOS_LIB) \

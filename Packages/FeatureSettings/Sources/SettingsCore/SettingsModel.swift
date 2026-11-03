@@ -110,6 +110,10 @@ public final class SettingsModel {
         try await client.deleteLogs()
     }
 
+    public func exportBackup(passphrase: String, passwords: Bool) async throws -> URL {
+        try await client.exportBackup(passphrase, passwords)
+    }
+
     private func write(_ change: @escaping @MainActor (SettingsClient) async -> Void) {
         let client = client
         pending = Task { await change(client) }

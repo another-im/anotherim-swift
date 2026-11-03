@@ -57,7 +57,18 @@ extension SettingsClient {
             },
             versions: { (app: AppVersion.version, backend: AppVersion.tacky) },
             exportLogs: { try await env.exportLogURL() },
-            deleteLogs: { try await env.clearLogs() }
+            deleteLogs: { try await env.clearLogs() },
+            exportBackup: { passphrase, passwords in
+                let stamp = Date.now.formatted(.iso8601.year().month().day())
+                let url = FileManager.default.temporaryDirectory.appendingPathComponent("another.im-\(stamp).aimbak")
+                try? FileManager.default.removeItem(at: url)
+                do {
+                    _ = try await env.api().backend.call(TackyWire.Storage.export(path: url.path, format: .sealed, passphrase: passphrase, passwords: passwords))
+                } catch {
+                    throw XMPPError.from(error)
+                }
+                return url
+            }
         )
     }
 }

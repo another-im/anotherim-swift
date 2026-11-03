@@ -339,6 +339,12 @@ private struct DataForm: View {
                 Text("File Size Limits", bundle: .module)
             }
             .disabled(!model.attachments.automaticDownload)
+            Section {
+                NavigationLink { BackupView(model: model) } label: { row("Back Up", "externaldrive.badge.timemachine") }
+                    .accessibilityIdentifier("settings.backup")
+            } footer: {
+                Text("Every account, its keys and its history in one file, sealed under a passphrase.", bundle: .module)
+            }
         }
         .navigationTitle(Text("Data and Storage", bundle: .module))
     }
@@ -361,6 +367,62 @@ private struct DataForm: View {
             }
             .labelsHidden()
             .accessibilityValue(Text(Measurement(value: Double(megabytes.wrappedValue), unit: UnitInformationStorage.megabytes), format: .measurement(width: .wide)))
+        }
+    }
+}
+
+/// The install as one XEP-0227 file (`.aimbak`), sealed under a passphrase
+/// typed twice, the accounts' passwords in it when asked; then shared or saved.
+private struct BackupView: View {
+    let model: SettingsModel
+    @State private var passphrase = ""
+    @State private var again = ""
+    @State private var passwords = false
+    @State private var file: URL?
+    @State private var problem: String?
+    @State private var isWorking = false
+
+    var body: some View {
+        Form {
+            Section {
+                SecureField(text: $passphrase) { Text("Passphrase", bundle: .module) }
+                SecureField(text: $again) { Text("Passphrase Again", bundle: .module) }
+                Toggle(isOn: $passwords) { Text("Include Account Passwords", bundle: .module) }
+            } footer: {
+                Text("Without the passphrase the backup cannot be opened, by anyone.", bundle: .module)
+            }
+            Section {
+                if let file {
+                    ShareLink(item: file) { row("Save or Share the Backup", "square.and.arrow.up") }
+                } else if isWorking {
+                    HStack { ProgressView(); Text("Writing the backup…", bundle: .module) }
+                } else {
+                    Button(action: export) { Text("Make Backup", bundle: .module) }
+                        .disabled(passphrase.count < 8 || passphrase != again)
+                        .accessibilityIdentifier("settings.backup.make")
+                }
+            } footer: {
+                if let problem {
+                    Text(verbatim: problem).foregroundStyle(.negative)
+                } else if !again.isEmpty, passphrase != again {
+                    Text("The two do not match.", bundle: .module).foregroundStyle(.negative)
+                } else if !passphrase.isEmpty, passphrase.count < 8 {
+                    Text("At least 8 characters.", bundle: .module)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .navigationTitle(Text("Back Up", bundle: .module))
+        .onChange(of: passphrase) { file = nil }
+        .onChange(of: passwords) { file = nil }
+    }
+
+    private func export() {
+        isWorking = true
+        problem = nil
+        Task {
+            defer { isWorking = false }
+            do { file = try await model.exportBackup(passphrase: passphrase, passwords: passwords) } catch { problem = error.localizedDescription }
         }
     }
 }

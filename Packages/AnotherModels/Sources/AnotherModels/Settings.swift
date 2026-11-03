@@ -80,6 +80,8 @@ public struct SettingsClient: Sendable {
     public var versions: @MainActor @Sendable () -> (app: String, backend: String)
     /// A file of the app's logs to share; nil when there are none.
     public var exportLogs: @MainActor @Sendable () async throws -> URL?
+    /// The install as one XEP-0227 backup (`storage export`), sealed under the passphrase; the file to save.
+    public var exportBackup: @MainActor @Sendable (_ passphrase: String, _ passwords: Bool) async throws -> URL
     public var deleteLogs: @MainActor @Sendable () async throws -> Void
 
     public init(
@@ -100,7 +102,8 @@ public struct SettingsClient: Sendable {
         presenceKey: @escaping @MainActor @Sendable () -> PresenceKey,
         versions: @escaping @MainActor @Sendable () -> (app: String, backend: String),
         exportLogs: @escaping @MainActor @Sendable () async throws -> URL?,
-        deleteLogs: @escaping @MainActor @Sendable () async throws -> Void
+        deleteLogs: @escaping @MainActor @Sendable () async throws -> Void,
+        exportBackup: @escaping @MainActor @Sendable (String, Bool) async throws -> URL = { _, _ in URL(fileURLWithPath: "/dev/null") }
     ) {
         self.privacy = privacy
         self.setPrivacy = setPrivacy
@@ -120,5 +123,6 @@ public struct SettingsClient: Sendable {
         self.versions = versions
         self.exportLogs = exportLogs
         self.deleteLogs = deleteLogs
+        self.exportBackup = exportBackup
     }
 }

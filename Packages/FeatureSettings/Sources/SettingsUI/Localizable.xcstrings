@@ -393,6 +393,34 @@
         }
       }
     },
+    "At least 8 characters." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al menos 8 caracteres."
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vähemalt 8 märki."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не меньше 8 символов."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Щонайменше 8 символів."
+          }
+        }
+      }
+    },
     "Auto-download" : {
       "localizations" : {
         "es" : {
@@ -417,6 +445,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Автозавантаження"
+          }
+        }
+      }
+    },
+    "Back Up" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hacer copia"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Varunda"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Создать копию"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Створити резервну копію"
           }
         }
       }
@@ -1765,6 +1821,34 @@
         }
       }
     },
+    "Every account, its keys and its history in one file, sealed under a passphrase." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todas las cuentas, sus claves y su historial en un archivo, sellado con una frase de contraseña."
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kõik kontod, nende võtmed ja ajalugu ühes failis, pitseeritud paroolifraasiga."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Все аккаунты, их ключи и история в одном файле, защищённом парольной фразой."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Усі облікові записи, їхні ключі та історія в одному файлі, захищеному парольною фразою."
+          }
+        }
+      }
+    },
     "Everyone" : {
       "localizations" : {
         "es" : {
@@ -1929,6 +2013,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Градієнт"
+          }
+        }
+      }
+    },
+    "Include Account Passwords" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Incluir las contraseñas de las cuentas"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kaasa kontode paroolid"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включать пароли аккаунтов"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включити паролі облікових записів"
           }
         }
       }
@@ -2265,6 +2377,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Файл журналу"
+          }
+        }
+      }
+    },
+    "Make Backup" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crear copia"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loo varukoopia"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Создать копию"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Створити копію"
           }
         }
       }
@@ -2997,6 +3137,62 @@
         }
       }
     },
+    "Passphrase" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frase de contraseña"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paroolifraas"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Парольная фраза"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Парольна фраза"
+          }
+        }
+      }
+    },
+    "Passphrase Again" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repite la frase de contraseña"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paroolifraas uuesti"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повторите парольную фразу"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повторіть парольну фразу"
+          }
+        }
+      }
+    },
     "Passwords do not match." : {
       "localizations" : {
         "es" : {
@@ -3441,6 +3637,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Зберегти ім’я"
+          }
+        }
+      }
+    },
+    "Save or Share the Backup" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardar o compartir la copia"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salvesta või jaga varukoopiat"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранить или отправить копию"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зберегти або надіслати копію"
           }
         }
       }
@@ -4145,6 +4369,34 @@
         }
       }
     },
+    "The two do not match." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No coinciden."
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Need ei kattu."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фразы не совпадают."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фрази не збігаються."
+          }
+        }
+      }
+    },
     "This deletes its local cache: the message history, the files and the encryption keys on this device. The account stays on the server." : {
       "localizations" : {
         "es" : {
@@ -4701,6 +4953,62 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Завантаження через Wi-Fi"
+          }
+        }
+      }
+    },
+    "Without the passphrase the backup cannot be opened, by anyone." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin la frase de contraseña nadie puede abrir la copia."
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ilma paroolifraasita ei saa keegi varukoopiat avada."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Без парольной фразы копию не откроет никто."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Без парольної фрази копію не відкриє ніхто."
+          }
+        }
+      }
+    },
+    "Writing the backup…" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escribiendo la copia…"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kirjutan varukoopiat…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Записываем копию…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Записуємо копію…"
           }
         }
       }

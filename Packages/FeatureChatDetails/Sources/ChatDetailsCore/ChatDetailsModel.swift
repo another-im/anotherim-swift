@@ -169,6 +169,7 @@ public final class ChatDetailsModel {
     }
     /// A refusal is said, and the switch shows what the server keeps.
     public func setEncrypted(_ on: Bool) async { await run { try await $0.setEncrypted(self.chat, on) } }
+    public func setEphemeral(_ seconds: Int) async { await run { try await $0.setEphemeral(self.chat, seconds) } }
 
     public func setSubject(_ subject: String) async {
         let subject = subject.trimmingCharacters(in: .whitespacesAndNewlines)

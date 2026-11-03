@@ -85,6 +85,34 @@
         }
       }
     },
+    "A preview of your link is made by fetching its page from this device, as opening it would; the site sees your address." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para crear la vista previa de tu enlace, este dispositivo descarga su página, como al abrirlo; el sitio ve tu dirección."
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sinu lingi eelvaate jaoks laadib see seade lehe alla, nagu selle avamisel; sait näeb sinu aadressi."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чтобы сделать превью вашей ссылки, это устройство загружает её страницу, как при открытии; сайт видит ваш адрес."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Щоб зробити превʼю вашого посилання, цей пристрій завантажує його сторінку, як під час відкриття; сайт бачить вашу адресу."
+          }
+        }
+      }
+    },
     "About" : {
       "localizations" : {
         "es" : {
@@ -1765,6 +1793,34 @@
         }
       }
     },
+    "Link Previews" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vistas previas de enlaces"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lingi eelvaated"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Предпросмотр ссылок"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Попередній перегляд посилань"
+          }
+        }
+      }
+    },
     "Lock Again After" : {
       "localizations" : {
         "es" : {
@@ -2041,6 +2097,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Файл журналу недоступний"
+          }
+        }
+      }
+    },
+    "None" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ninguno"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puudub"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Немає"
           }
         }
       }
@@ -2405,6 +2489,62 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Optic ID"
+          }
+        }
+      }
+    },
+    "Others' and Mine" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De otros y míos"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teiste ja minu omad"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чужие и мои"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чужі та мої"
+          }
+        }
+      }
+    },
+    "Others' Only" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo de otros"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ainult teiste omad"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Только чужие"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Лише чужі"
           }
         }
       }

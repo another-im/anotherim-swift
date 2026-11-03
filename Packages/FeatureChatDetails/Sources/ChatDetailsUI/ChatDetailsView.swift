@@ -76,6 +76,7 @@ public struct ChatDetailsView: View {
             about
             if let media { media }
             if !header.isSelf { encryption }
+            if header.canSetEphemeral || header.ephemeral > 0 { disappearing }
             if header.isRoom { members }
             if let room = details.room { running(room) }
             if let contact = details.contact { status(contact) }
@@ -390,6 +391,24 @@ extension ChatDetailsView {
 
     // MARK: Encryption
 
+    /// The chat's timer (XEP-0466): our messages, and theirs once read, end
+    /// when it is up. In a room only a moderator sets it; anyone else sees it.
+    private var disappearing: some View {
+        Section {
+            Picker(selection: Binding(get: { header.ephemeral }, set: { seconds in Task { await model.setEphemeral(seconds) } })) {
+                ForEach(Array(Set(ChatHeader.ephemeralChoices + [header.ephemeral])).sorted(), id: \.self) { seconds in
+                    ephemeralWord(seconds).tag(seconds)
+                }
+            } label: {
+                Label { Text("Disappearing Messages", bundle: .module) } icon: { Image(systemName: "timer") }
+            }
+            .disabled(!header.canSetEphemeral)
+            .accessibilityIdentifier("details.ephemeral")
+        } footer: {
+            Text("New messages here disappear for everyone once the time is up after they are read.", bundle: .module)
+        }
+    }
+
     private var encryption: some View {
         Section {
             Toggle(isOn: Binding(get: { header.encrypted }, set: { on in
@@ -672,4 +691,9 @@ struct RenameSheet: View {
         )
     }
     .preferredColorScheme(.dark)
+}
+
+/// "Off", or the timer's length in the user's words ("1 day").
+func ephemeralWord(_ seconds: Int) -> Text {
+    seconds == 0 ? Text("Off", bundle: .module) : Text(verbatim: Duration.seconds(seconds).formatted(.units(allowed: [.weeks, .days, .hours, .minutes], width: .wide, maximumUnitCount: 1)))
 }

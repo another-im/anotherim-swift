@@ -13,6 +13,8 @@ public struct Composer: Equatable, Sendable {
     public var text = ""
     public var mode = Mode.new
     public var files: [OutgoingFile] = []
+    /// The link whose preview the user turned down (the chip's cross).
+    public var declinedPreview: URL?
 
     public init() {}
 
@@ -249,7 +251,9 @@ public final class ConversationModel {
                 } else {
                     var reply: Int64?
                     if case .reply(let message) = draft.mode { reply = message.key }
-                    try await client.send(chat, OutgoingText(text: text, reply: reply, mentions: mentions(in: text), silent: silent))
+                    var outgoing = OutgoingText(text: text, reply: reply, mentions: mentions(in: text), silent: silent)
+                    outgoing.linkPreview = draft.declinedPreview == nil || draft.declinedPreview != Self.firstLink(text)
+                    try await client.send(chat, outgoing)
                 }
                 if window.atTail == false { await window.resetToBottom() }
             }
@@ -257,6 +261,70 @@ public final class ConversationModel {
             composer = draft
             self.error = error.localizedDescription
         }
+    }
+
+    // MARK: A bot's buttons and replies (XEP-0439)
+
+    /// A message's buttons to draw: not in a room (the backend refuses a
+    /// press there), not under ours, a deleted or an encrypted one (a press
+    /// would name the action in the clear).
+    public func actions(of message: MessageItem) -> [QuickAction] {
+        guard !header.isRoom, !message.sender.isMe, message.kind != .retracted, message.encryption == .none else { return [] }
+        return message.actions
+    }
+
+    public func press(_ action: QuickAction, on message: MessageItem) async {
+        do { try await client.selectAction(chat, message, action.id) } catch { self.error = error.localizedDescription }
+    }
+
+    /// The replies to offer over the composer: the newest received message's
+    /// with words or buttons in it (XEP-0439's rule), none in a room.
+    public var quickResponses: [QuickResponse] {
+        guard !header.isRoom, header.lock == nil,
+              let last = window.messages.last(where: { !$0.sender.isMe && (!$0.body.isEmpty || !$0.actions.isEmpty || !$0.responses.isEmpty) })
+        else { return [] }
+        return last.responses
+    }
+
+    /// A reply chosen: its value goes as an ordinary message.
+    public func send(_ response: QuickResponse) async {
+        do { try await client.send(chat, OutgoingText(text: response.value)) } catch { self.error = error.localizedDescription }
+    }
+
+    // MARK: The composer's link preview
+
+    /// The words' first https link, while the setting attaches previews of
+    /// ours: the chip offers its preview. Nothing is fetched until asked.
+    public var previewLink: URL? {
+        guard client.attachesLinkPreviews(), composer.files.isEmpty else { return nil }
+        if case .edit = composer.mode { return nil }
+        guard let url = Self.firstLink(composer.text), url != composer.declinedPreview else { return nil }
+        return url
+    }
+
+    /// The preview fetched for `previewLink`, when asked.
+    public private(set) var linkPreview: LinkPreview?
+    public private(set) var isFetchingPreview = false
+
+    public func showPreview() async {
+        guard let url = previewLink, linkPreview?.url != url else { return }
+        isFetchingPreview = true
+        defer { isFetchingPreview = false }
+        linkPreview = try? await client.previewLink(chat, url)
+    }
+
+    /// The cross: this link goes without a preview.
+    public func declinePreview() {
+        composer.declinedPreview = previewLink
+    }
+
+    /// The first https link in the words, trailing punctuation left off.
+    nonisolated static func firstLink(_ text: String) -> URL? {
+        for word in text.split(whereSeparator: \.isWhitespace) where word.lowercased().hasPrefix("https://") {
+            let trimmed = word.trimmingCharacters(in: CharacterSet(charactersIn: ".,;:!?)]}>\"'"))
+            if let url = URL(string: trimmed), url.host != nil { return url }
+        }
+        return nil
     }
 
     public func sendVoice(_ file: URL, duration: TimeInterval) async {

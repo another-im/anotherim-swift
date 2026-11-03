@@ -12,7 +12,8 @@ extension SettingsClient {
                     deliveryReceipts: settings.deliveryReceipts,
                     typingStatus: settings.typingStatus,
                     messagesFromStrangers: settings.messagesFromUnknown,
-                    callsFromStrangers: settings.callsFromUnknown
+                    callsFromStrangers: settings.callsFromUnknown,
+                    linkPreviews: LinkPreviews(rawValue: settings.linkPreviews) ?? .sender
                 )
             },
             setPrivacy: { new in
@@ -21,6 +22,7 @@ extension SettingsClient {
                 if new.typingStatus != old.typingStatus { await env.setTypingStatusEnabled(new.typingStatus) }
                 if new.messagesFromStrangers != old.messagesFromUnknown { await env.setMessagesFromUnknownEnabled(new.messagesFromStrangers) }
                 if new.callsFromStrangers != old.callsFromUnknown { env.setCallsFromUnknownEnabled(new.callsFromStrangers) }
+                if new.linkPreviews.rawValue != old.linkPreviews { await env.setLinkPreviews(new.linkPreviews.rawValue) }
             },
             // The key LiveRoot's @AppStorage reads, so a change shows at once.
             appearance: { UserDefaults.standard.string(forKey: Appearance.key).flatMap(Appearance.init) ?? .system },

@@ -33,6 +33,7 @@ extension ComposeClient {
                         requested: item.ask == "subscribe", presence: online ? Presence(show: best?.show ?? "") : .offline,
                         status: online && best?.status.isEmpty == false ? best?.status : nil, blocked: blocked.contains(item.jid)
                     ))
+                    out[out.count - 1].groups = item.groups
                 }
                 return out
             }

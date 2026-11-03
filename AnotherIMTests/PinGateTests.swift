@@ -84,7 +84,7 @@ final class PinGateTests: XCTestCase {
         status.value = "unlocked"
         await env.refreshAppState()
         XCTAssertEqual(Set(transport.calls("setting", "set").map { $0.args["key"].stringValue }),
-                       ["send_chat_states", "send_chat_markers", "messages_from_strangers", "otr_enabled"])
+                       ["send_chat_states", "send_chat_markers", "messages_from_strangers", "otr_enabled", "link_previews"])
         XCTAssertEqual(transport.calls("conn", "resume").count, 1)
         XCTAssertEqual(transport.calls("conn", "set_active").last?.args["active"], .number(1))
         XCTAssertEqual(transport.calls("log", "set_level").count, 1)
@@ -397,7 +397,7 @@ final class TieredPinGateTests: XCTestCase {
         XCTAssertEqual(transport.calls("storage", "lock").count, 0)
         XCTAssertEqual(transport.calls("storage", "split").count, 0)
         XCTAssertTrue(env.pinGatePassed)
-        XCTAssertEqual(transport.calls("setting", "set").count, 4, "the full sessions get the settings too")
+        XCTAssertEqual(transport.calls("setting", "set").count, 5, "the full sessions get the settings too")
     }
 
     // The PIN slot is bound to the device key; with that key gone (a
@@ -537,7 +537,7 @@ final class TieredPinGateTests: XCTestCase {
 
         let error = await env.setupPin("135790")
         XCTAssertNil(error)
-        XCTAssertEqual(transport.calls("setting", "set").count, 4)
+        XCTAssertEqual(transport.calls("setting", "set").count, 5)
     }
 
     // The passcode sheet sends the app inactive and back; the "back to the
@@ -584,7 +584,7 @@ final class TieredPinGateTests: XCTestCase {
         XCTAssertEqual(transport.last("storage", "encrypt")?.args, ["key": base64(deviceKey)])
         XCTAssertEqual(transport.last("storage", "split")?.args, ["mainKey": base64(made)])
         XCTAssertTrue(env.pinGatePassed)
-        XCTAssertEqual(transport.calls("setting", "set").count, 4)
+        XCTAssertEqual(transport.calls("setting", "set").count, 5)
     }
 
     func testWithoutAPasscodeTheNewStoreIsUnderK1AloneAndNobodyIsAsked() async throws {

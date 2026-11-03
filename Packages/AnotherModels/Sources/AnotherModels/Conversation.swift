@@ -103,6 +103,13 @@ public struct ChatHeader: Hashable, Sendable {
     public var roomCall: RoomCall?
     /// A room's topic; "" when it has none.
     public var subject = ""
+    /// Disappearing messages (XEP-0466): the chat's timer in seconds, 0 when off.
+    public var ephemeral = 0
+    /// We may set the timer: a 1:1, or a room we moderate (a room takes it from no one else).
+    public var canSetEphemeral = false
+
+    /// The timers offered: off, 5 minutes, an hour, 8 hours, a day, a week, 4 weeks (anotherim-js's).
+    public static let ephemeralChoices = [0, 300, 3600, 28_800, 86_400, 604_800, 2_419_200]
 
     public init(
         title: String, isRoom: Bool = false, isSelf: Bool = false, status: Status = .none, encrypted: Bool = false,
@@ -392,6 +399,8 @@ public struct OutgoingText: Hashable, Sendable {
     public var mentions: [Mention]
     /// The other end announces it without a sound.
     public var silent: Bool
+    /// false: no preview of its link goes with it (the composer's cross).
+    public var linkPreview = true
 
     public init(text: String, reply: Int64? = nil, mentions: [Mention] = [], silent: Bool = false) {
         (self.text, self.reply, self.mentions, self.silent) = (text, reply, mentions, silent)
@@ -470,6 +479,12 @@ public struct ConversationClient: Sendable {
     public var closePoll: @MainActor @Sendable (_ chat: ChatID, _ poll: String) async throws -> Void
     /// Block them and report them to the server as spam (XEP-0377).
     public var reportSpam: @MainActor @Sendable (_ chat: ChatID) async throws -> Void
+    /// Press a bot's button under a message (XEP-0439); the bot answers or corrects the message.
+    public var selectAction: @MainActor @Sendable (_ chat: ChatID, _ message: MessageItem, _ action: String) async throws -> Void
+    /// The setting attaches previews of our links (`link_previews` always).
+    public var attachesLinkPreviews: @MainActor @Sendable () -> Bool
+    /// The preview a send of this link would attach; fetching it tells the site, as opening it would.
+    public var previewLink: @MainActor @Sendable (_ chat: ChatID, _ url: URL) async throws -> LinkPreview
 
     public init(
         header: @escaping @MainActor @Sendable (ChatID) async -> ChatHeader,
@@ -509,7 +524,10 @@ public struct ConversationClient: Sendable {
         focusesOnOpen: @escaping @MainActor @Sendable () -> Bool = { false },
         vote: @escaping @MainActor @Sendable (ChatID, String, [Int]) async throws -> Void = { _, _, _ in },
         closePoll: @escaping @MainActor @Sendable (ChatID, String) async throws -> Void = { _, _ in },
-        reportSpam: @escaping @MainActor @Sendable (ChatID) async throws -> Void = { _ in }
+        reportSpam: @escaping @MainActor @Sendable (ChatID) async throws -> Void = { _ in },
+        selectAction: @escaping @MainActor @Sendable (ChatID, MessageItem, String) async throws -> Void = { _, _, _ in },
+        attachesLinkPreviews: @escaping @MainActor @Sendable () -> Bool = { false },
+        previewLink: @escaping @MainActor @Sendable (ChatID, URL) async throws -> LinkPreview = { _, url in LinkPreview(url: url) }
     ) {
         self.header = header
         self.history = history
@@ -549,5 +567,8 @@ public struct ConversationClient: Sendable {
         self.vote = vote
         self.closePoll = closePoll
         self.reportSpam = reportSpam
+        self.attachesLinkPreviews = attachesLinkPreviews
+        self.selectAction = selectAction
+        self.previewLink = previewLink
     }
 }

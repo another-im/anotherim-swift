@@ -33,6 +33,8 @@ public struct ContactsClient: Sendable {
     public var remove: @MainActor @Sendable (_ contact: ChatID) async throws -> Void
     /// Fetch their picture again, past the cache.
     public var refreshAvatar: @MainActor @Sendable (_ contact: ChatID) async -> Void
+    /// The roster groups they are in; the name stays.
+    public var setGroups: @MainActor @Sendable (_ contact: ChatID, _ groups: [String]) async throws -> Void
 
     public init(
         contacts: @escaping @MainActor @Sendable () async throws -> [AccountContacts],
@@ -43,10 +45,11 @@ public struct ContactsClient: Sendable {
         setSharing: @escaping @MainActor @Sendable (ChatID, Bool) async throws -> Void,
         setBlocked: @escaping @MainActor @Sendable (ChatID, Bool) async throws -> Void,
         remove: @escaping @MainActor @Sendable (ChatID) async throws -> Void,
-        refreshAvatar: @escaping @MainActor @Sendable (ChatID) async -> Void
+        refreshAvatar: @escaping @MainActor @Sendable (ChatID) async -> Void,
+        setGroups: @escaping @MainActor @Sendable (ChatID, [String]) async throws -> Void = { _, _ in }
     ) {
         (self.contacts, self.requests, self.changes, self.rename) = (contacts, requests, changes, rename)
         (self.requestSubscription, self.setSharing, self.setBlocked) = (requestSubscription, setSharing, setBlocked)
-        (self.remove, self.refreshAvatar) = (remove, refreshAvatar)
+        (self.remove, self.refreshAvatar, self.setGroups) = (remove, refreshAvatar, setGroups)
     }
 }

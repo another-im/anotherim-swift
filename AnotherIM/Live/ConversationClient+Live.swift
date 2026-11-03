@@ -68,7 +68,7 @@ extension ConversationClient {
                 let nicks = context.members[chat]?.map(\.nick) ?? []
                 let mentions = isRoom ? RoomMentions.mentions(in: body, room: chat.jid, nicks: nicks) : []
                 do {
-                    _ = try await api.messageSend(chat.account, chat: context.wire(chat), body: body, replyToTimestamp: message.reply, mentions: mentions, silent: message.silent)
+                    _ = try await api.messageSend(chat.account, chat: context.wire(chat), body: body, replyToTimestamp: message.reply, mentions: mentions, silent: message.silent, linkPreview: message.linkPreview)
                 } catch {
                     throw XMPPError.from(error)
                 }
@@ -297,7 +297,22 @@ extension ConversationClient {
                     throw XMPPError.from(error)
                 }
             },
-            reportSpam: { chat in try await reportAsSpam(env, chat) }
+            reportSpam: { chat in try await reportAsSpam(env, chat) },
+            selectAction: { chat, message, action in
+                do {
+                    _ = try await env.api().backend.request(TackyWire.Message.selectAction(acc: chat.account, chat: context.wire(chat), id: action, timestamp: message.key))
+                } catch {
+                    throw XMPPError.from(error)
+                }
+            },
+            attachesLinkPreviews: { env.privacySettings.linkPreviews == "always" },
+            previewLink: { chat, url in
+                let meta = try await env.api().backend.call(TackyWire.Linkmeta.preview(acc: chat.account, url: url.absoluteString))
+                return LinkPreview(
+                    url: URL(string: meta.url) ?? url, title: meta.title ?? "", summary: meta.description ?? "",
+                    site: meta.site ?? "", image: MessageItem.dataURI(meta.image ?? "")
+                )
+            }
         )
     }
 }
@@ -507,6 +522,10 @@ final class LiveConversations {
             }
         }
         if header.encrypted { prepareKeys(chat, header: header) }
+        if !isSelf {
+            header.ephemeral = (try? await api.backend.call(TackyWire.Ephemeral.getTimer(acc: chat.account, jid: wire(chat)))) ?? 0
+            header.canSetEphemeral = !room || (header.members.first(where: \.isMe).map { $0.rank <= .moderator } ?? false)
+        }
         if let own = try? await api.backend.call(TackyWire.Message.ownRead(acc: chat.account, chat: wire(chat))), (own.unread ?? 0) > 0 {
             header.ownReadUpTo = own.timestamp
         }
@@ -616,7 +635,7 @@ final class LiveConversations {
         case .chatListItem(let entry) where mine(entry.jid):
             return ([], true)
 
-        case .presenceChanged(let jid) where mine(jid), .chatPins(let jid) where mine(jid):
+        case .presenceChanged(let jid) where mine(jid), .chatPins(let jid) where mine(jid), .ephemeralTimer(let jid) where mine(jid):
             return ([], true)
 
         case .room(let event) where mine(event.room):

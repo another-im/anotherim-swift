@@ -142,6 +142,18 @@ private struct PrivacyForm: View {
             } footer: {
                 Text("Decide if people outside your contacts can reach you.", bundle: .module)
             }
+            Section {
+                Picker(selection: $model.privacy.linkPreviews) {
+                    Text("None", bundle: .module).tag(LinkPreviews.never)
+                    Text("Others' Only", bundle: .module).tag(LinkPreviews.sender)
+                    Text("Others' and Mine", bundle: .module).tag(LinkPreviews.always)
+                } label: {
+                    Text("Link Previews", bundle: .module)
+                }
+                .accessibilityIdentifier("settings.privacy.linkPreviews")
+            } footer: {
+                Text("A preview of your link is made by fetching its page from this device, as opening it would; the site sees your address.", bundle: .module)
+            }
         }
         .navigationTitle(Text("Privacy", bundle: .module))
     }

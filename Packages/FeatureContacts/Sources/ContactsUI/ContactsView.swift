@@ -26,6 +26,7 @@ public struct ContactsView: View {
     @AppStorage(Wallpaper.storageKey) private var wallpaper = Wallpaper.standard
     @State private var renaming: Target?
     @State private var newName = ""
+    @State private var grouping: Target?
 
     /// A contact and the account whose roster holds them.
     struct Target: Identifiable, Hashable {
@@ -87,7 +88,15 @@ public struct ContactsView: View {
         #endif
         .navigationTitle(Text("Contacts", bundle: .module))
         .toolbar {
+            if !model.groupNames.isEmpty {
+                ToolbarItem(placement: .primaryAction) { groupFilter }
+            }
             ToolbarItem(placement: .primaryAction) { addButton }
+        }
+        .sheet(item: $grouping) { target in
+            GroupsSheet(contact: target.contact, known: model.groupNames) { groups in
+                Task { await model.setGroups(target.contact, account: target.account, groups) }
+            }
         }
         .accessibilityIdentifier("contacts.list")
         .task { await model.follow() }
@@ -227,6 +236,9 @@ extension ContactsView {
         } label: {
             Label { Text("Rename", bundle: .module) } icon: { Image(systemName: "pencil") }
         }
+        Button { grouping = target } label: {
+            Label { Text("Groups…", bundle: .module) } icon: { Image(systemName: "folder") }
+        }
         Button { Task { await model.refreshAvatar(contact, account: target.account) } } label: {
             Label { Text("Refresh Picture", bundle: .module) } icon: { Image(systemName: "arrow.clockwise") }
         }
@@ -264,6 +276,23 @@ extension ContactsView {
     }
 
     /// One account: a button; several: which account the contact is added to.
+    /// Only one roster group's contacts, or everyone.
+    private var groupFilter: some View {
+        @Bindable var model = model
+        return Menu {
+            Picker(selection: $model.group) {
+                Text("All Contacts", bundle: .module).tag(String?.none)
+                ForEach(model.groupNames, id: \.self) { Text(verbatim: $0).tag(String?.some($0)) }
+            } label: {
+                EmptyView()
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Label { Text("Groups", bundle: .module) } icon: { Image(systemName: model.group == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill") }
+        }
+        .accessibilityIdentifier("contacts.groups")
+    }
+
     @ViewBuilder
     private var addButton: some View {
         let label = Label { Text("Add Contact", bundle: .module) } icon: { Image(systemName: "person.badge.plus") }
@@ -406,5 +435,66 @@ private struct ContactCard: View {
 #Preview("No contacts") {
     NavigationStack {
         ContactsView(model: ContactsModel(client: .fixture(rosters: [AccountContacts(account: Fixtures.account, contacts: [])], requests: [])), selection: .constant(nil))
+    }
+}
+
+/// The roster groups a contact is in: every known group with a tick, and a new one.
+private struct GroupsSheet: View {
+    let contact: Contact
+    let known: [String]
+    let onSave: ([String]) -> Void
+    @State private var chosen: Set<String>
+    @State private var newGroup = ""
+    @Environment(\.dismiss) private var dismiss
+
+    init(contact: Contact, known: [String], onSave: @escaping ([String]) -> Void) {
+        (self.contact, self.known, self.onSave) = (contact, known, onSave)
+        _chosen = State(initialValue: Set(contact.groups))
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    ForEach(Array(Set(known).union(chosen)).sorted(), id: \.self) { group in
+                        Toggle(isOn: Binding(get: { chosen.contains(group) }, set: { on in
+                            if on { chosen.insert(group) } else { chosen.remove(group) }
+                        })) { Text(verbatim: group) }
+                    }
+                }
+                Section {
+                    HStack {
+                        TextField(text: $newGroup) { Text("New Group", bundle: .module) }
+                            .onSubmit(add)
+                        Button(action: add) { Text("Add", bundle: .module) }
+                            .disabled(newGroup.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle(Text("Groups", bundle: .module))
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    CloseButton(fallback: Text("Cancel", bundle: .module)) { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button {
+                        onSave(Array(chosen))
+                        dismiss()
+                    } label: { Text("Save", bundle: .module) }
+                    .accessibilityIdentifier("contacts.groups.save")
+                }
+            }
+        }
+        #if os(macOS)
+        .frame(minWidth: 360, minHeight: 360)
+        #endif
+    }
+
+    private func add() {
+        let name = newGroup.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        chosen.insert(name)
+        newGroup = ""
     }
 }

@@ -123,6 +123,8 @@ public struct ChatDetailsClient: Sendable {
     public var mute: @MainActor @Sendable (_ chat: ChatID, _ duration: MuteDuration) async -> Void
     public var setNotify: @MainActor @Sendable (_ chat: ChatID, _ level: NotifyLevel) async -> Void
     public var setEncrypted: @MainActor @Sendable (_ chat: ChatID, _ on: Bool) async throws -> Void
+    /// The chat's disappearing-messages timer, in seconds; 0 turns it off.
+    public var setEphemeral: @MainActor @Sendable (_ chat: ChatID, _ seconds: Int) async throws -> Void
 
     public var setSubject: @MainActor @Sendable (_ chat: ChatID, _ subject: String) async throws -> Void
     public var setNick: @MainActor @Sendable (_ chat: ChatID, _ nick: String) async throws -> Void
@@ -172,12 +174,14 @@ public struct ChatDetailsClient: Sendable {
         cancelRequest: @escaping @MainActor @Sendable (ChatID) async throws -> Void = { _ in },
         refreshAvatar: @escaping @MainActor @Sendable (ChatID) async -> Void = { _ in },
         groupCall: @escaping @MainActor @Sendable (ChatID, Bool) async throws -> Void = { _, _ in },
-        reportSpam: @escaping @MainActor @Sendable (ChatID) async throws -> Void = { _ in }
+        reportSpam: @escaping @MainActor @Sendable (ChatID) async throws -> Void = { _ in },
+        setEphemeral: @escaping @MainActor @Sendable (ChatID, Int) async throws -> Void = { _, _ in }
     ) {
         (self.details, self.changes, self.rename, self.requestSubscription, self.setSharing) = (details, changes, rename, requestSubscription, setSharing)
         (self.removeContact, self.setBlocked, self.mute, self.setNotify, self.setEncrypted) = (removeContact, setBlocked, mute, setNotify, setEncrypted)
         (self.setSubject, self.setNick, self.invite, self.leave, self.removeRoom) = (setSubject, setNick, invite, leave, removeRoom)
         (self.perform, self.unban, self.roomForm, self.saveRoomForm, self.setRoomAvatar, self.destroyRoom) = (perform, unban, roomForm, saveRoomForm, setRoomAvatar, destroyRoom)
         (self.cancelRequest, self.refreshAvatar, self.groupCall, self.reportSpam) = (cancelRequest, refreshAvatar, groupCall, reportSpam)
+        self.setEphemeral = setEphemeral
     }
 }

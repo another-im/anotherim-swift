@@ -35,8 +35,10 @@ struct ComposerView: View {
         } else {
             AnotherGlassGroup { VStack(spacing: Space.tight) {
                 if !model.mentionSuggestions.isEmpty { suggestions }
+                if !model.quickResponses.isEmpty { responses }
                 VStack(alignment: .leading, spacing: Space.small) {
                     modeBanner
+                    if let url = model.previewLink { linkChip(url) }
                     if !model.composer.files.isEmpty { files }
                     if recorder.phase == .idle { inputRow } else { recordingRow }
                 }
@@ -254,6 +256,58 @@ struct ComposerView: View {
         case .edit(let message):
             banner(symbol: "pencil", title: String(localized: "Editing", bundle: .module), message: message)
         }
+    }
+
+    /// A bot's suggested replies; each chip sends its value, shown beside
+    /// the label when the two differ, so no unseen words go.
+    private var responses: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: Space.small) {
+                ForEach(model.quickResponses, id: \.self) { response in
+                    Button { Task { await model.send(response) } } label: {
+                        let differs = response.value.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare(response.label.trimmingCharacters(in: .whitespaces)) != .orderedSame
+                        Text(verbatim: differs ? "\(response.label) · \(response.value)" : response.label).lineLimit(1)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+            }
+            .padding(.horizontal, Space.small)
+        }
+        .scrollIndicators(.hidden)
+        .accessibilityIdentifier("composer.responses")
+    }
+
+    /// The words' link: Show Preview fetches what will go with it, the cross
+    /// sends it without one. Nothing is fetched until asked.
+    private func linkChip(_ url: URL) -> some View {
+        HStack(spacing: Space.small) {
+            Image(systemName: "link").foregroundStyle(.accent)
+            if let preview = model.linkPreview, preview.url == url {
+                QuoteView(
+                    author: preview.title.isEmpty ? (url.host ?? url.absoluteString) : preview.title, tint: .accent,
+                    snippet: Snippet(preview.summary.isEmpty ? preview.site : preview.summary, symbol: nil), filled: false
+                )
+            } else {
+                Text(verbatim: url.host ?? url.absoluteString).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                Spacer(minLength: Space.small)
+                if model.isFetchingPreview {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Button { Task { await model.showPreview() } } label: { Text("Show Preview", bundle: .module) }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .accessibilityIdentifier("composer.preview.show")
+                }
+            }
+            Button { model.declinePreview() } label: {
+                Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).frame(minWidth: 44, minHeight: 44).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Send without a preview", bundle: .module))
+            .accessibilityIdentifier("composer.preview.decline")
+        }
+        .padding(.horizontal, Space.tight)
     }
 
     private func banner(symbol: String, title: String, message: MessageItem) -> some View {

@@ -5,6 +5,15 @@ import Foundation
 // chat list's and (phase 3) the transcript's.
 
 extension MessageItem {
+    /// A chat's disappearing-messages timer changed (XEP-0466), as anotherim-js words it.
+    static func timerNotice(seconds: Int, mine: Bool, name: String) -> String {
+        guard seconds > 0 else {
+            return mine ? String(localized: "You turned off disappearing messages") : String(localized: "\(name) turned off disappearing messages")
+        }
+        let time = Duration.seconds(seconds).formatted(.units(allowed: [.weeks, .days, .hours, .minutes, .seconds], width: .wide, maximumUnitCount: 1))
+        return mine ? String(localized: "You set messages to disappear after \(time)") : String(localized: "\(name) set messages to disappear after \(time)")
+    }
+
     /// A history row; `me` names our own messages.
     init(_ wire: TackyMessage, me: String, inRoom: Bool) {
         let mine = wire.isOutgoing
@@ -50,6 +59,10 @@ extension MessageItem {
 
             case .contact:
                 kind = .contact(ContactCard(jid: content.jid, name: content.name, phones: content.phones))
+
+            case .ephemeralTimer:
+                kind = .notice
+                body = Self.timerNotice(seconds: content.seconds, mine: content.own || mine, name: sender.name.isEmpty ? (sender.jid.split(separator: "@").first.map(String.init) ?? sender.jid) : sender.name)
 
             case .poll:
                 if let poll = content.poll {
@@ -100,6 +113,8 @@ extension MessageItem {
         mentionsMe = wire.mentionsMe
         untrustedSender = wire.raw["untrusted_sender"].boolValue
         leftOut = wire.raw["omemo_left_out"].stringArray
+        actions = wire.raw["actions"].arrayValue.map { QuickAction(id: $0["id"].stringValue, label: $0["label"].stringValue) }
+        responses = wire.raw["responses"].arrayValue.map { QuickResponse(label: $0["label"].stringValue, value: $0["value"].stringValue) }
         hasHistory = wire.hasHistory
         encryptFailed = mine && wire.serverStatus == "failed" && wire.failReason == "encrypt"
         links = wire.raw["link_metadata"].arrayValue.compactMap { item in

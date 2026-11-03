@@ -108,4 +108,18 @@ struct ContactsModelTests {
         for _ in 0..<100 where model.rosters.first?.contacts.first?.blocked != true { await Task.yield() }
         #expect(model.rosters.first?.contacts.first?.blocked == true)
     }
+
+    @Test func aGroupNarrowsTheListAndItsWriteIsTidied() async {
+        var ann = Contact(jid: "ann@example.org", name: "Ann")
+        ann.groups = ["Work", "Hike"]
+        var client = ContactsClient.fixture(rosters: [AccountContacts(account: Fixtures.account, contacts: [ann, Contact(jid: "zed@example.org", name: "Zed")])])
+        var written: [String]?
+        client.setGroups = { _, groups in written = groups }
+        let model = await model(client)
+        #expect(model.groupNames == ["Hike", "Work"])
+        model.group = "Work"
+        #expect(model.sections.flatMap(\.contacts).map(\.jid) == ["ann@example.org"])
+        await model.setGroups(ann, account: Fixtures.account, ["Hike", " Family ", "", "Hike"])
+        #expect(written == ["Family", "Hike"])
+    }
 }

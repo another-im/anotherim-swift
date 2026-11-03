@@ -238,6 +238,14 @@ public struct ConversationView: View {
     private var subtitle: Text? {
         // A name nobody vouched for stands with the address, before anything else.
         if let address = model.header.address { return Text(verbatim: address) }
+        // A timer running stands before the rest.
+        guard model.header.ephemeral > 0 else { return status }
+        let length = Duration.seconds(model.header.ephemeral).formatted(.units(allowed: [.weeks, .days, .hours, .minutes], width: .narrow, maximumUnitCount: 1))
+        let timer = Text(Image(systemName: "timer")) + Text(verbatim: " " + length)
+        return status.map { timer + Text(verbatim: " · ") + $0 } ?? timer
+    }
+
+    private var status: Text? {
         if !model.typing.isEmpty {
             let names = model.typing.filter { !$0.isEmpty }
             return names.isEmpty ? Text("typing…", bundle: .module) : Text("\(names.joined(separator: ", ")) typing…", bundle: .module)

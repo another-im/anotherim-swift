@@ -31,6 +31,10 @@ public struct MessageItem: Identifiable, Hashable, Sendable {
     public var untrustedSender = false
     /// Ours in an OMEMO room: the members none of whose devices it could be encrypted to.
     public var leftOut: [String] = []
+    /// A bot's buttons under it (XEP-0439 actions): an id to press, a label.
+    public var actions: [QuickAction] = []
+    /// A bot's suggested replies (XEP-0439 responses): a label, the words sent.
+    public var responses: [QuickResponse] = []
     public var links: [LinkPreview] = []
     /// Earlier forms are kept (`revisions` lists them).
     public var hasHistory = false
@@ -80,6 +84,22 @@ public struct MessageItem: Identifiable, Hashable, Sendable {
     public enum Encryption: String, Hashable, Sendable {
         case none, omemo, unreadable
     }
+}
+
+/// A button a bot put under its message (XEP-0439).
+public struct QuickAction: Hashable, Sendable {
+    public var id: String
+    public var label: String
+
+    public init(id: String, label: String) { (self.id, self.label) = (id, label) }
+}
+
+/// A reply a bot suggests (XEP-0439): `value` is what goes, `label` what shows.
+public struct QuickResponse: Hashable, Sendable {
+    public var label: String
+    public var value: String
+
+    public init(label: String, value: String) { (self.label, self.value) = (label, value) }
 }
 
 /// A shared place (XEP-0080): where, how near, and the name and address

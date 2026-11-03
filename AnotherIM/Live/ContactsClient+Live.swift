@@ -41,7 +41,9 @@ extension ContactsClient {
             setSharing: details.setSharing,
             setBlocked: details.setBlocked,
             remove: details.removeContact,
-            refreshAvatar: details.refreshAvatar
+            refreshAvatar: details.refreshAvatar,
+            // `roster item` keeps what it is not given: the groups alone leave the name.
+            setGroups: { contact, groups in await (try? env.api())?.backend.notify(TackyWire.Roster.item(acc: contact.account, jid: contact.jid, groups: groups)) }
         )
     }
 }

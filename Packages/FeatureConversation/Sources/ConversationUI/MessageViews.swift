@@ -56,6 +56,21 @@ struct MessageRowView<SpokenActions: View>: View {
                     .accessibilityAddTraits(selected ? .isSelected : [])
                     .accessibilityActions(spokenActions)
                 if !message.reactions.isEmpty { ReactionsRow(message: message) }
+                let actions = model.actions(of: message)
+                if !actions.isEmpty {
+                    // A bot's keyboard, a button a row as Telegram lays it out.
+                    VStack(spacing: Space.tight) {
+                        ForEach(actions, id: \.id) { action in
+                            Button { Task { await model.press(action, on: message) } } label: {
+                                Text(verbatim: action.label).frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                    }
+                    .frame(maxWidth: width)
+                    .accessibilityIdentifier("message.actions")
+                }
                 if message.delivery == .failed {
                     FailedLine(message: message)
                 } else if !message.leftOut.isEmpty, message.kind != .retracted {

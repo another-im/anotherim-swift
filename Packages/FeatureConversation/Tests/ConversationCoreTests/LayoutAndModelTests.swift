@@ -157,6 +157,42 @@ struct ConversationModelTests {
         #expect(retracted.map(model.canPin) == false)
     }
 
+    @Test func aBotsButtonsAndRepliesOnlyWhereTheyCanGo() async throws {
+        var bot = try #require(Fixtures.history().last { !$0.sender.isMe && $0.kind == .text })
+        bot.encryption = .none
+        bot.actions = [QuickAction(id: "a1", label: "Yes")]
+        bot.responses = [QuickResponse(label: "Later", value: "/later")]
+        var sealed = bot
+        sealed.encryption = .omemo
+        let model = ConversationModel(chat: chat, client: .fixture(rows: [bot]))
+        let run = Task { await model.run() }
+        defer { run.cancel() }
+        while model.window.messages.isEmpty { await Task.yield() }
+        #expect(model.actions(of: bot).map(\.id) == ["a1"])
+        #expect(model.actions(of: sealed).isEmpty, "a press would name it in the clear")
+        #expect(model.quickResponses.map(\.value) == ["/later"])
+    }
+
+    @Test func aLinkIsOfferedOnlyWhenPreviewsOfOursAreOnAndTheCrossSendsItBare() async throws {
+        #expect(ConversationModel.firstLink("see https://example.org/a?b=1, ok") == URL(string: "https://example.org/a?b=1"))
+        #expect(ConversationModel.firstLink("http://plain.org") == nil)
+        var client = ConversationClient.fixture()
+        var sent: OutgoingText?
+        client.send = { _, text in sent = text }
+        #expect(ConversationModel(chat: chat, client: client).previewLink == nil, "the setting is off")
+        client.attachesLinkPreviews = { true }
+        let model = ConversationModel(chat: chat, client: client)
+        model.textChanged("look https://example.org")
+        #expect(model.previewLink?.host == "example.org")
+        model.declinePreview()
+        #expect(model.previewLink == nil)
+        await model.send()
+        #expect(sent?.linkPreview == false)
+        model.textChanged("again https://example.org")
+        await model.send()
+        #expect(sent?.linkPreview == true, "a new draft offers it again")
+    }
+
     @Test func pinsComeNewestFirstAndGo() async throws {
         let model = ConversationModel(chat: chat, client: .fixture())
         let run = Task { await model.run() }

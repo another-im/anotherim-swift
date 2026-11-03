@@ -174,7 +174,11 @@ extension ChatDetailsClient {
                 await (try? api())?.backend.tell(TackyWire.Avatar.refresh(acc: chat.account, jid: chat.jid))
             },
             groupCall: conversation.groupCall,
-            reportSpam: conversation.reportSpam
+            reportSpam: conversation.reportSpam,
+            setEphemeral: { chat, seconds in
+                let jid = await row(chat, isRoom: false).isRoom ? "\(chat.jid)?join" : chat.jid
+                try await throwing { _ = try await api().backend.request(TackyWire.Ephemeral.setTimer(acc: chat.account, jid: jid, seconds: seconds)) }
+            }
         )
     }
 

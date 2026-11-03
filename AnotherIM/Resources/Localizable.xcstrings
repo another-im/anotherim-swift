@@ -1,6 +1,62 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ set messages to disappear after %@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ configuró los mensajes para que desaparezcan después de %2$@"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ määras sõnumid kaduma %2$@ pärast"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ включил(а) исчезновение сообщений через %2$@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ вмикає зникнення повідомлень через %2$@"
+          }
+        }
+      }
+    },
+    "%@ turned off disappearing messages" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ desactivó los mensajes temporales"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ lülitas kaduvad sõnumid välja"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ выключил(а) исчезающие сообщения"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ вимикає зникомі повідомлення"
+          }
+        }
+      }
+    },
     "Call.action.answer" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2357,6 +2413,62 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ви"
+          }
+        }
+      }
+    },
+    "You set messages to disappear after %@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configuraste los mensajes para que desaparezcan después de %@"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sa määrasid sõnumid kaduma %@ pärast"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вы включили исчезновение сообщений через %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ви ввімкнули зникнення повідомлень через %@"
+          }
+        }
+      }
+    },
+    "You turned off disappearing messages" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desactivaste los mensajes temporales"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sa lülitasid kaduvad sõnumid välja"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вы выключили исчезающие сообщения"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ви вимкнули зникомі повідомлення"
           }
         }
       }

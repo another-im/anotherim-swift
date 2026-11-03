@@ -825,6 +825,34 @@
         }
       }
     },
+    "Disappearing Messages" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mensajes temporales"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kaduvad sõnumid"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Исчезающие сообщения"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зникомі повідомлення"
+          }
+        }
+      }
+    },
     "Discard Changes" : {
       "localizations" : {
         "es" : {
@@ -1777,6 +1805,34 @@
         }
       }
     },
+    "New messages here disappear for everyone once the time is up after they are read." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los mensajes nuevos de aquí desaparecen para todos cuando se acaba el tiempo tras leerlos."
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uued sõnumid kaovad siin kõigi jaoks, kui pärast lugemist aeg täis saab."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новые сообщения здесь исчезнут у всех, когда после прочтения выйдет время."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нові повідомлення тут зникнуть в усіх, коли після прочитання мине час."
+          }
+        }
+      }
+    },
     "New messages in this chat go out unencrypted." : {
       "localizations" : {
         "es" : {
@@ -1969,6 +2025,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Не запрошено"
+          }
+        }
+      }
+    },
+    "Off" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desactivado"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Väljas"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выключено"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вимкнено"
           }
         }
       }

@@ -419,6 +419,8 @@ enum TackyContentType: String, Equatable, Sendable {
     case contact
     /// A poll, or a poll's close (urn:fluux:poll:0): `poll`.
     case poll
+    /// A chat's disappearing-messages timer set (XEP-0466): `seconds`, `own`.
+    case ephemeralTimer = "ephemeral_timer"
     /// A kind this app does not draw (`service`, …): its `body` is the fallback text.
     case other
 }
@@ -464,6 +466,9 @@ struct TackyMessageContent: Equatable, Sendable {
     let phones: [String]
     // `poll` only.
     let poll: TackyTypes.Poll?
+    // `ephemeral_timer` only: the timer, 0 for off, and whether we set it.
+    let seconds: Int
+    let own: Bool
 
     init(_ value: JSONValue) {
         let wireType = value["type"].stringValue
@@ -498,6 +503,8 @@ struct TackyMessageContent: Equatable, Sendable {
         jid = value["jid"].stringValue
         phones = value["tel"].stringArray
         poll = value["poll"].isNull ? nil : TackyTypes.Poll(fromWire: value["poll"])
+        seconds = value["seconds"].intValue
+        own = value["own"].boolValue || value["by"].stringValue == "me"
     }
 
     static func == (lhs: TackyMessageContent, rhs: TackyMessageContent) -> Bool {
@@ -514,7 +521,7 @@ struct TackyMessageContent: Equatable, Sendable {
             && lhs.firstTimestamp == rhs.firstTimestamp && lhs.lastTimestamp == rhs.lastTimestamp
             && lhs.latitude == rhs.latitude && lhs.longitude == rhs.longitude && lhs.accuracy == rhs.accuracy
             && lhs.name == rhs.name && lhs.address == rhs.address && lhs.jid == rhs.jid && lhs.phones == rhs.phones
-            && lhs.poll == rhs.poll
+            && lhs.poll == rhs.poll && lhs.seconds == rhs.seconds && lhs.own == rhs.own
     }
 }
 

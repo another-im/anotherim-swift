@@ -251,6 +251,12 @@ extension AppEnvironment {
         await runtime?.api.settingSet("messages_from_strangers", value: enabled ? "1" : "0")
     }
 
+    func setLinkPreviews(_ mode: String) async {
+        privacySettings.linkPreviews = mode
+        privacySettings.save()
+        await runtime?.api.settingSet("link_previews", value: mode)
+    }
+
     func setCallsFromUnknownEnabled(_ enabled: Bool) {
         privacySettings.callsFromUnknown = enabled
         privacySettings.save()
@@ -398,6 +404,7 @@ extension AppEnvironment {
         await runtime.api.settingSet("send_chat_states", value: privacySettings.typingStatus ? "1" : "0")
         await runtime.api.settingSet("send_chat_markers", value: privacySettings.deliveryReceipts ? "1" : "0")
         await runtime.api.settingSet("messages_from_strangers", value: privacySettings.messagesFromUnknown ? "1" : "0")
+        await runtime.api.settingSet("link_previews", value: privacySettings.linkPreviews)
         // libtacky's OTR secret chats (1.1.0) are on unless turned off, and
         // this app has no UI for them: an offer would be a chat row it cannot
         // open. Off, an OTR message is the foreign-encryption notice.

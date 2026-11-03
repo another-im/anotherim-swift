@@ -23,6 +23,8 @@ public struct Contact: Identifiable, Hashable, Sendable {
     public var status: String?
     public var lastSeen: Date?
     public var blocked: Bool
+    /// The roster groups they are in.
+    public var groups: [String] = []
 
     public init(
         jid: String, name: String, subscription: Subscription = .mutual, requested: Bool = false,

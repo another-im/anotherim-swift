@@ -36,6 +36,8 @@ public final class ContactsModel {
     public private(set) var requests: [ContactRequest] = []
     public private(set) var isLoaded = false
     public var query = ""
+    /// Only the contacts in this roster group; nil for everyone.
+    public var group: String?
     public var error: String?
 
     public init(client: ContactsClient) {
@@ -55,7 +57,10 @@ public final class ContactsModel {
         let query = query.trimmingCharacters(in: .whitespaces)
         var indexed = Set<String>()
         return rosters.flatMap { roster in
-            let found = roster.contacts.filter { query.isEmpty || $0.shownName.localizedStandardContains(query) || $0.jid.localizedStandardContains(query) }
+            let found = roster.contacts.filter { contact in
+                (group.map(contact.groups.contains) ?? true)
+                    && (query.isEmpty || contact.shownName.localizedStandardContains(query) || contact.jid.localizedStandardContains(query))
+            }
             return LetterSection.sections(found, name: \.shownName).enumerated().map { offset, letters in
                 Section(
                     account: roster.account, letter: letters.letter, contacts: letters.items,
@@ -63,6 +68,11 @@ public final class ContactsModel {
                 )
             }
         }
+    }
+
+    /// Every roster group of every account, by name.
+    public var groupNames: [String] {
+        Set(rosters.flatMap { $0.contacts.flatMap(\.groups) }).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 
     /// What the menu offers about status: answering their request first,
@@ -105,6 +115,12 @@ public final class ContactsModel {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard name != contact.name else { return }
         await run(contact, account) { try await $0.rename($1, name) }
+    }
+
+    public func setGroups(_ contact: Contact, account: String, _ groups: [String]) async {
+        let groups = Array(Set(groups.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty })).sorted()
+        guard groups != contact.groups.sorted() else { return }
+        await run(contact, account) { try await $0.setGroups($1, groups) }
     }
 
     public func perform(_ sharing: Sharing, _ contact: Contact, account: String) async {

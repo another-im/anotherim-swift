@@ -5,16 +5,23 @@ public enum Appearance: String, CaseIterable, Sendable {
     case system, light, dark
 }
 
+/// Link previews (XEP-0511, libtacky's `link_previews`): none, others'
+/// shown, or ours attached too (this device fetches the page, as opening it would).
+public enum LinkPreviews: String, CaseIterable, Sendable {
+    case never, sender, always
+}
+
 /// What the app tells others, and whom it hears from.
 public struct PrivacySettings: Equatable, Sendable {
     public var deliveryReceipts: Bool
     public var typingStatus: Bool
     public var messagesFromStrangers: Bool
     public var callsFromStrangers: Bool
+    public var linkPreviews: LinkPreviews
 
-    public init(deliveryReceipts: Bool, typingStatus: Bool, messagesFromStrangers: Bool, callsFromStrangers: Bool) {
-        (self.deliveryReceipts, self.typingStatus, self.messagesFromStrangers, self.callsFromStrangers) =
-            (deliveryReceipts, typingStatus, messagesFromStrangers, callsFromStrangers)
+    public init(deliveryReceipts: Bool, typingStatus: Bool, messagesFromStrangers: Bool, callsFromStrangers: Bool, linkPreviews: LinkPreviews = .sender) {
+        (self.deliveryReceipts, self.typingStatus, self.messagesFromStrangers, self.callsFromStrangers, self.linkPreviews) =
+            (deliveryReceipts, typingStatus, messagesFromStrangers, callsFromStrangers, linkPreviews)
     }
 }
 

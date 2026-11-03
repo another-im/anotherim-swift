@@ -162,7 +162,8 @@ final class VoicePlayer: NSObject, AVAudioPlayerDelegate {
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
         try? AVAudioSession.sharedInstance().setActive(true)
         #endif
-        player = try? AVAudioPlayer(contentsOf: file)
+        // An Ogg Opus note (Conversations', Telegram's) is decoded first: AVAudioPlayer reads no Ogg.
+        player = (try? AVAudioPlayer(contentsOf: file)) ?? (try? AVAudioPlayer(contentsOf: OpusCodec.playable(file)))
         player?.enableRate = true
         player?.delegate = self
     }

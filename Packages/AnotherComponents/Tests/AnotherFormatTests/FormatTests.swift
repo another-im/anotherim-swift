@@ -92,3 +92,17 @@ struct TimeTests {
         #expect(duration(-3) == "0:00")
     }
 }
+
+struct OggOpusTests {
+    @Test func packetsGoInAndComeBackWithTheirLength() throws {
+        // 20 ms SILK frames (config 1, one frame each) and one long packet past a lacing value.
+        let packets = (0 ..< 120).map { index in Data([0x08] + Array(repeating: UInt8(index % 251), count: index == 7 ? 600 : 40)) }
+        let file = OggOpus.file(packets: packets, preSkip: 312)
+        #expect(file.starts(with: Data("OggS".utf8)))
+        let back = try #require(OggOpus.packets(file))
+        #expect(back.preSkip == 312)
+        #expect(back.packets == packets)
+        #expect(OggOpus.samples(Data([0x08])) == 960)
+        #expect(OggOpus.samples(Data([0xFC, 0x02])) == 960, "CELT 20 ms, code 3, two frames of 10 ms")
+    }
+}

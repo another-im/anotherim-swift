@@ -253,7 +253,11 @@ struct ComposerView: View {
 
     private func finishRecording() {
         guard let (file, length) = recorder.finish() else { return }
-        Task { await model.sendVoice(file, duration: length) }
+        Task {
+            // Ogg Opus, as Conversations and Telegram take a voice note; the AAC recording if the codec fails.
+            let note = await Task.detached { (try? OpusCodec.oggOpus(from: file)) ?? file }.value
+            await model.sendVoice(note, duration: length)
+        }
     }
 
     @ViewBuilder

@@ -70,6 +70,39 @@ public final class NewChatModel {
     }
 }
 
+/// Find People: the server's people directories, asked with one line of text.
+@MainActor
+@Observable
+public final class FindPeopleModel {
+    public let client: ComposeClient
+    public let account: String
+    public var query = ""
+    public private(set) var hits: [PersonHit] = []
+    public private(set) var isSearching = false
+    /// Searched at least once: "nobody found" may be said.
+    public private(set) var searched = false
+    public var error: String?
+
+    public init(client: ComposeClient, account: String) {
+        (self.client, self.account) = (client, account)
+    }
+
+    public func search() async {
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        isSearching = true
+        defer { isSearching = false }
+        do {
+            hits = try await client.findPeople(account, text)
+            error = nil
+        } catch {
+            hits = []
+            self.error = error.localizedDescription
+        }
+        searched = true
+    }
+}
+
 /// Add contact: an address, read as typed and looked up after a pause (its
 /// server must answer; a published name is offered for the name field), and
 /// an optional name. One's own address opens the chat with oneself.

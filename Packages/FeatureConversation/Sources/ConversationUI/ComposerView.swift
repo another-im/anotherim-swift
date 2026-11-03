@@ -18,6 +18,7 @@ struct ComposerView: View {
     @Environment(ConversationModel.self) private var model
     @FocusState.Binding var focused: Bool
     @State private var scheduling = false
+    @State private var choosingSticker = false
     @State private var text = ""
     @State private var picking = false
     @State private var photos: [PhotosPickerItem] = []
@@ -61,6 +62,7 @@ struct ComposerView: View {
                 photos = []
                 Task { await add(items) }
             }
+            .sheet(isPresented: $choosingSticker) { StickerSheet(model: model) }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
                 if case .success(let urls) = result { add(urls) }
             }
@@ -90,6 +92,7 @@ struct ComposerView: View {
                 if model.filesAllowed {
                     Button { importing = true } label: { Label { Text("File", bundle: .module) } icon: { Image(systemName: "doc") } }
                 }
+                Button { choosingSticker = true } label: { Label { Text("Sticker", bundle: .module) } icon: { Image(systemName: "face.smiling") } }
             } label: {
                 Image(systemName: "plus")
                     .font(.title3.weight(.medium))

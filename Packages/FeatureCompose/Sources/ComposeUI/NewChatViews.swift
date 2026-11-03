@@ -18,7 +18,7 @@ public struct NewChatView: View {
     let onOpenChat: (ChatID) -> Void
 
     enum Route: Hashable {
-        case addContact(String), joinGroup(String), newGroup(String), requests
+        case addContact(String), joinGroup(String), newGroup(String), findPeople(String), requests
     }
 
     public init(model: NewChatModel, onOpenChat: @escaping (ChatID) -> Void) {
@@ -49,6 +49,8 @@ public struct NewChatView: View {
                             .accessibilityIdentifier("compose.addContact")
                         NavigationLink(value: Route.joinGroup(account)) { action("Join Group", "rectangle.stack.badge.person.crop") }
                             .accessibilityIdentifier("compose.joinGroup")
+                        NavigationLink(value: Route.findPeople(account)) { action("Find People", "magnifyingglass") }
+                            .accessibilityIdentifier("compose.findPeople")
                         if !requests.requests.isEmpty {
                             NavigationLink(value: Route.requests) {
                                 action("Contact Requests", "person.crop.circle.badge.questionmark")
@@ -119,6 +121,9 @@ public struct NewChatView: View {
 
                 case .requests:
                     ContactRequestsView(model: requests, onOpenChat: open)
+
+                case .findPeople(let account):
+                    FindPeopleView(model: FindPeopleModel(client: model.client, account: account)) { open(ChatID(account: account, jid: $0)) }
                 }
             }
             .task { await model.load() }
@@ -601,5 +606,39 @@ private struct InviteView: View {
         .task {
             do { link = try await client.invite(account) } catch { problem = error.localizedDescription }
         }
+    }
+}
+
+/// The server's people directory: a name, a phone number or a personal code;
+/// a tap opens a chat with whom it found.
+private struct FindPeopleView: View {
+    @State private var model: FindPeopleModel
+    let onPick: (String) -> Void
+
+    init(model: FindPeopleModel, onPick: @escaping (String) -> Void) {
+        _model = State(initialValue: model)
+        self.onPick = onPick
+    }
+
+    var body: some View {
+        @Bindable var model = model
+        List {
+            if model.isSearching {
+                HStack { ProgressView(); Text("Searching…", bundle: .module) }
+            } else if let error = model.error {
+                Text(verbatim: error).foregroundStyle(.negative)
+            } else if model.searched, model.hits.isEmpty {
+                Text("Nobody found.", bundle: .module).foregroundStyle(.secondary)
+            }
+            ForEach(model.hits) { hit in
+                Button { onPick(hit.jid) } label: {
+                    PeerRow(Text(verbatim: hit.name.isEmpty ? hit.jid : hit.name), subtitle: hit.name.isEmpty ? nil : Text(verbatim: hit.jid), avatar: Avatar(name: hit.name, jid: hit.jid))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .searchable(text: $model.query, prompt: Text("Name, phone or personal code", bundle: .module))
+        .onSubmit(of: .search) { Task { await model.search() } }
+        .navigationTitle(Text("Find People", bundle: .module))
     }
 }

@@ -186,8 +186,47 @@ extension ComposeClient {
                 }
                 await runtime.forgetSubscriptionRequest(jid, account: account)
             },
+            findPeople: { account, text in try await wire { try await searchDirectories(api(), account, text) } },
             invite: { account in try await wire { try await api().backend.call(TackyWire.Roster.invite(acc: account)) } },
             acceptInvite: { account, link in try await wire { try await api().backend.call(TackyWire.Roster.acceptInvite(acc: account, uri: link)) } }
         )
     }
+}
+
+/// Every people directory of the account's domain (a XEP-0055 service that is
+/// no gateway) asked with the text, each person once.
+@MainActor
+private func searchDirectories(_ api: TackyAPI, _ account: String, _ text: String) async throws -> [PersonHit] {
+    let services = try await api.backend.call(TackyWire.Search.services(acc: account))
+    let directories = services.filter { service in
+        (service.features ?? []).contains("jabber:iq:search")
+            && !(service.identities ?? []).contains { $0["category"]?.stringValue == "gateway" }
+    }
+    guard !directories.isEmpty else { throw XMPPError(.notFound, String(localized: "Your server has no people directory.")) }
+    var found: [PersonHit] = []
+    var asked: Error?
+    for service in directories {
+        let jid = service.raw["jid"].stringValue
+        guard !jid.isEmpty else { continue }
+        do {
+            let form = try await api.backend.call(TackyWire.Search.form(acc: account, service: jid))
+            let answers = PeopleDirectory.answers(fields: form.fields.compactMap(\.var), text: text)
+            guard !answers.isEmpty else { continue }
+            let values = answers.mapValues { JSONValue.string($0.first ?? "") }
+            let reply = try await api.backend.call(TackyWire.Search.submit(acc: account, service: jid, values: values, form: form.raw.objectValue))
+            for row in reply.rows ?? [] {
+                let person = row.raw["jid"].stringValue
+                guard !person.isEmpty, !found.contains(where: { $0.jid == person }) else { continue }
+                let fields = row.fields ?? [:]
+                let name = ["fn", "FN", "name", "nick", "nickname"].lazy.compactMap { fields[$0] }.first { !$0.isEmpty }
+                    ?? [fields["first"], fields["last"]].compactMap(\.self).joined(separator: " ")
+                found.append(PersonHit(jid: person, name: name))
+            }
+        } catch {
+            asked = error
+        }
+    }
+    // Every directory refused: say so; some answered: what they found.
+    if found.isEmpty, let asked { throw asked }
+    return found
 }

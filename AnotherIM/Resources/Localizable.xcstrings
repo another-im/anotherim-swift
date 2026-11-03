@@ -2528,6 +2528,34 @@
           }
         }
       }
+    },
+    "Your server has no people directory." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu servidor no tiene directorio de personas."
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sinu serveril pole inimeste kataloogi."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На вашем сервере нет каталога людей."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На вашому сервері немає каталогу людей."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -264,6 +264,35 @@ public final class ConversationModel {
         }
     }
 
+    // MARK: Stickers
+
+    public private(set) var stickerPacks: [StickerPack] = []
+    public private(set) var stickerCatalogue: [StickerPack] = []
+
+    public func loadStickers() async {
+        stickerPacks = await client.stickerPacks(chat.account)
+    }
+
+    public func loadCatalogue() async {
+        do { stickerCatalogue = try await client.stickerCatalogue(chat.account) } catch { self.error = error.localizedDescription }
+    }
+
+    public func send(_ sticker: StickerPack.Sticker, from pack: StickerPack) async {
+        isFollowing = true
+        do { try await client.sendSticker(chat, pack.id, sticker.id) } catch { self.error = error.localizedDescription }
+    }
+
+    /// Take a pack in, or let one go; the list is read again either way.
+    public func setHeld(_ pack: StickerPack, _ held: Bool) async {
+        do {
+            if held { try await client.importStickers(chat.account, pack.uri) } else { try await client.removeStickers(chat.account, pack.id) }
+        } catch {
+            self.error = error.localizedDescription
+        }
+        await loadStickers()
+        if !stickerCatalogue.isEmpty { await loadCatalogue() }
+    }
+
     // MARK: Scheduled messages
 
     /// The send menu offers a time: the chat's scheduler takes it, and

@@ -300,3 +300,14 @@ struct TagFilterTests {
         #expect(!work.matches(chat("bob@x.org", groups: ["Work"])))
     }
 }
+
+struct PeopleDirectoryTests {
+    @Test func theTextsShapePicksTheField() {
+        #expect(PeopleDirectory.shape("38001010000") == .code)
+        #expect(PeopleDirectory.shape("+372 5555 1234") == .phone)
+        #expect(PeopleDirectory.shape("Mari Kask") == .name)
+        #expect(PeopleDirectory.answers(fields: ["name", "phone"], text: "+372 (5555) 1234") == ["phone": ["+37255551234"]])
+        #expect(PeopleDirectory.answers(fields: ["name", "phone"], text: "38001010000") == ["name": ["38001010000"]], "no code field: asked as a name")
+        #expect(PeopleDirectory.answers(fields: ["user", "fn"], text: "mari") == ["fn": ["mari*"]], "vjud matches a start with a star")
+    }
+}

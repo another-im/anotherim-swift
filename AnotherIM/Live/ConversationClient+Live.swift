@@ -298,6 +298,25 @@ extension ConversationClient {
                 }
             },
             reportSpam: { chat in try await reportAsSpam(env, chat) },
+            stickerPacks: { account in
+                ((try? await env.api().backend.call(TackyWire.Stickers.packs(acc: account))) ?? []).map(StickerPack.init)
+            },
+            stickerCatalogue: { account in
+                do { return try await env.api().backend.call(TackyWire.Stickers.catalogue(acc: account)).map(StickerPack.init) } catch { throw XMPPError.from(error) }
+            },
+            importStickers: { account, uri in
+                do { _ = try await env.api().backend.request(TackyWire.Stickers.importPack(acc: account, uri: uri)) } catch { throw XMPPError.from(error) }
+            },
+            removeStickers: { account, pack in
+                do { _ = try await env.api().backend.request(TackyWire.Stickers.removePack(acc: account, id: pack)) } catch { throw XMPPError.from(error) }
+            },
+            sendSticker: { chat, pack, sticker in
+                do {
+                    _ = try await env.api().backend.request(TackyWire.Stickers.send(acc: chat.account, jid: context.wire(chat), packId: pack, stickerId: sticker))
+                } catch {
+                    throw XMPPError.from(error)
+                }
+            },
             scheduledMessages: { chat in
                 do {
                     let isRoom = context.isRoom(chat)
@@ -711,5 +730,15 @@ final class LiveConversations {
             break
         }
         return []
+    }
+}
+
+extension StickerPack {
+    init(_ wire: TackyTypes.StickerPack) {
+        self.init(
+            id: wire.id, name: wire.name, summary: wire.summary ?? "",
+            stickers: wire.stickers.map { Sticker(id: $0.id, name: $0.name ?? "", url: ($0.url ?? "").isEmpty ? nil : URL(string: $0.url ?? "")) },
+            held: wire.held ?? true, uri: wire.uri ?? ""
+        )
     }
 }

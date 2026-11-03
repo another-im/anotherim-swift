@@ -415,6 +415,31 @@ public struct OutgoingText: Hashable, Sendable {
     }
 }
 
+/// A sticker pack (XEP-0449): the account's own, or one of the server's catalogue.
+public struct StickerPack: Identifiable, Hashable, Sendable {
+    public struct Sticker: Identifiable, Hashable, Sendable {
+        public var id: String
+        /// Its text, often an emoji.
+        public var name: String
+        public var url: URL?
+
+        public init(id: String, name: String = "", url: URL? = nil) { (self.id, self.name, self.url) = (id, name, url) }
+    }
+
+    public var id: String
+    public var name: String
+    public var summary: String
+    public var stickers: [Sticker]
+    /// The account holds it.
+    public var held: Bool
+    /// Where it is imported from; "" for none.
+    public var uri: String
+
+    public init(id: String, name: String, summary: String = "", stickers: [Sticker] = [], held: Bool = true, uri: String = "") {
+        (self.id, self.name, self.summary, self.stickers, self.held, self.uri) = (id, name, summary, stickers, held, uri)
+    }
+}
+
 /// A message of ours waiting for its time (urn:tacky:schedule:0).
 public struct ScheduledMessage: Identifiable, Hashable, Sendable {
     public var id: Int64 { key }
@@ -506,6 +531,12 @@ public struct ConversationClient: Sendable {
     /// Release one now, or cancel it; it leaves the list either way.
     public var sendScheduledNow: @MainActor @Sendable (_ chat: ChatID, _ key: Int64) async throws -> Void
     public var cancelScheduled: @MainActor @Sendable (_ chat: ChatID, _ key: Int64) async throws -> Void
+    /// The account's sticker packs, and the server's public catalogue; the account's picks follow on every device.
+    public var stickerPacks: @MainActor @Sendable (_ account: String) async -> [StickerPack]
+    public var stickerCatalogue: @MainActor @Sendable (_ account: String) async throws -> [StickerPack]
+    public var importStickers: @MainActor @Sendable (_ account: String, _ uri: String) async throws -> Void
+    public var removeStickers: @MainActor @Sendable (_ account: String, _ pack: String) async throws -> Void
+    public var sendSticker: @MainActor @Sendable (_ chat: ChatID, _ pack: String, _ sticker: String) async throws -> Void
     /// Press a bot's button under a message (XEP-0439); the bot answers or corrects the message.
     public var selectAction: @MainActor @Sendable (_ chat: ChatID, _ message: MessageItem, _ action: String) async throws -> Void
     /// The setting attaches previews of our links (`link_previews` always).
@@ -552,6 +583,11 @@ public struct ConversationClient: Sendable {
         vote: @escaping @MainActor @Sendable (ChatID, String, [Int]) async throws -> Void = { _, _, _ in },
         closePoll: @escaping @MainActor @Sendable (ChatID, String) async throws -> Void = { _, _ in },
         reportSpam: @escaping @MainActor @Sendable (ChatID) async throws -> Void = { _ in },
+        stickerPacks: @escaping @MainActor @Sendable (String) async -> [StickerPack] = { _ in [] },
+        stickerCatalogue: @escaping @MainActor @Sendable (String) async throws -> [StickerPack] = { _ in [] },
+        importStickers: @escaping @MainActor @Sendable (String, String) async throws -> Void = { _, _ in },
+        removeStickers: @escaping @MainActor @Sendable (String, String) async throws -> Void = { _, _ in },
+        sendSticker: @escaping @MainActor @Sendable (ChatID, String, String) async throws -> Void = { _, _, _ in },
         scheduledMessages: @escaping @MainActor @Sendable (ChatID) async throws -> [ScheduledMessage] = { _ in [] },
         sendScheduledNow: @escaping @MainActor @Sendable (ChatID, Int64) async throws -> Void = { _, _ in },
         cancelScheduled: @escaping @MainActor @Sendable (ChatID, Int64) async throws -> Void = { _, _ in },
@@ -600,6 +636,11 @@ public struct ConversationClient: Sendable {
         self.attachesLinkPreviews = attachesLinkPreviews
         self.selectAction = selectAction
         self.scheduledMessages = scheduledMessages
+        self.stickerPacks = stickerPacks
+        self.stickerCatalogue = stickerCatalogue
+        self.importStickers = importStickers
+        self.removeStickers = removeStickers
+        self.sendSticker = sendSticker
         self.sendScheduledNow = sendScheduledNow
         self.cancelScheduled = cancelScheduled
         self.previewLink = previewLink

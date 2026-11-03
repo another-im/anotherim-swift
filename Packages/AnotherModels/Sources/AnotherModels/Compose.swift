@@ -124,6 +124,8 @@ public struct ComposeClient: Sendable {
     public var requestChanges: @MainActor @Sendable () -> AsyncStream<Void>
     /// Accept: they see us and we ask to see them. Decline: they do not.
     public var answer: @MainActor @Sendable (_ request: ContactRequest, _ accept: Bool) async -> Void
+    /// The server's people directories asked with one line of text, their answers as one list.
+    public var findPeople: @MainActor @Sendable (_ account: String, _ text: String) async throws -> [PersonHit]
     /// Our invitation (XEP-0379, `roster invite`): a one-time link whoever follows is added both ways by.
     public var invite: @MainActor @Sendable (_ account: String) async throws -> String
     /// Follow someone's invitation link: they are added, and our request goes with their token. Their address.
@@ -144,6 +146,7 @@ public struct ComposeClient: Sendable {
         requests: @escaping @MainActor @Sendable () async -> [ContactRequest],
         requestChanges: @escaping @MainActor @Sendable () -> AsyncStream<Void>,
         answer: @escaping @MainActor @Sendable (ContactRequest, Bool) async -> Void,
+        findPeople: @escaping @MainActor @Sendable (String, String) async throws -> [PersonHit] = { _, _ in [] },
         invite: @escaping @MainActor @Sendable (String) async throws -> String = { "xmpp:\($0)?roster;preauth=fixture" },
         acceptInvite: @escaping @MainActor @Sendable (String, String) async throws -> String = { _, link in XMPPLink(link)?.jid ?? "" }
     ) {
@@ -162,6 +165,7 @@ public struct ComposeClient: Sendable {
         self.requestChanges = requestChanges
         self.answer = answer
         self.invite = invite
+        self.findPeople = findPeople
         self.acceptInvite = acceptInvite
     }
 }

@@ -138,7 +138,54 @@ extension ChatListClient {
                 }
             },
             requests: compose.requests,
-            requestChanges: compose.requestChanges
+            requestChanges: compose.requestChanges,
+            tags: {
+                let wire = (try? await env.api().backend.call(TackyWire.Tags.list())) ?? []
+                return wire.filter { !$0.builtin }.map { tag in
+                    var filter = TagFilter()
+                    filter.accounts = tag.filter.accounts ?? []
+                    filter.chats = tag.filter.chats ?? []
+                    filter.exclude = tag.filter.exclude ?? []
+                    filter.groups = tag.filter.groups ?? []
+                    filter.jid = tag.filter.jid ?? ""
+                    filter.kind = tag.filter.kind ?? ""
+                    filter.unread = tag.filter.unread
+                    filter.muted = tag.filter.muted
+                    return ChatTag(id: tag.id, name: tag.name, filter: filter)
+                }
+            },
+            tagChanges: {
+                AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
+                    let task = Task { @MainActor in
+                        guard let runtime = try? env.xmppRuntime() else { return continuation.finish() }
+                        for await event in await runtime.events() {
+                            if case .tagsChanged = event.kind { continuation.yield() }
+                        }
+                        continuation.finish()
+                    }
+                    continuation.onTermination = { _ in task.cancel() }
+                }
+            },
+            saveTag: { tag in
+                // The filter whole, its empty keys left out (the backend refuses none of them).
+                var filter = TackyArgs()
+                let f = tag.filter
+                for (key, list) in [("accounts", f.accounts), ("chats", f.chats), ("exclude", f.exclude), ("groups", f.groups)] where !list.isEmpty {
+                    filter[key] = .array(list.map(JSONValue.string))
+                }
+                if !f.jid.isEmpty { filter["jid"] = .string(f.jid) }
+                if !f.kind.isEmpty { filter["kind"] = .string(f.kind) }
+                if let unread = f.unread { filter["unread"] = .bool(unread) }
+                if let muted = f.muted { filter["muted"] = .bool(muted) }
+                do {
+                    _ = try await env.api().backend.call(TackyWire.Tags.set(filter: filter, name: tag.name, id: tag.id.isEmpty ? nil : tag.id))
+                } catch {
+                    throw XMPPError.from(error)
+                }
+            },
+            removeTag: { id in
+                do { _ = try await env.api().backend.request(TackyWire.Tags.remove(id: id)) } catch { throw XMPPError.from(error) }
+            }
         )
     }
 

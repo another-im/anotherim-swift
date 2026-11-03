@@ -55,8 +55,10 @@ public struct TypingTracker: Sendable {
 @MainActor
 @Observable
 public final class ChatListModel {
-    public enum Filter: Hashable, Sendable, CaseIterable {
+    public enum Filter: Hashable, Sendable {
         case all, unread, groups
+        /// One of the user's tags, by id.
+        case tag(String)
     }
 
     /// The second line of a row.
@@ -74,6 +76,8 @@ public final class ChatListModel {
     }
 
     public var filter = Filter.all
+    /// The user's tags, in their order.
+    public private(set) var tags: [ChatTag] = []
     public var query = ""
     public private(set) var isLoaded = false
     public private(set) var isSynchronizing = false
@@ -189,7 +193,35 @@ public final class ChatListModel {
         case .all: true
         case .unread: chat.unread > 0 || chat.unreadMentions > 0
         case .groups: chat.isRoom
+        case .tag(let id): tags.first { $0.id == id }?.filter.matches(chat) ?? true
         }
+    }
+
+    /// Every chat a tag may choose: the list's rows, by title.
+    public var allChats: [ChatSummary] {
+        rows.values.filter { !$0.invited }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+
+    /// Read the tags, then again on every change until the task is cancelled; a tag gone takes the list back to All.
+    public func watchTags() async {
+        let changes = client.tagChanges()
+        await readTags()
+        for await _ in changes { await readTags() }
+    }
+
+    private func readTags() async {
+        tags = await client.tags()
+        if case .tag(let id) = filter, !tags.contains(where: { $0.id == id }) { filter = .all }
+    }
+
+    public func save(_ tag: ChatTag) async {
+        do { try await client.saveTag(tag) } catch { self.error = error.localizedDescription }
+        await readTags()
+    }
+
+    public func remove(_ tag: ChatTag) async {
+        do { try await client.removeTag(tag.id) } catch { self.error = error.localizedDescription }
+        await readTags()
     }
 
     private func matches(_ chat: ChatSummary) -> Bool {

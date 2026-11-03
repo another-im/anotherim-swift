@@ -52,6 +52,8 @@ public struct ChatSummary: Identifiable, Hashable, Sendable {
     public var title: String
     /// Beside a name nobody vouched for (a stranger's own): their address.
     public var address: String?
+    /// The roster groups the contact is in, for tags.
+    public var groups: [String] = []
     public var avatar: AvatarRef
     public var isRoom: Bool
     public var presence: Presence?

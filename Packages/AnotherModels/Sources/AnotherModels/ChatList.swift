@@ -86,6 +86,13 @@ public struct ChatListClient: Sendable {
     public var requests: @MainActor @Sendable () async -> [ContactRequest]
     /// Ticks when a request comes, goes or is answered elsewhere.
     public var requestChanges: @MainActor @Sendable () -> AsyncStream<Void>
+    /// The user's tags, in their order (the backend's built-ins left out).
+    public var tags: @MainActor @Sendable () async -> [ChatTag]
+    /// Ticks when the tags change, here or on another device.
+    public var tagChanges: @MainActor @Sendable () -> AsyncStream<Void>
+    /// Write a tag (a new one when its id is ""), or take it away.
+    public var saveTag: @MainActor @Sendable (_ tag: ChatTag) async throws -> Void
+    public var removeTag: @MainActor @Sendable (_ id: String) async throws -> Void
 
     public init(
         load: @escaping @MainActor @Sendable () async throws -> [ChatSummary],
@@ -104,7 +111,11 @@ public struct ChatListClient: Sendable {
             MessageHitPage(hits: [], next: nil)
         },
         requests: @escaping @MainActor @Sendable () async -> [ContactRequest] = { [] },
-        requestChanges: @escaping @MainActor @Sendable () -> AsyncStream<Void> = { AsyncStream { $0.finish() } }
+        requestChanges: @escaping @MainActor @Sendable () -> AsyncStream<Void> = { AsyncStream { $0.finish() } },
+        tags: @escaping @MainActor @Sendable () async -> [ChatTag] = { [] },
+        tagChanges: @escaping @MainActor @Sendable () -> AsyncStream<Void> = { AsyncStream { $0.finish() } },
+        saveTag: @escaping @MainActor @Sendable (ChatTag) async throws -> Void = { _ in },
+        removeTag: @escaping @MainActor @Sendable (String) async throws -> Void = { _ in }
     ) {
         self.load = load
         self.changes = changes
@@ -121,5 +132,9 @@ public struct ChatListClient: Sendable {
         self.searchMessages = searchMessages
         self.requests = requests
         self.requestChanges = requestChanges
+        self.tags = tags
+        self.tagChanges = tagChanges
+        self.saveTag = saveTag
+        self.removeTag = removeTag
     }
 }

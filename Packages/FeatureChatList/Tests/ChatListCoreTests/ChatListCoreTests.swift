@@ -37,6 +37,25 @@ struct ChatListModelTests {
         return model
     }
 
+    @Test func aTagNarrowsTheListAndOneGoneLeavesAll() async {
+        var client = ChatListClient.fixture()
+        client.load = { [chat("alice@x.org", minutesAgo: 5), chat("team@rooms.x.org", minutesAgo: 10, room: true)] }
+        var filter = TagFilter()
+        filter.chats = ["alice@x.org"]
+        let store = TagStore(tags: [ChatTag(id: "t1", name: "Friends", filter: filter)])
+        client.tags = { store.tags }
+        client.removeTag = { id in store.tags.removeAll { $0.id == id } }
+        let model = ChatListModel(client: client, now: { Fixtures.now })
+        await model.load()
+        let watching = Task { await model.watchTags() }
+        defer { watching.cancel() }
+        while model.tags.isEmpty { await Task.yield() }
+        model.filter = .tag("t1")
+        #expect(model.sections.flatMap(\.chats).map(\.id.jid) == ["alice@x.org"])
+        await model.remove(model.tags[0])
+        #expect(model.filter == .all)
+    }
+
     @Test func sectionsPerAccountFiltersAndSearch() async {
         let model = await model([
             chat("alice@x.org", minutesAgo: 5, unread: 2),
@@ -198,4 +217,10 @@ struct TypingTrackerTests {
         tracker.apply(.chatState(room, nick: "eve", state: "paused"), now: start)
         #expect(!tracker.typing(in: room, now: start).contains("eve"), "paused alone starts nothing")
     }
+}
+
+@MainActor
+private final class TagStore {
+    var tags: [ChatTag]
+    init(tags: [ChatTag]) { self.tags = tags }
 }

@@ -195,6 +195,7 @@ extension ChatSummary {
             lastKey: entry.lastMessage?.timestamp
         )
         address = entry.nameUnvouched ? bare : nil
+        groups = entry.raw["groups"].stringArray
     }
 
     /// The chat's address on the wire: a room's with its `?join`.

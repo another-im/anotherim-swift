@@ -275,3 +275,28 @@ struct XMPPLinkTests {
         #expect(XMPPLink("https://example.org") == nil)
     }
 }
+
+struct TagFilterTests {
+    private func chat(_ jid: String, room: Bool = false, unread: Int = 0, groups: [String] = []) -> ChatSummary {
+        var row = ChatSummary(id: ChatID(account: Fixtures.account, jid: jid), title: jid, isRoom: room, unread: unread)
+        row.groups = groups
+        return row
+    }
+
+    @Test func chosenChatsSelectorsAndWhatHoldsForAll() {
+        var filter = TagFilter()
+        #expect(filter.matches(chat("a@x.org")), "an empty filter is everything")
+        filter.chats = ["a@x.org"]
+        #expect(filter.matches(chat("a@x.org")) && !filter.matches(chat("b@x.org")), "chosen chats alone are those chats")
+        filter.kind = "muc"
+        #expect(filter.matches(chat("a@x.org")) && filter.matches(chat("r@rooms.x.org", room: true)) && !filter.matches(chat("b@x.org")))
+        filter.unread = true
+        #expect(!filter.matches(chat("a@x.org")), "unread holds even for a chosen chat")
+        var work = TagFilter()
+        work.groups = ["Work"]
+        work.jid = "*@x.org"
+        #expect(work.matches(chat("bob@x.org", groups: ["Work"])) && !work.matches(chat("bob@y.org", groups: ["Work"])) && !work.matches(chat("bob@x.org")))
+        work.exclude = ["bob@x.org"]
+        #expect(!work.matches(chat("bob@x.org", groups: ["Work"])))
+    }
+}

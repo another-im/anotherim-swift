@@ -51,6 +51,8 @@ enum XMPPEventKind: Equatable, Sendable {
     case ephemeralTimer(jid: String)
     /// `schedule Changed {chat, count}`: the chat's scheduled messages changed, here or on another device.
     case scheduleChanged(jid: String)
+    /// `tags Changed`: the tags or the one in front changed, here or on another device.
+    case tagsChanged
     /// `chats Draft {jid, text, ts}` (NOTIFY.md §3); `text` empty when the draft went.
     case draft(jid: String, text: String, stamp: String)
     /// `notify Settings {jid, muted, mentions, until}` (NOTIFY.md §2).
@@ -221,6 +223,7 @@ struct XMPPEvent: Equatable, Sendable {
         case ("chats", "PinnedMessages"): return .chatPins(jid: jid)
         case ("ephemeral", "TimerChanged"): return .ephemeralTimer(jid: jid)
         case ("schedule", "Changed"): return .scheduleChanged(jid: args["chat"].stringValue)
+        case ("tags", "Changed"): return .tagsChanged
 
         case ("chats", "Draft"):
             return .draft(jid: jid, text: args["text"].stringValue, stamp: args["ts"].stringValue)

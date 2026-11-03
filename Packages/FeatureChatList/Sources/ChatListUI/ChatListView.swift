@@ -13,6 +13,7 @@ import SwiftUI
 /// contacts and the messages that match follow the chats; a message opens
 /// its chat at it (`onOpenMessage`).
 public struct ChatListView: View {
+    @State private var editingTags = false
     @State private var model: ChatListModel
     @Binding var selection: ChatID?
     let onOpenMessage: (ChatID, Int64) -> Void
@@ -63,6 +64,7 @@ public struct ChatListView: View {
             ToolbarItem {
                 filterPicker.pickerStyle(.menu)
             }
+            ToolbarItem { tagsButton }
         }
         #else
         .listStyle(.plain)
@@ -79,6 +81,8 @@ public struct ChatListView: View {
         .modifier(Subtitle(text: model.isSynchronizing ? Text("Synchronizing…", bundle: .module) : nil))
         .task { await model.watch() }
         .task { await model.watchRequests() }
+        .task { await model.watchTags() }
+        .sheet(isPresented: $editingTags) { TagsSheet(model: model) }
         .task(id: model.query) { await model.search() }
         .alert(Text("Not done", bundle: .module), isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
             Button(role: .cancel) {} label: { Text("OK", bundle: .module) }
@@ -168,11 +172,14 @@ extension ChatListView {
 
     private var filterChips: some View {
         @Bindable var model = model
-        return FilterChips(selection: $model.filter, options: [
-            .init(.all, Text("All", bundle: .module), id: "chatlist.filter.all"),
-            .init(.unread, Text("Unread", bundle: .module), id: "chatlist.filter.unread"),
-            .init(.groups, Text("Groups", bundle: .module), id: "chatlist.filter.groups")
-        ])
+        return HStack(spacing: Space.small) {
+            FilterChips(selection: $model.filter, options: [
+                .init(.all, Text("All", bundle: .module), id: "chatlist.filter.all"),
+                .init(.unread, Text("Unread", bundle: .module), id: "chatlist.filter.unread"),
+                .init(.groups, Text("Groups", bundle: .module), id: "chatlist.filter.groups")
+            ] + model.tags.map { .init(.tag($0.id), Text(verbatim: $0.name), id: "chatlist.tag.\($0.id)") })
+            tagsButton
+        }
     }
     #else
     private var filterPicker: some View {
@@ -181,11 +188,24 @@ extension ChatListView {
             Text("All", bundle: .module).tag(ChatListModel.Filter.all)
             Text("Unread", bundle: .module).tag(ChatListModel.Filter.unread)
             Text("Groups", bundle: .module).tag(ChatListModel.Filter.groups)
+            ForEach(model.tags) { Text(verbatim: $0.name).tag(ChatListModel.Filter.tag($0.id)) }
         } label: {
             Label { Text("Show", bundle: .module) } icon: { Image(systemName: "line.3.horizontal.decrease.circle") }
         }
     }
     #endif
+
+    /// The user's tags, Telegram's folders: made, renamed and removed here.
+    private var tagsButton: some View {
+        Button { editingTags = true } label: {
+            Label { Text("Edit Tags", bundle: .module) } icon: { Image(systemName: "folder.badge.plus") }
+                .labelStyle(.iconOnly)
+        }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.circle)
+        .tint(.secondary)
+        .accessibilityIdentifier("chatlist.tags")
+    }
 
     /// The search's other halves: contacts with no chat, then the messages, a page at a time.
     @ViewBuilder

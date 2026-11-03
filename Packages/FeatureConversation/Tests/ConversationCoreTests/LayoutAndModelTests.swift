@@ -157,6 +157,22 @@ struct ConversationModelTests {
         #expect(retracted.map(model.canPin) == false)
     }
 
+    @Test func aScheduledSendCarriesItsTimeOnlyWhereTheChatTakesOne() async {
+        var client = ConversationClient.fixture()
+        var sent: OutgoingText?
+        client.send = { _, text in sent = text }
+        var header = Fixtures.aliceHeader
+        let closed = ConversationModel(chat: chat, client: client, header: header)
+        #expect(!closed.canSchedule)
+        header.canSchedule = true
+        let model = ConversationModel(chat: chat, client: client, header: header)
+        #expect(model.canSchedule)
+        let later = Date(timeIntervalSince1970: 2_000_000_000)
+        model.textChanged("at eight")
+        await model.send(at: later)
+        #expect(sent?.at == later)
+    }
+
     @Test func aBotsButtonsAndRepliesOnlyWhereTheyCanGo() async throws {
         var bot = try #require(Fixtures.history().last { !$0.sender.isMe && $0.kind == .text })
         bot.encryption = .none

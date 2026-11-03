@@ -17,6 +17,7 @@ import UniformTypeIdentifiers
 struct ComposerView: View {
     @Environment(ConversationModel.self) private var model
     @FocusState.Binding var focused: Bool
+    @State private var scheduling = false
     @State private var text = ""
     @State private var picking = false
     @State private var photos: [PhotosPickerItem] = []
@@ -152,6 +153,14 @@ struct ComposerView: View {
                             Label { Text("Send without sound", bundle: .module) } icon: { Image(systemName: "bell.slash") }
                         }
                     }
+                    if model.canSchedule {
+                        Button { scheduling = true } label: {
+                            Label { Text("Schedule…", bundle: .module) } icon: { Image(systemName: "calendar.badge.clock") }
+                        }
+                    }
+                }
+                .sheet(isPresented: $scheduling) {
+                    ScheduleSheet(limit: model.header.scheduleLimit) { date in Task { await model.send(at: date) } }
                 }
                 .accessibilityLabel(model.composer.mode.isEdit ? Text("Save", bundle: .module) : Text("Send", bundle: .module))
                 .accessibilityIdentifier("composer.send")
@@ -551,5 +560,63 @@ private struct LockedComposer: View {
 
     private static func quoted(_ reason: String) -> String {
         reason.isEmpty ? "" : " “\(reason)”"
+    }
+}
+
+/// When the message goes: an hour from now, tonight, tomorrow morning, or a
+/// time picked, up to the scheduler's horizon.
+struct ScheduleSheet: View {
+    let limit: Date?
+    let onPick: (Date) -> Void
+    @State private var date = Date.now.addingTimeInterval(3600)
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    ForEach(presets, id: \.self) { preset in
+                        Button { pick(preset) } label: {
+                            Text(preset, format: .dateTime.weekday(.wide).hour().minute()).foregroundStyle(.primary)
+                        }
+                    }
+                }
+                Section {
+                    DatePicker(selection: $date, in: Date.now.addingTimeInterval(60)...(limit ?? .distantFuture)) {
+                        Text("Send at", bundle: .module)
+                    }
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle(Text("Schedule", bundle: .module))
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    CloseButton(fallback: Text("Cancel", bundle: .module)) { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button { pick(date) } label: { Text("Schedule", bundle: .module) }
+                        .accessibilityIdentifier("composer.schedule")
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    /// In an hour, at 9 tonight (while ahead), tomorrow at 9.
+    private var presets: [Date] {
+        let calendar = Calendar.current
+        let now = Date.now
+        var out = [now.addingTimeInterval(3600)]
+        if let tonight = calendar.date(bySettingHour: 21, minute: 0, second: 0, of: now), tonight > now.addingTimeInterval(3600) { out.append(tonight) }
+        if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now), let morning = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: tomorrow) { out.append(morning) }
+        return out.filter { date in limit.map { date <= $0 } ?? true }
+    }
+
+    private func pick(_ date: Date) {
+        onPick(date)
+        dismiss()
     }
 }

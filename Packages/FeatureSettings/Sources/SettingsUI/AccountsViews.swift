@@ -142,6 +142,14 @@ struct AccountView: View {
                         NavigationLink { SecurityPage(jid: model.jid, make: security).equatable() } label: { row("Keys and Certificates", "lock.shield") }
                             .accessibilityIdentifier("settings.account.security")
                     }
+                    NavigationLink { ProfileEditor(jid: model.jid, client: client) } label: {
+                        row("Profile", "person.text.rectangle")
+                    }
+                    .accessibilityIdentifier("settings.account.profile")
+                    NavigationLink { SessionsView(jid: model.jid, client: client) } label: {
+                        row("Sessions", "laptopcomputer.and.iphone")
+                    }
+                    .accessibilityIdentifier("settings.account.sessions")
                     NavigationLink { LinkDeviceView(jid: model.jid, client: client) } label: {
                         row("Link a Device", "qrcode")
                     }
@@ -667,6 +675,136 @@ private struct LinkDeviceView: View {
         .navigationTitle(Text("Link a Device", bundle: .module))
         .task {
             do { link = try await client.linkDevice(jid) } catch { problem = error.localizedDescription }
+        }
+    }
+}
+
+/// Where the account is signed in: the clients the server lists, connected
+/// ones first, else the devices online now.
+/// ponytail: a list to read, as anotherim-js has it; ending a session (`clients revoke`) waits.
+private struct SessionsView: View {
+    let jid: String
+    let client: AccountsClient
+    @State private var sessions: [AccountSession]?
+
+    var body: some View {
+        List {
+            if let sessions {
+                ForEach(sessions.sorted { $0.connected && !$1.connected }) { session in
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack {
+                            Text(verbatim: session.name).font(.listTitle)
+                            if session.connected { Tag(Text("Online", bundle: .module), style: .tinted(.positive)) }
+                        }
+                        if let seen = session.lastSeen, !session.connected {
+                            Text("Last seen \(TimeText().lastSeen(seen))", bundle: .module).font(.footnote).foregroundStyle(.secondary)
+                        }
+                        if !session.address.isEmpty {
+                            Text(verbatim: session.address).font(.footnote.monospaced()).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            } else {
+                ProgressView()
+            }
+        }
+        .navigationTitle(Text("Sessions", bundle: .module))
+        .task { sessions = await client.sessions(jid) }
+    }
+}
+
+/// Every field of our vCard a person sets, and who may read it; the picture
+/// and the name above are the account page's. Several emails or phones: one a line.
+private struct ProfileEditor: View {
+    let jid: String
+    let client: AccountsClient
+    @State private var profile: Profile?
+    @State private var saved: Profile?
+    @State private var problem: String?
+    @State private var isSaving = false
+
+    var body: some View {
+        Form {
+            if let binding = Binding($profile) {
+                Section {
+                    field("Full Name", binding.fullName)
+                    field("Pronouns", binding.pronouns)
+                    TextField(text: binding.about, axis: .vertical) { Text("Bio", bundle: .module) }.lineLimit(2...6)
+                }
+                Section {
+                    lines("Email", binding.emails)
+                    lines("Phone", binding.phones)
+                    field("Website", binding.website)
+                }
+                Section {
+                    field("Organization", binding.organization)
+                    field("Title", binding.title)
+                    field("City", binding.locality)
+                    field("Country", binding.country)
+                    TextField(text: binding.birthday, prompt: Text(verbatim: "YYYY-MM-DD")) { Text("Birthday", bundle: .module) }
+                }
+                Section {
+                    Picker(selection: binding.everyone) {
+                        Text("Contacts", bundle: .module).tag(false)
+                        Text("Everyone", bundle: .module).tag(true)
+                    } label: {
+                        Text("Who Can See It", bundle: .module)
+                    }
+                } footer: {
+                    if let problem { Text(verbatim: problem).foregroundStyle(.negative) }
+                }
+            } else if let problem {
+                Text(verbatim: problem).foregroundStyle(.negative)
+            } else {
+                ProgressView()
+            }
+        }
+        .formStyle(.grouped)
+        .navigationTitle(Text("Profile", bundle: .module))
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button(action: save) { Text("Save", bundle: .module) }
+                    .disabled(profile == nil || profile == saved || isSaving)
+                    .accessibilityIdentifier("settings.profile.save")
+            }
+        }
+        .task {
+            do {
+                profile = try await client.profile(jid)
+                saved = profile
+            } catch {
+                problem = error.localizedDescription
+            }
+        }
+    }
+
+    private func field(_ title: LocalizedStringKey, _ text: Binding<String>) -> some View {
+        TextField(text: text) { Text(title, bundle: .module) }.labeled(Text(title, bundle: .module))
+    }
+
+    private func lines(_ title: LocalizedStringKey, _ list: Binding<[String]>) -> some View {
+        TextField(text: Binding(
+            get: { list.wrappedValue.joined(separator: "\n") },
+            set: { list.wrappedValue = $0.split(separator: "\n", omittingEmptySubsequences: false).map(String.init) }
+        ), axis: .vertical) { Text(title, bundle: .module) }
+        .labeled(Text(title, bundle: .module))
+    }
+
+    private func save() {
+        guard var profile else { return }
+        profile.emails = profile.emails.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        profile.phones = profile.phones.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        isSaving = true
+        Task {
+            defer { isSaving = false }
+            do {
+                try await client.saveProfile(jid, profile)
+                self.profile = profile
+                saved = profile
+                problem = nil
+            } catch {
+                problem = error.localizedDescription
+            }
         }
     }
 }

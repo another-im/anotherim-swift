@@ -108,6 +108,12 @@ public struct ChatHeader: Hashable, Sendable {
     /// We may set the timer: a 1:1, or a room we moderate (a room takes it from no one else).
     public var canSetEphemeral = false
 
+    /// Messages to this chat may be scheduled (`schedule supported`), up to `scheduleLimit` when it says.
+    public var canSchedule = false
+    public var scheduleLimit: Date?
+    /// Our messages waiting for their time here (`schedule list`).
+    public var scheduled = 0
+
     /// The timers offered: off, 5 minutes, an hour, 8 hours, a day, a week, 4 weeks (anotherim-js's).
     public static let ephemeralChoices = [0, 300, 3600, 28_800, 86_400, 604_800, 2_419_200]
 
@@ -401,9 +407,25 @@ public struct OutgoingText: Hashable, Sendable {
     public var silent: Bool
     /// false: no preview of its link goes with it (the composer's cross).
     public var linkPreview = true
+    /// Sent then by the chat's scheduler, not now.
+    public var at: Date?
 
     public init(text: String, reply: Int64? = nil, mentions: [Mention] = [], silent: Bool = false) {
         (self.text, self.reply, self.mentions, self.silent) = (text, reply, mentions, silent)
+    }
+}
+
+/// A message of ours waiting for its time (urn:tacky:schedule:0).
+public struct ScheduledMessage: Identifiable, Hashable, Sendable {
+    public var id: Int64 { key }
+    public var key: Int64
+    public var preview: MessagePreview
+    public var date: Date
+    /// The scheduler's refusal; nil while it waits.
+    public var failed: String?
+
+    public init(key: Int64, preview: MessagePreview, date: Date, failed: String? = nil) {
+        (self.key, self.preview, self.date, self.failed) = (key, preview, date, failed)
     }
 }
 
@@ -479,6 +501,11 @@ public struct ConversationClient: Sendable {
     public var closePoll: @MainActor @Sendable (_ chat: ChatID, _ poll: String) async throws -> Void
     /// Block them and report them to the server as spam (XEP-0377).
     public var reportSpam: @MainActor @Sendable (_ chat: ChatID) async throws -> Void
+    /// The messages waiting for their time, soonest first.
+    public var scheduledMessages: @MainActor @Sendable (_ chat: ChatID) async throws -> [ScheduledMessage]
+    /// Release one now, or cancel it; it leaves the list either way.
+    public var sendScheduledNow: @MainActor @Sendable (_ chat: ChatID, _ key: Int64) async throws -> Void
+    public var cancelScheduled: @MainActor @Sendable (_ chat: ChatID, _ key: Int64) async throws -> Void
     /// Press a bot's button under a message (XEP-0439); the bot answers or corrects the message.
     public var selectAction: @MainActor @Sendable (_ chat: ChatID, _ message: MessageItem, _ action: String) async throws -> Void
     /// The setting attaches previews of our links (`link_previews` always).
@@ -525,6 +552,9 @@ public struct ConversationClient: Sendable {
         vote: @escaping @MainActor @Sendable (ChatID, String, [Int]) async throws -> Void = { _, _, _ in },
         closePoll: @escaping @MainActor @Sendable (ChatID, String) async throws -> Void = { _, _ in },
         reportSpam: @escaping @MainActor @Sendable (ChatID) async throws -> Void = { _ in },
+        scheduledMessages: @escaping @MainActor @Sendable (ChatID) async throws -> [ScheduledMessage] = { _ in [] },
+        sendScheduledNow: @escaping @MainActor @Sendable (ChatID, Int64) async throws -> Void = { _, _ in },
+        cancelScheduled: @escaping @MainActor @Sendable (ChatID, Int64) async throws -> Void = { _, _ in },
         selectAction: @escaping @MainActor @Sendable (ChatID, MessageItem, String) async throws -> Void = { _, _, _ in },
         attachesLinkPreviews: @escaping @MainActor @Sendable () -> Bool = { false },
         previewLink: @escaping @MainActor @Sendable (ChatID, URL) async throws -> LinkPreview = { _, url in LinkPreview(url: url) }
@@ -569,6 +599,9 @@ public struct ConversationClient: Sendable {
         self.reportSpam = reportSpam
         self.attachesLinkPreviews = attachesLinkPreviews
         self.selectAction = selectAction
+        self.scheduledMessages = scheduledMessages
+        self.sendScheduledNow = sendScheduledNow
+        self.cancelScheduled = cancelScheduled
         self.previewLink = previewLink
     }
 }

@@ -232,7 +232,7 @@ public final class ConversationModel {
     /// Send what the composer holds: an edit, or words (with their reply)
     /// and the files. The composer empties at once and comes back on failure.
     /// `silent`: the other end announces it without a sound.
-    public func send(silent: Bool = false) async {
+    public func send(silent: Bool = false, at: Date? = nil) async {
         let draft = composer
         guard draft.canSend else { return }
         let text = draft.text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -253,6 +253,7 @@ public final class ConversationModel {
                     if case .reply(let message) = draft.mode { reply = message.key }
                     var outgoing = OutgoingText(text: text, reply: reply, mentions: mentions(in: text), silent: silent)
                     outgoing.linkPreview = draft.declinedPreview == nil || draft.declinedPreview != Self.firstLink(text)
+                    outgoing.at = at
                     try await client.send(chat, outgoing)
                 }
                 if window.atTail == false { await window.resetToBottom() }
@@ -261,6 +262,30 @@ public final class ConversationModel {
             composer = draft
             self.error = error.localizedDescription
         }
+    }
+
+    // MARK: Scheduled messages
+
+    /// The send menu offers a time: the chat's scheduler takes it, and
+    /// nothing with files (they go now).
+    public var canSchedule: Bool {
+        header.canSchedule && composer.files.isEmpty && { if case .edit = composer.mode { false } else { true } }()
+    }
+
+    public private(set) var scheduledMessages: [ScheduledMessage] = []
+
+    public func loadScheduled() async {
+        do { scheduledMessages = try await client.scheduledMessages(chat) } catch { self.error = error.localizedDescription }
+    }
+
+    public func sendScheduledNow(_ message: ScheduledMessage) async {
+        do { try await client.sendScheduledNow(chat, message.key) } catch { self.error = error.localizedDescription }
+        await loadScheduled()
+    }
+
+    public func cancelScheduled(_ message: ScheduledMessage) async {
+        do { try await client.cancelScheduled(chat, message.key) } catch { self.error = error.localizedDescription }
+        await loadScheduled()
     }
 
     // MARK: A bot's buttons and replies (XEP-0439)

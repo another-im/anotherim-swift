@@ -23,6 +23,43 @@ public struct AccountDetails: Equatable, Sendable {
 }
 
 /// What the account's server says of itself.
+/// What our vCard says of us (XEP-0292 with its vcard-temp copy), and who
+/// may read it. "" or [] for what it does not say.
+public struct Profile: Equatable, Sendable {
+    public var fullName = ""
+    public var pronouns = ""
+    public var about = ""
+    public var emails: [String] = []
+    public var phones: [String] = []
+    public var website = ""
+    public var organization = ""
+    public var title = ""
+    public var locality = ""
+    public var country = ""
+    /// YYYY-MM-DD, or --MM-DD without the year.
+    public var birthday = ""
+    /// Anyone may read it; else only contacts.
+    public var everyone = false
+
+    public init() {}
+}
+
+/// One client of the account as the server lists it (XEP-0494), or one of
+/// our online resources where the server lists none.
+public struct AccountSession: Identifiable, Hashable, Sendable {
+    public var id: String
+    /// Its software and device, or the resource.
+    public var name: String
+    public var connected: Bool
+    public var lastSeen: Date?
+    /// Where it last came from, when the server keeps addresses.
+    public var address: String
+
+    public init(id: String, name: String, connected: Bool, lastSeen: Date? = nil, address: String = "") {
+        (self.id, self.name, self.connected, self.lastSeen, self.address) = (id, name, connected, lastSeen, address)
+    }
+}
+
 public struct ServerInfo: Equatable, Sendable {
     public enum Push: Sendable { case supported, unsupported, unknown }
 
@@ -117,6 +154,11 @@ public struct AccountsClient: Sendable {
     /// A link another device signs in with (XEP-0484 FAST, `account link_device`),
     /// which also verifies the two devices' OMEMO keys for each other.
     public var linkDevice: @MainActor @Sendable (_ jid: String) async throws -> String
+    /// The account's clients (XEP-0494 `clients list`); where the server lists none, its online resources.
+    public var sessions: @MainActor @Sendable (_ jid: String) async -> [AccountSession]
+    /// Our vCard, and its writing (`vcard set`: vCard4 to PEP and the vcard-temp copy; what it does not name stays).
+    public var profile: @MainActor @Sendable (_ jid: String) async throws -> Profile
+    public var saveProfile: @MainActor @Sendable (_ jid: String, _ profile: Profile) async throws -> Void
 
     public init(
         list: @escaping @MainActor @Sendable () async throws -> [Account],
@@ -136,7 +178,10 @@ public struct AccountsClient: Sendable {
         blocked: @escaping @MainActor @Sendable (String) async throws -> [String]?,
         unblock: @escaping @MainActor @Sendable (String, [String]?) async throws -> Void,
         server: @escaping @MainActor @Sendable (String) async throws -> ServerInfo,
-        linkDevice: @escaping @MainActor @Sendable (String) async throws -> String = { _ in "" }
+        linkDevice: @escaping @MainActor @Sendable (String) async throws -> String = { _ in "" },
+        sessions: @escaping @MainActor @Sendable (String) async -> [AccountSession] = { _ in [] },
+        profile: @escaping @MainActor @Sendable (String) async throws -> Profile = { _ in Profile() },
+        saveProfile: @escaping @MainActor @Sendable (String, Profile) async throws -> Void = { _, _ in }
     ) {
         self.list = list
         self.changes = changes
@@ -156,5 +201,8 @@ public struct AccountsClient: Sendable {
         self.unblock = unblock
         self.server = server
         self.linkDevice = linkDevice
+        self.sessions = sessions
+        self.profile = profile
+        self.saveProfile = saveProfile
     }
 }

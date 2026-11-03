@@ -32,6 +32,7 @@ public struct ConversationView: View {
     @State private var deletingSelection = false
     @State private var blockingStranger = false
     @State private var turningEncryptionOff = false
+    @State private var showsScheduled = false
 
     /// `jumpTo`: land on this message (a search hit) rather than the newest.
     /// `onOpenMember`: a room member's card, by nick; `onMessagePrivately`: a
@@ -279,6 +280,19 @@ public struct ConversationView: View {
             }
             if !model.header.pinned.isEmpty {
                 PinnedBanner(model: model)
+            }
+            if model.header.scheduled > 0 {
+                Button { showsScheduled = true } label: {
+                    Label { Text("\(model.header.scheduled) scheduled", bundle: .module) } icon: { Image(systemName: "calendar.badge.clock") }
+                        .font(.footnote)
+                        .padding(.horizontal, Space.medium)
+                        .padding(.vertical, Space.tight)
+                        .background(.fill.secondary, in: .capsule)
+                        .padding(.top, Space.tight)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("conversation.scheduled")
+                .sheet(isPresented: $showsScheduled) { ScheduledList(model: model) }
             }
             if model.header.stranger {
                 Banner(Text("Add them to see when they are online, or block them.", bundle: .module), title: Text("Not in your contacts", bundle: .module), symbol: "person.crop.circle.badge.questionmark") {
@@ -537,6 +551,48 @@ private struct PinnedBanner: View {
         .padding(.horizontal, Space.medium)
         .padding(.vertical, Space.small)
         .modifier(BarBackground())
+    }
+}
+
+/// Our messages waiting for their time: each goes now or not at all.
+private struct ScheduledList: View {
+    let model: ConversationModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List(model.scheduledMessages) { message in
+                VStack(alignment: .leading, spacing: Space.tight) {
+                    Snippet(message.preview.text, symbol: message.preview.symbol).lineLimit(2)
+                    Text(message.date, format: .dateTime.weekday(.abbreviated).day().month().hour().minute())
+                        .font(.footnote).foregroundStyle(.secondary)
+                    if let failed = message.failed {
+                        Text(verbatim: failed.isEmpty ? String(localized: "Not sent", bundle: .module) : failed).font(.footnote).foregroundStyle(.negative)
+                    }
+                }
+                .swipeActions {
+                    Button(role: .destructive) { Task { await model.cancelScheduled(message) } } label: { Text("Cancel", bundle: .module) }
+                    Button { Task { await model.sendScheduledNow(message) } } label: { Text("Send Now", bundle: .module) }
+                }
+                .contextMenu {
+                    Button { Task { await model.sendScheduledNow(message) } } label: { Label { Text("Send Now", bundle: .module) } icon: { Image(systemName: "paperplane") } }
+                    Button(role: .destructive) { Task { await model.cancelScheduled(message) } } label: { Label { Text("Cancel", bundle: .module) } icon: { Image(systemName: "trash") } }
+                }
+            }
+            .navigationTitle(Text("Scheduled", bundle: .module))
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    CloseButton(fallback: Text("Done", bundle: .module)) { dismiss() }
+                }
+            }
+            .task(id: model.header.scheduled) { await model.loadScheduled() }
+        }
+        #if os(macOS)
+        .frame(minWidth: 420, minHeight: 360)
+        #endif
     }
 }
 

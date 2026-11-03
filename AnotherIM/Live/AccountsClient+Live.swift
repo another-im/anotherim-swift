@@ -123,7 +123,25 @@ extension AccountsClient {
                     )
                 }
             },
-            linkDevice: { jid in try await wire { try await api().backend.call(TackyWire.Account.linkDevice(acc: jid)).uri } }
+            linkDevice: { jid in try await wire { try await api().backend.call(TackyWire.Account.linkDevice(acc: jid)).uri } },
+            sessions: { jid in
+                guard let api = try? api() else { return [] }
+                if (try? await api.backend.call(TackyWire.Clients.supported(acc: jid))) == true,
+                   let clients = try? await api.backend.call(TackyWire.Clients.list(acc: jid)) {
+                    let iso = ISO8601DateFormatter()
+                    return clients.map { client in
+                        let name = [client.software ?? "", client.device ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+                        return AccountSession(
+                            id: client.id, name: name.isEmpty ? (client.sessions?.first?.resource ?? client.id) : name, connected: client.connected,
+                            lastSeen: client.lastSeen.flatMap(iso.date(from:)), address: client.sessions?.first?.ip ?? client.lastIp ?? ""
+                        )
+                    }
+                }
+                let resources = (try? await api.backend.call(TackyWire.Presence.resources(acc: jid, jid: jid))) ?? [:]
+                return resources.keys.sorted().map { AccountSession(id: $0, name: $0, connected: true) }
+            },
+            profile: { jid in try await wire { try await readProfile(api(), jid) } },
+            saveProfile: { jid, profile in try await wire { try await writeProfile(api(), jid, profile) } }
         )
     }
 }
@@ -140,6 +158,36 @@ extension Account.Connection {
         case .failed(let error): self = .failed(error.message)
         }
     }
+}
+
+/// Our vCard (`vcard get`, the merged vCard4 and vcard-temp) as the profile page edits it.
+@MainActor
+private func readProfile(_ api: TackyAPI, _ jid: String) async throws -> Profile {
+    let card = try await api.backend.call(TackyWire.Vcard.get(acc: jid))
+    var profile = Profile()
+    profile.fullName = card.fn ?? ""
+    profile.pronouns = card.pronouns ?? ""
+    profile.about = card.desc ?? ""
+    profile.emails = card.email ?? []
+    profile.phones = card.tel ?? []
+    profile.website = card.url ?? ""
+    profile.organization = card.org ?? ""
+    profile.title = card.title ?? ""
+    profile.locality = card.locality ?? ""
+    profile.country = card.country ?? ""
+    profile.birthday = card.bday ?? ""
+    profile.everyone = card.access == "public"
+    return profile
+}
+
+/// `vcard set` with every field the page has: vCard4 to PEP and its vcard-temp copy; the rest of the card stays.
+@MainActor
+private func writeProfile(_ api: TackyAPI, _ jid: String, _ profile: Profile) async throws {
+    _ = try await api.backend.call(TackyWire.Vcard.set(
+        acc: jid, access: profile.everyone ? "public" : "contacts", bday: profile.birthday, country: profile.country,
+        desc: profile.about, email: profile.emails, fn: profile.fullName, locality: profile.locality,
+        org: profile.organization, pronouns: profile.pronouns, tel: profile.phones, title: profile.title, url: profile.website
+    ))
 }
 
 private extension XMPPEventKind {

@@ -68,7 +68,7 @@ extension ConversationClient {
                 let nicks = context.members[chat]?.map(\.nick) ?? []
                 let mentions = isRoom ? RoomMentions.mentions(in: body, room: chat.jid, nicks: nicks) : []
                 do {
-                    _ = try await api.messageSend(chat.account, chat: context.wire(chat), body: body, replyToTimestamp: message.reply, mentions: mentions, silent: message.silent, linkPreview: message.linkPreview)
+                    _ = try await api.messageSend(chat.account, chat: context.wire(chat), body: body, replyToTimestamp: message.reply, mentions: mentions, silent: message.silent, linkPreview: message.linkPreview, at: message.at.map { Int64($0.timeIntervalSince1970 * 1_000_000) })
                 } catch {
                     throw XMPPError.from(error)
                 }
@@ -298,6 +298,26 @@ extension ConversationClient {
                 }
             },
             reportSpam: { chat in try await reportAsSpam(env, chat) },
+            scheduledMessages: { chat in
+                do {
+                    let isRoom = context.isRoom(chat)
+                    return try await env.api().backend.call(TackyWire.Schedule.list(acc: chat.account, chat: context.wire(chat))).map { row in
+                        let item = MessageItem(TackyMessage(row.raw), me: chat.account, inRoom: isRoom)
+                        return ScheduledMessage(
+                            key: row.timestamp, preview: MessagePreview(item), date: Date(microseconds: row.scheduledAt ?? row.timestamp),
+                            failed: row.serverStatus == "failed" ? (row.error ?? "") : nil
+                        )
+                    }
+                } catch {
+                    throw XMPPError.from(error)
+                }
+            },
+            sendScheduledNow: { chat, key in
+                do { _ = try await env.api().backend.request(TackyWire.Schedule.sendNow(acc: chat.account, chat: context.wire(chat), timestamp: key)) } catch { throw XMPPError.from(error) }
+            },
+            cancelScheduled: { chat, key in
+                do { _ = try await env.api().backend.request(TackyWire.Schedule.cancel(acc: chat.account, chat: context.wire(chat), timestamp: key)) } catch { throw XMPPError.from(error) }
+            },
             selectAction: { chat, message, action in
                 do {
                     _ = try await env.api().backend.request(TackyWire.Message.selectAction(acc: chat.account, chat: context.wire(chat), id: action, timestamp: message.key))
@@ -522,6 +542,11 @@ final class LiveConversations {
             }
         }
         if header.encrypted { prepareKeys(chat, header: header) }
+        if let support = try? await api.backend.call(TackyWire.Schedule.supported(acc: chat.account, chat: wire(chat))), support.supported {
+            header.canSchedule = true
+            header.scheduleLimit = support.maxAt > 0 ? Date(microseconds: support.maxAt) : nil
+            header.scheduled = ((try? await api.backend.call(TackyWire.Schedule.list(acc: chat.account, chat: wire(chat)))) ?? []).count
+        }
         if !isSelf {
             header.ephemeral = (try? await api.backend.call(TackyWire.Ephemeral.getTimer(acc: chat.account, jid: wire(chat)))) ?? 0
             header.canSetEphemeral = !room || (header.members.first(where: \.isMe).map { $0.rank <= .moderator } ?? false)
@@ -635,7 +660,7 @@ final class LiveConversations {
         case .chatListItem(let entry) where mine(entry.jid):
             return ([], true)
 
-        case .presenceChanged(let jid) where mine(jid), .chatPins(let jid) where mine(jid), .ephemeralTimer(let jid) where mine(jid):
+        case .presenceChanged(let jid) where mine(jid), .chatPins(let jid) where mine(jid), .ephemeralTimer(let jid) where mine(jid), .scheduleChanged(let jid) where mine(jid):
             return ([], true)
 
         case .room(let event) where mine(event.room):

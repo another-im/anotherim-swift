@@ -20,7 +20,11 @@ public extension ShapeStyle where Self == Color {
     static var wallpaperBase: Color { Color("wallpaper/base", bundle: .module) }
     static var wallpaperOverlay: Color { Color("wallpaper/overlay", bundle: .module) }
 
+    /// Symbols, not text: too light to read on the system backgrounds.
     static var positive: Color { Color("status/positive", bundle: .module) }
+    /// A green that white text and symbols read on: the call bar, Accept.
+    static var positiveFill: Color { Color("status/positiveFill", bundle: .module) }
+    /// Symbols, not text: too light to read on the system backgrounds.
     static var warning: Color { Color("status/warning", bundle: .module) }
     /// Errors; readable as text on the system backgrounds.
     static var negative: Color { Color("status/negative", bundle: .module) }

@@ -12,6 +12,13 @@ public final class ChatDetailsModel {
         case mutual, theyShare, weShare, asked, neither
     }
 
+    /// The room's people of one rank, as the member list groups them.
+    public struct MemberGroup: Identifiable, Hashable, Sendable {
+        public var id: Occupant.Rank { rank }
+        public let rank: Occupant.Rank
+        public let members: [Occupant]
+    }
+
     public let chat: ChatID
     public let client: ChatDetailsClient
     public private(set) var details: ChatDetails
@@ -22,6 +29,8 @@ public final class ChatDetailsModel {
     public var error: String?
     /// The addresses the room refused, with its words, after an invitation.
     public var refused: [String: String] = [:]
+    /// The member list's search, over nicks and addresses.
+    public var memberQuery = ""
 
     /// `header`: what the conversation already knows, shown until the page is read.
     public init(chat: ChatID, client: ChatDetailsClient, header: ChatHeader) {
@@ -43,6 +52,36 @@ public final class ChatDetailsModel {
         }
     }
 
+    /// `members` that match the search, by rank: owners, admins,
+    /// moderators, members (and those without a rank), readers.
+    public var memberGroups: [MemberGroup] {
+        let shown = members.filter { matches(nick: $0.nick, jid: $0.jid) }
+        let grouped = Dictionary(grouping: shown) { $0.rank == .none ? Occupant.Rank.member : $0.rank }
+        return grouped.keys.sorted().map { MemberGroup(rank: $0, members: grouped[$0] ?? []) }
+    }
+
+    /// The member list's people who are not in the room now, as the search finds them.
+    public var absentMembers: [AbsentMember] {
+        (details.room?.absent ?? []).filter { matches(nick: $0.nick ?? "", jid: $0.jid) }
+    }
+
+    /// Everyone the room knows by address, here or not: no one to invite again.
+    public var memberJIDs: [String] {
+        header.members.compactMap(\.jid) + (details.room?.absent.map(\.jid) ?? [])
+    }
+
+    /// We own the room and no one else does: leaving would leave it unmanaged.
+    public var isLastOwner: Bool {
+        guard header.members.contains(where: { $0.isMe && $0.rank == .owner }) else { return false }
+        let otherOwner = header.members.contains { !$0.isMe && $0.rank == .owner } || (details.room?.absent.contains { $0.rank == .owner } ?? false)
+        return !otherOwner
+    }
+
+    private func matches(nick: String, jid: String?) -> Bool {
+        let query = memberQuery.trimmingCharacters(in: .whitespaces)
+        return query.isEmpty || nick.localizedStandardContains(query) || (jid?.localizedStandardContains(query) ?? false)
+    }
+
     public var sharing: Sharing? {
         guard let contact = details.contact else { return nil }
         switch contact.subscription {
@@ -57,6 +96,15 @@ public final class ChatDetailsModel {
     public var canRequestSubscription: Bool {
         guard let contact = details.contact else { return false }
         return !contact.requested && contact.subscription != .mutual && contact.subscription != .theyShare
+    }
+
+    /// Our request to see them waits: we may withdraw it.
+    public var canCancelRequest: Bool { details.contact?.requested == true }
+
+    /// We let them see our status before they asked, and they have not: we may take that back.
+    public var canRevokeApproval: Bool {
+        guard let contact = details.contact else { return false }
+        return contact.preApproved && !contact.asksUs && contact.subscription != .mutual && contact.subscription != .weShare
     }
 
     /// They see our status and did not just ask: we may stop that.
@@ -95,7 +143,10 @@ public final class ChatDetailsModel {
     public func setBlocked(_ blocked: Bool) async { await run { try await $0.setBlocked(self.chat, blocked) } }
     public func mute(_ duration: MuteDuration) async { await run { await $0.mute(self.chat, duration) } }
     public func setNotify(_ level: NotifyLevel) async { await run { await $0.setNotify(self.chat, level) } }
-    public func setEncrypted(_ on: Bool) async { await run { await $0.setEncrypted(self.chat, on) } }
+    public func cancelRequest() async { await run { try await $0.cancelRequest(self.chat) } }
+    public func refreshAvatar() async { await client.refreshAvatar(chat) }
+    /// A refusal is said, and the switch shows what the server keeps.
+    public func setEncrypted(_ on: Bool) async { await run { try await $0.setEncrypted(self.chat, on) } }
 
     public func setSubject(_ subject: String) async {
         let subject = subject.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -114,8 +165,9 @@ public final class ChatDetailsModel {
         await run { self.refused = await $0.invite(self.chat, jids) }
     }
 
+    /// Leave the room; its chat leaves the list, so the page is gone too.
     public func leave() async {
-        await run { await $0.leave(self.chat) }
+        if await run({ await $0.leave(self.chat) }) { isGone = true }
     }
 
     public func removeRoom() async {

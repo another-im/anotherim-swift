@@ -109,6 +109,16 @@ struct CallTests {
         #expect(Participant.leg(state: "expected", preparing: false, jid: "") == .unreachable)
         #expect(Participant.leg(state: "none", preparing: false, jid: nil) == .unreachable)
     }
+
+    @Test func aCallOnTheScreenIsLiveUntilItIsOver() {
+        let peer = ChatID(account: Fixtures.account, jid: Fixtures.alice.jid)
+        var call = OngoingCall(id: "sid", peer: peer, name: "Alice", outgoing: false, phase: .incoming)
+        #expect(CallsState(call: call).isLive)
+        call.phase = .ended
+        #expect(!CallsState(call: call).isLive)
+        #expect(CallsState(group: GroupCall(chat: peer, room: "call@conference.example.org")).isLive)
+        #expect(!CallsState().isLive)
+    }
 }
 
 struct MessageTests {
@@ -165,5 +175,53 @@ struct FixturesTests {
         let deliveries = Set(Fixtures.transcript.compactMap(\.delivery))
         #expect(deliveries == [.sending, .sent, .delivered, .read, .failed])
         #expect(Set(Fixtures.calls.map(\.log.outcome)).count == 6)
+    }
+}
+
+struct MemberActionTests {
+    @Test func handingOverTheRoomAsksFirstWithoutAReason() {
+        #expect(MemberAction.makeOwner.asksFirst && !MemberAction.makeOwner.isDestructive)
+        #expect(MemberAction.makeAdmin.asksFirst && !MemberAction.makeAdmin.isDestructive)
+        #expect(MemberAction.ban.asksFirst && MemberAction.ban.isDestructive)
+        #expect(!MemberAction.makeModerator.asksFirst)
+        #expect(!MemberAction.grantVoice.asksFirst)
+    }
+}
+
+struct RoomExitTests {
+    @Test func aRoomRowSaysWhyWeAreOut() {
+        #expect(RoomExit(roomState: "joined", reason: "") == nil)
+        #expect(RoomExit(roomState: "joining", reason: "") == nil)
+        #expect(RoomExit(roomState: "idle", reason: "") == .left)
+        #expect(RoomExit(roomState: "error", reason: "not-authorized") == .refused(.password))
+        #expect(RoomExit(roomState: "error", reason: "conflict: Nickname is in use") == .refused(.nickTaken))
+        #expect(RoomExit(roomState: "error", reason: "registration-required") == .refused(.membersOnly))
+        #expect(RoomExit(roomState: "error", reason: "something odd ") == .refused(.other("something odd")))
+    }
+
+    @Test func refusalsAreReadByWholeWords() {
+        #expect(RoomRefusal("joined successfully") == .other("joined successfully"), "full is not in successfully")
+        #expect(RoomRefusal("The room is full") == .unavailable)
+        #expect(RoomRefusal("item-not-found") == .notFound)
+        #expect(RoomRefusal("forbidden") == .banned)
+        #expect(RoomRefusal("remote-server-timeout") == .timeout)
+    }
+
+    @Test func statusCodesNameWhatTheRoomDid() {
+        #expect(RoomExit(codes: [301]) == .banned(by: "", reason: ""))
+        #expect(RoomExit(codes: [307]) == .kicked(by: "", reason: ""))
+        #expect(RoomExit(codes: [321]) == .membershipRevoked)
+        #expect(RoomExit(codes: [322]) == .becameMembersOnly)
+        #expect(RoomExit(codes: [332]) == .serviceShutdown)
+        #expect(RoomExit(codes: [307, 333]) == nil, "a technical removal is just rejoined")
+        #expect(RoomExit(codes: [110]) == nil)
+    }
+
+    @Test func aBanOrAGoneRoomHasNothingToRejoin() {
+        #expect(RoomExit.banned(by: "", reason: "").isFinal)
+        #expect(RoomExit.destroyed(reason: "").isFinal)
+        #expect(RoomExit.refused(.notFound).isFinal)
+        #expect(!RoomExit.kicked(by: "", reason: "").isFinal)
+        #expect(!RoomExit.refused(.password).isFinal)
     }
 }

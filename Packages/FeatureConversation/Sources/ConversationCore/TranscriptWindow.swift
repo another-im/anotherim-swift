@@ -356,7 +356,10 @@ public final class TranscriptWindow {
             }
             patch(key) {
                 $0.delivery = delivery.applied(to: $0.delivery)
-                if delivery.server != nil { $0.failReason = delivery.failReason.flatMap { $0.isEmpty ? nil : $0 } }
+                if delivery.server != nil {
+                    $0.failReason = delivery.failReason.flatMap { $0.isEmpty ? nil : $0 }
+                    $0.encryptFailed = delivery.encryptFailed
+                }
             }
 
         case .reactions(let key, let reactions):
@@ -404,7 +407,7 @@ public final class TranscriptWindow {
             synced = 0
             changed(.reset)
 
-        case .chatState, .header, .peerRead:
+        case .chatState, .header, .peerRead, .roomNotice:
             break
         }
     }

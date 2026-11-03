@@ -7,7 +7,7 @@ import SwiftUI
 
 /// The calls log: by day, the newest first; a missed or failed call in red
 /// (the only red); the call button at a row's end calls back with the same
-/// media; a swipe deletes. A chosen row is `selection`; the shell opens its
+/// media, not while a call is under way; a swipe deletes. A chosen row is `selection`; the shell opens its
 /// chat. The filter (All | Missed) heads the list on a phone and sits in the
 /// toolbar on the Mac, as the chat list's.
 public struct CallsLogView: View {
@@ -33,7 +33,7 @@ public struct CallsLogView: View {
             ForEach(model.days) { day in
                 Section {
                     ForEach(day.items) { item in
-                        CallRow(item: item) { model.callBack(item) }
+                        CallRow(item: item, canCall: !model.isCallLive) { model.callBack(item) }
                             .tag(item)
                             .swipeActions(edge: .trailing) {
                                 Button(role: .destructive) { Task { await model.delete(item) } } label: {
@@ -46,7 +46,8 @@ public struct CallsLogView: View {
                                 }
                             }
                             .onAppear {
-                                if item.id == model.items.last?.id { Task { await model.loadMore() } }
+                                // The last row shown, not read: the Missed filter may hide the read ones.
+                                if item.id == model.lastShown?.id { Task { await model.loadMore() } }
                             }
                     }
                 } header: {
@@ -61,12 +62,16 @@ public struct CallsLogView: View {
         .toolbar {
             ToolbarItem { filterPicker.pickerStyle(.menu) }
         }
+        #else
+        // As the chat list and the Phone app: rows, not cards.
+        .listStyle(.plain)
         #endif
         .overlay { emptyState }
         .refreshable { await model.reload() }
         .navigationTitle(Text("Calls", bundle: .module))
         .accessibilityIdentifier("calls.list")
         .task { await model.follow() }
+        .onChange(of: model.filter) { Task { await model.fill() } }
         .alert(Text("Not done", bundle: .module), isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
             Button(role: .cancel) {} label: { Text("OK", bundle: .module) }
         } message: {
@@ -104,9 +109,10 @@ public struct CallsLogView: View {
 }
 
 /// A logged call: who, which way and how it went (red when missed or
-/// failed), the time; the button at the end calls back.
+/// failed), the time; the button at the end calls back (not during a call).
 private struct CallRow: View {
     let item: CallItem
+    let canCall: Bool
     let onCall: () -> Void
 
     var body: some View {
@@ -134,6 +140,7 @@ private struct CallRow: View {
             }
             .buttonStyle(.borderless)
             .tint(.accent)
+            .disabled(!canCall)
             .accessibilityLabel(item.log.video ? Text("Video call", bundle: .module) : Text("Audio call", bundle: .module))
             .accessibilityIdentifier("calls.callBack")
         }

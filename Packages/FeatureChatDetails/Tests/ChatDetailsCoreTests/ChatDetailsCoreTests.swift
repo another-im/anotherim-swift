@@ -109,4 +109,78 @@ struct ChatDetailsModelTests {
         await model.destroyRoom(reason: "")
         #expect(model.isGone)
     }
+
+    @Test func leavingClosesThePage() async {
+        let model = await model(room)
+        #expect(!model.isGone)
+        await model.leave()
+        #expect(model.isGone)
+    }
+
+    @Test func theOnlyOwnerIsWarned() {
+        func model(_ members: [Occupant], absent: [AbsentMember] = []) -> ChatDetailsModel {
+            var client = ChatDetailsClient.fixture()
+            client.details = { _ in ChatDetails(header: ChatHeader(title: "Room", isRoom: true, members: members), room: RoomDetails(absent: absent)) }
+            return ChatDetailsModel(chat: room, client: client, header: ChatHeader(title: "Room", isRoom: true, members: members))
+        }
+        let me = Occupant(nick: "Me", rank: .owner, isMe: true)
+        #expect(model([me, Occupant(nick: "amy")]).isLastOwner)
+        #expect(!model([me, Occupant(nick: "amy", rank: .owner)]).isLastOwner)
+        #expect(!model([Occupant(nick: "Me", rank: .admin, isMe: true)]).isLastOwner, "not an owner at all")
+    }
+
+    @Test func theOnlyOwnerCountsOwnersWhoAreAway() async {
+        var client = ChatDetailsClient.fixture()
+        let members = [Occupant(nick: "Me", rank: .owner, isMe: true)]
+        client.details = { _ in
+            ChatDetails(header: ChatHeader(title: "Room", isRoom: true, members: members), room: RoomDetails(absent: [AbsentMember(jid: "boss@x.org", rank: .owner)]))
+        }
+        let model = ChatDetailsModel(chat: room, client: client, header: ChatHeader(title: "Room", isRoom: true, members: members))
+        #expect(model.isLastOwner)
+        await model.reload()
+        #expect(!model.isLastOwner)
+    }
+
+    @Test func membersGroupedByRankAndSearched() async {
+        let model = await model(room)
+        #expect(model.memberGroups.map(\.rank) == [.owner, .admin, .moderator, .member, .reader])
+        #expect(model.memberGroups.first { $0.rank == .member }?.members.map(\.nick) == ["bob"])
+        model.memberQuery = "example"
+        #expect(model.memberGroups.flatMap(\.members).allSatisfy { $0.jid?.contains("example") == true }, "addresses are searched")
+        #expect(model.absentMembers.count == 2)
+        model.memberQuery = " car "
+        #expect(model.memberGroups.isEmpty)
+        #expect(model.absentMembers.map(\.jid) == ["carol@example.net"])
+        #expect(model.memberJIDs.contains("carol@example.net") && model.memberJIDs.contains(Fixtures.alice.jid), "no one to invite again")
+    }
+
+    @Test func aRefusedEncryptionSwitchIsSaidAndPutBack() async {
+        struct Refusal: LocalizedError { var errorDescription: String? { "Not all members have keys" } }
+        var client = ChatDetailsClient.fixture()
+        client.setEncrypted = { _, _ in throw Refusal() }
+        let model = ChatDetailsModel(chat: room, client: client, header: ChatHeader(title: ""))
+        await model.reload()
+        #expect(model.header.encrypted)
+        await model.setEncrypted(false)
+        #expect(model.error == "Not all members have keys")
+        #expect(model.header.encrypted, "the page shows what the server kept")
+    }
+
+    @Test func ourRequestAndAnApprovalCanBeTakenBack() async {
+        let frank = await model(chat("frank@example.org"))
+        #expect(frank.canCancelRequest)
+        await frank.cancelRequest()
+        #expect(!frank.canCancelRequest)
+        #expect(frank.sharing == .neither)
+
+        var client = ChatDetailsClient.fixture()
+        client.details = { _ in ChatDetails(header: ChatHeader(title: "Pat"), contact: ContactDetails(subscription: .none, preApproved: true)) }
+        let pat = ChatDetailsModel(chat: chat("pat@example.org"), client: client, header: ChatHeader(title: "Pat"))
+        await pat.reload()
+        #expect(pat.canRevokeApproval)
+        client.details = { _ in ChatDetails(header: ChatHeader(title: "Pat"), contact: ContactDetails(subscription: .weShare, preApproved: true)) }
+        let shared = ChatDetailsModel(chat: chat("pat@example.org"), client: client, header: ChatHeader(title: "Pat"))
+        await shared.reload()
+        #expect(!shared.canRevokeApproval, "they see us already: that is Stop sharing")
+    }
 }

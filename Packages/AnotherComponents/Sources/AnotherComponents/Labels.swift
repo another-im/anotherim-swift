@@ -1,12 +1,16 @@
 import AnotherDesign
 import SwiftUI
 
-/// A short line on glass in the middle of the transcript: a day, "New
-/// messages", what happened in the room, a loading older page.
+/// A short line in the middle of the transcript: a day, "New messages",
+/// what happened in the room, a loading older page. In the transcript it is
+/// content, on a material; `floating` (the date over the scrolling
+/// transcript) it is glass.
 public struct Pill<Content: View>: View {
+    let floating: Bool
     let content: Content
 
-    public init(@ViewBuilder content: () -> Content) {
+    public init(floating: Bool = false, @ViewBuilder content: () -> Content) {
+        self.floating = floating
         self.content = content()
     }
 
@@ -17,14 +21,26 @@ public struct Pill<Content: View>: View {
             .multilineTextAlignment(.center)
             .padding(.horizontal, Space.medium)
             .padding(.vertical, Space.tight + 1)
-            .anotherGlass(in: .capsule)
+            .modifier(PillBackground(floating: floating))
             .frame(maxWidth: .infinity)
     }
 }
 
+private struct PillBackground: ViewModifier {
+    let floating: Bool
+
+    func body(content: Content) -> some View {
+        if floating {
+            content.anotherGlass(in: .capsule)
+        } else {
+            content.background(.regularMaterial, in: .capsule)
+        }
+    }
+}
+
 public extension Pill where Content == Text {
-    init(_ text: Text) {
-        self.init { text }
+    init(_ text: Text, floating: Bool = false) {
+        self.init(floating: floating) { text }
     }
 }
 

@@ -4,10 +4,13 @@ extension ChatListClient {
     /// Every enabled account's `chatlist`, followed by its events; the
     /// backend sends a row again on a draft, a mute, presence or a message.
     @MainActor
+    // swiftlint:disable:next function_body_length
     static func live(_ env: AppEnvironment) -> ChatListClient {
         func api() throws -> TackyAPI { try env.api() }
         // Blocked is the XEP-0191 list's word, as anotherim-js reads it, not the row's.
         let blocking = BlockedLists()
+        // The contact requests are New Chat's, shown on the list too.
+        let compose = ComposeClient.live(env)
 
         func rows(_ account: String) async throws -> [ChatSummary] {
             let entries = try await api().chatList(account)
@@ -133,7 +136,9 @@ extension ChatListClient {
                 } catch {
                     throw XMPPError.from(error)
                 }
-            }
+            },
+            requests: compose.requests,
+            requestChanges: compose.requestChanges
         )
     }
 

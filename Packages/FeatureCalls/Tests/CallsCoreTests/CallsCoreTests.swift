@@ -64,6 +64,40 @@ struct CallsLogModelTests {
         #expect(model.items.count == 10)
     }
 
+    @Test func missedReadsOnUntilAScreenfulShows() async {
+        // Pages of five; thirty missed calls among answered ones, one in three.
+        let log = (1...90).map { call(Double($0), $0 % 3 == 0 ? .missed : .ended) }
+        let model = await model(log)
+        model.filter = .missed
+        #expect(model.days.flatMap(\.items).count == 1)
+        await model.fill()
+        #expect(model.days.flatMap(\.items).count == CallsLogModel.screenful)
+        #expect(model.lastShown?.log.outcome == .missed)
+        await model.loadMore()
+        #expect(model.days.flatMap(\.items).count == CallsLogModel.screenful + 1)
+        #expect(model.hasMore)
+        await model.fill()
+        #expect(model.days.flatMap(\.items).count == CallsLogModel.screenful + 1, "enough shown: nothing more read")
+    }
+
+    @Test func missedReadsAFewToTheEnd() async {
+        let model = await model((1...12).map { call(Double($0), $0 == 11 ? .missed : .ended) })
+        model.filter = .missed
+        #expect(model.days.isEmpty)
+        await model.fill()
+        #expect(model.days.flatMap(\.items).map(\.id) == [call(11, .missed).id])
+        #expect(!model.hasMore)
+    }
+
+    @Test func noCallBackDuringACall() async {
+        let model = CallsLogModel(client: .fixture(Fixtures.callsState("audio")))
+        #expect(model.isCallLive)
+        let call = model.client.state().call
+        model.callBack(Fixtures.calls[0])
+        #expect(model.client.state().call == call)
+        #expect(!CallsLogModel(client: .fixture(Fixtures.callsState("ended"))).isCallLive)
+    }
+
     @Test func deleteGoesAtOnceAndARefusalBringsItBack() async {
         let refused = call(1, .missed, peer: "x@example.invalid")
         let model = await model([refused, call(2, .ended)])

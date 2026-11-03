@@ -131,6 +131,92 @@ struct ConversationModelTests {
 }
 
 @MainActor
+struct RoomAndActionTests {
+    private let room = ChatID(account: Fixtures.account, jid: "hike@rooms.x.org")
+    private var roomHeader: ChatHeader { ChatHeader(title: "Hike", isRoom: true, callable: false, members: Fixtures.occupants) }
+
+    @Test func mentionAndPrivateAddressOfARoomAuthor() {
+        let model = ConversationModel(chat: room, client: .fixture(), header: roomHeader)
+        model.textChanged("look")
+        model.mention("bob")
+        #expect(model.composer.text == "look @bob ")
+        model.mention("Alice")
+        #expect(model.composer.text == "look @bob @Alice ")
+        let fromBob = MessageItem(key: 1, sender: Sender(jid: "hike@rooms.x.org/bob", name: "bob"))
+        let fromDima = MessageItem(key: 2, sender: Sender(jid: "hike@rooms.x.org/Dima", name: "Dima"))
+        #expect(model.privateAddress(of: fromBob) == Fixtures.bob.jid)
+        #expect(model.privateAddress(of: fromDima) == nil, "the room hides Dima's address")
+    }
+
+    @Test func callsNeedSomeoneOnlineAndNotBlocked() async {
+        let model = ConversationModel(chat: chat, client: .fixture(), header: ChatHeader(title: "Alice"))
+        #expect(model.canCall && !model.canGroupCall)
+        await model.handle(.online(false))
+        #expect(!model.canCall)
+        await model.handle(.online(true))
+        await model.handle(.header(ChatHeader(title: "Alice", lock: .blocked)))
+        #expect(!model.canCall)
+
+        let group = ConversationModel(chat: room, client: .fixture(), header: roomHeader)
+        #expect(group.canGroupCall && !group.canCall)
+        var inCall = roomHeader
+        inCall.roomCall = RoomCall(room: "call@x.org", count: 2, joined: true)
+        await group.handle(.header(inCall))
+        #expect(!group.canGroupCall, "already in it")
+    }
+
+    @Test func aBlockedChatTakesNothingBackAndAnEncryptionFailureGoesOutInTheClear() async {
+        var sentPlain: [Int64] = []
+        var client = ConversationClient.fixture()
+        client.sendPlaintext = { _, message in sentPlain.append(message.key) }
+        let model = ConversationModel(chat: chat, client: client, header: ChatHeader(title: "Alice"))
+        var failed = MessageItem(key: 7, sender: Fixtures.me, delivery: .failed, encryption: .omemo)
+        #expect(model.canRetract(failed) && model.canResend(failed))
+        #expect(!model.canSendPlaintext(failed), "not an encryption failure")
+        failed.encryptFailed = true
+        #expect(model.canSendPlaintext(failed))
+        await model.sendPlaintext(failed)
+        #expect(sentPlain == [7])
+        await model.handle(.header(ChatHeader(title: "Alice", lock: .blocked)))
+        #expect(!model.canRetract(failed) && !model.canResend(failed) && !model.canSendPlaintext(failed))
+    }
+
+    @Test func aSilentSendSaysSoAndARoomNoticeStaysUntilDismissed() async {
+        var sent: [OutgoingText] = []
+        var client = ConversationClient.fixture()
+        client.send = { _, message in sent.append(message) }
+        let model = ConversationModel(chat: chat, client: client)
+        model.textChanged("shh")
+        await model.send(silent: true)
+        #expect(sent.map(\.silent) == [true])
+        await model.handle(.roomNotice(.declined(who: "bob@x.org", reason: "")))
+        #expect(model.notice == .declined(who: "bob@x.org", reason: ""))
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(model.notice != nil)
+    }
+
+    @Test func theFieldTakesTheFocusOnOpenOnlyWhenAskedAndOpen() async {
+        var client = ConversationClient.fixture()
+        #expect(!ConversationModel(chat: chat, client: client).focusesOnOpen, "off by default")
+        client.focusesOnOpen = { true }
+        let model = ConversationModel(chat: chat, client: client)
+        #expect(model.focusesOnOpen)
+        await model.handle(.header(ChatHeader(title: "Alice", lock: .blocked)))
+        #expect(!model.focusesOnOpen, "no field to type in")
+    }
+
+    @Test func rejoinPassesTheNickOrPassword() async {
+        var asked: [String?] = []
+        var client = ConversationClient.fixture()
+        client.rejoin = { _, nick, password in asked += [nick, password] }
+        let model = ConversationModel(chat: room, client: client, header: roomHeader)
+        await model.rejoin(password: "secret")
+        await model.rejoin(nick: "me_")
+        #expect(asked == [nil, "secret", "me_", nil])
+    }
+}
+
+@MainActor
 private final class Clock {
     var now: Date
     init(_ now: Date) { self.now = now }

@@ -1,3 +1,4 @@
+import AnotherModels
 import Foundation
 
 /// Why a room did not take us in (GROUPCHATS-SPEC.md §3.2), read off the
@@ -24,27 +25,18 @@ enum RoomJoinError: Equatable, Sendable {
     /// Anything else, in the backend's words.
     case other(String)
 
+    /// The words read as `RoomRefusal` reads them (one list of phrasings).
     init(_ text: String) {
-        // Whole words only: "full" is not in "successfully", "gone" not in "undergone".
-        func has(_ words: String...) -> Bool { words.contains { RoomMentions.containsWord($0, in: text) } }
-        if has("not-authorized", "password") {
-            self = .passwordRequired
-        } else if has("conflict", "nickname is in use", "nick is in use", "already in use") {
-            self = .nickConflict
-        } else if has("registration-required", "members-only", "members only", "membership") {
-            self = .membersOnly
-        } else if has("forbidden", "banned", "outcast") {
-            self = .banned
-        } else if has("item-not-found", "gone", "does not exist", "not found") {
-            self = .notFound
-        } else if has("remote-server-timeout", "remote-server-not-found", "timeout", "timed out") {
-            self = .timeout
-        } else if has("service-unavailable", "maximum number", "full") {
-            self = .unavailable
-        } else if has("not-allowed") {
-            self = .notAllowed
-        } else {
-            self = .other(text.trimmingCharacters(in: .whitespacesAndNewlines))
+        switch RoomRefusal(text) {
+        case .password: self = .passwordRequired
+        case .nickTaken: self = .nickConflict
+        case .membersOnly: self = .membersOnly
+        case .banned: self = .banned
+        case .notFound: self = .notFound
+        case .unavailable: self = .unavailable
+        case .timeout: self = .timeout
+        case .notAllowed: self = .notAllowed
+        case .other(let words): self = .other(words)
         }
     }
 

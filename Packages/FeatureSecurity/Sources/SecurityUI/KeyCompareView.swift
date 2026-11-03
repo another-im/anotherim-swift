@@ -49,6 +49,7 @@ struct KeyCompareView: View {
                     .autocorrectionDisabled()
                     .onSubmit(verify)
                     .accessibilityIdentifier("security.code")
+                    .labeled(Text("Code", bundle: .module))
                 Button(action: verify) { Text("Verify", bundle: .module) }
                     .disabled(code.trimmingCharacters(in: .whitespaces).isEmpty)
                     .accessibilityIdentifier("security.verify")
@@ -61,18 +62,36 @@ struct KeyCompareView: View {
         }
         .formStyle(.grouped)
         .navigationTitle(Text("Compare Keys", bundle: .module))
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
     }
 
     private func verify() {
         let code = code
-        Task { result = await model.verify(code: code) }
+        Task {
+            let result = await model.verify(code: code)
+            self.result = result
+            AccessibilityNotification.Announcement(words(result)).post()
+        }
     }
 
     @ViewBuilder private func resultText(_ result: Verification) -> some View {
         switch result {
-        case .verified(let count): Text("\(count) keys verified", bundle: .module).foregroundStyle(.positive)
-        case .someoneElse: Text("That code belongs to someone else.", bundle: .module).foregroundStyle(.negative)
-        case .noMatch: Text("No key of theirs matches that code.", bundle: .module).foregroundStyle(.negative)
+        case .verified:
+            Label { Text(verbatim: words(result)) } icon: { Image(systemName: "checkmark.seal.fill").foregroundStyle(.positive) }
+
+        case .someoneElse, .noMatch:
+            Text(verbatim: words(result)).foregroundStyle(.negative)
+        }
+    }
+
+    /// Shown and announced.
+    private func words(_ result: Verification) -> String {
+        switch result {
+        case .verified(let count): String(localized: "\(count) keys verified", bundle: .module)
+        case .someoneElse: String(localized: "That code belongs to someone else.", bundle: .module)
+        case .noMatch: String(localized: "No key of theirs matches that code.", bundle: .module)
         }
     }
 }

@@ -101,6 +101,41 @@ struct ChatListModelTests {
         await model.apply(.remove(alice.id))
         #expect(model.isEmpty)
     }
+
+    @Test func aFailedLoadIsSaidAndARetryClearsIt() async {
+        struct Refusal: LocalizedError { var errorDescription: String? { "Not connected" } }
+        final class Flag: @unchecked Sendable { var fails = true }
+        let flag = Flag()
+        var client = ChatListClient.fixture()
+        client.load = {
+            if flag.fails { throw Refusal() }
+            return [chat("alice@x.org", minutesAgo: 1)]
+        }
+        let model = ChatListModel(client: client, now: { Fixtures.now })
+        await model.load()
+        #expect(model.loadError == "Not connected")
+        #expect(model.error == nil, "with nothing to show, the list says it, not an alert")
+        #expect(model.isLoaded && model.sections.isEmpty)
+
+        flag.fails = false
+        await model.load()
+        #expect(model.loadError == nil)
+        #expect(model.sections.flatMap(\.chats).count == 1)
+
+        flag.fails = true
+        await model.load()
+        #expect(model.error == "Not connected", "with rows kept, an alert")
+        #expect(model.sections.flatMap(\.chats).count == 1)
+    }
+
+    @Test func contactRequestsAreFollowed() async {
+        let model = ChatListModel(client: .fixture(), now: { Fixtures.now })
+        let watching = Task { await model.watchRequests() }
+        defer { watching.cancel() }
+        while model.requests.isEmpty { await Task.yield() }
+        #expect(model.requests == Fixtures.requests)
+        #expect(!model.isEmpty, "a request alone is not an empty list")
+    }
 }
 
 @MainActor

@@ -11,19 +11,27 @@ import SwiftUI
 /// encryption, the room's people (each a card of what we may do to them),
 /// its running for those who may, and the ways out. What belongs to another
 /// feature is the shell's: a call, the keys to review, the invitation
-/// picker, the media, a chat with someone.
+/// picker, the media, a chat with someone. `focus`, a nick, opens that
+/// person's card once the room is read (a sender tapped in the chat).
 public struct ChatDetailsView: View {
+    /// The invitation picker: who is in the room already (bare addresses, not
+    /// to be offered), a note to show over the list, and where the chosen go.
+    public typealias InvitePicker = (_ members: [String], _ note: Text?, _ onDone: @escaping ([String]) -> Void) -> AnyView
+
     @State private var model: ChatDetailsModel
     let onCall: ((Bool) -> Void)?
     let onSecurity: (() -> Void)?
-    let invitePicker: ((@escaping ([String]) -> Void) -> AnyView)?
+    let invitePicker: InvitePicker?
     /// The chat's media (the shell's, from the media feature), under the top.
     let media: AnyView?
     /// Open the chat with someone (a room's member, by address).
     let onMessage: ((String) -> Void)?
     let onGone: () -> Void
+    let focus: String?
 
     @State private var rosterName = ""
+    @FocusState private var editsName: Bool
+    @State private var focused = false
     @State private var editing: Edit?
     @State private var draft = ""
     @State private var confirming: Confirm?
@@ -40,18 +48,18 @@ public struct ChatDetailsView: View {
     }
 
     private enum Confirm: Identifiable {
-        case removeContact, block, leave, removeRoom
+        case removeContact, block, leave, removeRoom, stopSharing, encryptionOff
         var id: Self { self }
     }
 
     public init(
         model: ChatDetailsModel, onCall: ((Bool) -> Void)? = nil, onSecurity: (() -> Void)? = nil,
-        invitePicker: ((@escaping ([String]) -> Void) -> AnyView)? = nil, media: AnyView? = nil,
-        onMessage: ((String) -> Void)? = nil, onGone: @escaping () -> Void = {}
+        invitePicker: InvitePicker? = nil, media: AnyView? = nil,
+        onMessage: ((String) -> Void)? = nil, onGone: @escaping () -> Void = {}, focus: String? = nil
     ) {
         _model = State(initialValue: model)
         (self.onCall, self.onSecurity, self.invitePicker, self.media) = (onCall, onSecurity, invitePicker, media)
-        (self.onMessage, self.onGone) = (onMessage, onGone)
+        (self.onMessage, self.onGone, self.focus) = (onMessage, onGone, focus)
     }
 
     private var header: ChatHeader { model.header }
@@ -60,6 +68,7 @@ public struct ChatDetailsView: View {
     public var body: some View {
         Form {
             top
+            if !header.isSelf { info }
             if let media { media }
             if let room = details.room { roomSection(room) }
             if let contact = details.contact { contactSections(contact) }
@@ -76,6 +85,7 @@ public struct ChatDetailsView: View {
         .task { await model.follow() }
         .onChange(of: details.contact?.rosterName, initial: true) { _, name in rosterName = name ?? "" }
         .onChange(of: model.isGone) { _, gone in if gone { onGone() } }
+        .onChange(of: model.details, initial: true) { openFocusedCard() }
         .alert(Text("Not done", bundle: .module), isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
             Button(role: .cancel) {} label: { Text("OK", bundle: .module) }
         } message: {
@@ -102,6 +112,8 @@ public struct ChatDetailsView: View {
                     case .block: await model.setBlocked(true)
                     case .leave: await model.leave()
                     case .removeRoom: await model.removeRoom()
+                    case .stopSharing: await model.setSharing(false)
+                    case .encryptionOff: await model.setEncrypted(false)
                     }
                 }
             } label: { confirmAction(confirm) }
@@ -109,10 +121,11 @@ public struct ChatDetailsView: View {
             confirmMessage(confirm)
         }
         .sheet(isPresented: $inviting) {
-            invitePicker? { jids in Task { await model.invite(jids) } }
+            invitePicker?(model.memberJIDs, inviteNote) { jids in Task { await model.invite(jids) } }
         }
         .sheet(item: $member) { target in
             MemberCard(target: target, model: model, onMessage: onMessage)
+                .presentationDetents([.medium, .large])
         }
         .sheet(isPresented: $showsSettings) { RoomSettingsSheet(model: model) }
         .sheet(isPresented: $showsBanned) { BannedSheet(model: model) }
@@ -208,6 +221,21 @@ public struct ChatDetailsView: View {
         }
     }
 
+    /// Which of our accounts this is, the address to copy, the picture to fetch again.
+    private var info: some View {
+        Section {
+            LabeledContent { Text(verbatim: model.chat.account) } label: { Text("Account", bundle: .module) }
+            Button { PlatformPasteboard.copy(model.chat.jid) } label: {
+                Label { Text("Copy address", bundle: .module) } icon: { Image(systemName: "doc.on.doc") }
+            }
+            .accessibilityIdentifier("details.copy")
+            Button { Task { await model.refreshAvatar() } } label: {
+                Label { Text("Refresh picture", bundle: .module) } icon: { Image(systemName: "arrow.clockwise") }
+            }
+        }
+        .tint(.primary)
+    }
+
     // MARK: Room
 
     @ViewBuilder private func roomSection(_ room: RoomDetails) -> some View {
@@ -239,14 +267,19 @@ public struct ChatDetailsView: View {
     private var editTitle: Text {
         editing == .subject ? Text("Topic", bundle: .module) : Text("Your nickname in this group", bundle: .module)
     }
+}
 
+extension ChatDetailsView {
     // MARK: Contact
 
     @ViewBuilder private func contactSections(_ contact: ContactDetails) -> some View {
         if contact.inRoster {
             Section {
                 TextField(text: $rosterName, prompt: Text(verbatim: contact.ownName ?? header.title)) { Text("Name", bundle: .module) }
-                    .onSubmit { Task { await model.rename(rosterName) } }
+                    .focused($editsName)
+                    .onSubmit(saveName)
+                    .onChange(of: editsName) { _, editing in if !editing { saveName() } }
+                    .onDisappear(perform: saveName)
                     .submitLabel(.done)
             } header: {
                 Text("Name", bundle: .module)
@@ -267,9 +300,19 @@ public struct ChatDetailsView: View {
                     Text(contact.inRoster ? "Ask to see their status" : "Add to contacts", bundle: .module)
                 }
             }
+            if model.canCancelRequest {
+                Button(role: .destructive) { Task { await model.cancelRequest() } } label: {
+                    Text("Cancel my request", bundle: .module)
+                }
+            }
             if model.canStopSharing {
-                Button(role: .destructive) { Task { await model.setSharing(false) } } label: {
+                Button(role: .destructive) { confirming = .stopSharing } label: {
                     Text("Stop sharing my status", bundle: .module)
+                }
+            }
+            if model.canRevokeApproval {
+                Button(role: .destructive) { Task { await model.setSharing(false) } } label: {
+                    Text("Take back the approval", bundle: .module)
                 }
             }
         } header: {
@@ -285,26 +328,34 @@ public struct ChatDetailsView: View {
         case .theyShare: Text("You see their status. They cannot see yours.", bundle: .module)
         case .weShare: Text("They see your status. You cannot see theirs.", bundle: .module)
         case .asked: Text("Waiting for them to approve your request.", bundle: .module)
+        case .neither where model.canRevokeApproval: Text("Neither of you can see the other's status. They will see yours once they ask: you approved it ahead.", bundle: .module)
         case .neither: Text("Neither of you can see the other's status.", bundle: .module)
         }
+    }
+
+    private func saveName() {
+        let name = rosterName
+        Task { await model.rename(name) }
     }
 
     // MARK: Encryption
 
     private var encryption: some View {
         Section {
-            Toggle(isOn: Binding(get: { header.encrypted }, set: { on in Task { await model.setEncrypted(on) } })) {
+            Toggle(isOn: Binding(get: { header.encrypted }, set: { on in
+                if on { Task { await model.setEncrypted(true) } } else { confirming = .encryptionOff }
+            })) {
                 Label { Text("Encrypted (OMEMO)", bundle: .module) } icon: { Image(systemName: "lock") }
             }
             if let onSecurity {
                 Button(action: onSecurity) {
                     if header.keysToReview {
-                        Label { Text("New keys to review", bundle: .module) } icon: { Image(systemName: "exclamationmark.shield") }
+                        Label { Text("New keys to review", bundle: .module) } icon: { Image(systemName: "exclamationmark.shield").foregroundStyle(.warning) }
                     } else {
                         Label { Text("Encryption keys", bundle: .module) } icon: { Image(systemName: "key") }
                     }
                 }
-                .tint(header.keysToReview ? .warning : .primary)
+                .tint(.primary)
                 .accessibilityIdentifier("details.security")
             }
         } footer: {
@@ -327,29 +378,40 @@ public struct ChatDetailsView: View {
                 }
             }
         }
-        if !model.members.isEmpty {
+        // ponytail: a search only for a crowd; ten is a guess at where scrolling stops being enough.
+        if model.members.count + (details.room?.absent.count ?? 0) > 10 {
             Section {
-                ForEach(model.members) { member in
+                TextField(text: Binding(get: { model.memberQuery }, set: { model.memberQuery = $0 }), prompt: Text("Search members", bundle: .module)) {
+                    Text("Search members", bundle: .module)
+                }
+                .autocorrectionDisabled()
+                .accessibilityIdentifier("details.members.search")
+                if !model.memberQuery.isEmpty, model.memberGroups.isEmpty, model.absentMembers.isEmpty {
+                    Text("No one matches", bundle: .module).foregroundStyle(.secondary)
+                }
+            }
+        }
+        ForEach(model.memberGroups) { group in
+            Section {
+                ForEach(group.members) { member in
                     Button { self.member = MemberTarget(member, actions: model.actions(for: member)) } label: {
                         PeerRow(
                             Text(verbatim: member.nick),
                             subtitle: member.jid.map { Text(verbatim: $0) },
                             avatar: Avatar(name: member.nick, jid: member.jid ?? "\(member.nick)@\(model.chat.jid)", account: model.chat.account, presence: member.presence)
                         ) {
-                            if let badge = member.isMe ? Text("You", bundle: .module) : rankText(member.rank) {
-                                badge.font(.caption).foregroundStyle(.secondary)
-                            }
+                            if member.isMe { Text("You", bundle: .module).font(.caption).foregroundStyle(.secondary) }
                         }
                     }
                     .tint(.primary)
                 }
             } header: {
-                Text("\(model.members.count) members", bundle: .module)
+                rankGroupTitle(group.rank)
             }
         }
-        if let absent = details.room?.absent, !absent.isEmpty {
+        if !model.absentMembers.isEmpty {
             Section {
-                ForEach(absent) { person in
+                ForEach(model.absentMembers) { person in
                     Button { member = MemberTarget(person) } label: {
                         PeerRow(
                             Text(verbatim: person.nick ?? person.jid),
@@ -421,8 +483,26 @@ public struct ChatDetailsView: View {
                     Button(role: .destructive) { confirming = .leave } label: { Text("Leave group", bundle: .module) }
                 }
                 Button(role: .destructive) { confirming = .removeRoom } label: { Text("Delete group", bundle: .module) }
+            } footer: {
+                if model.isLastOwner { lastOwnerNote }
             }
         }
+    }
+
+    private var lastOwnerNote: Text {
+        Text("You are the group's only owner: name another owner first, or nobody will be able to manage it.", bundle: .module)
+    }
+
+    /// The note over the invitation picker: what new members cannot read.
+    private var inviteNote: Text? {
+        header.encrypted ? Text("New members cannot read encrypted messages sent before they joined.", bundle: .module) : nil
+    }
+
+    /// The card of the person `focus` names, once, when the room has been read.
+    private func openFocusedCard() {
+        guard let focus, !focused, model.isLoaded, let occupant = model.members.first(where: { $0.nick == focus }) else { return }
+        focused = true
+        member = MemberTarget(occupant, actions: model.actions(for: occupant))
     }
 
     private var confirmTitle: Text {
@@ -431,6 +511,8 @@ public struct ChatDetailsView: View {
         case .block: Text("Block \(header.title)?", bundle: .module)
         case .leave: Text("Leave \(header.title)?", bundle: .module)
         case .removeRoom: Text("Delete \(header.title)?", bundle: .module)
+        case .stopSharing: Text("Stop sharing your status with \(header.title)?", bundle: .module)
+        case .encryptionOff: Text("Turn encryption off?", bundle: .module)
         case nil: Text(verbatim: "")
         }
     }
@@ -441,6 +523,8 @@ public struct ChatDetailsView: View {
         case .block: Text("Block", bundle: .module)
         case .leave: Text("Leave", bundle: .module)
         case .removeRoom: Text("Delete", bundle: .module)
+        case .stopSharing: Text("Stop Sharing", bundle: .module)
+        case .encryptionOff: Text("Turn Off", bundle: .module)
         }
     }
 
@@ -448,8 +532,11 @@ public struct ChatDetailsView: View {
         switch confirm {
         case .removeContact: Text("You stop seeing each other's status. The chat stays.", bundle: .module)
         case .block: Text("They cannot write to you or see your status.", bundle: .module)
-        case .leave: Text("The group stays in your list; you can join again.", bundle: .module)
+        case .leave where model.isLastOwner: lastOwnerNote
+        case .leave: Text("You stop getting its messages and it leaves your list. Its history stays on this device; you can join again with Join Group in New Chat.", bundle: .module)
         case .removeRoom: Text("You leave the group, and its history goes from this device.", bundle: .module)
+        case .stopSharing: Text("They will no longer see when you are online. They can ask again.", bundle: .module)
+        case .encryptionOff: Text("New messages in this chat go out unencrypted.", bundle: .module)
         }
     }
 }

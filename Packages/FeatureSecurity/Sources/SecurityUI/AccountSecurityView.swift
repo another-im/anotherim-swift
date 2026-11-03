@@ -13,6 +13,7 @@ public struct AccountSecurityView: View {
     @State private var renaming = false
     @State private var label = ""
     @State private var clearing = false
+    @State private var confirmsBlindTrust = false
 
     public init(account: String, client: SecurityClient) {
         _model = State(initialValue: AccountKeysModel(account: account, client: client))
@@ -48,7 +49,10 @@ public struct AccountSecurityView: View {
                 Text("Your contacts see this fingerprint for this device.", bundle: .module)
             }
             Section {
-                Toggle(isOn: Binding(get: { keys.blindTrust }, set: { on in Task { await model.setBlindTrust(on) } })) {
+                // On weakens what encryption promises, so it asks; off goes at once.
+                Toggle(isOn: Binding(get: { keys.blindTrust }, set: { on in
+                    if on { confirmsBlindTrust = true } else { Task { await model.setBlindTrust(false) } }
+                })) {
                     Text("Trust new devices automatically", bundle: .module)
                 }
                 .accessibilityIdentifier("security.blindTrust")
@@ -96,6 +100,12 @@ public struct AccountSecurityView: View {
                 let label = label
                 Task { await model.rename(label) }
             } label: { Text("Save", bundle: .module) }
+        }
+        .alert(Text("Trust new devices automatically?", bundle: .module), isPresented: $confirmsBlindTrust) {
+            Button(role: .cancel) {} label: { Text("Cancel", bundle: .module) }
+            Button { Task { await model.setBlindTrust(true) } } label: { Text("Trust Automatically", bundle: .module) }
+        } message: {
+            Text("A device added to your account, or a key someone slipped in, is trusted without your check until you decide otherwise.", bundle: .module)
         }
         .confirmationDialog(Text("Clear inactive devices?", bundle: .module), isPresented: $clearing, titleVisibility: .visible) {
             Button(role: .destructive) { Task { await model.forgetInactive() } } label: { Text("Clear Inactive Devices", bundle: .module) }

@@ -33,9 +33,10 @@ public struct UnreadBadge: View {
     }
 }
 
-/// Where an outgoing message is: a spinner, one tick, two, two in full
-/// strength once read (the accent is grey in the dark theme, too close to
-/// the dimmed ticks), a red mark when it failed. Takes the bubble's text colour.
+/// Where an outgoing message is: a spinner, one ticked circle, two, two
+/// filled once read (a shape, not only a shade: the accent is grey in the
+/// dark theme), a red mark when it failed. In the bubble's ink, which the
+/// footer sets; sent and delivered dimmed.
 public struct DeliveryTicks: View {
     let delivery: Delivery
 
@@ -47,9 +48,9 @@ public struct DeliveryTicks: View {
         Group {
             switch delivery {
             case .sending: ProgressView().controlSize(.mini)
-            case .sent: ticks(1).foregroundStyle(.secondary)
-            case .delivered: ticks(2).foregroundStyle(.secondary)
-            case .read: ticks(2).foregroundStyle(.primary)
+            case .sent: ticks(1, filled: false).opacity(0.7)
+            case .delivered: ticks(2, filled: false).opacity(0.7)
+            case .read: ticks(2, filled: true)
             case .failed: Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.negative)
             }
         }
@@ -58,9 +59,9 @@ public struct DeliveryTicks: View {
         .accessibilityLabel(label)
     }
 
-    private func ticks(_ count: Int) -> some View {
+    private func ticks(_ count: Int, filled: Bool) -> some View {
         HStack(spacing: -4) {
-            ForEach(0..<count, id: \.self) { _ in Image(systemName: "checkmark") }
+            ForEach(0..<count, id: \.self) { _ in Image(systemName: filled ? "checkmark.circle.fill" : "checkmark.circle") }
         }
     }
 

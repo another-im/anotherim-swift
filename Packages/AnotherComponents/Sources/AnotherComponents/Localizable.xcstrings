@@ -1,7 +1,108 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%lld unread" : {
 
+    },
+    "Accept" : {
+
+    },
+    "Away" : {
+
+    },
+    "Busy" : {
+
+    },
+    "Change Photo" : {
+
+    },
+    "Choose Photo" : {
+
+    },
+    "Close" : {
+
+    },
+    "Copy" : {
+
+    },
+    "Decline" : {
+
+    },
+    "Delivered" : {
+
+    },
+    "Every message" : {
+
+    },
+    "For 1 day" : {
+
+    },
+    "For 1 hour" : {
+
+    },
+    "For 8 hours" : {
+
+    },
+    "Loading" : {
+
+    },
+    "Mentioned, %lld unread" : {
+
+    },
+    "Mentions only" : {
+
+    },
+    "Mute" : {
+
+    },
+    "Mute…" : {
+
+    },
+    "Not sent" : {
+
+    },
+    "Notify" : {
+
+    },
+    "Offline" : {
+
+    },
+    "one address per line" : {
+
+    },
+    "Online" : {
+
+    },
+    "Pause" : {
+
+    },
+    "Play" : {
+
+    },
+    "Playback speed" : {
+
+    },
+    "Read" : {
+
+    },
+    "Remove Photo" : {
+
+    },
+    "Sending" : {
+
+    },
+    "Sent" : {
+
+    },
+    "Typing" : {
+
+    },
+    "Unmute" : {
+
+    },
+    "Until I turn it back on" : {
+
+    }
   },
   "version" : "1.0"
 }

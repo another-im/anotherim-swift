@@ -19,6 +19,19 @@ public extension Image {
     }
 }
 
+/// The system pasteboard, for a Copy of our own.
+public enum PlatformPasteboard {
+    @MainActor
+    public static func copy(_ text: String) {
+        #if canImport(UIKit)
+        UIPasteboard.general.string = text
+        #else
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        #endif
+    }
+}
+
 /// An avatar the person can change: a menu to pick a photo or remove the
 /// one there is. Used for one's own account, a new group and a group's
 /// settings.

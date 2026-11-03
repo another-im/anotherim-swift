@@ -9,7 +9,7 @@ extension CallsClient {
     /// bridged), the group call over the `groupcall` events.
     @MainActor
     static func live(_ env: AppEnvironment) -> CallsClient {
-        let groups = LiveGroupCall(env)
+        let groups = LiveGroupCall.shared(env)
         let pageSize = 50
 
         func state() -> CallsState {
@@ -18,7 +18,8 @@ extension CallsClient {
             var group = groups.call
             group?.muted = calls.isGroupCallMuted
             group?.speaker = calls.isGroupCallSpeakerOn
-            return CallsState(call: calls.activeCall.flatMap(OngoingCall.init), group: group, notice: calls.notice)
+            let notice = calls.notice.map { CallNotice($0.answering ? .notAnswered : .notPlaced, $0.text) }
+            return CallsState(call: calls.activeCall.flatMap(OngoingCall.init), group: group, notice: notice)
         }
 
         return CallsClient(
@@ -62,6 +63,7 @@ extension CallsClient {
                     throw XMPPError.from(error)
                 }
             },
+            // CallsModel refuses a room and a blocked contact, whichever button asked.
             start: { chat, video in
                 guard let calls = env.calls, let peer = try? BareJID(chat.jid), let account = try? BareJID(chat.account) else { return }
                 Task { await calls.startCall(to: peer, account: account, video: video) }
@@ -120,7 +122,8 @@ private final class Watch: @unchecked Sendable {
 
 /// The room's call we are in, as the `groupcall` events tell it: `Joined`
 /// starts it, its `Left` ends it, anyone coming or going reads who is in it
-/// again. Mute and speaker are `CallsModel`'s, which holds the audio session.
+/// again; a locked store ends it. Mute and speaker are `CallsModel`'s, which
+/// holds the audio session.
 @MainActor
 final class LiveGroupCall {
     private(set) var call: GroupCall?
@@ -128,8 +131,19 @@ final class LiveGroupCall {
     private let env: AppEnvironment
     private var task: Task<Void, Never>?
 
-    init(_ env: AppEnvironment) {
+    private init(_ env: AppEnvironment) {
         self.env = env
+    }
+
+    private static var current: LiveGroupCall?
+
+    /// One for the app: the shell's clients are made anew with each client
+    /// scope (an unlock), and a new one would not know the call already joined.
+    static func shared(_ env: AppEnvironment) -> LiveGroupCall {
+        if let current, current.env === env { return current }
+        let made = LiveGroupCall(env)
+        current = made
+        return made
     }
 
     deinit {
@@ -141,7 +155,12 @@ final class LiveGroupCall {
         guard task == nil, let runtime = try? env.xmppRuntime() else { return }
         task = Task { [weak self] in
             for await event in await runtime.events() {
-                guard let self, let account = event.account?.rawValue, case .groupCall(let change) = event.kind else { continue }
+                guard let self else { return }
+                if case .storageLocked = event.kind, call != nil {
+                    call = nil
+                    changed.send()
+                }
+                guard let account = event.account?.rawValue, case .groupCall(let change) = event.kind else { continue }
                 await self.handle(change, account: account)
             }
         }

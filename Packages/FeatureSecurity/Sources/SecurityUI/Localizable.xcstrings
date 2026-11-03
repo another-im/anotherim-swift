@@ -1,21 +1,34 @@
 {
-  "sourceLanguage": "en",
-  "strings": {
-    "%lld inactive devices": {
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld inactive device"
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Code" : {
+
+    },
+    "%@ could not connect securely to %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ could not connect securely to %2$@."
+          }
+        }
+      }
+    },
+    "%lld inactive devices" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld inactive device"
                 }
               },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld inactive devices"
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld inactive devices"
                 }
               }
             }
@@ -23,21 +36,21 @@
         }
       }
     },
-    "%lld keys verified": {
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld key verified"
+    "%lld keys verified" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld key verified"
                 }
               },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld keys verified"
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld keys verified"
                 }
               }
             }
@@ -45,21 +58,73 @@
         }
       }
     },
-    "Clear %lld inactive devices": {
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Clear %lld inactive device"
+    "A device added to your account, or a key someone slipped in, is trusted without your check until you decide otherwise." : {
+
+    },
+    "A device stopped announcing OMEMO 2" : {
+
+    },
+    "A file transfer of %@ could not verify the certificate of %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "A file transfer of %1$@ could not verify the certificate of %2$@."
+          }
+        }
+      }
+    },
+    "Accept it only if you checked this fingerprint with its owner. Messages are then encrypted to the new key." : {
+
+    },
+    "Accept new key" : {
+
+    },
+    "Accept the new key?" : {
+
+    },
+    "Another encryption version" : {
+
+    },
+    "another.im could not verify the certificate of %@." : {
+
+    },
+    "Anyone may join, so its readers are not known." : {
+
+    },
+    "Automatic" : {
+
+    },
+    "Blind trust applies to this account: new keys are trusted until you decide otherwise." : {
+
+    },
+    "Cancel" : {
+
+    },
+    "Certificate Changed" : {
+
+    },
+    "Certificates" : {
+
+    },
+    "Checking…" : {
+
+    },
+    "Clear %lld inactive devices" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Clear %lld inactive device"
                 }
               },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Clear %lld inactive devices"
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Clear %lld inactive devices"
                 }
               }
             }
@@ -67,21 +132,48 @@
         }
       }
     },
-    "Encrypted for %lld members.": {
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Encrypted for %lld member."
+    "Clear Inactive Devices" : {
+
+    },
+    "Clear inactive devices?" : {
+
+    },
+    "Code for your other devices" : {
+
+    },
+    "Compare a fingerprint with the one their device shows before you trust it." : {
+
+    },
+    "Compare Keys" : {
+
+    },
+    "Compare the fingerprint with the one the server's administrator gives you before you trust it." : {
+
+    },
+    "Device name" : {
+
+    },
+    "Don't trust" : {
+
+    },
+    "Encrypt messages" : {
+
+    },
+    "Encrypted for %lld members." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Encrypted for %lld member."
                 }
               },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Encrypted for %lld members."
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Encrypted for %lld members."
                 }
               }
             }
@@ -89,28 +181,332 @@
         }
       }
     },
-    "Encrypted for %lld members. The server did not give the whole member list: some members may not be able to read your messages.": {
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Encrypted for %lld member. The server did not give the whole member list: some members may not be able to read your messages."
+    "Encrypted for %lld members. The server did not give the whole member list: some members may not be able to read your messages." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Encrypted for %lld member. The server did not give the whole member list: some members may not be able to read your messages."
                 }
               },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Encrypted for %lld members. The server did not give the whole member list: some members may not be able to read your messages."
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Encrypted for %lld members. The server did not give the whole member list: some members may not be able to read your messages."
                 }
               }
             }
           }
         }
       }
+    },
+    "Encryption" : {
+
+    },
+    "End-to-end encryption is not available in this group." : {
+
+    },
+    "Errors ignored until %@" : {
+
+    },
+    "Ignore Errors for 7 Days" : {
+
+    },
+    "Ignoring errors ended %@" : {
+
+    },
+    "inactive" : {
+
+    },
+    "Issued by" : {
+
+    },
+    "Issued to" : {
+
+    },
+    "It hides its members' addresses." : {
+
+    },
+    "It is taken off your device lists and its keys are deleted: it can no longer read new encrypted messages. If it is still in use, it adds itself back the next time it connects." : {
+
+    },
+    "Its key has not arrived yet, so it cannot be trusted." : {
+
+    },
+    "Key changed" : {
+
+    },
+    "Messages are end-to-end encrypted with OMEMO for the devices you trust. Turned off, they go in plain text." : {
+
+    },
+    "Messages are end-to-end encrypted." : {
+
+    },
+    "Messages are not encrypted." : {
+
+    },
+    "Needs your decision" : {
+
+    },
+    "New keys wait for your decision." : {
+
+    },
+    "New messages in this chat go out unencrypted." : {
+
+    },
+    "New sessions are made with each of their devices. Trust stays as it is. Do this when their messages cannot be decrypted." : {
+
+    },
+    "No device with encryption" : {
+
+    },
+    "No key of theirs matches that code." : {
+
+    },
+    "No keys seen for them yet." : {
+
+    },
+    "No keys seen for this contact yet." : {
+
+    },
+    "No member has keys yet." : {
+
+    },
+    "No other devices yet." : {
+
+    },
+    "None" : {
+
+    },
+    "None of their devices is in use now." : {
+
+    },
+    "Not done" : {
+
+    },
+    "Not trusted" : {
+
+    },
+    "OK" : {
+
+    },
+    "OMEMO 0.3 only" : {
+
+    },
+    "OMEMO 2 only" : {
+
+    },
+    "Other devices" : {
+
+    },
+    "Paste the code their app shares. The keys it names are trusted; nothing else changes." : {
+
+    },
+    "Read them out together: each group should match what their device shows for this chat." : {
+
+    },
+    "Reading the members' keys…" : {
+
+    },
+    "Reading their keys…" : {
+
+    },
+    "Reading your devices…" : {
+
+    },
+    "Remove" : {
+
+    },
+    "Remove device" : {
+
+    },
+    "Remove this device?" : {
+
+    },
+    "Rename" : {
+
+    },
+    "Reset Sessions" : {
+
+    },
+    "Reset sessions?" : {
+
+    },
+    "Save" : {
+
+    },
+    "Scanning it on their device marks this device trusted there." : {
+
+    },
+    "Security" : {
+
+    },
+    "Server" : {
+
+    },
+    "Server certificates you accepted although they could not be verified." : {
+
+    },
+    "Server certificates you accepted for sign-in and directory lookups although they could not be verified. Each account keeps its own under its Security." : {
+
+    },
+    "Set all" : {
+
+    },
+    "Show this to them" : {
+
+    },
+    "Signing up at %@ could not connect securely to %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Signing up at %1$@ could not connect securely to %2$@."
+          }
+        }
+      }
+    },
+    "Someone may be intercepting the connection. Do not continue unless you know the server's certificate was replaced." : {
+
+    },
+    "Stop trusting this certificate?" : {
+
+    },
+    "That code belongs to someone else." : {
+
+    },
+    "The certificate could not be verified." : {
+
+    },
+    "The certificate has been revoked." : {
+
+    },
+    "The certificate has expired." : {
+
+    },
+    "The certificate is for a different server name." : {
+
+    },
+    "The certificate is not valid yet." : {
+
+    },
+    "The certificate is self-signed: no authority your system trusts vouches for it." : {
+
+    },
+    "The certificate was issued by an authority your system does not trust." : {
+
+    },
+    "The group has not said what it is yet." : {
+
+    },
+    "The keys of the devices your account no longer lists are deleted from this device. A device still in use adds itself back the next time it connects." : {
+
+    },
+    "The last message was not sent" : {
+
+    },
+    "The next time the server is connected to, its certificate is checked as any other." : {
+
+    },
+    "The server still sees who is in the group, when messages are sent and how big they are, and the group's name, topic and picture." : {
+
+    },
+    "The seven days you chose to ignore certificate errors for this server are over." : {
+
+    },
+    "Their code" : {
+
+    },
+    "Their code as text" : {
+
+    },
+    "Their devices" : {
+
+    },
+    "Their keys" : {
+
+    },
+    "They have no device with encryption yet, so nothing can be sent encrypted." : {
+
+    },
+    "They see this fingerprint for this device. Compare it with what their device shows." : {
+
+    },
+    "This device" : {
+
+    },
+    "This device gets its key once the account has connected." : {
+
+    },
+    "This device now uses a new key. Check it with its owner before you accept it." : {
+
+    },
+    "This device's code" : {
+
+    },
+    "This is not the certificate you trusted for this server." : {
+
+    },
+    "Trust" : {
+
+    },
+    "Trust new devices automatically" : {
+
+    },
+    "Trust new devices automatically?" : {
+
+    },
+    "Trust one of their keys" : {
+
+    },
+    "Trust Automatically" : {
+
+    },
+    "Trust This Certificate" : {
+
+    },
+    "Trusted before" : {
+
+    },
+    "Trusted certificate %@" : {
+
+    },
+    "Trusted, not verified" : {
+
+    },
+    "Turn encryption off?" : {
+
+    },
+    "Turn Off" : {
+
+    },
+    "Undecided" : {
+
+    },
+    "Unnamed device" : {
+
+    },
+    "Untrusted Certificate" : {
+
+    },
+    "Valid" : {
+
+    },
+    "Verified" : {
+
+    },
+    "Verify" : {
+
+    },
+    "Version" : {
+
+    },
+    "Your contacts see this fingerprint for this device." : {
+
     }
   },
-  "version": "1.0"
+  "version" : "1.0"
 }

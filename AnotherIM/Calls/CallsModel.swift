@@ -18,8 +18,8 @@ import Foundation
 ///
 /// One call at a time (`CXProviderConfiguration.maximumCallGroups = 1`): a
 /// second `Incoming` is refused as busy.
-// swiftlint:disable:next type_body_length
 @MainActor
+// swiftlint:disable:next type_body_length
 final class CallsModel: ObservableObject {
     /// A VoIP push reported to CallKit before the backend saw the call;
     /// matched to the `calls Incoming` by sid.
@@ -50,10 +50,16 @@ final class CallsModel: ObservableObject {
         let video: Bool
     }
 
+    /// A refusal for the screen to say until it is dismissed: a refused
+    /// `calls start`, a denied permission; `answering`: the ringing call
+    /// could not be answered.
+    struct Notice: Equatable {
+        let text: String
+        var answering = false
+    }
+
     @Published private(set) var activeCall: ActiveCall?
-    /// A transient line for the screen that asked: a refused `calls start`,
-    /// a denied permission. Cleared after a few seconds.
-    @Published private(set) var notice: String?
+    @Published private(set) var notice: Notice?
     let rendererRegistry: VideoRendererRegistry
     let logger: AppLogger
 
@@ -64,7 +70,6 @@ final class CallsModel: ObservableObject {
     private var callKitTask: Task<Void, Never>?
     private var rtcTask: Task<Void, Never>?
     private var cleanupTask: Task<Void, Never>?
-    private var noticeTask: Task<Void, Never>?
     private var pendingVoIPPushes: [String: PendingVoIPPush] = [:]
     private var pendingOutgoing: PendingOutgoing?
     private var acceptsIncomingCalls = true
@@ -96,7 +101,6 @@ final class CallsModel: ObservableObject {
         callKitTask?.cancel()
         rtcTask?.cancel()
         cleanupTask?.cancel()
-        noticeTask?.cancel()
         for pending in pendingVoIPPushes.values {
             pending.timeout?.cancel()
         }
@@ -249,6 +253,19 @@ final class CallsModel: ObservableObject {
     /// `Outgoing` event makes the call, and a refusal becomes `notice`.
     func startCall(to peer: BareJID, account: BareJID, video: Bool) async {
         guard peer != account else { return }
+        // Whatever button asked: a room is called from its own screen, a blocked contact not at all.
+        switch await refusal(peer, account: account) {
+        case .room:
+            log("call start refused: a room", account: account, sid: nil, message: peer.rawValue)
+            return
+
+        case .blocked:
+            showNotice(String(localized: .callFinishBlocked))
+            return
+
+        case nil:
+            break
+        }
         guard !hasLiveCall else {
             showNotice(String(localized: .callFinishBusy))
             return
@@ -318,8 +335,6 @@ final class CallsModel: ObservableObject {
     }
 
     func dismissNotice() {
-        noticeTask?.cancel()
-        noticeTask = nil
         notice = nil
     }
 
@@ -695,7 +710,7 @@ private extension CallsModel {
             return
         }
         guard permission.granted else {
-            showNotice(String(localized: .callFinishPermission))
+            showNotice(String(localized: .callFinishPermission), answering: true)
             complete(actionID, success: false)
             await api.callsReject(current.account.rawValue, sid: current.id, reason: "decline")
             await finish(sid: current.id, outcome: .declined, reason: "permission denied", failed: false, local: true)
@@ -991,14 +1006,21 @@ private extension CallsModel {
         activeCall = call
     }
 
-    func showNotice(_ text: String) {
-        notice = text
-        noticeTask?.cancel()
-        noticeTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(4))
-            guard !Task.isCancelled else { return }
-            self?.notice = nil
-        }
+    /// Said until dismissed: the person has to act on it.
+    func showNotice(_ text: String, answering: Bool = false) {
+        notice = Notice(text: text, answering: answering)
+    }
+
+    enum Refusal {
+        case room, blocked
+    }
+
+    /// Why `peer` is not called, if it is not.
+    func refusal(_ peer: BareJID, account: BareJID) async -> Refusal? {
+        let chats = (try? await api.chatList(account.rawValue)) ?? []
+        if chats.contains(where: { $0.isRoom && $0.bareJID.lowercased() == peer.rawValue }) { return .room }
+        let blocked = (try? await api.blockingList(account.rawValue)) ?? []
+        return blocked.contains { $0.lowercased() == peer.rawValue } ? .blocked : nil
     }
 
     /// The roster name, or the bare JID.

@@ -5,6 +5,7 @@ import Observation
 /// The calls log: every enabled account's calls, newest first, by day; all
 /// or only the missed ones; read again on every change, a page more at the
 /// end. A delete leaves the list at once and comes back if it is refused.
+/// Calling back waits while a call is under way.
 @MainActor
 @Observable
 public final class CallsLogModel {
@@ -29,15 +30,22 @@ public final class CallsLogModel {
     /// What went wrong, said once.
     public var error: String?
     public var calendar = Calendar.autoupdatingCurrent
+    /// A call or group call is under way.
+    public private(set) var isCallLive: Bool
+
+    /// The Missed filter reads older pages until it shows this many (a page
+    /// may hold none) or the log ends.
+    static let screenful = 20
 
     public init(client: CallsClient) {
         self.client = client
+        isCallLive = client.state().isLive
     }
 
     /// The shown calls by day, the newest day first.
     public var days: [Day] {
         var days: [Day] = []
-        for item in items where filter == .all || item.log.isMissed {
+        for item in items where shows(item) {
             let day = calendar.startOfDay(for: item.date)
             if days.last?.day == day {
                 days[days.count - 1].items.append(item)
@@ -48,14 +56,34 @@ public final class CallsLogModel {
         return days
     }
 
+    /// The last call shown: its row coming into view reads older ones.
+    public var lastShown: CallItem? {
+        items.last(where: shows)
+    }
+
+    private func shows(_ item: CallItem) -> Bool {
+        filter == .all || item.log.isMissed
+    }
+
     // MARK: Reading
 
-    /// Read the log, then again on every change, while it is shown.
+    /// Read the log, then again on every change, and follow whether a call
+    /// is under way, while it is shown.
     public func follow() async {
+        async let calls: Void = followCalls()
         let changes = client.historyChanges()
         await reload()
         for await _ in changes {
             await reload()
+        }
+        await calls
+    }
+
+    private func followCalls() async {
+        let changes = client.stateChanges()
+        isCallLive = client.state().isLive
+        for await state in changes {
+            isCallLive = state.isLive
         }
     }
 
@@ -79,21 +107,33 @@ public final class CallsLogModel {
         isLoaded = true
     }
 
-    /// The page after the last call shown.
+    /// The page after the last call read; under the Missed filter, pages
+    /// until one more call is shown and a screenful is, or the log ends.
     public func loadMore() async {
-        guard hasMore, !isLoadingMore, let last = items.last else { return }
+        guard hasMore, !isLoadingMore, !items.isEmpty else { return }
         isLoadingMore = true
         defer { isLoadingMore = false }
+        let wanted = max(items.count(where: shows) + 1, Self.screenful)
         do {
-            let page = try await client.history(last)
-            let known = Set(items.map(\.id))
-            items += page.filter { !known.contains($0.id) }
-            hasMore = !page.isEmpty
+            // ponytail: a log with few missed calls is read to its end; a server-side filter if that grows slow.
+            repeat {
+                guard let last = items.last else { break }
+                let page = try await client.history(last)
+                let known = Set(items.map(\.id))
+                items += page.filter { !known.contains($0.id) }
+                hasMore = !page.isEmpty
+            } while filter == .missed && hasMore && items.count(where: shows) < wanted
         } catch is CancellationError {
             return
         } catch {
             self.error = error.localizedDescription
         }
+    }
+
+    /// The filter changed: read on if it shows less than a screenful.
+    public func fill() async {
+        guard filter == .missed, items.count(where: shows) < Self.screenful else { return }
+        await loadMore()
     }
 
     // MARK: Acting
@@ -108,8 +148,9 @@ public final class CallsLogModel {
         }
     }
 
-    /// The same peer again, with the same media.
+    /// The same peer again, with the same media; not while a call is under way.
     public func callBack(_ item: CallItem) {
+        guard !isCallLive else { return }
         client.start(item.peer, item.log.video)
     }
 }

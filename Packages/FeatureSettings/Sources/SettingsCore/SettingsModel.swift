@@ -65,9 +65,10 @@ public final class SettingsModel {
         versions = client.versions()
     }
 
-    /// Read what only the backend knows.
+    /// Read what only the backend knows. An auto-lock the backend did not
+    /// say stays unknown (the picker off), not "Never".
     public func load() async {
-        let seconds = await client.autolock() ?? 0
+        guard let seconds = await client.autolock() else { return }
         autolock = Self.autolockChoices.contains(seconds) ? seconds : 0
     }
 

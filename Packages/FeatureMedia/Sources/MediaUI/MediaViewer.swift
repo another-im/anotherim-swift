@@ -20,7 +20,8 @@ public extension View {
 /// A chat's pictures and videos one at a time on black: swiped through
 /// (arrows and the arrow keys on the Mac), pinched or double-tapped to
 /// zoom, dragged down to close (a phone); who sent it and when above, its
-/// caption below, a tap hides both; Share sends the file on.
+/// caption below (a tap shows all of it), a tap hides both (not with
+/// VoiceOver, which reads them); Share sends the file on (and saves it).
 public struct MediaViewer: View {
     @State private var model: MediaViewerModel
     @Environment(\.dismiss) private var dismiss
@@ -28,6 +29,11 @@ public struct MediaViewer: View {
     @State private var chromeHidden = false
     @State private var zoomed = false
     @State private var drag: CGFloat = 0
+    @State private var captionExpanded = false
+    @FocusState private var focused: Bool
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+
+    private var showsChrome: Bool { !chromeHidden || voiceOver }
 
     public init(model: MediaViewerModel) {
         _model = State(initialValue: model)
@@ -42,13 +48,25 @@ public struct MediaViewer: View {
                 .simultaneousGesture(dismissal, isEnabled: !zoomed)
                 #endif
         }
-        .overlay(alignment: .top) { if !chromeHidden { top } }
-        .overlay(alignment: .bottom) { if !chromeHidden { bottom } }
+        .overlay(alignment: .top) { if showsChrome { top } }
+        .overlay(alignment: .bottom) { if showsChrome { bottom } }
         .animation(.easeOut(duration: 0.2), value: chromeHidden)
         .environment(\.colorScheme, .dark)
+        .accessibilityAction(.escape) { dismiss() }
+        #if os(macOS)
+        // The keys on the viewer, not on a page: a page goes with its picture, and the focus with it.
+        .focusable()
+        .focusEffectDisabled()
+        .focused($focused)
+        .defaultFocus($focused, true)
+        .onKeyPress(.leftArrow) { step(-1); return .handled }
+        .onKeyPress(.rightArrow) { step(1); return .handled }
+        .onKeyPress(.escape) { dismiss(); return .handled }
+        #endif
         .task { await model.locate() }
         .onChange(of: model.selection) { _, selection in
             zoomed = false
+            captionExpanded = false
             Task { await model.loadOlder(near: selection) }
         }
         #if os(iOS)
@@ -68,19 +86,14 @@ public struct MediaViewer: View {
         #else
         if let item = model.current {
             page(item).id(item.id)
-                .focusable()
-                .focusEffectDisabled()
-                .onKeyPress(.leftArrow) { step(-1); return .handled }
-                .onKeyPress(.rightArrow) { step(1); return .handled }
-                .onKeyPress(.escape) { dismiss(); return .handled }
         }
         #endif
     }
 
     private func page(_ item: MediaItem) -> some View {
-        MediaPage(chat: model.chat, client: model.client, item: item, zoomed: $zoomed) { file in files[item.id] = file }
+        MediaPage(chat: model.chat, client: model.client, item: item, label: label(item), zoomed: $zoomed) { file in files[item.id] = file }
             .contentShape(.rect)
-            .onTapGesture { chromeHidden.toggle() }
+            .onTapGesture { if !voiceOver { chromeHidden.toggle() } }
     }
 
     #if os(iOS)
@@ -99,6 +112,12 @@ public struct MediaViewer: View {
     }
     #endif
 
+    /// What VoiceOver says of a picture: who sent it, when, its caption.
+    private func label(_ item: MediaItem) -> Text {
+        let words = [item.message.sender.name, item.date.formatted(date: .abbreviated, time: .shortened), item.message.body]
+        return Text(verbatim: words.filter { !$0.isEmpty }.joined(separator: ", "))
+    }
+
     private func step(_ by: Int) {
         guard let place = model.items.firstIndex(where: { $0.id == model.selection }), model.items.indices.contains(place + by) else { return }
         model.selection = model.items[place + by].id
@@ -111,7 +130,7 @@ public struct MediaViewer: View {
             Button { dismiss() } label: {
                 Image(systemName: "xmark").font(.body.weight(.semibold)).frame(width: 44, height: 44)
             }
-            .anotherGlass(in: .circle)
+            .anotherGlass(in: .circle, interactive: true)
             .accessibilityLabel(Text("Close", bundle: .module))
             .keyboardShortcut(.cancelAction)
             Spacer()
@@ -127,7 +146,7 @@ public struct MediaViewer: View {
                 ShareLink(item: file) {
                     Image(systemName: "square.and.arrow.up").font(.body.weight(.semibold)).frame(width: 44, height: 44)
                 }
-                .anotherGlass(in: .circle)
+                .anotherGlass(in: .circle, interactive: true)
             } else {
                 Color.clear.frame(width: 44, height: 44)
             }
@@ -137,25 +156,43 @@ public struct MediaViewer: View {
         .padding(.horizontal, Space.medium)
     }
 
+    private func caption(_ body: String) -> some View {
+        Text(verbatim: body)
+            .font(.body)
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     @ViewBuilder private var bottom: some View {
         VStack(spacing: Space.small) {
             if let body = model.current?.message.body, !body.isEmpty {
-                Text(verbatim: body)
-                    .font(.body)
-                    .foregroundStyle(.white)
-                    .lineLimit(5)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(Space.medium)
-                    .background(.black.opacity(0.5), in: .rect(cornerRadius: 12))
+                // Five lines; a tap shows all of it, scrolling when it is long.
+                Group {
+                    if captionExpanded {
+                        ViewThatFits(in: .vertical) {
+                            caption(body)
+                            ScrollView { caption(body) }
+                        }
+                        .frame(maxHeight: 280)
+                    } else {
+                        caption(body).lineLimit(5)
+                    }
+                }
+                .padding(Space.medium)
+                .background(.black.opacity(0.5), in: .rect(cornerRadius: 12))
+                .contentShape(.rect)
+                .onTapGesture { captionExpanded.toggle() }
+                .accessibilityAddTraits(.isButton)
+                .accessibilityHint(captionExpanded ? Text("Shows five lines", bundle: .module) : Text("Shows all of it", bundle: .module))
             }
             #if os(macOS)
             HStack {
                 Button { step(-1) } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44) }
-                    .anotherGlass(in: .circle)
+                    .anotherGlass(in: .circle, interactive: true)
                     .disabled(model.items.first?.id == model.selection)
                 Spacer()
                 Button { step(1) } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44) }
-                    .anotherGlass(in: .circle)
+                    .anotherGlass(in: .circle, interactive: true)
                     .disabled(model.items.last?.id == model.selection)
             }
             .buttonStyle(.plain)
@@ -171,6 +208,7 @@ private struct MediaPage: View {
     let chat: ChatID
     let client: MediaClient
     let item: MediaItem
+    let label: Text
     @Binding var zoomed: Bool
     let onFile: (URL) -> Void
     @State private var image: Image?
@@ -184,7 +222,7 @@ private struct MediaPage: View {
                 case .loaded(let file, _) where isVideo:
                     VideoPage(file: file)
                 case .loaded:
-                    if let image { ZoomableImage(image: image, zoomed: $zoomed) } else { ProgressView() }
+                    if let image { ZoomableImage(image: image, label: label, zoomed: $zoomed) } else { ProgressView() }
                 case .loading(let progress):
                     ProgressRing(progress > 0 ? progress : nil, size: 56)
                 case .remote, .failed:
@@ -213,6 +251,7 @@ private struct MediaPage: View {
 /// A picture to pinch and drag about; a double tap zooms in or back out.
 private struct ZoomableImage: View {
     let image: Image
+    let label: Text
     @Binding var zoomed: Bool
     @State private var scale: CGFloat = 1
     @State private var settled: CGFloat = 1
@@ -242,6 +281,12 @@ private struct ZoomableImage: View {
             }
             .onChange(of: zoomed) { _, zoomed in
                 if !zoomed, scale != 1 { withAnimation { scale = 1 }; settle() }
+            }
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(.isImage)
+            .accessibilityZoomAction { action in
+                scale = action.direction == .zoomIn ? min(scale * 1.5, 6) : max(scale / 1.5, 1)
+                settle()
             }
     }
 

@@ -7,51 +7,96 @@ import OnboardingCore
 import SwiftUI
 
 /// The first screen without an account (anotherim-js's welcome): the mark,
-/// the slogan, "I have an account" and "Create an account".
+/// the slogan, "I have an account" and "Create an account"; when every
+/// account on this device is turned off, a way to turn each one on again.
 public struct WelcomeView: View {
     @State private var signIn: SignInModel
+    @State private var welcome: WelcomeModel
     private let client: OnboardingClient
 
     public init(client: OnboardingClient) {
         _signIn = State(initialValue: SignInModel(client: client))
+        _welcome = State(initialValue: WelcomeModel(client: client))
         self.client = client
     }
 
     public var body: some View {
         NavigationStack {
-            VStack(spacing: Space.large) {
-                Spacer()
-                Image.logo.resizable().scaledToFit().frame(width: 112, height: 112).accessibilityHidden(true)
-                Text(verbatim: "another.im").font(.largeTitle.bold())
-                Text("Nobody runs this network.\nEverybody does.", bundle: .module)
-                    .font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                Spacer()
-                VStack(spacing: Space.medium) {
-                    NavigationLink { SignInView(model: signIn, client: client) } label: {
-                        Text("I have an account", bundle: .module).frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .accessibilityIdentifier("welcome.signIn")
-                    NavigationLink { RegisterView(model: RegistrationModel(client: client), signIn: signIn) } label: {
-                        Text("Create an account", bundle: .module).frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
-                    .accessibilityIdentifier("welcome.register")
+            // Scrolls once large text no longer fits; centred while it does.
+            GeometryReader { proxy in
+                ScrollView {
+                    content.frame(minHeight: proxy.size.height)
                 }
-                .controlSize(.large)
-                .frame(maxWidth: 360)
-                VStack(spacing: Space.tight) {
-                    if let url = URL(string: "https://another.im/#source") {
-                        Link(destination: url) { Text("Don't trust the words, read the code", bundle: .module) }
-                    }
-                    Text(verbatim: client.version()).foregroundStyle(.secondary)
-                }
-                .font(.footnote)
+                .scrollBounceBehavior(.basedOnSize)
             }
-            .padding(Space.large)
-            .frame(maxWidth: .infinity)
+            #if os(iOS)
+            .toolbar(.hidden, for: .navigationBar)
+            #endif
         }
         .tint(.accent)
+        .task { await welcome.load() }
+        .announcing(welcome.problem)
+    }
+
+    private var content: some View {
+        VStack(spacing: Space.large) {
+            Spacer()
+            Image.logo.resizable().scaledToFit().frame(width: 112, height: 112).accessibilityHidden(true)
+            Text(verbatim: "another.im").font(.largeTitle.bold())
+            if welcome.disabled.isEmpty {
+                Text("Nobody runs this network.\nEverybody does.", bundle: .module)
+                    .font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            } else {
+                Text("Every account on this device is turned off. Turn one on to see its chats again, or sign in to another account.", bundle: .module)
+                    .foregroundStyle(.secondary).multilineTextAlignment(.center)
+            }
+            Spacer()
+            VStack(spacing: Space.medium) {
+                ForEach(welcome.disabled) { account in
+                    Button { Task { await welcome.turnOn(account.jid) } } label: {
+                        HStack(spacing: Space.small) {
+                            if welcome.enabling == account.jid { ProgressView().controlSize(.small) }
+                            Text("Turn On \(account.jid)", bundle: .module).lineLimit(1).truncationMode(.middle)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .prominentButton()
+                    .disabled(welcome.enabling != nil)
+                }
+                if let problem = welcome.problem {
+                    Text(verbatim: problem).font(.footnote).foregroundStyle(.negative).multilineTextAlignment(.center)
+                }
+                // Second to the accounts to turn on, when there are any.
+                if welcome.disabled.isEmpty {
+                    signInLink.prominentButton()
+                } else {
+                    signInLink.buttonStyle(.bordered)
+                }
+                NavigationLink { RegisterView(model: RegistrationModel(client: client), signIn: signIn) } label: {
+                    Text("Create an account", bundle: .module).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("welcome.register")
+            }
+            .controlSize(.large)
+            .frame(maxWidth: 360)
+            VStack(spacing: Space.tight) {
+                if let url = URL(string: "https://another.im/#source") {
+                    Link(destination: url) { Text("Don't trust the words, read the code", bundle: .module) }
+                }
+                Text(verbatim: client.version()).foregroundStyle(.secondary)
+            }
+            .font(.footnote)
+        }
+        .padding(Space.large)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var signInLink: some View {
+        NavigationLink { SignInView(model: signIn, client: client) } label: {
+            Text("I have an account", bundle: .module).frame(maxWidth: .infinity)
+        }
+        .accessibilityIdentifier("welcome.signIn")
     }
 }
 
@@ -72,7 +117,7 @@ public struct AddAccountView: View {
             SignInView(model: signIn, client: client, adding: true)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button { dismiss() } label: { Text("Close", bundle: .module) }
+                        CloseButton(fallback: Text("Close", bundle: .module)) { dismiss() }
                     }
                 }
         }
@@ -131,7 +176,7 @@ struct SignInView: View {
             if !adding {
                 Section {
                     NavigationLink { LinkSignInView(model: model) } label: {
-                        row("Sign in with a QR code", "qrcode.viewfinder")
+                        row("Sign in from another device", "qrcode")
                     }
                 }
             }
@@ -144,13 +189,14 @@ struct SignInView: View {
         .formStyle(.grouped)
         .navigationTitle(adding ? Text("Add an account", bundle: .module) : Text("Sign in", bundle: .module))
         .disabled(model.isBusy)
-        .primaryAction(enabled: model.canSignIn, busy: model.isBusy || model.oauth == .asking, id: "signIn.continue") {
+        .primaryAction(enabled: model.canSignIn, busy: model.isBusy || model.oauth == .asking, status: status, id: "signIn.continue") {
             Task {
                 if model.showsPassword { await model.signInWithPassword() } else { await model.beginOAuth() }
             }
         } label: {
-            primaryTitle
+            model.showsPassword ? Text("Sign In", bundle: .module) : Text("Continue", bundle: .module)
         }
+        .announcing(problem)
         .task(id: browserURL) {
             guard let url = browserURL else { return }
             do {
@@ -166,32 +212,34 @@ struct SignInView: View {
         if case .browser(let url) = model.oauth { url } else { nil }
     }
 
-    private var primaryTitle: Text {
+    /// How the sign-in is going, over the button.
+    private var status: Text? {
         if let state = model.liveState { return stateText(state) }
-        if model.showsPassword { return Text("Sign in", bundle: .module) }
         switch model.oauth {
         case .asking: return Text("Asking \(model.targetServer) how to sign in…", bundle: .module)
         case .browser: return Text("Finish signing in on your provider's page in the browser, then come back here.", bundle: .module)
         case .finishing: return Text("Signing in…", bundle: .module)
-        case .idle, .failed: return Text("Continue on \(model.targetServer)", bundle: .module)
+        case .idle, .failed: return nil
         }
+    }
+
+    /// What went wrong, under the address.
+    private var problem: String? {
+        if let problem = model.addressProblem {
+            switch problem {
+            case .needsName(let server): return String(localized: "Add your name to the address: name@\(server).", bundle: .module)
+            case .notAnAddress(let server): return String(localized: "That is not an address. It looks like name@\(server).", bundle: .module)
+            }
+        }
+        if let banner = model.banner { return banner.message }
+        if case .failed(let text) = model.oauth { return text }
+        return nil
     }
 
     @ViewBuilder
     private var footer: some View {
-        if let problem = model.addressProblem {
-            switch problem {
-            case .needsName(let server): Text("Add your name to the address: name@\(server).", bundle: .module).foregroundStyle(.negative)
-            case .notAnAddress(let server): Text("That is not an address. It looks like name@\(server).", bundle: .module).foregroundStyle(.negative)
-            }
-        } else if let banner = model.banner {
-            switch banner {
-            case .auth: Text("The server did not accept the username or the password.", bundle: .module).foregroundStyle(.negative)
-            case .connection: Text("The server could not be reached. Check the server name and your connection.", bundle: .module).foregroundStyle(.negative)
-            case .other(let text): Text(verbatim: text).foregroundStyle(.negative)
-            }
-        } else if case .failed(let text) = model.oauth {
-            Text(verbatim: text).foregroundStyle(.negative)
+        if let problem {
+            Text(verbatim: problem).foregroundStyle(.negative)
         } else if model.showsPassword, !model.passwordMode {
             Text("\(model.targetServer) has no sign-in page of its own. Sign in with your password.", bundle: .module)
         } else if !model.showsPassword {
@@ -215,35 +263,83 @@ func stateText(_ state: String) -> Text {
     }
 }
 
+extension SignInModel.Banner {
+    /// The banner's words.
+    var message: String {
+        switch self {
+        case .auth: String(localized: "The server did not accept the username or the password.", bundle: .module)
+        case .connection: String(localized: "The server could not be reached. Check the server name and your connection.", bundle: .module)
+        case .exists(enabled: true): String(localized: "This account is already on this device. You will find it in Settings, under Accounts.", bundle: .module)
+        case .exists(enabled: false): String(localized: "This account is already on this device, turned off. Turn it on in Settings, under Accounts, or on the first screen.", bundle: .module)
+        case .other(let text): text
+        }
+    }
+}
+
 extension View {
     /// The screen's one main action, as the platform has it: a large
     /// prominent button across the foot on a phone; on the Mac at the
     /// bottom right, Return pressing it, as a dialog's default button.
-    func primaryAction<Title: View>(enabled: Bool, busy: Bool, id: String, action: @escaping () -> Void, @ViewBuilder label: () -> Title) -> some View {
-        let title = label()
-        return safeAreaInset(edge: .bottom) {
-            Button(action: action) {
+    /// The button says a short verb; how the action is going, `status`
+    /// says over it.
+    func primaryAction<Title: View>(enabled: Bool, busy: Bool, status: Text? = nil, id: String, action: @escaping () -> Void, @ViewBuilder label: () -> Title) -> some View {
+        modifier(PrimaryAction(enabled: enabled, busy: busy, status: status, id: id, action: action, title: label()))
+    }
+
+    /// Says a problem shown under a field to VoiceOver as it appears.
+    func announcing(_ message: String?) -> some View {
+        onChange(of: message) { _, message in
+            if let message { AccessibilityNotification.Announcement(message).post() }
+        }
+    }
+}
+
+private struct PrimaryAction<Title: View>: ViewModifier {
+    let enabled: Bool
+    let busy: Bool
+    let status: Text?
+    let id: String
+    let action: () -> Void
+    let title: Title
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26, macOS 26, *) {
+            content.safeAreaBar(edge: .bottom) { bar.buttonStyle(.glassProminent).foregroundStyle(.onAccent) }
+        } else {
+            content.safeAreaInset(edge: .bottom) { bar.prominentButton().background(.bar) }
+        }
+    }
+
+    /// Without its button style, which the platform's version chooses.
+    private var bar: some View {
+        VStack(spacing: Space.small) {
+            if busy || status != nil {
                 HStack(spacing: Space.small) {
                     if busy { ProgressView().controlSize(.small) }
-                    title
+                    status
                 }
-                #if os(iOS)
-                .frame(maxWidth: .infinity)
-                #endif
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .accessibilityElement(children: .combine)
             }
-            .buttonStyle(.borderedProminent)
+            Button(action: action) {
+                title
+                    #if os(iOS)
+                    .frame(maxWidth: .infinity)
+                    #endif
+            }
             .controlSize(.large)
             .keyboardShortcut(.defaultAction)
             .disabled(!enabled)
             .accessibilityIdentifier(id)
-            .padding(Space.large)
-            #if os(iOS)
-            .frame(maxWidth: 560)
-            #else
-            .frame(maxWidth: .infinity, alignment: .trailing)
-            #endif
-            .background(.bar)
         }
+        .padding(Space.large)
+        #if os(iOS)
+        .frame(maxWidth: 560)
+        #else
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        #endif
     }
 }
 
@@ -293,6 +389,14 @@ struct ProviderView: View {
     private var chosen: String { other ? custom.trimmingCharacters(in: .whitespaces).lowercased() : ServerChoice.default }
     private var valid: Bool { !other || AddressTarget.isServer(chosen) }
 
+    private func use() {
+        var picked = draft
+        picked.domain = chosen
+        picked.port = Int(port).flatMap { (1...65535).contains($0) ? $0 : nil }
+        server = picked
+        dismiss()
+    }
+
     var body: some View {
         Form {
             Section {
@@ -319,16 +423,24 @@ struct ProviderView: View {
                     Text("That is not a server name.", bundle: .module).foregroundStyle(.negative)
                 } else if other, custom.isEmpty, draft.hasAdvanced {
                     Text("Type the server's name: the part of your address after @.", bundle: .module).foregroundStyle(.negative)
+                } else if valid, !chosen.isEmpty {
+                    Text("Your address ends in @\(chosen).", bundle: .module)
                 }
             }
             Section {
                 DisclosureGroup {
                     TextField(text: $draft.host, prompt: Text("Host", bundle: .module)) { Text("Host", bundle: .module) }
                         .autocorrectionDisabled()
+                        #if os(iOS)
+                        .textContentType(.URL)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        #endif
                     TextField(text: $port, prompt: Text(verbatim: draft.directTLS ? "5223" : "5222")) { Text("Port", bundle: .module) }
                         #if os(iOS)
                         .keyboardType(.numberPad)
                         #endif
+                        .labeled(Text("Port", bundle: .module))
                     Picker(selection: $draft.directTLS) {
                         Text(verbatim: "STARTTLS").tag(false)
                         Text(verbatim: "Direct TLS").tag(true)
@@ -338,6 +450,12 @@ struct ProviderView: View {
                     .pickerStyle(.segmented)
                     TextField(text: $draft.websocketURL, prompt: Text(verbatim: "wss://")) { Text("WebSocket URL", bundle: .module) }
                         .autocorrectionDisabled()
+                        #if os(iOS)
+                        .textContentType(.URL)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        #endif
+                        .labeled(Text("WebSocket URL", bundle: .module))
                 } label: {
                     Text("Advanced settings", bundle: .module)
                 }
@@ -349,14 +467,12 @@ struct ProviderView: View {
         .navigationTitle(Text("Provider", bundle: .module))
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button {
-                    var picked = draft
-                    picked.domain = chosen
-                    picked.port = Int(port).flatMap { (1...65535).contains($0) ? $0 : nil }
-                    server = picked
-                    dismiss()
-                } label: {
-                    valid ? Text("Use \(chosen)", bundle: .module) : Text("Use this provider", bundle: .module)
+                Group {
+                    if #available(iOS 26, macOS 26, *) {
+                        Button(role: .confirm, action: use)
+                    } else {
+                        Button(action: use) { Text("Done", bundle: .module) }
+                    }
                 }
                 .disabled(!valid)
             }
@@ -380,17 +496,23 @@ struct LinkSignInView: View {
                     #if os(iOS)
                     .textInputAutocapitalization(.never)
                     #endif
+                    .labeled(Text("Link", bundle: .module))
                 Button { Task { problem = await model.signIn(link: link) } } label: { Text("Use", bundle: .module) }
                     .disabled(link.trimmingCharacters(in: .whitespaces).isEmpty || model.isBusy)
             } header: {
-                Text("On a device where you are signed in, open the account and choose Link a device. Then scan the code it shows, or paste its link.", bundle: .module)
+                Text("On a device where you are signed in, open the account and choose Link a device. Scan the code it shows with the Camera app, or copy its link and paste it here.", bundle: .module)
                     .textCase(nil)
             } footer: {
-                if let problem { Text(verbatim: problem).foregroundStyle(.negative) }
+                if let message { Text(verbatim: message).foregroundStyle(.negative) }
             }
         }
         .formStyle(.grouped)
-        .navigationTitle(Text("Sign in with a QR code", bundle: .module))
+        .navigationTitle(Text("Sign in from another device", bundle: .module))
+        .announcing(message)
+    }
+
+    private var message: String? {
+        problem ?? model.banner?.message
     }
 }
 
@@ -446,25 +568,24 @@ struct RegisterView: View {
         }
         .formStyle(.grouped)
         .navigationTitle(Text("Create an account", bundle: .module))
-        .primaryAction(enabled: model.state == .ready && !signIn.isBusy, busy: model.state == .submitting || signIn.isBusy, id: "register.create") {
+        .primaryAction(enabled: model.state == .ready && !signIn.isBusy, busy: model.state == .submitting || signIn.isBusy, status: status, id: "register.create") {
             Task { await model.submit() }
         } label: {
-            if let state = signIn.liveState {
-                stateText(state)
-            } else if model.state == .submitting, model.usesProofOfWork {
-                Text("Your device is solving the server's proof of work…", bundle: .module)
-            } else if model.state == .submitting {
-                Text("Creating…", bundle: .module)
-            } else {
-                Text("Create account", bundle: .module)
-            }
+            Text("Create Account", bundle: .module)
         }
+        .announcing(signIn.banner?.message)
         .task(id: model.server) { await model.ask() }
         .onDisappear { Task { await model.cancel() } }
         .onChange(of: model.state) { _, state in
             guard state == .registered, let created = model.created else { return }
             Task { await signIn.signIn(jid: created.jid, password: created.password, server: model.server) }
         }
+    }
+
+    private var status: Text? {
+        if let state = signIn.liveState { return stateText(state) }
+        guard model.state == .submitting else { return nil }
+        return model.usesProofOfWork ? Text("Your device is solving the server's proof of work…", bundle: .module) : Text("Creating…", bundle: .module)
     }
 
     @ViewBuilder
@@ -475,18 +596,19 @@ struct RegisterView: View {
         case .noUsername: Text("The account was created, but the server never asked for a username, so it could not be added here.", bundle: .module).foregroundStyle(.negative)
 
         case nil:
-            switch signIn.banner {
-            case .auth: Text("The server did not accept the username or the password.", bundle: .module).foregroundStyle(.negative)
-            case .connection: Text("The server could not be reached. Check the server name and your connection.", bundle: .module).foregroundStyle(.negative)
-            case .other(let text): Text(verbatim: text).foregroundStyle(.negative)
-            case nil: EmptyView()
-            }
+            if let banner = signIn.banner { Text(verbatim: banner.message).foregroundStyle(.negative) }
         }
     }
 }
 
 #Preview("Welcome") {
     WelcomeView(client: .fixture())
+}
+
+#Preview("Welcome, every account off") {
+    var client = OnboardingClient.fixture()
+    client.accounts = { [Account(jid: "testman001@another.im", name: "testman001", connection: .disabled)] }
+    return WelcomeView(client: client)
 }
 
 #Preview("Add an account, dark") {

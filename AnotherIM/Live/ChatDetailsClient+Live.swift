@@ -8,6 +8,7 @@ extension ChatDetailsClient {
     /// own state are read here, the room through `RoomService` as the old
     /// group page did.
     @MainActor
+    // swiftlint:disable:next function_body_length
     static func live(_ env: AppEnvironment, conversation: ConversationClient, chatList: ChatListClient) -> ChatDetailsClient {
         func api() throws -> TackyAPI { try env.api() }
 
@@ -53,7 +54,7 @@ extension ChatDetailsClient {
             return ContactDetails(
                 inRoster: item != nil, rosterName: item?.name ?? "", ownName: own.isEmpty || own == header.title ? nil : own,
                 subscription: Contact.subscription(item?.subscription ?? ""), requested: item?.ask == "subscribe",
-                asksUs: asksUs, blocked: header.lock == .blocked, status: presence?.status.isEmpty == false ? presence?.status : nil
+                asksUs: asksUs, preApproved: item?.approved == true, blocked: header.lock == .blocked, status: presence?.status.isEmpty == false ? presence?.status : nil
             )
         }
 
@@ -109,7 +110,10 @@ extension ChatDetailsClient {
             },
             mute: { chat, duration in await chatList.mute(await row(chat, isRoom: false), duration) },
             setNotify: { chat, level in await chatList.setNotify(await row(chat, isRoom: false), level) },
-            setEncrypted: { chat, on in await conversation.setEncrypted(chat, on) },
+            // The conversation hears of it through `omemo Enabled`; the server's refusal is said here.
+            setEncrypted: { chat, on in
+                try await throwing { _ = try await api().omemoSetEnabledChecked(chat.account, jid: chat.jid, enabled: on) }
+            },
             setSubject: { chat, subject in
                 try await throwing { try await online(chat).mucSetSubject(chat.account, jid: chat.jid, subject: subject) }
             },
@@ -161,6 +165,12 @@ extension ChatDetailsClient {
             },
             destroyRoom: { chat, reason in
                 try await throwing { try await room(chat).destroy(reason: reason.isEmpty ? nil : reason) }
+            },
+            cancelRequest: { chat in
+                try await throwing { try await online(chat).backend.notify(TackyWire.Roster.unsubscribe(acc: chat.account, jid: chat.jid)) }
+            },
+            refreshAvatar: { chat in
+                await (try? api())?.backend.tell(TackyWire.Avatar.refresh(acc: chat.account, jid: chat.jid))
             }
         )
     }

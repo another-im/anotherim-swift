@@ -4,24 +4,29 @@ import AnotherModels
 import SecurityCore
 import SwiftUI
 
-/// Trust as one segmented control: three-way, so a switch would lie about
+/// Trust as one segmented control (a menu at the accessibility sizes, where
+/// the segments' words were cut): three-way, so a switch would lie about
 /// "undecided"; nil picks no segment ("Set all" over devices that differ).
 /// It does not move by itself: the trust that comes back says where it is.
 struct TrustPicker: View {
     let selection: TrustChoice?
     var choices: [TrustChoice] = TrustChoice.allCases
     let onPick: (TrustChoice) -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        Picker(selection: Binding(get: { selection }, set: { if let choice = $0, choice != selection { onPick(choice) } })) {
+        let picker = Picker(selection: Binding(get: { selection }, set: { if let choice = $0, choice != selection { onPick(choice) } })) {
             ForEach(choices, id: \.self) { choice in
                 choiceText(choice).tag(Optional(choice))
             }
         } label: {
             Text("Trust", bundle: .module)
         }
-        .pickerStyle(.segmented)
-        .labelsHidden()
+        if typeSize.isAccessibilitySize {
+            picker.pickerStyle(.menu)
+        } else {
+            picker.pickerStyle(.segmented).labelsHidden()
+        }
     }
 
     private func choiceText(_ choice: TrustChoice) -> Text {
@@ -74,8 +79,12 @@ struct DeviceRow: View {
                 Text("Its key has not arrived yet, so it cannot be trusted.", bundle: .module).font(.footnote).foregroundStyle(.secondary)
             }
             if !device.newFingerprint.isEmpty {
-                Text("This device now uses a new key. Check it with its owner before you accept it.", bundle: .module)
-                    .font(.footnote).foregroundStyle(.warning)
+                Label {
+                    Text("This device now uses a new key. Check it with its owner before you accept it.", bundle: .module)
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.warning)
+                }
+                .font(.footnote)
                 FingerprintView(device.newFingerprint)
                 if onAccept != nil {
                     Button { accepting = true } label: { Text("Accept new key", bundle: .module) }
@@ -135,13 +144,15 @@ struct DeviceRow: View {
 }
 
 /// A row's Remove, as a swipe on a phone and a context menu everywhere.
+/// The swipe only asks (a destructive role would take the row away before
+/// the answer), so it is red by tint and never a full swipe.
 private struct RemoveActions: ViewModifier {
     let onRemove: (() -> Void)?
 
     func body(content: Content) -> some View {
         if let onRemove {
             content
-                .swipeActions { Button(role: .destructive, action: onRemove) { Text("Remove", bundle: .module) } }
+                .swipeActions(allowsFullSwipe: false) { Button(action: onRemove) { Text("Remove", bundle: .module) }.tint(.red) }
                 .contextMenu { Button(role: .destructive, action: onRemove) { Label { Text("Remove device", bundle: .module) } icon: { Image(systemName: "trash") } } }
         } else {
             content

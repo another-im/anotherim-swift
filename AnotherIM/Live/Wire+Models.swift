@@ -87,6 +87,7 @@ extension MessageItem {
         mentionsMe = wire.mentionsMe
         untrustedSender = wire.raw["untrusted_sender"].boolValue
         hasHistory = wire.hasHistory
+        encryptFailed = mine && wire.serverStatus == "failed" && wire.failReason == "encrypt"
         links = wire.raw["link_metadata"].arrayValue.compactMap { item in
             guard let url = URL(string: item["url"].stringValue) else { return nil }
             return LinkPreview(

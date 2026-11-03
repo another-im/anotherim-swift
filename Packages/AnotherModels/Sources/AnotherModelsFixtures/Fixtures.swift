@@ -283,6 +283,8 @@ extension OnboardingClient {
             }
         }
         return OnboardingClient(
+            accounts: { [] },
+            enable: { _ in },
             signIn: { _, password, _ in steps(password == Fixtures.password ? .connected : .authFailed) },
             watch: { _ in steps(.connected) },
             remove: { _ in },
@@ -325,12 +327,14 @@ extension Fixtures {
 }
 
 extension ChatListClient {
-    /// `Fixtures.chats` in memory; every action changes the row and says so.
+    /// `Fixtures.chats` and `Fixtures.requests` in memory; every action changes the row and says so.
     @MainActor
     public static func fixture() -> ChatListClient {
         final class Store: @unchecked Sendable {
             var rows = Fixtures.chats
+            var requests = Fixtures.requests
             let ticks = AsyncStream.makeStream(of: ChatListChange.self)
+            let requestTicks = AsyncStream.makeStream(of: Void.self)
 
             func change(_ id: ChatID, _ edit: (inout ChatSummary) -> Void) {
                 guard let index = rows.firstIndex(where: { $0.id == id }) else { return }
@@ -374,7 +378,9 @@ extension ChatListClient {
                 let page = Array(hits.dropFirst(start).prefix(2))
                 let more = start + page.count < hits.count
                 return MessageHitPage(hits: page, next: more ? page.last.map { .init(key: $0.key, chat: $0.chat.jid) } : nil)
-            }
+            },
+            requests: { store.requests },
+            requestChanges: { store.requestTicks.stream }
         )
     }
 }

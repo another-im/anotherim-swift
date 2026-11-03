@@ -136,7 +136,10 @@ extension ConversationClient {
                 }()))
             },
             addContact: { _ in store.events.continuation.yield(.header({ var next = header; next.stranger = false; return next }())) },
-            block: { _ in store.events.continuation.yield(.header({ var next = header; next.lock = .blocked; return next }())) }
+            block: { _ in store.events.continuation.yield(.header({ var next = header; next.lock = .blocked; return next }())) },
+            unblock: { _ in store.events.continuation.yield(.header({ var next = header; next.lock = nil; return next }())) },
+            rejoin: { _, _, _ in store.events.continuation.yield(.header({ var next = header; next.lock = nil; next.roomExit = nil; return next }())) },
+            sendPlaintext: { _, message in store.change(message.key) { $0.delivery = .sent; $0.failReason = nil; $0.encryptFailed = false; $0.encryption = .none } }
         )
     }
 }

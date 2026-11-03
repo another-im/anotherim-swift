@@ -237,6 +237,18 @@ struct TranscriptWindowTests {
         #expect(window.messages.last?.delivery == .read)
     }
 
+    @Test func anEncryptionFailureIsMarkedUntilTheServerSaysOtherwise() async {
+        let backend = Backend()
+        let window = TranscriptWindow(chat: chat, client: backend.client)
+        await window.open()
+        await window.handle(.delivery(key(200), DeliveryChange(server: "failed", failReason: "encrypt", encryptFailed: true)))
+        #expect(window.messages.last?.encryptFailed == true)
+        await window.handle(.delivery(key(200), DeliveryChange(remote: "received")))
+        #expect(window.messages.last?.encryptFailed == true, "a receipt says nothing of the failure")
+        await window.handle(.delivery(key(200), DeliveryChange(server: "pending")))
+        #expect(window.messages.last?.encryptFailed == false)
+    }
+
     @Test func editsOutsideTheWindowAreNotInsertedAndAConfirmationReKeys() async {
         let backend = Backend()
         let window = TranscriptWindow(chat: chat, client: backend.client)

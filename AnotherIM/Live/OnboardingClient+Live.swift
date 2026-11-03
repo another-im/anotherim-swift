@@ -5,7 +5,8 @@ import Foundation
 extension OnboardingClient {
     /// Signing in and up as anotherim-js does it, over the backend's API and
     /// events: `account add` and `enable`, then the account's connection is
-    /// followed until it connects or fails; no timeout, `waiting` is no failure.
+    /// followed until it connects or fails (`waiting` is no failure; the
+    /// timeout, and whether an account is already here, are `SignInModel`'s).
     @MainActor
     static func live(_ env: AppEnvironment) -> OnboardingClient {
         func api() throws -> TackyAPI { try env.api() }
@@ -17,6 +18,18 @@ extension OnboardingClient {
         let forms = Forms()
 
         return OnboardingClient(
+            accounts: {
+                do {
+                    return try await env.reloadAccounts().map { record in
+                        Account(jid: record.bareJID.rawValue, name: record.bareJID.localpart ?? record.bareJID.rawValue, connection: record.enabled ? .offline : .disabled)
+                    }
+                } catch {
+                    throw XMPPError.from(error)
+                }
+            },
+            enable: { jid in
+                do { try await env.setAccountEnabled(true, for: BareJID(jid)) } catch { throw XMPPError.from(error) }
+            },
             signIn: { jid, password, server in
                 follow(env, jid) {
                     guard let api = try? api() else { return }
@@ -126,6 +139,12 @@ extension OnboardingClient {
                 }
                 let events = await runtime.events()
                 await start()
+                // Ready before anyone listened (an OAuth or link account, enabled
+                // before `watch`): no new `ready` comes for it.
+                if let bare = try? BareJID(jid), await runtime.state(for: bare) == .ready {
+                    continuation.yield(.connected)
+                    return continuation.finish()
+                }
                 for await event in events where event.account?.rawValue == jid.lowercased() {
                     switch event.kind {
                     case .connectionState(.ready):

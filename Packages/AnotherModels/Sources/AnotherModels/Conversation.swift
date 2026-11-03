@@ -93,6 +93,14 @@ public struct ChatHeader: Hashable, Sendable {
     public var stranger: Bool
     /// Devices of the peer (or a member) whose keys wait for a decision.
     public var keysToReview: Bool
+    /// Encryption is on and the peer announced no device: nothing can go out encrypted.
+    public var noDevices = false
+    /// A room we are out of: why, as far as the room said (with `lock` `.notJoined`).
+    public var roomExit: RoomExit?
+    /// A room's call going on now.
+    public var roomCall: RoomCall?
+    /// A room's topic; "" when it has none.
+    public var subject = ""
 
     public init(
         title: String, isRoom: Bool = false, isSelf: Bool = false, status: Status = .none, encrypted: Bool = false,
@@ -103,6 +111,138 @@ public struct ChatHeader: Hashable, Sendable {
             (title, isRoom, isSelf, status, encrypted, lock, callable, members)
         (self.readUpTo, self.ownReadUpTo, self.pinned, self.stranger, self.keysToReview) = (readUpTo, ownReadUpTo, pinned, stranger, keysToReview)
     }
+}
+
+/// Why we are out of a room.
+public enum RoomExit: Hashable, Sendable {
+    /// We left, or never joined: nothing stands in the way.
+    case left
+    case kicked(by: String, reason: String)
+    case banned(by: String, reason: String)
+    case destroyed(reason: String)
+    /// Our membership of a members-only room was taken away (status 321).
+    case membershipRevoked
+    /// The room became members-only and we are not one (322).
+    case becameMembersOnly
+    /// The service is shutting down (332).
+    case serviceShutdown
+    /// The room did not take us in.
+    case refused(RoomRefusal)
+
+    /// Nothing to rejoin after it: a ban, a room that is gone.
+    public var isFinal: Bool {
+        switch self {
+        case .banned, .destroyed, .refused(.banned), .refused(.notFound): true
+        default: false
+        }
+    }
+
+    /// A room row's `room_state` and `room_reason`, when no event said more;
+    /// nil while we are in or on the way.
+    public init?(roomState: String, reason: String) {
+        switch roomState.lowercased() {
+        case "", "joined", "joining": return nil
+        case "error": self = .refused(RoomRefusal(reason))
+        default: self = .left
+        }
+    }
+
+    /// A `muc Left` that the room did to us, by its XEP-0045 status codes;
+    /// nil for our own leave and a technical removal (333: just rejoin).
+    public init?(codes: [Int]) {
+        if codes.contains(333) { return nil }
+        if codes.contains(301) {
+            self = .banned(by: "", reason: "")
+        } else if codes.contains(307) {
+            self = .kicked(by: "", reason: "")
+        } else if codes.contains(321) {
+            self = .membershipRevoked
+        } else if codes.contains(322) {
+            self = .becameMembersOnly
+        } else if codes.contains(332) {
+            self = .serviceShutdown
+        } else {
+            return nil
+        }
+    }
+}
+
+/// Why a room did not take us in, read off the words the backend reports
+/// (`room_reason`, `muc Error`, a refused join): XEP-0045's conditions as
+/// libtacky passes them through, and other servers' plain phrasings.
+public enum RoomRefusal: Hashable, Sendable {
+    /// `not-authorized`: a password, or a different one.
+    case password
+    /// `conflict`: someone in the room has the nick.
+    case nickTaken
+    /// `registration-required`.
+    case membersOnly
+    /// `forbidden`.
+    case banned
+    /// `item-not-found` / `gone`.
+    case notFound
+    /// `service-unavailable`: full, or taking nobody.
+    case unavailable
+    case timeout
+    case notAllowed
+    /// Anything else, in the backend's words.
+    case other(String)
+
+    public init(_ text: String) {
+        // Whole words only: "full" is not in "successfully", "gone" not in "undergone".
+        func has(_ words: String...) -> Bool { words.contains { Self.containsWord($0, in: text) } }
+        if has("not-authorized", "password") {
+            self = .password
+        } else if has("conflict", "nickname is in use", "nick is in use", "already in use") {
+            self = .nickTaken
+        } else if has("registration-required", "members-only", "members only", "membership") {
+            self = .membersOnly
+        } else if has("forbidden", "banned", "outcast") {
+            self = .banned
+        } else if has("item-not-found", "gone", "does not exist", "not found") {
+            self = .notFound
+        } else if has("remote-server-timeout", "remote-server-not-found", "timeout", "timed out") {
+            self = .timeout
+        } else if has("service-unavailable", "maximum number", "full") {
+            self = .unavailable
+        } else if has("not-allowed") {
+            self = .notAllowed
+        } else {
+            self = .other(text.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+    }
+
+    static func containsWord(_ word: String, in text: String) -> Bool {
+        func isWord(_ character: Character) -> Bool { character.isLetter || character.isNumber || character == "_" }
+        var search = text.startIndex ..< text.endIndex
+        while let found = text.range(of: word, options: [.caseInsensitive, .diacriticInsensitive], range: search) {
+            let startOK = found.lowerBound == text.startIndex || !isWord(text[text.index(before: found.lowerBound)])
+            let endOK = found.upperBound == text.endIndex || !isWord(text[found.upperBound])
+            if startOK, endOK { return true }
+            search = text.index(after: found.lowerBound) ..< text.endIndex
+        }
+        return false
+    }
+}
+
+/// A room's call going on now.
+public struct RoomCall: Hashable, Sendable {
+    /// The call's own room, which `groupcall` methods take.
+    public var room: String
+    /// Who is in it, us included.
+    public var count: Int
+    /// We are in it (or on the way).
+    public var joined: Bool
+
+    public init(room: String, count: Int, joined: Bool) {
+        (self.room, self.count, self.joined) = (room, count, joined)
+    }
+}
+
+/// Something a room said that is no message: shown a moment, not stored.
+public enum RoomNotice: Hashable, Sendable {
+    case declined(who: String, reason: String)
+    case callFailed(reason: String)
 }
 
 /// A message pinned to the top of a chat.
@@ -162,9 +302,11 @@ public struct DeliveryChange: Hashable, Sendable {
     public var server: String?
     public var remote: String?
     public var failReason: String?
+    /// The failure is OMEMO's: it may go out unencrypted.
+    public var encryptFailed: Bool
 
-    public init(server: String? = nil, remote: String? = nil, failReason: String? = nil) {
-        (self.server, self.remote, self.failReason) = (server, remote, failReason)
+    public init(server: String? = nil, remote: String? = nil, failReason: String? = nil, encryptFailed: Bool = false) {
+        (self.server, self.remote, self.failReason, self.encryptFailed) = (server, remote, failReason, encryptFailed)
     }
 
     /// The delivery after this change. The peer's receipts only move it
@@ -213,6 +355,7 @@ public enum ConversationEvent: Hashable, Sendable {
     /// The peer read up to here.
     case peerRead(Int64)
     case cleared
+    case roomNotice(RoomNotice)
 }
 
 /// An attachment's bytes on this device.
@@ -243,9 +386,11 @@ public struct OutgoingText: Hashable, Sendable {
     public var reply: Int64?
     /// Nicks or addresses the text names (`@nick`), with their place.
     public var mentions: [Mention]
+    /// The other end announces it without a sound.
+    public var silent: Bool
 
-    public init(text: String, reply: Int64? = nil, mentions: [Mention] = []) {
-        (self.text, self.reply, self.mentions) = (text, reply, mentions)
+    public init(text: String, reply: Int64? = nil, mentions: [Mention] = [], silent: Bool = false) {
+        (self.text, self.reply, self.mentions, self.silent) = (text, reply, mentions, silent)
     }
 }
 
@@ -303,6 +448,17 @@ public struct ConversationClient: Sendable {
     /// The stranger's banner: into the roster, or blocked.
     public var addContact: @MainActor @Sendable (_ chat: ChatID) async throws -> Void
     public var block: @MainActor @Sendable (_ chat: ChatID) async throws -> Void
+    public var unblock: @MainActor @Sendable (_ chat: ChatID) async throws -> Void
+    /// Back into a room, with a new nick or a password when the refusal asked for one.
+    public var rejoin: @MainActor @Sendable (_ chat: ChatID, _ nick: String?, _ password: String?) async throws -> Void
+    /// Into the room's call going on, or a new one.
+    public var groupCall: @MainActor @Sendable (_ chat: ChatID, _ video: Bool) async throws -> Void
+    /// A message OMEMO could not wrap, again in the clear.
+    public var sendPlaintext: @MainActor @Sendable (_ chat: ChatID, _ message: MessageItem) async -> Void
+    /// "Access from Files" in the settings: the composer offers the file picker.
+    public var filesAllowed: @MainActor @Sendable () -> Bool
+    /// "Keyboard When a Chat Opens" in the settings: the message field takes the focus.
+    public var focusesOnOpen: @MainActor @Sendable () -> Bool
 
     public init(
         header: @escaping @MainActor @Sendable (ChatID) async -> ChatHeader,
@@ -333,7 +489,13 @@ public struct ConversationClient: Sendable {
         search: @escaping @MainActor @Sendable (ChatID, String) async throws -> [MessageHit],
         setPinned: @escaping @MainActor @Sendable (ChatID, MessageItem, Bool) async throws -> Void,
         addContact: @escaping @MainActor @Sendable (ChatID) async throws -> Void,
-        block: @escaping @MainActor @Sendable (ChatID) async throws -> Void
+        block: @escaping @MainActor @Sendable (ChatID) async throws -> Void,
+        unblock: @escaping @MainActor @Sendable (ChatID) async throws -> Void = { _ in },
+        rejoin: @escaping @MainActor @Sendable (ChatID, String?, String?) async throws -> Void = { _, _, _ in },
+        groupCall: @escaping @MainActor @Sendable (ChatID, Bool) async throws -> Void = { _, _ in },
+        sendPlaintext: @escaping @MainActor @Sendable (ChatID, MessageItem) async -> Void = { _, _ in },
+        filesAllowed: @escaping @MainActor @Sendable () -> Bool = { true },
+        focusesOnOpen: @escaping @MainActor @Sendable () -> Bool = { false }
     ) {
         self.header = header
         self.history = history
@@ -364,5 +526,11 @@ public struct ConversationClient: Sendable {
         self.setPinned = setPinned
         self.addContact = addContact
         self.block = block
+        self.unblock = unblock
+        self.rejoin = rejoin
+        self.groupCall = groupCall
+        self.sendPlaintext = sendPlaintext
+        self.filesAllowed = filesAllowed
+        self.focusesOnOpen = focusesOnOpen
     }
 }

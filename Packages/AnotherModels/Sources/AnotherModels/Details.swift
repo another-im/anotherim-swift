@@ -29,16 +29,18 @@ public struct ContactDetails: Hashable, Sendable {
     public var requested: Bool
     /// Their request to see us waits.
     public var asksUs: Bool
+    /// We let them see our status before they asked (pre-approval).
+    public var preApproved: Bool
     public var blocked: Bool
     /// Their status message.
     public var status: String?
 
     public init(
         inRoster: Bool = true, rosterName: String = "", ownName: String? = nil, subscription: Contact.Subscription = .mutual,
-        requested: Bool = false, asksUs: Bool = false, blocked: Bool = false, status: String? = nil
+        requested: Bool = false, asksUs: Bool = false, preApproved: Bool = false, blocked: Bool = false, status: String? = nil
     ) {
         (self.inRoster, self.rosterName, self.ownName, self.subscription) = (inRoster, rosterName, ownName, subscription)
-        (self.requested, self.asksUs, self.blocked, self.status) = (requested, asksUs, blocked, status)
+        (self.requested, self.asksUs, self.preApproved, self.blocked, self.status) = (requested, asksUs, preApproved, blocked, status)
     }
 }
 
@@ -49,6 +51,9 @@ public enum MemberAction: String, CaseIterable, Hashable, Sendable {
 
     /// Asks first, and offers a reason.
     public var isDestructive: Bool { [.kick, .ban, .revokeMembership].contains(self) }
+
+    /// Asks first: what takes them out, and what hands over the room's running.
+    public var asksFirst: Bool { isDestructive || [.makeAdmin, .makeOwner].contains(self) }
 }
 
 /// Someone on a room's member list who is not in it now.
@@ -105,11 +110,15 @@ public struct ChatDetailsClient: Sendable {
     /// Let them see our status (answering their request), or stop.
     public var setSharing: @MainActor @Sendable (_ chat: ChatID, _ shared: Bool) async throws -> Void
     public var removeContact: @MainActor @Sendable (_ chat: ChatID) async throws -> Void
+    /// Withdraw our unanswered request to see their status.
+    public var cancelRequest: @MainActor @Sendable (_ chat: ChatID) async throws -> Void
+    /// Fetch their picture again, past the cache.
+    public var refreshAvatar: @MainActor @Sendable (_ chat: ChatID) async -> Void
     public var setBlocked: @MainActor @Sendable (_ chat: ChatID, _ blocked: Bool) async throws -> Void
 
     public var mute: @MainActor @Sendable (_ chat: ChatID, _ duration: MuteDuration) async -> Void
     public var setNotify: @MainActor @Sendable (_ chat: ChatID, _ level: NotifyLevel) async -> Void
-    public var setEncrypted: @MainActor @Sendable (_ chat: ChatID, _ on: Bool) async -> Void
+    public var setEncrypted: @MainActor @Sendable (_ chat: ChatID, _ on: Bool) async throws -> Void
 
     public var setSubject: @MainActor @Sendable (_ chat: ChatID, _ subject: String) async throws -> Void
     public var setNick: @MainActor @Sendable (_ chat: ChatID, _ nick: String) async throws -> Void
@@ -142,7 +151,7 @@ public struct ChatDetailsClient: Sendable {
         setBlocked: @escaping @MainActor @Sendable (ChatID, Bool) async throws -> Void,
         mute: @escaping @MainActor @Sendable (ChatID, MuteDuration) async -> Void,
         setNotify: @escaping @MainActor @Sendable (ChatID, NotifyLevel) async -> Void,
-        setEncrypted: @escaping @MainActor @Sendable (ChatID, Bool) async -> Void,
+        setEncrypted: @escaping @MainActor @Sendable (ChatID, Bool) async throws -> Void,
         setSubject: @escaping @MainActor @Sendable (ChatID, String) async throws -> Void,
         setNick: @escaping @MainActor @Sendable (ChatID, String) async throws -> Void,
         invite: @escaping @MainActor @Sendable (ChatID, [String]) async -> [String: String],
@@ -153,11 +162,14 @@ public struct ChatDetailsClient: Sendable {
         roomForm: @escaping @MainActor @Sendable (ChatID) async throws -> DataForm,
         saveRoomForm: @escaping @MainActor @Sendable (ChatID, [String: [String]]) async throws -> Void,
         setRoomAvatar: @escaping @MainActor @Sendable (ChatID, Data?) async throws -> Void,
-        destroyRoom: @escaping @MainActor @Sendable (ChatID, String) async throws -> Void
+        destroyRoom: @escaping @MainActor @Sendable (ChatID, String) async throws -> Void,
+        cancelRequest: @escaping @MainActor @Sendable (ChatID) async throws -> Void = { _ in },
+        refreshAvatar: @escaping @MainActor @Sendable (ChatID) async -> Void = { _ in }
     ) {
         (self.details, self.changes, self.rename, self.requestSubscription, self.setSharing) = (details, changes, rename, requestSubscription, setSharing)
         (self.removeContact, self.setBlocked, self.mute, self.setNotify, self.setEncrypted) = (removeContact, setBlocked, mute, setNotify, setEncrypted)
         (self.setSubject, self.setNick, self.invite, self.leave, self.removeRoom) = (setSubject, setNick, invite, leave, removeRoom)
         (self.perform, self.unban, self.roomForm, self.saveRoomForm, self.setRoomAvatar, self.destroyRoom) = (perform, unban, roomForm, saveRoomForm, setRoomAvatar, destroyRoom)
+        (self.cancelRequest, self.refreshAvatar) = (cancelRequest, refreshAvatar)
     }
 }

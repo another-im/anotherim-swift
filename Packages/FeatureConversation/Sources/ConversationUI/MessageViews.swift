@@ -12,13 +12,19 @@ extension EnvironmentValues {
 /// One bubble's row, as Signal draws it (`CVComponent*`): ours on the right
 /// in the gradient, theirs on the left; a run's joined corners smaller; a
 /// room's name over the first and picture beside the last; reactions under
-/// it; a failed send's line.
-struct MessageRowView: View {
+/// it; a failed send's line. The bubble is one VoiceOver element: who,
+/// what, when, edited, how it went; `spokenActions` are its actions.
+struct MessageRowView<SpokenActions: View>: View {
     let row: MessageRow
     let highlighted: Bool
     let selecting: Bool
     let selected: Bool
+    /// The swipe to reply, on the bubble (iOS).
+    var onReplyDrag: (CGFloat) -> Void = { _ in }
+    var onReplyEnd: () -> Void = {}
+    @ViewBuilder var spokenActions: () -> SpokenActions
     @Environment(ConversationModel.self) private var model
+    @Environment(\.messageActions) private var actions
     @Environment(\.bubbleWidth) private var width
 
     private var message: MessageItem { row.message }
@@ -33,13 +39,22 @@ struct MessageRowView: View {
             if row.reservesAvatar {
                 if row.showsAvatar {
                     AvatarView(Avatar(name: message.sender.name, jid: message.sender.jid, account: model.chat.account), size: AvatarSize.small)
+                        .onTapGesture { if model.header.isRoom, !selecting { actions.openMember(message.sender.name) } }
+                        .accessibilityHidden(true)
                 } else {
                     Color.clear.frame(width: AvatarSize.small, height: 1)
                 }
             }
             VStack(alignment: mine ? .trailing : .leading, spacing: 2) {
                 MessageBubble(row: row, highlighted: highlighted)
+                    #if os(iOS)
+                    .gesture(ReplyPan(onChange: onReplyDrag, onEnd: onReplyEnd))
+                    #endif
                     .frame(maxWidth: width, alignment: mine ? .trailing : .leading)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel(spokenLabel)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .accessibilityActions(spokenActions)
                 if !message.reactions.isEmpty { ReactionsRow(message: message) }
                 if message.delivery == .failed { FailedLine(message: message) }
             }
@@ -49,6 +64,24 @@ struct MessageRowView: View {
         .padding(.horizontal, Bubble.gutter)
         .contentShape(.rect)
     }
+
+    /// "You" or who, what it is, the time, edited, how it went.
+    private var spokenLabel: Text {
+        let who = mine ? String(localized: "You", bundle: .module) : (message.sender.name.isEmpty ? model.header.title : message.sender.name)
+        var parts = [who, MessagePreview(message).text, TimeText().clock(message.date)]
+        if message.edited { parts.append(String(localized: "edited", bundle: .module)) }
+        if mine, let delivery = message.delivery {
+            let state: String = switch delivery {
+            case .sending: String(localized: "Sending", bundle: .module)
+            case .sent: String(localized: "Sent", bundle: .module)
+            case .delivered: String(localized: "Delivered", bundle: .module)
+            case .read: String(localized: "Read", bundle: .module)
+            case .failed: String(localized: "Not sent", bundle: .module)
+            }
+            parts.append(state)
+        }
+        return Text(verbatim: parts.filter { !$0.isEmpty }.joined(separator: ", "))
+    }
 }
 
 /// The bubble: what it quotes, its content, its footer.
@@ -56,6 +89,8 @@ struct MessageBubble: View {
     let row: MessageRow
     let highlighted: Bool
     @Environment(ConversationModel.self) private var model
+    @Environment(\.messageActions) private var actions
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var message: MessageItem { row.message }
     private var mine: Bool { message.sender.isMe }
@@ -72,8 +107,8 @@ struct MessageBubble: View {
             if row.showsName {
                 Text(verbatim: message.sender.name)
                     .font(.senderName)
-                    .foregroundStyle(Avatar(name: message.sender.name, jid: message.sender.jid).tone.fill)
-                    .brightness(-0.15)
+                    .foregroundStyle(Avatar(name: message.sender.name, jid: message.sender.jid).tone.ink)
+                    .onTapGesture { if model.header.isRoom, model.selection == nil { actions.openMember(message.sender.name) } }
             }
             if let forward = message.forward {
                 Label { Text("Forwarded from \(forward.author)", bundle: .module) } icon: { Image(systemName: "arrowshape.turn.up.right") }
@@ -84,7 +119,7 @@ struct MessageBubble: View {
                 Button { Task { await model.window.jump(to: .reply(of: message)) } } label: {
                     QuoteView(
                         author: reply.author,
-                        tint: mine ? ink : Avatar(name: reply.author, jid: reply.authorJID).tone.fill,
+                        tint: mine ? ink : Avatar(name: reply.author, jid: reply.authorJID).tone.ink,
                         snippet: Snippet(reply.preview.text, symbol: reply.preview.symbol)
                     )
                 }
@@ -106,11 +141,10 @@ struct MessageBubble: View {
         .overlay {
             if highlighted { shape.fill(.accent.opacity(0.25)).allowsHitTesting(false) }
         }
-        .animation(.easeOut(duration: 0.3), value: highlighted)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: highlighted)
         #if os(iOS)
         .contentShape(.contextMenuPreview, shape)
         #endif
-        .accessibilityElement(children: .combine)
     }
 
     /// Round, with the corners a run joins smaller (Signal's).
@@ -158,6 +192,7 @@ struct BubbleStack: Layout {
 struct MessageContent: View {
     let message: MessageItem
     let ink: Color
+    @ScaledMetric(relativeTo: .largeTitle) private var stickerSize: CGFloat = 64
 
     var body: some View {
         switch message.kind {
@@ -171,7 +206,7 @@ struct MessageContent: View {
             }
 
         case .sticker(let emoji):
-            Text(verbatim: emoji ?? "🙂").font(.system(size: 64))
+            Text(verbatim: emoji ?? "🙂").font(.system(size: stickerSize))
 
         case .location(let place):
             Label(place.isEmpty ? String(localized: "Location", bundle: .module) : place, systemImage: "mappin.and.ellipse")
@@ -223,7 +258,8 @@ struct Footer: View {
 }
 
 /// The chips under a bubble: each emoji and how many; ours stand out. A tap
-/// on one adds ours or takes it back; holding it says who.
+/// on one adds ours or takes it back; holding it (its menu, VoiceOver's
+/// action) says who.
 struct ReactionsRow: View {
     let message: MessageItem
     @Environment(ConversationModel.self) private var model
@@ -241,9 +277,15 @@ struct ReactionsRow: View {
                     .padding(.vertical, 3)
                     .background(reaction.mine ? AnyShapeStyle(.accent.opacity(0.25)) : AnyShapeStyle(.bar), in: .capsule)
                     .overlay(Capsule().strokeBorder(reaction.mine ? Color.accent : .clear, lineWidth: 1))
+                    // The chip stays small; the finger gets more.
+                    .padding(.vertical, Space.tight)
+                    .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .simultaneousGesture(LongPressGesture().onEnded { _ in who = reaction })
+                .contextMenu {
+                    Button { who = reaction } label: { Label { Text("Who Reacted", bundle: .module) } icon: { Image(systemName: "person.2") } }
+                }
+                .accessibilityAction(named: Text("Who Reacted", bundle: .module)) { who = reaction }
                 .popover(item: Binding(get: { who?.emoji == reaction.emoji ? who : nil }, set: { who = $0 })) { reaction in
                     VStack(alignment: .leading, spacing: Space.tight) {
                         Text(verbatim: reaction.emoji).font(.largeTitle)
@@ -252,7 +294,9 @@ struct ReactionsRow: View {
                     .padding()
                     .presentationCompactAdaptation(.popover)
                 }
-                .accessibilityLabel(Text(verbatim: "\(reaction.emoji) \(reaction.reactors.count)"))
+                .accessibilityLabel(reaction.mine
+                    ? Text("\(reaction.emoji) \(reaction.reactors.count), including you", bundle: .module)
+                    : Text(verbatim: "\(reaction.emoji) \(reaction.reactors.count)"))
             }
         }
     }
@@ -305,7 +349,7 @@ struct InvitationCard: View {
             if !message.sender.isMe {
                 HStack {
                     Button { Task { await model.accept(message) } } label: { Text(video == nil ? "Join" : "Join call", bundle: .module) }
-                        .buttonStyle(.borderedProminent)
+                        .prominentButton()
                     Button { Task { await model.decline(message) } } label: { Text("Decline", bundle: .module) }
                         .buttonStyle(.bordered)
                 }
@@ -321,24 +365,33 @@ struct InvitationCard: View {
 struct EventRowView: View {
     let message: MessageItem
     let onCall: (Bool) -> Void
+    @Environment(ConversationModel.self) private var model
     @State private var explaining = false
 
     var body: some View {
         Group {
             switch message.kind {
             case .call(let log):
-                Button { onCall(log.video) } label: {
-                    Pill {
-                        Label {
-                            Text(verbatim: [log.title, log.durationText, TimeText().clock(message.date)].compactMap(\.self).joined(separator: " · "))
-                        } icon: {
-                            Image(systemName: log.symbol)
-                        }
-                        .foregroundStyle(log.isAlarming ? AnyShapeStyle(.negative) : AnyShapeStyle(.systemMessageText))
+                let pill = Pill {
+                    Label {
+                        Text(verbatim: [log.title, log.durationText, TimeText().clock(message.date)].compactMap(\.self).joined(separator: " · "))
+                    } icon: {
+                        Image(systemName: log.symbol)
                     }
+                    .foregroundStyle(log.isAlarming ? AnyShapeStyle(.negative) : AnyShapeStyle(.systemMessageText))
                 }
-                .buttonStyle(.plain)
-                .accessibilityHint(Text("Calls back", bundle: .module))
+                // A 1:1 one calls back when it may; a room's joins its call going on; else it only says.
+                if model.canCall {
+                    Button { onCall(log.video) } label: { pill }
+                        .buttonStyle(.plain)
+                        .accessibilityHint(Text("Calls back", bundle: .module))
+                } else if model.header.roomCall != nil, model.canGroupCall {
+                    Button { Task { await model.groupCall(video: log.video) } } label: { pill }
+                        .buttonStyle(.plain)
+                        .accessibilityHint(Text("Joins the call", bundle: .module))
+                } else {
+                    pill
+                }
 
             case .unreadable(let count):
                 Button { explaining = true } label: {

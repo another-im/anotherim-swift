@@ -11,14 +11,66 @@ public struct LockScreen: View {
     @State private var model: LockModel
     @State private var confirmingReset = false
     @State private var text = ""
+    /// A wait after too many misses is running: the field takes nothing.
+    @State private var waiting = false
     @FocusState private var fieldFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .title2) private var fieldWidth = 220.0
 
     public init(model: LockModel) {
         _model = State(initialValue: model)
     }
 
     public var body: some View {
+        // Scrolls once large text no longer fits; centred while it does.
+        GeometryReader { proxy in
+            ScrollView {
+                content.frame(minHeight: proxy.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .tint(.accent)
+        .overlay {
+            if model.isSplitting {
+                splitting
+            }
+        }
+        .sensoryFeedback(.error, trigger: model.refusals)
+        .onChange(of: model.refusals) {
+            if let problem = problemMessage { AccessibilityNotification.Announcement(problem).post() }
+        }
+        .task(id: model.problem) {
+            guard case .wait(let seconds) = model.problem else { return }
+            waiting = true
+            try? await Task.sleep(for: .seconds(seconds))
+            waiting = false
+            fieldFocused = true
+        }
+        .confirmationDialog(
+            Text("Start over without the PIN?", bundle: .module),
+            isPresented: $confirmingReset,
+            titleVisibility: .visible
+        ) {
+            Button(role: .destructive) {
+                Task { await model.reset() }
+            } label: {
+                Text("Delete everything on this device", bundle: .module)
+            }
+        } message: {
+            Text(
+                "Without the PIN this device's messages and keys cannot be opened. Starting over deletes them and every account here; the accounts stay on their servers and can be signed in to again.",
+                bundle: .module
+            )
+        }
+        .task {
+            if model.mode == .unlock {
+                await model.promptBiometryOnce()
+            }
+            fieldFocused = true
+        }
+    }
+
+    private var content: some View {
         VStack(spacing: Space.large) {
             Spacer()
             Image(systemName: "lock.fill")
@@ -65,36 +117,7 @@ public struct LockScreen: View {
         }
         .padding(Space.large)
         .frame(maxWidth: 420)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .tint(.accent)
-        .overlay {
-            if model.isSplitting {
-                splitting
-            }
-        }
-        .sensoryFeedback(.error, trigger: model.refusals)
-        .confirmationDialog(
-            Text("Start over without the PIN?", bundle: .module),
-            isPresented: $confirmingReset,
-            titleVisibility: .visible
-        ) {
-            Button(role: .destructive) {
-                Task { await model.reset() }
-            } label: {
-                Text("Delete everything on this device", bundle: .module)
-            }
-        } message: {
-            Text(
-                "Without the PIN this device's messages and keys cannot be opened. Starting over deletes them and every account here; the accounts stay on their servers and can be signed in to again.",
-                bundle: .module
-            )
-        }
-        .task {
-            if model.mode == .unlock {
-                await model.promptBiometryOnce()
-            }
-            fieldFocused = true
-        }
+        .frame(maxWidth: .infinity)
     }
 
     private var field: some View {
@@ -111,8 +134,9 @@ public struct LockScreen: View {
         .textFieldStyle(.roundedBorder)
         .font(.title2.monospacedDigit())
         .multilineTextAlignment(.center)
-        .frame(maxWidth: 220)
+        .frame(maxWidth: fieldWidth)
         .focused($fieldFocused)
+        .disabled(waiting)
         .overlay(alignment: .trailing) {
             if model.isBusy {
                 ProgressView()
@@ -149,21 +173,25 @@ public struct LockScreen: View {
     }
 
     private var message: Text {
-        switch model.problem {
-        case nil:
-            switch model.prompt {
-            case .enter: Text("Your messages on this device are locked.", bundle: .module)
-            case .create: Text("Six digits that open your messages on this device.", bundle: .module)
-            case .confirm: Text("Type the same six digits again.", bundle: .module)
-            }
+        if let problem = problemMessage { return Text(verbatim: problem) }
+        switch model.prompt {
+        case .enter: return Text("Your messages on this device are locked.", bundle: .module)
+        case .create: return Text("Six digits that open your messages on this device.", bundle: .module)
+        case .confirm: return Text("Type the same six digits again.", bundle: .module)
+        }
+    }
 
-        case .wrongPin: Text("Wrong PIN.", bundle: .module)
-        case .mismatch: Text("The PINs did not match. Start again.", bundle: .module)
-        case .weak(.predictable): Text("Please choose a less predictable PIN.", bundle: .module)
-        case .weak(.digits): Text("The PIN may contain digits only.", bundle: .module)
-        case .weak(.length): Text("The PIN must be six digits long.", bundle: .module)
-        case .wait(let seconds): Text("Too many wrong PINs. Try again in \(Self.duration(seconds)).", bundle: .module)
-        case .other(let text): Text(verbatim: text)
+    /// Why the last try did not open, which VoiceOver says too.
+    private var problemMessage: String? {
+        switch model.problem {
+        case nil: nil
+        case .wrongPin: String(localized: "Wrong PIN.", bundle: .module)
+        case .mismatch: String(localized: "The PINs did not match. Start again.", bundle: .module)
+        case .weak(.predictable): String(localized: "Please choose a less predictable PIN.", bundle: .module)
+        case .weak(.digits): String(localized: "The PIN may contain digits only.", bundle: .module)
+        case .weak(.length): String(localized: "The PIN must be six digits long.", bundle: .module)
+        case .wait(let seconds): String(localized: "Too many wrong PINs. Try again in \(Self.duration(seconds)).", bundle: .module)
+        case .other(let text): text
         }
     }
 

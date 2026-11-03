@@ -66,13 +66,24 @@ public struct ActionButton: View {
             case .circle:
                 VStack(spacing: Space.small) {
                     circle
+                    // A row of them fits a phone at any text size: the
+                    // label wraps and shrinks under its circle, never wider.
                     title.font(.caption).foregroundStyle(.primary)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.7)
+                        .frame(width: Self.circleLabelWidth)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
+
+    /// A circle button's width with its label: four in a row fit the
+    /// narrowest phone.
+    public static let circleLabelWidth: CGFloat = 72
 
     @ViewBuilder private var circle: some View {
         let glyph = Image(systemName: systemImage).font(.title2).frame(width: 64, height: 64)
@@ -81,7 +92,7 @@ public struct ActionButton: View {
         } else if isOn {
             glyph.foregroundStyle(.background).background(.primary, in: .circle)
         } else {
-            glyph.foregroundStyle(.primary).anotherGlass(in: .circle)
+            glyph.foregroundStyle(.primary).anotherGlass(in: .circle, interactive: true)
         }
     }
 }
@@ -115,7 +126,9 @@ private struct TileLabel: View {
             title.font(.caption)
         }
         .foregroundStyle(role == .destructive ? AnyShapeStyle(.negative) : AnyShapeStyle(.accent))
-        .frame(maxWidth: .infinity, minHeight: 56)
+        // Shares a row evenly, but a tile alone is not a bar across the page.
+        .frame(maxWidth: 120, minHeight: 56)
         .background(.fill.tertiary, in: .rect(cornerRadius: 12))
+        .frame(maxWidth: .infinity)
     }
 }

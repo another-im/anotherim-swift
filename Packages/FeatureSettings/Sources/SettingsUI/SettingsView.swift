@@ -1,3 +1,4 @@
+import AnotherComponents
 import AnotherDesign
 import AnotherModels
 import AnotherModelsFixtures
@@ -15,18 +16,20 @@ public struct SettingsView: View {
     @State private var accounts: AccountsListModel
     private let accountsClient: AccountsClient
     private let onAddAccount: (() -> Void)?
+    private let onClose: (() -> Void)?
     private let accountSecurity: ((String) -> AnyView)?
     private let appCertificates: AnyView?
 
     /// `onAddAccount`: the app opens the sign-in (another feature's screen).
     /// `accountSecurity`: an account's keys and certificates, a page of its
     /// own; `appCertificates`: the app's accepted certificates, a section of
-    /// Security (both the security feature's, from the app).
+    /// Security (both the security feature's, from the app). `onClose`: the
+    /// settings are a sheet (an iPad's), with a button that closes it.
     public init(
-        settings: SettingsClient, accounts: AccountsClient, onAddAccount: (() -> Void)? = nil,
+        settings: SettingsClient, accounts: AccountsClient, onAddAccount: (() -> Void)? = nil, onClose: (() -> Void)? = nil,
         accountSecurity: ((String) -> AnyView)? = nil, appCertificates: AnyView? = nil
     ) {
-        (self.onAddAccount, self.accountSecurity, self.appCertificates) = (onAddAccount, accountSecurity, appCertificates)
+        (self.onAddAccount, self.onClose, self.accountSecurity, self.appCertificates) = (onAddAccount, onClose, accountSecurity, appCertificates)
         _model = State(initialValue: SettingsModel(client: settings))
         _accounts = State(initialValue: AccountsListModel(client: accounts))
         accountsClient = accounts
@@ -62,27 +65,44 @@ public struct SettingsView: View {
             AboutForm(model: model).tabItem { row("About", "info.circle") }
         }
         .formStyle(.grouped)
-        .frame(width: 560, height: 520)
+        // A fixed width, as a Settings window has; the height follows the tab.
+        .frame(width: 560)
+        .frame(minHeight: 420)
         #else
         NavigationStack {
             Form {
                 AccountsSection(model: accounts, client: accountsClient, onAdd: onAddAccount, security: accountSecurity)
                 Section {
                     NavigationLink { PrivacyForm(model: model) } label: { row("Privacy", "hand.raised") }
+                        .accessibilityIdentifier("settings.privacy")
                     NavigationLink { SecurityForm(model: model, certificates: appCertificates) } label: { row("Security", "lock.shield") }
+                        .accessibilityIdentifier("settings.security")
                 }
                 Section {
                     NavigationLink { AppearanceForm(model: model) } label: { row("Appearance", "paintpalette") }
+                        .accessibilityIdentifier("settings.appearance")
                     NavigationLink { DataForm(model: model) } label: { row("Data and Storage", "arrow.down.circle") }
+                        .accessibilityIdentifier("settings.data")
                     if let url = URL(string: UIApplication.openSettingsURLString) {
-                        Link(destination: url) { row("System Settings", "gear") }
+                        // The app's page in the system Settings: notifications, camera, microphone.
+                        Link(destination: url) { row("App Permissions", "arrow.up.forward.app") }
+                            .tint(.primary)
+                            .accessibilityIdentifier("settings.system")
                     }
                 }
                 Section {
                     NavigationLink { AboutForm(model: model) } label: { row("About", "info.circle") }
+                        .accessibilityIdentifier("settings.about")
                 }
             }
             .navigationTitle(Text("Settings", bundle: .module))
+            .toolbar {
+                if let onClose {
+                    ToolbarItem(placement: .confirmationAction) {
+                        CloseButton(fallback: Text("Done", bundle: .module), action: onClose)
+                    }
+                }
+            }
         }
         #endif
     }
@@ -114,7 +134,7 @@ private struct PrivacyForm: View {
                 Toggle(isOn: $model.privacy.messagesFromStrangers) { Text("Messages", bundle: .module) }
                 Toggle(isOn: $model.privacy.callsFromStrangers) { Text("Calls", bundle: .module) }
             } header: {
-                Text("From people not in your contacts", bundle: .module)
+                Text("From People Not in Your Contacts", bundle: .module)
             } footer: {
                 Text("Decide if people outside your contacts can reach you.", bundle: .module)
             }
@@ -138,14 +158,14 @@ private struct SecurityForm: View {
                         delay(seconds).tag(seconds)
                     }
                 } label: {
-                    Text("Lock again after", bundle: .module)
+                    Text("Lock Again After", bundle: .module)
                 }
                 .disabled(model.autolock == nil)
             } footer: {
                 Text("The PIN is asked again when you come back after this long away. A call answered from the lock screen opens only what the call needs.", bundle: .module)
             }
             Section {
-                Button(role: .destructive) {
+                Button {
                     Task { await model.lockNow() }
                 } label: {
                     row("Lock Now", "lock.fill")
@@ -154,9 +174,7 @@ private struct SecurityForm: View {
             }
             Section {
                 LabeledContent {
-                    Image(systemName: model.biometry == nil ? "xmark.circle" : "checkmark.circle.fill")
-                        .foregroundStyle(model.biometry == nil ? Color.secondary : Color.positive)
-                        .accessibilityHidden(true)
+                    model.biometry == nil ? Text("Not Available", bundle: .module) : Text("On", bundle: .module)
                 } label: {
                     biometryTitle
                 }
@@ -185,13 +203,18 @@ private struct SecurityForm: View {
         case .faceID: Text("Face ID", bundle: .module)
         case .touchID: Text("Touch ID", bundle: .module)
         case .opticID: Text("Optic ID", bundle: .module)
-        case nil: Text("Biometric unlock", bundle: .module)
+        case nil: Text("Biometric Unlock", bundle: .module)
         }
     }
 
     private var biometryNote: Text {
-        model.biometry == nil
-            ? Text("Not set up on this device, or not allowed for this app in System Settings. The PIN always works.", bundle: .module)
+        #if os(iOS)
+        let unavailable = Text("Not set up on this device, or not allowed for this app in Settings. The PIN always works.", bundle: .module)
+        #else
+        let unavailable = Text("Not set up on this device, or not allowed for this app in System Settings. The PIN always works.", bundle: .module)
+        #endif
+        return model.biometry == nil
+            ? unavailable
             : Text("Your messages open only with you here: the PIN with Face ID, Touch ID or the passcode, or the biometric alone. Calls can still be answered from the lock screen.", bundle: .module)
     }
 
@@ -279,11 +302,13 @@ private struct DataForm: View {
             }
             Slider(
                 value: Binding(get: { Double(megabytes.wrappedValue) }, set: { megabytes.wrappedValue = Int($0.rounded()) }),
-                in: Double(range.lowerBound)...Double(range.upperBound)
+                in: Double(range.lowerBound)...Double(range.upperBound),
+                step: 1
             ) {
                 title
             }
             .labelsHidden()
+            .accessibilityValue(Text(Measurement(value: Double(megabytes.wrappedValue), unit: UnitInformationStorage.megabytes), format: .measurement(width: .wide)))
         }
     }
 }
@@ -292,6 +317,8 @@ private struct AboutForm: View {
     let model: SettingsModel
     @State private var logs: URL?
     @State private var confirmingDelete = false
+    /// Why the log could not be read or deleted.
+    @State private var logError: String?
 
     var body: some View {
         Form {
@@ -323,16 +350,37 @@ private struct AboutForm: View {
             }
         }
         .navigationTitle(Text("About", bundle: .module))
-        .task { logs = try? await model.exportLogs() }
+        .task { await readLogs() }
         .confirmationDialog(Text("Delete the current application log file?", bundle: .module), isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button(role: .destructive) {
                 Task {
-                    try? await model.deleteLogs()
-                    logs = try? await model.exportLogs()
+                    do {
+                        try await model.deleteLogs()
+                    } catch {
+                        logError = error.localizedDescription
+                    }
+                    await readLogs()
                 }
             } label: {
                 Text("Delete Logs", bundle: .module)
             }
+        }
+        .alert(Text("Log File", bundle: .module), isPresented: Binding(
+            get: { logError != nil },
+            set: { if !$0 { logError = nil } }
+        )) {
+            Button(role: .cancel) {} label: { Text("OK", bundle: .module) }
+        } message: {
+            Text(verbatim: logError ?? "")
+        }
+    }
+
+    private func readLogs() async {
+        do {
+            logs = try await model.exportLogs()
+        } catch {
+            logs = nil
+            logError = error.localizedDescription
         }
     }
 

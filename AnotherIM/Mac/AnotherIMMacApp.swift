@@ -1,9 +1,11 @@
 import AnotherDesign
 import AnotherModels
+import OnboardingUI
 import SettingsUI
 import SwiftUI
 
-/// The macOS app: the UI over the app's environment, and the Settings window.
+/// The macOS app: the UI over the app's environment, the shell's menu
+/// commands, and the Settings window.
 @main
 struct AnotherIMMacApp: App {
     @StateObject private var env = AppEnvironment.makeDefault()
@@ -23,17 +25,43 @@ struct AnotherIMMacApp: App {
                 }
         }
         .defaultSize(width: 1200, height: 780)
+        .commands { ShellCommands() }
         Settings {
             Group {
                 if env.rootState == .main {
-                    SettingsView(settings: .live(env), accounts: .live(env), security: .live(env))
+                    MacSettings(env: env)
+                } else if case .welcome = env.rootState {
+                    ContentUnavailableView {
+                        Label("No Account", systemImage: "person.crop.circle")
+                    } description: {
+                        Text("Settings open once an account is signed in and turned on.")
+                    }
+                    .frame(width: 560, height: 320)
                 } else {
-                    Text("Settings open once the app is unlocked.")
-                        .padding()
+                    ContentUnavailableView {
+                        Label("Locked", systemImage: "lock.fill")
+                    } description: {
+                        Text("Settings open once the app is unlocked.")
+                    }
+                    .frame(width: 560, height: 320)
                 }
             }
             .tint(.accent)
             .preferredColorScheme(appearance.colorScheme)
         }
+    }
+}
+
+/// The Settings window, its Add Account a sheet inside it.
+private struct MacSettings: View {
+    let env: AppEnvironment
+    @State private var addingAccount = false
+
+    var body: some View {
+        SettingsView(settings: .live(env), accounts: .live(env), security: .live(env), onAddAccount: { addingAccount = true })
+            .sheet(isPresented: $addingAccount) {
+                AddAccountView(client: .live(env))
+                    .frame(minWidth: 460, minHeight: 560)
+            }
     }
 }

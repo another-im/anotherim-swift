@@ -10,8 +10,9 @@ import UniformTypeIdentifiers
 /// or edits, the files going with it, @-suggestions in a room; the field
 /// growing to six lines; "+" for photos, the camera and files; the
 /// microphone (hold to record, slide up to keep recording, left to cancel)
-/// that becomes Send once there is something to send. A chat one may not
-/// write to shows why instead.
+/// that becomes Send once there is something to send (its menu: without a
+/// sound). A chat one may not write to shows why instead, and the way back
+/// when there is one (Unblock, Join).
 struct ComposerView: View {
     @Environment(ConversationModel.self) private var model
     @FocusState.Binding var focused: Bool
@@ -21,6 +22,8 @@ struct ComposerView: View {
     @State private var importing = false
     @State private var recorder = VoiceRecorder()
     @State private var slide = CGSize.zero
+    /// The visual size of the round controls; their hit area is never under 44.
+    @ScaledMetric(relativeTo: .body) private var control: CGFloat = 36
     #if os(iOS)
     @State private var shooting = false
     #endif
@@ -29,7 +32,7 @@ struct ComposerView: View {
         if let lock = model.header.lock {
             LockedComposer(lock: lock)
         } else {
-            VStack(spacing: Space.tight) {
+            AnotherGlassGroup { VStack(spacing: Space.tight) {
                 if !model.mentionSuggestions.isEmpty { suggestions }
                 VStack(alignment: .leading, spacing: Space.small) {
                     modeBanner
@@ -38,7 +41,7 @@ struct ComposerView: View {
                 }
                 .padding(Space.small)
                 .anotherGlass(in: .rect(cornerRadius: 24))
-            }
+            } }
             .padding(.horizontal, Space.small)
             .padding(.bottom, Space.small)
             .onChange(of: text) { _, new in
@@ -80,11 +83,15 @@ struct ComposerView: View {
                     Button { shooting = true } label: { Label { Text("Camera", bundle: .module) } icon: { Image(systemName: "camera") } }
                 }
                 #endif
-                Button { importing = true } label: { Label { Text("File", bundle: .module) } icon: { Image(systemName: "doc") } }
+                if model.filesAllowed {
+                    Button { importing = true } label: { Label { Text("File", bundle: .module) } icon: { Image(systemName: "doc") } }
+                }
             } label: {
                 Image(systemName: "plus")
                     .font(.title3.weight(.medium))
-                    .frame(width: 36, height: 36)
+                    .frame(width: control, height: control)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(.rect)
             }
             .menuIndicator(.hidden)
             #if os(macOS)
@@ -105,9 +112,10 @@ struct ComposerView: View {
             .padding(.vertical, 8)
             .accessibilityIdentifier("composer.field")
             #if os(macOS)
-            // Return sends; Shift-Return or Option-Return is a new line.
+            // Return sends; Shift-Return or Option-Return is a new line; while
+            // an input method composes (marked text), Return is the input method's.
             .onKeyPress(.return, phases: .down) { press in
-                if press.modifiers.contains(.shift) || press.modifiers.contains(.option) { return .ignored }
+                if press.modifiers.contains(.shift) || press.modifiers.contains(.option) || Platform.isComposingText { return .ignored }
                 Task { await model.send() }
                 return .handled
             }
@@ -118,7 +126,7 @@ struct ComposerView: View {
                 Image(systemName: "lock.fill")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .frame(height: 36)
+                    .frame(height: 44)
                     .accessibilityLabel(Text("Encrypted", bundle: .module))
             }
 
@@ -127,23 +135,57 @@ struct ComposerView: View {
                     Image(systemName: model.composer.mode.isEdit ? "checkmark" : "arrow.up")
                         .font(.body.weight(.bold))
                         .foregroundStyle(.onAccent)
-                        .frame(width: 36, height: 36)
+                        .frame(width: control, height: control)
                         .background(.accent, in: .circle)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .keyboardShortcut(.return, modifiers: .command)
-                .accessibilityLabel(Text("Send", bundle: .module))
+                .contextMenu {
+                    if !model.composer.mode.isEdit {
+                        Button { Task { await model.send(silent: true) } } label: {
+                            Label { Text("Send without sound", bundle: .module) } icon: { Image(systemName: "bell.slash") }
+                        }
+                    }
+                }
+                .accessibilityLabel(model.composer.mode.isEdit ? Text("Save", bundle: .module) : Text("Send", bundle: .module))
                 .accessibilityIdentifier("composer.send")
             } else {
-                Image(systemName: "mic")
-                    .font(.title3)
-                    .frame(width: 36, height: 36)
-                    .contentShape(.rect)
-                    .gesture(recordGesture)
-                    .accessibilityLabel(Text("Hold to record a voice message", bundle: .module))
-                    .accessibilityIdentifier("composer.mic")
+                microphone
             }
         }
+    }
+
+    private var micGlyph: some View {
+        Image(systemName: "mic")
+            .font(.title3)
+            .frame(width: control, height: control)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(.rect)
+    }
+
+    /// Hold to record on a phone; a click on the Mac, and VoiceOver's
+    /// activation, record until Send or Cancel (the locked mode).
+    @ViewBuilder private var microphone: some View {
+        #if os(macOS)
+        Button(action: recordLocked) { micGlyph }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Record a voice message", bundle: .module))
+            .accessibilityIdentifier("composer.mic")
+        #else
+        micGlyph
+            .gesture(recordGesture)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(Text("Record a voice message", bundle: .module))
+            .accessibilityHint(Text("Records until you send or cancel it. Without VoiceOver, hold to record.", bundle: .module))
+            .accessibilityAction { recordLocked() }
+            .accessibilityIdentifier("composer.mic")
+        #endif
+    }
+
+    private func recordLocked() {
+        Task { if await recorder.start() { recorder.lock() } }
     }
 
     /// Hold to record; up past 60 points keeps it on, left past 80 throws it away.
@@ -170,10 +212,13 @@ struct ComposerView: View {
             Text(verbatim: duration(recorder.elapsed)).monospacedDigit()
             Spacer()
             if recorder.phase == .locked {
-                Button(role: .destructive) { recorder.cancel() } label: { Image(systemName: "trash") }
+                Button(role: .destructive) { recorder.cancel() } label: { Image(systemName: "trash").frame(minWidth: 44, minHeight: 44).contentShape(.rect) }
+                    .buttonStyle(.plain)
                     .accessibilityLabel(Text("Cancel", bundle: .module))
                 Button { finishRecording() } label: {
-                    Image(systemName: "arrow.up").font(.body.weight(.bold)).foregroundStyle(.onAccent).frame(width: 36, height: 36).background(.accent, in: .circle)
+                    Image(systemName: "arrow.up").font(.body.weight(.bold)).foregroundStyle(.onAccent)
+                        .frame(width: control, height: control).background(.accent, in: .circle)
+                        .frame(minWidth: 44, minHeight: 44).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text("Send", bundle: .module))
@@ -184,7 +229,7 @@ struct ComposerView: View {
                     .offset(x: min(0, slide.width))
             }
         }
-        .frame(minHeight: 36)
+        .frame(minHeight: 44)
     }
 
     private func finishRecording() {
@@ -211,10 +256,12 @@ struct ComposerView: View {
         return HStack(spacing: Space.small) {
             Image(systemName: symbol).foregroundStyle(.accent)
             QuoteView(author: title, tint: .accent, snippet: Snippet(preview.text, symbol: preview.symbol), filled: false)
-            Button { model.cancelMode() } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
-                .buttonStyle(.plain)
-                .keyboardShortcut(.cancelAction)
-                .accessibilityLabel(Text("Cancel", bundle: .module))
+            Button { model.cancelMode() } label: {
+                Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).frame(minWidth: 44, minHeight: 44).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut(.cancelAction)
+            .accessibilityLabel(Text("Cancel", bundle: .module))
         }
         .padding(.horizontal, Space.tight)
     }
@@ -229,14 +276,16 @@ struct ComposerView: View {
                         .overlay(alignment: .topTrailing) {
                             Button { model.composer.files.removeAll { $0.id == file.id } } label: {
                                 Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                                    .frame(width: 44, height: 44).contentShape(.rect)
                             }
                             .buttonStyle(.plain)
-                            .offset(x: 4, y: -4)
+                            .offset(x: 14, y: -14)
                             .accessibilityLabel(Text("Remove", bundle: .module))
                         }
                 }
             }
-            .padding(.top, 4)
+            .padding(.top, 14)
+            .padding(.trailing, 14)
         }
         .scrollIndicators(.hidden)
     }
@@ -250,9 +299,10 @@ struct ComposerView: View {
                         Text(verbatim: member.nick)
                         Spacer()
                     }
-                    .contentShape(.rect)
                     .padding(.horizontal, Space.medium)
                     .padding(.vertical, Space.tight)
+                    .frame(minHeight: 44)
+                    .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
             }
@@ -301,26 +351,128 @@ private extension Composer.Mode {
     }
 }
 
-/// Why one cannot write here, where the field would be.
+/// Why one cannot write here, where the field would be, and the way back:
+/// Unblock, or Join a room we are out of (asking for a password or another
+/// nick when the room said so). A ban or a room that is gone has none.
 private struct LockedComposer: View {
     let lock: ChatHeader.Lock
+    @Environment(ConversationModel.self) private var model
+    @State private var asking: RoomRefusal?
+    @State private var answer = ""
 
     var body: some View {
-        Label {
+        HStack(spacing: Space.medium) {
+            Label { reason } icon: { Image(systemName: symbol) }
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
             switch lock {
-            case .blocked: Text("You blocked this contact. Unblock them to write.", bundle: .module)
-            case .notJoined: Text("You are not in this group.", bundle: .module)
-            case .readOnly: Text("Only some members may write here.", bundle: .module)
-            case .offline: Text("Waiting for the connection…", bundle: .module)
+            case .blocked:
+                Button { Task { await model.unblock() } } label: { Text("Unblock", bundle: .module) }
+                    .prominentButton()
+                    .accessibilityIdentifier("composer.unblock")
+
+            case .notJoined where model.header.roomExit?.isFinal != true:
+                Button(action: join) { Text("Join", bundle: .module) }
+                    .prominentButton()
+                    .accessibilityIdentifier("composer.join")
+
+            default:
+                EmptyView()
             }
-        } icon: {
-            Image(systemName: lock == .offline ? "wifi.slash" : "lock")
         }
-        .font(.footnote)
-        .foregroundStyle(.secondary)
-        .frame(maxWidth: .infinity)
         .padding(Space.medium)
         .anotherGlass(in: .rect(cornerRadius: 24))
         .padding(Space.small)
+        .alert(asking == .password ? Text("Password", bundle: .module) : Text("Your nickname in this group", bundle: .module), isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } })) {
+            if asking == .password {
+                SecureField(text: $answer) { Text("Password", bundle: .module) }
+            } else {
+                TextField(text: $answer) { Text("Nickname", bundle: .module) }
+            }
+            Button(role: .cancel) {} label: { Text("Cancel", bundle: .module) }
+            Button {
+                let words = answer.trimmingCharacters(in: .whitespacesAndNewlines)
+                let password = asking == .password
+                Task {
+                    if password {
+                        await model.rejoin(password: words)
+                    } else if !words.isEmpty {
+                        await model.rejoin(nick: words)
+                    }
+                }
+            } label: { Text("Join", bundle: .module) }
+        } message: {
+            reason
+        }
+    }
+
+    private func join() {
+        if case .refused(let refusal) = model.header.roomExit, refusal == .password || refusal == .nickTaken {
+            answer = ""
+            asking = refusal
+        } else {
+            Task { await model.rejoin() }
+        }
+    }
+
+    private var symbol: String {
+        switch lock {
+        case .offline: "wifi.slash"
+        case .blocked: "hand.raised"
+        default: "lock"
+        }
+    }
+
+    private var reason: Text {
+        switch lock {
+        case .blocked: Text("You blocked this contact.", bundle: .module)
+        case .notJoined: Text(verbatim: Self.text(model.header.roomExit ?? .left))
+        case .readOnly: Text("Only some members may write here.", bundle: .module)
+        case .offline: Text("Waiting for the connection…", bundle: .module)
+        }
+    }
+
+    /// Why we are out of the room, with who did it and their words when the room said.
+    static func text(_ exit: RoomExit) -> String {
+        switch exit {
+        case .left:
+            return String(localized: "You are not in this group.", bundle: .module)
+
+        case .kicked(let actor, let reason):
+            return (actor.isEmpty ? String(localized: "You were removed from this group.", bundle: .module) : String(localized: "\(actor) removed you from this group.", bundle: .module)) + quoted(reason)
+
+        case .banned(let actor, let reason):
+            return (actor.isEmpty ? String(localized: "You were banned from this group.", bundle: .module) : String(localized: "\(actor) banned you from this group.", bundle: .module)) + quoted(reason)
+
+        case .destroyed(let reason):
+            return String(localized: "This group was closed.", bundle: .module) + quoted(reason)
+
+        case .membershipRevoked:
+            return String(localized: "Your membership of this group was taken away.", bundle: .module)
+
+        case .becameMembersOnly:
+            return String(localized: "This group is now for members only.", bundle: .module)
+
+        case .serviceShutdown:
+            return String(localized: "The group service shut down.", bundle: .module)
+
+        case .refused(let refusal):
+            switch refusal {
+            case .password: return String(localized: "This group needs a password.", bundle: .module)
+            case .nickTaken: return String(localized: "Someone in this group already uses your nickname.", bundle: .module)
+            case .membersOnly: return String(localized: "This group is for members only.", bundle: .module)
+            case .banned: return String(localized: "You are banned from this group.", bundle: .module)
+            case .notFound: return String(localized: "This group does not exist.", bundle: .module)
+            case .unavailable: return String(localized: "The group is not taking anyone right now.", bundle: .module)
+            case .timeout: return String(localized: "The group did not answer.", bundle: .module)
+            case .notAllowed: return String(localized: "The server does not allow this.", bundle: .module)
+            case .other(let words): return words.isEmpty ? String(localized: "Could not join the group.", bundle: .module) : String(localized: "Could not join: \(words)", bundle: .module)
+            }
+        }
+    }
+
+    private static func quoted(_ reason: String) -> String {
+        reason.isEmpty ? "" : " “\(reason)”"
     }
 }

@@ -121,15 +121,36 @@ public struct GroupCall: Hashable, Sendable {
     }
 }
 
+/// A refusal to say until it is dismissed: a call not placed (busy, no
+/// permission, the server said no) or a ringing call that could not be answered.
+public struct CallNotice: Hashable, Sendable {
+    public enum Kind: Hashable, Sendable {
+        case notPlaced, notAnswered
+    }
+
+    public var kind: Kind
+    /// The app's or the backend's words.
+    public var text: String
+
+    public init(_ kind: Kind, _ text: String) {
+        (self.kind, self.text) = (kind, text)
+    }
+}
+
 /// Everything the call screens show: the call, the group call, and a
-/// refusal to say once (a call not placed, a permission denied).
+/// refusal to say once.
 public struct CallsState: Hashable, Sendable {
     public var call: OngoingCall?
     public var group: GroupCall?
-    public var notice: String?
+    public var notice: CallNotice?
 
-    public init(call: OngoingCall? = nil, group: GroupCall? = nil, notice: String? = nil) {
+    public init(call: OngoingCall? = nil, group: GroupCall? = nil, notice: CallNotice? = nil) {
         (self.call, self.group, self.notice) = (call, group, notice)
+    }
+
+    /// A call or group call is under way (an ended call still on the screen is not).
+    public var isLive: Bool {
+        group != nil || call.map { !$0.isOver } ?? false
     }
 }
 

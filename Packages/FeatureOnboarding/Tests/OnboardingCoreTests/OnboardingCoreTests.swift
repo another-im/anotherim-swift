@@ -66,6 +66,93 @@ struct SignInModelTests {
         #expect(model.signedIn == "testman001@another.im")
     }
 
+    @Test func anAccountAlreadyOnThisDeviceIsRefusedBeforeAnythingIsSent() async {
+        var client = OnboardingClient.fixture()
+        var sent = 0
+        var removed: [String] = []
+        client.accounts = { [Account(jid: "testman001@another.im", name: "testman001", connection: .disabled)] }
+        client.signIn = { _, _, _ in
+            sent += 1
+            return AsyncStream { $0.yield(.authFailed); $0.finish() }
+        }
+        client.oauthBegin = { _, _ in
+            sent += 1
+            throw CancellationError()
+        }
+        client.signInWithLink = { _ in
+            sent += 1
+            return "testman001@another.im"
+        }
+        client.remove = { removed.append($0) }
+        let model = SignInModel(client: client)
+        model.passwordMode = true
+        model.address = "TestMan001@Another.IM"
+        model.password = "wrong"
+        await model.signInWithPassword()
+        #expect(model.banner == .exists(enabled: false))
+
+        model.banner = nil
+        await model.beginOAuth()
+        #expect(model.banner == .exists(enabled: false))
+        #expect(model.oauth == .idle)
+
+        model.banner = nil
+        #expect(await model.signIn(link: "xmpp:testman001@another.im?login;token=t") == nil)
+        #expect(model.banner == .exists(enabled: false))
+
+        #expect(sent == 0)
+        #expect(removed.isEmpty)
+        #expect(!model.isBusy)
+    }
+
+    @Test func aFailedLinkRemovesOnlyAnAccountItAdded() async {
+        var client = OnboardingClient.fixture()
+        var removed: [String] = []
+        let here = "old@example.org"
+        client.accounts = { [Account(jid: here, name: "old")] }
+        client.watch = { _ in AsyncStream { $0.yield(.authFailed); $0.finish() } }
+        client.remove = { removed.append($0) }
+        let model = SignInModel(client: client)
+
+        // A link whose address cannot be read, for an account already here.
+        client.signInWithLink = { _ in here }
+        let unread = SignInModel(client: client)
+        #expect(await unread.signIn(link: "xmpp:?login;token=t") == nil)
+        #expect(unread.banner == .auth)
+        #expect(removed.isEmpty, "the account was here before: it stays")
+
+        #expect(await model.signIn(link: "xmpp:new@example.org?login;token=t") == nil)
+        #expect(model.banner == .auth)
+        #expect(removed == [Fixtures.account], "the fixture's link adds this one")
+    }
+
+    @Test func aSignInWithNoVerdictInTimeFails() async {
+        var client = OnboardingClient.fixture()
+        var removed: [String] = []
+        let silent = AsyncStream.makeStream(of: SignInProgress.self)
+        client.signIn = { _, _, _ in silent.stream }
+        client.remove = { removed.append($0) }
+        let model = SignInModel(client: client)
+        model.timeout = .milliseconds(100)
+        model.passwordMode = true
+        model.address = "testman001"
+        model.password = "any"
+        silent.continuation.yield(.state("waiting"))
+        await model.signInWithPassword()
+        #expect(model.banner == .connection)
+        #expect(removed == ["testman001@another.im"])
+        #expect(!model.isBusy)
+        #expect(model.liveState == nil)
+    }
+
+    @Test func theAccountALoginLinkNames() {
+        #expect(SignInModel.account(inLink: "xmpp:Me@Example.org?login;token=t") == "me@example.org")
+        #expect(SignInModel.account(inLink: "xmpp://auth@host/me%40example.org?login") == "me@example.org")
+        #expect(SignInModel.account(inLink: "xmpp://auth@host/me@example.org/res?login") == "me@example.org")
+        #expect(SignInModel.account(inLink: "xmpp:?login") == nil)
+        #expect(SignInModel.account(inLink: "https://example.org") == nil)
+    }
+
     @Test func addressProblems() {
         let model = SignInModel(client: .fixture())
         model.address = "example.org"
@@ -81,6 +168,34 @@ struct SignInModelTests {
         #expect(await model.signIn(link: "https://example.org") == "That is not a sign-in code or an invitation link.")
         #expect(await model.signIn(link: "xmpp:me@example.org?login;token=t;ua=u;mech=m") == nil)
         #expect(model.signedIn == Fixtures.account)
+    }
+}
+
+@MainActor
+struct WelcomeModelTests {
+    private struct Refusal: Error {}
+
+    @Test func theTurnedOffAccountsAreListedAndTurnedOn() async {
+        var client = OnboardingClient.fixture()
+        var enabled: [String] = []
+        client.accounts = {
+            [Account(jid: "a@example.org", name: "a", connection: .disabled), Account(jid: "b@example.org", name: "b", connection: .offline)]
+        }
+        client.enable = { jid in
+            guard jid == "a@example.org" else { throw Refusal() }
+            enabled.append(jid)
+        }
+        let model = WelcomeModel(client: client)
+        await model.load()
+        #expect(model.disabled.map(\.jid) == ["a@example.org"])
+
+        await model.turnOn("b@example.org")
+        #expect(model.problem != nil)
+        await model.turnOn("a@example.org")
+        #expect(enabled == ["a@example.org"])
+        #expect(model.disabled.isEmpty)
+        #expect(model.problem == nil)
+        #expect(model.enabling == nil)
     }
 }
 

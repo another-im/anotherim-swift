@@ -1,7 +1,186 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Name (optional)" : {
 
+    },
+    "Address, as name@example.org" : {
+
+    },
+    "%lld people" : {
+
+    },
+    "%lld people will be invited." : {
+
+    },
+    "Account" : {
+
+    },
+    "Add" : {
+
+    },
+    "Add a contact by their address, or search for one." : {
+
+    },
+    "Add Contact" : {
+
+    },
+    "Add Members" : {
+
+    },
+    "Address" : {
+
+    },
+    "Address or link" : {
+
+    },
+    "Anyone can find and join it. End-to-end encryption is not available, and only moderators see addresses." : {
+
+    },
+    "Blocked" : {
+
+    },
+    "Browse" : {
+
+    },
+    "Cancel" : {
+
+    },
+    "Contact Requests" : {
+
+    },
+    "Could not list the groups: %@" : {
+
+    },
+    "Create" : {
+
+    },
+    "Description" : {
+
+    },
+    "Directory" : {
+
+    },
+    "End-to-end encryption" : {
+
+    },
+    "Found: %@" : {
+
+    },
+    "Group name" : {
+
+    },
+    "history kept" : {
+
+    },
+    "Join" : {
+
+    },
+    "Join Group" : {
+
+    },
+    "Kind" : {
+
+    },
+    "Looking them up…" : {
+
+    },
+    "members only" : {
+
+    },
+    "Name" : {
+
+    },
+    "Name or address" : {
+
+    },
+    "New Chat" : {
+
+    },
+    "New Group" : {
+
+    },
+    "Next" : {
+
+    },
+    "Nickname" : {
+
+    },
+    "No contacts yet" : {
+
+    },
+    "No requests" : {
+
+    },
+    "Not added" : {
+
+    },
+    "Not created" : {
+
+    },
+    "Not joined" : {
+
+    },
+    "Not loaded" : {
+
+    },
+    "OK" : {
+
+    },
+    "Only invited people can join, and members see each other's addresses." : {
+
+    },
+    "Open" : {
+
+    },
+    "Optional" : {
+
+    },
+    "password" : {
+
+    },
+    "Password" : {
+
+    },
+    "Private group" : {
+
+    },
+    "Public channel" : {
+
+    },
+    "Remove %@" : {
+
+    },
+    "Service" : {
+
+    },
+    "That is not a group address." : {
+
+    },
+    "That is not an address." : {
+
+    },
+    "That service lists no groups." : {
+
+    },
+    "The group is made" : {
+
+    },
+    "Their server answers." : {
+
+    },
+    "Their server cannot be reached: %@" : {
+
+    },
+    "They are asked to share their status with you; you can write to them right away." : {
+
+    },
+    "Write to this address" : {
+
+    },
+    "Your nickname" : {
+
+    }
   },
   "version" : "1.0"
 }

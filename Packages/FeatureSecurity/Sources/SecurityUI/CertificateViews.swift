@@ -23,7 +23,11 @@ public struct CertificatesSection: View {
                     summary(entry).font(.footnote).foregroundStyle(.secondary).textSelection(.enabled)
                 }
                 .accessibilityIdentifier("security.certificate.\(entry.host)")
-                .swipeActions { removeButton(entry.host) }
+                // Asks first: a destructive role would take the row away before the answer.
+                .swipeActions(allowsFullSwipe: false) {
+                    Button { removing = entry.host } label: { Label { Text("Remove", bundle: .module) } icon: { Image(systemName: "trash") } }
+                        .tint(.red)
+                }
                 .contextMenu { removeButton(entry.host) }
             }
             if model.entries.isEmpty {

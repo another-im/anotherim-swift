@@ -81,7 +81,7 @@ public struct MediaGalleryView: View {
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
-            .safeAreaInset(edge: .top) {
+            .modifier(TopBar {
                 Picker(selection: Binding(get: { model.kind }, set: { kind in Task { await model.show(kind) } })) {
                     ForEach(MediaKind.allCases, id: \.self) { kind in title(kind).tag(kind) }
                 } label: {
@@ -91,8 +91,7 @@ public struct MediaGalleryView: View {
                 .labelsHidden()
                 .padding(.horizontal, Space.medium)
                 .padding(.bottom, Space.small)
-                .background(.bar)
-            }
+            })
             .task { await model.load() }
             .mediaViewer($viewing)
             .quickLookPreview($opened)
@@ -123,6 +122,7 @@ public struct MediaGalleryView: View {
                                     .clipped()
                             }
                             .buttonStyle(.plain)
+                            .accessibilityLabel(cellLabel(item))
                             .task { await model.loadMore(after: item) }
                         }
                     } header: {
@@ -195,6 +195,16 @@ public struct MediaGalleryView: View {
             .foregroundStyle(.secondary)
     }
 
+    /// A grid cell to VoiceOver: what it is, who sent it, when.
+    private func cellLabel(_ item: MediaItem) -> Text {
+        let kind = switch item.attachment?.kind {
+        case .video, .videoNote: String(localized: "Video", bundle: .module)
+        case .gif: String(localized: "GIF", bundle: .module)
+        default: String(localized: "Photo", bundle: .module)
+        }
+        return Text(verbatim: [kind, item.message.sender.name, item.date.formatted(date: .abbreviated, time: .shortened)].filter { !$0.isEmpty }.joined(separator: ", "))
+    }
+
     private func month(_ date: Date) -> some View {
         Text(verbatim: date.formatted(.dateTime.month(.wide).year())).font(.subheadline.weight(.semibold))
     }
@@ -233,6 +243,20 @@ public struct MediaGalleryView: View {
         case .files: "doc"
         case .voice: "waveform"
         case .links: "link"
+        }
+    }
+}
+
+/// A bar over the top edge: the system's (its scroll edge) on 26 and
+/// later, an inset on the bar's material before.
+private struct TopBar<Bar: View>: ViewModifier {
+    @ViewBuilder let bar: () -> Bar
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26, macOS 26, *) {
+            content.safeAreaBar(edge: .top, content: bar)
+        } else {
+            content.safeAreaInset(edge: .top) { bar().background(.bar) }
         }
     }
 }
@@ -297,7 +321,7 @@ public struct MediaStrip: View {
             MediaGalleryView(model: MediaGalleryModel(chat: model.chat, client: model.client))
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button { showsAll = false } label: { Text("Done", bundle: .module) }
+                        CloseButton(fallback: Text("Done", bundle: .module)) { showsAll = false }
                     }
                 }
         }

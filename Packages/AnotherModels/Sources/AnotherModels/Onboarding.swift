@@ -45,12 +45,17 @@ public enum RegistrationEvent: Equatable, Sendable {
 
 /// Signing in and signing up, as the onboarding needs them.
 public struct OnboardingClient: Sendable {
+    /// The accounts on this device; a turned-off one's connection is `.disabled`.
+    public var accounts: @MainActor @Sendable () async throws -> [Account]
+    /// Turn a turned-off account on again.
+    public var enable: @MainActor @Sendable (_ jid: String) async throws -> Void
     /// Add and enable the account, then follow its connection. The stream
-    /// ends on `.connected` or a failure; the caller removes a failed one.
+    /// ends on `.connected` or a failure; the caller removes a failed one it created.
     public var signIn: @MainActor @Sendable (_ jid: String, _ password: String, _ server: ServerChoice) -> AsyncStream<SignInProgress>
-    /// The account's connection, for one OAuth already added and enabled.
+    /// The account's connection, for one OAuth or a link already added and enabled.
     public var watch: @MainActor @Sendable (_ jid: String) -> AsyncStream<SignInProgress>
-    /// Take a failed sign-in's account away again.
+    /// Take a failed sign-in's account away again, history and keys and all:
+    /// only for an account the sign-in itself added.
     public var remove: @MainActor @Sendable (_ jid: String) async -> Void
     /// The account is signed in: the app may show it.
     public var finish: @MainActor @Sendable (_ jid: String) async -> Void
@@ -58,7 +63,7 @@ public struct OnboardingClient: Sendable {
     public var oauthBegin: @MainActor @Sendable (_ jid: String, _ redirect: String) async throws -> URL
     /// The page came back to `url`: the account is added and enabled; answers its address.
     public var oauthFinish: @MainActor @Sendable (_ jid: String, _ url: URL) async throws -> String
-    /// Sign in with a device-link code (`xmpp:…?login`); answers the address.
+    /// Add and enable the account a device-link code (`xmpp:…?login`) names; answers the address.
     public var signInWithLink: @MainActor @Sendable (_ uri: String) async throws -> String
     public var registerStart: @MainActor @Sendable (_ token: String, _ server: ServerChoice) async -> Void
     public var registerEvents: @MainActor @Sendable (_ token: String) -> AsyncStream<RegistrationEvent>
@@ -72,6 +77,8 @@ public struct OnboardingClient: Sendable {
     public var version: @MainActor @Sendable () -> String
 
     public init(
+        accounts: @escaping @MainActor @Sendable () async throws -> [Account],
+        enable: @escaping @MainActor @Sendable (String) async throws -> Void,
         signIn: @escaping @MainActor @Sendable (String, String, ServerChoice) -> AsyncStream<SignInProgress>,
         watch: @escaping @MainActor @Sendable (String) -> AsyncStream<SignInProgress>,
         remove: @escaping @MainActor @Sendable (String) async -> Void,
@@ -88,6 +95,8 @@ public struct OnboardingClient: Sendable {
         registerCancel: @escaping @MainActor @Sendable (String) async -> Void,
         version: @escaping @MainActor @Sendable () -> String
     ) {
+        self.accounts = accounts
+        self.enable = enable
         self.signIn = signIn
         self.watch = watch
         self.remove = remove

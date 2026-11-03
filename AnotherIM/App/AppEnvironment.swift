@@ -40,7 +40,11 @@ enum RootState: Equatable {
 /// split is moved on the person's first unlock after the update.
 @MainActor
 final class AppEnvironment: ObservableObject {
-    @Published private(set) var rootState: RootState
+    @Published private(set) var rootState: RootState {
+        // The system's notification question waits for the chats: at
+        // launch it came over the PIN setup of a fresh install.
+        didSet { if rootState == .main { requestNotificationAuthorization() } }
+    }
     @Published private(set) var accountsRevision: UInt64 = 0
     @Published private(set) var clientScopeRevision: UInt64 = 0
     @Published private(set) var privacySettings: AppPrivacySettings
@@ -62,6 +66,7 @@ final class AppEnvironment: ObservableObject {
     private var bootstrapTask: Task<Void, Never>?
     private var runtimeEventTask: Task<Void, Never>?
     private var regularPushTokenHex: String?
+    private var notificationAuthorizationRequested = false
     private var voIPPushTokenHex: String?
 
     private let runtime: XMPPRuntime?
@@ -913,19 +918,29 @@ extension AppEnvironment {
 
 // MARK: - Push notifications
 extension AppEnvironment {
+    /// The APNs token, at launch: it needs no permission. Showing
+    /// notifications is asked for once the chats show
+    /// (`requestNotificationAuthorization`).
     func bootstrapPushNotifications() async {
-        do {
-            let granted = try await UNUserNotificationCenter.current().requestAuthorization(
-                options: [.alert, .sound, .badge]
-            )
-            logger.log("[push]", .trace, "notification authorization completed", ["granted": String(granted)])
-        } catch {
-            logger.log("[push]", .error, "notification authorization failed", ["error": String(describing: error)])
-        }
         #if os(iOS)
         UIApplication.shared.registerForRemoteNotifications()
         #endif
         logger.log("[push]", .trace, "APNs registration requested")
+    }
+
+    /// Once a run, when the root first becomes the chats; the system asks
+    /// only the first time, after a sign-in rather than over the PIN setup.
+    func requestNotificationAuthorization() {
+        guard !notificationAuthorizationRequested else { return }
+        notificationAuthorizationRequested = true
+        Task {
+            do {
+                let granted = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+                logger.log("[push]", .trace, "notification authorization completed", ["granted": String(granted)])
+            } catch {
+                logger.log("[push]", .error, "notification authorization failed", ["error": String(describing: error)])
+            }
+        }
     }
 
     func registerPushToken(_ token: Data) async {

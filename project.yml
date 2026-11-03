@@ -89,6 +89,7 @@ targets:
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
         NSPhotoLibraryUsageDescription: Allow another.im to access photos and videos you choose to send as attachments
+        PHPhotoLibraryPreventAutomaticLimitedAccessAlert: true
         NSCameraUsageDescription: Allow another.im to use the camera for attachment photos, videos and video calls
         NSMicrophoneUsageDescription: Allow another.im to use the microphone for audio and video calls
         NSLocalNetworkUsageDescription: Allow another.im to reach devices on your local network, so a call between two phones on the same Wi-Fi connects directly
@@ -283,6 +284,9 @@ targets:
     type: application
     platform: macOS
     deploymentTarget: "15.0"
+    # A shared scheme of its own: one Xcode autocreated stops being made
+    # once Xcode has marked it suppressed, and `make app-macos` needs it.
+    scheme: {}
     info:
       path: AnotherIM/Mac/Info.plist
       properties:

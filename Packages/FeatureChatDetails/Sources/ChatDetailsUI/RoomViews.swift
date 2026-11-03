@@ -15,6 +15,30 @@ func rankText(_ rank: Occupant.Rank) -> Text? {
     }
 }
 
+/// A rank as the heading of the member list's group of it.
+func rankGroupTitle(_ rank: Occupant.Rank) -> Text {
+    switch rank {
+    case .owner: Text("Owners", bundle: .module)
+    case .admin: Text("Admins", bundle: .module)
+    case .moderator: Text("Moderators", bundle: .module)
+    case .reader: Text("Readers", bundle: .module)
+    case .member, .none: Text("Members", bundle: .module)
+    }
+}
+
+/// The "Not done" alert over a sheet, where the page's own cannot be seen.
+struct ErrorAlert: ViewModifier {
+    let model: ChatDetailsModel
+
+    func body(content: Content) -> some View {
+        content.alert(Text("Not done", bundle: .module), isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
+            Button(role: .cancel) {} label: { Text("OK", bundle: .module) }
+        } message: {
+            Text(verbatim: model.error ?? "")
+        }
+    }
+}
+
 /// Someone a member card is about: present (by nick) or on the member list only.
 struct MemberTarget: Identifiable {
     var id: String
@@ -37,7 +61,7 @@ struct MemberTarget: Identifiable {
 }
 
 /// One of a room's people: who, a chat with them, and what we may do to them;
-/// a removal or ban asks first and takes a reason.
+/// a removal or ban asks first and takes a reason, handing over the room asks first.
 struct MemberCard: View {
     let target: MemberTarget
     let model: ChatDetailsModel
@@ -75,7 +99,9 @@ struct MemberCard: View {
                 if !plain.isEmpty {
                     Section {
                         ForEach(plain, id: \.self) { action in
-                            Button { run(action) } label: { title(action) }
+                            Button {
+                                if action.asksFirst { confirming = action } else { run(action) }
+                            } label: { title(action) }
                         }
                     } header: {
                         Text("Role", bundle: .module)
@@ -101,16 +127,23 @@ struct MemberCard: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: { Text("Done", bundle: .module) }
+                    CloseButton(fallback: Text("Done", bundle: .module)) { dismiss() }
                 }
             }
             .alert(confirming.map(title) ?? Text(verbatim: ""), isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }), presenting: confirming) { action in
-                TextField(text: $reason) { Text("Reason (optional)", bundle: .module) }
+                if action.isDestructive {
+                    TextField(text: $reason) { Text("Reason (optional)", bundle: .module) }
+                }
                 Button(role: .cancel) {} label: { Text("Cancel", bundle: .module) }
-                Button(role: .destructive) { run(action) } label: { title(action) }
-            } message: { _ in
-                Text(verbatim: target.name)
+                Button(role: action.isDestructive ? .destructive : nil) { run(action) } label: { title(action) }
+            } message: { action in
+                switch action {
+                case .makeOwner: Text("\(target.name) will be able to do everything you can, and you cannot take it back.", bundle: .module)
+                case .makeAdmin: Text("\(target.name) will be able to manage the group's members and settings.", bundle: .module)
+                default: Text(verbatim: target.name)
+                }
             }
+            .modifier(ErrorAlert(model: model))
         }
         #if os(macOS)
         .frame(minWidth: 360, minHeight: 420)
@@ -142,12 +175,17 @@ struct MemberCard: View {
     }
 }
 
-/// The room's settings form as the server gives it; Save sends what changed.
+/// The room's settings form as the server gives it; Save sends what changed,
+/// and changes are not dropped without asking.
 struct RoomSettingsSheet: View {
     let model: ChatDetailsModel
     @Environment(\.dismiss) private var dismiss
     @State private var form: DataForm?
     @State private var answers: [String: [String]] = [:]
+    @State private var original: [String: [String]] = [:]
+    @State private var discarding = false
+
+    private var isChanged: Bool { form != nil && answers != original }
 
     var body: some View {
         NavigationStack {
@@ -170,26 +208,29 @@ struct RoomSettingsSheet: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button { dismiss() } label: { Text("Cancel", bundle: .module) }
+                    CloseButton(fallback: Text("Cancel", bundle: .module)) {
+                        if isChanged { discarding = true } else { dismiss() }
+                    }
+                    .confirmationDialog(Text("Discard changes?", bundle: .module), isPresented: $discarding, titleVisibility: .visible) {
+                        Button(role: .destructive) { dismiss() } label: { Text("Discard Changes", bundle: .module) }
+                    }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button {
+                    ConfirmButton(Text("Save", bundle: .module)) {
                         Task { if await model.saveRoomForm(answers) { dismiss() } }
-                    } label: { Text("Save", bundle: .module) }
-                    .disabled(form == nil || model.isWorking)
+                    }
+                    .disabled(!isChanged || model.isWorking)
                 }
             }
+            .interactiveDismissDisabled(isChanged)
             .task {
                 guard form == nil else { return }
                 guard let loaded = await model.roomForm() else { return dismiss() }
                 answers = Dictionary(loaded.fields.map { ($0.variable, $0.values) }, uniquingKeysWith: { first, _ in first })
+                original = answers
                 form = loaded
             }
-            .alert(Text("Not done", bundle: .module), isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
-                Button(role: .cancel) {} label: { Text("OK", bundle: .module) }
-            } message: {
-                Text(verbatim: model.error ?? "")
-            }
+            .modifier(ErrorAlert(model: model))
         }
         #if os(macOS)
         .frame(minWidth: 460, minHeight: 520)
@@ -228,9 +269,10 @@ struct BannedSheet: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: { Text("Done", bundle: .module) }
+                    CloseButton(fallback: Text("Done", bundle: .module)) { dismiss() }
                 }
             }
+            .modifier(ErrorAlert(model: model))
         }
         #if os(macOS)
         .frame(minWidth: 360, minHeight: 360)

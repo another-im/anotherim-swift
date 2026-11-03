@@ -35,6 +35,12 @@ struct ColorCatalogTests {
         #expect(contrast(try color("status/negative", dark: true), RGB(0x1C / 255, 0x1C / 255, 0x1E / 255)) >= 4.5)
     }
 
+    /// The call bar's and Accept's white on their green.
+    @Test func whiteIsReadableOnPositiveFill() throws {
+        #expect(contrast(try color("status/positiveFill", dark: false), RGB(1, 1, 1)) >= 4.5)
+        #expect(contrast(try color("status/positiveFill", dark: true), RGB(1, 1, 1)) >= 4.5)
+    }
+
     /// Every `Color("name", bundle: .module)` in the sources, and every tone's
     /// three sets, is in the catalog.
     @Test func everyNamedColorExists() throws {

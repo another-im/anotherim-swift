@@ -10,28 +10,37 @@ import UniformTypeIdentifiers
 /// banners (a pinned message, a stranger, no encryption, keys to review),
 /// the transcript over the wallpaper, the composer on the glass, and the
 /// selection's bar in its place while choosing. What leaves the feature is
-/// a callback: the info, a call, the chats to forward to.
+/// a callback: the info, a call, the chats to forward to, a room member's
+/// card or a chat with them alone.
 public struct ConversationView: View {
     @State private var model: ConversationModel
     let onInfo: () -> Void
     let onCall: (Bool) -> Void
     let recipientPicker: (@escaping ([ChatID]) -> Void) -> AnyView
     let onOpenMedia: ((MessageItem, Int) -> Void)?
+    let onOpenMember: (String) -> Void
+    let onMessagePrivately: (String) -> Void
     @AppStorage(Wallpaper.storageKey) private var wallpaper = Wallpaper.plain
     @FocusState private var focused: Bool
     @State private var forwarding: [MessageItem]?
     @State private var info: MessageItem?
     @State private var reacting: MessageItem?
     @State private var searching = false
+    @State private var deletingSelection = false
+    @State private var blockingStranger = false
 
     /// `jumpTo`: land on this message (a search hit) rather than the newest.
+    /// `onOpenMember`: a room member's card, by nick; `onMessagePrivately`: a
+    /// chat with a room member alone, by their address.
     public init(
         model: ConversationModel,
         jumpTo: Int64? = nil,
         onInfo: @escaping () -> Void = {},
         onCall: @escaping (Bool) -> Void = { _ in },
         recipientPicker: @escaping (@escaping ([ChatID]) -> Void) -> AnyView = { _ in AnyView(EmptyView()) },
-        onOpenMedia: ((MessageItem, Int) -> Void)? = nil
+        onOpenMedia: ((MessageItem, Int) -> Void)? = nil,
+        onOpenMember: @escaping (String) -> Void = { _ in },
+        onMessagePrivately: @escaping (String) -> Void = { _ in }
     ) {
         _model = State(initialValue: model)
         self.jumpTo = jumpTo
@@ -39,23 +48,31 @@ public struct ConversationView: View {
         self.onCall = onCall
         self.recipientPicker = recipientPicker
         self.onOpenMedia = onOpenMedia
+        self.onOpenMember = onOpenMember
+        self.onMessagePrivately = onMessagePrivately
     }
 
     private let jumpTo: Int64?
 
     public var body: some View {
         TranscriptView(onCall: onCall)
-            .safeAreaInset(edge: .top, spacing: 0) { banners }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
+            .modifier(EdgeBar(edge: .top) { banners })
+            .modifier(EdgeBar(edge: .bottom) {
                 if model.selection != nil { selectionBar } else { ComposerView(focused: $focused) }
-            }
+            })
             .background { WallpaperBackground(wallpaper).ignoresSafeArea() }
             .environment(model)
             .environment(\.messageActions, MessageActions(
                 forward: { forwarding = [$0] },
                 openMedia: onOpenMedia,
                 info: { info = $0 },
-                moreReactions: { reacting = $0 }
+                moreReactions: { reacting = $0 },
+                openMember: onOpenMember,
+                messagePrivately: onMessagePrivately,
+                mention: { nick in
+                    model.mention(nick)
+                    focused = true
+                }
             ))
             .toolbar { toolbar }
             .navigationTitle(model.header.title)
@@ -71,6 +88,7 @@ public struct ConversationView: View {
                 if let jumpTo {
                     Task { await model.window.jump(to: .key(jumpTo)) }
                 }
+                if model.focusesOnOpen { focused = true }
                 await model.run()
             }
             .onDisappear { model.close() }
@@ -83,6 +101,16 @@ public struct ConversationView: View {
             } message: {
                 Text(verbatim: model.error ?? "")
             }
+            .alert(noticeTitle, isPresented: Binding(get: { model.notice != nil }, set: { if !$0 { model.notice = nil } })) {
+                Button(role: .cancel) {} label: { Text("OK", bundle: .module) }
+            } message: {
+                noticeMessage
+            }
+            .focusedSceneValue(\.conversationCommands, ConversationCommands(
+                editLast: { if let last = model.lastOwnEditable, model.composer.text.isEmpty { model.startEditing(last) } },
+                search: { searching = true },
+                focusComposer: { focused = true }
+            ))
             .sheet(item: $info) { message in
                 MessageInfoView(message: message).environment(model)
             }
@@ -101,27 +129,35 @@ public struct ConversationView: View {
                     model.selection = nil
                 }
             }
+            #if os(iOS)
             .background { shortcuts }
+            #endif
     }
 
     // MARK: Header
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .principal) {
-            Button(action: onInfo) {
-                PeerHeader(Text(verbatim: model.header.isSelf ? String(localized: "Saved messages", bundle: .module) : model.header.title), subtitle: subtitle, avatar: avatar, size: .compact)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("conversation.header")
-        }
+        ToolbarItem(placement: .principal) { headerButton }
+        // The calls together; search (the Mac: the info) apart, a fixed gap between on 26.
         ToolbarItemGroup(placement: .primaryAction) {
-            if model.selection == nil, model.header.callable, !model.header.isRoom, !model.header.isSelf {
+            if model.selection == nil, model.canCall {
                 Button { onCall(false) } label: { Label { Text("Audio call", bundle: .module) } icon: { Image(systemName: "phone") } }
                     .accessibilityIdentifier("conversation.audio")
                 Button { onCall(true) } label: { Label { Text("Video call", bundle: .module) } icon: { Image(systemName: "video") } }
                     .accessibilityIdentifier("conversation.video")
             }
+            if model.selection == nil, model.canGroupCall {
+                Button { Task { await model.groupCall(video: false) } } label: {
+                    Label { Text(model.header.roomCall == nil ? "Group call" : "Join call", bundle: .module) } icon: { Image(systemName: "phone") }
+                }
+                .accessibilityIdentifier("conversation.groupcall")
+            }
+        }
+        if #available(iOS 26, macOS 26, *), model.selection == nil, model.canCall || model.canGroupCall {
+            ToolbarSpacer(.fixed, placement: .primaryAction)
+        }
+        ToolbarItem(placement: .primaryAction) {
             #if os(macOS)
             Button(action: onInfo) { Label { Text("Info", bundle: .module) } icon: { Image(systemName: "info.circle") } }
             #else
@@ -131,6 +167,16 @@ public struct ConversationView: View {
             }
             #endif
         }
+    }
+
+    private var headerButton: some View {
+        Button(action: onInfo) {
+            PeerHeader(Text(verbatim: model.header.isSelf ? String(localized: "Saved messages", bundle: .module) : model.header.title), subtitle: subtitle, avatar: avatar, size: .compact)
+                // The bar sizes its title view by the ideal width; without it a name is cut short.
+                .fixedSize(horizontal: true, vertical: false)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("conversation.header")
     }
 
     private var avatar: Avatar {
@@ -159,6 +205,17 @@ public struct ConversationView: View {
     @ViewBuilder
     private var banners: some View {
         VStack(spacing: 0) {
+            if let call = model.header.roomCall, !call.joined, model.header.lock == nil {
+                Banner(Text("\(call.count) in it", bundle: .module), title: Text("Call in progress", bundle: .module), symbol: "phone.fill") {
+                    Button { Task { await model.groupCall(video: false) } } label: { Text("Join", bundle: .module) }
+                        .prominentButton()
+                        .accessibilityIdentifier("conversation.joincall")
+                }
+                .padding(Space.small)
+            }
+            if !model.header.subject.isEmpty {
+                TopicBanner(subject: model.header.subject, onInfo: onInfo)
+            }
             if let pin = model.header.pinned.first {
                 Button { Task { await model.window.jump(to: .key(pin.key)) } } label: {
                     HStack(spacing: Space.small) {
@@ -168,7 +225,7 @@ public struct ConversationView: View {
                     .padding(.horizontal, Space.medium)
                     .padding(.vertical, Space.small)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.bar)
+                    .modifier(BarBackground())
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("conversation.pinned")
@@ -177,15 +234,26 @@ public struct ConversationView: View {
                 Banner(Text("Add them to see when they are online, or block them.", bundle: .module), title: Text("Not in your contacts", bundle: .module), symbol: "person.crop.circle.badge.questionmark") {
                     HStack {
                         Button { Task { await model.addContact() } } label: { Text("Add", bundle: .module) }
-                            .buttonStyle(.borderedProminent)
-                        Button(role: .destructive) { Task { await model.block() } } label: { Text("Block", bundle: .module) }
+                            .prominentButton()
+                        Button(role: .destructive) { blockingStranger = true } label: { Text("Block", bundle: .module) }
                             .buttonStyle(.bordered)
                     }
                 }
                 .padding(Space.small)
+                .confirmationDialog(Text("Block \(model.header.title)?", bundle: .module), isPresented: $blockingStranger, titleVisibility: .visible) {
+                    Button(role: .destructive) { Task { await model.block() } } label: { Text("Block", bundle: .module) }
+                } message: {
+                    Text("They cannot write to you or see your status.", bundle: .module)
+                }
             } else if !model.header.isRoom, !model.header.isSelf, !model.header.encrypted, model.header.lock == nil {
                 Banner(Text("Messages here can be read by the servers on the way.", bundle: .module), title: Text("Not encrypted", bundle: .module), symbol: "lock.open") {
                     Button { Task { await model.setEncrypted(true) } } label: { Text("Encrypt", bundle: .module) }
+                        .buttonStyle(.bordered)
+                }
+                .padding(Space.small)
+            } else if !model.header.isRoom, model.header.encrypted, model.header.noDevices, model.header.lock == nil {
+                Banner(Text("They have no device that takes encrypted messages, so none can be sent.", bundle: .module), title: Text("No devices to encrypt to", bundle: .module), symbol: "lock.slash") {
+                    Button(action: onInfo) { Text("Keys", bundle: .module) }
                         .buttonStyle(.bordered)
                 }
                 .padding(Space.small)
@@ -216,9 +284,16 @@ public struct ConversationView: View {
             Button { forwarding = chosen.filter(model.canForward) } label: { Image(systemName: "arrowshape.turn.up.right") }
                 .disabled(!chosen.contains(where: model.canForward))
                 .accessibilityLabel(Text("Forward", bundle: .module))
-            Button(role: .destructive) { Task { await model.retractSelected() } } label: { Image(systemName: "trash") }
+            Button(role: .destructive) { deletingSelection = true } label: { Image(systemName: "trash") }
                 .disabled(!chosen.contains(where: model.canRetract))
                 .accessibilityLabel(Text("Delete for everyone", bundle: .module))
+        }
+        .confirmationDialog(Text("Delete for everyone?", bundle: .module), isPresented: $deletingSelection, titleVisibility: .visible) {
+            Button(role: .destructive) { Task { await model.retractSelected() } } label: {
+                Text("Delete \(chosen.filter(model.canRetract).count)", bundle: .module)
+            }
+        } message: {
+            Text("The messages are removed for everyone in the chat. Clients that do not support it keep them.", bundle: .module)
         }
         .padding(Space.medium)
         .anotherGlass(in: .rect(cornerRadius: 24))
@@ -241,25 +316,133 @@ public struct ConversationView: View {
             }
         }
     }
+}
+
+extension ConversationView {
+    // MARK: Room notices
+
+    private var noticeTitle: Text {
+        switch model.notice {
+        case .declined(let who, _):
+            let name = who.split(separator: "@").first.map(String.init) ?? who
+            return Text("\(name) declined the invitation", bundle: .module)
+        case .callFailed, nil:
+            return Text("The call could not start", bundle: .module)
+        }
+    }
+
+    private var noticeMessage: Text {
+        switch model.notice {
+        case .declined(_, let reason), .callFailed(let reason): Text(verbatim: reason)
+        case nil: Text(verbatim: "")
+        }
+    }
 
     // MARK: Keys (the Mac)
 
+    #if os(iOS)
+    /// The keys on an iPad's keyboard; the Mac's menus offer `conversationCommands`.
     private var shortcuts: some View {
         Group {
-            Button("") {
+            Button {
                 if let last = model.lastOwnEditable, model.composer.text.isEmpty { model.startEditing(last) }
-            }
-            .keyboardShortcut(.upArrow, modifiers: .command)
-            Button("") { searching = true }
+            } label: { Text("Edit Last Message", bundle: .module) }
+                .keyboardShortcut(.upArrow, modifiers: .command)
+            Button { searching = true } label: { Text("Search in chat", bundle: .module) }
                 .keyboardShortcut("f", modifiers: .command)
-            Button("") { focused = true }
+            Button { focused = true } label: { Text("Go to Message Field", bundle: .module) }
                 .keyboardShortcut("l", modifiers: .command)
         }
         .opacity(0)
         .accessibilityHidden(true)
     }
+    #endif
 
-    /// Search in the chat: always in the Mac's toolbar; on a phone only once
+    /// Files to send, copied out of whoever's sandbox they are in.
+    static func outgoing(_ urls: [URL]) -> [OutgoingFile] {
+        urls.compactMap { url in
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let copy = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathComponent(url.lastPathComponent)
+            try? FileManager.default.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
+            guard (try? FileManager.default.copyItem(at: url, to: copy)) != nil else { return nil }
+            let type = UTType(filenameExtension: url.pathExtension) ?? .data
+            let size = (try? copy.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
+            return OutgoingFile(url: copy, name: url.lastPathComponent, mime: type.preferredMIMEType ?? "application/octet-stream", size: size)
+        }
+    }
+}
+
+/// The open chat's keyboard actions, for an app's Commands menu
+/// (`@FocusedValue(\.conversationCommands)`): edit the last message (⌘↑),
+/// search (⌘F), the message field (⌘L).
+public struct ConversationCommands {
+    public let editLast: () -> Void
+    public let search: () -> Void
+    public let focusComposer: () -> Void
+}
+
+public extension FocusedValues {
+    @Entry var conversationCommands: ConversationCommands?
+}
+
+/// A bar over the transcript's edge: the system's (with its scroll edge) on
+/// 26 and later, an inset before.
+private struct EdgeBar<Bar: View>: ViewModifier {
+    let edge: VerticalEdge
+    @ViewBuilder let bar: () -> Bar
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26, macOS 26, *) {
+            content.safeAreaBar(edge: edge, spacing: 0, content: bar)
+        } else {
+            content.safeAreaInset(edge: edge, spacing: 0, content: bar)
+        }
+    }
+}
+
+/// A bar's material before 26; on 26 the bar's scroll edge does it.
+private struct BarBackground: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26, macOS 26, *) {
+            content
+        } else {
+            content.background(.bar)
+        }
+    }
+}
+
+/// A room's topic: one line, all of it a tap away; its menu opens the info.
+private struct TopicBanner: View {
+    let subject: String
+    let onInfo: () -> Void
+    @State private var expanded = false
+
+    var body: some View {
+        Button { expanded.toggle() } label: {
+            Label {
+                Text(verbatim: subject).lineLimit(expanded ? nil : 1).multilineTextAlignment(.leading)
+            } icon: {
+                Image(systemName: "text.quote").foregroundStyle(.secondary)
+            }
+            .font(.footnote)
+            .padding(.horizontal, Space.medium)
+            .padding(.vertical, Space.small)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(.rect)
+            .modifier(BarBackground())
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button(action: onInfo) { Label { Text("Info", bundle: .module) } icon: { Image(systemName: "info.circle") } }
+        }
+        .accessibilityLabel(Text("Topic: \(subject)", bundle: .module))
+        .accessibilityHint(Text(expanded ? "Shows one line" : "Shows all of it", bundle: .module))
+        .accessibilityIdentifier("conversation.topic")
+    }
+}
+
+/// Search in the chat: always in the Mac's toolbar; on a phone only once
 /// asked for (the glass in the toolbar), so the field does not sit over the chat.
 private struct ChatSearch<Results: View>: ViewModifier {
     @Bindable var model: ConversationModel
@@ -280,21 +463,6 @@ private struct ChatSearch<Results: View>: ViewModifier {
             content
         }
         #endif
-    }
-}
-
-/// Files to send, copied out of whoever's sandbox they are in.
-    static func outgoing(_ urls: [URL]) -> [OutgoingFile] {
-        urls.compactMap { url in
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            let copy = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathComponent(url.lastPathComponent)
-            try? FileManager.default.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
-            guard (try? FileManager.default.copyItem(at: url, to: copy)) != nil else { return nil }
-            let type = UTType(filenameExtension: url.pathExtension) ?? .data
-            let size = (try? copy.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
-            return OutgoingFile(url: copy, name: url.lastPathComponent, mime: type.preferredMIMEType ?? "application/octet-stream", size: size)
-        }
     }
 }
 
@@ -323,11 +491,19 @@ public struct ConversationPeek: View {
     }
 }
 
+#Preview("Group, out of it") {
+    var header = ChatHeader(title: "Hiking club", isRoom: true, lock: .notJoined, members: Fixtures.occupants)
+    header.roomExit = .kicked(by: "Alice", reason: "Spam")
+    return NavigationStack {
+        ConversationView(model: ConversationModel(chat: ChatID(account: Fixtures.account, jid: "hike@rooms.example.org"), client: .fixture(header: header)))
+    }
+}
+
 #Preview("Group") {
-    NavigationStack {
-        ConversationView(model: ConversationModel(
-            chat: ChatID(account: Fixtures.account, jid: "hike@rooms.example.org"),
-            client: .fixture(header: ChatHeader(title: "Hiking club", isRoom: true, status: .members(5), encrypted: true, members: Fixtures.occupants))
-        ))
+    var header = ChatHeader(title: "Hiking club", isRoom: true, status: .members(5), encrypted: true, members: Fixtures.occupants)
+    header.subject = "Saturday: the ridge trail, 8:00 at the station"
+    header.roomCall = RoomCall(room: "call-1@rooms.example.org", count: 3, joined: false)
+    return NavigationStack {
+        ConversationView(model: ConversationModel(chat: ChatID(account: Fixtures.account, jid: "hike@rooms.example.org"), client: .fixture(header: header)))
     }
 }

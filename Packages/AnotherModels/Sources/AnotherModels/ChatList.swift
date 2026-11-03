@@ -81,6 +81,11 @@ public struct ChatListClient: Sendable {
     /// anotherim-js: an archive search needs a chat). A new search drops the
     /// one before.
     public var searchMessages: @MainActor @Sendable (_ account: String, _ query: String, _ after: MessageHitPage.Cursor?) async throws -> MessageHitPage
+    /// Every enabled account's people asking to be contacts (the list shows how
+    /// many; New Chat's requests page answers them).
+    public var requests: @MainActor @Sendable () async -> [ContactRequest]
+    /// Ticks when a request comes, goes or is answered elsewhere.
+    public var requestChanges: @MainActor @Sendable () -> AsyncStream<Void>
 
     public init(
         load: @escaping @MainActor @Sendable () async throws -> [ChatSummary],
@@ -97,7 +102,9 @@ public struct ChatListClient: Sendable {
         roster: @escaping @MainActor @Sendable () async -> [ContactHit] = { [] },
         searchMessages: @escaping @MainActor @Sendable (String, String, MessageHitPage.Cursor?) async throws -> MessageHitPage = { _, _, _ in
             MessageHitPage(hits: [], next: nil)
-        }
+        },
+        requests: @escaping @MainActor @Sendable () async -> [ContactRequest] = { [] },
+        requestChanges: @escaping @MainActor @Sendable () -> AsyncStream<Void> = { AsyncStream { $0.finish() } }
     ) {
         self.load = load
         self.changes = changes
@@ -112,5 +119,7 @@ public struct ChatListClient: Sendable {
         self.setBlocked = setBlocked
         self.roster = roster
         self.searchMessages = searchMessages
+        self.requests = requests
+        self.requestChanges = requestChanges
     }
 }

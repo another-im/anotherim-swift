@@ -35,13 +35,28 @@
     "Chats" : {
 
     },
+    "Chats not loaded" : {
+
+    },
     "Close" : {
 
     },
     "Close chat" : {
 
     },
+    "Contact Requests" : {
+
+    },
+    "Contacts" : {
+
+    },
+    "Could not join the group" : {
+
+    },
     "Draft:" : {
+
+    },
+    "Group" : {
 
     },
     "Group invitation" : {
@@ -68,10 +83,25 @@
     "Mark read" : {
 
     },
+    "Messages" : {
+
+    },
+    "More messages" : {
+
+    },
     "Mute" : {
 
     },
-    "No conversations yet." : {
+    "Muted" : {
+
+    },
+    "New Chat" : {
+
+    },
+    "No chat passes this filter." : {
+
+    },
+    "No chats yet" : {
 
     },
     "No messages yet" : {
@@ -80,13 +110,10 @@
     "Not done" : {
 
     },
-    "Nothing matches." : {
+    "Nothing matches" : {
 
     },
     "OK" : {
-
-    },
-    "Open chat" : {
 
     },
     "Pin" : {
@@ -95,16 +122,28 @@
     "Pin chat" : {
 
     },
+    "Pinned" : {
+
+    },
     "Saved messages" : {
 
     },
     "Show" : {
 
     },
+    "Show All" : {
+
+    },
     "Synchronizing…" : {
 
     },
+    "The search did not finish." : {
+
+    },
     "They will not be able to message or call you, and will not be told. You can unblock them any time." : {
+
+    },
+    "Try Again" : {
 
     },
     "typing" : {
@@ -125,7 +164,10 @@
     "Unread" : {
 
     },
-    "You leave the room and its chat leaves your list; the history is kept. The bookmark stays, with automatic joining turned off, so you can join again from Rooms." : {
+    "Write to a contact, or start or join a group." : {
+
+    },
+    "You leave the group and its chat leaves your list. Its history stays on this device; you can join again with Join Group in New Chat." : {
 
     }
   },

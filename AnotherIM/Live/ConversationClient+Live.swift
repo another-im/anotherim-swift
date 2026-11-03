@@ -68,7 +68,7 @@ extension ConversationClient {
                 let nicks = context.members[chat]?.map(\.nick) ?? []
                 let mentions = isRoom ? RoomMentions.mentions(in: body, room: chat.jid, nicks: nicks) : []
                 do {
-                    _ = try await api.messageSend(chat.account, chat: context.wire(chat), body: body, replyToTimestamp: message.reply, mentions: mentions)
+                    _ = try await api.messageSend(chat.account, chat: context.wire(chat), body: body, replyToTimestamp: message.reply, mentions: mentions, silent: message.silent)
                 } catch {
                     throw XMPPError.from(error)
                 }
@@ -97,7 +97,8 @@ extension ConversationClient {
             },
             resend: { chat, message in
                 guard let api = try? env.api() else { return }
-                if message.kind == .media {
+                // A file that never reached the server goes up again; the rest is sent again.
+                if let file = context.wireMessage(message.key, chat: chat)?.attachments.first, file.url.isEmpty, !file.path.isEmpty {
                     await api.messageRetryUpload(chat.account, chat: context.wire(chat), timestamp: message.key)
                 } else {
                     await api.messageResend(chat.account, chat: context.wire(chat), timestamp: message.key)
@@ -238,7 +239,48 @@ extension ConversationClient {
                     throw XMPPError.from(error)
                 }
                 await context.refreshHeader(chat)
-            }
+            },
+            unblock: { chat in
+                do {
+                    try await env.api().unblock(chat.account, jids: [chat.jid])
+                } catch {
+                    throw XMPPError.from(error)
+                }
+                await context.refreshHeader(chat)
+            },
+            rejoin: { chat, nick, password in
+                let api = try env.api()
+                let bookmark = (try? await api.bookmarksGet(chat.account))?.first { $0.jid.lowercased() == chat.jid.lowercased() }
+                context.forgetExit(chat)
+                // A new nick or password, or a room not set to autojoin: the bookmark is (re)written; else joined again as it is.
+                if nick != nil || password != nil || bookmark?.autojoin != true {
+                    await api.bookmarksJoin(chat.account, jid: chat.jid, nick: nick ?? bookmark?.nick ?? "", password: password ?? bookmark?.password ?? "")
+                } else {
+                    do {
+                        _ = try await api.backend.request(TackyWire.Bookmarks.forceJoin(acc: chat.account, jid: chat.jid))
+                    } catch {
+                        throw XMPPError.from(error)
+                    }
+                }
+                await api.chatReopen(chat.account, jid: context.wire(chat))
+            },
+            groupCall: { chat, video in
+                let api = try env.api()
+                do {
+                    if let room = context.roomCall(chat)?.room {
+                        _ = try await api.backend.request(TackyWire.Groupcall.join(acc: chat.account, jid: room, video: video))
+                    } else {
+                        _ = try await api.backend.request(TackyWire.Groupcall.start(acc: chat.account, chat: chat.jid, video: video))
+                    }
+                } catch {
+                    throw XMPPError.from(error)
+                }
+            },
+            sendPlaintext: { chat, message in
+                await (try? env.api())?.messageResend(chat.account, chat: context.wire(chat), timestamp: message.key, plaintext: true)
+            },
+            filesAllowed: { env.attachmentSettings.accessFromFiles },
+            focusesOnOpen: { env.interfaceSettings.chatAutofocus }
         )
     }
 }
@@ -257,12 +299,19 @@ final class LiveConversations {
     private var files: [String: TackyAttachment] = [:]
     private var headers: [ChatID: AsyncStream<ConversationEvent>.Continuation] = [:]
     private var lastHeader: [ChatID: ChatHeader] = [:]
+    /// Why we are out of a room, as its events said while the chat was open.
+    private var exits: [ChatID: RoomExit] = [:]
+    private var nicks: [ChatID: String] = [:]
+    /// Chats whose keys were fetched ahead of the first encrypted send, this session.
+    private var prepared = Set<ChatID>()
 
     init(_ env: AppEnvironment) {
         self.env = env
     }
 
     func isRoom(_ chat: ChatID) -> Bool { rooms.contains(chat) }
+    func roomCall(_ chat: ChatID) -> RoomCall? { lastHeader[chat]?.roomCall }
+    func forgetExit(_ chat: ChatID) { exits[chat] = nil }
     func isSelf(_ chat: ChatID) -> Bool { selves.contains(chat) }
 
     /// The chat as `message` frames name it.
@@ -301,11 +350,13 @@ final class LiveConversations {
         return files[url]
     }
 
-    /// Files the download policy takes without asking: our own, and a contact's.
+    /// Files the download policy takes without asking: our own, and a
+    /// contact's; nothing of a blocked chat, nor of a deleted message.
     private func autoFetch(_ wires: [TackyMessage], chat: ChatID) {
+        guard lastHeader[chat]?.lock != .blocked else { return }
         guard let service = try? env.attachmentService(), let account = try? BareJID(chat.account), let peer = try? BareJID(chat.jid) else { return }
         let isContact = isRoom(chat) || (contacts[chat.account]?.contains(chat.jid) ?? false)
-        let withFiles = wires.filter { !$0.attachments.isEmpty }
+        let withFiles = wires.filter { !$0.attachments.isEmpty && !$0.retracted }
         guard !withFiles.isEmpty else { return }
         Task {
             for wire in withFiles {
@@ -357,8 +408,10 @@ final class LiveConversations {
         let entries = (try? await api.chatList(chat.account)) ?? []
         let entry = entries.first { ChatEntry.stripJoin($0.jid).lowercased() == chat.jid.lowercased() }
         var room = entry?.isRoom ?? false
+        var bookmark: TackyTypes.Bookmark?
         if entry == nil, let bookmarks = try? await api.bookmarksGet(chat.account) {
-            room = bookmarks.contains { $0.jid.lowercased() == chat.jid.lowercased() }
+            bookmark = bookmarks.first { $0.jid.lowercased() == chat.jid.lowercased() }
+            room = bookmark != nil
         }
         if room { rooms.insert(chat) } else { rooms.remove(chat) }
         let isSelf = !room && (chat.jid == chat.account || entry?.selfChat == true)
@@ -385,6 +438,7 @@ final class LiveConversations {
         if room {
             let occupants = (try? await api.mucOccupants(chat.account, jid: chat.jid)) ?? []
             let mine = (try? await api.mucMyNick(chat.account, jid: chat.jid)) ?? ""
+            if !mine.isEmpty { nicks[chat] = mine }
             header.members = occupants.map { occupant in
                 Occupant(
                     nick: occupant.nick, jid: occupant.jid.map { String($0.split(separator: "/", maxSplits: 1).first ?? "") },
@@ -394,11 +448,22 @@ final class LiveConversations {
             }
             members[chat] = header.members
             header.status = .members(occupants.count)
-            let state = entry?.roomState ?? ""
-            if !state.isEmpty, state != "joined", state != "joining" {
+            let state = entry?.roomState ?? bookmark?.roomState ?? ""
+            if let exit = RoomExit(roomState: state, reason: entry?.roomReason ?? bookmark?.roomReason ?? "") {
                 header.lock = .notJoined
+                // What the room's events said beats the row's plain "idle".
+                header.roomExit = exits[chat] ?? exit
             } else if occupants.first(where: { $0.nick == mine })?.role == "visitor" {
                 header.lock = .readOnly
+            }
+            if header.lock == nil {
+                header.subject = (try? await api.mucGetSubject(chat.account, jid: chat.jid)) ?? ""
+            }
+            // A call in the room, or one of its own started from it, that has anyone in it.
+            let calls = (try? await api.backend.call(TackyWire.Groupcall.get(acc: chat.account, chat: chat.jid))) ?? []
+            let ours = calls.filter { RoomAddress.sameChat($0.chat, chat.jid) || RoomAddress.sameChat($0.jid, chat.jid) }
+            if let call = ours.first(where: { $0.phase != "ended" && $0.count >= 1 }) {
+                header.roomCall = RoomCall(room: call.jid, count: call.count, joined: call.phase == "joining" || call.phase == "live")
             }
             if let status = try? await api.omemoRoomStatus(chat.account, jid: chat.jid) {
                 header.encrypted = status.enabled
@@ -420,13 +485,27 @@ final class LiveConversations {
             header.encrypted = (try? await api.omemoIsEnabled(chat.account, jid: chat.jid)) ?? false
             if header.encrypted, let rows = try? await api.omemoTrustList(chat.account, jid: chat.jid) {
                 header.keysToReview = rows.contains { $0.active && (($0.pending.isEmpty && $0.trust == "undecided") || $0.trust == "compromised" || !$0.newFingerprint.isEmpty) }
+                header.noDevices = !rows.contains(where: \.active)
             }
         }
+        if header.encrypted { prepareKeys(chat, header: header) }
         if let own = try? await api.backend.call(TackyWire.Message.ownRead(acc: chat.account, chat: wire(chat))), (own.unread ?? 0) > 0 {
             header.ownReadUpTo = own.timestamp
         }
         lastHeader[chat] = header
         return header
+    }
+
+    /// Keys fetched ahead of the first encrypted send, once per chat and
+    /// session: the peer's, or a room's members' whose addresses it shows.
+    private func prepareKeys(_ chat: ChatID, header: ChatHeader) {
+        guard prepared.insert(chat).inserted, let api = try? env.api() else { return }
+        let peers = header.isRoom ? header.members.filter { !$0.isMe }.compactMap(\.jid).prefix(20).map(\.self) : [chat.jid]
+        Task {
+            for peer in peers {
+                _ = try? await api.backend.request(TackyWire.Omemo.prepareChat(acc: chat.account, jid: peer))
+            }
+        }
     }
 
     /// Read the header again and tell the open screen.
@@ -495,7 +574,8 @@ final class LiveConversations {
 
         case .messageStatus(let jid, let timestamp, let server, let remote, let failReason, _, let error) where mine(jid):
             let reason = [error, failReason].compactMap(\.self).first { !$0.isEmpty }
-            return ([.delivery(timestamp, DeliveryChange(server: server, remote: remote, failReason: reason ?? (failReason == nil ? nil : "")))], false)
+            let change = DeliveryChange(server: server, remote: remote, failReason: reason ?? (failReason == nil ? nil : ""), encryptFailed: failReason == "encrypt")
+            return ([.delivery(timestamp, change)], false)
 
         case .messageReactions(let jid, let timestamp, let reactions) where mine(jid):
             return ([.reactions(timestamp, reactions.sorted { $0.key < $1.key }.map { Reaction(emoji: $0.key, reactors: $0.value.reactors, mine: $0.value.mine) })], false)
@@ -521,11 +601,53 @@ final class LiveConversations {
         case .presenceChanged(let jid) where mine(jid):
             return ([], true)
 
-        case .blockingChanged, .omemoEnabled, .omemoTrustList, .omemoTrustChanged, .omemoFingerprintChanged, .rosterChanged, .room:
+        case .room(let event) where mine(event.room):
+            return (roomEvent(event, chat: chat), true)
+
+        case .groupCall(.startFailed(let jid, let reason)) where mine(jid):
+            return ([.roomNotice(.callFailed(reason: reason))], true)
+
+        case .blockingChanged, .omemoEnabled, .omemoTrustList, .omemoTrustChanged, .omemoFingerprintChanged, .rosterChanged, .room, .groupCall:
             return ([], true)
 
         default:
             return ([], false)
         }
+    }
+
+    /// What the open room's own events say beyond a header to read again:
+    /// why we are out of it (kept for the header), and notices.
+    private func roomEvent(_ event: RoomEvent, chat: ChatID) -> [ConversationEvent] {
+        let me = nicks[chat] ?? ""
+        switch event {
+        case .joined:
+            exits[chat] = nil
+
+        case .left(_, _, true, let codes):
+            if exits[chat] == nil { exits[chat] = RoomExit(codes: codes) }
+
+        case .unavailable(_, let nick, let codes, _) where codes.contains(110) || (!me.isEmpty && nick == me):
+            if exits[chat] == nil { exits[chat] = RoomExit(codes: codes) }
+
+        case .kicked(_, let nick, let actor, let reason) where !me.isEmpty && nick == me:
+            exits[chat] = .kicked(by: actor, reason: reason)
+
+        case .banned(_, let nick, let actor, let reason) where !me.isEmpty && nick == me:
+            exits[chat] = .banned(by: actor, reason: reason)
+
+        case .destroyed(_, _, let reason):
+            exits[chat] = .destroyed(reason: reason)
+
+        case .error(_, let text) where lastHeader[chat]?.lock == .notJoined:
+            // In the room, an error is a refused nick change or presence, not an exit.
+            exits[chat] = .refused(RoomRefusal(text))
+
+        case .decline(_, let from, let reason):
+            return [.roomNotice(.declined(who: from, reason: reason))]
+
+        default:
+            break
+        }
+        return []
     }
 }

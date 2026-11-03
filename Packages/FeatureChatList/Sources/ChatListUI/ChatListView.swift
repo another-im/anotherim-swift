@@ -5,10 +5,11 @@ import AnotherModelsFixtures
 import ChatListCore
 import SwiftUI
 
-/// The chat list: invitations on top, a section per account, the filter
-/// chips, search, swipes (read and pin on the left, mute and close on the
-/// right) and the row's menu with the rest. A chosen chat is `selection`;
-/// the shell opens it. While the search holds words, the roster's other
+/// The chat list: invitations and a row for the contact requests on top (their
+/// page is the shell's, `onOpenRequests`), a section per
+/// account, the filter chips, search, swipes (read and pin on the left, mute
+/// and close on the right) and the row's menu with the rest. A chosen chat is
+/// `selection`; the shell opens it, and New Chat (`onCompose`). While the search holds words, the roster's other
 /// contacts and the messages that match follow the chats; a message opens
 /// its chat at it (`onOpenMessage`).
 public struct ChatListView: View {
@@ -17,6 +18,10 @@ public struct ChatListView: View {
     let onOpenMessage: (ChatID, Int64) -> Void
     /// The chat's newest messages, the row menu's preview (the shell's; nil: none).
     let preview: ((ChatSummary) -> AnyView)?
+    /// Open New Chat (the shell's sheet); nil: the empty list offers nothing.
+    let onCompose: (() -> Void)?
+    /// Open the contact requests (the shell's page); nil: the list shows none.
+    let onOpenRequests: (() -> Void)?
     @State private var confirming: Confirm?
 
     private enum Confirm: Identifiable {
@@ -31,12 +36,14 @@ public struct ChatListView: View {
 
     public init(
         model: ChatListModel, selection: Binding<ChatID?>, onOpenMessage: @escaping (ChatID, Int64) -> Void = { _, _ in },
-        preview: ((ChatSummary) -> AnyView)? = nil
+        preview: ((ChatSummary) -> AnyView)? = nil, onCompose: (() -> Void)? = nil, onOpenRequests: (() -> Void)? = nil
     ) {
         _model = State(initialValue: model)
         _selection = selection
         self.onOpenMessage = onOpenMessage
         self.preview = preview
+        self.onCompose = onCompose
+        self.onOpenRequests = onOpenRequests
     }
 
     public var body: some View {
@@ -65,11 +72,22 @@ public struct ChatListView: View {
                     Text("Invitations", bundle: .module)
                 }
             }
+            if !model.requests.isEmpty, let onOpenRequests {
+                // One row, as Signal's message requests: the people and the answers are on its page.
+                Section {
+                    Button(action: onOpenRequests) {
+                        Label { Text("Contact Requests", bundle: .module) } icon: { Image(systemName: "person.crop.circle.badge.questionmark") }
+                            .badge(model.requests.count)
+                    }
+                    .accessibilityIdentifier("chatlist.requests")
+                }
+            }
             ForEach(model.sections) { section in
                 Section {
                     ForEach(section.chats) { chat in
                         ChatRow(chat: chat, line: model.line(for: chat), now: model.clock)
                             .tag(chat.id)
+                            .accessibilityIdentifier("chatlist.chat.\(chat.id.jid)")
                             .swipeActions(edge: .leading) { leadingSwipes(chat) }
                             .swipeActions(edge: .trailing) { trailingSwipes(chat) }
                             .modifier(RowMenu(chat: chat, menu: { menu(chat) }, preview: preview))
@@ -89,12 +107,15 @@ public struct ChatListView: View {
             }
         }
         #else
+        .listStyle(.plain)
         .searchable(text: $model.query)
         #endif
+        .refreshable { await model.load() }
         .overlay { emptyState }
         .navigationTitle(Text("Chats", bundle: .module))
         .modifier(Subtitle(text: model.isSynchronizing ? Text("Synchronizing…", bundle: .module) : nil))
         .task { await model.watch() }
+        .task { await model.watchRequests() }
         .task(id: model.query) { await model.search() }
         .alert(Text("Not done", bundle: .module), isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
             Button(role: .cancel) {} label: { Text("OK", bundle: .module) }
@@ -112,14 +133,16 @@ public struct ChatListView: View {
         } message: { which in
             switch which {
             case .leave:
-                Text("You leave the room and its chat leaves your list; the history is kept. The bookmark stays, with automatic joining turned off, so you can join again from Rooms.", bundle: .module)
+                Text("You leave the group and its chat leaves your list. Its history stays on this device; you can join again with Join Group in New Chat.", bundle: .module)
 
             case .block:
                 Text("They will not be able to message or call you, and will not be told. You can unblock them any time.", bundle: .module)
             }
         }
     }
+}
 
+extension ChatListView {
     // MARK: Pieces
 
     private var filterPicker: some View {
@@ -141,7 +164,7 @@ public struct ChatListView: View {
                 ForEach(model.contactHits) { hit in
                     PeerRow(
                         Text(verbatim: hit.name.isEmpty ? model.title(of: hit.id) : hit.name),
-                        subtitle: Text(verbatim: hit.id.jid),
+                        subtitle: addressLine(hit.id.jid, under: hit.name.isEmpty ? model.title(of: hit.id) : hit.name),
                         avatar: Avatar(name: hit.name.isEmpty ? hit.id.jid : hit.name, jid: hit.id.jid, account: hit.id.account)
                     )
                     .tag(hit.id)
@@ -176,11 +199,38 @@ public struct ChatListView: View {
 
     @ViewBuilder
     private var emptyState: some View {
-        if model.isLoaded, model.isEmpty, model.query.isEmpty {
-            ContentUnavailableView { Label { Text("No conversations yet.", bundle: .module) } icon: { Image(systemName: "bubble.left.and.bubble.right") } }
-        } else if model.isLoaded, model.sections.isEmpty, model.invitations.isEmpty, model.contactHits.isEmpty, model.messageHits.isEmpty, !model.isSearchingMessages {
+        if model.isLoaded, model.isEmpty, model.query.isEmpty, let why = model.loadError {
+            ContentUnavailableView {
+                Label { Text("Chats not loaded", bundle: .module) } icon: { Image(systemName: "exclamationmark.triangle") }
+            } description: {
+                Text(verbatim: why)
+            } actions: {
+                Button { Task { await model.load() } } label: { Text("Try Again", bundle: .module) }
+                    .prominentButton()
+                    .accessibilityIdentifier("chatlist.retry")
+            }
+        } else if model.isLoaded, model.isEmpty, model.query.isEmpty {
+            ContentUnavailableView {
+                Label { Text("No chats yet", bundle: .module) } icon: { Image(systemName: "bubble.left.and.bubble.right") }
+            } description: {
+                Text("Write to a contact, or start or join a group.", bundle: .module)
+            } actions: {
+                if let onCompose {
+                    Button(action: onCompose) { Text("New Chat", bundle: .module) }
+                        .prominentButton()
+                        .accessibilityIdentifier("chatlist.empty.compose")
+                }
+            }
+        } else if model.isLoaded, model.sections.isEmpty, model.invitations.isEmpty, model.requests.isEmpty, model.contactHits.isEmpty, model.messageHits.isEmpty, !model.isSearchingMessages {
             if model.query.isEmpty {
-                ContentUnavailableView { Label { Text("Nothing matches.", bundle: .module) } icon: { Image(systemName: "line.3.horizontal.decrease") } }
+                ContentUnavailableView {
+                    Label { Text("Nothing matches", bundle: .module) } icon: { Image(systemName: "line.3.horizontal.decrease") }
+                } description: {
+                    Text("No chat passes this filter.", bundle: .module)
+                } actions: {
+                    Button { model.filter = .all } label: { Text("Show All", bundle: .module) }
+                        .accessibilityIdentifier("chatlist.showAll")
+                }
             } else {
                 ContentUnavailableView.search(text: model.query)
             }
@@ -212,7 +262,8 @@ public struct ChatListView: View {
     @ViewBuilder
     private func trailingSwipes(_ chat: ChatSummary) -> some View {
         if !chat.isSelf {
-            Button { close(chat) } label: { Label { Text("Close", bundle: .module) } icon: { Image(systemName: "xmark") } }
+            // A joined room asks first, so its row must not go before the answer.
+            Button(role: asksBeforeClosing(chat) ? nil : .destructive) { close(chat) } label: { Label { Text("Close", bundle: .module) } icon: { Image(systemName: "xmark") } }
                 .tint(.negative)
             Button {
                 Task {
@@ -229,7 +280,6 @@ public struct ChatListView: View {
 
     @ViewBuilder
     private func menu(_ chat: ChatSummary) -> some View {
-        Button { selection = chat.id } label: { Label { Text("Open chat", bundle: .module) } icon: { Image(systemName: "bubble.left") } }
         if chat.unread > 0, chat.last != nil {
             Button { Task { await model.markRead(chat) } } label: { Label { Text("Mark read", bundle: .module) } icon: { Image(systemName: "envelope.open") } }
         }
@@ -261,8 +311,12 @@ public struct ChatListView: View {
         }
     }
 
+    private func asksBeforeClosing(_ chat: ChatSummary) -> Bool {
+        chat.isRoom && (chat.roomState == .joined || chat.roomState == .joining)
+    }
+
     private func close(_ chat: ChatSummary) {
-        if chat.isRoom, chat.roomState == .joined || chat.roomState == .joining {
+        if asksBeforeClosing(chat) {
             confirming = .leave(chat)
         } else {
             Task { await model.close(chat) }
@@ -290,7 +344,8 @@ private struct RowMenu<Menu: View>: ViewModifier {
     }
 }
 
-/// The connection's state under the title, where the system has the place for it.
+/// The connection's state under the title, where the system has the place
+/// for it; before iOS 26, a strip under the navigation bar.
 private struct Subtitle: ViewModifier {
     let text: Text?
 
@@ -301,7 +356,20 @@ private struct Subtitle: ViewModifier {
         if #available(iOS 26, *) {
             content.navigationSubtitle(text ?? Text(verbatim: ""))
         } else {
-            content
+            content.safeAreaInset(edge: .top, spacing: 0) {
+                if let text {
+                    HStack(spacing: Space.small) {
+                        ProgressView().controlSize(.small)
+                        text
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, Space.tight)
+                    .background(.bar)
+                    .accessibilityElement(children: .combine)
+                }
+            }
         }
         #endif
     }
@@ -313,10 +381,11 @@ struct MessageHitRow: View {
     let hit: MessageHit
     let title: String
     let now: Date
+    @ScaledMetric(relativeTo: .body) private var avatarEdge = ChatRow.avatarSize
 
     var body: some View {
         HStack(spacing: Space.medium) {
-            AvatarView(Avatar(name: title, jid: hit.chat.jid, account: hit.chat.account, shape: hit.isRoom ? .room : .person), size: ChatRow.avatarSize)
+            AvatarView(Avatar(name: title, jid: hit.chat.jid, account: hit.chat.account, shape: hit.isRoom ? .room : .person), size: avatarEdge)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: Space.tight) {
                     Text(verbatim: title).font(.listTitle).lineLimit(1)
@@ -350,17 +419,25 @@ struct ChatRow: View {
     let chat: ChatSummary
     let line: ChatListModel.Line
     let now: Date
+    @ScaledMetric(relativeTo: .body) private var avatarEdge = Self.avatarSize
 
     var body: some View {
         HStack(spacing: Space.medium) {
-            AvatarView(Avatar(name: chat.title, jid: chat.id.jid, account: chat.id.account, shape: chat.isRoom ? .room : .person, presence: chat.isRoom ? nil : chat.presence), size: Self.avatarSize)
+            AvatarView(Avatar(name: chat.title, jid: chat.id.jid, account: chat.id.account, shape: chat.isRoom ? .room : .person, presence: chat.isRoom ? nil : chat.presence), size: avatarEdge)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: Space.tight) {
-                    if chat.isRoom { Image(systemName: "person.2.fill").font(.caption).foregroundStyle(.secondary) }
+                    if chat.isRoom {
+                        Image(systemName: "person.2.fill").font(.caption).foregroundStyle(.secondary)
+                            .accessibilityLabel(Text("Group", bundle: .module))
+                    }
                     Text(verbatim: chat.isSelf ? String(localized: "Saved messages", bundle: .module) : chat.title)
                         .font(.listTitle)
                         .foregroundStyle(chat.roomState == .error ? AnyShapeStyle(.negative) : AnyShapeStyle(.primary))
                         .lineLimit(1)
+                    if chat.roomState == .error {
+                        Image(systemName: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.negative)
+                            .accessibilityLabel(Text("Could not join the group", bundle: .module))
+                    }
                     if chat.blocked { Tag(Text("Blocked", bundle: .module), style: .tinted(.negative)) }
                     Spacer(minLength: Space.small)
                     if let date = chat.date {
@@ -375,6 +452,7 @@ struct ChatRow: View {
             }
         }
         .padding(.vertical, Space.tight)
+        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder
@@ -413,8 +491,14 @@ struct ChatRow: View {
 
     private var marks: some View {
         HStack(spacing: Space.tight) {
-            if chat.pinned > 0 { Image(systemName: "pin.fill").font(.caption).foregroundStyle(.secondary) }
-            if chat.mute != nil { Image(systemName: "bell.slash.fill").font(.caption).foregroundStyle(.secondary) }
+            if chat.pinned > 0 {
+                Image(systemName: "pin.fill").font(.caption).foregroundStyle(.secondary)
+                    .accessibilityLabel(Text("Pinned", bundle: .module))
+            }
+            if chat.mute != nil {
+                Image(systemName: "bell.slash.fill").font(.caption).foregroundStyle(.secondary)
+                    .accessibilityLabel(Text("Muted", bundle: .module))
+            }
             if chat.unread > 0 || chat.unreadMentions > 0 {
                 UnreadBadge(count: chat.unread, mention: chat.unreadMentions > 0, muted: chat.mute != nil)
             }

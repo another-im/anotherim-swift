@@ -6,12 +6,16 @@ import SwiftUI
 
 /// What the screen does that the cell asks for: forward (the shell picks
 /// the chats), show a message's info, open the emoji picker, show a picture
-/// or video (the shell's viewer; Quick Look without one).
+/// or video (the shell's viewer; Quick Look without one), a room member's
+/// card (by nick) or a chat with them alone (by address), `@nick` in the composer.
 struct MessageActions {
     var forward: (MessageItem) -> Void = { _ in }
     var openMedia: ((MessageItem, Int) -> Void)?
     var info: (MessageItem) -> Void = { _ in }
     var moreReactions: (MessageItem) -> Void = { _ in }
+    var openMember: (String) -> Void = { _ in }
+    var messagePrivately: (String) -> Void = { _ in }
+    var mention: (String) -> Void = { _ in }
 }
 
 extension EnvironmentValues {
@@ -19,8 +23,9 @@ extension EnvironmentValues {
 }
 
 /// A message's row with what one does to it: the menu (six reactions and
-/// more, then reply, forward, copy, edit, delete, select, info), a swipe to
-/// the right to reply (iOS), a tap in selection mode.
+/// more, then reply, forward, copy, edit, a room author's mention, private
+/// chat and card, retry, delete, select, info), the same as VoiceOver's
+/// actions, a swipe to the right to reply (iOS), a tap in selection mode.
 struct MessageCell: View {
     let row: MessageRow
     @Environment(ConversationModel.self) private var model
@@ -28,6 +33,7 @@ struct MessageCell: View {
     @State private var drag: CGFloat = 0
     @State private var replied = false
     @State private var confirmingDelete = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     static let quickReactions = ["👍", "❤️", "😂", "😮", "😢", "🙏"]
 
@@ -39,8 +45,18 @@ struct MessageCell: View {
             row: row,
             highlighted: model.window.highlight == message.key,
             selecting: selecting,
-            selected: model.selection?.contains(message.key) ?? false
-        )
+            selected: model.selection?.contains(message.key) ?? false,
+            onReplyDrag: dragged,
+            onReplyEnd: released
+        ) {
+            if selecting {
+                Button { model.toggleSelected(message) } label: {
+                    model.selection?.contains(message.key) == true ? Text("Deselect", bundle: .module) : Text("Select", bundle: .module)
+                }
+            } else {
+                actionButtons
+            }
+        }
         .offset(x: drag)
         .overlay(alignment: .leading) {
             if drag > 0 {
@@ -57,7 +73,6 @@ struct MessageCell: View {
             if !selecting { menu }
         }
         #if os(iOS)
-        .gesture(ReplyPan(onChange: dragged, onEnd: released))
         .sensoryFeedback(.impact(weight: .light), trigger: replied)
         #endif
         .confirmationDialog(Text("Delete for everyone?", bundle: .module), isPresented: $confirmingDelete, titleVisibility: .visible) {
@@ -67,8 +82,7 @@ struct MessageCell: View {
         }
     }
 
-    #if os(iOS)
-    /// To the right, past 60 points: reply, with a tick of the haptics.
+    /// To the right, past 60 points: reply, with a tick of the haptics (iOS).
     private func dragged(_ width: CGFloat) {
         guard model.selection == nil, model.canReply(message) else { return }
         drag = min(width, 90)
@@ -78,9 +92,8 @@ struct MessageCell: View {
     private func released() {
         if replied { model.reply(to: message) }
         replied = false
-        withAnimation(.spring(duration: 0.25)) { drag = 0 }
+        withAnimation(reduceMotion ? nil : .spring(duration: 0.25)) { drag = 0 }
     }
-    #endif
 
     @ViewBuilder
     private var menu: some View {
@@ -91,6 +104,14 @@ struct MessageCell: View {
                 }
             }
             .controlGroupStyle(.palette)
+        }
+        actionButtons
+    }
+
+    /// The menu's actions after the reactions: VoiceOver's actions too.
+    @ViewBuilder
+    private var actionButtons: some View {
+        if model.canReact(message) {
             Button { actions.moreReactions(message) } label: { Label { Text("More reactions…", bundle: .module) } icon: { Image(systemName: "face.smiling") } }
         }
         if model.canReply(message) {
@@ -104,6 +125,22 @@ struct MessageCell: View {
         }
         if model.canEdit(message) {
             Button { model.startEditing(message) } label: { Label { Text("Edit", bundle: .module) } icon: { Image(systemName: "pencil") } }
+        }
+        if model.header.isRoom, !message.sender.isMe, !message.sender.name.isEmpty {
+            let nick = message.sender.name
+            if model.header.lock == nil {
+                Button { actions.mention(nick) } label: { Label { Text("Mention", bundle: .module) } icon: { Image(systemName: "at") } }
+            }
+            if let address = model.privateAddress(of: message) {
+                Button { actions.messagePrivately(address) } label: { Label { Text("Message privately", bundle: .module) } icon: { Image(systemName: "bubble.left") } }
+            }
+            Button { actions.openMember(nick) } label: { Label { Text("About \(nick)", bundle: .module) } icon: { Image(systemName: "person.crop.circle") } }
+        }
+        if model.canResend(message) {
+            Button { Task { await model.resend(message) } } label: { Label { Text("Retry", bundle: .module) } icon: { Image(systemName: "arrow.clockwise") } }
+        }
+        if model.canSendPlaintext(message) {
+            Button { Task { await model.sendPlaintext(message) } } label: { Label { Text("Send without encryption", bundle: .module) } icon: { Image(systemName: "lock.open") } }
         }
         Button { model.selection = [message.key] } label: { Label { Text("Select", bundle: .module) } icon: { Image(systemName: "checkmark.circle") } }
         Button { actions.info(message) } label: { Label { Text("Info", bundle: .module) } icon: { Image(systemName: "info.circle") } }
@@ -149,9 +186,7 @@ struct EmojiPicker: View {
             }
             .navigationTitle(Text("Reactions", bundle: .module))
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button { dismiss() } label: { Text("Cancel", bundle: .module) }
-                }
+                ToolbarItem(placement: .cancellationAction) { CloseButton(fallback: Text("Cancel", bundle: .module)) { dismiss() } }
             }
         }
         .presentationDetents([.medium, .large])
@@ -206,9 +241,7 @@ struct MessageInfoView: View {
             .formStyle(.grouped)
             .navigationTitle(Text("Message", bundle: .module))
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: { Text("Done", bundle: .module) }
-                }
+                ToolbarItem(placement: .confirmationAction) { CloseButton(fallback: Text("Done", bundle: .module)) { dismiss() } }
             }
             .task {
                 if message.edited || message.hasHistory { revisions = await model.revisions(of: message) }

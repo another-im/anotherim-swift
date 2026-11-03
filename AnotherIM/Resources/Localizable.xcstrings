@@ -1,6 +1,27 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Go to Message Field" : {
+
+    },
+    "Edit Last Message" : {
+
+    },
+    "Find in Chat" : {
+
+    },
+    "Locked" : {
+
+    },
+    "No Account" : {
+
+    },
+    "Search Chats" : {
+
+    },
+    "Settings open once an account is signed in and turned on." : {
+
+    },
     "Call.action.answer" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -30,6 +51,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Video"
+          }
+        }
+      }
+    },
+    "Call.finish.blocked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unblock this contact to call them"
           }
         }
       }
@@ -67,7 +99,9 @@
         }
       }
     },
-    "Calls" : {},
+    "Calls" : {
+
+    },
     "Chat.Attachments.Error.invalidServerResponse" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -112,9 +146,15 @@
         }
       }
     },
-    "Chats" : {},
-    "Done" : {},
-    "Forward" : {},
+    "Chats" : {
+
+    },
+    "Done" : {
+
+    },
+    "Forward" : {
+
+    },
     "Global.cancel" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -126,10 +166,18 @@
         }
       }
     },
-    "Invite" : {},
-    "New Chat" : {},
-    "No call selected" : {},
-    "No chat selected" : {},
+    "Invite" : {
+
+    },
+    "New Chat" : {
+
+    },
+    "No call selected" : {
+
+    },
+    "No chat selected" : {
+
+    },
     "PinCode.biometrics.reason" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -217,6 +265,9 @@
           }
         }
       }
+    },
+    "Pinned message" : {
+
     },
     "Push.newMessage" : {
       "extractionState" : "extracted_with_value",
@@ -438,12 +489,27 @@
         }
       }
     },
-    "Section" : {},
-    "Send" : {},
-    "Settings" : {},
-    "Settings open once the app is unlocked." : {},
-    "The app could not start" : {},
-    "Try Again" : {}
+    "Section" : {
+
+    },
+    "Send" : {
+
+    },
+    "Settings" : {
+
+    },
+    "Settings open once the app is unlocked." : {
+
+    },
+    "The app could not start" : {
+
+    },
+    "The device could not be removed." : {
+
+    },
+    "Try Again" : {
+
+    }
   },
   "version" : "1.0"
 }

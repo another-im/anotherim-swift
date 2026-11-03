@@ -1,6 +1,9 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Link" : {
+
+    },
     "%@ has no sign-in page of its own. Sign in with your password." : {
 
     },
@@ -40,10 +43,10 @@
     "connection failed" : {
 
     },
-    "Continue on %@" : {
+    "Continue" : {
 
     },
-    "Create account" : {
+    "Create Account" : {
 
     },
     "Create an account" : {
@@ -61,10 +64,16 @@
     "Don't trust the words, read the code" : {
 
     },
+    "Done" : {
+
+    },
     "Encryption" : {
 
     },
     "Enter server address here…" : {
+
+    },
+    "Every account on this device is turned off. Turn one on to see its chats again, or sign in to another account." : {
 
     },
     "Finish signing in on your provider's page in the browser, then come back here." : {
@@ -91,7 +100,7 @@
     "offline" : {
 
     },
-    "On a device where you are signed in, open the account and choose Link a device. Then scan the code it shows, or paste its link." : {
+    "On a device where you are signed in, open the account and choose Link a device. Scan the code it shows with the Camera app, or copy its link and paste it here." : {
 
     },
     "Optional. Leave empty to find the server from its name; the WebSocket URL outranks the host." : {
@@ -121,7 +130,10 @@
     "Sign in" : {
 
     },
-    "Sign in with a QR code" : {
+    "Sign In" : {
+
+    },
+    "Sign in from another device" : {
 
     },
     "sign-in failed" : {
@@ -151,7 +163,16 @@
     "The server did not accept the username or the password." : {
 
     },
+    "This account is already on this device, turned off. Turn it on in Settings, under Accounts, or on the first screen." : {
+
+    },
+    "This account is already on this device. You will find it in Settings, under Accounts." : {
+
+    },
     "Try again" : {
+
+    },
+    "Turn On %@" : {
 
     },
     "Type the server's name: the part of your address after @." : {
@@ -160,13 +181,7 @@
     "Use" : {
 
     },
-    "Use %@" : {
-
-    },
     "Use address and password" : {
-
-    },
-    "Use this provider" : {
 
     },
     "Username" : {
@@ -179,6 +194,9 @@
 
     },
     "Your address" : {
+
+    },
+    "Your address ends in @%@." : {
 
     },
     "Your device is solving the server's proof of work…" : {

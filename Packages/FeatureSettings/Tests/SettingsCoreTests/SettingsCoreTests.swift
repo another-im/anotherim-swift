@@ -56,7 +56,7 @@ struct SettingsModelTests {
         #expect(model.attachments.cellularLimitMegabytes == 1)
     }
 
-    @Test func theAutolockIsReadAndAnUnknownDelayReadsAsOff() async {
+    @Test func theAutolockIsReadAndADelayNotOfferedReadsAsOff() async {
         let model = SettingsModel(client: backend.client)
         #expect(model.autolock == nil)
         await model.load()
@@ -65,10 +65,19 @@ struct SettingsModelTests {
         backend.autolock = 42
         await model.load()
         #expect(model.autolock == 0)
+    }
 
+    @Test func anAutolockTheBackendDidNotSayStaysUnknown() async {
+        backend.autolock = nil
+        let model = SettingsModel(client: backend.client)
+        await model.load()
+        #expect(model.autolock == nil, "not Never")
+
+        backend.autolock = 300
+        await model.load()
         backend.autolock = nil
         await model.load()
-        #expect(model.autolock == 0)
+        #expect(model.autolock == 300, "what it said last")
     }
 
     @Test func aRefusedAutolockGoesBackAndSaysWhy() async {

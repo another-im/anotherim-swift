@@ -63,8 +63,8 @@ final class CallKitController: NSObject, UNUserNotificationCenterDelegate, @unch
                 intentIdentifiers: []
             )
         ])
+        // Permission is asked once the chats show (`AppEnvironment.requestNotificationAuthorization`).
         center.delegate = self
-        center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
 
     // MARK: - Requests

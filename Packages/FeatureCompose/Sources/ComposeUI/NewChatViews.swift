@@ -102,7 +102,8 @@ public struct NewChatView: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button { dismiss() } label: { Text("Cancel", bundle: .module) }
+                    CloseButton(fallback: Text("Cancel", bundle: .module)) { dismiss() }
+                        .accessibilityIdentifier("compose.close")
                 }
             }
             .navigationDestination(for: Route.self) { route in
@@ -151,7 +152,7 @@ struct ContactRow: View {
     var body: some View {
         PeerRow(
             Text(verbatim: contact.name.isEmpty ? contact.jid : contact.name),
-            subtitle: Text(verbatim: contact.status?.isEmpty == false ? contact.status ?? "" : contact.jid),
+            subtitle: contact.status?.isEmpty == false ? Text(verbatim: contact.status ?? "") : addressLine(contact.jid, under: contact.name.isEmpty ? contact.jid : contact.name),
             avatar: Avatar(name: contact.name.isEmpty ? contact.jid : contact.name, jid: contact.jid, presence: contact.presence)
         ) {
             if contact.blocked { Tag(Text("Blocked", bundle: .module), style: .tinted(.negative)) }
@@ -177,30 +178,32 @@ struct AddContactView: View {
             Section {
                 TextField(text: $model.address, prompt: Text(verbatim: "name@example.org")) { Text("Address", bundle: .module) }
                     .modifier(AddressInput())
+                    .labeled(Text("Address", bundle: .module))
                     .accessibilityIdentifier("compose.add.address")
                 TextField(text: $model.name, prompt: model.suggestedName.map { Text(verbatim: $0) } ?? Text("Optional", bundle: .module)) {
                     Text("Name", bundle: .module)
                 }
+                .labeled(Text("Name", bundle: .module))
                 .accessibilityIdentifier("compose.add.name")
             } footer: {
-                checkLine
-            }
-            Section {
-                Button {
-                    Task { if let chat = await model.save() { onDone(chat) } }
-                } label: {
-                    Text("Add Contact", bundle: .module).frame(maxWidth: .infinity)
+                VStack(alignment: .leading, spacing: Space.tight) {
+                    checkLine
+                    Text("They are asked to share their status with you; you can write to them right away.", bundle: .module)
                 }
-                .buttonStyle(.borderedProminent)
-                .disabled(!model.canSave)
-                .keyboardShortcut(.defaultAction)
-                .accessibilityIdentifier("compose.add.save")
-            } footer: {
-                Text("They are asked to share their status with you; you can write to them right away.", bundle: .module)
             }
         }
         .formStyle(.grouped)
         .navigationTitle(Text("Add Contact", bundle: .module))
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                ConfirmButton(Text("Add", bundle: .module)) {
+                    Task { if let chat = await model.save() { onDone(chat) } }
+                }
+                .disabled(!model.canSave)
+                .keyboardShortcut(.defaultAction)
+                .accessibilityIdentifier("compose.add.save")
+            }
+        }
         .task(id: model.jid) {
             try? await Task.sleep(for: .milliseconds(500))
             guard !Task.isCancelled else { return }
@@ -246,6 +249,7 @@ struct JoinGroupView: View {
                 TextField(text: $model.address, prompt: Text(verbatim: "room@conference.example.org")) { Text("Address or link", bundle: .module) }
                     .modifier(AddressInput())
                     .accessibilityIdentifier("compose.join.address")
+                    .labeled(Text("Address or link", bundle: .module))
             } footer: {
                 if !model.address.isEmpty, model.room == nil {
                     Text("That is not a group address.", bundle: .module).foregroundStyle(.negative)
@@ -267,21 +271,20 @@ struct JoinGroupView: View {
                     SecureField(text: $model.password) { Text("Password", bundle: .module) }
                 }
             }
-            Section {
-                Button {
-                    Task { if let chat = await model.join() { onDone(chat) } }
-                } label: {
-                    Text("Join", bundle: .module).frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(!model.canJoin)
-                .keyboardShortcut(.defaultAction)
-                .accessibilityIdentifier("compose.join.join")
-            }
             directory
         }
         .formStyle(.grouped)
         .navigationTitle(Text("Join Group", bundle: .module))
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                ConfirmButton(Text("Join", bundle: .module)) {
+                    Task { if let chat = await model.join() { onDone(chat) } }
+                }
+                .disabled(!model.canJoin)
+                .keyboardShortcut(.defaultAction)
+                .accessibilityIdentifier("compose.join.join")
+            }
+        }
         .task { await model.start() }
         .task(id: model.room) {
             try? await Task.sleep(for: .milliseconds(400))
@@ -313,8 +316,8 @@ struct JoinGroupView: View {
             }
             ForEach(model.rooms ?? []) { room in
                 Button { model.pick(room) } label: {
-                    PeerRow(Text(verbatim: room.name.isEmpty ? room.jid : room.name), subtitle: Text(verbatim: room.jid), avatar: Avatar(name: room.name.isEmpty ? room.jid : room.name, jid: room.jid, shape: .room)) {
-                        if let count = room.occupants { Text(verbatim: "\(count)").foregroundStyle(.secondary) }
+                    PeerRow(Text(verbatim: room.name.isEmpty ? room.jid : room.name), subtitle: addressLine(room.jid, under: room.name.isEmpty ? room.jid : room.name), avatar: Avatar(name: room.name.isEmpty ? room.jid : room.name, jid: room.jid, shape: .room)) {
+                        if let count = room.occupants { Text("\(count) people", bundle: .module).font(.footnote).foregroundStyle(.secondary) }
                         if model.room == room.jid { SelectionMark(true) }
                     }
                     .contentShape(Rectangle())
@@ -354,13 +357,16 @@ struct NewGroupMembersView: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: Space.small) {
                             ForEach(model.chosen) { contact in
+                                let name = contact.name.isEmpty ? contact.jid : contact.name
                                 Button { model.toggle(contact) } label: {
-                                    Pill {
-                                        Text(verbatim: contact.name.isEmpty ? contact.jid : contact.name)
-                                        Image(systemName: "xmark.circle.fill")
+                                    HStack(spacing: Space.tight) {
+                                        Text(verbatim: name)
+                                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                                     }
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.bordered)
+                                .buttonBorderShape(.capsule)
+                                .accessibilityLabel(Text("Remove \(name)", bundle: .module))
                             }
                         }
                     }
@@ -446,6 +452,7 @@ struct NewGroupDetailsView: View {
                     TextField(text: $model.localpart, prompt: Text(verbatim: "weekend-walks")) { Text("Address", bundle: .module) }
                         .modifier(AddressInput())
                         .accessibilityIdentifier("compose.group.address")
+                        .labeled(Text("Address", bundle: .module))
                 }
             } footer: {
                 model.kind == .privateGroup
@@ -454,25 +461,6 @@ struct NewGroupDetailsView: View {
             }
             Section {
                 TextField(text: $model.nick) { Text("Your nickname", bundle: .module) }
-            }
-            Section {
-                Button {
-                    Task {
-                        guard let group = await model.create() else { return }
-                        if group.notes.isEmpty { onDone(ChatID(account: model.account, jid: group.room)) } else { created = group }
-                    }
-                } label: {
-                    HStack {
-                        Spacer()
-                        if model.isCreating { ProgressView().controlSize(.small) }
-                        Text("Create", bundle: .module)
-                        Spacer()
-                    }
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(!model.canCreate)
-                .keyboardShortcut(.defaultAction)
-                .accessibilityIdentifier("compose.group.create")
             } footer: {
                 if !model.chosen.isEmpty {
                     Text("\(model.chosen.count) people will be invited.", bundle: .module)
@@ -482,6 +470,23 @@ struct NewGroupDetailsView: View {
         .formStyle(.grouped)
         .disabled(model.isCreating)
         .navigationTitle(Text("New Group", bundle: .module))
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                if model.isCreating {
+                    ProgressView().controlSize(.small)
+                } else {
+                    ConfirmButton(Text("Create", bundle: .module)) {
+                        Task {
+                            guard let group = await model.create() else { return }
+                            if group.notes.isEmpty { onDone(ChatID(account: model.account, jid: group.room)) } else { created = group }
+                        }
+                    }
+                    .disabled(!model.canCreate)
+                    .keyboardShortcut(.defaultAction)
+                    .accessibilityIdentifier("compose.group.create")
+                }
+            }
+        }
         .alert(Text("Not created", bundle: .module), isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
             Button(role: .cancel) {} label: { Text("OK", bundle: .module) }
         } message: {

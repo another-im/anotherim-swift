@@ -39,6 +39,9 @@ public final class ConversationModel {
     public var error: String?
     /// Rows that arrived below while the reader was reading above.
     public private(set) var unseenBelow = 0
+    /// What the room just said that the person should see (a decline, a call
+    /// that did not start): an alert, until dismissed. A new topic shows in the header.
+    public var notice: RoomNotice?
     /// The reader is at the newest row; new ones keep it there.
     public var isFollowing = true {
         didSet { if isFollowing { unseenBelow = 0 } }
@@ -125,6 +128,9 @@ public final class ConversationModel {
 
         case .peerRead(let key):
             header.readUpTo = max(header.readUpTo ?? 0, key)
+
+        case .roomNotice(let notice):
+            self.notice = notice
 
         case .chatState(let nick, let state):
             setTyping(nick ?? "", state: state)
@@ -217,7 +223,8 @@ public final class ConversationModel {
 
     /// Send what the composer holds: an edit, or words (with their reply)
     /// and the files. The composer empties at once and comes back on failure.
-    public func send() async {
+    /// `silent`: the other end announces it without a sound.
+    public func send(silent: Bool = false) async {
         let draft = composer
         guard draft.canSend else { return }
         let text = draft.text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -236,7 +243,7 @@ public final class ConversationModel {
                 } else {
                     var reply: Int64?
                     if case .reply(let message) = draft.mode { reply = message.key }
-                    try await client.send(chat, OutgoingText(text: text, reply: reply, mentions: mentions(in: text)))
+                    try await client.send(chat, OutgoingText(text: text, reply: reply, mentions: mentions(in: text), silent: silent))
                 }
                 if window.atTail == false { await window.resetToBottom() }
             }
@@ -328,7 +335,7 @@ public final class ConversationModel {
     }
 
     public func canRetract(_ message: MessageItem) -> Bool {
-        message.sender.isMe && message.kind != .retracted && isSaid(message)
+        header.lock != .blocked && message.sender.isMe && message.kind != .retracted && isSaid(message)
     }
 
     public func canReact(_ message: MessageItem) -> Bool {
@@ -362,7 +369,6 @@ public final class ConversationModel {
     }
 
     public func retract(_ message: MessageItem) async { await client.retract(chat, message) }
-    public func resend(_ message: MessageItem) async { await client.resend(chat, message) }
     public func forward(_ message: MessageItem, to target: ChatID) async { await client.forward(chat, message, target) }
     public func revisions(of message: MessageItem) async -> [Revision] { (try? await client.revisions(chat, message)) ?? [] }
     public func readers(of message: MessageItem) async -> [String] { await client.readers(chat, message) }
@@ -427,4 +433,72 @@ public final class ConversationModel {
     public func media(_ message: MessageItem, _ index: Int) async -> MediaState { await client.media(chat, message, index) }
     public func mediaChanges(_ message: MessageItem, _ index: Int) -> AsyncStream<MediaState> { client.mediaChanges(chat, message, index) }
     public func fetchMedia(_ message: MessageItem, _ index: Int) async { await client.fetchMedia(chat, message, index) }
+}
+
+// MARK: Rooms, calls, failed sends
+
+public extension ConversationModel {
+    /// "Mention" on a room message: `@nick ` at the end of the words.
+    func mention(_ nick: String) {
+        let text = composer.text
+        let gap = text.isEmpty || text.last?.isWhitespace == true ? "" : " "
+        textChanged(text + gap + "@\(nick) ")
+    }
+
+    /// Where a room message's author can be written to alone: their real
+    /// address, when the room shows it.
+    func privateAddress(of message: MessageItem) -> String? {
+        guard header.isRoom, !message.sender.isMe else { return nil }
+        return header.members.first { $0.nick == message.sender.name && !$0.isMe }?.jid
+    }
+
+    func canResend(_ message: MessageItem) -> Bool {
+        header.lock != .blocked && message.sender.isMe && message.delivery == .failed
+    }
+
+    /// A failed send OMEMO could not wrap: "Send without encryption".
+    func canSendPlaintext(_ message: MessageItem) -> Bool {
+        canResend(message) && message.encryptFailed && message.encryption == .omemo
+    }
+
+    /// The header's call buttons: a 1:1 with someone else, online, not blocked.
+    var canCall: Bool {
+        header.callable && !header.isRoom && !header.isSelf && header.lock == nil && window.isOnline
+    }
+
+    /// A room's phone: into its call going on, or a new one.
+    var canGroupCall: Bool {
+        header.isRoom && header.lock == nil && window.isOnline && header.roomCall?.joined != true
+    }
+
+    /// The composer offers the file picker ("Access from Files").
+    var filesAllowed: Bool { client.filesAllowed() }
+
+    /// The message field takes the focus when the chat opens: the setting
+    /// says so and there is a field to type in (not a blocked or left chat).
+    public var focusesOnOpen: Bool { client.focusesOnOpen() && header.lock == nil && selection == nil }
+
+    func resend(_ message: MessageItem) async {
+        guard canResend(message) else { return }
+        await client.resend(chat, message)
+    }
+
+    func sendPlaintext(_ message: MessageItem) async {
+        guard canSendPlaintext(message) else { return }
+        await client.sendPlaintext(chat, message)
+    }
+
+    func unblock() async {
+        do { try await client.unblock(chat) } catch { self.error = error.localizedDescription }
+    }
+
+    /// Back into the room we are out of; a nick or a password when the refusal asked.
+    func rejoin(nick: String? = nil, password: String? = nil) async {
+        do { try await client.rejoin(chat, nick, password) } catch { self.error = error.localizedDescription }
+    }
+
+    func groupCall(video: Bool) async {
+        guard canGroupCall else { return }
+        do { try await client.groupCall(chat, video) } catch { self.error = error.localizedDescription }
+    }
 }

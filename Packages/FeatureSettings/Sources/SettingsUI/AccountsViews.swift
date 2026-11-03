@@ -29,7 +29,9 @@ struct AccountsSection: View {
                 .accessibilityIdentifier("settings.account.\(account.jid)")
             }
             if let onAdd {
+                // In the text's colour: the dark theme's pale accent reads as disabled.
                 Button(action: onAdd) { row("Add Account", "person.badge.plus") }
+                    .tint(.primary)
                     .accessibilityIdentifier("settings.addAccount")
             }
         } header: {
@@ -39,12 +41,16 @@ struct AccountsSection: View {
     }
 }
 
-/// An account's connection in a word, coloured.
+/// An account's connection in a word after a coloured dot (the status
+/// colours are for symbols: as text they fail contrast on white).
 struct ConnectionLabel: View {
     let connection: Account.Connection
 
     var body: some View {
-        text.font(.listMeta).foregroundStyle(color)
+        HStack(spacing: Space.tight) {
+            Image(systemName: "circle.fill").font(.caption2).imageScale(.small).foregroundStyle(color).accessibilityHidden(true)
+            text.font(.listMeta).foregroundStyle(.secondary)
+        }
     }
 
     private var text: Text {
@@ -109,9 +115,11 @@ struct AccountView: View {
                     NavigationLink { BlockedView(model: BlockedModel(jid: model.jid, client: client)) } label: {
                         row("Blocked Contacts", "hand.raised.slash")
                     }
+                    .accessibilityIdentifier("settings.account.blocked")
                     NavigationLink { ServerView(jid: model.jid, client: client) } label: {
                         row("Server", "server.rack")
                     }
+                    .accessibilityIdentifier("settings.account.server")
                     if let security {
                         NavigationLink { SecurityPage(jid: model.jid, make: security).equatable() } label: { row("Keys and Certificates", "lock.shield") }
                             .accessibilityIdentifier("settings.account.security")
@@ -121,8 +129,16 @@ struct AccountView: View {
             }
         }
         .formStyle(.grouped)
+        .overlay {
+            if model.details == nil { ProgressView() }
+        }
         .navigationTitle(Text(verbatim: model.details?.account.name ?? model.jid))
         .disabled(model.isWorking)
+        .toolbar {
+            if model.isWorking {
+                ToolbarItem(placement: .primaryAction) { ProgressView().controlSize(.small) }
+            }
+        }
         .task { await model.watch() }
         .onChange(of: model.isGone) { _, gone in if gone { dismiss() } }
         .alert(Text("Not changed", bundle: .module), isPresented: Binding(
@@ -192,7 +208,7 @@ struct AccountView: View {
                 Button { Task { await model.saveStatus() } } label: { Text("Save Status", bundle: .module) }
             }
         } header: {
-            Text("Current status", bundle: .module)
+            Text("Current Status", bundle: .module)
         } footer: {
             Text("Used for your current presence when online and as the initial presence after reconnecting.", bundle: .module)
         }
@@ -225,12 +241,19 @@ struct AccountView: View {
         }
     }
 
+    @ViewBuilder
     private func actions(_ details: AccountDetails) -> some View {
         Section {
-            confirmed(.clearHistory) { Text("Clear local message history", bundle: .module) }
-            confirmed(.remove) { Text("Remove account from this device", bundle: .module) }
-            confirmed(.delete) { Text("Delete account from server", bundle: .module) }
+            confirmed(.clearHistory) { Text("Clear Local Message History", bundle: .module) }
+            confirmed(.remove) { Text("Remove Account from This Device", bundle: .module) }
+        } footer: {
+            Text("Both leave the account on its server: it can be signed in to again.", bundle: .module)
+        }
+        Section {
+            confirmed(.delete) { Text("Delete Account from Server", bundle: .module) }
                 .disabled(!details.isOnline)
+        } footer: {
+            Text("Deletes the account itself, at the server, for good: its address, contacts and archive. Needs the account online.", bundle: .module)
         }
     }
 
@@ -314,6 +337,7 @@ private struct EndpointForm: View {
                 .keyboardType(.URL)
                 .textInputAutocapitalization(.never)
                 #endif
+                .labeled(Text("WebSocket URL", bundle: .module))
             } footer: {
                 if valid {
                     Text("Leave empty to connect over TCP. A change takes effect at the next connect.", bundle: .module)
@@ -351,9 +375,9 @@ private struct PasswordForm: View {
         let mismatch = !repeated.isEmpty && password != repeated
         Form {
             Section {
-                SecureField(text: $password) { Text("New password", bundle: .module) }
+                SecureField(text: $password) { Text("New Password", bundle: .module) }
                     .textContentType(.newPassword)
-                SecureField(text: $repeated) { Text("Confirm new password", bundle: .module) }
+                SecureField(text: $repeated) { Text("Confirm New Password", bundle: .module) }
                     .textContentType(.newPassword)
             } footer: {
                 if mismatch {
@@ -386,20 +410,11 @@ private struct PasswordForm: View {
 /// The addresses the account blocks.
 private struct BlockedView: View {
     @State var model: BlockedModel
+    @State private var confirmingAll = false
 
     var body: some View {
         Form {
-            switch model.state {
-            case .loading:
-                ProgressView()
-
-            case .unsupported:
-                Text("The server does not support XMPP blocking.", bundle: .module).foregroundStyle(.secondary)
-
-            case .loaded(let jids) where jids.isEmpty:
-                Text("No blocked contacts", bundle: .module).foregroundStyle(.secondary)
-
-            case .loaded(let jids):
+            if case .loaded(let jids) = model.state, !jids.isEmpty {
                 Section {
                     ForEach(jids, id: \.self) { jid in
                         LabeledContent {
@@ -407,14 +422,21 @@ private struct BlockedView: View {
                         } label: {
                             Text(verbatim: jid)
                         }
+                        .swipeActions {
+                            Button { Task { await model.unblock([jid]) } } label: { Text("Unblock", bundle: .module) }
+                        }
                     }
                 }
                 Section {
-                    Button(role: .destructive) { Task { await model.unblock(nil) } } label: { Text("Unblock all", bundle: .module) }
+                    Button(role: .destructive) { confirmingAll = true } label: { Text("Unblock All", bundle: .module) }
+                        .confirmationDialog(Text("Unblock everyone on this list?", bundle: .module), isPresented: $confirmingAll, titleVisibility: .visible) {
+                            Button(role: .destructive) { Task { await model.unblock(nil) } } label: { Text("Unblock All", bundle: .module) }
+                        }
                 }
             }
         }
         .formStyle(.grouped)
+        .overlay { placeholder }
         .navigationTitle(Text("Blocked Contacts", bundle: .module))
         .task { await model.load() }
         .refreshable { await model.load() }
@@ -425,6 +447,31 @@ private struct BlockedView: View {
             Button(role: .cancel) {} label: { Text("OK", bundle: .module) }
         } message: {
             Text(verbatim: model.error ?? "")
+        }
+    }
+
+    @ViewBuilder
+    private var placeholder: some View {
+        switch model.state {
+        case .loading:
+            ProgressView()
+
+        case .unsupported:
+            ContentUnavailableView {
+                Label { Text("Blocking Not Supported", bundle: .module) } icon: { Image(systemName: "hand.raised.slash") }
+            } description: {
+                Text("The server does not support XMPP blocking.", bundle: .module)
+            }
+
+        case .loaded(let jids) where jids.isEmpty:
+            ContentUnavailableView {
+                Label { Text("No Blocked Contacts", bundle: .module) } icon: { Image(systemName: "hand.raised.slash") }
+            } description: {
+                Text("People you block cannot message or call you.", bundle: .module)
+            }
+
+        case .loaded:
+            EmptyView()
         }
     }
 }
@@ -443,9 +490,9 @@ private struct ServerView: View {
                     LabeledContent { Text(verbatim: info.domain) } label: { Text("Domain", bundle: .module) }
                     if !info.software.isEmpty { LabeledContent { Text(verbatim: info.software) } label: { Text("Software", bundle: .module) } }
                     if !info.version.isEmpty { LabeledContent { Text(verbatim: info.version) } label: { Text("Version", bundle: .module) } }
-                    if !info.os.isEmpty { LabeledContent { Text(verbatim: info.os) } label: { Text("Operating system", bundle: .module) } }
-                    if !info.endpoint.isEmpty { LabeledContent { Text(verbatim: info.endpoint) } label: { Text("Connected endpoint", bundle: .module) } }
-                    LabeledContent { push(info.push) } label: { Text("Push notifications", bundle: .module) }
+                    if !info.os.isEmpty { LabeledContent { Text(verbatim: info.os) } label: { Text("Operating System", bundle: .module) } }
+                    if !info.endpoint.isEmpty { LabeledContent { Text(verbatim: info.endpoint) } label: { Text("Connected Endpoint", bundle: .module) } }
+                    LabeledContent { push(info.push) } label: { Text("Push Notifications", bundle: .module) }
                 }
                 if !info.identities.isEmpty {
                     Section {
@@ -456,7 +503,7 @@ private struct ServerView: View {
                             }
                         }
                     } header: {
-                        Text("Server identities", bundle: .module)
+                        Text("Server Identities", bundle: .module)
                     }
                 }
                 Section {
@@ -472,22 +519,34 @@ private struct ServerView: View {
                         }
                     }
                 } header: {
-                    Text("Server capabilities", bundle: .module)
+                    Text("Server Capabilities", bundle: .module)
                 }
-            } else if let error {
-                Text(verbatim: error).foregroundStyle(.secondary)
-            } else {
-                ProgressView()
             }
         }
         .formStyle(.grouped)
-        .navigationTitle(Text("Server", bundle: .module))
-        .task {
-            do {
-                info = try await client.server(jid)
-            } catch {
-                self.error = error.localizedDescription
+        .overlay {
+            if let error {
+                ContentUnavailableView {
+                    Label { Text("Server Not Reached", bundle: .module) } icon: { Image(systemName: "server.rack") }
+                } description: {
+                    Text(verbatim: error)
+                } actions: {
+                    Button { Task { await load() } } label: { Text("Try Again", bundle: .module) }
+                }
+            } else if info == nil {
+                ProgressView()
             }
+        }
+        .navigationTitle(Text("Server", bundle: .module))
+        .task { await load() }
+    }
+
+    private func load() async {
+        error = nil
+        do {
+            info = try await client.server(jid)
+        } catch {
+            self.error = error.localizedDescription
         }
     }
 

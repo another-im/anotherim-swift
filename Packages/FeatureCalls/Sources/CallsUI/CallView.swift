@@ -37,6 +37,30 @@ public struct CallView: View {
         } message: {
             Text(verbatim: model.error ?? "")
         }
+        // Over the call screen while it is up: the app under it cannot show an alert then.
+        .modifier(NoticeAlert(model: model, shown: model.isPresented))
+    }
+}
+
+/// A refused call until it is dismissed, titled by what was refused.
+private struct NoticeAlert: ViewModifier {
+    let model: CallModel
+    let shown: Bool
+
+    func body(content: Content) -> some View {
+        let notice = model.state.notice
+        content.alert(title(notice), isPresented: Binding(get: { shown && notice != nil }, set: { if !$0 { model.send(.dismissNotice) } })) {
+            Button(role: .cancel) {} label: { Text("OK", bundle: .module) }
+        } message: {
+            Text(verbatim: notice?.text ?? "")
+        }
+    }
+
+    private func title(_ notice: CallNotice?) -> Text {
+        switch notice?.kind {
+        case .notAnswered: Text("Call not answered", bundle: .module)
+        case .notPlaced, nil: Text("Call not placed", bundle: .module)
+        }
     }
 }
 
@@ -56,11 +80,7 @@ public extension View {
             #else
             .sheet(isPresented: shown) { screen.frame(minWidth: 420, idealWidth: 480, minHeight: 620, idealHeight: 720) }
             #endif
-            .alert(Text("Call not placed", bundle: .module), isPresented: Binding(get: { model.state.notice != nil }, set: { if !$0 { model.send(.dismissNotice) } })) {
-                Button(role: .cancel) {} label: { Text("OK", bundle: .module) }
-            } message: {
-                Text(verbatim: model.state.notice ?? "")
-            }
+            .modifier(NoticeAlert(model: model, shown: !model.isPresented))
             .task { await model.follow() }
     }
 }
@@ -90,7 +110,7 @@ public struct CallBar: View {
                 .padding(.horizontal, Space.regular)
                 .padding(.vertical, Space.small)
                 .frame(maxWidth: .infinity)
-                .background(.positive)
+                .background(.positiveFill)
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
@@ -121,12 +141,22 @@ private struct OneToOneCallView: View {
     @State private var controlsHidden = false
     @State private var corner = Alignment.bottomTrailing
     @State private var drag = CGSize.zero
+    /// Where the bars end, in the screen's space: the tile stays between them.
+    @State private var topBarBottom: CGFloat = 0
+    @State private var identityBottom: CGFloat = 0
+    @State private var controlsTop: CGFloat = 0
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    nonisolated private static let space = "call"
 
     private var remoteReady: Bool { call.video && call.remoteVideo && call.phase == .connected }
     private var localReady: Bool { call.video && call.localVideo && call.cameraOn }
     /// What fills the screen is video, not the avatar.
     private var videoFills: Bool { swapped ? localReady : remoteReady }
     private var showsTile: Bool { swapped ? remoteReady : localReady }
+    /// A tap over the video hides the controls; never under VoiceOver, which would lose End.
+    private var hidesControls: Bool { controlsHidden && videoFills && !voiceOver && !call.isOver }
 
     var body: some View {
         ZStack {
@@ -139,25 +169,30 @@ private struct OneToOneCallView: View {
                 tile
             }
             VStack(spacing: Space.large) {
-                if !(controlsHidden && videoFills) { topBar }
+                if !hidesControls {
+                    topBar.onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.space)).maxY } action: { topBarBottom = $0 }
+                }
                 if videoFills {
-                    compactIdentity
+                    compactIdentity.onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.space)).maxY } action: { identityBottom = $0 }
                 } else {
                     Spacer()
                     identity
                 }
                 Spacer()
-                if !(controlsHidden && videoFills) || call.isOver {
-                    controls.transition(.move(edge: .bottom).combined(with: .opacity))
+                if !hidesControls {
+                    controls
+                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.space)).minY } action: { controlsTop = $0 }
+                        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                 }
             }
             .padding(Space.regular)
         }
+        .coordinateSpace(.named(Self.space))
         .foregroundStyle(.white)
         .contentShape(.rect)
         .onTapGesture {
-            guard videoFills, !call.isOver else { return }
-            withAnimation(.easeInOut(duration: 0.2)) { controlsHidden.toggle() }
+            guard videoFills, !call.isOver, !voiceOver else { return }
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { controlsHidden.toggle() }
         }
     }
 
@@ -167,18 +202,22 @@ private struct OneToOneCallView: View {
 
     private var topBar: some View {
         HStack {
-            Button { model.isMinimized = true } label: {
-                Image(systemName: "chevron.down")
-                    .font(.headline)
-                    .frame(width: 44, height: 44)
-                    .anotherGlass(in: .circle)
-            }
-            .buttonStyle(.plain)
-            // The Mac's sheet put its focus ring, a blue square, inside the circle.
-            .focusEffectDisabled()
-            .accessibilityLabel(Text("Minimize", bundle: .module))
-            .accessibilityIdentifier("call.minimize")
+            MinimizeButton(model: model)
             Spacer()
+            #if os(iOS)
+            // Here rather than in the row below, which a fifth button made wider than a phone.
+            if call.video, call.cameraOn, !call.isOver, !call.isRinging {
+                Button { model.send(.switchCamera) } label: {
+                    Image(systemName: "arrow.triangle.2.circlepath.camera.fill")
+                        .font(.headline)
+                        .frame(width: 44, height: 44)
+                        .anotherGlass(in: .circle, interactive: true)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("Flip", bundle: .module))
+                .accessibilityIdentifier("call.flip")
+            }
+            #endif
         }
     }
 
@@ -216,9 +255,13 @@ private struct OneToOneCallView: View {
         .accessibilityIdentifier("call.status")
     }
 
-    /// The other video, small; drag it to any corner, tap it to swap.
+    /// The other video, small; drag it to any corner, tap it to swap. It
+    /// keeps clear of the name above and the controls below, wherever their
+    /// text size puts them.
     private var tile: some View {
         GeometryReader { space in
+            let top = (videoFills ? identityBottom : hidesControls ? 0 : topBarBottom) + Space.small
+            let bottom = hidesControls ? Space.regular : max(Space.regular, space.size.height - controlsTop + Space.small)
             video(swapped ? .remote : .local)
                 .frame(width: 112, height: 164)
                 .clipShape(.rect(cornerRadius: 18))
@@ -226,7 +269,7 @@ private struct OneToOneCallView: View {
                 .shadow(color: .black.opacity(0.4), radius: 16, y: 6)
                 .offset(drag)
                 .gesture(
-                    DragGesture(coordinateSpace: .named("call"))
+                    DragGesture(coordinateSpace: .named(Self.space))
                         .onChanged { drag = $0.translation }
                         .onEnded { value in
                             let end = value.predictedEndLocation
@@ -242,14 +285,13 @@ private struct OneToOneCallView: View {
                 .onTapGesture { withAnimation(.spring(response: 0.28, dampingFraction: 0.9)) { swapped.toggle() } }
                 .accessibilityLabel(Text("Swap videos", bundle: .module))
                 .accessibilityAddTraits(.isButton)
+                .accessibilityAction { swapped.toggle() }
                 .accessibilityIdentifier("call.tile")
-                // Clear of the name above and the controls below.
                 .padding(.horizontal, Space.regular)
-                .padding(.top, 170)
-                .padding(.bottom, 130)
+                .padding(.top, top)
+                .padding(.bottom, bottom)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: corner)
         }
-        .coordinateSpace(.named("call"))
     }
 
     @ViewBuilder
@@ -260,47 +302,101 @@ private struct OneToOneCallView: View {
                 if call.phase == .failed, !call.reason.isEmpty {
                     Text(verbatim: call.reason).font(.footnote).foregroundStyle(.white.opacity(0.7)).multilineTextAlignment(.center)
                 }
-                HStack(spacing: Space.large * 2) {
-                    if CallModel.canCallAgain(call) {
-                        ActionButton(Text("Call Again", bundle: .module), systemImage: "arrow.clockwise", style: .circle) { model.send(.callAgain) }
-                            .accessibilityIdentifier("call.callAgain")
+                AnotherGlassGroup {
+                    HStack(alignment: .top, spacing: Space.large * 2) {
+                        if CallModel.canCallAgain(call) {
+                            ActionButton(Text("Call Again", bundle: .module), systemImage: "arrow.clockwise", style: .circle) { model.send(.callAgain) }
+                                .accessibilityIdentifier("call.callAgain")
+                        }
+                        ActionButton(Text("Close", bundle: .module), systemImage: "xmark", style: .circle) { model.send(.close) }
+                            .accessibilityIdentifier("call.close")
                     }
-                    ActionButton(Text("Close", bundle: .module), systemImage: "xmark", style: .circle) { model.send(.close) }
-                        .accessibilityIdentifier("call.close")
                 }
             }
         } else if call.isRinging {
-            HStack(spacing: Space.large * 3) {
-                ActionButton(Text("Decline", bundle: .module), systemImage: "phone.down.fill", role: .destructive, style: .circle) { model.send(.decline) }
-                    .accessibilityIdentifier("call.decline")
-                AcceptButton(video: call.video) { model.send(.accept) }
+            VStack(spacing: Space.large) {
+                AnotherGlassGroup {
+                    HStack(alignment: .top, spacing: Space.large * 2) {
+                        CallControls.mute(call.muted, model: model)
+                        #if os(iOS)
+                        CallControls.speaker(call.speaker, model: model)
+                        #endif
+                    }
+                }
+                HStack(alignment: .top, spacing: Space.large * 3) {
+                    ActionButton(Text("Decline", bundle: .module), systemImage: "phone.down.fill", role: .destructive, style: .circle) { model.send(.decline) }
+                        .accessibilityIdentifier("call.decline")
+                    AcceptButton(video: call.video) { model.send(.accept) }
+                }
             }
         } else {
-            HStack(alignment: .top, spacing: Space.medium) {
-                ActionButton(Text("Mute", bundle: .module), systemImage: call.muted ? "mic.slash.fill" : "mic.fill", style: .circle, isOn: call.muted) { model.send(.mute) }
-                    .accessibilityIdentifier("call.mute")
-                #if os(iOS)
-                ActionButton(Text("Speaker", bundle: .module), systemImage: "speaker.wave.2.fill", style: .circle, isOn: call.speaker) { model.send(.speaker) }
-                    .accessibilityIdentifier("call.speaker")
-                #endif
-                if call.video {
-                    ActionButton(Text("Camera", bundle: .module), systemImage: call.cameraOn ? "video.fill" : "video.slash.fill", style: .circle, isOn: call.cameraOn) { model.send(.camera) }
-                        .accessibilityIdentifier("call.camera")
+            AnotherGlassGroup {
+                HStack(alignment: .top, spacing: Space.medium) {
+                    CallControls.mute(call.muted, model: model)
                     #if os(iOS)
-                    if call.cameraOn {
-                        ActionButton(Text("Flip", bundle: .module), systemImage: "arrow.triangle.2.circlepath.camera.fill", style: .circle) { model.send(.switchCamera) }
-                            .accessibilityIdentifier("call.flip")
-                    }
+                    CallControls.speaker(call.speaker, model: model)
                     #endif
+                    if call.video {
+                        CallControls.camera(call.cameraOn, model: model)
+                    }
+                    CallControls.end(Text("End", bundle: .module), leave: false, model: model)
                 }
-                ActionButton(Text("End", bundle: .module), systemImage: "phone.down.fill", role: .destructive, style: .circle) { model.send(.hangUp) }
-                    .accessibilityIdentifier("call.end")
             }
         }
     }
 }
 
-/// Answer: the one green button.
+/// The buttons both call screens have, with the Mac's shortcuts (as
+/// FaceTime's: ⇧⌘M mute, ⇧⌘V camera; ⌘⌫ ends).
+private enum CallControls {
+    @MainActor
+    static func mute(_ muted: Bool, model: CallModel) -> some View {
+        ActionButton(Text("Mute", bundle: .module), systemImage: muted ? "mic.slash.fill" : "mic.fill", style: .circle, isOn: muted) { model.send(.mute) }
+            .keyboardShortcut("m", modifiers: [.shift, .command])
+            .accessibilityIdentifier("call.mute")
+    }
+
+    @MainActor
+    static func speaker(_ on: Bool, model: CallModel) -> some View {
+        ActionButton(Text("Speaker", bundle: .module), systemImage: "speaker.wave.2.fill", style: .circle, isOn: on) { model.send(.speaker) }
+            .accessibilityIdentifier("call.speaker")
+    }
+
+    @MainActor
+    static func camera(_ on: Bool, model: CallModel) -> some View {
+        ActionButton(Text("Camera", bundle: .module), systemImage: on ? "video.fill" : "video.slash.fill", style: .circle, isOn: on) { model.send(.camera) }
+            .keyboardShortcut("v", modifiers: [.shift, .command])
+            .accessibilityIdentifier("call.camera")
+    }
+
+    @MainActor
+    static func end(_ title: Text, leave: Bool, model: CallModel) -> some View {
+        ActionButton(title, systemImage: "phone.down.fill", role: .destructive, style: .circle) { model.send(leave ? .leaveGroup : .hangUp) }
+            .keyboardShortcut(.delete, modifiers: .command)
+            .accessibilityIdentifier("call.end")
+    }
+}
+
+/// Fold the call into the bar over the app.
+private struct MinimizeButton: View {
+    let model: CallModel
+
+    var body: some View {
+        Button { model.isMinimized = true } label: {
+            Image(systemName: "chevron.down")
+                .font(.headline)
+                .frame(width: 44, height: 44)
+                .anotherGlass(in: .circle, interactive: true)
+        }
+        .buttonStyle(.plain)
+        // The Mac's sheet put its focus ring, a blue square, inside the circle.
+        .focusEffectDisabled()
+        .accessibilityLabel(Text("Minimize", bundle: .module))
+        .accessibilityIdentifier("call.minimize")
+    }
+}
+
+/// Answer: the one green button; Return on the Mac.
 private struct AcceptButton: View {
     let video: Bool
     let action: () -> Void
@@ -312,11 +408,15 @@ private struct AcceptButton: View {
                     .font(.title2)
                     .foregroundStyle(.white)
                     .frame(width: 64, height: 64)
-                    .background(.positive, in: .circle)
+                    .background(.positiveFill, in: .circle)
                 Text("Accept", bundle: .module).font(.caption)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.7)
+                    .frame(width: ActionButton.circleLabelWidth)
             }
         }
         .buttonStyle(.plain)
+        .keyboardShortcut(.defaultAction)
         .accessibilityIdentifier("call.accept")
     }
 }
@@ -391,13 +491,7 @@ private struct GroupCallView: View {
     var body: some View {
         VStack(spacing: Space.regular) {
             HStack {
-                Button { model.isMinimized = true } label: {
-                    Image(systemName: "chevron.down").font(.headline).frame(width: 44, height: 44).anotherGlass(in: .circle)
-                }
-                .buttonStyle(.plain)
-                .focusEffectDisabled()
-                .accessibilityLabel(Text("Minimize", bundle: .module))
-                .accessibilityIdentifier("call.minimize")
+                MinimizeButton(model: model)
                 Spacer()
             }
             VStack(spacing: Space.tight) {
@@ -411,17 +505,15 @@ private struct GroupCallView: View {
                     }
                 }
             }
-            HStack(alignment: .top, spacing: Space.medium) {
-                ActionButton(Text("Mute", bundle: .module), systemImage: group.muted ? "mic.slash.fill" : "mic.fill", style: .circle, isOn: group.muted) { model.send(.mute) }
-                    .accessibilityIdentifier("call.mute")
-                #if os(iOS)
-                ActionButton(Text("Speaker", bundle: .module), systemImage: "speaker.wave.2.fill", style: .circle, isOn: group.speaker) { model.send(.speaker) }
-                    .accessibilityIdentifier("call.speaker")
-                #endif
-                ActionButton(Text("Camera", bundle: .module), systemImage: group.cameraOn ? "video.fill" : "video.slash.fill", style: .circle, isOn: group.cameraOn) { model.send(.camera) }
-                    .accessibilityIdentifier("call.camera")
-                ActionButton(Text("Leave", bundle: .module), systemImage: "phone.down.fill", role: .destructive, style: .circle) { model.send(.leaveGroup) }
-                    .accessibilityIdentifier("call.end")
+            AnotherGlassGroup {
+                HStack(alignment: .top, spacing: Space.medium) {
+                    CallControls.mute(group.muted, model: model)
+                    #if os(iOS)
+                    CallControls.speaker(group.speaker, model: model)
+                    #endif
+                    CallControls.camera(group.cameraOn, model: model)
+                    CallControls.end(Text("Leave", bundle: .module), leave: true, model: model)
+                }
             }
         }
         .padding(Space.regular)

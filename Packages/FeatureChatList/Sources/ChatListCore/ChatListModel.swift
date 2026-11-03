@@ -48,7 +48,7 @@ public struct TypingTracker: Sendable {
 }
 
 /// The chat list: every enabled account's chats, a section each, invitations
-/// above them. Pinned first by their place (a pinned self chat before all),
+/// and contact requests above them. Pinned first by their place (a pinned self chat before all),
 /// then the latest first. Filters and a search over names, addresses and the
 /// last message. The row's second line is typing, else a draft newer than
 /// the last message with nothing unread, else the last message.
@@ -77,7 +77,12 @@ public final class ChatListModel {
     public var query = ""
     public private(set) var isLoaded = false
     public private(set) var isSynchronizing = false
+    /// An action that failed, in the backend's words.
     public var error: String?
+    /// Why the list could not be read; nil once it was.
+    public private(set) var loadError: String?
+    /// People asking to be contacts, every account's.
+    public private(set) var requests: [ContactRequest] = []
     /// Moves when a typing indicator should go, so rows look again.
     public private(set) var clock = Date()
 
@@ -120,7 +125,7 @@ public final class ChatListModel {
         Set(rows.values.map(\.id.account)).count > 1
     }
 
-    public var isEmpty: Bool { rows.isEmpty }
+    public var isEmpty: Bool { rows.isEmpty && requests.isEmpty }
 
     public func chat(_ id: ChatID) -> ChatSummary? { rows[id] }
 
@@ -200,24 +205,37 @@ public final class ChatListModel {
         }
     }
 
+    /// Read the list; a failure is `loadError`, and an alert too when there are rows to keep showing.
     public func load() async {
         do {
             rows = Dictionary(try await client.load().map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
-            error = nil
+            loadError = nil
         } catch is CancellationError {
         } catch {
-            self.error = error.localizedDescription
+            loadError = error.localizedDescription
+            if !rows.isEmpty { self.error = loadError }
         }
         isLoaded = true
+    }
+
+    /// Read the requests, then again on every change until the task is cancelled.
+    public func watchRequests() async {
+        let changes = client.requestChanges()
+        requests = await client.requests()
+        for await _ in changes {
+            requests = await client.requests()
+        }
     }
 
     func apply(_ change: ChatListChange) async {
         switch change {
         case .upsert(let chat): rows[chat.id] = chat
         case .remove(let id): rows[id] = nil
+
         case .reload:
             roster = nil
             await load()
+
         case .synchronizing(let on): isSynchronizing = on
 
         case .chatState, .messageFrom:

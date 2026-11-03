@@ -1,7 +1,172 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$@"
+          }
+        }
+      }
+    },
+    "%lld people" : {
 
+    },
+    "1 person" : {
+
+    },
+    "Accept" : {
+
+    },
+    "Address hidden" : {
+
+    },
+    "All" : {
+
+    },
+    "Answered on another device" : {
+
+    },
+    "Audio call" : {
+
+    },
+    "Call Again" : {
+
+    },
+    "Call declined" : {
+
+    },
+    "Call ended" : {
+
+    },
+    "Call failed" : {
+
+    },
+    "Call not answered" : {
+
+    },
+    "Call not placed" : {
+
+    },
+    "Calling…" : {
+
+    },
+    "Calls" : {
+
+    },
+    "Calls you make and receive appear here." : {
+
+    },
+    "Camera" : {
+
+    },
+    "Camera on" : {
+
+    },
+    "Close" : {
+
+    },
+    "Compare these with %@. If they differ, someone is between you." : {
+
+    },
+    "Connected" : {
+
+    },
+    "Connecting…" : {
+
+    },
+    "Could not connect" : {
+
+    },
+    "Decline" : {
+
+    },
+    "Delete" : {
+
+    },
+    "Encrypted; the OMEMO key is %@" : {
+
+    },
+    "Encrypted; the OMEMO key is not verified yet" : {
+
+    },
+    "End" : {
+
+    },
+    "Flip" : {
+
+    },
+    "Getting ready" : {
+
+    },
+    "Incoming call" : {
+
+    },
+    "Incoming video call" : {
+
+    },
+    "Leave" : {
+
+    },
+    "Left" : {
+
+    },
+    "Minimize" : {
+
+    },
+    "Missed" : {
+
+    },
+    "Missed call" : {
+
+    },
+    "Mute" : {
+
+    },
+    "No answer" : {
+
+    },
+    "No calls yet" : {
+
+    },
+    "No missed calls" : {
+
+    },
+    "Not done" : {
+
+    },
+    "OK" : {
+
+    },
+    "Returns to the call" : {
+
+    },
+    "Ringing…" : {
+
+    },
+    "Security emoji: %@" : {
+
+    },
+    "Show" : {
+
+    },
+    "Speaker" : {
+
+    },
+    "Swap videos" : {
+
+    },
+    "Verified with a trusted OMEMO key" : {
+
+    },
+    "Video call" : {
+
+    },
+    "Waiting" : {
+
+    }
   },
   "version" : "1.0"
 }

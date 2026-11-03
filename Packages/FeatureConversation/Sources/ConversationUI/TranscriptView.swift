@@ -38,6 +38,9 @@ struct TranscriptView: View {
     /// The opening page has been laid out at the bottom: before that the
     /// geometry still says "near the top", and pages above would pile up.
     @State private var settled = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// About 72 characters of the body at the reader's text size.
+    @ScaledMetric(relativeTo: .body) private var readableWidth = Bubble.readableWidth
 
     var body: some View {
         let rows = model.rows
@@ -58,7 +61,7 @@ struct TranscriptView: View {
         }
         .onAppear { scroller = proxy }
         }
-        .environment(\.bubbleWidth, min(width * Bubble.maxWidthFraction, Bubble.readableWidth))
+        .environment(\.bubbleWidth, min(width * Bubble.maxWidthFraction, readableWidth))
         .defaultScrollAnchor(.bottom)
         .defaultScrollAnchor(.bottom, for: .sizeChanges)
         .scrollPosition($position)
@@ -207,7 +210,7 @@ struct TranscriptView: View {
     private var floatingDate: some View {
         if scrolling, let first = visible.first,
            let message = model.window.messages.first(where: { $0.id == first }) {
-            Pill { Text(verbatim: TimeText().dayLabel(message.date)).font(.systemPill.weight(.semibold)).foregroundStyle(.systemMessageText) }
+            Pill(floating: true) { Text(verbatim: TimeText().dayLabel(message.date)).font(.systemPill.weight(.semibold)).foregroundStyle(.systemMessageText) }
                 .padding(.top, Space.small)
                 .transition(.opacity)
                 .allowsHitTesting(false)
@@ -226,7 +229,7 @@ struct TranscriptView: View {
                 Image(systemName: "chevron.down")
                     .font(.title3.weight(.semibold))
                     .frame(width: 44, height: 44)
-                    .anotherGlass(in: .circle)
+                    .anotherGlass(in: .circle, interactive: true)
                     .overlay(alignment: .topTrailing) {
                         if model.unseenBelow > 0 {
                             UnreadBadge(count: model.unseenBelow).offset(x: 6, y: -6)
@@ -235,9 +238,9 @@ struct TranscriptView: View {
             }
             .buttonStyle(.plain)
             .padding(Space.regular)
-            .accessibilityLabel(Text("Scroll to the newest", bundle: .module))
+            .accessibilityLabel(model.unseenBelow > 0 ? Text("Scroll to the newest, \(model.unseenBelow) new", bundle: .module) : Text("Scroll to the newest", bundle: .module))
             .accessibilityIdentifier("transcript.down")
-            .transition(.scale.combined(with: .opacity))
+            .transition(reduceMotion ? .opacity : .scale.combined(with: .opacity))
         }
     }
 }

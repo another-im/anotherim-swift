@@ -1,7 +1,60 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "All media" : {
 
+    },
+    "Close" : {
+
+    },
+    "Done" : {
+
+    },
+    "File" : {
+
+    },
+    "Files" : {
+
+    },
+    "GIF" : {
+
+    },
+    "Kind" : {
+
+    },
+    "Links" : {
+
+    },
+    "Media" : {
+
+    },
+    "No files" : {
+
+    },
+    "No links" : {
+
+    },
+    "No photos or videos" : {
+
+    },
+    "No voice messages" : {
+
+    },
+    "Photo" : {
+
+    },
+    "Shows all of it" : {
+
+    },
+    "Shows five lines" : {
+
+    },
+    "Video" : {
+
+    },
+    "Voice" : {
+
+    }
   },
   "version" : "1.0"
 }

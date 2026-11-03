@@ -1,6 +1,9 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "App Permissions" : {
+
+    },
     "1 minute" : {
 
     },
@@ -14,6 +17,9 @@
 
     },
     "About another.im" : {
+
+    },
+    "Access from Files" : {
 
     },
     "Account" : {
@@ -37,10 +43,16 @@
     "Backend" : {
 
     },
-    "Biometric unlock" : {
+    "Biometric Unlock" : {
 
     },
     "Blocked Contacts" : {
+
+    },
+    "Blocking Not Supported" : {
+
+    },
+    "Both leave the account on its server: it can be signed in to again." : {
 
     },
     "Calls" : {
@@ -58,19 +70,22 @@
     "Changed at the server (XEP-0077) and kept here." : {
 
     },
+    "Chat Wallpaper" : {
+
+    },
     "Clear History" : {
 
     },
-    "Clear local message history" : {
+    "Clear Local Message History" : {
 
     },
     "Clear local message history?" : {
 
     },
-    "Confirm new password" : {
+    "Confirm New Password" : {
 
     },
-    "Connected endpoint" : {
+    "Connected Endpoint" : {
 
     },
     "Connecting" : {
@@ -88,7 +103,7 @@
     "Control whether others receive delivery and typing status information." : {
 
     },
-    "Current status" : {
+    "Current Status" : {
 
     },
     "Dark" : {
@@ -103,7 +118,7 @@
     "Delete" : {
 
     },
-    "Delete account from server" : {
+    "Delete Account from Server" : {
 
     },
     "Delete account from server?" : {
@@ -113,6 +128,9 @@
 
     },
     "Delete the current application log file?" : {
+
+    },
+    "Deletes the account itself, at the server, for good: its address, contacts and archive. Needs the account online." : {
 
     },
     "Delivery Receipts" : {
@@ -133,6 +151,9 @@
     "Domain" : {
 
     },
+    "Done" : {
+
+    },
     "Enable this account and wait for it to connect before editing the profile." : {
 
     },
@@ -148,10 +169,16 @@
     "File Size Limits" : {
 
     },
-    "From people not in your contacts" : {
+    "From People Not in Your Contacts" : {
+
+    },
+    "Gradient" : {
 
     },
     "Keyboard When a Chat Opens" : {
+
+    },
+    "Keys and Certificates" : {
 
     },
     "Leave empty to connect over TCP. A change takes effect at the next connect." : {
@@ -160,10 +187,13 @@
     "Light" : {
 
     },
-    "Lock again after" : {
+    "Lock Again After" : {
 
     },
     "Lock Now" : {
+
+    },
+    "Log File" : {
 
     },
     "Messages" : {
@@ -178,16 +208,22 @@
     "Never" : {
 
     },
-    "New password" : {
+    "New Password" : {
 
     },
-    "No blocked contacts" : {
+    "No Blocked Contacts" : {
 
     },
     "No log file is available" : {
 
     },
+    "Not Available" : {
+
+    },
     "Not changed" : {
+
+    },
+    "Not set up on this device, or not allowed for this app in Settings. The PIN always works." : {
 
     },
     "Not set up on this device, or not allowed for this app in System Settings. The PIN always works." : {
@@ -202,13 +238,16 @@
     "OK" : {
 
     },
+    "On" : {
+
+    },
     "Online" : {
 
     },
     "Only the copy kept on this device changes; use it after the password was changed elsewhere." : {
 
     },
-    "Operating system" : {
+    "Operating System" : {
 
     },
     "Optic ID" : {
@@ -217,13 +256,19 @@
     "Passwords do not match." : {
 
     },
+    "People you block cannot message or call you." : {
+
+    },
+    "Plain" : {
+
+    },
     "Privacy" : {
 
     },
     "Privacy Policy" : {
 
     },
-    "Push notifications" : {
+    "Push Notifications" : {
 
     },
     "Reconnecting" : {
@@ -232,7 +277,7 @@
     "Remove" : {
 
     },
-    "Remove account from this device" : {
+    "Remove Account from This Device" : {
 
     },
     "Remove account from this device?" : {
@@ -253,10 +298,16 @@
     "Server" : {
 
     },
-    "Server capabilities" : {
+    "Server Capabilities" : {
 
     },
-    "Server identities" : {
+    "Server Identities" : {
+
+    },
+    "Server Not Reached" : {
+
+    },
+    "Settings" : {
 
     },
     "Share Logs" : {
@@ -313,13 +364,19 @@
     "Touch ID" : {
 
     },
+    "Try Again" : {
+
+    },
     "Typing Status" : {
 
     },
     "Unblock" : {
 
     },
-    "Unblock all" : {
+    "Unblock All" : {
+
+    },
+    "Unblock everyone on this list?" : {
 
     },
     "Unknown" : {

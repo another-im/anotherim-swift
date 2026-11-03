@@ -32,6 +32,8 @@ public struct MessageItem: Identifiable, Hashable, Sendable {
     public var links: [LinkPreview] = []
     /// Earlier forms are kept (`revisions` lists them).
     public var hasHistory = false
+    /// A failed send OMEMO could not encrypt: it may go out in the clear.
+    public var encryptFailed = false
 
     public init(
         key: Int64, ownID: String = "", sender: Sender, kind: Kind = .text, body: String = "",

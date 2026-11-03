@@ -82,6 +82,13 @@ struct AddContactTests {
         #expect(model.check == .none, "a new address is looked up anew")
     }
 
+    @Test func aScannedInvitationIsFollowedAndAContactLinkFillsTheFields() async {
+        let model = AddContactModel(client: .fixture(), account: Fixtures.account)
+        #expect(await model.use("xmpp:carol@example.org?roster;preauth=t0k") == ChatID(account: Fixtures.account, jid: "carol@example.org"))
+        #expect(await model.use("xmpp:dan@example.org?roster;name=Dan") == nil)
+        #expect(model.address == "dan@example.org" && model.name == "Dan")
+    }
+
     @Test func oneselfOpensTheSelfChat() async {
         let model = AddContactModel(client: .fixture(), account: Fixtures.account, address: Fixtures.account)
         #expect(await model.save() == ChatID(account: Fixtures.account, jid: Fixtures.account))

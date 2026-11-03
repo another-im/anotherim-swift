@@ -114,6 +114,9 @@ public struct AccountsClient: Sendable {
     /// `jids` nil unblocks everyone.
     public var unblock: @MainActor @Sendable (_ jid: String, _ jids: [String]?) async throws -> Void
     public var server: @MainActor @Sendable (_ jid: String) async throws -> ServerInfo
+    /// A link another device signs in with (XEP-0484 FAST, `account link_device`),
+    /// which also verifies the two devices' OMEMO keys for each other.
+    public var linkDevice: @MainActor @Sendable (_ jid: String) async throws -> String
 
     public init(
         list: @escaping @MainActor @Sendable () async throws -> [Account],
@@ -132,7 +135,8 @@ public struct AccountsClient: Sendable {
         deleteFromServer: @escaping @MainActor @Sendable (String) async throws -> Void,
         blocked: @escaping @MainActor @Sendable (String) async throws -> [String]?,
         unblock: @escaping @MainActor @Sendable (String, [String]?) async throws -> Void,
-        server: @escaping @MainActor @Sendable (String) async throws -> ServerInfo
+        server: @escaping @MainActor @Sendable (String) async throws -> ServerInfo,
+        linkDevice: @escaping @MainActor @Sendable (String) async throws -> String = { _ in "" }
     ) {
         self.list = list
         self.changes = changes
@@ -151,5 +155,6 @@ public struct AccountsClient: Sendable {
         self.blocked = blocked
         self.unblock = unblock
         self.server = server
+        self.linkDevice = linkDevice
     }
 }

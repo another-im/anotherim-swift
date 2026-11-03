@@ -127,6 +127,32 @@ public final class AddContactModel {
         }
     }
 
+    /// A code scanned or a link pasted: an invitation is followed at once
+    /// (the chat to open), a plain contact link fills the fields.
+    public func use(_ code: String) async -> ChatID? {
+        guard let link = XMPPLink(code) else {
+            address = code
+            return nil
+        }
+        switch link.action {
+        case .invitation:
+            isSaving = true
+            defer { isSaving = false }
+            do {
+                return ChatID(account: account, jid: try await client.acceptInvite(account, code))
+            } catch {
+                self.error = error.localizedDescription
+                return nil
+            }
+        case .addContact(let name):
+            address = link.jid
+            if let name { self.name = name }
+        default:
+            address = link.jid
+        }
+        return nil
+    }
+
     /// The chat to open once added; nil when refused (`error` says why).
     public func save() async -> ChatID? {
         guard let jid, canSave else { return nil }

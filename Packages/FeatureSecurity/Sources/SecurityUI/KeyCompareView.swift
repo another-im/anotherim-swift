@@ -50,6 +50,10 @@ struct KeyCompareView: View {
                     .onSubmit(verify)
                     .accessibilityIdentifier("security.code")
                     .labeled(Text("Code", bundle: .module))
+                ScanCodeButton { scanned in
+                    code = scanned
+                    verify()
+                }
                 Button(action: verify) { Text("Verify", bundle: .module) }
                     .disabled(code.trimmingCharacters(in: .whitespaces).isEmpty)
                     .accessibilityIdentifier("security.verify")

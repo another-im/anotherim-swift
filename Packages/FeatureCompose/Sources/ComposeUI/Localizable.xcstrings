@@ -773,6 +773,62 @@
         }
       }
     },
+    "Invitation code" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Código de invitación"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kutsekood"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Код приглашения"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Код запрошення"
+          }
+        }
+      }
+    },
+    "Invite with a Link" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invitar con un enlace"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kutsu lingiga"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пригласить по ссылке"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запросити за посиланням"
+          }
+        }
+      }
+    },
     "Join" : {
       "localizations" : {
         "es" : {
@@ -881,6 +937,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Шукаємо…"
+          }
+        }
+      }
+    },
+    "Making an invitation…" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Creando una invitación…"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loon kutset…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Создаём приглашение…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Створюємо запрошення…"
           }
         }
       }
@@ -1529,6 +1613,34 @@
         }
       }
     },
+    "Share Link" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartir enlace"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jaga linki"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поделиться ссылкой"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поділитися посиланням"
+          }
+        }
+      }
+    },
     "That is not a group address." : {
       "localizations" : {
         "es" : {
@@ -1641,6 +1753,34 @@
         }
       }
     },
+    "Their code or invitation link adds you to each other at once." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Su código o enlace de invitación os añade el uno al otro al instante."
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nende kood või kutselink lisab teid kohe teineteise kontaktideks."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Их код или ссылка-приглашение сразу добавляет вас друг к другу."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Їхній код або посилання-запрошення одразу додає вас одне до одного."
+          }
+        }
+      }
+    },
     "Their server answers." : {
       "localizations" : {
         "es" : {
@@ -1721,6 +1861,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Співрозмовника попросять ділитися з вами статусом; писати йому можна одразу."
+          }
+        }
+      }
+    },
+    "They scan the code or open the link in their app; you are added to each other's contacts. It works once." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escanean el código o abren el enlace en su app y os añadís a los contactos del otro. Funciona una sola vez."
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nad skannivad koodi või avavad lingi oma rakenduses ja te olete teineteise kontaktides. Toimib ühe korra."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Они сканируют код или открывают ссылку в своём приложении — и вы у друг друга в контактах. Работает один раз."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вони сканують код або відкривають посилання у своєму застосунку — і ви одне в одного в контактах. Працює один раз."
           }
         }
       }

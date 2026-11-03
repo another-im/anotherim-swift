@@ -365,6 +365,34 @@
         }
       }
     },
+    "Asking the server for a code…" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pidiendo un código al servidor…"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Küsin serverilt koodi…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запрашиваем код у сервера…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запитуємо код у сервера…"
+          }
+        }
+      }
+    },
     "Auto-download" : {
       "localizations" : {
         "es" : {
@@ -1793,6 +1821,34 @@
         }
       }
     },
+    "Link a Device" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vincular un dispositivo"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seo seade"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Привязать устройство"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прив’язати пристрій"
+          }
+        }
+      }
+    },
     "Link Previews" : {
       "localizations" : {
         "es" : {
@@ -2349,6 +2405,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Увімкнено"
+          }
+        }
+      }
+    },
+    "On the new device choose Sign in from another device and scan this code. Anyone with the code can sign in as you: show it only to your own device." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En el dispositivo nuevo elige «Iniciar sesión desde otro dispositivo» y escanea este código. Cualquiera con el código puede entrar como tú: enséñalo solo a tu propio dispositivo."
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vali uues seadmes „Logi sisse teisest seadmest” ja skanni see kood. Selle koodiga saab igaüks sinuna sisse logida: näita seda ainult oma seadmele."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На новом устройстве выберите «Войти с другого устройства» и отсканируйте этот код. Войти с ним может кто угодно — показывайте его только своему устройству."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На новому пристрої виберіть «Увійти з іншого пристрою» та відскануйте цей код. Увійти з ним може будь-хто — показуйте його лише своєму пристрою."
           }
         }
       }
@@ -3137,6 +3221,34 @@
         }
       }
     },
+    "Share Link" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartir enlace"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jaga linki"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поделиться ссылкой"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поділитися посиланням"
+          }
+        }
+      }
+    },
     "Share Logs" : {
       "localizations" : {
         "es" : {
@@ -3161,6 +3273,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Поділитися журналами"
+          }
+        }
+      }
+    },
+    "Sign-in code" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Código de inicio de sesión"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sisselogimiskood"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Код для входа"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Код для входу"
           }
         }
       }

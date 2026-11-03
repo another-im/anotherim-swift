@@ -191,6 +191,34 @@
         }
       }
     },
+    "Cancel" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelar"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tühista"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отмена"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скасувати"
+          }
+        }
+      }
+    },
     "Change Photo" : {
       "localizations" : {
         "es" : {
@@ -299,6 +327,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Копіювати"
+          }
+        }
+      }
+    },
+    "Copy the code's link on the other device and paste it here instead." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copia el enlace del código en el otro dispositivo y pégalo aquí."
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopeeri koodi link teises seadmes ja kleebi see siia."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопируйте ссылку кода на другом устройстве и вставьте её сюда."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопіюйте посилання коду на іншому пристрої та вставте його сюди."
           }
         }
       }
@@ -689,6 +745,34 @@
         }
       }
     },
+    "No camera to scan with" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay cámara para escanear"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skannimiseks pole kaamerat"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет камеры для сканирования"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Немає камери для сканування"
+          }
+        }
+      }
+    },
     "Not sent" : {
       "localizations" : {
         "es" : {
@@ -965,6 +1049,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Видалити фото"
+          }
+        }
+      }
+    },
+    "Scan Code" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escanear código"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skanni kood"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сканировать код"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сканувати код"
           }
         }
       }

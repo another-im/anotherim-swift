@@ -498,10 +498,14 @@ struct LinkSignInView: View {
                     .textInputAutocapitalization(.never)
                     #endif
                     .labeled(Text("Link", bundle: .module))
+                ScanCodeButton { scanned in
+                    link = scanned
+                    Task { problem = await model.signIn(link: scanned) }
+                }
                 Button { Task { problem = await model.signIn(link: link) } } label: { Text("Use", bundle: .module) }
                     .disabled(link.trimmingCharacters(in: .whitespaces).isEmpty || model.isBusy)
             } header: {
-                Text("On a device where you are signed in, open the account and choose Link a device. Scan the code it shows with the Camera app, or copy its link and paste it here.", bundle: .module)
+                Text("On a device where you are signed in, open the account and choose Link a device. Scan the code it shows, or copy its link and paste it here.", bundle: .module)
                     .textCase(nil)
             } footer: {
                 if let message { Text(verbatim: message).foregroundStyle(.negative) }

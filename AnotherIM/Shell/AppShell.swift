@@ -78,6 +78,8 @@ struct AppShell: View {
     @State private var callsLog: CallsLogModel
     @State private var call: CallModel
     @State private var contacts: ContactsModel
+    /// What an `xmpp:` link asked for, for the chats' column.
+    @State private var request: ShellRequest?
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var width
     #endif
@@ -94,19 +96,35 @@ struct AppShell: View {
         Group {
             #if os(iOS)
             if width == .compact {
-                PhoneTabs(clients: clients, chats: chats, callsLog: callsLog, call: call, contacts: contacts)
+                PhoneTabs(clients: clients, chats: chats, callsLog: callsLog, call: call, contacts: contacts, request: $request)
             } else {
-                Columns(section: nil, clients: clients, chats: chats, callsLog: callsLog, call: call, contacts: contacts)
+                Columns(section: nil, clients: clients, chats: chats, callsLog: callsLog, call: call, contacts: contacts, request: $request)
             }
             #else
-            Columns(section: nil, clients: clients, chats: chats, callsLog: callsLog, call: call, contacts: contacts)
+            Columns(section: nil, clients: clients, chats: chats, callsLog: callsLog, call: call, contacts: contacts, request: $request)
             #endif
         }
+        .onOpenURL { url in Task { await open(url) } }
         .callScreen(call, video: clients.callVideo, groupTitle: { chats.title(of: $0) })
         .environment(\.avatarPictures, clients.avatars)
         .certificatePrompt(clients.security)
         .captchaPrompt(clients.security)
         .onChange(of: chats.unreadByChat, initial: true) { _, unread in Self.badge(unread) }
+    }
+
+    /// An `xmpp:` link from outside: the chat it names opens, a contact to
+    /// add or a room to join is asked about, with the first account.
+    /// ponytail: always the first account; a link naming the account (xmpp://acc/…) or a picker if several sign in.
+    private func open(_ url: URL) async {
+        guard let link = XMPPLink(url.absoluteString), let account = try? await clients.compose.accounts().first?.jid else { return }
+        switch link.action {
+        case .chat: request = .open(ChatID(account: account, jid: link.jid))
+        case .join(let password): request = .join(ChatID(account: account, jid: link.jid), password: password)
+        case .addContact(let name): request = .addContact(account: account, address: link.jid, name: name ?? "")
+        case .invitation:
+            if let jid = try? await clients.compose.acceptInvite(account, url.absoluteString) { request = .open(ChatID(account: account, jid: jid)) }
+        case .other: break
+        }
     }
 
     /// The icon's count, and the mirror the push extension raises it from.
@@ -134,8 +152,8 @@ private struct PhoneTabs: View {
     @State private var addingAccount = false
     /// Settings has no list section of its own: nil.
     @State private var tab: ShellSection? = .chats
-    /// A chat Settings asked for (Saved messages), for the Chats tab to open.
-    @State private var opening: ChatID?
+    /// What Settings (Saved messages) or a link asked of the Chats tab.
+    @Binding var request: ShellRequest?
 
     var body: some View {
         // The previous version's order.
@@ -144,28 +162,35 @@ private struct PhoneTabs: View {
                 .accessibilityIdentifier("tab.contacts")
             Tab("Calls", systemImage: "phone", value: ShellSection.calls) { columns(.calls) }
                 .accessibilityIdentifier("tab.calls")
-            Tab("Chats", systemImage: "message", value: ShellSection.chats) { columns(.chats, opening: $opening) }
+            Tab("Chats", systemImage: "message", value: ShellSection.chats) { columns(.chats, request: $request) }
                 .badge(chats.totalUnread)
                 .accessibilityIdentifier("tab.chats")
             Tab("Settings", systemImage: "gear", value: ShellSection?.none) { SettingsView(settings: clients.settings, accounts: clients.accounts, security: clients.security, lock: clients.lock, onAddAccount: { addingAccount = true })
                 .environment(\.openSavedMessages) { account in
-                    opening = ChatID(account: account, jid: account)
-                    tab = .chats
+                    request = .open(ChatID(account: account, jid: account))
                 }
             }
                 .accessibilityIdentifier("tab.settings")
         }
+        .onChange(of: request) { if request != nil { tab = .chats } }
         .modifier(MinimizeTabBarOnScroll())
         .sheet(isPresented: $addingAccount) { AddAccountView(client: clients.onboarding) }
     }
 
-    private func columns(_ section: ShellSection, opening: Binding<ChatID?> = .constant(nil)) -> some View {
-        Columns(section: section, clients: clients, chats: chats, callsLog: callsLog, call: call, contacts: contacts, opening: opening)
+    private func columns(_ section: ShellSection, request: Binding<ShellRequest?> = .constant(nil)) -> some View {
+        Columns(section: section, clients: clients, chats: chats, callsLog: callsLog, call: call, contacts: contacts, request: request)
     }
 }
 #endif
 
 /// A chat to open, and where in it: a search hit's message.
+/// What one part of the app asks the chats' column to do.
+enum ShellRequest: Equatable {
+    case open(ChatID)
+    case addContact(account: String, address: String, name: String)
+    case join(ChatID, password: String?)
+}
+
 /// Who Add Contact adds, and to which account.
 private struct ContactDraft: Identifiable {
     let account: String
@@ -189,8 +214,9 @@ private struct Columns: View {
     /// Whether a call is under way: no other is offered then.
     let call: CallModel
     let contacts: ContactsModel
-    /// A chat another tab asked for: opened, then let go.
-    var opening: Binding<ChatID?> = .constant(nil)
+    /// What another part of the app asked for: done, then let go.
+    var request: Binding<ShellRequest?> = .constant(nil)
+    @State private var joining: (room: ChatID, password: String?)?
     @State private var picked: ShellSection = .chats
     /// The logged call whose chat the calls section shows.
     @State private var pickedCall: CallItem?
@@ -332,11 +358,31 @@ private struct Columns: View {
                 }
             }
         }
-        .onChange(of: opening.wrappedValue, initial: true) { _, chat in
-            guard let chat else { return }
-            jump = nil
-            selection = chat
-            opening.wrappedValue = nil
+        .onChange(of: request.wrappedValue, initial: true) { _, asked in
+            guard let asked else { return }
+            request.wrappedValue = nil
+            switch asked {
+            case .open(let chat):
+                jump = nil
+                selection = chat
+            case .addContact(let account, let address, let name):
+                addingContact = ContactDraft(account: account, address: address, name: name)
+            case .join(let room, let password):
+                joining = (room, password)
+            }
+        }
+        .confirmationDialog(
+            Text("Join \(joining?.room.jid ?? "")?"), isPresented: Binding(get: { joining != nil }, set: { if !$0 { joining = nil } }), titleVisibility: .visible
+        ) {
+            Button("Join") {
+                guard let (room, password) = joining else { return }
+                Task {
+                    let nick = await clients.compose.defaultNick(room.account)
+                    try? await clients.compose.joinRoom(room.account, room.jid, nick, password)
+                    jump = nil
+                    selection = room
+                }
+            }
         }
         .focusedSceneValue(\.shellActions, section == nil ? ShellActions(
             newChat: {

@@ -191,6 +191,15 @@ struct AddContactView: View {
                     Text("They are asked to share their status with you; you can write to them right away.", bundle: .module)
                 }
             }
+            Section {
+                ScanCodeButton { code in Task { if let chat = await model.use(code) { onDone(chat) } } }
+                NavigationLink { InviteView(account: model.account, client: model.client) } label: {
+                    Label { Text("Invite with a Link", bundle: .module) } icon: { Image(systemName: "qrcode") }
+                }
+                .accessibilityIdentifier("compose.add.invite")
+            } footer: {
+                Text("Their code or invitation link adds you to each other at once.", bundle: .module)
+            }
         }
         .formStyle(.grouped)
         .navigationTitle(Text("Add Contact", bundle: .module))
@@ -558,5 +567,39 @@ struct AddressInput: ViewModifier {
 #Preview("New group") {
     NavigationStack {
         NewGroupMembersView(model: NewGroupModel(client: .fixture(), account: Fixtures.account)) { _ in }
+    }
+}
+
+/// Our invitation (XEP-0379): a code and a link, good once; whoever follows
+/// it and we are in each other's contacts, both seeing the other's status.
+private struct InviteView: View {
+    let account: String
+    let client: ComposeClient
+    @State private var link: String?
+    @State private var problem: String?
+
+    var body: some View {
+        Form {
+            Section {
+                if let link {
+                    QRCodeView(link)
+                        .frame(maxWidth: 260)
+                        .frame(maxWidth: .infinity)
+                        .accessibilityLabel(Text("Invitation code", bundle: .module))
+                    ShareLink(item: link) { Label { Text("Share Link", bundle: .module) } icon: { Image(systemName: "square.and.arrow.up") } }
+                } else if let problem {
+                    Text(verbatim: problem).foregroundStyle(.negative)
+                } else {
+                    HStack { ProgressView(); Text("Making an invitation…", bundle: .module) }
+                }
+            } footer: {
+                Text("They scan the code or open the link in their app; you are added to each other's contacts. It works once.", bundle: .module)
+            }
+        }
+        .formStyle(.grouped)
+        .navigationTitle(Text("Invite with a Link", bundle: .module))
+        .task {
+            do { link = try await client.invite(account) } catch { problem = error.localizedDescription }
+        }
     }
 }

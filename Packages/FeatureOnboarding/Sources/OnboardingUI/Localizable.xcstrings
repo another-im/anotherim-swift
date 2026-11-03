@@ -925,30 +925,30 @@
         }
       }
     },
-    "On a device where you are signed in, open the account and choose Link a device. Scan the code it shows with the Camera app, or copy its link and paste it here." : {
+    "On a device where you are signed in, open the account and choose Link a device. Scan the code it shows, or copy its link and paste it here." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "En un dispositivo donde tengas la sesión iniciada, abre la cuenta y elige Vincular un dispositivo. Escanea el código que muestra con la app Cámara, o copia su enlace y pégalo aquí."
+            "value" : "En un dispositivo donde ya iniciaste sesión, abre la cuenta y elige «Vincular un dispositivo». Escanea el código que muestra o copia su enlace y pégalo aquí."
           }
         },
         "et" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ava seadmes, kus oled sisse logitud, konto ja vali Seo seade. Skanni selle näidatud kood rakendusega Kaamera või kopeeri selle link ja kleebi see siia."
+            "value" : "Seadmes, kus oled sisse logitud, ava konto ja vali „Seo seade”. Skanni näidatud kood või kopeeri selle link ja kleebi siia."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "На устройстве, где вы вошли, откройте аккаунт и выберите «Привязать устройство». Отсканируйте показанный код приложением «Камера» или скопируйте его ссылку и вставьте её сюда."
+            "value" : "На устройстве, где вы уже вошли, откройте аккаунт и выберите «Привязать устройство». Отсканируйте показанный код или скопируйте его ссылку и вставьте сюда."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "На пристрої, де ви ввійшли, відкрийте обліковий запис і виберіть «Прив’язати пристрій». Відскануйте показаний код програмою «Камера» або скопіюйте посилання й вставте його тут."
+            "value" : "На пристрої, де ви вже ввійшли, відкрийте обліковий запис і виберіть «Прив’язати пристрій». Відскануйте показаний код або скопіюйте його посилання та вставте сюди."
           }
         }
       }

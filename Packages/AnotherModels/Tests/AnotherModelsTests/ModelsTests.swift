@@ -263,3 +263,15 @@ struct PollTests {
         #expect(poll.isOver(at: now))
     }
 }
+
+struct XMPPLinkTests {
+    @Test func whatALinkAsks() {
+        #expect(XMPPLink("xmpp:alice@example.org") == XMPPLink(jid: "alice@example.org", action: .chat(body: nil)))
+        #expect(XMPPLink("xmpp:alice@example.org?message;body=hi%20there")?.action == .chat(body: "hi there"))
+        #expect(XMPPLink("XMPP:hike@rooms.x.org?join;password=s3")?.action == .join(password: "s3"))
+        #expect(XMPPLink("xmpp:bob@x.org?roster;name=Bob")?.action == .addContact(name: "Bob"))
+        #expect(XMPPLink("xmpp:bob@x.org?roster;preauth=abc")?.action == .invitation, "an invitation is not a plain add")
+        #expect(XMPPLink("xmpp:bob@x.org?omemo-sid-123=abcd")?.action == .other("omemo-sid-123=abcd"))
+        #expect(XMPPLink("https://example.org") == nil)
+    }
+}

@@ -142,6 +142,10 @@ struct AccountView: View {
                         NavigationLink { SecurityPage(jid: model.jid, make: security).equatable() } label: { row("Keys and Certificates", "lock.shield") }
                             .accessibilityIdentifier("settings.account.security")
                     }
+                    NavigationLink { LinkDeviceView(jid: model.jid, client: client) } label: {
+                        row("Link a Device", "qrcode")
+                    }
+                    .accessibilityIdentifier("settings.account.linkDevice")
                     NavigationLink { BlockedView(model: BlockedModel(jid: model.jid, client: client)) } label: {
                         row("Blocked Contacts", "hand.raised.slash")
                     }
@@ -628,6 +632,41 @@ private struct ServerView: View {
         case .supported: Text("Supported", bundle: .module)
         case .unsupported: Text("Not supported", bundle: .module)
         case .unknown: Text("Unknown", bundle: .module)
+        }
+    }
+}
+
+/// A code another device of ours signs in with, no password typed there;
+/// the two devices' keys come out verified for each other. Asked once per
+/// visit: the code stays good on the server until used or expired.
+private struct LinkDeviceView: View {
+    let jid: String
+    let client: AccountsClient
+    @State private var link: String?
+    @State private var problem: String?
+
+    var body: some View {
+        Form {
+            Section {
+                if let link {
+                    QRCodeView(link)
+                        .frame(maxWidth: 260)
+                        .frame(maxWidth: .infinity)
+                        .accessibilityLabel(Text("Sign-in code", bundle: .module))
+                    ShareLink(item: link) { Label { Text("Share Link", bundle: .module) } icon: { Image(systemName: "square.and.arrow.up") } }
+                } else if let problem {
+                    Text(verbatim: problem).foregroundStyle(.negative)
+                } else {
+                    HStack { ProgressView(); Text("Asking the server for a code…", bundle: .module) }
+                }
+            } footer: {
+                Text("On the new device choose Sign in from another device and scan this code. Anyone with the code can sign in as you: show it only to your own device.", bundle: .module)
+            }
+        }
+        .formStyle(.grouped)
+        .navigationTitle(Text("Link a Device", bundle: .module))
+        .task {
+            do { link = try await client.linkDevice(jid) } catch { problem = error.localizedDescription }
         }
     }
 }

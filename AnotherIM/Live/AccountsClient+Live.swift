@@ -122,7 +122,8 @@ extension AccountsClient {
                         features: try await api.capsServerFeatures(jid)
                     )
                 }
-            }
+            },
+            linkDevice: { jid in try await wire { try await api().backend.call(TackyWire.Account.linkDevice(acc: jid)).uri } }
         )
     }
 }

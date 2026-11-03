@@ -87,6 +87,9 @@ targets:
     info:
       path: AnotherIM/iOS/Info.plist
       properties:
+        CFBundleURLTypes:
+          - CFBundleURLName: im.narayana.anotherim.xmpp
+            CFBundleURLSchemes: [xmpp]
         CFBundleLocalizations: [en, ru, uk, et, es]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UILaunchStoryboardName: launchscreen.storyboard
@@ -300,6 +303,9 @@ targets:
     info:
       path: AnotherIM/Mac/Info.plist
       properties:
+        CFBundleURLTypes:
+          - CFBundleURLName: im.narayana.anotherim.xmpp
+            CFBundleURLSchemes: [xmpp]
         CFBundleLocalizations: [en, ru, uk, et, es]
         CFBundleDisplayName: $(PROJECT_NAME)
         CFBundleShortVersionString: $(MARKETING_VERSION)

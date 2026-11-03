@@ -185,7 +185,9 @@ extension ComposeClient {
                     await runtime.api.rosterDeny(request.account, jid: request.jid)
                 }
                 await runtime.forgetSubscriptionRequest(jid, account: account)
-            }
+            },
+            invite: { account in try await wire { try await api().backend.call(TackyWire.Roster.invite(acc: account)) } },
+            acceptInvite: { account, link in try await wire { try await api().backend.call(TackyWire.Roster.acceptInvite(acc: account, uri: link)) } }
         )
     }
 }

@@ -45,8 +45,11 @@ public enum Wallpaper: String, CaseIterable, Sendable {
 
     /// The gradient's stops, `wallpaper/gradient1…5`.
     public static let stops: [Color] = (1...5).map { Color("wallpaper/gradient\($0)", bundle: .module) }
-    /// Where the chosen one is kept (`@AppStorage`): the settings write it, a chat reads it.
-    public static let storageKey = "chatWallpaper"
+    /// Where the chosen one is kept (`@AppStorage`): the settings write it,
+    /// the chats and their list read it. A key of its own since the
+    /// pattern came (`chatWallpaper` held Plain or Gradient, the pattern's
+    /// absence rather than a choice against it), so everyone starts on it.
+    public static let storageKey = "chatWallpaperStyle"
     /// Before anyone has chosen.
     public static let standard = Wallpaper.pattern
 }

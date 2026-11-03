@@ -99,11 +99,13 @@ extension ShellClients {
         let conversation = ConversationClient.live(env, context: conversations)
         let chatList = ChatListClient.live(env)
         let calls = CallsClient.live(env)
+        let compose = ComposeClient.live(env)
+        let details = ChatDetailsClient.live(env, conversation: conversation, chatList: chatList)
         return ShellClients(
             settings: .live(env), accounts: .live(env), onboarding: .live(env), chatList: chatList,
-            conversation: conversation, compose: .live(env), details: .live(env, conversation: conversation, chatList: chatList),
+            conversation: conversation, compose: compose, details: details,
             media: .live(env, context: conversations, conversation: conversation), security: .live(env), lock: .newPin(env), calls: calls, callVideo: CallVideo.liveView(env),
-            avatars: .live(env), call: calls.start
+            contacts: .live(env, compose: compose, details: details), avatars: .live(env), call: calls.start
         )
     }
 }

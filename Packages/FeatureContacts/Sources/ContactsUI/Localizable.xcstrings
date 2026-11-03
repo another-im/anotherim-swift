@@ -1,0 +1,102 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Add Contact" : {
+
+    },
+    "Add someone by their address to write to them and see when they are online." : {
+
+    },
+    "Ask to See Their Status" : {
+
+    },
+    "Audio Call" : {
+
+    },
+    "Block" : {
+
+    },
+    "Block %@?" : {
+
+    },
+    "Blocked" : {
+
+    },
+    "Cancel" : {
+
+    },
+    "Contact Requests" : {
+
+    },
+    "Contacts" : {
+
+    },
+    "Info" : {
+
+    },
+    "Message" : {
+
+    },
+    "Name" : {
+
+    },
+    "Name or address" : {
+
+    },
+    "No contacts yet" : {
+
+    },
+    "Not done" : {
+
+    },
+    "OK" : {
+
+    },
+    "Refresh Picture" : {
+
+    },
+    "Remove" : {
+
+    },
+    "Remove %@ from contacts?" : {
+
+    },
+    "Remove from Contacts" : {
+
+    },
+    "Rename" : {
+
+    },
+    "Save" : {
+
+    },
+    "Share My Status" : {
+
+    },
+    "Stop Sharing" : {
+
+    },
+    "Stop sharing your status with %@?" : {
+
+    },
+    "The name you see for %@. Empty, it is theirs." : {
+
+    },
+    "They cannot write to you or see your status." : {
+
+    },
+    "They will no longer see when you are online. They can ask again." : {
+
+    },
+    "Unblock" : {
+
+    },
+    "Video Call" : {
+
+    },
+    "You stop seeing each other's status. The chat stays." : {
+
+    }
+  },
+  "version" : "1.0"
+}

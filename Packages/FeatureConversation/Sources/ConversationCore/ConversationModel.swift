@@ -43,6 +43,12 @@ public final class ConversationModel {
     /// that did not start): an alert, until dismissed. A new topic shows in the header.
     public var notice: RoomNotice?
     /// The reader is at the newest row; new ones keep it there.
+    /// The transcript is not at its newest row (it sets this as it
+    /// scrolls): the jump button over the composer shows.
+    public var awayFromNewest = false
+    /// Goes up when the jump button asks the transcript for its newest row.
+    public private(set) var newestRequests = 0
+
     public var isFollowing = true {
         didSet { if isFollowing { unseenBelow = 0 } }
     }
@@ -317,6 +323,13 @@ public final class ConversationModel {
     public func goToBottom() async {
         isFollowing = true
         if !window.atTail { await window.resetToBottom() }
+    }
+
+    /// The jump button: the newest page if it is not in the window, then
+    /// the transcript scrolls to its end (`newestRequests`).
+    public func jumpToNewest() async {
+        await goToBottom()
+        newestRequests += 1
     }
 
     // MARK: Acting on a message

@@ -23,6 +23,7 @@ public struct ChatListView: View {
     /// Open the contact requests (the shell's page); nil: the list shows none.
     let onOpenRequests: (() -> Void)?
     @State private var confirming: Confirm?
+    @AppStorage(Wallpaper.storageKey) private var wallpaper = Wallpaper.standard
 
     private enum Confirm: Identifiable {
         case leave(ChatSummary), block(ChatSummary)
@@ -49,57 +50,11 @@ public struct ChatListView: View {
     public var body: some View {
         @Bindable var model = model
         List(selection: $selection) {
+            Group { rows }
             #if os(iOS)
-            if !model.isEmpty {
-                Section {
-                    filterChips.listRowSeparator(.hidden)
-                }
-            }
+                // Every row clear over the chats' wallpaper.
+                .listRowBackground(Color.clear)
             #endif
-            if !model.invitations.isEmpty {
-                Section {
-                    ForEach(model.invitations) { chat in
-                        PeerRow(Text(verbatim: chat.title), subtitle: Text("Group invitation", bundle: .module), avatar: avatar(chat)) {
-                            DecisionButtons(
-                                accept: Text("Join", bundle: .module),
-                                onAccept: { Task { await model.accept(chat) } },
-                                onDecline: { Task { await model.decline(chat) } }
-                            )
-                        }
-                    }
-                } header: {
-                    Text("Invitations", bundle: .module)
-                }
-            }
-            if !model.requests.isEmpty, let onOpenRequests {
-                // One row, as Signal's message requests: the people and the answers are on its page.
-                Section {
-                    Button(action: onOpenRequests) {
-                        HStack {
-                            Label { Text("Contact Requests", bundle: .module).foregroundStyle(.primary) } icon: { Image(systemName: "person.crop.circle.badge.questionmark") }
-                            Spacer(minLength: Space.small)
-                            UnreadBadge(count: model.requests.count).accessibilityHidden(true)
-                        }
-                    }
-                    .accessibilityValue(Text(verbatim: "\(model.requests.count)"))
-                    .accessibilityIdentifier("chatlist.requests")
-                }
-            }
-            ForEach(model.sections) { section in
-                Section {
-                    ForEach(section.chats) { chat in
-                        ChatRow(chat: chat, line: model.line(for: chat), now: model.clock)
-                            .tag(chat.id)
-                            .accessibilityIdentifier("chatlist.chat.\(chat.id.jid)")
-                            .swipeActions(edge: .leading) { leadingSwipes(chat) }
-                            .swipeActions(edge: .trailing) { trailingSwipes(chat) }
-                            .modifier(RowMenu(chat: chat, menu: { menu(chat) }, preview: preview))
-                    }
-                } header: {
-                    if model.showsAccounts { Text(verbatim: section.account) }
-                }
-            }
-            searchSections
         }
         #if os(macOS)
         // The Mac's sidebar has its search on top and its filter in its toolbar, as Mail and Notes.
@@ -116,10 +71,9 @@ public struct ChatListView: View {
         .refreshable { await model.load() }
         .overlay { emptyState }
         #if os(iOS)
-        // An empty list over the pattern, as an empty chat; a filled one on the system's background.
-        // The Mac's sidebar keeps its own material.
-        .scrollContentBackground(isBlank ? .hidden : .automatic)
-        .background { if isBlank { WallpaperBackground(.pattern).ignoresSafeArea() } }
+        // Over the chats' wallpaper, as a chat is (the Mac's sidebar keeps its own material).
+        .scrollContentBackground(.hidden)
+        .background { WallpaperBackground(wallpaper).ignoresSafeArea() }
         #endif
         .navigationTitle(Text("Chats", bundle: .module))
         .modifier(Subtitle(text: model.isSynchronizing ? Text("Synchronizing…", bundle: .module) : nil))
@@ -154,11 +108,63 @@ public struct ChatListView: View {
 extension ChatListView {
     // MARK: Pieces
 
-    #if os(iOS)
-    /// No chats, no requests, nothing searched: the empty state over the pattern.
-    private var isBlank: Bool {
-        model.isLoaded && model.isEmpty && model.query.isEmpty
+    /// The list's rows: the filter, invitations, requests, the chats by
+    /// account, and the search's hits.
+    @ViewBuilder private var rows: some View {
+        #if os(iOS)
+        if !model.isEmpty {
+            Section {
+                filterChips.listRowSeparator(.hidden)
+            }
+        }
+        #endif
+        if !model.invitations.isEmpty {
+            Section {
+                ForEach(model.invitations) { chat in
+                    PeerRow(Text(verbatim: chat.title), subtitle: Text("Group invitation", bundle: .module), avatar: avatar(chat)) {
+                        DecisionButtons(
+                            accept: Text("Join", bundle: .module),
+                            onAccept: { Task { await model.accept(chat) } },
+                            onDecline: { Task { await model.decline(chat) } }
+                        )
+                    }
+                }
+            } header: {
+                Text("Invitations", bundle: .module)
+            }
+        }
+        if !model.requests.isEmpty, let onOpenRequests {
+            // One row, as Signal's message requests: the people and the answers are on its page.
+            Section {
+                Button(action: onOpenRequests) {
+                    HStack {
+                        Label { Text("Contact Requests", bundle: .module).foregroundStyle(.primary) } icon: { Image(systemName: "person.crop.circle.badge.questionmark") }
+                        Spacer(minLength: Space.small)
+                        UnreadBadge(count: model.requests.count).accessibilityHidden(true)
+                    }
+                }
+                .accessibilityValue(Text(verbatim: "\(model.requests.count)"))
+                .accessibilityIdentifier("chatlist.requests")
+            }
+        }
+        ForEach(model.sections) { section in
+            Section {
+                ForEach(section.chats) { chat in
+                    ChatRow(chat: chat, line: model.line(for: chat), now: model.clock)
+                        .tag(chat.id)
+                        .accessibilityIdentifier("chatlist.chat.\(chat.id.jid)")
+                        .swipeActions(edge: .leading) { leadingSwipes(chat) }
+                        .swipeActions(edge: .trailing) { trailingSwipes(chat) }
+                        .modifier(RowMenu(chat: chat, menu: { menu(chat) }, preview: preview))
+                }
+            } header: {
+                if model.showsAccounts { Text(verbatim: section.account) }
+            }
+        }
+        searchSections
     }
+
+    #if os(iOS)
 
     private var filterChips: some View {
         @Bindable var model = model

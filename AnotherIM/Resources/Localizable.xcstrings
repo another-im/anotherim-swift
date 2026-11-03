@@ -1,6 +1,9 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Contacts" : {
+
+    },
     "Go to Message Field" : {
 
     },
@@ -14,6 +17,9 @@
 
     },
     "No Account" : {
+
+    },
+    "No contact selected" : {
 
     },
     "Search Chats" : {

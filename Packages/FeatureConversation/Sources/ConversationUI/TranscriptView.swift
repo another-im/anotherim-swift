@@ -136,7 +136,19 @@ struct TranscriptView: View {
                 floatingDate
             }
         }
-        .overlay(alignment: .bottomTrailing) { downButton }
+        // The composer's jump button (`JumpToNewestButton`): when to show, and where it goes.
+        .onChange(of: !atBottom || !model.window.atTail, initial: true) { _, away in
+            withAnimation(reduceMotion ? nil : .snappy) { model.awayFromNewest = away }
+        }
+        .onChange(of: model.newestRequests) { _, _ in
+            // The edge, which a lazy stack reaches from anywhere; then the
+            // last row once the rows between are laid out (iOS 18 lands short).
+            position.scrollTo(edge: .bottom)
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(150))
+                scroller?.scrollTo("bottom", anchor: .bottom)
+            }
+        }
         .alert(Text("Message not found", bundle: .module), isPresented: Binding(get: { model.window.jumpMissed }, set: { model.window.jumpMissed = $0 })) {
             Button(role: .cancel) {} label: { Text("OK", bundle: .module) }
         } message: {
@@ -227,19 +239,24 @@ struct TranscriptView: View {
                 .allowsHitTesting(false)
         }
     }
+}
 
-    @ViewBuilder
-    private var downButton: some View {
-        if !model.readOnly, !atBottom || !model.window.atTail {
+/// The jump to the newest message, over the composer. It lives in the
+/// bottom bar, not over the transcript: on 26 the bar (`safeAreaBar`) lies
+/// above the transcript's own overlays and took their taps.
+struct JumpToNewestButton: View {
+    @Environment(ConversationModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        if !model.readOnly, model.awayFromNewest {
             Button {
-                Task {
-                    await model.goToBottom()
-                    scroller?.scrollTo("bottom", anchor: .bottom)
-                }
+                Task { await model.jumpToNewest() }
             } label: {
                 Image(systemName: "chevron.down")
                     .font(.title3.weight(.semibold))
                     .frame(width: 44, height: 44)
+                    .contentShape(.circle)
                     .anotherGlass(in: .circle, interactive: true)
                     .overlay(alignment: .topTrailing) {
                         if model.unseenBelow > 0 {
@@ -248,7 +265,8 @@ struct TranscriptView: View {
                     }
             }
             .buttonStyle(.plain)
-            .padding(Space.regular)
+            .padding(.horizontal, Space.regular)
+            .padding(.bottom, Space.small)
             .accessibilityLabel(model.unseenBelow > 0 ? Text("Scroll to the newest, \(model.unseenBelow) new", bundle: .module) : Text("Scroll to the newest", bundle: .module))
             .accessibilityIdentifier("transcript.down")
             .transition(reduceMotion ? .opacity : .scale.combined(with: .opacity))

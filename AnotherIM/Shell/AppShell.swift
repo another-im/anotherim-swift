@@ -9,6 +9,8 @@ import ChatListCore
 import ChatListUI
 import ComposeCore
 import ComposeUI
+import ContactsCore
+import ContactsUI
 import ConversationCore
 import ConversationUI
 import LockCore
@@ -37,13 +39,14 @@ struct ShellClients {
     var calls: CallsClient
     /// A call's video, drawn by the app.
     var callVideo: @MainActor (CallVideo) -> AnyView
+    var contacts: ContactsClient
     var avatars: AvatarPictures
     var call: @MainActor (ChatID, Bool) -> Void
 }
 
 /// What the list column shows: the tabs of a phone, the sidebar's switch elsewhere.
 enum ShellSection: Hashable {
-    case chats, calls
+    case chats, calls, contacts
 }
 
 /// What the Mac's menus ask of the focused window's shell.
@@ -58,8 +61,8 @@ extension FocusedValues {
 }
 
 /// The app's frame. A phone gets the tabs
-/// Chats · Calls · Settings. The Mac and a wide iPad get one split view, the
-/// list beside the chat, with Chats | Calls switched in the list's toolbar
+/// Contacts · Calls · Chats · Settings, Chats chosen at launch. The Mac and a wide iPad get one split view, the
+/// list beside the chat, with Chats | Calls | Contacts switched in the list's toolbar
 /// (Mac) or at its foot (iPad) and Settings in their own window (Mac) or a
 /// sheet (iPad): a TabView sidebar around a split view nests two sidebars,
 /// and on the Mac the list column slid under the chat. Features never see
@@ -70,6 +73,7 @@ struct AppShell: View {
     @State private var chats: ChatListModel
     @State private var callsLog: CallsLogModel
     @State private var call: CallModel
+    @State private var contacts: ContactsModel
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var width
     #endif
@@ -79,18 +83,19 @@ struct AppShell: View {
         _chats = State(initialValue: ChatListModel(client: clients.chatList))
         _callsLog = State(initialValue: CallsLogModel(client: clients.calls))
         _call = State(initialValue: CallModel(client: clients.calls))
+        _contacts = State(initialValue: ContactsModel(client: clients.contacts))
     }
 
     var body: some View {
         Group {
             #if os(iOS)
             if width == .compact {
-                PhoneTabs(clients: clients, chats: chats, callsLog: callsLog)
+                PhoneTabs(clients: clients, chats: chats, callsLog: callsLog, call: call, contacts: contacts)
             } else {
-                Columns(section: nil, clients: clients, chats: chats, callsLog: callsLog)
+                Columns(section: nil, clients: clients, chats: chats, callsLog: callsLog, call: call, contacts: contacts)
             }
             #else
-            Columns(section: nil, clients: clients, chats: chats, callsLog: callsLog)
+            Columns(section: nil, clients: clients, chats: chats, callsLog: callsLog, call: call, contacts: contacts)
             #endif
         }
         .callScreen(call, video: clients.callVideo, groupTitle: { chats.title(of: $0) })
@@ -104,17 +109,31 @@ private struct PhoneTabs: View {
     let clients: ShellClients
     let chats: ChatListModel
     let callsLog: CallsLogModel
+    let call: CallModel
+    let contacts: ContactsModel
     @State private var addingAccount = false
+    /// Settings has no list section of its own: nil.
+    @State private var tab: ShellSection? = .chats
 
     var body: some View {
-        TabView {
-            Tab("Chats", systemImage: "message") { Columns(section: .chats, clients: clients, chats: chats, callsLog: callsLog) }
+        // The previous version's order.
+        TabView(selection: $tab) {
+            Tab("Contacts", systemImage: "person.2", value: ShellSection.contacts) { columns(.contacts) }
+                .accessibilityIdentifier("tab.contacts")
+            Tab("Calls", systemImage: "phone", value: ShellSection.calls) { columns(.calls) }
+                .accessibilityIdentifier("tab.calls")
+            Tab("Chats", systemImage: "message", value: ShellSection.chats) { columns(.chats) }
                 .badge(chats.totalUnread)
-            Tab("Calls", systemImage: "phone") { Columns(section: .calls, clients: clients, chats: chats, callsLog: callsLog) }
-            Tab("Settings", systemImage: "gear") { SettingsView(settings: clients.settings, accounts: clients.accounts, security: clients.security, lock: clients.lock, onAddAccount: { addingAccount = true }) }
+                .accessibilityIdentifier("tab.chats")
+            Tab("Settings", systemImage: "gear", value: ShellSection?.none) { SettingsView(settings: clients.settings, accounts: clients.accounts, security: clients.security, lock: clients.lock, onAddAccount: { addingAccount = true }) }
+                .accessibilityIdentifier("tab.settings")
         }
         .modifier(MinimizeTabBarOnScroll())
         .sheet(isPresented: $addingAccount) { AddAccountView(client: clients.onboarding) }
+    }
+
+    private func columns(_ section: ShellSection) -> some View {
+        Columns(section: section, clients: clients, chats: chats, callsLog: callsLog, call: call, contacts: contacts)
     }
 }
 #endif
@@ -132,9 +151,16 @@ private struct Columns: View {
     let clients: ShellClients
     let chats: ChatListModel
     let callsLog: CallsLogModel
+    /// Whether a call is under way: no other is offered then.
+    let call: CallModel
+    let contacts: ContactsModel
     @State private var picked: ShellSection = .chats
     /// The logged call whose chat the calls section shows.
     @State private var pickedCall: CallItem?
+    /// The contact whose chat the contacts section shows.
+    @State private var pickedContact: ChatID?
+    /// The account Add Contact (the contacts section's) adds to.
+    @State private var addingContact: String?
     @State private var selection: ChatID?
     @State private var jump: (chat: ChatID, key: Int64)?
     @State private var showsInfo = false
@@ -151,6 +177,15 @@ private struct Columns: View {
     @FocusState private var searchFocused: Bool
 
     private var shown: ShellSection { section ?? picked }
+
+    /// The chat the detail column shows: the section's own pick.
+    private var openChat: ChatID? {
+        switch shown {
+        case .chats: selection
+        case .calls: pickedCall?.peer
+        case .contacts: pickedContact
+        }
+    }
 
     var body: some View {
         NavigationSplitView {
@@ -197,6 +232,11 @@ private struct Columns: View {
                     .frame(minWidth: 420, minHeight: 520)
                     #endif
                 }
+                .sheet(isPresented: Binding(get: { addingContact != nil }, set: { if !$0 { addingContact = nil } })) {
+                    if let account = addingContact {
+                        AddContactSheet(client: clients.compose, account: account) { chat in pickedContact = chat }
+                    }
+                }
                 .sheet(isPresented: $answeringRequests) {
                     NavigationStack {
                         ContactRequestsView(model: ContactRequestsModel(client: clients.compose)) { chat in
@@ -215,7 +255,7 @@ private struct Columns: View {
                     #endif
                 }
         } detail: {
-            if let chat = shown == .chats ? selection : pickedCall?.peer {
+            if let chat = openChat {
                 // A phone pushes the chat's details after it, so the chat's column has a stack of its own.
                 if section != nil {
                     NavigationStack {
@@ -245,8 +285,11 @@ private struct Columns: View {
                         .id(OpenChat(id: chat, jump: jump?.chat == chat ? jump?.key : nil))
                 }
             } else {
-                ContentUnavailableView(shown == .chats ? "No chat selected" : "No call selected", systemImage: shown == .chats ? "bubble.left.and.bubble.right" : "phone")
-                    .background { WallpaperBackground(.pattern).ignoresSafeArea() }
+                switch shown {
+                case .chats: placeholder("No chat selected", systemImage: "bubble.left.and.bubble.right")
+                case .calls: placeholder("No call selected", systemImage: "phone")
+                case .contacts: placeholder("No contact selected", systemImage: "person.2")
+                }
             }
         }
         .focusedSceneValue(\.shellActions, section == nil ? ShellActions(
@@ -341,10 +384,17 @@ private struct Columns: View {
         ChatSecurityView(model: ChatSecurityModel(chat: chat, client: clients.security))
     }
 
+    /// The empty detail column, over the pattern.
+    private func placeholder(_ title: LocalizedStringKey, systemImage: String) -> some View {
+        ContentUnavailableView(title, systemImage: systemImage)
+            .background { WallpaperBackground(.pattern).ignoresSafeArea() }
+    }
+
     private var sectionPicker: some View {
         Picker("Section", selection: $picked) {
             Label("Chats", systemImage: "message").tag(ShellSection.chats)
             Label("Calls", systemImage: "phone").tag(ShellSection.calls)
+            Label("Contacts", systemImage: "person.2").tag(ShellSection.contacts)
         }
         .pickerStyle(.segmented)
         .labelsHidden()
@@ -371,6 +421,19 @@ private struct Columns: View {
 
         case .calls:
             CallsLogView(model: callsLog, selection: $pickedCall)
+
+        case .contacts:
+            ContactsView(
+                model: contacts, selection: $pickedContact, canCall: !call.state.isLive,
+                onCall: { clients.call($0, $1) },
+                onInfo: { chat in
+                    member = nil
+                    pickedContact = chat
+                    showsInfo = true
+                },
+                onAddContact: { addingContact = $0 },
+                onOpenRequests: { answeringRequests = true }
+            )
         }
     }
 }
@@ -400,7 +463,7 @@ private struct BottomPicker<Bar: View>: ViewModifier {
 
 #if os(macOS)
 /// The Mac's menus over the focused window's shell: File ▸ New Chat in
-/// place of New Window (⌘N), Chats ⌘1 and Calls ⌘2 in View, Find in Chat ⌘F
+/// place of New Window (⌘N), Chats ⌘1, Calls ⌘2 and Contacts ⌘3 in View, Find in Chat ⌘F
 /// (the chat list's search while no chat is open) and Search Chats ⌥⌘F, the
 /// open chat's Edit Last Message ⌘↑ and message field ⌘L, and the system's
 /// sidebar, inspector and toolbar commands.
@@ -423,6 +486,9 @@ struct ShellCommands: Commands {
                 .disabled(shell == nil)
             Button("Calls") { shell?.show(.calls) }
                 .keyboardShortcut("2")
+                .disabled(shell == nil)
+            Button("Contacts") { shell?.show(.contacts) }
+                .keyboardShortcut("3")
                 .disabled(shell == nil)
             Divider()
         }

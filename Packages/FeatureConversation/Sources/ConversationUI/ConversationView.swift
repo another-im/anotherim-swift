@@ -63,7 +63,10 @@ public struct ConversationView: View {
             .onChange(of: searchRequests) { searching = true }
             .modifier(EdgeBar(edge: .top) { banners })
             .modifier(EdgeBar(edge: .bottom) {
-                if model.selection != nil { selectionBar } else { ComposerView(focused: $focused) }
+                VStack(alignment: .trailing, spacing: 0) {
+                    JumpToNewestButton()
+                    if model.selection != nil { selectionBar } else { ComposerView(focused: $focused) }
+                }
             })
             .background { WallpaperBackground(wallpaper).ignoresSafeArea() }
             .environment(model)

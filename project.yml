@@ -46,6 +46,8 @@ packages:
     path: Packages/FeatureSecurity
   FeatureCalls:
     path: Packages/FeatureCalls
+  FeatureContacts:
+    path: Packages/FeatureContacts
   WebRTC:
     url: https://github.com/stasel/WebRTC.git
     majorVersion: 140.0.0
@@ -210,6 +212,12 @@ targets:
         link: true
       - package: FeatureCalls
         product: CallsUI
+        link: true
+      - package: FeatureContacts
+        product: ContactsCore
+        link: true
+      - package: FeatureContacts
+        product: ContactsUI
         link: true
       - sdk: AVFoundation.framework
       - sdk: CallKit.framework
@@ -378,6 +386,10 @@ targets:
         product: CallsCore
       - package: FeatureCalls
         product: CallsUI
+      - package: FeatureContacts
+        product: ContactsCore
+      - package: FeatureContacts
+        product: ContactsUI
       - package: WebRTC
     preBuildScripts:
       - *swiftlint

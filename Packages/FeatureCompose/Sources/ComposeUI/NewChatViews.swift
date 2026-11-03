@@ -231,6 +231,38 @@ struct AddContactView: View {
     }
 }
 
+/// Add Contact in a sheet of its own, for the contacts tab: the contact
+/// added goes out through `onDone` and the sheet closes.
+public struct AddContactSheet: View {
+    let client: ComposeClient
+    let account: String
+    let onDone: (ChatID) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    public init(client: ComposeClient, account: String, onDone: @escaping (ChatID) -> Void) {
+        (self.client, self.account, self.onDone) = (client, account, onDone)
+    }
+
+    public var body: some View {
+        NavigationStack {
+            // The view keeps the first model it is given; a redraw's new one is dropped.
+            AddContactView(model: AddContactModel(client: client, account: account)) { chat in
+                dismiss()
+                onDone(chat)
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    CloseButton(fallback: Text("Cancel", bundle: .module)) { dismiss() }
+                        .accessibilityIdentifier("compose.add.close")
+                }
+            }
+        }
+        #if os(macOS)
+        .frame(minWidth: 420, minHeight: 320)
+        #endif
+    }
+}
+
 /// Join group: the address or link, the room's own description, the nick,
 /// a password when it wants one, and the service's directory.
 struct JoinGroupView: View {

@@ -32,7 +32,7 @@ enum AppVersion {
     }
 
     static var supportContactUrl: String {
-        "another.im/contact.html"
+        "https://another.im/contact.html"
     }
 
     static var appstoreId: String {

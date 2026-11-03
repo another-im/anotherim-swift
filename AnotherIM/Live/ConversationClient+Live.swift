@@ -228,10 +228,7 @@ extension ConversationClient {
                 }
                 await context.refreshHeader(chat)
             },
-            addContact: { chat in
-                await (try? env.api())?.rosterAdd(chat.account, jid: chat.jid)
-                await context.refreshHeader(chat)
-            },
+            addContact: { chat in try await addToRoster(chat, env: env, context: context) },
             block: { chat in
                 do {
                     try await env.api().block(chat.account, jids: [chat.jid])
@@ -365,6 +362,15 @@ extension ConversationClient {
     }
 }
 
+/// Offline, Add says so rather than doing nothing; the roster push re-reads the header too.
+@MainActor
+private func addToRoster(_ chat: ChatID, env: AppEnvironment, context: LiveConversations) async throws {
+    let runtime = try env.xmppRuntime()
+    guard await runtime.state(for: try BareJID(chat.account)).permitsOnlineActions else { throw XMPPError.offline }
+    await runtime.api.rosterAdd(chat.account, jid: chat.jid)
+    await context.refreshHeader(chat)
+}
+
 /// What the live conversations remember between calls: which chats are
 /// rooms, their members, the wire rows behind the items (for a reply's ids
 /// and the files), and a header channel per open chat.
@@ -377,7 +383,8 @@ final class LiveConversations {
     private var contacts: [String: Set<String>] = [:]
     private var rows: [ChatID: [Int64: TackyMessage]] = [:]
     private var files: [String: TackyAttachment] = [:]
-    private var headers: [ChatID: AsyncStream<ConversationEvent>.Continuation] = [:]
+    /// Every open screen of a chat, by stream: a phone can show one chat in two tabs.
+    private var headers: [ChatID: [UUID: AsyncStream<ConversationEvent>.Continuation]] = [:]
     private var lastHeader: [ChatID: ChatHeader] = [:]
     /// Why we are out of a room, as its events said while the chat was open.
     private var exits: [ChatID: RoomExit] = [:]
@@ -435,7 +442,7 @@ final class LiveConversations {
     private func autoFetch(_ wires: [TackyMessage], chat: ChatID) {
         guard lastHeader[chat]?.lock != .blocked else { return }
         guard let service = try? env.attachmentService(), let account = try? BareJID(chat.account), let peer = try? BareJID(chat.jid) else { return }
-        let isContact = isRoom(chat) || (contacts[chat.account]?.contains(chat.jid) ?? false)
+        let isContact = isRoom(chat) || (contacts[chat.account]?.contains(chat.jid.lowercased()) ?? false)
         let withFiles = wires.filter { !$0.attachments.isEmpty && !$0.retracted }
         guard !withFiles.isEmpty else { return }
         Task {
@@ -498,9 +505,9 @@ final class LiveConversations {
         if isSelf { selves.insert(chat) }
 
         let roster = (try? await api.rosterGet(chat.account)) ?? []
-        contacts[chat.account] = Set(roster.map(\.jid))
+        contacts[chat.account] = Set(roster.map { $0.jid.lowercased() })
         let name = entry?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let fallback = roster.first { $0.jid == chat.jid }?.name ?? ""
+        let fallback = roster.first { $0.jid.lowercased() == chat.jid.lowercased() }?.name ?? ""
         var header = ChatHeader(
             title: !name.isEmpty ? name : (!fallback.isEmpty ? fallback : (chat.jid.split(separator: "@").first.map(String.init) ?? chat.jid)),
             isRoom: room,
@@ -562,7 +569,7 @@ final class LiveConversations {
             // The XEP-0191 list's word, as anotherim-js reads it.
             let blocked = ((try? await api.blockingList(chat.account)) ?? []).contains { $0.lowercased() == chat.jid.lowercased() }
             if blocked { header.lock = .blocked }
-            header.stranger = !blocked && chat.jid.contains("@") && !roster.contains { $0.jid == chat.jid }
+            header.stranger = !blocked && chat.jid.contains("@") && !roster.contains { $0.jid.lowercased() == chat.jid.lowercased() }
             header.encrypted = (try? await api.omemoIsEnabled(chat.account, jid: chat.jid)) ?? false
             if header.encrypted, let rows = try? await api.omemoTrustList(chat.account, jid: chat.jid) {
                 header.keysToReview = rows.contains { $0.active && (($0.pending.isEmpty && $0.trust == "undecided") || $0.trust == "compromised" || !$0.newFingerprint.isEmpty) }
@@ -600,18 +607,19 @@ final class LiveConversations {
 
     /// Read the header again and tell the open screen.
     func refreshHeader(_ chat: ChatID) async {
-        guard let continuation = headers[chat] else { return }
+        guard headers[chat]?.isEmpty == false else { return }
         var header = await header(chat)
         // "New messages" stays where it was when the chat opened.
         header.ownReadUpTo = nil
-        continuation.yield(.header(header))
+        for continuation in (headers[chat] ?? [:]).values { continuation.yield(.header(header)) }
     }
 
     // MARK: Events
 
     func events(_ chat: ChatID) -> AsyncStream<ConversationEvent> {
         AsyncStream { continuation in
-            headers[chat] = continuation
+            let slot = UUID()
+            headers[chat, default: [:]][slot] = continuation
             let task = Task { @MainActor [weak self] in
                 guard let runtime = try? self?.env.xmppRuntime() else { return continuation.finish() }
                 await runtime.api.connPull(chat.account, event: "State")
@@ -634,7 +642,7 @@ final class LiveConversations {
             }
             continuation.onTermination = { [weak self] _ in
                 task.cancel()
-                Task { @MainActor in self?.headers[chat] = nil }
+                Task { @MainActor in self?.headers[chat]?[slot] = nil }
             }
         }
     }

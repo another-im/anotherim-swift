@@ -8,7 +8,7 @@ import Testing
 struct AddressTargetTests {
     @Test func anAddressANameOrAServerAsTheWebClientReadsThem() {
         #expect(AddressTarget("alice", provider: "another.im") == .account("alice@another.im"))
-        #expect(AddressTarget(" Alice@Example.ORG ", provider: "another.im") == .account("Alice@example.org"))
+        #expect(AddressTarget(" Alice@Example.ORG ", provider: "another.im") == .account("alice@example.org"))
         #expect(AddressTarget("example.org", provider: "another.im") == .server("example.org"))
         #expect(AddressTarget("al ice", provider: "another.im") == .invalid)
         #expect(AddressTarget("a/b", provider: "another.im") == .invalid)

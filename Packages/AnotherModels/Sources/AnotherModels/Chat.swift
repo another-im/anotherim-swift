@@ -6,8 +6,17 @@ public struct ChatID: Hashable, Sendable {
     public var account: String
     public var jid: String
 
+    /// Both as libtacky files them: the bare part lowercased, a resource as
+    /// given. A chat is keyed by its exact spelling there, so `Bob@x` would
+    /// be a second, empty chat beside the roster's `bob@x`.
     public init(account: String, jid: String) {
-        (self.account, self.jid) = (account, jid)
+        (self.account, self.jid) = (Self.normalized(account), Self.normalized(jid))
+    }
+
+    static func normalized(_ jid: String) -> String {
+        let jid = jid.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let slash = jid.firstIndex(of: "/") else { return jid.lowercased() }
+        return jid[..<slash].lowercased() + jid[slash...]
     }
 }
 

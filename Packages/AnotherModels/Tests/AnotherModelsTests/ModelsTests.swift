@@ -7,6 +7,12 @@ import Testing
 private typealias Attachment = AnotherModels.Attachment
 
 struct WireRulesTests {
+    @Test func chatIDIsSpelledAsLibtackyFilesIt() {
+        let chat = ChatID(account: " Me@Another.IM", jid: "Bob@X.org/Phone ")
+        #expect(chat == ChatID(account: "me@another.im", jid: "bob@x.org/Phone"))
+        #expect(ChatID(account: "a@b", jid: "Room@MUC.x?join").jid == "room@muc.x?join")
+    }
+
     @Test func deliveryPeerWinsOverServer() {
         #expect(Delivery(server: "failed", remote: "read") == .failed)
         #expect(Delivery(server: "sent", remote: "displayed") == .read)

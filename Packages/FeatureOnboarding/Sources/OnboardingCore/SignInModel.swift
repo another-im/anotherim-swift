@@ -21,13 +21,13 @@ public enum AddressTarget: Equatable, Sendable {
                 self = .invalid
                 return
             }
-            self = .account("\(parts[0])@\(parts[1].lowercased())")
+            self = .account(text.lowercased())
         } else if text.contains("."), Self.isServer(text) {
             self = .server(text.lowercased())
         } else if text.isEmpty || text.contains(where: { $0.isWhitespace || $0 == "/" }) {
             self = .invalid
         } else {
-            self = .account("\(text)@\(provider)")
+            self = .account("\(text.lowercased())@\(provider)")
         }
     }
 

@@ -4,8 +4,8 @@ import SwiftUI
 // Text, backgrounds, separators and fills that the system has are the
 // system's: .primary, .secondary, .separator, the system backgrounds.
 public extension ShapeStyle where Self == Color {
-    /// Buttons, links, selection.
-    static var accent: Color { Color("accent", bundle: .module) }
+    /// Buttons, links, selection: the indigo, or the one picked in Appearance.
+    static var accent: Color { AccentChoice.current.color }
     /// Text and symbols on `accent`.
     static var onAccent: Color { Color("onAccent", bundle: .module) }
 
@@ -29,6 +29,59 @@ public extension ShapeStyle where Self == Color {
     /// Errors; readable as text on the system backgrounds.
     static var negative: Color { Color("status/negative", bundle: .module) }
     static var caution: Color { Color("status/caution", bundle: .module) }
+}
+
+/// The accent the user picks in Appearance: the indigo (the default) or one
+/// of a few others, each a light and a dark that white words read on.
+public enum AccentChoice: String, CaseIterable, Sendable {
+    case indigo, blue, teal, green, orange, pink, purple
+
+    /// Where the pick is kept (`@AppStorage`); the root redraws on its change.
+    public static let storageKey = "accentColor"
+
+    public static var current: AccentChoice {
+        UserDefaults.standard.string(forKey: storageKey).flatMap(AccentChoice.init) ?? .indigo
+    }
+
+    public var color: Color {
+        switch self {
+        case .indigo: Color("accent", bundle: .module)
+        case .blue: Self.adaptive(light: 0x0A66D8, dark: 0x4C8EF0)
+        case .teal: Self.adaptive(light: 0x00787F, dark: 0x1E9AA2)
+        case .green: Self.adaptive(light: 0x1E7D36, dark: 0x2E9E4C)
+        case .orange: Self.adaptive(light: 0xB34A00, dark: 0xD8661A)
+        case .pink: Self.adaptive(light: 0xC2185B, dark: 0xE0457B)
+        case .purple: Self.adaptive(light: 0x7B2CBF, dark: 0x9A5BDD)
+        }
+    }
+
+    private static func adaptive(light: UInt32, dark: UInt32) -> Color {
+        func rgb(_ hex: UInt32) -> (Double, Double, Double) {
+            (Double(hex >> 16 & 0xFF) / 255, Double(hex >> 8 & 0xFF) / 255, Double(hex & 0xFF) / 255)
+        }
+        let (lr, lg, lb) = rgb(light), (dr, dg, db) = rgb(dark)
+        #if canImport(UIKit)
+        return Color(UIColor { traits in
+            traits.userInterfaceStyle == .dark ? UIColor(red: dr, green: dg, blue: db, alpha: 1) : UIColor(red: lr, green: lg, blue: lb, alpha: 1)
+        })
+        #else
+        return Color(NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                ? NSColor(red: dr, green: dg, blue: db, alpha: 1) : NSColor(red: lr, green: lg, blue: lb, alpha: 1)
+        })
+        #endif
+    }
+}
+
+public extension View {
+    /// The accent as the tint, redrawn when the pick in Appearance changes.
+    func accentTint() -> some View { modifier(AccentTint()) }
+}
+
+private struct AccentTint: ViewModifier {
+    @AppStorage(AccentChoice.storageKey) private var accent = AccentChoice.indigo
+
+    func body(content: Content) -> some View { content.tint(accent.color) }
 }
 
 public extension ShapeStyle where Self == LinearGradient {

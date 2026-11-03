@@ -34,7 +34,7 @@ public struct WelcomeView: View {
             .toolbar(.hidden, for: .navigationBar)
             #endif
         }
-        .tint(.accent)
+        .accentTint()
         .task { await welcome.load() }
         .announcing(welcome.problem)
     }
@@ -122,7 +122,7 @@ public struct AddAccountView: View {
                     }
                 }
         }
-        .tint(.accent)
+        .accentTint()
         .onChange(of: signIn.signedIn) { _, jid in if jid != nil { dismiss() } }
     }
 }

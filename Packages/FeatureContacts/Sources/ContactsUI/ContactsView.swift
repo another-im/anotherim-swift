@@ -190,7 +190,7 @@ extension ContactsView {
             Button { selection = target.chat } label: {
                 Label { Text("Message", bundle: .module) } icon: { Image(systemName: "message") }
             }
-            .tint(.accent)
+            .accentTint()
             if callable {
                 Button { onCall(target.chat, false) } label: {
                     Label { Text("Audio Call", bundle: .module) } icon: { Image(systemName: "phone") }

@@ -90,7 +90,7 @@ public struct DecisionButtons: View {
         #if os(macOS)
         .controlSize(.small)
         #endif
-        .tint(.accent)
+        .accentTint()
         .fixedSize()
     }
 }

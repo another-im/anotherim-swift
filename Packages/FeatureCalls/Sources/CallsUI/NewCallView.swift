@@ -79,7 +79,7 @@ public struct NewCallView: View {
                 .contentShape(.rect)
         }
         .buttonStyle(.borderless)
-        .tint(.accent)
+        .accentTint()
         .disabled(!canCall)
         .accessibilityLabel(video ? Text("Video call", bundle: .module) : Text("Audio call", bundle: .module))
         .accessibilityIdentifier("newcall.\(video ? "video" : "audio").\(contact.id.jid)")

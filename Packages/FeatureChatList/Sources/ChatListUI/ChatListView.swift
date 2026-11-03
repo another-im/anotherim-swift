@@ -300,7 +300,7 @@ extension ChatListView {
     private func leadingSwipes(_ chat: ChatSummary) -> some View {
         if chat.unread > 0 {
             Button { Task { await model.markRead(chat) } } label: { Label { Text("Mark read", bundle: .module) } icon: { Image(systemName: "envelope.open") } }
-                .tint(.accent)
+                .accentTint()
         }
         Button { Task { await model.setPinned(chat, chat.pinned == 0) } } label: {
             chat.pinned == 0

@@ -11,6 +11,8 @@ struct AnotherIMMacApp: App {
     @StateObject private var env = AppEnvironment.makeDefault()
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(Appearance.key) private var appearance: Appearance = .system
+    /// Read so a new accent redraws the app (`Color.accent` reads it).
+    @AppStorage(AccentChoice.storageKey) private var accent = AccentChoice.indigo
 
     var body: some Scene {
         WindowGroup {
@@ -46,7 +48,7 @@ struct AnotherIMMacApp: App {
                     .frame(width: 560, height: 320)
                 }
             }
-            .tint(.accent)
+            .tint(accent.color)
             .preferredColorScheme(appearance.colorScheme)
         }
     }

@@ -35,7 +35,7 @@ public struct FilterChips<Value: Hashable>: View {
         }
         .scrollIndicators(.hidden)
         .buttonBorderShape(.capsule)
-        .tint(.accent)
+        .accentTint()
     }
 
     @ViewBuilder

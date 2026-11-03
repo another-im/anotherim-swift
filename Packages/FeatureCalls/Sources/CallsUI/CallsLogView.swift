@@ -174,7 +174,7 @@ private struct CallRow: View {
                     .contentShape(.rect)
             }
             .buttonStyle(.borderless)
-            .tint(.accent)
+            .accentTint()
             .disabled(!canCall)
             .accessibilityLabel(item.log.video ? Text("Video call", bundle: .module) : Text("Audio call", bundle: .module))
             .accessibilityIdentifier("calls.callBack")

@@ -14,6 +14,8 @@ import SwiftUI
 struct LiveRoot: View {
     @ObservedObject var env: AppEnvironment
     @AppStorage(Appearance.key) private var appearance: Appearance = .system
+    /// Read so a new accent redraws the app (`Color.accent` reads it).
+    @AppStorage(AccentChoice.storageKey) private var accent = AccentChoice.indigo
 
     var body: some View {
         Group {
@@ -24,7 +26,7 @@ struct LiveRoot: View {
                 gate.modifier(GateCall(env: env))
             }
         }
-        .tint(.accent)
+        .tint(accent.color)
         #if os(iOS)
         .toggleStyle(.systemSwitch)
         #endif

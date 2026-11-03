@@ -36,7 +36,7 @@ public struct LockScreen: View {
             .scrollBounceBehavior(.basedOnSize)
         }
         .background { WallpaperBackground(.pattern).ignoresSafeArea() }
-        .tint(.accent)
+        .accentTint()
         .overlay {
             if model.isSplitting {
                 splitting

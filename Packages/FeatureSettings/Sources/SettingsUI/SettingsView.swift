@@ -41,7 +41,7 @@ public struct SettingsView: View {
 
     public var body: some View {
         content
-            .tint(.accent)
+            .accentTint()
             .task { await model.load() }
             .alert(Text("Not changed", bundle: .module), isPresented: Binding(
                 get: { model.error != nil },
@@ -285,6 +285,7 @@ private struct AppearanceForm: View {
     @Bindable var model: SettingsModel
     /// Read by every chat (`Wallpaper.storageKey`).
     @AppStorage(Wallpaper.storageKey) private var wallpaper = Wallpaper.standard
+    @AppStorage(AccentChoice.storageKey) private var accent = AccentChoice.indigo
 
     var body: some View {
         Form {
@@ -296,6 +297,24 @@ private struct AppearanceForm: View {
                 Text("Appearance", bundle: .module)
             }
             .pickerStyle(.inline)
+            Section {
+                HStack(spacing: Space.small) {
+                    ForEach(AccentChoice.allCases, id: \.self) { choice in
+                        Button { accent = choice } label: {
+                            Circle().fill(choice.color).frame(width: 30, height: 30)
+                                .overlay { if choice == accent { Image(systemName: "checkmark").font(.footnote.weight(.bold)).foregroundStyle(.white) } }
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(Text(verbatim: choice.rawValue.capitalized))
+                        .accessibilityAddTraits(choice == accent ? .isSelected : [])
+                    }
+                }
+                .accessibilityIdentifier("settings.accent")
+            } header: {
+                Text("Accent Color", bundle: .module)
+            }
             Section {
                 Picker(selection: $wallpaper) {
                     ForEach(Wallpaper.allCases, id: \.self) { choice in

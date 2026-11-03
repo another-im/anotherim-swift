@@ -207,6 +207,7 @@ extension KeyDevice {
             trust: Trust(wire: row.trust, pending: row.pending), verified: row.verified, newFingerprint: row.newFingerprint,
             lastActive: row.lastActive > 0 ? Date(timeIntervalSince1970: TimeInterval(row.lastActive)) : nil
         )
+        versions = row.profiles
     }
 }
 

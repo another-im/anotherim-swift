@@ -134,6 +134,8 @@ private struct PhoneTabs: View {
     @State private var addingAccount = false
     /// Settings has no list section of its own: nil.
     @State private var tab: ShellSection? = .chats
+    /// A chat Settings asked for (Saved messages), for the Chats tab to open.
+    @State private var opening: ChatID?
 
     var body: some View {
         // The previous version's order.
@@ -142,18 +144,23 @@ private struct PhoneTabs: View {
                 .accessibilityIdentifier("tab.contacts")
             Tab("Calls", systemImage: "phone", value: ShellSection.calls) { columns(.calls) }
                 .accessibilityIdentifier("tab.calls")
-            Tab("Chats", systemImage: "message", value: ShellSection.chats) { columns(.chats) }
+            Tab("Chats", systemImage: "message", value: ShellSection.chats) { columns(.chats, opening: $opening) }
                 .badge(chats.totalUnread)
                 .accessibilityIdentifier("tab.chats")
-            Tab("Settings", systemImage: "gear", value: ShellSection?.none) { SettingsView(settings: clients.settings, accounts: clients.accounts, security: clients.security, lock: clients.lock, onAddAccount: { addingAccount = true }) }
+            Tab("Settings", systemImage: "gear", value: ShellSection?.none) { SettingsView(settings: clients.settings, accounts: clients.accounts, security: clients.security, lock: clients.lock, onAddAccount: { addingAccount = true })
+                .environment(\.openSavedMessages) { account in
+                    opening = ChatID(account: account, jid: account)
+                    tab = .chats
+                }
+            }
                 .accessibilityIdentifier("tab.settings")
         }
         .modifier(MinimizeTabBarOnScroll())
         .sheet(isPresented: $addingAccount) { AddAccountView(client: clients.onboarding) }
     }
 
-    private func columns(_ section: ShellSection) -> some View {
-        Columns(section: section, clients: clients, chats: chats, callsLog: callsLog, call: call, contacts: contacts)
+    private func columns(_ section: ShellSection, opening: Binding<ChatID?> = .constant(nil)) -> some View {
+        Columns(section: section, clients: clients, chats: chats, callsLog: callsLog, call: call, contacts: contacts, opening: opening)
     }
 }
 #endif
@@ -182,6 +189,8 @@ private struct Columns: View {
     /// Whether a call is under way: no other is offered then.
     let call: CallModel
     let contacts: ContactsModel
+    /// A chat another tab asked for: opened, then let go.
+    var opening: Binding<ChatID?> = .constant(nil)
     @State private var picked: ShellSection = .chats
     /// The logged call whose chat the calls section shows.
     @State private var pickedCall: CallItem?
@@ -249,6 +258,11 @@ private struct Columns: View {
                         settings: clients.settings, accounts: clients.accounts, security: clients.security, lock: clients.lock,
                         onAddAccount: { addingAccount = true }, onClose: { showsSettings = false }
                     )
+                    .environment(\.openSavedMessages) { account in
+                        showsSettings = false
+                        jump = nil
+                        selection = ChatID(account: account, jid: account)
+                    }
                     .sheet(isPresented: $addingAccount) { AddAccountView(client: clients.onboarding) }
                 }
                 .sheet(isPresented: $composing) {
@@ -318,6 +332,12 @@ private struct Columns: View {
                 }
             }
         }
+        .onChange(of: opening.wrappedValue, initial: true) { _, chat in
+            guard let chat else { return }
+            jump = nil
+            selection = chat
+            opening.wrappedValue = nil
+        }
         .focusedSceneValue(\.shellActions, section == nil ? ShellActions(
             newChat: {
                 picked = .chats
@@ -359,7 +379,12 @@ private struct Columns: View {
                 jump = nil
                 selection = ChatID(account: chat.account, jid: jid)
             },
-            onAddContact: { address, name in addingContact = ContactDraft(account: chat.account, address: address, name: name) }
+            onAddContact: { address, name in addingContact = ContactDraft(account: chat.account, address: address, name: name) },
+            onKeys: {
+                member = nil
+                showsInfo = true
+                showsSecurity = true
+            }
         )
         .mediaViewer($viewing)
     }

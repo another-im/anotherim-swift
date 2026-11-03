@@ -173,7 +173,8 @@ extension ChatDetailsClient {
             refreshAvatar: { chat in
                 await (try? api())?.backend.tell(TackyWire.Avatar.refresh(acc: chat.account, jid: chat.jid))
             },
-            groupCall: conversation.groupCall
+            groupCall: conversation.groupCall,
+            reportSpam: conversation.reportSpam
         )
     }
 
@@ -227,4 +228,16 @@ extension ChatDetailsClient {
 @MainActor
 private final class RoomForms {
     var kept: [ChatID: DataForm] = [:]
+}
+
+/// Block them and report them as spam (XEP-0377, `blocking report`); where
+/// the server takes no reports the backend only blocks.
+/// ponytail: no message ids go with the report; add the stranger's last ones if servers ask.
+@MainActor
+func reportAsSpam(_ env: AppEnvironment, _ chat: ChatID) async throws {
+    do {
+        _ = try await env.api().backend.request(TackyWire.Blocking.report(acc: chat.account, jid: chat.jid, reason: .spam))
+    } catch {
+        throw XMPPError.from(error)
+    }
 }

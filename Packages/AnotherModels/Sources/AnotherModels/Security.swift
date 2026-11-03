@@ -53,6 +53,8 @@ public struct KeyDevice: Identifiable, Hashable, Sendable {
     public var newFingerprint: String
     /// When a message of it last decrypted here.
     public var lastActive: Date?
+    /// The OMEMO versions it speaks (`v2`, `legacy`); empty while not known.
+    public var versions: [String] = []
 
     public init(
         owner: String, device: Int, label: String = "", fingerprint: String = "", active: Bool = true, trust: Trust = .undecided,

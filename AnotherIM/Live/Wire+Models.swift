@@ -99,6 +99,7 @@ extension MessageItem {
         }
         mentionsMe = wire.mentionsMe
         untrustedSender = wire.raw["untrusted_sender"].boolValue
+        leftOut = wire.raw["omemo_left_out"].stringArray
         hasHistory = wire.hasHistory
         encryptFailed = mine && wire.serverStatus == "failed" && wire.failReason == "encrypt"
         links = wire.raw["link_metadata"].arrayValue.compactMap { item in
@@ -178,6 +179,7 @@ extension ChatSummary {
             lastDelivery: last?.delivery,
             lastKey: entry.lastMessage?.timestamp
         )
+        address = entry.nameUnvouched ? bare : nil
     }
 
     /// The chat's address on the wire: a room's with its `?join`.

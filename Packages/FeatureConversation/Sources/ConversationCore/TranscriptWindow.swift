@@ -356,6 +356,7 @@ public final class TranscriptWindow {
             }
             patch(key) {
                 $0.delivery = delivery.applied(to: $0.delivery)
+                if let leftOut = delivery.leftOut { $0.leftOut = leftOut }
                 if delivery.server != nil {
                     $0.failReason = delivery.failReason.flatMap { $0.isEmpty ? nil : $0 }
                     $0.encryptFailed = delivery.encryptFailed

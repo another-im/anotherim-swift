@@ -2269,6 +2269,34 @@
         }
       }
     },
+    "One status for all your devices: your contacts see it wherever you are online. It may begin with an emoji." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un solo estado para todos tus dispositivos: tus contactos lo ven estés donde estés conectado. Puede empezar con un emoji."
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Üks olek kõigile sinu seadmetele: kontaktid näevad seda, kus iganes sa võrgus oled. See võib alata emojiga."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Один статус для всех ваших устройств: контакты видят его, где бы вы ни были в сети. Можно начать его с эмодзи."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Один статус для всіх ваших пристроїв: контакти бачать його, де б ви не були в мережі. Його можна почати з емодзі."
+          }
+        }
+      }
+    },
     "Online" : {
       "localizations" : {
         "es" : {
@@ -2769,6 +2797,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Зберегти статус"
+          }
+        }
+      }
+    },
+    "Saved messages" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mensajes guardados"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salvestatud sõnumid"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Избранное"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Збережені повідомлення"
           }
         }
       }
@@ -3637,34 +3693,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Невідомо"
-          }
-        }
-      }
-    },
-    "Used for your current presence when online and as the initial presence after reconnecting." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se usa como tu presencia actual cuando estás en línea y como presencia inicial al reconectarte."
-          }
-        },
-        "et" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kasutatakse sinu praeguse kohalolekuna, kui oled võrgus, ja algse kohalolekuna pärast taasühendumist."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Используется как текущий статус в сети и как начальный статус после переподключения."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Використовується як ваш поточний статус у мережі та як початковий статус після перепідключення."
           }
         }
       }

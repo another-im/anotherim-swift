@@ -661,6 +661,17 @@ extension TackyAPI {
     /// Set our presence (`available`, `chat`, `away`, `xa`, `dnd`) and its
     /// text; `""` clears the text. Kept across restarts; sent now when the
     /// stream is up, at the next bind otherwise.
+    /// Our one status (XEP-0107 mood, mirrored into every device's presence) as "EMOJI TEXT".
+    func oneStatus(_ acc: String) async throws -> String {
+        let status = try await backend.call(TackyWire.Status.get(acc: acc, jid: acc))
+        return [status.emoji, status.text].filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    /// Set our one status for every device; "" takes it back. libtacky splits a leading emoji off the words.
+    func setOneStatus(_ acc: String, _ text: String) async throws {
+        _ = try await backend.request(text.isEmpty ? TackyWire.Status.clear(acc: acc) : TackyWire.Status.set(acc: acc, text: text))
+    }
+
     func presenceSet(_ acc: String, show: String = "available", status: String) async throws {
         _ = try await backend.request(TackyWire.Presence.set(acc: acc, show: show, status: status))
     }

@@ -427,6 +427,10 @@ public final class ConversationModel {
         do { try await client.block(chat) } catch { self.error = error.localizedDescription }
     }
 
+    public func reportSpam() async {
+        do { try await client.reportSpam(chat) } catch { self.error = error.localizedDescription }
+    }
+
     // MARK: Searching
 
     public var searchQuery = ""

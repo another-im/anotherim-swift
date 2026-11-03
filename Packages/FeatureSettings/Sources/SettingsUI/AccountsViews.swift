@@ -94,8 +94,15 @@ private struct SecurityPage: View, Equatable {
 /// One account's profile: its picture, name, address and status, then the
 /// account itself (connection, server, passwords, removal), its keys and
 /// certificates, and the people it blocks, each a page of its own.
+public extension EnvironmentValues {
+    /// Opens an account's own chat (Saved messages), by the account's address;
+    /// nil where the settings cannot reach the chats (the Mac's Settings window).
+    @Entry var openSavedMessages: ((String) -> Void)?
+}
+
 struct AccountView: View {
     @State private var model: AccountModel
+    @Environment(\.openSavedMessages) private var openSavedMessages
     let client: AccountsClient
     let security: ((String) -> AnyView)?
     @Environment(\.dismiss) private var dismiss
@@ -113,6 +120,13 @@ struct AccountView: View {
             if let details = model.details {
                 profile(details)
                 status
+                if let openSavedMessages {
+                    Section {
+                        Button { openSavedMessages(model.jid) } label: { row("Saved messages", "bookmark") }
+                            .tint(.primary)
+                            .accessibilityIdentifier("settings.account.saved")
+                    }
+                }
                 Section {
                     NavigationLink {
                         AccountSettingsView(model: model, client: client).onAppear { showsAccount = true }
@@ -210,7 +224,7 @@ struct AccountView: View {
         } header: {
             Text("Current Status", bundle: .module)
         } footer: {
-            Text("Used for your current presence when online and as the initial presence after reconnecting.", bundle: .module)
+            Text("One status for all your devices: your contacts see it wherever you are online. It may begin with an emoji.", bundle: .module)
         }
     }
 }

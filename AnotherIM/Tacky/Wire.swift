@@ -203,6 +203,16 @@ struct ChatEntry: Equatable, Sendable, Identifiable {
     }
 
     /// A XEP-0045 room's row (its `jid` ends in `?join`).
+    /// A name its person chose and nobody vouched for (libtacky 1.1.3
+    /// `name_source`): one their own message carried, or one published by
+    /// someone not in the roster. It never stands without the address, so
+    /// "Mom" from a stranger cannot pass for the roster's Mom.
+    var nameUnvouched: Bool {
+        guard !isRoom, !name.isEmpty else { return false }
+        let from = raw["name_source"].stringValue
+        return from == "carried" || (from == "pep" && source != "roster")
+    }
+
     var isRoom: Bool {
         kind == "muc" || groupchat
     }
@@ -759,6 +769,8 @@ struct OmemoTrustRow: Equatable, Sendable, Identifiable {
     let verified: Bool
     /// When a message of it last decrypted here (seconds since the epoch); 0 when none has.
     let lastActive: Int64
+    /// The OMEMO versions it speaks, newest first: `v2`, `legacy` (0.3).
+    let profiles: [String]
 
     var id: Int { device }
 
@@ -773,6 +785,7 @@ struct OmemoTrustRow: Equatable, Sendable, Identifiable {
         label = value["label"].stringValue
         verified = value["verified"].boolValue
         lastActive = value["last_active"].int64Value
+        profiles = value["profiles"].stringArray
     }
 }
 

@@ -56,7 +56,14 @@ struct MessageRowView<SpokenActions: View>: View {
                     .accessibilityAddTraits(selected ? .isSelected : [])
                     .accessibilityActions(spokenActions)
                 if !message.reactions.isEmpty { ReactionsRow(message: message) }
-                if message.delivery == .failed { FailedLine(message: message) }
+                if message.delivery == .failed {
+                    FailedLine(message: message)
+                } else if !message.leftOut.isEmpty, message.kind != .retracted {
+                    // Trusting one of their keys lets the next message reach them.
+                    Label { Text("Not delivered to \(message.leftOut.joined(separator: ", "))", bundle: .module) } icon: { Image(systemName: "lock.slash") }
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
             if !mine { Spacer(minLength: Space.large * 2) }
         }

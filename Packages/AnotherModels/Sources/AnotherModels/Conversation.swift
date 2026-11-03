@@ -73,6 +73,8 @@ public struct ChatHeader: Hashable, Sendable {
     }
 
     public var title: String
+    /// Beside a name nobody vouched for (a stranger's own): their address.
+    public var address: String?
     public var isRoom: Bool
     public var isSelf: Bool
     public var status: Status
@@ -304,9 +306,11 @@ public struct DeliveryChange: Hashable, Sendable {
     public var failReason: String?
     /// The failure is OMEMO's: it may go out unencrypted.
     public var encryptFailed: Bool
+    /// The room's members it went to none of the devices of; nil when not told.
+    public var leftOut: [String]?
 
-    public init(server: String? = nil, remote: String? = nil, failReason: String? = nil, encryptFailed: Bool = false) {
-        (self.server, self.remote, self.failReason, self.encryptFailed) = (server, remote, failReason, encryptFailed)
+    public init(server: String? = nil, remote: String? = nil, failReason: String? = nil, encryptFailed: Bool = false, leftOut: [String]? = nil) {
+        (self.server, self.remote, self.failReason, self.encryptFailed, self.leftOut) = (server, remote, failReason, encryptFailed, leftOut)
     }
 
     /// The delivery after this change. The peer's receipts only move it
@@ -464,6 +468,8 @@ public struct ConversationClient: Sendable {
     public var vote: @MainActor @Sendable (_ chat: ChatID, _ poll: String, _ choices: [Int]) async throws -> Void
     /// Close a poll of ours: it takes no more votes.
     public var closePoll: @MainActor @Sendable (_ chat: ChatID, _ poll: String) async throws -> Void
+    /// Block them and report them to the server as spam (XEP-0377).
+    public var reportSpam: @MainActor @Sendable (_ chat: ChatID) async throws -> Void
 
     public init(
         header: @escaping @MainActor @Sendable (ChatID) async -> ChatHeader,
@@ -502,7 +508,8 @@ public struct ConversationClient: Sendable {
         filesAllowed: @escaping @MainActor @Sendable () -> Bool = { true },
         focusesOnOpen: @escaping @MainActor @Sendable () -> Bool = { false },
         vote: @escaping @MainActor @Sendable (ChatID, String, [Int]) async throws -> Void = { _, _, _ in },
-        closePoll: @escaping @MainActor @Sendable (ChatID, String) async throws -> Void = { _, _ in }
+        closePoll: @escaping @MainActor @Sendable (ChatID, String) async throws -> Void = { _, _ in },
+        reportSpam: @escaping @MainActor @Sendable (ChatID) async throws -> Void = { _ in }
     ) {
         self.header = header
         self.history = history
@@ -541,5 +548,6 @@ public struct ConversationClient: Sendable {
         self.focusesOnOpen = focusesOnOpen
         self.vote = vote
         self.closePoll = closePoll
+        self.reportSpam = reportSpam
     }
 }

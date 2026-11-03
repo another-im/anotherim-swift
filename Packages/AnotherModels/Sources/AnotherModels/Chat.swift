@@ -50,6 +50,8 @@ public enum RoomState: String, Hashable, Sendable {
 public struct ChatSummary: Identifiable, Hashable, Sendable {
     public var id: ChatID
     public var title: String
+    /// Beside a name nobody vouched for (a stranger's own): their address.
+    public var address: String?
     public var avatar: AvatarRef
     public var isRoom: Bool
     public var presence: Presence?

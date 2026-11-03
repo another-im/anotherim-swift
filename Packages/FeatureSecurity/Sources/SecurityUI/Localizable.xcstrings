@@ -1753,6 +1753,34 @@
         }
       }
     },
+    "Last message %@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Último mensaje %@"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Viimane sõnum %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последнее сообщение %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Останнє повідомлення %@"
+          }
+        }
+      }
+    },
     "Messages are end-to-end encrypted with OMEMO for the devices you trust. Turned off, they go in plain text." : {
       "localizations" : {
         "es" : {
@@ -2309,6 +2337,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Лише OMEMO 0.3"
+          }
+        }
+      }
+    },
+    "OMEMO 2 and 0.3" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OMEMO 2 y 0.3"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OMEMO 2 ja 0.3"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OMEMO 2 и 0.3"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OMEMO 2 і 0.3"
           }
         }
       }

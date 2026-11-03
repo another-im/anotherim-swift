@@ -54,12 +54,12 @@ extension AccountsClient {
                 try await wire {
                     guard let record = try await record(jid) else { return nil }
                     await env.avatars.request(record.bareJID, account: record.bareJID)
-                    let status = record.enabled ? ((try? await api().presenceOwn(jid)["status"].stringValue) ?? "") : ""
+                    let status = record.enabled ? ((try? await api().oneStatus(jid)) ?? "") : ""
                     return AccountDetails(account: await account(record), enabled: record.enabled, status: status, websocketURL: record.websocketURL)
                 }
             },
             setNickname: { jid, nick in try await wire { try await api().nickSet(jid, nick: nick) } },
-            setStatus: { jid, status in try await wire { try await api().presenceSet(jid, status: status) } },
+            setStatus: { jid, status in try await wire { try await api().setOneStatus(jid, status.trimmingCharacters(in: .whitespacesAndNewlines)) } },
             setWebsocketURL: { jid, url in
                 await (try? api())?.accountSet(jid, websocketURL: url)
                 _ = try? await env.reloadAccounts()

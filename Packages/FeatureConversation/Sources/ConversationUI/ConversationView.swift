@@ -21,6 +21,8 @@ public struct ConversationView: View {
     let onOpenMember: (String) -> Void
     let onMessagePrivately: (String) -> Void
     let onAddContact: (String, String) -> Void
+    /// The chat's keys; nil: no lock in the header.
+    let onKeys: (() -> Void)?
     @AppStorage(Wallpaper.storageKey) private var wallpaper = Wallpaper.standard
     @FocusState private var focused: Bool
     @State private var forwarding: [MessageItem]?
@@ -29,6 +31,7 @@ public struct ConversationView: View {
     @State private var searching = false
     @State private var deletingSelection = false
     @State private var blockingStranger = false
+    @State private var turningEncryptionOff = false
 
     /// `jumpTo`: land on this message (a search hit) rather than the newest.
     /// `onOpenMember`: a room member's card, by nick; `onMessagePrivately`: a
@@ -43,7 +46,8 @@ public struct ConversationView: View {
         onOpenMedia: ((MessageItem, Int) -> Void)? = nil,
         onOpenMember: @escaping (String) -> Void = { _ in },
         onMessagePrivately: @escaping (String) -> Void = { _ in },
-        onAddContact: @escaping (_ address: String, _ name: String) -> Void = { _, _ in }
+        onAddContact: @escaping (_ address: String, _ name: String) -> Void = { _, _ in },
+        onKeys: (() -> Void)? = nil
     ) {
         _model = State(initialValue: model)
         self.jumpTo = jumpTo
@@ -55,6 +59,7 @@ public struct ConversationView: View {
         self.onOpenMember = onOpenMember
         self.onMessagePrivately = onMessagePrivately
         self.onAddContact = onAddContact
+        self.onKeys = onKeys
     }
 
     private let jumpTo: Int64?
@@ -169,6 +174,9 @@ public struct ConversationView: View {
         if #available(iOS 26, macOS 26, *), model.selection == nil, model.canCall || model.canGroupCall {
             ToolbarSpacer(.fixed, placement: .primaryAction)
         }
+        if let onKeys, model.selection == nil, model.header.lock == nil {
+            ToolbarItem(placement: .primaryAction) { lockButton(onKeys) }
+        }
         ToolbarItem(placement: .primaryAction) {
             #if os(macOS)
             Button(action: onInfo) { Label { Text("Info", bundle: .module) } icon: { Image(systemName: "info.circle") } }
@@ -178,6 +186,37 @@ public struct ConversationView: View {
                     .accessibilityIdentifier("conversation.search")
             }
             #endif
+        }
+    }
+
+    /// The chat's lock: a tap opens its keys, the menu turns encryption on
+    /// or off (off asks first). Amber while new keys wait for review.
+    private func lockButton(_ onKeys: @escaping () -> Void) -> some View {
+        let header = model.header
+        let symbol = !header.encrypted ? "lock.open" : (header.keysToReview ? "lock.trianglebadge.exclamationmark" : "lock")
+        return Menu {
+            Picker(selection: Binding(get: { header.encrypted }, set: { on in
+                if on { Task { await model.setEncrypted(true) } } else { turningEncryptionOff = true }
+            })) {
+                Text(verbatim: "OMEMO").tag(true)
+                Text("No encryption", bundle: .module).tag(false)
+            } label: {
+                EmptyView()
+            }
+            .pickerStyle(.inline)
+            Button(action: onKeys) { Label { Text("Encryption keys", bundle: .module) } icon: { Image(systemName: "key") } }
+        } label: {
+            Label { Text(header.encrypted ? "Encrypted" : "Not encrypted", bundle: .module) } icon: {
+                Image(systemName: symbol).foregroundStyle(header.encrypted && header.keysToReview ? AnyShapeStyle(.caution) : AnyShapeStyle(.primary))
+            }
+        } primaryAction: {
+            onKeys()
+        }
+        .accessibilityIdentifier("conversation.lock")
+        .confirmationDialog(Text("Turn encryption off?", bundle: .module), isPresented: $turningEncryptionOff, titleVisibility: .visible) {
+            Button(role: .destructive) { Task { await model.setEncrypted(false) } } label: { Text("Turn Off", bundle: .module) }
+        } message: {
+            Text("New messages in this chat go out unencrypted.", bundle: .module)
         }
     }
 
@@ -197,6 +236,8 @@ public struct ConversationView: View {
     }
 
     private var subtitle: Text? {
+        // A name nobody vouched for stands with the address, before anything else.
+        if let address = model.header.address { return Text(verbatim: address) }
         if !model.typing.isEmpty {
             let names = model.typing.filter { !$0.isEmpty }
             return names.isEmpty ? Text("typing…", bundle: .module) : Text("\(names.joined(separator: ", ")) typing…", bundle: .module)
@@ -243,6 +284,7 @@ public struct ConversationView: View {
                 .padding(Space.small)
                 .confirmationDialog(Text("Block \(model.header.title)?", bundle: .module), isPresented: $blockingStranger, titleVisibility: .visible) {
                     Button(role: .destructive) { Task { await model.block() } } label: { Text("Block", bundle: .module) }
+                    Button(role: .destructive) { Task { await model.reportSpam() } } label: { Text("Report Spam and Block", bundle: .module) }
                 } message: {
                     Text("They cannot write to you or see your status.", bundle: .module)
                 }

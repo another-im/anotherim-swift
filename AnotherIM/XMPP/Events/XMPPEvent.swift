@@ -58,7 +58,7 @@ enum XMPPEventKind: Equatable, Sendable {
     case messageNew(jid: String, message: TackyMessage)
     case messageEdited(jid: String, message: TackyMessage)
     /// A key that is present wins even when empty: `nil` means "not in the event".
-    case messageStatus(jid: String, timestamp: Int64, serverStatus: String?, remoteStatus: String?, failReason: String?, encryption: String?, error: String?)
+    case messageStatus(jid: String, timestamp: Int64, serverStatus: String?, remoteStatus: String?, failReason: String?, encryption: String?, error: String?, leftOut: [String]? = nil)
     case messageReactions(jid: String, timestamp: Int64, reactions: [String: TackyReaction])
     /// Re-key the row when `newTimestamp` differs.
     case messageConfirmed(jid: String, timestamp: Int64, newTimestamp: Int64, serverStatus: String)
@@ -240,7 +240,8 @@ struct XMPPEvent: Equatable, Sendable {
                 remoteStatus: fields["remote_status"]?.stringValue,
                 failReason: fields["fail_reason"]?.stringValue,
                 encryption: fields["encryption"]?.stringValue,
-                error: fields["error"]?.stringValue
+                error: fields["error"]?.stringValue,
+                leftOut: fields["omemo_left_out"].map(\.stringArray)
             )
 
         case ("message", "Reactions"):

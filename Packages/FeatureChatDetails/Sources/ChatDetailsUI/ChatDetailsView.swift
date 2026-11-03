@@ -122,6 +122,9 @@ public struct ChatDetailsView: View {
                     }
                 }
             } label: { confirmAction(confirm) }
+            if confirm == .block {
+                Button(role: .destructive) { Task { await model.reportSpam() } } label: { Text("Report Spam and Block", bundle: .module) }
+            }
         } message: { confirm in
             confirmMessage(confirm)
         }

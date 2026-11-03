@@ -29,6 +29,8 @@ public struct MessageItem: Identifiable, Hashable, Sendable {
     public var mentionsMe = false
     /// OMEMO from a device not trusted (yet).
     public var untrustedSender = false
+    /// Ours in an OMEMO room: the members none of whose devices it could be encrypted to.
+    public var leftOut: [String] = []
     public var links: [LinkPreview] = []
     /// Earlier forms are kept (`revisions` lists them).
     public var hasHistory = false

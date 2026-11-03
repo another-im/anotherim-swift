@@ -117,6 +117,8 @@ public struct ChatDetailsClient: Sendable {
     /// Fetch their picture again, past the cache.
     public var refreshAvatar: @MainActor @Sendable (_ chat: ChatID) async -> Void
     public var setBlocked: @MainActor @Sendable (_ chat: ChatID, _ blocked: Bool) async throws -> Void
+    /// Block them and report them to the server as spam (XEP-0377); a server that takes no reports only blocks.
+    public var reportSpam: @MainActor @Sendable (_ chat: ChatID) async throws -> Void
 
     public var mute: @MainActor @Sendable (_ chat: ChatID, _ duration: MuteDuration) async -> Void
     public var setNotify: @MainActor @Sendable (_ chat: ChatID, _ level: NotifyLevel) async -> Void
@@ -169,12 +171,13 @@ public struct ChatDetailsClient: Sendable {
         destroyRoom: @escaping @MainActor @Sendable (ChatID, String) async throws -> Void,
         cancelRequest: @escaping @MainActor @Sendable (ChatID) async throws -> Void = { _ in },
         refreshAvatar: @escaping @MainActor @Sendable (ChatID) async -> Void = { _ in },
-        groupCall: @escaping @MainActor @Sendable (ChatID, Bool) async throws -> Void = { _, _ in }
+        groupCall: @escaping @MainActor @Sendable (ChatID, Bool) async throws -> Void = { _, _ in },
+        reportSpam: @escaping @MainActor @Sendable (ChatID) async throws -> Void = { _ in }
     ) {
         (self.details, self.changes, self.rename, self.requestSubscription, self.setSharing) = (details, changes, rename, requestSubscription, setSharing)
         (self.removeContact, self.setBlocked, self.mute, self.setNotify, self.setEncrypted) = (removeContact, setBlocked, mute, setNotify, setEncrypted)
         (self.setSubject, self.setNick, self.invite, self.leave, self.removeRoom) = (setSubject, setNick, invite, leave, removeRoom)
         (self.perform, self.unban, self.roomForm, self.saveRoomForm, self.setRoomAvatar, self.destroyRoom) = (perform, unban, roomForm, saveRoomForm, setRoomAvatar, destroyRoom)
-        (self.cancelRequest, self.refreshAvatar, self.groupCall) = (cancelRequest, refreshAvatar, groupCall)
+        (self.cancelRequest, self.refreshAvatar, self.groupCall, self.reportSpam) = (cancelRequest, refreshAvatar, groupCall, reportSpam)
     }
 }

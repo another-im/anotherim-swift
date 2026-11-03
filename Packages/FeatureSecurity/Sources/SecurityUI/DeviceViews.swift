@@ -78,7 +78,7 @@ struct DeviceRow: View {
                 Image(systemName: device.shield).font(.title2).foregroundStyle(device.tone).frame(minWidth: 28).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     deviceName(device).font(.listTitle).foregroundStyle(device.label.isEmpty ? .secondary : .primary).lineLimit(1)
-                    (Text(verbatim: "#\(device.device) · ") + device.trustWord)
+                    (Text(verbatim: "#\(device.device) · ") + device.trustWord + device.versionWord)
                         .font(.footnote).foregroundStyle(device.trust == .compromised ? Color.negative : .secondary)
                     if device.hasKey {
                         Text(verbatim: device.shortFingerprint).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1)
@@ -123,8 +123,11 @@ struct DevicePage: View {
                 VStack(spacing: Space.small) {
                     Image(systemName: device.shield).font(.largeTitle).foregroundStyle(device.tone).accessibilityHidden(true)
                     deviceName(device).font(.title3.weight(.semibold)).multilineTextAlignment(.center)
-                    (Text(verbatim: "#\(device.device) · ") + device.trustWord)
+                    (Text(verbatim: "#\(device.device) · ") + device.trustWord + device.versionWord)
                         .font(.subheadline).foregroundStyle(device.trust == .compromised ? Color.negative : .secondary)
+                    if let last = device.lastActive {
+                        Text("Last message \(TimeText().lastSeen(last))", bundle: .module).font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
                 .frame(maxWidth: .infinity)
                 .accessibilityElement(children: .combine)
@@ -333,4 +336,16 @@ struct OwnDeviceRow<Trailing: View>: View {
         )
     }
     .dynamicTypeSize(.accessibility2)
+}
+
+extension KeyDevice {
+    /// " · OMEMO 2", " · OMEMO 0.3", " · OMEMO 2 and 0.3"; empty while not known.
+    var versionWord: Text {
+        switch (versions.contains("v2"), versions.contains("legacy")) {
+        case (true, true): Text(verbatim: " · ") + Text("OMEMO 2 and 0.3", bundle: .module)
+        case (true, false): Text(verbatim: " · OMEMO 2")
+        case (false, true): Text(verbatim: " · OMEMO 0.3")
+        case (false, false): Text(verbatim: "")
+        }
+    }
 }

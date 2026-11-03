@@ -296,7 +296,8 @@ extension ConversationClient {
                 } catch {
                     throw XMPPError.from(error)
                 }
-            }
+            },
+            reportSpam: { chat in try await reportAsSpam(env, chat) }
         )
     }
 }
@@ -443,6 +444,7 @@ final class LiveConversations {
             isSelf: isSelf,
             callable: entry?.callable ?? !room
         )
+        if entry?.nameUnvouched == true { header.address = chat.jid }
         header.pinned = ((try? await api.chatPinnedMessages(chat.account, jid: wire(chat))) ?? [])
             .filter { $0.timestamp != 0 }
             .sorted { $0.at > $1.at }
@@ -588,9 +590,9 @@ final class LiveConversations {
         case .messageRemoved(let jid, let timestamp) where mine(jid):
             return ([.removed(timestamp)], false)
 
-        case .messageStatus(let jid, let timestamp, let server, let remote, let failReason, _, let error) where mine(jid):
+        case .messageStatus(let jid, let timestamp, let server, let remote, let failReason, _, let error, let leftOut) where mine(jid):
             let reason = [error, failReason].compactMap(\.self).first { !$0.isEmpty }
-            let change = DeliveryChange(server: server, remote: remote, failReason: reason ?? (failReason == nil ? nil : ""), encryptFailed: failReason == "encrypt")
+            let change = DeliveryChange(server: server, remote: remote, failReason: reason ?? (failReason == nil ? nil : ""), encryptFailed: failReason == "encrypt", leftOut: leftOut)
             return ([.delivery(timestamp, change)], false)
 
         case .messageReactions(let jid, let timestamp, let reactions) where mine(jid):

@@ -465,6 +465,10 @@ struct ChatRow: View {
                         .font(.listTitle)
                         .foregroundStyle(chat.roomState == .error ? AnyShapeStyle(.negative) : AnyShapeStyle(.primary))
                         .lineLimit(1)
+                        .layoutPriority(1)
+                    if let address = chat.address {
+                        Text(verbatim: address).font(.listMeta).foregroundStyle(.secondary).lineLimit(1)
+                    }
                     if chat.roomState == .error {
                         Image(systemName: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.negative)
                             .accessibilityLabel(Text("Could not join the group", bundle: .module))

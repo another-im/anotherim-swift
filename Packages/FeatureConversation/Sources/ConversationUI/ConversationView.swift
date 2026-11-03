@@ -20,6 +20,7 @@ public struct ConversationView: View {
     let onOpenMedia: ((MessageItem, Int) -> Void)?
     let onOpenMember: (String) -> Void
     let onMessagePrivately: (String) -> Void
+    let onAddContact: (String, String) -> Void
     @AppStorage(Wallpaper.storageKey) private var wallpaper = Wallpaper.standard
     @FocusState private var focused: Bool
     @State private var forwarding: [MessageItem]?
@@ -41,7 +42,8 @@ public struct ConversationView: View {
         recipientPicker: @escaping (@escaping ([ChatID]) -> Void) -> AnyView = { _ in AnyView(EmptyView()) },
         onOpenMedia: ((MessageItem, Int) -> Void)? = nil,
         onOpenMember: @escaping (String) -> Void = { _ in },
-        onMessagePrivately: @escaping (String) -> Void = { _ in }
+        onMessagePrivately: @escaping (String) -> Void = { _ in },
+        onAddContact: @escaping (_ address: String, _ name: String) -> Void = { _, _ in }
     ) {
         _model = State(initialValue: model)
         self.jumpTo = jumpTo
@@ -52,6 +54,7 @@ public struct ConversationView: View {
         self.onOpenMedia = onOpenMedia
         self.onOpenMember = onOpenMember
         self.onMessagePrivately = onMessagePrivately
+        self.onAddContact = onAddContact
     }
 
     private let jumpTo: Int64?
@@ -77,6 +80,7 @@ public struct ConversationView: View {
                 moreReactions: { reacting = $0 },
                 openMember: onOpenMember,
                 messagePrivately: onMessagePrivately,
+                addContact: onAddContact,
                 mention: { nick in
                     model.mention(nick)
                     focused = true
@@ -224,19 +228,8 @@ public struct ConversationView: View {
             if !model.header.subject.isEmpty {
                 TopicBanner(subject: model.header.subject, onInfo: onInfo)
             }
-            if let pin = model.header.pinned.first {
-                Button { Task { await model.window.jump(to: .key(pin.key)) } } label: {
-                    HStack(spacing: Space.small) {
-                        Image(systemName: "pin.fill").foregroundStyle(.accent)
-                        QuoteView(author: String(localized: "Pinned message", bundle: .module), tint: .accent, snippet: Snippet(pin.preview.text, symbol: pin.preview.symbol), filled: false)
-                    }
-                    .padding(.horizontal, Space.medium)
-                    .padding(.vertical, Space.small)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .modifier(BarBackground())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("conversation.pinned")
+            if !model.header.pinned.isEmpty {
+                PinnedBanner(model: model)
             }
             if model.header.stranger {
                 Banner(Text("Add them to see when they are online, or block them.", bundle: .module), title: Text("Not in your contacts", bundle: .module), symbol: "person.crop.circle.badge.questionmark") {
@@ -447,6 +440,53 @@ private struct TopicBanner: View {
         .accessibilityLabel(Text("Topic: \(subject)", bundle: .module))
         .accessibilityHint(Text(expanded ? "Shows one line" : "Shows all of it", bundle: .module))
         .accessibilityIdentifier("conversation.topic")
+    }
+}
+
+/// The chat's pins, newest first (as anotherim-js's pinned bar): a tap goes
+/// to the one shown and moves on to the one pinned before it, the cross
+/// unpins the one shown.
+private struct PinnedBanner: View {
+    let model: ConversationModel
+    @State private var shown = 0
+
+    var body: some View {
+        // Read again before the parent drops it: the last pin gone leaves none.
+        let pins = model.header.pinned
+        if let pin = pins.isEmpty ? nil : pins[shown % pins.count] {
+            bar(pin, index: shown % pins.count, of: pins.count)
+        }
+    }
+
+    @ViewBuilder
+    private func bar(_ pin: PinnedMessage, index: Int, of count: Int) -> some View {
+        let title = count > 1
+            ? String(localized: "Pinned message \(index + 1) of \(count)", bundle: .module)
+            : String(localized: "Pinned message", bundle: .module)
+        HStack(spacing: Space.small) {
+            Button {
+                shown = index + 1
+                Task { await model.window.jump(to: .key(pin.key)) }
+            } label: {
+                HStack(spacing: Space.small) {
+                    Image(systemName: "pin.fill").foregroundStyle(.accent)
+                    QuoteView(author: title, tint: .accent, snippet: Snippet(pin.preview.text, symbol: pin.preview.symbol), filled: false)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("conversation.pinned")
+            Button { Task { await model.setPinned(pin.key, false) } } label: {
+                Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(Text("Unpin", bundle: .module))
+            .accessibilityIdentifier("conversation.unpin")
+        }
+        .padding(.horizontal, Space.medium)
+        .padding(.vertical, Space.small)
+        .modifier(BarBackground())
     }
 }
 

@@ -93,8 +93,8 @@ public final class AddContactModel {
     public private(set) var isSaving = false
     public var error: String?
 
-    public init(client: ComposeClient, account: String, address: String = "") {
-        (self.client, self.account, self.address) = (client, account, address)
+    public init(client: ComposeClient, account: String, address: String = "", name: String = "") {
+        (self.client, self.account, self.address, self.name) = (client, account, address, name)
     }
 
     public var jid: String? { Address.person(address) }

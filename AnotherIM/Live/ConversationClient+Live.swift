@@ -215,13 +215,13 @@ extension ConversationClient {
                     MessageHit(chat: chat, key: wire.timestamp, isRoom: isRoom, preview: MessagePreview(MessageItem(wire, me: chat.account, inRoom: isRoom), inRoom: isRoom))
                 }
             },
-            setPinned: { chat, message, pinned in
+            setPinned: { chat, key, pinned in
                 let api = try env.api()
                 do {
                     if pinned {
-                        _ = try await api.chatPinMessage(chat.account, jid: context.wire(chat), timestamp: message.key)
+                        _ = try await api.chatPinMessage(chat.account, jid: context.wire(chat), timestamp: key)
                     } else {
-                        _ = try await api.chatUnpinMessage(chat.account, jid: context.wire(chat), timestamp: message.key)
+                        _ = try await api.chatUnpinMessage(chat.account, jid: context.wire(chat), timestamp: key)
                     }
                 } catch {
                     throw XMPPError.from(error)
@@ -280,7 +280,23 @@ extension ConversationClient {
                 await (try? env.api())?.messageResend(chat.account, chat: context.wire(chat), timestamp: message.key, plaintext: true)
             },
             filesAllowed: { env.attachmentSettings.accessFromFiles },
-            focusesOnOpen: { env.interfaceSettings.chatAutofocus }
+            focusesOnOpen: { env.interfaceSettings.chatAutofocus },
+            vote: { chat, poll, choices in
+                let api = try env.api()
+                do {
+                    _ = try await api.backend.request(TackyWire.Polls.vote(acc: chat.account, choices: choices, id: poll, jid: context.wire(chat)))
+                } catch {
+                    throw XMPPError.from(error)
+                }
+            },
+            closePoll: { chat, poll in
+                let api = try env.api()
+                do {
+                    _ = try await api.backend.request(TackyWire.Polls.close(acc: chat.account, id: poll, jid: context.wire(chat)))
+                } catch {
+                    throw XMPPError.from(error)
+                }
+            }
         )
     }
 }
@@ -598,7 +614,7 @@ final class LiveConversations {
         case .chatListItem(let entry) where mine(entry.jid):
             return ([], true)
 
-        case .presenceChanged(let jid) where mine(jid):
+        case .presenceChanged(let jid) where mine(jid), .chatPins(let jid) where mine(jid):
             return ([], true)
 
         case .room(let event) where mine(event.room):

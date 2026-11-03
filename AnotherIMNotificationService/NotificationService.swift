@@ -64,11 +64,16 @@ final class NotificationService: UNNotificationServiceExtension {
         let chat = AppPushThread.bareJID(summary.chat)
         let account = summary.account.lowercased()
         content.threadIdentifier = AppPushThread.identifier(account: account, chat: chat)
+        var unread = AppUnreadMirror.load()
         if mirror.isMuted(account: account, jid: chat) {
             content.sound = nil
             content.interruptionLevel = .passive
             logger.log("[nse]", .trace, "muted chat: silent notice", ["chat": chat])
+        } else {
+            unread.set(content.threadIdentifier, summary.count)
+            try? unread.save()
         }
+        content.badge = NSNumber(value: unread.total)
         contentHandler(content)
     }
 

@@ -381,6 +381,30 @@ public final class ConversationModel {
         }
     }
 
+    /// Our vote, replacing the last; none takes it back.
+    public func vote(_ choices: [Int], in poll: Poll) async {
+        guard !poll.id.isEmpty else { return }
+        do { try await client.vote(chat, poll.id, choices) } catch { self.error = error.localizedDescription }
+    }
+
+    public func close(_ poll: Poll) async {
+        guard !poll.id.isEmpty else { return }
+        do { try await client.closePoll(chat, poll.id) } catch { self.error = error.localizedDescription }
+    }
+
+    /// A retracted message has nothing to pin, nor a logged call or a notice.
+    public func canPin(_ message: MessageItem) -> Bool { isSaid(message) }
+
+    public func isPinned(_ key: Int64) -> Bool { header.pinned.contains { $0.key == key } }
+
+    public func setPinned(_ key: Int64, _ pinned: Bool) async {
+        do {
+            try await client.setPinned(chat, key, pinned)
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
     public func retract(_ message: MessageItem) async { await client.retract(chat, message) }
     public func forward(_ message: MessageItem, to target: ChatID) async { await client.forward(chat, message, target) }
     public func revisions(of message: MessageItem) async -> [Revision] { (try? await client.revisions(chat, message)) ?? [] }

@@ -145,3 +145,42 @@ public final class CertificatePromptModel {
         }
     }
 }
+
+/// A CAPTCHA to answer: the form's answers, the hidden fields riding along
+/// as they came. `isDone` once the asker took the answer; a wrong one is
+/// `error`, the challenge spent, and the room's own refusal says the rest.
+@MainActor
+@Observable
+public final class CaptchaPromptModel {
+    public let question: CaptchaQuestion
+    public let client: SecurityClient
+    public var answers: [String: [String]]
+    public private(set) var isWorking = false
+    public private(set) var isDone = false
+    public private(set) var error: String?
+
+    public init(question: CaptchaQuestion, client: SecurityClient) {
+        self.question = question
+        self.client = client
+        answers = Dictionary(question.form.fields.map { ($0.variable, $0.values) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// Every required field answered, and the challenge not spent.
+    public var canSend: Bool {
+        error == nil && !isWorking && question.form.fields.allSatisfy { field in
+            !field.required || field.kind == .hidden || field.kind == .fixed || (answers[field.variable] ?? []).contains { !$0.isEmpty }
+        }
+    }
+
+    public func send() async {
+        guard canSend else { return }
+        isWorking = true
+        defer { isWorking = false }
+        do {
+            try await client.answerCaptcha(question, answers)
+            isDone = true
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}

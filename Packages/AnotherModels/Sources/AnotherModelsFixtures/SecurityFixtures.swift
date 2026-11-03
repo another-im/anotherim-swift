@@ -1,3 +1,4 @@
+import AnotherFormat
 import AnotherModels
 import Foundation
 
@@ -17,6 +18,17 @@ public extension Fixtures {
         sha256: (0..<32).map { String(format: "%02X", ($0 * 37) % 256) }.joined(separator: ":"),
         subject: "CN=example.org", issuer: "CN=example.org",
         validFrom: now.addingTimeInterval(-86400 * 200), validUntil: now.addingTimeInterval(86400 * 165)
+    )
+
+    /// A room's CAPTCHA: a hidden field, a picture's answer to type.
+    static let captchaQuestion = CaptchaQuestion(
+        id: "c1", account: account, asker: "hike@rooms.x.org",
+        text: "Your messages to hike@rooms.x.org are being blocked. To unblock them, visit the page.",
+        form: DataForm(title: "CAPTCHA", fields: [
+            FormField(variable: "FORM_TYPE", kind: .hidden, values: ["urn:xmpp:captcha"]),
+            FormField(variable: "challenge", kind: .hidden, values: ["c1"]),
+            FormField(variable: "ocr", kind: .text, label: "Enter the text you see", required: true)
+        ])
     )
 }
 

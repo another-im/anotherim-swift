@@ -250,3 +250,16 @@ struct RoomExitTests {
         #expect(!RoomExit.refused(.password).isFinal)
     }
 }
+
+struct PollTests {
+    @Test func resultsShowOnceVotedOrOverAndADeadlineEndsIt() {
+        let now = Date(timeIntervalSince1970: 1_000)
+        var poll = Poll(id: "p", question: "?", options: [Poll.Option(emoji: "1️⃣", label: "a")], deadline: now.addingTimeInterval(60))
+        #expect(!poll.isOver(at: now) && !poll.showsResults(at: now))
+        #expect(poll.isOver(at: now.addingTimeInterval(60)) && poll.showsResults(at: now.addingTimeInterval(60)))
+        poll.mine = [0]
+        #expect(poll.showsResults(at: now) && !poll.isOver(at: now))
+        poll = Poll(id: "", question: "?", options: [], closes: true)
+        #expect(poll.isOver(at: now))
+    }
+}

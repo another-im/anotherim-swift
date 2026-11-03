@@ -1,3 +1,4 @@
+import AnotherFormat
 import AnotherModels
 import Combine
 import Foundation
@@ -19,6 +20,7 @@ extension SecurityClient {
     // swiftlint:disable:next function_body_length
     static func live(_ env: AppEnvironment) -> SecurityClient {
         func api() throws -> TackyAPI { try env.api() }
+        let captchas = CaptchaQueue()
 
         func throwing<T>(_ body: () async throws -> T) async throws -> T {
             do { return try await body() } catch { throw XMPPError.from(error) }
@@ -152,6 +154,30 @@ extension SecurityClient {
                 case .ignoreErrors: try await throwing { try await env.ignorePendingCertificate() }
                 case nil: env.dismissPendingCertificate()
                 }
+            },
+            captchas: { captchas.stream(env) },
+            answerCaptcha: { question, answers in
+                let api = try api()
+                guard let answers else {
+                    // Spent already (answered, refused) or still out: forgotten either way.
+                    if captchas.drop(question.account, question.asker) {
+                        await api.backend.notify(TackyWire.Captcha.cancel(acc: question.account, id: question.id))
+                    }
+                    return
+                }
+                let multi = Set(question.form.fields.filter(\.kind.isMulti).map(\.variable))
+                var values = TackyArgs()
+                for (variable, list) in answers {
+                    values[variable] = multi.contains(variable) ? .array(list.map(JSONValue.string)) : .string(list.first ?? "")
+                }
+                do {
+                    _ = try await api.backend.request(TackyWire.Captcha.answer(acc: question.account, id: question.id, values: values))
+                } catch {
+                    // Spent: the room's refusal of the join follows, and ends it here.
+                    captchas.spend(question.account, question.asker)
+                    throw XMPPError.from(error)
+                }
+                _ = captchas.drop(question.account, question.asker)
             }
         )
     }
@@ -193,5 +219,89 @@ extension CertificateQuestion {
             issuer: certificate.issuer, validFrom: date(certificate.notBefore), validUntil: date(certificate.notAfter), changed: certificate.changed,
             previousSha256: certificate.previousSha256, exceptionEnded: certificate.exceptionEnded
         )
+    }
+}
+
+/// The CAPTCHAs to answer (`captcha <Challenge>`), oldest first, one per
+/// account and asker: one asking again replaces its last. A challenge goes
+/// once answered or cancelled, when the room lets us in anyway, the join
+/// fails or ends (a refused answer's stays, to say so, until closed), or
+/// the stream goes (the backend forgets them with it). Only a known
+/// asker's (our server, a room we are joining) is asked.
+/// ponytail: anyone else's is left unasked (anotherim-js shows a quiet
+/// notice for them); the backend's 15 minutes end it.
+@MainActor
+private final class CaptchaQueue {
+    private struct Entry {
+        var question: CaptchaQuestion
+        var spent = false
+    }
+
+    private var entries: [Entry] = [] { didSet { for watcher in watchers.values { watcher.yield(entries.first?.question) } } }
+    private var watchers: [UUID: AsyncStream<CaptchaQuestion?>.Continuation] = [:]
+    private var listening: Task<Void, Never>?
+
+    func stream(_ env: AppEnvironment) -> AsyncStream<CaptchaQuestion?> {
+        AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
+            let id = UUID()
+            watchers[id] = continuation
+            continuation.yield(entries.first?.question)
+            if listening == nil { listening = Task { await self.listen(env) } }
+            continuation.onTermination = { [weak self] _ in Task { @MainActor in self?.watchers[id] = nil } }
+        }
+    }
+
+    private func listen(_ env: AppEnvironment) async {
+        guard let runtime = try? env.xmppRuntime() else { listening = nil; return }
+        for await event in await runtime.events() {
+            let account = event.account?.rawValue ?? ""
+            switch event.kind {
+            case .captchaChallenge(let challenge) where challenge.known:
+                let question = CaptchaQuestion(
+                    id: challenge.id, account: challenge.acc, asker: AppPushThread.bareJID(challenge.from),
+                    text: challenge.text, form: Self.form(challenge.form, media: challenge.media)
+                )
+                entries.removeAll { $0.question.account == question.account && $0.question.asker == question.asker }
+                entries.append(Entry(question: question))
+
+            case .room(.joined(let room, _)), .room(.left(let room, _, _, _)):
+                _ = drop(account, room)
+
+            case .room(.error(let room, _)):
+                entries.removeAll { $0.question.account == account && $0.question.asker == AppPushThread.bareJID(room) && !$0.spent }
+
+            case .disconnected:
+                entries.removeAll { $0.question.account == account }
+
+            default:
+                continue
+            }
+        }
+        listening = nil
+    }
+
+    /// Whether it was still to answer.
+    func drop(_ account: String, _ asker: String) -> Bool {
+        let asker = AppPushThread.bareJID(asker)
+        let was = entries.contains { $0.question.account == account && $0.question.asker == asker && !$0.spent }
+        entries.removeAll { $0.question.account == account && $0.question.asker == asker }
+        return was
+    }
+
+    func spend(_ account: String, _ asker: String) {
+        guard let index = entries.firstIndex(where: { $0.question.account == account && $0.question.asker == asker }) else { return }
+        entries[index].spent = true
+    }
+
+    private static func form(_ wire: TackyTypes.DataForm, media: [String: TackyTypes.AdhocStageMedia]) -> AnotherFormat.DataForm {
+        AnotherFormat.DataForm(title: wire.title ?? "", instructions: wire.instructions ?? "", fields: wire.fields.map { field in
+            let variable = field.var ?? ""
+            return FormField(
+                variable: variable, kind: FormField.Kind(field.type), label: field.label, description: field.desc ?? "",
+                required: field.required, values: field.value,
+                options: (field.options ?? []).map { FormField.Option(label: $0.label ?? "", value: $0.value ?? "") },
+                media: media[variable]?.data.flatMap { Data(base64Encoded: $0) }
+            )
+        })
     }
 }

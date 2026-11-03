@@ -10,7 +10,7 @@ extension MessageItem {
         let mine = wire.isOutgoing
         let sender = Sender(
             jid: mine ? me : (inRoom ? wire.fromJID : ChatEntry.stripJoin(wire.jid)),
-            name: mine ? "You" : (inRoom ? (wire.nick.isEmpty ? wire.fromJID : wire.nick) : ""),
+            name: mine ? String(localized: "You") : (inRoom ? (wire.nick.isEmpty ? wire.fromJID : wire.nick) : ""),
             isMe: mine
         )
         let content = wire.content
@@ -43,6 +43,27 @@ extension MessageItem {
             case .omemoSession:
                 kind = .notice
 
+            case .location:
+                if let lat = content.latitude, let lon = content.longitude {
+                    kind = .location(Place(latitude: lat, longitude: lon, accuracy: content.accuracy, name: content.name, address: content.address))
+                }
+
+            case .contact:
+                kind = .contact(ContactCard(jid: content.jid, name: content.name, phones: content.phones))
+
+            case .poll:
+                if let poll = content.poll {
+                    kind = .poll(Poll(
+                        id: poll.id, question: poll.question, description: poll.description ?? "",
+                        options: poll.options.map { Poll.Option(emoji: $0.emoji, label: $0.label, count: $0.count) },
+                        allowMultiple: poll.allowMultiple, hideResults: poll.hideResults,
+                        // Microseconds, as every stamp of the backend's.
+                        deadline: poll.deadline.map { Date(microseconds: $0) },
+                        closed: poll.closed, closes: !(poll.closes ?? "").isEmpty, unverified: poll.verified == false,
+                        mine: poll.myChoices, total: poll.total
+                    ))
+                }
+
             case .text, .unreadable, .other:
                 kind = .text
             }
@@ -50,7 +71,7 @@ extension MessageItem {
         var reply: Reply?
         if wire.replyToTimestamp != 0 || !wire.replyID.isEmpty {
             let author = wire.replyAuthorJID
-            let name = author == me ? "You" : (RoomAddress.nick(ofOccupant: author) ?? author.split(separator: "@").first.map(String.init) ?? author)
+            let name = author == me ? String(localized: "You") : (RoomAddress.nick(ofOccupant: author) ?? author.split(separator: "@").first.map(String.init) ?? author)
             reply = Reply(
                 key: wire.replyToTimestamp == 0 ? nil : wire.replyToTimestamp, author: name, authorJID: author,
                 preview: MessagePreview(replyKind: wire.replyKind, text: wire.replyBody)

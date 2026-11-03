@@ -19,11 +19,11 @@ public struct MessagePreview: Hashable, Sendable {
         if case .call = message.kind {
             author = nil
         } else if message.sender.isMe {
-            author = "You"
+            author = localized("You")
         } else if inRoom {
             author = message.sender.name
         }
-        let forwarded = message.forward == nil ? text : "Forwarded: \(text)"
+        let forwarded = message.forward == nil ? text : localized("Forwarded: %@", text)
         self.init(symbol: symbol, text: forwarded, author: author)
     }
 
@@ -37,7 +37,7 @@ public struct MessagePreview: Hashable, Sendable {
             self.init(text: text)
 
         case "album":
-            self.init(symbol: "photo.on.rectangle", text: text.isEmpty ? "Album" : text)
+            self.init(symbol: "photo.on.rectangle", text: text.isEmpty ? localized("Album") : text)
 
         default:
             let named = replyKind == "file" || replyKind == "audio"
@@ -52,17 +52,17 @@ public struct MessagePreview: Hashable, Sendable {
         switch message.kind {
         case .text: return (nil, caption)
         case .media: return media(message.attachments, caption: caption)
-        case .sticker(let emoji): return ("face.smiling", emoji ?? "Sticker")
+        case .sticker(let emoji): return ("face.smiling", emoji ?? localized("Sticker"))
         case .call(let log): return (log.symbol, [log.title, log.durationText].compactMap(\.self).joined(separator: " · "))
-        case .location(let place): return ("location", place.isEmpty ? "Location" : place)
-        case .contact(let name): return ("person.crop.circle", name.isEmpty ? "Contact" : name)
-        case .poll(let question): return ("chart.bar", question.isEmpty ? "Poll" : question)
+        case .location(let place): return ("location", place.title.isEmpty ? localized("Location") : place.title)
+        case .contact(let card): return ("person.crop.circle", card.title.isEmpty ? localized("Contact") : card.title)
+        case .poll(let poll): return ("chart.bar", poll.question.isEmpty ? localized("Poll") : poll.question)
         case .invitation(let room, let video):
-            if let video { return (video ? "video" : "phone", video ? "Video group call" : "Group call") }
-            return ("person.3", "Invitation to \(room)")
+            if let video { return (video ? "video" : "phone", localized(video ? "Video group call" : "Group call")) }
+            return ("person.3", localized("Invitation to %@", room))
         case .notice: return (nil, caption)
-        case .unreadable(let count): return ("lock", count == 1 ? "Message not decrypted" : "\(count) messages not decrypted")
-        case .retracted: return ("trash", "Message deleted")
+        case .unreadable(let count): return ("lock", localized("%lld messages not decrypted", count))
+        case .retracted: return ("trash", localized("Message deleted"))
         }
     }
 
@@ -72,17 +72,17 @@ public struct MessagePreview: Hashable, Sendable {
         let word: String
         if attachments.count > 1 {
             let pictures = attachments.allSatisfy { $0.kind == .image || $0.kind == .video }
-            (symbol, word) = pictures ? ("photo.on.rectangle", "Album") : ("paperclip", "\(attachments.count) attachments")
+            (symbol, word) = pictures ? ("photo.on.rectangle", localized("Album")) : ("paperclip", localized("%lld attachments", attachments.count))
         } else {
             switch first.kind {
-            case .image: (symbol, word) = ("photo", "Photo")
-            case .video: (symbol, word) = ("video", "Video")
+            case .image: (symbol, word) = ("photo", localized("Photo"))
+            case .video: (symbol, word) = ("video", localized("Video"))
             case .gif: (symbol, word) = ("photo", "GIF")
-            case .voice: (symbol, word) = ("mic", "Voice message")
-            case .videoNote: (symbol, word) = ("video.circle", "Video message")
-            case .audio: (symbol, word) = ("music.note", first.name.isEmpty ? "Audio" : first.name)
-            case .sticker: (symbol, word) = ("face.smiling", "Sticker")
-            case .file: (symbol, word) = ("doc", first.name.isEmpty ? "File" : first.name)
+            case .voice: (symbol, word) = ("mic", localized("Voice message"))
+            case .videoNote: (symbol, word) = ("video.circle", localized("Video message"))
+            case .audio: (symbol, word) = ("music.note", first.name.isEmpty ? localized("Audio") : first.name)
+            case .sticker: (symbol, word) = ("face.smiling", localized("Sticker"))
+            case .file: (symbol, word) = ("doc", first.name.isEmpty ? localized("File") : first.name)
             }
         }
         return (symbol, caption.isEmpty ? word : caption)

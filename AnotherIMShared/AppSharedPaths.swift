@@ -36,6 +36,7 @@ enum AppSharedPaths {
     private static let storageGeneration = "tacky-v1"
     private static let storageGenerationFileName = "storage-generation"
     private static let muteMirrorFileName = "mutes.json"
+    private static let unreadMirrorFileName = "unread.json"
     private static let attachmentsDirectoryName = "attachments"
 
     static func containerURL() throws -> URL {
@@ -130,6 +131,11 @@ enum AppSharedPaths {
     /// muted chat's push is shown silent. `until` is `never` or RFC 3339.
     static func muteMirrorURL() throws -> URL {
         try applicationSupportURL().appendingPathComponent(muteMirrorFileName)
+    }
+
+    /// The unread mirror (`AppUnreadMirror`): `{ "<acc>|<chat>": count }`.
+    static func unreadMirrorURL() throws -> URL {
+        try applicationSupportURL().appendingPathComponent(unreadMirrorFileName)
     }
 
     /// Wipe what an older storage generation left, once. Returns whether it

@@ -45,12 +45,14 @@ enum XMPPEventKind: Equatable, Sendable {
     case chatListChanged
     /// `chats Updated {jid}`: a genuinely new message arrived in the chat.
     case chatUpdated(jid: String)
+    /// `chats PinnedMessages {jid, pins}`: the chat's pinned messages changed, here or on another device.
+    case chatPins(jid: String)
     /// `chats Draft {jid, text, ts}` (NOTIFY.md §3); `text` empty when the draft went.
     case draft(jid: String, text: String, stamp: String)
     /// `notify Settings {jid, muted, mentions, until}` (NOTIFY.md §2).
     case notifySettings(jid: String, muted: Bool, mentions: Bool, until: String)
     /// `notify Notify {jid, timestamp, nick, body, unread, mention}`: a message worth an alert.
-    case notify(jid: String, timestamp: Int64, nick: String, body: String, unread: Int, mention: Bool)
+    case notify(jid: String, timestamp: Int64, nick: String, body: String, unread: Int, mention: Bool, silent: Bool)
 
     // -- messages (all keyed by `jid` = the chat) --
     case messageNew(jid: String, message: TackyMessage)
@@ -212,6 +214,7 @@ struct XMPPEvent: Equatable, Sendable {
         case ("chatlist", "Remove"): return .chatListRemove(jid: jid)
         case ("chatlist", "Changed"): return .chatListChanged
         case ("chats", "Updated"): return .chatUpdated(jid: jid)
+        case ("chats", "PinnedMessages"): return .chatPins(jid: jid)
 
         case ("chats", "Draft"):
             return .draft(jid: jid, text: args["text"].stringValue, stamp: args["ts"].stringValue)
@@ -222,7 +225,8 @@ struct XMPPEvent: Equatable, Sendable {
         case ("notify", "Notify"):
             return .notify(
                 jid: jid, timestamp: args["timestamp"].int64Value, nick: args["nick"].stringValue,
-                body: args["body"].stringValue, unread: args["unread"].intValue, mention: args["mention"].boolValue
+                body: args["body"].stringValue, unread: args["unread"].intValue, mention: args["mention"].boolValue,
+                silent: args["silent"].boolValue
             )
 
         case ("message", "New"): return .messageNew(jid: jid, message: TackyMessage(args["message"]))

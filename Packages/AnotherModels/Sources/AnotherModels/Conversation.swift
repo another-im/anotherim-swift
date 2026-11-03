@@ -444,7 +444,8 @@ public struct ConversationClient: Sendable {
 
     /// Messages of this chat matching the words, newest first.
     public var search: @MainActor @Sendable (_ chat: ChatID, _ query: String) async throws -> [MessageHit]
-    public var setPinned: @MainActor @Sendable (_ chat: ChatID, _ message: MessageItem, _ pinned: Bool) async throws -> Void
+    /// Pins are the account's own, synced to its other devices; the chat is told nothing.
+    public var setPinned: @MainActor @Sendable (_ chat: ChatID, _ key: Int64, _ pinned: Bool) async throws -> Void
     /// The stranger's banner: into the roster, or blocked.
     public var addContact: @MainActor @Sendable (_ chat: ChatID) async throws -> Void
     public var block: @MainActor @Sendable (_ chat: ChatID) async throws -> Void
@@ -459,6 +460,10 @@ public struct ConversationClient: Sendable {
     public var filesAllowed: @MainActor @Sendable () -> Bool
     /// "Keyboard When a Chat Opens" in the settings: the message field takes the focus.
     public var focusesOnOpen: @MainActor @Sendable () -> Bool
+    /// Our vote in a poll, replacing the last; no choices takes it back. The row comes back edited.
+    public var vote: @MainActor @Sendable (_ chat: ChatID, _ poll: String, _ choices: [Int]) async throws -> Void
+    /// Close a poll of ours: it takes no more votes.
+    public var closePoll: @MainActor @Sendable (_ chat: ChatID, _ poll: String) async throws -> Void
 
     public init(
         header: @escaping @MainActor @Sendable (ChatID) async -> ChatHeader,
@@ -487,7 +492,7 @@ public struct ConversationClient: Sendable {
         acceptInvitation: @escaping @MainActor @Sendable (ChatID, MessageItem) async throws -> Void,
         declineInvitation: @escaping @MainActor @Sendable (ChatID, MessageItem) async throws -> Void,
         search: @escaping @MainActor @Sendable (ChatID, String) async throws -> [MessageHit],
-        setPinned: @escaping @MainActor @Sendable (ChatID, MessageItem, Bool) async throws -> Void,
+        setPinned: @escaping @MainActor @Sendable (ChatID, Int64, Bool) async throws -> Void,
         addContact: @escaping @MainActor @Sendable (ChatID) async throws -> Void,
         block: @escaping @MainActor @Sendable (ChatID) async throws -> Void,
         unblock: @escaping @MainActor @Sendable (ChatID) async throws -> Void = { _ in },
@@ -495,7 +500,9 @@ public struct ConversationClient: Sendable {
         groupCall: @escaping @MainActor @Sendable (ChatID, Bool) async throws -> Void = { _, _ in },
         sendPlaintext: @escaping @MainActor @Sendable (ChatID, MessageItem) async -> Void = { _, _ in },
         filesAllowed: @escaping @MainActor @Sendable () -> Bool = { true },
-        focusesOnOpen: @escaping @MainActor @Sendable () -> Bool = { false }
+        focusesOnOpen: @escaping @MainActor @Sendable () -> Bool = { false },
+        vote: @escaping @MainActor @Sendable (ChatID, String, [Int]) async throws -> Void = { _, _, _ in },
+        closePoll: @escaping @MainActor @Sendable (ChatID, String) async throws -> Void = { _, _ in }
     ) {
         self.header = header
         self.history = history
@@ -532,5 +539,7 @@ public struct ConversationClient: Sendable {
         self.sendPlaintext = sendPlaintext
         self.filesAllowed = filesAllowed
         self.focusesOnOpen = focusesOnOpen
+        self.vote = vote
+        self.closePoll = closePoll
     }
 }

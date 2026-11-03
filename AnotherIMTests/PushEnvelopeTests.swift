@@ -66,8 +66,12 @@ final class PushEnvelopeTests: XCTestCase {
         XCTAssertEqual(AppPushTitle.title(for: unnamed, isRoom: { _ in false }), "bob")
         let room = AppPushSummary(account: "ann@x", chat: "room@conf.x", name: "Team", nick: "carol", count: 2)
         XCTAssertEqual(AppPushTitle.title(for: room, isRoom: { _ in true }), "carol · Team")
-        XCTAssertEqual(AppPushTitle.body(count: 1), "1 new message")
-        XCTAssertEqual(AppPushTitle.body(count: 3), "3 new messages")
+        XCTAssertTrue(AppPushTitle.body(count: 3).contains("3"))
+        // The words are the device's language's: the English only where it is English.
+        if Bundle.main.preferredLocalizations.first == "en" {
+            XCTAssertEqual(AppPushTitle.body(count: 1), "1 new message")
+            XCTAssertEqual(AppPushTitle.body(count: 3), "3 new messages")
+        }
     }
 
     func testTheRegistrationAsksMod_apushForCallsOnlyOnPushKit() {

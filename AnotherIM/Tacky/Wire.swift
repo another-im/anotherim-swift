@@ -403,7 +403,13 @@ enum TackyContentType: String, Equatable, Sendable {
     /// possible, under the chat's `auto` mode. No sender (`from_jid` empty),
     /// never unread or notified; `body` is libtacky's English line.
     case omemoSession = "omemo_session"
-    /// A kind this app does not draw (`location`, `poll`, …): its `body` is the fallback text.
+    /// A shared place (XEP-0080): `lat`, `lon`, `accuracy`, `name`, `address`.
+    case location
+    /// A shared contact (urn:tacky:contact:0): `jid`, `name`, `tel`.
+    case contact
+    /// A poll, or a poll's close (urn:fluux:poll:0): `poll`.
+    case poll
+    /// A kind this app does not draw (`service`, …): its `body` is the fallback text.
     case other
 }
 
@@ -437,6 +443,17 @@ struct TackyMessageContent: Equatable, Sendable {
     let crypto: Int
     let firstTimestamp: Int64
     let lastTimestamp: Int64
+    // `location` only; `name` is a `contact`'s too.
+    let latitude: Double?
+    let longitude: Double?
+    let accuracy: Double?
+    let name: String
+    let address: String
+    // `contact` only.
+    let jid: String
+    let phones: [String]
+    // `poll` only.
+    let poll: TackyTypes.Poll?
 
     init(_ value: JSONValue) {
         let wireType = value["type"].stringValue
@@ -463,6 +480,14 @@ struct TackyMessageContent: Equatable, Sendable {
         count = value["count"].isNull ? notForUs + crypto + value["unknown_sender"].intValue : value["count"].intValue
         firstTimestamp = value["first_ts"].int64Value
         lastTimestamp = value["last_ts"].int64Value
+        latitude = value["lat"].double
+        longitude = value["lon"].double
+        accuracy = value["accuracy"].double
+        name = value["name"].stringValue
+        address = value["address"].stringValue
+        jid = value["jid"].stringValue
+        phones = value["tel"].stringArray
+        poll = value["poll"].isNull ? nil : TackyTypes.Poll(fromWire: value["poll"])
     }
 
     static func == (lhs: TackyMessageContent, rhs: TackyMessageContent) -> Bool {
@@ -477,6 +502,9 @@ struct TackyMessageContent: Equatable, Sendable {
             && lhs.active == rhs.active && lhs.live == rhs.live
             && lhs.count == rhs.count && lhs.notForUs == rhs.notForUs && lhs.crypto == rhs.crypto
             && lhs.firstTimestamp == rhs.firstTimestamp && lhs.lastTimestamp == rhs.lastTimestamp
+            && lhs.latitude == rhs.latitude && lhs.longitude == rhs.longitude && lhs.accuracy == rhs.accuracy
+            && lhs.name == rhs.name && lhs.address == rhs.address && lhs.jid == rhs.jid && lhs.phones == rhs.phones
+            && lhs.poll == rhs.poll
     }
 }
 

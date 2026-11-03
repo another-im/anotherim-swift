@@ -52,7 +52,11 @@ public enum Fixtures {
             next(alice, .call(CallLog(outcome: .missed, outgoing: false))),
             next(me, .call(CallLog(outcome: .ended, outgoing: true, video: true, duration: 312))),
             next(alice, .sticker(emoji: "🏔️")),
-            next(alice, .location("Mount Ostrý")),
+            next(alice, .location(Place(latitude: 49.1789, longitude: 18.9667, accuracy: 20, name: "Mount Ostrý", address: "Malá Fatra, Slovakia"))),
+            next(alice, .contact(ContactCard(jid: "bob@x.org", name: "Bob", phones: ["+421 900 123 456"]))),
+            next(alice, .poll(Poll(id: "p1", question: "Which trail on Saturday?", options: [
+                Poll.Option(emoji: "1️⃣", label: "Ridge", count: 2), Poll.Option(emoji: "2️⃣", label: "Valley", count: 1)
+            ], total: 3))),
             next(alice, .text, "Forwarding the weather", build: { $0.forward = Forward(author: "Weather bot", date: ago(300)) }),
             next(alice, .unreadable(count: 3), build: { $0.encryption = .unreadable }),
             next(alice, .retracted),

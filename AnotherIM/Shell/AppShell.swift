@@ -22,6 +22,10 @@ import SecurityCore
 import SecurityUI
 import SettingsUI
 import SwiftUI
+import UserNotifications
+#if os(macOS)
+import AppKit
+#endif
 
 /// What leaves the features for the backend: their clients, and a call to start.
 struct ShellClients {
@@ -101,6 +105,22 @@ struct AppShell: View {
         .callScreen(call, video: clients.callVideo, groupTitle: { chats.title(of: $0) })
         .environment(\.avatarPictures, clients.avatars)
         .certificatePrompt(clients.security)
+        .captchaPrompt(clients.security)
+        .onChange(of: chats.unreadByChat, initial: true) { _, unread in Self.badge(unread) }
+    }
+
+    /// The icon's count, and the mirror the push extension raises it from.
+    private static func badge(_ unread: [ChatID: Int]) {
+        var mirror = AppUnreadMirror()
+        for (chat, count) in unread {
+            mirror.set(AppPushThread.identifier(account: chat.account, chat: chat.jid), count)
+        }
+        try? mirror.save()
+        #if os(macOS)
+        NSApp.dockTile.badgeLabel = mirror.total > 0 ? "\(mirror.total)" : nil
+        #else
+        UNUserNotificationCenter.current().setBadgeCount(mirror.total, withCompletionHandler: nil)
+        #endif
     }
 }
 
@@ -139,6 +159,14 @@ private struct PhoneTabs: View {
 #endif
 
 /// A chat to open, and where in it: a search hit's message.
+/// Who Add Contact adds, and to which account.
+private struct ContactDraft: Identifiable {
+    let account: String
+    var address = ""
+    var name = ""
+    var id: String { "\(account)|\(address)" }
+}
+
 private struct OpenChat: Hashable {
     var id: ChatID
     var jump: Int64?
@@ -159,8 +187,8 @@ private struct Columns: View {
     @State private var pickedCall: CallItem?
     /// The contact whose chat the contacts section shows.
     @State private var pickedContact: ChatID?
-    /// The account Add Contact (the contacts section's) adds to.
-    @State private var addingContact: String?
+    /// Add Contact: the contacts section's, or a shared contact's card.
+    @State private var addingContact: ContactDraft?
     @State private var selection: ChatID?
     @State private var jump: (chat: ChatID, key: Int64)?
     @State private var showsInfo = false
@@ -232,10 +260,8 @@ private struct Columns: View {
                     .frame(minWidth: 420, minHeight: 520)
                     #endif
                 }
-                .sheet(isPresented: Binding(get: { addingContact != nil }, set: { if !$0 { addingContact = nil } })) {
-                    if let account = addingContact {
-                        AddContactSheet(client: clients.compose, account: account) { chat in pickedContact = chat }
-                    }
+                .sheet(item: $addingContact) { draft in
+                    AddContactSheet(client: clients.compose, account: draft.account, address: draft.address, name: draft.name) { chat in pickedContact = chat }
                 }
                 .sheet(isPresented: $answeringRequests) {
                     NavigationStack {
@@ -332,7 +358,8 @@ private struct Columns: View {
                 showsInfo = false
                 jump = nil
                 selection = ChatID(account: chat.account, jid: jid)
-            }
+            },
+            onAddContact: { address, name in addingContact = ContactDraft(account: chat.account, address: address, name: name) }
         )
         .mediaViewer($viewing)
     }
@@ -431,7 +458,7 @@ private struct Columns: View {
                     pickedContact = chat
                     showsInfo = true
                 },
-                onAddContact: { addingContact = $0 },
+                onAddContact: { addingContact = ContactDraft(account: $0) },
                 onOpenRequests: { answeringRequests = true }
             )
         }

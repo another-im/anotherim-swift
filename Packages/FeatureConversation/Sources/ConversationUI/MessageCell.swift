@@ -15,6 +15,8 @@ struct MessageActions {
     var moreReactions: (MessageItem) -> Void = { _ in }
     var openMember: (String) -> Void = { _ in }
     var messagePrivately: (String) -> Void = { _ in }
+    /// A shared contact's card: its address and the name its sender gave.
+    var addContact: (String, String) -> Void = { _, _ in }
     var mention: (String) -> Void = { _ in }
 }
 
@@ -141,6 +143,13 @@ struct MessageCell: View {
         }
         if model.canSendPlaintext(message) {
             Button { Task { await model.sendPlaintext(message) } } label: { Label { Text("Send without encryption", bundle: .module) } icon: { Image(systemName: "lock.open") } }
+        }
+        if model.canPin(message) {
+            if model.isPinned(message.key) {
+                Button { Task { await model.setPinned(message.key, false) } } label: { Label { Text("Unpin", bundle: .module) } icon: { Image(systemName: "pin.slash") } }
+            } else {
+                Button { Task { await model.setPinned(message.key, true) } } label: { Label { Text("Pin", bundle: .module) } icon: { Image(systemName: "pin") } }
+            }
         }
         Button { model.selection = [message.key] } label: { Label { Text("Select", bundle: .module) } icon: { Image(systemName: "checkmark.circle") } }
         Button { actions.info(message) } label: { Label { Text("Info", bundle: .module) } icon: { Image(systemName: "info.circle") } }

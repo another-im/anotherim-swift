@@ -6,6 +6,7 @@ import PackageDescription
 
 let package = Package(
     name: "AnotherModels",
+    defaultLocalization: "en",
     platforms: [.iOS(.v18), .macOS(.v15)],
     products: [
         .library(name: "AnotherModels", targets: ["AnotherModels"]),
@@ -13,7 +14,11 @@ let package = Package(
     ],
     dependencies: [.package(path: "../AnotherComponents")],
     targets: [
-        .target(name: "AnotherModels", dependencies: [.product(name: "AnotherFormat", package: "AnotherComponents")]),
+        .target(
+            name: "AnotherModels",
+            dependencies: [.product(name: "AnotherFormat", package: "AnotherComponents")],
+            resources: [.process("Localizable.xcstrings")]
+        ),
         .target(name: "AnotherModelsFixtures", dependencies: ["AnotherModels"]),
         .testTarget(name: "AnotherModelsTests", dependencies: ["AnotherModels", "AnotherModelsFixtures"])
     ]

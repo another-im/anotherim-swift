@@ -296,16 +296,16 @@ struct MessageContent: View {
             Text(verbatim: emoji ?? "🙂").font(.system(size: stickerSize))
 
         case .location(let place):
-            Label(place.isEmpty ? String(localized: "Location", bundle: .module) : place, systemImage: "mappin.and.ellipse")
-                .foregroundStyle(ink)
+            PlaceCard(place: place, ink: ink)
 
-        case .contact(let name):
-            Label(name.isEmpty ? String(localized: "Contact", bundle: .module) : name, systemImage: "person.crop.circle")
-                .foregroundStyle(ink)
+        case .contact(let card):
+            ContactCardView(card: card, ink: ink)
 
-        case .poll(let question):
-            Label(question.isEmpty ? String(localized: "Poll", bundle: .module) : question, systemImage: "chart.bar")
-                .foregroundStyle(ink)
+        case .poll(let poll):
+            // Redrawn at its deadline, when it turns to the final results.
+            TimelineView(.explicit(poll.deadline.map { [$0] } ?? [])) { context in
+                PollCard(poll: poll, mine: message.sender.isMe, now: context.date, ink: ink)
+            }
 
         case .invitation(let room, let video):
             InvitationCard(message: message, room: room, video: video, ink: ink)
@@ -475,6 +475,207 @@ struct InvitationCard: View {
                         .prominentButton()
                     Button { Task { await model.decline(message) } } label: { Text("Decline", bundle: .module) }
                         .buttonStyle(.bordered)
+                }
+                .controlSize(.small)
+            }
+        }
+        .foregroundStyle(ink)
+    }
+}
+
+/// A shared place: its name and address when given, the coordinates and
+/// how near, and Open in Maps. No map is drawn: fetching one would tell
+/// the map's server which place was shared (as anotherim-js's card).
+struct PlaceCard: View {
+    let place: Place
+    let ink: Color
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.small) {
+            Label {
+                Text(verbatim: place.name.isEmpty ? String(localized: "Location", bundle: .module) : place.name).font(.headline)
+            } icon: {
+                Image(systemName: "mappin.and.ellipse")
+            }
+            if !place.address.isEmpty {
+                Text(verbatim: place.address).font(.footnote)
+            }
+            Text(verbatim: coordinates).font(.footnote.monospacedDigit()).foregroundStyle(ink.opacity(0.7))
+            Button { if let maps { openURL(maps) } } label: {
+                Label { Text("Open in Maps", bundle: .module) } icon: { Image(systemName: "map") }
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .accessibilityIdentifier("message.place.open")
+        }
+        .foregroundStyle(ink)
+    }
+
+    private var coordinates: String {
+        let point = String(format: "%.5f, %.5f", place.latitude, place.longitude)
+        guard let accuracy = place.accuracy, accuracy > 0 else { return point }
+        return "\(point) · ±\(Int(accuracy.rounded())) m"
+    }
+
+    private var maps: URL? {
+        var parts = URLComponents(string: "https://maps.apple.com/")
+        parts?.queryItems = [URLQueryItem(name: "ll", value: "\(place.latitude),\(place.longitude)")]
+        if !place.title.isEmpty { parts?.queryItems?.append(URLQueryItem(name: "q", value: place.title)) }
+        return parts?.url
+    }
+}
+
+/// A poll as anotherim-js draws it: before we vote, a tap on an option
+/// votes (ticks, then Vote, where it takes several); after, or once over,
+/// each option's share, ours ticked, unless the creator hid the counts
+/// until we vote. Retract Vote takes ours back; the creator has Close Poll.
+struct PollCard: View {
+    let poll: Poll
+    let mine: Bool
+    let now: Date
+    let ink: Color
+    @Environment(ConversationModel.self) private var model
+    @State private var picked: Set<Int> = []
+
+    var body: some View {
+        let over = poll.isOver(at: now)
+        let results = poll.showsResults(at: now)
+        let ready = !poll.id.isEmpty && model.header.lock == nil
+        VStack(alignment: .leading, spacing: Space.small) {
+            Label {
+                Text(verbatim: poll.question).font(.headline)
+            } icon: {
+                Image(systemName: "chart.bar")
+            }
+            if !poll.description.isEmpty {
+                Text(verbatim: poll.description).font(.footnote)
+            }
+            ForEach(Array(poll.options.enumerated()), id: \.offset) { index, option in
+                if results {
+                    share(option, chosen: poll.mine.contains(index), hidden: poll.hideResults && poll.mine.isEmpty && !over)
+                } else {
+                    Button { pick(index) } label: {
+                        HStack {
+                            if poll.allowMultiple {
+                                Image(systemName: picked.contains(index) ? "checkmark.square.fill" : "square")
+                            }
+                            Text(verbatim: "\(option.emoji) \(option.label)")
+                            Spacer(minLength: 0)
+                        }
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(!ready)
+                    .accessibilityAddTraits(picked.contains(index) ? .isSelected : [])
+                }
+            }
+            footer(over: over, ready: ready)
+        }
+        .foregroundStyle(ink)
+        .accessibilityIdentifier("message.poll")
+    }
+
+    private func share(_ option: Poll.Option, chosen: Bool, hidden: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                if chosen { Image(systemName: "checkmark.circle.fill") }
+                Text(verbatim: "\(option.emoji) \(option.label)")
+                Spacer(minLength: Space.small)
+                if !hidden { Text(verbatim: "\(option.count)").monospacedDigit() }
+            }
+            if !hidden {
+                ProgressView(value: Double(option.count), total: Double(max(poll.total, 1)))
+                    .tint(ink)
+            }
+        }
+        .font(.subheadline)
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private func footer(over: Bool, ready: Bool) -> some View {
+        VStack(alignment: .leading, spacing: Space.tight) {
+            Group {
+                if poll.closes {
+                    Text("Final results", bundle: .module)
+                    if poll.unverified { Text("Not checked against its poll", bundle: .module) }
+                } else if over {
+                    Text("Final results · \(poll.total) votes", bundle: .module)
+                } else if poll.id.isEmpty {
+                    Text("Waiting for the group to confirm it", bundle: .module)
+                } else if let deadline = poll.deadline {
+                    Text("\(poll.total) votes · ends \(deadline, style: .time)", bundle: .module)
+                } else {
+                    Text("\(poll.total) votes", bundle: .module)
+                }
+            }
+            .font(.footnote)
+            .foregroundStyle(ink.opacity(0.7))
+            HStack {
+                if !poll.showsResults(at: now), poll.allowMultiple {
+                    Button { Task { await model.vote(picked.sorted(), in: poll) } } label: { Text("Vote", bundle: .module) }
+                        .prominentButton()
+                        .disabled(!ready || picked.isEmpty)
+                }
+                if !poll.mine.isEmpty, !over {
+                    Button { Task { await model.vote([], in: poll) } } label: { Text("Retract Vote", bundle: .module) }
+                        .buttonStyle(.bordered)
+                }
+                if mine, !over {
+                    Button { Task { await model.close(poll) } } label: { Text("Close Poll", bundle: .module) }
+                        .buttonStyle(.bordered)
+                }
+            }
+            .controlSize(.small)
+        }
+    }
+
+    private func pick(_ index: Int) {
+        guard poll.allowMultiple else {
+            Task { await model.vote([index], in: poll) }
+            return
+        }
+        if picked.contains(index) { picked.remove(index) } else { picked.insert(index) }
+    }
+}
+
+/// A shared contact: the name its sender gave, the JID, the phones (a tap
+/// copies one), Message and Add Contact. Nothing is added without the
+/// reader's tap: the name is only the sender's word.
+struct ContactCardView: View {
+    let card: ContactCard
+    let ink: Color
+    @Environment(ConversationModel.self) private var model
+    @Environment(\.messageActions) private var actions
+
+    var body: some View {
+        let own = !card.jid.isEmpty && card.jid.caseInsensitiveCompare(model.chat.account) == .orderedSame
+        let address = card.jid.isEmpty ? (card.phones.first ?? "") : card.jid
+        VStack(alignment: .leading, spacing: Space.small) {
+            Label {
+                Text(verbatim: card.title.isEmpty ? String(localized: "Contact", bundle: .module) : card.title).font(.headline)
+            } icon: {
+                Image(systemName: "person.crop.circle")
+            }
+            if !card.jid.isEmpty, card.jid != card.title {
+                Text(verbatim: card.jid).font(.footnote).foregroundStyle(ink.opacity(0.7))
+            }
+            ForEach(card.phones, id: \.self) { phone in
+                Button { Platform.copy(phone) } label: { Text(verbatim: phone).font(.footnote) }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(Text("Copies the number", bundle: .module))
+            }
+            if !own, !address.isEmpty {
+                HStack {
+                    if !card.jid.isEmpty {
+                        Button { actions.messagePrivately(card.jid) } label: { Text("Message", bundle: .module) }
+                            .prominentButton()
+                            .accessibilityIdentifier("message.contact.message")
+                    }
+                    Button { actions.addContact(address, card.name) } label: { Text("Add Contact", bundle: .module) }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("message.contact.add")
                 }
                 .controlSize(.small)
             }

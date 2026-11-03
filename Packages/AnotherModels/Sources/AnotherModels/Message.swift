@@ -62,9 +62,9 @@ public struct MessageItem: Identifiable, Hashable, Sendable {
         case media
         case sticker(emoji: String?)
         case call(CallLog)
-        case location(String)
-        case contact(String)
-        case poll(String)
+        case location(Place)
+        case contact(ContactCard)
+        case poll(Poll)
         /// An invitation to a room, or to a group call.
         case invitation(room: String, video: Bool?)
         /// "Alice joined", key changes: centred, not a bubble.
@@ -78,6 +78,87 @@ public struct MessageItem: Identifiable, Hashable, Sendable {
     public enum Encryption: String, Hashable, Sendable {
         case none, omemo, unreadable
     }
+}
+
+/// A shared place (XEP-0080): where, how near, and the name and address
+/// its sender gave (a venue), "" for none.
+public struct Place: Hashable, Sendable {
+    public var latitude: Double
+    public var longitude: Double
+    /// Metres; nil when not known.
+    public var accuracy: Double?
+    public var name: String
+    public var address: String
+
+    public init(latitude: Double, longitude: Double, accuracy: Double? = nil, name: String = "", address: String = "") {
+        (self.latitude, self.longitude, self.accuracy, self.name, self.address) = (latitude, longitude, accuracy, name, address)
+    }
+
+    /// The name, else the address; "" when the sender gave neither.
+    public var title: String { name.isEmpty ? address : name }
+}
+
+/// A poll (urn:fluux:poll:0): a vote is a reaction everyone in the chat
+/// sees, the counts the backend's tally of them or the creator's. A
+/// `closes` row is the creator's final tally, nothing to vote in.
+public struct Poll: Hashable, Sendable {
+    public struct Option: Hashable, Sendable {
+        /// What a vote for it reacts with.
+        public var emoji: String
+        public var label: String
+        public var count: Int
+
+        public init(emoji: String, label: String, count: Int = 0) {
+            (self.emoji, self.label, self.count) = (emoji, label, count)
+        }
+    }
+
+    /// What a vote names it by; "" in a room until the room reflects it.
+    public var id: String
+    public var question: String
+    public var description: String
+    public var options: [Option]
+    public var allowMultiple: Bool
+    /// The counts stay hidden until we vote (the creator asked so).
+    public var hideResults: Bool
+    public var deadline: Date?
+    public var closed: Bool
+    /// The row closing a poll, with its final tally.
+    public var closes: Bool
+    /// A closing row not yet checked against its poll.
+    public var unverified: Bool
+    /// Our choices, by option index; empty before we vote.
+    public var mine: [Int]
+    public var total: Int
+
+    public init(
+        id: String, question: String, description: String = "", options: [Option], allowMultiple: Bool = false, hideResults: Bool = false,
+        deadline: Date? = nil, closed: Bool = false, closes: Bool = false, unverified: Bool = false, mine: [Int] = [], total: Int = 0
+    ) {
+        (self.id, self.question, self.description, self.options, self.allowMultiple, self.hideResults) = (id, question, description, options, allowMultiple, hideResults)
+        (self.deadline, self.closed, self.closes, self.unverified, self.mine, self.total) = (deadline, closed, closes, unverified, mine, total)
+    }
+
+    /// Takes no more votes: closed, a closing row, or past its deadline.
+    public func isOver(at now: Date) -> Bool { closed || closes || deadline.map { $0 <= now } == true }
+
+    /// The counts show: once we voted or it is over, unless hidden until then.
+    public func showsResults(at now: Date) -> Bool { !mine.isEmpty || isOver(at: now) }
+}
+
+/// A shared contact (urn:tacky:contact:0): the JID ("" when the card names
+/// only phones), the name its sender gave it, and the phones.
+public struct ContactCard: Hashable, Sendable {
+    public var jid: String
+    public var name: String
+    public var phones: [String]
+
+    public init(jid: String, name: String = "", phones: [String] = []) {
+        (self.jid, self.name, self.phones) = (jid, name, phones)
+    }
+
+    /// The name, else the JID, else the first phone.
+    public var title: String { [name, jid, phones.first ?? ""].first { !$0.isEmpty } ?? "" }
 }
 
 public struct Sender: Hashable, Sendable {

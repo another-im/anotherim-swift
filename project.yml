@@ -6,6 +6,7 @@ name: AnotherIM
 #   https://forums.swift.org/t/dependency-on-very-active-branch-doesnt-pull-new-commits/33204
 #   https://stackoverflow.com/questions/58755069/how-to-trigger-xcodes-update-to-latest-package-versions-from-command-line
 options:
+  developmentLanguage: en
   preGenCommand: |
     rm -rf $(xcodebuild -project AnotherIM.xcodeproj -scheme AnotherIM -showBuildSettings | grep BUILD_ROOT | cut -d "=" -f 2 - | rev | cut -d/ -f3- | rev)
     rm -rf ./AnotherIM.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
@@ -86,6 +87,7 @@ targets:
     info:
       path: AnotherIM/iOS/Info.plist
       properties:
+        CFBundleLocalizations: [en, ru, uk, et, es]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UILaunchStoryboardName: launchscreen.storyboard
         NSAppTransportSecurity:
@@ -298,6 +300,7 @@ targets:
     info:
       path: AnotherIM/Mac/Info.plist
       properties:
+        CFBundleLocalizations: [en, ru, uk, et, es]
         CFBundleDisplayName: $(PROJECT_NAME)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
@@ -403,6 +406,7 @@ targets:
     info:
       path: AnotherIMNotificationService/Info.plist
       properties:
+        CFBundleLocalizations: [en, ru, uk, et, es]
         CFBundleDisplayName: $(PROJECT_NAME)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)

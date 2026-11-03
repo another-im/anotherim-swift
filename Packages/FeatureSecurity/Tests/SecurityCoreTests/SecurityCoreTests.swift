@@ -242,4 +242,24 @@ struct AccountSecurityTests {
         await accepted.reload()
         #expect(accepted.entries.filter { $0.host == "example.org" }.count == 2)
     }
+
+    @Test func aCaptchaWaitsForItsAnswerAndAWrongOneIsSaid() async {
+        var client = SecurityClient.fixture()
+        var sent: [String: [String]]?
+        client.answerCaptcha = { _, answers in
+            sent = answers
+            if answers?["ocr"] == ["wrong"] { throw URLError(.badServerResponse) }
+        }
+        let prompt = CaptchaPromptModel(question: Fixtures.captchaQuestion, client: client)
+        #expect(!prompt.canSend, "the picture's field is required")
+        prompt.answers["ocr"] = ["wrong"]
+        await prompt.send()
+        #expect(prompt.error != nil)
+        #expect(!prompt.isDone && !prompt.canSend, "spent")
+        let again = CaptchaPromptModel(question: Fixtures.captchaQuestion, client: client)
+        again.answers["ocr"] = ["x7k2"]
+        await again.send()
+        #expect(again.isDone)
+        #expect(sent?["challenge"] == ["c1"], "hidden fields ride along")
+    }
 }

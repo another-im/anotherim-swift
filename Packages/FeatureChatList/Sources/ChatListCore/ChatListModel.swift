@@ -130,8 +130,11 @@ public final class ChatListModel {
     public func chat(_ id: ChatID) -> ChatSummary? { rows[id] }
 
     /// Unread messages, muted chats left out.
-    public var totalUnread: Int {
-        rows.values.filter { $0.mute == nil }.reduce(0) { $0 + $1.unread }
+    public var totalUnread: Int { unreadByChat.values.reduce(0, +) }
+
+    /// The chats with unread messages, muted ones left out: the app icon's count.
+    public var unreadByChat: [ChatID: Int] {
+        rows.compactMapValues { $0.mute == nil && $0.unread > 0 ? $0.unread : nil }
     }
 
     /// What a chat is called here: its row's title, the roster's name, else the address's name.

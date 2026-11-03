@@ -223,8 +223,11 @@ final class RoomEventTests: XCTestCase {
     }
 
     func testContentKindsAndTheReasonField() {
-        XCTAssertEqual(TackyMessageContent(["type": "location", "body": "Here"]).type, .other)
-        XCTAssertEqual(TackyMessage(["timestamp": 1, "content": ["type": "location", "body": "Here"]]).body, "Here", "unknown kinds keep their text")
+        XCTAssertEqual(TackyMessageContent(["type": "service", "body": "Here"]).type, .other)
+        XCTAssertEqual(TackyMessage(["timestamp": 1, "content": ["type": "service", "body": "Here"]]).body, "Here", "unknown kinds keep their text")
+        let place = TackyMessageContent(["type": "location", "lat": 49.5, "lon": "18.25", "name": "Hut"])
+        XCTAssertEqual([place.latitude, place.longitude], [49.5, 18.25])
+        XCTAssertEqual(TackyMessageContent(["type": "contact", "jid": "bob@x", "tel": ["+1"]]).phones, ["+1"])
         XCTAssertEqual(TackyMessageContent([:]).type, .text)
         XCTAssertEqual(TackyMessageContent(["type": "call", "reason": "busy"]).reason, "busy")
         XCTAssertEqual(TackyMessage(["timestamp": 1, "content": ["type": "call", "state": "missed"]]).body, "")

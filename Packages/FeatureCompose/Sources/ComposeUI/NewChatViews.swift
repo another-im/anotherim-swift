@@ -236,17 +236,20 @@ struct AddContactView: View {
 public struct AddContactSheet: View {
     let client: ComposeClient
     let account: String
+    var address = ""
+    var name = ""
     let onDone: (ChatID) -> Void
     @Environment(\.dismiss) private var dismiss
 
-    public init(client: ComposeClient, account: String, onDone: @escaping (ChatID) -> Void) {
-        (self.client, self.account, self.onDone) = (client, account, onDone)
+    /// `address` and `name` come filled in from a shared contact's card.
+    public init(client: ComposeClient, account: String, address: String = "", name: String = "", onDone: @escaping (ChatID) -> Void) {
+        (self.client, self.account, self.address, self.name, self.onDone) = (client, account, address, name, onDone)
     }
 
     public var body: some View {
         NavigationStack {
             // The view keeps the first model it is given; a redraw's new one is dropped.
-            AddContactView(model: AddContactModel(client: client, account: account)) { chat in
+            AddContactView(model: AddContactModel(client: client, account: account, address: address, name: name)) { chat in
                 dismiss()
                 onDone(chat)
             }

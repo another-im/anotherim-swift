@@ -56,7 +56,7 @@ struct XMPPError: Error, Equatable, Sendable, CustomStringConvertible, Localized
     }
 
     static let notRunning = XMPPError(.notRunning, "The backend is not running.")
-    static let offline = XMPPError(.offline, "Not connected.")
+    static let offline = XMPPError(.offline, String(localized: "Not connected."))
     static let cancelled = XMPPError(.cancelled, "Cancelled.")
 
     /// The backend's refusal, or the transport's fault, as one of these.

@@ -64,6 +64,7 @@ extension ConversationClient {
         final class Store: @unchecked Sendable {
             var rows: [MessageItem]
             var clock: Int64
+            var pinned: [PinnedMessage] = []
             let events = AsyncStream.makeStream(of: ConversationEvent.self)
             init(rows: [MessageItem]) { (self.rows, clock) = (rows, rows.last?.key ?? 0) }
 
@@ -93,6 +94,7 @@ extension ConversationClient {
             }
         }
         let store = Store(rows: rows)
+        store.pinned = header.pinned
         return ConversationClient(
             header: { _ in header },
             history: { _, page, _ in store.page(page) },
@@ -153,12 +155,14 @@ extension ConversationClient {
                 store.rows.filter { $0.body.localizedStandardContains(query) }.reversed()
                     .map { MessageHit(chat: chat, key: $0.key, isRoom: false, preview: MessagePreview($0)) }
             },
-            setPinned: { _, message, pinned in
-                store.events.continuation.yield(.header({
-                    var next = header
-                    next.pinned = pinned ? [PinnedMessage(key: message.key, preview: MessagePreview(message))] : []
-                    return next
-                }()))
+            setPinned: { _, key, pinned in
+                store.pinned.removeAll { $0.key == key }
+                if pinned, let message = store.rows.first(where: { $0.key == key }) {
+                    store.pinned.insert(PinnedMessage(key: key, preview: MessagePreview(message)), at: 0)
+                }
+                var next = header
+                next.pinned = store.pinned
+                store.events.continuation.yield(.header(next))
             },
             addContact: { _ in store.events.continuation.yield(.header({ var next = header; next.stranger = false; return next }())) },
             block: { _ in store.events.continuation.yield(.header({ var next = header; next.lock = .blocked; return next }())) },

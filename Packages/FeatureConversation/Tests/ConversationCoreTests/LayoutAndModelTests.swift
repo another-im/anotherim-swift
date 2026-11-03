@@ -154,6 +154,24 @@ struct ConversationModelTests {
         #expect(mine.map(model.canEdit) == true)
         #expect(retracted.map(model.canReply) == false)
         #expect(retracted.map(model.canCopy) == false)
+        #expect(retracted.map(model.canPin) == false)
+    }
+
+    @Test func pinsComeNewestFirstAndGo() async throws {
+        let model = ConversationModel(chat: chat, client: .fixture())
+        let run = Task { await model.run() }
+        defer { run.cancel() }
+        while model.window.messages.isEmpty { await Task.yield() }
+        let said = model.window.messages.filter { $0.kind == .text }
+        let (first, second) = (try #require(said.first), try #require(said.last))
+        await model.setPinned(first.key, true)
+        await model.setPinned(second.key, true)
+        while model.header.pinned.count < 2 { await Task.yield() }
+        #expect(model.header.pinned.map(\.key) == [second.key, first.key])
+        #expect(model.isPinned(first.key))
+        await model.setPinned(first.key, false)
+        while model.isPinned(first.key) { await Task.yield() }
+        #expect(model.header.pinned.map(\.key) == [second.key])
     }
 }
 

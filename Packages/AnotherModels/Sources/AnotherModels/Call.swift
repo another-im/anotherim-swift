@@ -34,14 +34,13 @@ public struct CallLog: Hashable, Sendable {
     }
 
     public var title: String {
-        let call = video ? "video call" : "call"
         switch outcome {
-        case .ended: return outgoing ? "Outgoing \(call)" : "Incoming \(call)"
-        case .missed: return "Missed \(call)"
-        case .declined: return "Declined \(call)"
-        case .unanswered: return outgoing ? "No answer" : "Missed \(call)"
-        case .failed: return "Failed \(call)"
-        case .otherDevice: return "Answered elsewhere"
+        case .ended: localized(outgoing ? (video ? "Outgoing video call" : "Outgoing call") : (video ? "Incoming video call" : "Incoming call"))
+        case .missed: localized(video ? "Missed video call" : "Missed call")
+        case .declined: localized(video ? "Declined video call" : "Declined call")
+        case .unanswered: outgoing ? localized("No answer") : localized(video ? "Missed video call" : "Missed call")
+        case .failed: localized(video ? "Failed video call" : "Failed call")
+        case .otherDevice: localized("Answered elsewhere")
         }
     }
 

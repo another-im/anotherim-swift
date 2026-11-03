@@ -82,6 +82,8 @@ final class AppEnvironment: ObservableObject {
     private var networkChangeMonitor: NetworkChangeMonitor?
     private var isForeground = false
     private var muteMirror = AppMuteMirror.load()
+    /// The chat list's names by chat thread (`AppPushThread`), for the Mac's message notices.
+    private var chatNames: [String: String] = [:]
     /// K2, the key that needs the person (`AppPresenceKey`; a test's fake).
     let presence: PresenceKeys
     /// Whether the person has passed the PIN (or Face ID) since the store
@@ -1358,6 +1360,18 @@ extension AppEnvironment {
                 saveMuteMirror(mirror)
             }
 
+        #if os(macOS)
+        case .notify(let jid, _, let nick, let body, _, _, let silent):
+            // iOS hears of messages by push; the Mac app runs on, and says so itself.
+            if let account = event.account {
+                let chat = ChatEntry.stripJoin(jid)
+                let thread = AppPushThread.identifier(account: account.rawValue, chat: chat)
+                let isRoom = muteMirror.isRoom(chat)
+                let name = chatNames[thread].flatMap { $0.isEmpty ? nil : $0 } ?? (isRoom || nick.isEmpty ? String(chat.split(separator: "@").first ?? "") : nick)
+                MessageNotices.post(thread: thread, title: name, body: isRoom && !nick.isEmpty ? "\(nick): \(body)" : body, silent: silent)
+            }
+        #endif
+
         case .messageOwnRead(let jid, _):
             // The read point moved, here or on another device: that chat's notices go.
             if let account = event.account {
@@ -1378,6 +1392,7 @@ extension AppEnvironment {
     /// NOTIFY.md §2: the extension cannot ask the backend, so the app keeps
     /// the mute list in the app-group container, from every chat row it sees.
     private func noteMute(account: BareJID, entry: ChatEntry) {
+        chatNames[AppPushThread.identifier(account: account.rawValue, chat: entry.bareJID)] = entry.name
         var mirror = muteMirror
         mirror.set(account: account.rawValue, jid: entry.bareJID, until: entry.isMuted() ? entry.mutedUntil : nil)
         saveMuteMirror(mirror)
@@ -1387,8 +1402,9 @@ extension AppEnvironment {
     func noteMutes(account: BareJID, entries: [ChatEntry]) {
         var mirror = muteMirror
         mirror.accounts[account.rawValue.lowercased()] = nil
-        for entry in entries where entry.isMuted() {
-            mirror.set(account: account.rawValue, jid: entry.bareJID, until: entry.mutedUntil)
+        for entry in entries {
+            chatNames[AppPushThread.identifier(account: account.rawValue, chat: entry.bareJID)] = entry.name
+            if entry.isMuted() { mirror.set(account: account.rawValue, jid: entry.bareJID, until: entry.mutedUntil) }
         }
         mirror.setRooms(account: account.rawValue, entries.filter(\.isRoom).map(\.bareJID))
         saveMuteMirror(mirror)

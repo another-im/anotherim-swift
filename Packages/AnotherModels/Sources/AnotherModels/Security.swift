@@ -1,3 +1,4 @@
+import AnotherFormat
 import Foundation
 
 /// What a person may decide about a device's key; the backend alone makes one compromised.
@@ -267,6 +268,10 @@ public struct SecurityClient: Sendable {
     public var questions: @MainActor @Sendable () -> AsyncStream<CertificateQuestion?>
     /// Answer the question; nil closes it with nothing kept.
     public var answer: @MainActor @Sendable (_ question: CertificateQuestion, _ answer: CertificateAnswer?) async throws -> Void
+    /// The CAPTCHA to answer now, nil when none.
+    public var captchas: @MainActor @Sendable () -> AsyncStream<CaptchaQuestion?>
+    /// Send the answers; nil forgets the challenge unanswered. A wrong answer throws.
+    public var answerCaptcha: @MainActor @Sendable (_ question: CaptchaQuestion, _ answers: [String: [String]]?) async throws -> Void
 
     public init(
         chat: @escaping @MainActor @Sendable (ChatID) async -> ChatSecurity,
@@ -284,11 +289,31 @@ public struct SecurityClient: Sendable {
         certificates: @escaping @MainActor @Sendable (String?) async throws -> [AcceptedCertificate],
         untrustCertificate: @escaping @MainActor @Sendable (String?, String) async throws -> Void,
         questions: @escaping @MainActor @Sendable () -> AsyncStream<CertificateQuestion?>,
-        answer: @escaping @MainActor @Sendable (CertificateQuestion, CertificateAnswer?) async throws -> Void
+        answer: @escaping @MainActor @Sendable (CertificateQuestion, CertificateAnswer?) async throws -> Void,
+        captchas: @escaping @MainActor @Sendable () -> AsyncStream<CaptchaQuestion?> = { AsyncStream { $0.finish() } },
+        answerCaptcha: @escaping @MainActor @Sendable (CaptchaQuestion, [String: [String]]?) async throws -> Void = { _, _ in }
     ) {
         (self.chat, self.changes, self.setEncrypted, self.setMode, self.setTrust, self.acceptKey) = (chat, changes, setEncrypted, setMode, setTrust, acceptKey)
         (self.resetSessions, self.account, self.setBlindTrust, self.setDeviceLabel) = (resetSessions, account, setBlindTrust, setDeviceLabel)
         (self.removeDevice, self.forgetInactive, self.certificates, self.untrustCertificate) = (removeDevice, forgetInactive, certificates, untrustCertificate)
-        (self.questions, self.answer) = (questions, answer)
+        (self.questions, self.answer, self.captchas, self.answerCaptcha) = (questions, answer, captchas, answerCaptcha)
+    }
+}
+
+/// A CAPTCHA (XEP-0158): a room, or our server, asking us to prove we are
+/// a person before it lets us in. A proof of work the backend solves by
+/// itself and never asks.
+public struct CaptchaQuestion: Identifiable, Equatable, Sendable {
+    /// The challenge's id, what the answer names.
+    public var id: String
+    public var account: String
+    /// Who asks: the room's or the server's address.
+    public var asker: String
+    /// The words the challenge came with, "" for none.
+    public var text: String
+    public var form: DataForm
+
+    public init(id: String, account: String, asker: String, text: String = "", form: DataForm) {
+        (self.id, self.account, self.asker, self.text, self.form) = (id, account, asker, text, form)
     }
 }

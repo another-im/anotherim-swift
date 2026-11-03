@@ -130,7 +130,7 @@ actor XMPPRuntime {
                 lastConnectionErrors[account] = XMPPError(.authenticationFailed, message.isEmpty ? "Sign-in failed." : message)
 
             case .connError(let message), .disconnected(let message):
-                lastConnectionErrors[account] = XMPPError(.connectionFailed, message.isEmpty ? "Connection failed." : message)
+                lastConnectionErrors[account] = XMPPError(.connectionFailed, message.isEmpty ? String(localized: "Connection failed.") : message)
 
             case .rosterSubscribe(let jidText, let type, let nick, _, let preauth):
                 noteSubscription(account: account, jidText: jidText, type: type, nick: nick, preauth: preauth)

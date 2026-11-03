@@ -21,6 +21,7 @@ public struct ChatDetailsView: View {
     /// to be offered), a note to show over the list, and where the chosen go.
     public typealias InvitePicker = (_ members: [String], _ note: Text?, _ onDone: @escaping ([String]) -> Void) -> AnyView
 
+    @State private var running: BotCommand?
     @State private var model: ChatDetailsModel
     /// Call someone (the contact, or a room's member), by address; video or not.
     let onCall: ((_ jid: String, _ video: Bool) -> Void)?
@@ -77,6 +78,7 @@ public struct ChatDetailsView: View {
             if let media { media }
             if !header.isSelf { encryption }
             if header.canSetEphemeral || header.ephemeral > 0 { disappearing }
+            if !model.commands.isEmpty { commandsSection }
             if header.isRoom { members }
             if let room = details.room { running(room) }
             if let contact = details.contact { status(contact) }
@@ -90,6 +92,7 @@ public struct ChatDetailsView: View {
         #endif
         .toolbar { toolbar }
         .task { await model.follow() }
+        .task { await model.loadCommands() }
         .onChange(of: model.isGone) { _, gone in if gone { onGone() } }
         .onChange(of: model.details, initial: true) { openFocusedCard() }
         .alert(Text("Not done", bundle: .module), isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
@@ -390,6 +393,19 @@ extension ChatDetailsView {
     }
 
     // MARK: Encryption
+
+    /// What they offer to run (XEP-0050): a bot's commands, a gateway's settings.
+    private var commandsSection: some View {
+        Section {
+            ForEach(model.commands) { command in
+                Button { running = command } label: { Text(verbatim: command.name) }
+                    .tint(.primary)
+            }
+        } header: {
+            Text("Commands", bundle: .module)
+        }
+        .sheet(item: $running) { command in CommandSheet(model: model, command: command) }
+    }
 
     /// The chat's timer (XEP-0466): our messages, and theirs once read, end
     /// when it is up. In a room only a moderator sets it; anyone else sees it.
@@ -696,4 +712,85 @@ struct RenameSheet: View {
 /// "Off", or the timer's length in the user's words ("1 day").
 func ephemeralWord(_ seconds: Int) -> Text {
     seconds == 0 ? Text("Off", bundle: .module) : Text(verbatim: Duration.seconds(seconds).formatted(.units(allowed: [.weeks, .days, .hours, .minutes], width: .wide, maximumUnitCount: 1)))
+}
+
+/// One command run to its end, stage by stage: the service's form and notes,
+/// its moves (Back, Next, Done); closing it cancels a session still open.
+private struct CommandSheet: View {
+    let model: ChatDetailsModel
+    let command: BotCommand
+    @State private var stage: CommandStage?
+    @State private var answers: [String: [String]] = [:]
+    @State private var problem: String?
+    @State private var isWorking = false
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let stage {
+                    ForEach(Array(stage.notes.enumerated()), id: \.offset) { _, note in Text(verbatim: note) }
+                    if let form = stage.form {
+                        if !form.instructions.isEmpty { Text(verbatim: form.instructions).foregroundStyle(.secondary) }
+                        Section { DataFormView(fields: form.fields, answers: $answers) }
+                    }
+                } else if problem == nil {
+                    ProgressView()
+                }
+                if let problem { Text(verbatim: problem).foregroundStyle(.negative) }
+            }
+            .formStyle(.grouped)
+            .disabled(isWorking)
+            .navigationTitle(Text(verbatim: command.name))
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    CloseButton(fallback: Text("Close", bundle: .module)) { close() }
+                }
+                if let stage, !stage.done {
+                    if stage.actions.contains("prev") {
+                        ToolbarItem(placement: .secondaryAction) { Button { move("prev") } label: { Text("Back", bundle: .module) } }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        if stage.actions.contains("complete") || stage.actions.isEmpty {
+                            Button { move(stage.actions.isEmpty ? nil : "complete") } label: { Text("Done", bundle: .module) }
+                        } else {
+                            Button { move("next") } label: { Text("Next", bundle: .module) }
+                        }
+                    }
+                }
+            }
+            .task { await run(nil) }
+        }
+        #if os(macOS)
+        .frame(minWidth: 420, minHeight: 360)
+        #endif
+    }
+
+    private func move(_ action: String?) {
+        Task { await run(action) }
+    }
+
+    private func run(_ action: String?) async {
+        isWorking = true
+        defer { isWorking = false }
+        do {
+            let next = try await model.client.runCommand(model.chat, command.node, stage, action, answers)
+            answers = Dictionary((next.form?.fields ?? []).map { ($0.variable, $0.values) }, uniquingKeysWith: { first, _ in first })
+            stage = next
+            problem = nil
+        } catch {
+            problem = error.localizedDescription
+        }
+    }
+
+    private func close() {
+        if let stage, !stage.done, !stage.session.isEmpty {
+            let (client, chat, node) = (model.client, model.chat, command.node)
+            Task { _ = try? await client.runCommand(chat, node, stage, "cancel", [:]) }
+        }
+        dismiss()
+    }
 }

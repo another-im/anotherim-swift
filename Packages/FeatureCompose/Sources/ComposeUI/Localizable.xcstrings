@@ -1,6 +1,34 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ on %@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ en %2$@"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ võrgus %2$@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ в %2$@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ у %2$@"
+          }
+        }
+      }
+    },
     "%lld people" : {
       "localizations" : {
         "es" : {
@@ -1109,6 +1137,34 @@
         }
       }
     },
+    "name@example.org, @username or phone" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "name@example.org, @usuario o teléfono"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "name@example.org, @kasutajanimi või telefon"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "name@example.org, @имя или телефон"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "name@example.org, @ім’я або телефон"
+          }
+        }
+      }
+    },
     "New Chat" : {
       "localizations" : {
         "es" : {
@@ -1777,34 +1833,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Це не адреса групи."
-          }
-        }
-      }
-    },
-    "That is not an address." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eso no es una dirección."
-          }
-        },
-        "et" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "See pole aadress."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Это не адрес."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Це не адреса."
           }
         }
       }

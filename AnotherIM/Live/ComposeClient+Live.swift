@@ -187,6 +187,7 @@ extension ComposeClient {
                 await runtime.forgetSubscriptionRequest(jid, account: account)
             },
             findPeople: { account, text in try await wire { try await searchDirectories(api(), account, text) } },
+            resolve: { account, text in try await wire { try await resolveAddress(api(), account, text) } },
             invite: { account in try await wire { try await api().backend.call(TackyWire.Roster.invite(acc: account)) } },
             acceptInvite: { account, link in try await wire { try await api().backend.call(TackyWire.Roster.acceptInvite(acc: account, uri: link)) } }
         )
@@ -229,4 +230,32 @@ private func searchDirectories(_ api: TackyAPI, _ account: String, _ text: Strin
     // Every directory refused: say so; some answered: what they found.
     if found.isEmpty, let asked { throw asked }
     return found
+}
+
+/// Text that is no XMPP address, through the domain's gateways (anotherim-js's
+/// Add contact): a Matrix ID as mod_matrix_gw writes it, a Telegram @username
+/// or id asked of the Telegram gateway once the account is linked to it,
+/// anything else (a phone number) as `gateway resolve` reads it.
+@MainActor
+private func resolveAddress(_ api: TackyAPI, _ account: String, _ text: String) async throws -> ResolvedAddress {
+    let gateways = try await listGateways(api, account)
+    if let matrix = gateways.first(where: { $0.network == "matrix" }), let jid = ResolvedAddress.matrix(text, gateway: matrix.jid) {
+        return ResolvedAddress(jid: jid, network: "Matrix")
+    }
+    if text.hasPrefix("@") || (text.allSatisfy(\.isNumber) && text.count < 7) {
+        guard let telegram = gateways.first(where: { $0.network == "telegram" }) else {
+            throw XMPPError(.notFound, String(localized: "Your server has no gateway to Telegram."))
+        }
+        guard telegram.linked else {
+            throw XMPPError(.notFound, String(localized: "Link your Telegram account in Other Networks to add someone by their username."))
+        }
+        let jid = try await api.backend.call(TackyWire.Gateway.translate(acc: account, address: text, jid: telegram.jid))
+        return ResolvedAddress(jid: jid, network: "Telegram")
+    }
+    let found = try await api.backend.call(TackyWire.Gateway.resolve(acc: account, address: text))
+    guard found.ok, !found.jid.isEmpty else {
+        throw XMPPError(.notFound, found.error.isEmpty ? String(localized: "No network reaches that address.") : found.error)
+    }
+    let network = gateways.first { $0.jid == found.gateway }?.name ?? found.kind.capitalized
+    return ResolvedAddress(jid: found.jid, network: network)
 }

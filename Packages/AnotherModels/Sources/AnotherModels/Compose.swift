@@ -124,6 +124,9 @@ public struct ComposeClient: Sendable {
     public var requestChanges: @MainActor @Sendable () -> AsyncStream<Void>
     /// Accept: they see us and we ask to see them. Decline: they do not.
     public var answer: @MainActor @Sendable (_ request: ContactRequest, _ accept: Bool) async -> Void
+    /// Text that is no XMPP address (a Telegram @username, a Matrix ID, a phone
+    /// number) as the address a gateway gives it; the reason when none does.
+    public var resolve: @MainActor @Sendable (_ account: String, _ text: String) async throws -> ResolvedAddress
     /// The server's people directories asked with one line of text, their answers as one list.
     public var findPeople: @MainActor @Sendable (_ account: String, _ text: String) async throws -> [PersonHit]
     /// Our invitation (XEP-0379, `roster invite`): a one-time link whoever follows is added both ways by.
@@ -147,6 +150,10 @@ public struct ComposeClient: Sendable {
         requestChanges: @escaping @MainActor @Sendable () -> AsyncStream<Void>,
         answer: @escaping @MainActor @Sendable (ContactRequest, Bool) async -> Void,
         findPeople: @escaping @MainActor @Sendable (String, String) async throws -> [PersonHit] = { _, _ in [] },
+        resolve: @escaping @MainActor @Sendable (String, String) async throws -> ResolvedAddress = { _, text in
+            guard let jid = ResolvedAddress.matrix(text, gateway: "matrix.example.org") else { throw URLError(.badURL) }
+            return ResolvedAddress(jid: jid, network: "Matrix")
+        },
         invite: @escaping @MainActor @Sendable (String) async throws -> String = { "xmpp:\($0)?roster;preauth=fixture" },
         acceptInvite: @escaping @MainActor @Sendable (String, String) async throws -> String = { _, link in XMPPLink(link)?.jid ?? "" }
     ) {
@@ -166,6 +173,7 @@ public struct ComposeClient: Sendable {
         self.answer = answer
         self.invite = invite
         self.findPeople = findPeople
+        self.resolve = resolve
         self.acceptInvite = acceptInvite
     }
 }

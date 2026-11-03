@@ -169,6 +169,14 @@ public final class ChatDetailsModel {
     }
     /// A refusal is said, and the switch shows what the server keeps.
     public func setEncrypted(_ on: Bool) async { await run { try await $0.setEncrypted(self.chat, on) } }
+    /// The commands they offer (a bot's, a gateway's), read once the page opens.
+    public private(set) var commands: [BotCommand] = []
+
+    public func loadCommands() async {
+        guard !header.isRoom, !header.isSelf else { return }
+        commands = await client.commands(chat)
+    }
+
     public func setEphemeral(_ seconds: Int) async { await run { try await $0.setEphemeral(self.chat, seconds) } }
 
     public func setSubject(_ subject: String) async {

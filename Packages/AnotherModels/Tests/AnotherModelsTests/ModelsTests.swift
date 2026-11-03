@@ -311,3 +311,12 @@ struct PeopleDirectoryTests {
         #expect(PeopleDirectory.answers(fields: ["user", "fn"], text: "mari") == ["fn": ["mari*"]], "vjud matches a start with a star")
     }
 }
+
+struct ResolvedAddressTests {
+    @Test func aMatrixIDAsTheGatewayWritesIt() {
+        #expect(ResolvedAddress.matrix("@alice:Matrix.org", gateway: "m.x.org") == "alice%matrix.org@m.x.org")
+        #expect(ResolvedAddress.matrix("#room:matrix.org", gateway: "m.x.org") == nil)
+        #expect(ResolvedAddress.matrix("@alice", gateway: "m.x.org") == nil)
+        #expect(ResolvedAddress.matrix("@bad name:matrix.org", gateway: "m.x.org") == nil)
+    }
+}

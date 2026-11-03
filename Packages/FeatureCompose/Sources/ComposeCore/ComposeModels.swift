@@ -113,14 +113,22 @@ public final class AddContactModel {
         case none, checking
         /// Their server answered; their published name, if any.
         case found(String?)
+        /// No XMPP address, but a gateway reaches it: the network's name.
+        case reached(String)
         case failed(String)
     }
 
     public let client: ComposeClient
     public let account: String
     public var address = "" {
-        didSet { if Address.person(address) != Address.person(oldValue) { check = .none } }
+        didSet {
+            guard address != oldValue else { return }
+            resolved = nil
+            if Address.person(address) != Address.person(oldValue) || Address.person(address) == nil { check = .none }
+        }
     }
+    /// What a gateway made of text that is no XMPP address.
+    public private(set) var resolved: ResolvedAddress?
     public var name = ""
     public private(set) var check = Check.none
     public private(set) var isSaving = false
@@ -130,7 +138,7 @@ public final class AddContactModel {
         (self.client, self.account, self.address, self.name) = (client, account, address, name)
     }
 
-    public var jid: String? { Address.person(address) }
+    public var jid: String? { Address.person(address) ?? resolved?.jid }
 
     /// The name their server publishes, to stand in the empty name field.
     public var suggestedName: String? {
@@ -144,8 +152,24 @@ public final class AddContactModel {
         return true
     }
 
-    /// Ask their server; the view calls it after the typing stops.
+    /// Ask their server, or a gateway for text that is no address; the view calls it after the typing stops.
     public func lookUp() async {
+        let text = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        if Address.person(address) == nil, !text.isEmpty {
+            check = .checking
+            do {
+                let found = try await client.resolve(account, text)
+                guard text == address.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
+                resolved = found
+                check = .reached(found.network)
+            } catch is CancellationError {
+                if check == .checking { check = .none }
+            } catch {
+                guard text == address.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
+                check = .failed(error.localizedDescription)
+            }
+            return
+        }
         guard let jid, jid != account else { return }
         check = .checking
         do {

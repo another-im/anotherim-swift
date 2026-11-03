@@ -9,6 +9,27 @@ public struct PersonHit: Identifiable, Hashable, Sendable {
     public init(jid: String, name: String) { (self.jid, self.name) = (jid, name) }
 }
 
+/// Someone on another network reached through a gateway: the address to add, and the network's name.
+public struct ResolvedAddress: Equatable, Sendable {
+    public var jid: String
+    public var network: String
+
+    public init(jid: String, network: String) { (self.jid, self.network) = (jid, network) }
+
+    /// A Matrix ID as mod_matrix_gw writes it: `@alice:matrix.org` is
+    /// `alice%matrix.org@<gateway>`; nil for anything else (a room's `#…` too).
+    public static func matrix(_ text: String, gateway: String) -> String? {
+        let text = text.trimmingCharacters(in: .whitespaces)
+        guard text.hasPrefix("@"), let colon = text.firstIndex(of: ":") else { return nil }
+        let local = text[text.index(after: text.startIndex)..<colon]
+        let server = text[text.index(after: colon)...].lowercased()
+        let forbidden = Set(" :@/\"&'<>%")
+        guard !local.isEmpty, !local.contains(where: forbidden.contains), server.contains("."),
+              server.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" || $0 == "." }), !server.hasPrefix("."), !server.hasSuffix(".") else { return nil }
+        return "\(local)%\(server)@\(gateway)"
+    }
+}
+
 /// How one line of text asks a people directory, as anotherim-js asks it.
 public enum PeopleDirectory {
     public enum Shape: String, Sendable { case name, phone, code }

@@ -210,7 +210,7 @@ private func writeProfile(_ api: TackyAPI, _ jid: String, _ profile: Profile) as
 
 /// The domain's services that say they are gateways (disco category `gateway`), each asked whether we are registered.
 @MainActor
-private func listGateways(_ api: TackyAPI, _ jid: String) async throws -> [Gateway] {
+func listGateways(_ api: TackyAPI, _ jid: String) async throws -> [Gateway] {
     var out: [Gateway] = []
     for service in try await api.backend.call(TackyWire.Search.services(acc: jid)) {
         guard let identity = (service.identities ?? []).first(where: { $0["category"]?.stringValue == "gateway" }) else { continue }

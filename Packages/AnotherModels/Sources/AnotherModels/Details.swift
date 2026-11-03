@@ -1,3 +1,4 @@
+import AnotherFormat
 import Foundation
 
 /// What a chat's details page shows beyond its header: the roster's word on
@@ -101,6 +102,30 @@ public struct RoomDetails: Hashable, Sendable {
 
 /// A chat's details page. A failing write throws in the server's words; the
 /// page reads the chat again on `changes`.
+/// A command someone offers (XEP-0050 ad-hoc): a bot's, a gateway's.
+public struct BotCommand: Identifiable, Hashable, Sendable {
+    public var id: String { node }
+    public var node: String
+    public var name: String
+
+    public init(node: String, name: String) { (self.node, self.name) = (node, name) }
+}
+
+/// One stage of a running command: its form, its notes, what may come next.
+public struct CommandStage: Equatable, Sendable {
+    public var session: String
+    public var form: DataForm?
+    public var notes: [String]
+    /// `next`, `prev`, `complete`: the moves the service offers.
+    public var actions: [String]
+    /// The command is over (completed or cancelled).
+    public var done: Bool
+
+    public init(session: String, form: DataForm? = nil, notes: [String] = [], actions: [String] = [], done: Bool = false) {
+        (self.session, self.form, self.notes, self.actions, self.done) = (session, form, notes, actions, done)
+    }
+}
+
 public struct ChatDetailsClient: Sendable {
     public var details: @MainActor @Sendable (_ chat: ChatID) async -> ChatDetails
     /// Something the page shows changed.
@@ -123,6 +148,10 @@ public struct ChatDetailsClient: Sendable {
     public var mute: @MainActor @Sendable (_ chat: ChatID, _ duration: MuteDuration) async -> Void
     public var setNotify: @MainActor @Sendable (_ chat: ChatID, _ level: NotifyLevel) async -> Void
     public var setEncrypted: @MainActor @Sendable (_ chat: ChatID, _ on: Bool) async throws -> Void
+    /// The commands they offer (XEP-0050), none for most people.
+    public var commands: @MainActor @Sendable (_ chat: ChatID) async -> [BotCommand]
+    /// Run a command's stage: the first names only the node; later ones the move and the answers. `cancel` ends it.
+    public var runCommand: @MainActor @Sendable (_ chat: ChatID, _ node: String, _ stage: CommandStage?, _ action: String?, _ answers: [String: [String]]) async throws -> CommandStage
     /// The chat's disappearing-messages timer, in seconds; 0 turns it off.
     public var setEphemeral: @MainActor @Sendable (_ chat: ChatID, _ seconds: Int) async throws -> Void
 
@@ -175,7 +204,11 @@ public struct ChatDetailsClient: Sendable {
         refreshAvatar: @escaping @MainActor @Sendable (ChatID) async -> Void = { _ in },
         groupCall: @escaping @MainActor @Sendable (ChatID, Bool) async throws -> Void = { _, _ in },
         reportSpam: @escaping @MainActor @Sendable (ChatID) async throws -> Void = { _ in },
-        setEphemeral: @escaping @MainActor @Sendable (ChatID, Int) async throws -> Void = { _, _ in }
+        setEphemeral: @escaping @MainActor @Sendable (ChatID, Int) async throws -> Void = { _, _ in },
+        commands: @escaping @MainActor @Sendable (ChatID) async -> [BotCommand] = { _ in [] },
+        runCommand: @escaping @MainActor @Sendable (ChatID, String, CommandStage?, String?, [String: [String]]) async throws -> CommandStage = { _, _, _, _, _ in
+            CommandStage(session: "", done: true)
+        }
     ) {
         (self.details, self.changes, self.rename, self.requestSubscription, self.setSharing) = (details, changes, rename, requestSubscription, setSharing)
         (self.removeContact, self.setBlocked, self.mute, self.setNotify, self.setEncrypted) = (removeContact, setBlocked, mute, setNotify, setEncrypted)
@@ -183,5 +216,7 @@ public struct ChatDetailsClient: Sendable {
         (self.perform, self.unban, self.roomForm, self.saveRoomForm, self.setRoomAvatar, self.destroyRoom) = (perform, unban, roomForm, saveRoomForm, setRoomAvatar, destroyRoom)
         (self.cancelRequest, self.refreshAvatar, self.groupCall, self.reportSpam) = (cancelRequest, refreshAvatar, groupCall, reportSpam)
         self.setEphemeral = setEphemeral
+        self.commands = commands
+        self.runCommand = runCommand
     }
 }

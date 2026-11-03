@@ -89,6 +89,20 @@ struct AddContactTests {
         #expect(model.address == "dan@example.org" && model.name == "Dan")
     }
 
+    @Test func textThatIsNoAddressIsAskedOfTheGateways() async {
+        let model = AddContactModel(client: .fixture(), account: Fixtures.account)
+        model.address = "@alice:matrix.org"
+        #expect(!model.canSave)
+        await model.lookUp()
+        #expect(model.check == .reached("Matrix"))
+        #expect(model.jid == "alice%matrix.org@matrix.example.org")
+        #expect(model.canSave)
+        model.address = "not an address"
+        #expect(model.jid == nil, "a new text drops what the gateway said")
+        await model.lookUp()
+        if case .failed = model.check {} else { Issue.record("no gateway reaches it") }
+    }
+
     @Test func oneselfOpensTheSelfChat() async {
         let model = AddContactModel(client: .fixture(), account: Fixtures.account, address: Fixtures.account)
         #expect(await model.save() == ChatID(account: Fixtures.account, jid: Fixtures.account))

@@ -1,3 +1,4 @@
+import AnotherFormat
 import AnotherModels
 import Foundation
 
@@ -10,6 +11,7 @@ extension ChatDetailsClient {
     @MainActor
     // swiftlint:disable:next function_body_length
     static func live(_ env: AppEnvironment, conversation: ConversationClient, chatList: ChatListClient) -> ChatDetailsClient {
+        let commandForms = ShownCommandStages()
         func api() throws -> TackyAPI { try env.api() }
 
         /// The API, when the account is online: a roster write sent offline goes nowhere.
@@ -21,8 +23,8 @@ extension ChatDetailsClient {
             return runtime.api
         }
 
-        func throwing(_ body: () async throws -> Void) async throws {
-            do { try await body() } catch { throw XMPPError.from(error) }
+        func throwing<T>(_ body: () async throws -> T) async throws -> T {
+            do { return try await body() } catch { throw XMPPError.from(error) }
         }
 
         /// The settings forms read, for the submission of their answers.
@@ -178,6 +180,37 @@ extension ChatDetailsClient {
             setEphemeral: { chat, seconds in
                 let jid = await row(chat, isRoom: false).isRoom ? "\(chat.jid)?join" : chat.jid
                 try await throwing { _ = try await api().backend.request(TackyWire.Ephemeral.setTimer(acc: chat.account, jid: jid, seconds: seconds)) }
+            },
+            commands: { chat in
+                let listed = (try? await api().backend.call(TackyWire.Adhoc.list(acc: chat.account, jid: chat.jid))) ?? []
+                return listed.compactMap { item in
+                    guard let node = item["node"]?.stringValue, !node.isEmpty else { return nil }
+                    let name = item["name"]?.stringValue ?? ""
+                    return BotCommand(node: node, name: name.isEmpty ? node : name)
+                }
+            },
+            runCommand: { chat, node, stage, action, answers in
+                try await throwing {
+                    // The form as the stage showed it goes back with the answers (a session's own).
+                    let shown = stage.flatMap { commandForms.forms[$0.session] }
+                    var values = TackyArgs()
+                    let multi = Set((shown?.form?.fields ?? []).filter { ["list-multi", "jid-multi", "text-multi"].contains($0.type) }.compactMap(\.var))
+                    for (variable, list) in answers {
+                        values[variable] = multi.contains(variable) ? .array(list.map(JSONValue.string)) : .string(list.first ?? "")
+                    }
+                    let next = try await api().backend.call(TackyWire.Adhoc.execute(
+                        acc: chat.account, jid: chat.jid, node: node, action: action, form: shown?.form?.raw.objectValue,
+                        sessionid: stage?.session, values: shown?.form == nil || action == "cancel" ? nil : values
+                    ))
+                    let session = next.raw["sessionid"].stringValue
+                    commandForms.forms[session] = next
+                    let status = next.raw["status"].stringValue
+                    return CommandStage(
+                        session: session, form: next.form.map { AnotherFormat.DataForm($0, media: next.media ?? [:]) },
+                        notes: (next.notes ?? []).compactMap { $0["body"]?.stringValue ?? $0["text"]?.stringValue },
+                        actions: next.actions ?? [], done: status == "completed" || status == "canceled"
+                    )
+                }
             }
         )
     }
@@ -244,4 +277,10 @@ func reportAsSpam(_ env: AppEnvironment, _ chat: ChatID) async throws {
     } catch {
         throw XMPPError.from(error)
     }
+}
+
+/// Each running command's last stage as shown, by session: the next move sends its form back.
+@MainActor
+private final class ShownCommandStages {
+    var forms: [String: TackyTypes.AdhocStage] = [:]
 }

@@ -841,6 +841,34 @@
         }
       }
     },
+    "Link your Telegram account in Other Networks to add someone by their username." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para añadir a alguien por su nombre de usuario, vincula tu cuenta de Telegram en «Otras redes»."
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kasutajanime järgi lisamiseks seo oma Telegrami konto jaotises „Muud võrgud”."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чтобы добавить человека по имени пользователя, привяжите Telegram в разделе «Другие сети»."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Щоб додати людину за іменем користувача, прив’яжіть Telegram у розділі «Інші мережі»."
+          }
+        }
+      }
+    },
     "Locked" : {
       "localizations" : {
         "es" : {
@@ -1005,6 +1033,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Контакт не вибрано"
+          }
+        }
+      }
+    },
+    "No network reaches that address." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ninguna red llega a esa dirección."
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ükski võrk seda aadressi ei tunne."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ни одна сеть не знает этот адрес."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Жодна мережа не знає цієї адреси."
           }
         }
       }
@@ -2525,6 +2581,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ви вимкнули зникомі повідомлення"
+          }
+        }
+      }
+    },
+    "Your server has no gateway to Telegram." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu servidor no tiene pasarela a Telegram."
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sinu serveril pole Telegrami lüüsi."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На вашем сервере нет шлюза в Telegram."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На вашому сервері немає шлюзу до Telegram."
           }
         }
       }

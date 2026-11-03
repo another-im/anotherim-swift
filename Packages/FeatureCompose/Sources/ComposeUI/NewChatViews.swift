@@ -181,7 +181,7 @@ struct AddContactView: View {
         @Bindable var model = model
         Form {
             Section {
-                TextField(text: $model.address, prompt: Text(verbatim: "name@example.org")) { Text("Address", bundle: .module) }
+                TextField(text: $model.address, prompt: Text("name@example.org, @username or phone", bundle: .module)) { Text("Address", bundle: .module) }
                     .modifier(AddressInput())
                     .labeled(Text("Address", bundle: .module))
                     .accessibilityIdentifier("compose.add.address")
@@ -218,7 +218,7 @@ struct AddContactView: View {
                 .accessibilityIdentifier("compose.add.save")
             }
         }
-        .task(id: model.jid) {
+        .task(id: model.address) {
             try? await Task.sleep(for: .milliseconds(500))
             guard !Task.isCancelled else { return }
             await model.lookUp()
@@ -231,14 +231,17 @@ struct AddContactView: View {
     }
 
     @ViewBuilder private var checkLine: some View {
-        if !model.address.isEmpty, model.jid == nil {
-            Text("That is not an address.", bundle: .module).foregroundStyle(.negative)
+        if !model.address.isEmpty, model.jid == nil, model.check == .none {
+            EmptyView()
         } else {
             switch model.check {
             case .none: EmptyView()
             case .checking: Text("Looking them up…", bundle: .module)
             case .found(let name?): Text("Found: \(name)", bundle: .module).foregroundStyle(.positive)
             case .found(nil): Text("Their server answers.", bundle: .module).foregroundStyle(.positive)
+            case .reached(let network): Text("\(model.jid ?? "") on \(network)", bundle: .module).foregroundStyle(.positive)
+            case .failed(let why) where model.resolved == nil && Address.person(model.address) == nil:
+                Text(verbatim: why).foregroundStyle(.negative)
             case .failed(let why): Text("Their server cannot be reached: \(why)", bundle: .module).foregroundStyle(.negative)
             }
         }

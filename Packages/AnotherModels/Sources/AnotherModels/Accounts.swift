@@ -38,6 +38,17 @@ public struct Gateway: Identifiable, Hashable, Sendable {
     }
 }
 
+/// One element of the account's stream as the XML console saw it, credentials redacted.
+public struct ConsoleLine: Identifiable, Hashable, Sendable {
+    public var id = UUID()
+    /// Ours going out, else the server's coming in.
+    public var outgoing: Bool
+    public var date: Date
+    public var xml: String
+
+    public init(outgoing: Bool, date: Date, xml: String) { (self.outgoing, self.date, self.xml) = (outgoing, date, xml) }
+}
+
 /// What linking to a gateway asks (XEP-0077): its words and form, or that it is done.
 public struct GatewayStep: Equatable, Sendable {
     public var linked: Bool
@@ -111,6 +122,16 @@ public struct ServerInfo: Equatable, Sendable {
     public var identities: [Identity]
     /// Feature namespaces (XEP-0030).
     public var features: [String]
+    /// The connection as negotiated: pairs of what and how, in order ("TLS", "1.3 · TLS_AES_128_GCM_SHA256").
+    public var connection: [Fact] = []
+
+    public struct Fact: Hashable, Sendable {
+        /// What it is: `transport`, `tls`, `sasl`, `sm`, `csi`, `fast`, `bind2`, `since`.
+        public var key: String
+        public var value: String
+
+        public init(_ key: String, _ value: String) { (self.key, self.value) = (key, value) }
+    }
 
     public init(domain: String, software: String = "", version: String = "", os: String = "", endpoint: String = "", push: Push = .unknown, identities: [Identity] = [], features: [String] = []) {
         (self.domain, self.software, self.version, self.os, self.endpoint, self.push, self.identities, self.features) =
@@ -192,6 +213,8 @@ public struct AccountsClient: Sendable {
     public var gatewayStep: @MainActor @Sendable (_ jid: String, _ gateway: String) async throws -> GatewayStep
     public var linkGateway: @MainActor @Sendable (_ jid: String, _ gateway: String, _ answers: [String: [String]]) async throws -> GatewayStep
     public var unlinkGateway: @MainActor @Sendable (_ jid: String, _ gateway: String) async throws -> Void
+    /// The account's XML console: on while the stream is followed (what the session kept first), off when it ends.
+    public var console: @MainActor @Sendable (_ jid: String) -> AsyncStream<ConsoleLine>
 
     public init(
         list: @escaping @MainActor @Sendable () async throws -> [Account],
@@ -218,7 +241,8 @@ public struct AccountsClient: Sendable {
         gateways: @escaping @MainActor @Sendable (String) async -> [Gateway] = { _ in [] },
         gatewayStep: @escaping @MainActor @Sendable (String, String) async throws -> GatewayStep = { _, _ in GatewayStep(linked: false) },
         linkGateway: @escaping @MainActor @Sendable (String, String, [String: [String]]) async throws -> GatewayStep = { _, _, _ in GatewayStep(linked: true) },
-        unlinkGateway: @escaping @MainActor @Sendable (String, String) async throws -> Void = { _, _ in }
+        unlinkGateway: @escaping @MainActor @Sendable (String, String) async throws -> Void = { _, _ in },
+        console: @escaping @MainActor @Sendable (String) -> AsyncStream<ConsoleLine> = { _ in AsyncStream { $0.finish() } }
     ) {
         self.list = list
         self.changes = changes
@@ -245,5 +269,6 @@ public struct AccountsClient: Sendable {
         self.gatewayStep = gatewayStep
         self.linkGateway = linkGateway
         self.unlinkGateway = unlinkGateway
+        self.console = console
     }
 }

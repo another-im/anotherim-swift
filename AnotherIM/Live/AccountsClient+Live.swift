@@ -113,7 +113,7 @@ extension AccountsClient {
                     case "unsupported": .unsupported
                     default: .unknown
                     }
-                    return ServerInfo(
+                    var info = ServerInfo(
                         domain: bare.domain,
                         software: software?.name ?? "",
                         version: software?.version ?? "",
@@ -123,24 +123,16 @@ extension AccountsClient {
                         identities: (try await api.capsServerIdentities(jid)).map { .init(category: $0.category, type: $0.type, name: $0.name) },
                         features: try await api.capsServerFeatures(jid)
                     )
+                    if online, let negotiated = try? await api.backend.call(TackyWire.Account.serverInfo(acc: jid)) {
+                        info.connection = connectionFacts(negotiated.connection)
+                    }
+                    return info
                 }
             },
             linkDevice: { jid in try await wire { try await api().backend.call(TackyWire.Account.linkDevice(acc: jid)).uri } },
             sessions: { jid in
                 guard let api = try? api() else { return [] }
-                if (try? await api.backend.call(TackyWire.Clients.supported(acc: jid))) == true,
-                   let clients = try? await api.backend.call(TackyWire.Clients.list(acc: jid)) {
-                    let iso = ISO8601DateFormatter()
-                    return clients.map { client in
-                        let name = [client.software ?? "", client.device ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
-                        return AccountSession(
-                            id: client.id, name: name.isEmpty ? (client.sessions?.first?.resource ?? client.id) : name, connected: client.connected,
-                            lastSeen: client.lastSeen.flatMap(iso.date(from:)), address: client.sessions?.first?.ip ?? client.lastIp ?? ""
-                        )
-                    }
-                }
-                let resources = (try? await api.backend.call(TackyWire.Presence.resources(acc: jid, jid: jid))) ?? [:]
-                return resources.keys.sorted().map { AccountSession(id: $0, name: $0, connected: true) }
+                return await accountSessions(api, jid)
             },
             profile: { jid in try await wire { try await readProfile(api(), jid) } },
             saveProfile: { jid, profile in try await wire { try await writeProfile(api(), jid, profile) } },
@@ -159,7 +151,8 @@ extension AccountsClient {
                     return GatewayStep(step.reply)
                 }
             },
-            unlinkGateway: { jid, gateway in try await wire { _ = try await api().backend.request(TackyWire.Gateway.unregister(acc: jid, jid: gateway)) } }
+            unlinkGateway: { jid, gateway in try await wire { _ = try await api().backend.request(TackyWire.Gateway.unregister(acc: jid, jid: gateway)) } },
+            console: { jid in consoleStream(env, jid) }
         )
     }
 }
@@ -206,6 +199,73 @@ private func writeProfile(_ api: TackyAPI, _ jid: String, _ profile: Profile) as
         desc: profile.about, email: profile.emails, fn: profile.fullName, locality: profile.locality,
         org: profile.organization, pronouns: profile.pronouns, tel: profile.phones, title: profile.title, url: profile.website
     ))
+}
+
+/// The account's XML console on while the stream is followed: what the session kept, then each element; off at the end.
+@MainActor
+private func consoleStream(_ env: AppEnvironment, _ jid: String) -> AsyncStream<ConsoleLine> {
+    AsyncStream { continuation in
+        let task = Task { @MainActor in
+            guard let runtime = try? env.xmppRuntime(), let api = try? env.api() else { return continuation.finish() }
+            let events = await runtime.events()
+            if let state = try? await api.backend.call(TackyWire.Account.xmlConsole(acc: jid, enabled: true)) {
+                for line in state.backlog { continuation.yield(ConsoleLine(line.dir, line.ts, line.xml)) }
+            }
+            for await event in events where event.account?.rawValue == jid {
+                if case .xmlConsole(let dir, let ts, let xml) = event.kind { continuation.yield(ConsoleLine(dir, ts, xml)) }
+            }
+            continuation.finish()
+        }
+        continuation.onTermination = { _ in
+            task.cancel()
+            Task { @MainActor in _ = try? await env.api().backend.call(TackyWire.Account.xmlConsole(acc: jid, enabled: false)) }
+        }
+    }
+}
+
+/// The account's clients as the server lists them (XEP-0494), else its online resources.
+@MainActor
+private func accountSessions(_ api: TackyAPI, _ jid: String) async -> [AccountSession] {
+    if (try? await api.backend.call(TackyWire.Clients.supported(acc: jid))) == true,
+       let clients = try? await api.backend.call(TackyWire.Clients.list(acc: jid)) {
+        let iso = ISO8601DateFormatter()
+        return clients.map { client in
+            let name = [client.software ?? "", client.device ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+            return AccountSession(
+                id: client.id, name: name.isEmpty ? (client.sessions?.first?.resource ?? client.id) : name, connected: client.connected,
+                lastSeen: client.lastSeen.flatMap(iso.date(from:)), address: client.sessions?.first?.ip ?? client.lastIp ?? ""
+            )
+        }
+    }
+    let resources = (try? await api.backend.call(TackyWire.Presence.resources(acc: jid, jid: jid))) ?? [:]
+    return resources.keys.sorted().map { AccountSession(id: $0, name: $0, connected: true) }
+}
+
+/// The negotiated connection as the server page lists it.
+private func connectionFacts(_ wire: TackyTypes.ServerConnection) -> [ServerInfo.Fact] {
+    var facts = [ServerInfo.Fact("transport", [wire.transport, wire.directTls ? "Direct TLS" : "", "\(wire.host):\(wire.port)"].filter { !$0.isEmpty && $0 != ":0" }.joined(separator: " · "))]
+    facts.append(.init("tls", [wire.tlsVersion, wire.cipher].filter { !$0.isEmpty }.joined(separator: " · ")))
+    facts.append(.init("sasl", [wire.sasl2 ? "SASL2" : "SASL", wire.saslMechanism, wire.channelBinding].filter { !$0.isEmpty }.joined(separator: " · ")))
+    facts.append(.init("sm", wire.sm))
+    facts.append(.init("csi", wire.csi ? "✓" : "—"))
+    facts.append(.init("fast", wire.fast ? "✓" : "—"))
+    facts.append(.init("bind2", wire.bind2 ? "✓" : "—"))
+    if wire.connectedSince > 0 {
+        facts.append(.init("since", stampDate(wire.connectedSince).formatted(date: .abbreviated, time: .shortened)))
+    }
+    return facts.filter { !$0.value.isEmpty }
+}
+
+/// A stamp of the backend's in seconds, milliseconds or microseconds, told apart by its size.
+private func stampDate(_ stamp: Int64) -> Date {
+    let seconds = stamp > 10_000_000_000_000 ? Double(stamp) / 1_000_000 : stamp > 10_000_000_000 ? Double(stamp) / 1000 : Double(stamp)
+    return Date(timeIntervalSince1970: seconds)
+}
+
+extension ConsoleLine {
+    init(_ dir: String, _ stamp: Int64, _ xml: String) {
+        self.init(outgoing: dir == "out" || dir == "send", date: stampDate(stamp), xml: xml)
+    }
 }
 
 /// The domain's services that say they are gateways (disco category `gateway`), each asked whether we are registered.

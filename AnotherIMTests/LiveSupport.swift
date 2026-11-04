@@ -39,9 +39,12 @@ final class Answers: @unchecked Sendable {
     }
 }
 
-/// A started environment over a fake backend, with `accounts` signed in and enabled.
+/// A started environment over a fake backend, with `accounts` signed in and
+/// enabled; `presence` stands for the system's sheet and K2.
 @MainActor
-func liveEnvironment(accounts: [String] = ["me@example.org"], _ answers: Answers = Answers()) async throws -> (AppEnvironment, FakeTransport, Answers) {
+func liveEnvironment(
+    accounts: [String] = ["me@example.org"], _ answers: Answers = Answers(), presence: PresenceKeys = .system
+) async throws -> (AppEnvironment, FakeTransport, Answers) {
     let transport = FakeTransport()
     answers["account list"] = .array(accounts.map(JSONValue.string))
     answers.set("account get") { frame in
@@ -54,7 +57,7 @@ func liveEnvironment(accounts: [String] = ["me@example.org"], _ answers: Answers
         case .failure(let refusal): transport.fail(token, refusal.message)
         }
     }
-    let env = AppEnvironment.makeForTesting(transport: transport)
+    let env = AppEnvironment.makeForTesting(transport: transport, presence: presence)
     try await env.xmppRuntime().start()
     _ = try await env.reloadAccounts()
     return (env, transport, answers)
@@ -88,4 +91,34 @@ final class Collected<Value: Sendable> {
     }
 
     func stop() { task?.cancel() }
+}
+
+/// The person at the device, as `PresenceKeys` asks for them: a passcode or
+/// none, the sheet confirmed or declined, K2 in memory.
+@MainActor
+final class StandInPerson {
+    var available = true
+    var hardware = false
+    var refusal: Error?
+    var key: Data?
+    private(set) var prompts = 0
+
+    var keys: PresenceKeys {
+        PresenceKeys(
+            isAvailable: { self.available },
+            hasBiometrics: { false },
+            isHardwareBacked: { self.hardware },
+            authenticate: { _, _, _ in
+                self.prompts += 1
+                if let refusal = self.refusal { throw refusal }
+            },
+            load: { _ in self.key },
+            loadOrCreate: { _ in
+                let made = self.key ?? Data(repeating: 0x42, count: 32)
+                self.key = made
+                return made
+            },
+            reset: { self.key = nil }
+        )
+    }
 }

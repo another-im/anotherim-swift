@@ -59,6 +59,23 @@ final class PushEnvelopeTests: XCTestCase {
         XCTAssertThrowsError(try AppPushEncryption.decryptPayload(seal(json, version: 3)))
     }
 
+    func testWhatIsNotAnEnvelopeOrHoldsNoSummaryIsRefused() throws {
+        XCTAssertThrowsError(try AppPushEncryption.decryptPayload("not base64")) {
+            XCTAssertEqual($0 as? AppPushEncryptionError, .invalidEnvelope)
+        }
+        XCTAssertThrowsError(try AppPushEncryption.decryptPayload(Data(repeating: 1, count: 60).base64EncodedString()), "shorter than its header") {
+            XCTAssertEqual($0 as? AppPushEncryptionError, .invalidEnvelope)
+        }
+        XCTAssertThrowsError(try AppPushEncryption.decryptPayload(seal("[1, 2]"))) {
+            XCTAssertEqual($0 as? AppPushEncryptionError, .invalidPayload, "JSON, but no kind")
+        }
+        XCTAssertThrowsError(try AppPushEncryption.decryptPayload(seal(#"{"kind":"call","chat":"bob@example.org"}"#))) {
+            XCTAssertEqual($0 as? AppPushEncryptionError, .invalidPayload, "a call with no session")
+        }
+        let quiet = try AppPushEncryption.decryptPayload(seal(#"{"kind":"message","chat":"bob@example.org","count":0,"name":"","nick":""}"#))
+        XCTAssertEqual(quiet, .summary(AppPushSummary(account: "", chat: "bob@example.org", name: nil, nick: nil, count: 1)), "at least one, and empty names are none")
+    }
+
     func testTheNoticeSaysWhoAndHowManyNeverWhat() {
         let contact = AppPushSummary(account: "ann@x", chat: "bob@x", name: "Bob", nick: nil, count: 1)
         XCTAssertEqual(AppPushTitle.title(for: contact, isRoom: { _ in false }), "Bob")

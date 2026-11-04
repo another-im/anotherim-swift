@@ -127,7 +127,8 @@ final class RoomConfigTests: XCTestCase {
     }
 
     func testJoinErrorMessages() {
-        XCTAssertFalse(RoomJoinError.passwordRequired.message.isEmpty)
+        let named: [RoomJoinError] = [.passwordRequired, .nickConflict, .membersOnly, .banned, .notFound, .unavailable, .timeout, .notAllowed]
+        XCTAssertEqual(Set(named.map(\.message)).count, named.count, "each refusal in its own words")
         XCTAssertTrue(RoomJoinError.other("boom").message.contains("boom"))
         XCTAssertFalse(RoomJoinError.other("").message.isEmpty)
     }

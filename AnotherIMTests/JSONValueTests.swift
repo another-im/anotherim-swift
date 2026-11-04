@@ -195,4 +195,43 @@ final class JSONValueTests: XCTestCase {
         let float: JSONValue = 1.5
         XCTAssertEqual(float, .number(1.5))
     }
+
+    func testTheTypedInitialisersWrapTheirValue() {
+        let text = "s"
+        let int = 3
+        let unsigned: UInt64 = 7
+        let double = 2.5
+        let flag = false
+        XCTAssertEqual(JSONValue(text), .string("s"))
+        XCTAssertEqual(JSONValue(int), .number(3))
+        XCTAssertEqual(JSONValue(unsigned), .number(7))
+        XCTAssertEqual(JSONValue(double), .number(2.5))
+        XCTAssertEqual(JSONValue(flag), .bool(false))
+    }
+
+    func testAStampSpelledAsADecimalStringReadsAsItsWholePart() {
+        XCTAssertEqual(JSONValue.string(" 1700000000.9 ").int64, 1_700_000_000)
+        XCTAssertNil(JSONValue.string("soon").int64)
+        XCTAssertNil(JSONValue.string("inf").int64, "not finite")
+    }
+
+    func testWhatFoundationCannotSayIsNotJSON() {
+        XCTAssertThrowsError(try JSONValue.fromFoundation(Date())) {
+            XCTAssertEqual($0 as? JSONValue.ParseError, .notJSON)
+        }
+    }
+
+    func testTheFoundationFormKeepsWholeNumbersWholeAndTheRestAsTheyAre() throws {
+        let value: JSONValue = ["n": .null, "b": true, "i": 42, "f": 1.5, "s": "x", "a": [1, "y"], "big": .number(1e19)]
+        let object = try XCTUnwrap(value.foundationObject as? [String: Any])
+        XCTAssertTrue(object["n"] is NSNull)
+        XCTAssertEqual(object["b"] as? NSNumber, NSNumber(value: true))
+        XCTAssertEqual((object["i"] as? NSNumber)?.int64Value, 42)
+        XCTAssertEqual(String(cString: try XCTUnwrap(object["i"] as? NSNumber).objCType), "q", "an integer, not a double")
+        XCTAssertEqual((object["f"] as? NSNumber)?.doubleValue, 1.5)
+        XCTAssertEqual((object["big"] as? NSNumber)?.doubleValue, 1e19, "too big for Int64: a double")
+        XCTAssertEqual(object["s"] as? String, "x")
+        XCTAssertEqual((object["a"] as? [Any])?.count, 2)
+        XCTAssertEqual(try JSONValue.fromFoundation(value.foundationObject), value, "and back")
+    }
 }

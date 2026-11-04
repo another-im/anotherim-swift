@@ -312,6 +312,32 @@ final class TackyBackendTests: XCTestCase {
 
     // BUG_84: a call's createPeer put the TURN login and password in every
     // diagnostics export.
+    func testAnErrorEventIsLoggedAndStillReachesSubscribers() async throws {
+        let (backend, transport) = try await makeBackend()
+        let stream = await backend.events()
+        transport.emit("error", "Error", ["message": "boom", "module": "message", "method": "send"])
+        var seen: TackyEvent?
+        for await event in stream {
+            seen = event
+            break
+        }
+        XCTAssertEqual(seen?.module, "error")
+        XCTAssertEqual(seen?.args["message"], "boom")
+    }
+
+    func testACancelledRequestEndsAtOnceAsCancelled() async throws {
+        let (backend, transport) = try await makeBackend()
+        let request = Task { try await backend.request("a", "slow") }
+        await waitUntil { transport.last("a", "slow") != nil }
+        request.cancel()
+        do {
+            _ = try await request.value
+            XCTFail("the request was answered")
+        } catch {
+            XCTAssertTrue(error is CancellationError, "\(error)")
+        }
+    }
+
     func testTheLoggedEventHidesTurnCredentials() {
         let line = TackyBackend.withoutTurnCredentials(
             #"["event","media","HostCommand",{"op":"createPeer","iceServers":["stun:198.51.100.4:5478","turn:1791503589%3Ad78c:clfnJUO2%3D@198.51.100.4:5478?transport=udp"]}]"#

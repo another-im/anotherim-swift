@@ -51,6 +51,15 @@ final class XMPPRuntimeTests: XCTestCase {
         XCTAssertTrue(heard)
     }
 
+    func testRestartingABackendNeverStartedStartsIt() async throws {
+        let runtime = XMPPRuntime(logger: AppLogger(), transport: FakeTransport())
+        let before = await runtime.isStarted
+        XCTAssertFalse(before)
+        try await runtime.restartBackend()
+        let after = await runtime.isStarted
+        XCTAssertTrue(after)
+    }
+
     // MARK: - state(for:)
 
     func testStateFollowsConnStateEvents() async throws {

@@ -98,6 +98,7 @@ COVERAGE  ?= build/coverage.json
 # The tests `make test` runs: the unit tests unless a filter says otherwise.
 ONLY      ?= -only-testing:AnotherIMTests
 UI_ONLY   ?= -only-testing:AnotherIMUITests
+E2E_ONLY  ?= -only-testing:AnotherIME2ETests
 
 # iOS: any simulator, so no device or signing is needed.
 IOS_DESTINATION   ?= generic/platform=iOS Simulator
@@ -128,7 +129,7 @@ XCODEBUILD_FLAGS ?=
 XCB = $(XCODEBUILD) -project $(PROJECT) -scheme $(SCHEME) -derivedDataPath $(DERIVED) $(XCODEBUILD_FLAGS)
 
 .PHONY: help all deps tacky-checkout check-make backend xcframework project \
-        app app-ios app-macos archive test uitest test-packages coverage clean clean-backend distclean
+        app app-ios app-macos archive test uitest e2e test-packages coverage clean clean-backend distclean
 
 .DEFAULT_GOAL := help
 
@@ -249,6 +250,12 @@ test: $(PACKAGE) project
 ##   results in build/AnotherIMUITests.xcresult, coverage in build/coverage-ui.json
 uitest:
 	$(MAKE) test ONLY="$(UI_ONLY)" RESULTS=build/AnotherIMUITests.xcresult COVERAGE=build/coverage-ui.json
+
+## e2e: the end-to-end tests (AnotherIME2ETests) against the live server with
+##   the two test accounts of AnotherIME2ETests/credentials.json, opt-in;
+##   results in build/AnotherIME2ETests.xcresult, coverage in build/coverage-e2e.json
+e2e:
+	$(MAKE) test ONLY="$(E2E_ONLY)" RESULTS=build/AnotherIME2ETests.xcresult COVERAGE=build/coverage-e2e.json
 
 ## test-packages: `swift test` in every package under Packages/ (on Linux,
 ##   their Core targets alone: the manifests leave the SwiftUI ones out there)

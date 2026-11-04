@@ -26,6 +26,7 @@
 #   analyze [ios|mac]          a clean build, then swiftlint analyze over its log (unused code and imports)
 #   test [Target[/Class[/m]]...]  the unit tests on the simulator (make test), or what the filters name
 #   uitest [Class[/m]...]      the UI scenarios (make uitest), slow; filters within AnotherIMUITests
+#   e2e [Class[/m]...]         the end-to-end tests on the live server (make e2e); filters within AnotherIME2ETests
 #   pkgtest <Package>          swift test --package-path Packages/<Package>
 #   run [mac] [launch-args...] build, install and launch on the simulator, or on the Mac
 #   launch [launch-args...]    relaunch what is installed
@@ -139,6 +140,7 @@ limit() {
     case $1 in
         backend) echo 10800 ;;
         uitest) echo 7200 ;;
+        e2e) echo 3600 ;;
         project|build|analyze|test|pkgtest|run) echo 3600 ;;
         *) echo 300 ;;
     esac
@@ -206,6 +208,17 @@ dispatch() {
                 make_ uitest TEST_DESTINATION="platform=iOS Simulator,id=$(sim)" UI_ONLY="$uflags"
             else
                 make_ uitest TEST_DESTINATION="platform=iOS Simulator,id=$(sim)"
+            fi ;;
+        e2e)
+            local e eflags=""
+            for e in "$@"; do
+                [[ $e =~ ^[A-Za-z0-9_]+(/[A-Za-z0-9_]+)?$ ]] || die "bad E2E test filter: $e"
+                eflags="$eflags -only-testing:AnotherIME2ETests/$e"
+            done
+            if [ -n "$eflags" ]; then
+                make_ e2e TEST_DESTINATION="platform=iOS Simulator,id=$(sim)" E2E_ONLY="$eflags"
+            else
+                make_ e2e TEST_DESTINATION="platform=iOS Simulator,id=$(sim)"
             fi ;;
         pkgtest)
             [[ ${1:-} =~ ^[A-Za-z0-9_-]+$ ]] || die "pkgtest <Package>"

@@ -84,6 +84,7 @@ targets:
       testTargets:
         - AnotherIMTests
         - AnotherIMUITests
+        - AnotherIME2ETests
 
     info:
       path: AnotherIM/iOS/Info.plist
@@ -473,6 +474,28 @@ targets:
         - sharedVersioning
       base:
         PRODUCT_BUNDLE_IDENTIFIER: im.narayana.anotherim.ios.tests
+        SWIFT_VERSION: "6"
+        GENERATE_INFOPLIST_FILE: true
+
+  # End-to-end tests against the live another.im with two test accounts
+  # (`make e2e`, opt-in): libtacky on a temporary directory, never the
+  # app's store. Credentials in AnotherIME2ETests/credentials.json, which
+  # is never committed; without it every test is skipped.
+  AnotherIME2ETests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "18.1"
+    sources:
+      - path: AnotherIME2ETests
+        excludes:
+          - credentials.json
+    dependencies:
+      - target: AnotherIM
+    settings:
+      groups:
+        - sharedVersioning
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: im.narayana.anotherim.ios.e2etests
         SWIFT_VERSION: "6"
         GENERATE_INFOPLIST_FILE: true
 

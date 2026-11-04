@@ -12,7 +12,7 @@ import json, sys
 from collections import defaultdict
 
 DIRS = ("/Packages/", "/AnotherIM/", "/AnotherIMShared/", "/AnotherIMNotificationService/")
-SKIP = ("Tests/", "Fixtures", "/Generated/")
+SKIP = ("Tests/", "Fixtures", "/Generated/", "/.build/")
 
 
 def files(report):

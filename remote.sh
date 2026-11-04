@@ -24,7 +24,8 @@
 #   backend                    make backend (hours, once per libtacky pin)
 #   build [ios|mac]            make app-ios / app-macos, ad hoc signed so they run
 #   analyze [ios|mac]          a clean build, then swiftlint analyze over its log (unused code and imports)
-#   test [Target[/Class[/m]]...]  make test on the simulator, optionally -only-testing
+#   test [Target[/Class[/m]]...]  the unit tests on the simulator (make test), or what the filters name
+#   uitest [Class[/m]...]      the UI scenarios (make uitest), slow; filters within AnotherIMUITests
 #   pkgtest <Package>          swift test --package-path Packages/<Package>
 #   run [mac] [launch-args...] build, install and launch on the simulator, or on the Mac
 #   launch [launch-args...]    relaunch what is installed
@@ -137,6 +138,7 @@ launch() {
 limit() {
     case $1 in
         backend) echo 10800 ;;
+        uitest) echo 7200 ;;
         project|build|analyze|test|pkgtest|run) echo 3600 ;;
         *) echo 300 ;;
     esac
@@ -189,7 +191,22 @@ dispatch() {
                 [[ $f =~ ^[A-Za-z0-9_]+(/[A-Za-z0-9_]+){0,2}$ ]] || die "bad test filter: $f"
                 flags="$flags -only-testing:$f"
             done
-            make_ test TEST_DESTINATION="platform=iOS Simulator,id=$(sim)" XCODEBUILD_FLAGS="$flags" ;;
+            if [ -n "$flags" ]; then
+                make_ test TEST_DESTINATION="platform=iOS Simulator,id=$(sim)" ONLY="$flags"
+            else
+                make_ test TEST_DESTINATION="platform=iOS Simulator,id=$(sim)"
+            fi ;;
+        uitest)
+            local u uflags=""
+            for u in "$@"; do
+                [[ $u =~ ^[A-Za-z0-9_]+(/[A-Za-z0-9_]+)?$ ]] || die "bad UI test filter: $u"
+                uflags="$uflags -only-testing:AnotherIMUITests/$u"
+            done
+            if [ -n "$uflags" ]; then
+                make_ uitest TEST_DESTINATION="platform=iOS Simulator,id=$(sim)" UI_ONLY="$uflags"
+            else
+                make_ uitest TEST_DESTINATION="platform=iOS Simulator,id=$(sim)"
+            fi ;;
         pkgtest)
             [[ ${1:-} =~ ^[A-Za-z0-9_-]+$ ]] || die "pkgtest <Package>"
             swift test --package-path "Packages/$1" ;;

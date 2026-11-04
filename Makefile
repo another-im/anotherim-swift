@@ -94,6 +94,10 @@ CONFIG    ?= Debug
 DERIVED   ?= build/DerivedData
 ARCHIVE   ?= build/AnotherIM.xcarchive
 RESULTS   ?= build/AnotherIM.xcresult
+COVERAGE  ?= build/coverage.json
+# The tests `make test` runs: the unit tests unless a filter says otherwise.
+ONLY      ?= -only-testing:AnotherIMTests
+UI_ONLY   ?= -only-testing:AnotherIMUITests
 
 # iOS: any simulator, so no device or signing is needed.
 IOS_DESTINATION   ?= generic/platform=iOS Simulator
@@ -124,7 +128,7 @@ XCODEBUILD_FLAGS ?=
 XCB = $(XCODEBUILD) -project $(PROJECT) -scheme $(SCHEME) -derivedDataPath $(DERIVED) $(XCODEBUILD_FLAGS)
 
 .PHONY: help all deps tacky-checkout check-make backend xcframework project \
-        app app-ios app-macos archive test test-packages coverage clean clean-backend distclean
+        app app-ios app-macos archive test uitest test-packages coverage clean clean-backend distclean
 
 .DEFAULT_GOAL := help
 
@@ -230,12 +234,18 @@ archive: $(PACKAGE) project
 	    -archivePath $(ARCHIVE) $(ARCHIVE_SIGNING) archive
 
 ## test: AnotherIMTests on a simulator (TEST_DESTINATION), results in
-##   build/AnotherIM.xcresult, line coverage in build/coverage.json
+##   build/AnotherIM.xcresult, line coverage in build/coverage.json; ONLY
+##   narrows them (`-only-testing:` flags)
 test: $(PACKAGE) project
-	rm -rf $(RESULTS) build/coverage.json
+	rm -rf $(RESULTS) $(COVERAGE)
 	$(XCB) -configuration Debug -destination '$(TEST_DESTINATION)' \
-	    -enableCodeCoverage YES -resultBundlePath $(RESULTS) $(TEST_SIGNING) test
-	xcrun xccov view --report --json $(RESULTS) > build/coverage.json
+	    -enableCodeCoverage YES -resultBundlePath $(RESULTS) $(TEST_SIGNING) $(ONLY) test
+	xcrun xccov view --report --json $(RESULTS) > $(COVERAGE)
+
+## uitest: the UI scenarios (AnotherIMUITests, the app on fixtures), slow;
+##   results in build/AnotherIMUITests.xcresult, coverage in build/coverage-ui.json
+uitest:
+	$(MAKE) test ONLY="$(UI_ONLY)" RESULTS=build/AnotherIMUITests.xcresult COVERAGE=build/coverage-ui.json
 
 ## test-packages: `swift test` in every package under Packages/ (on Linux,
 ##   their Core targets alone: the manifests leave the SwiftUI ones out there)
@@ -249,7 +259,7 @@ coverage:
 	@set -e; for p in Packages/*/Package.swift; do \
 	    d=$${p%/Package.swift}; echo "==> $$d"; swift test --package-path $$d --enable-code-coverage --quiet; done
 	@python3 coverage.py $$(for p in Packages/*/Package.swift; do \
-	    swift test --package-path $${p%/Package.swift} --show-codecov-path; done) $$(ls build/coverage.json 2>/dev/null)
+	    swift test --package-path $${p%/Package.swift} --show-codecov-path; done) $$(ls build/coverage.json build/coverage-ui.json 2>/dev/null)
 
 ## clean: the generated Xcode project, DerivedData, the archive and results
 clean:

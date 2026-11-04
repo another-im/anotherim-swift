@@ -1,22 +1,10 @@
 import XCTest
 
-/// The app on fixtures (`FixtureRoot.swift`), in English whatever the
-/// simulator's language: the names and texts are `AnotherModelsFixtures`'.
+/// The shell's tabs, a message sent, the welcome and the lock.
 @MainActor
 final class ShellUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
-    }
-
-    private func launch(_ screen: String = "shell") -> XCUIApplication {
-        let app = XCUIApplication()
-        app.launchArguments = ["-UITestFixtures", screen, "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
-        app.launch()
-        return app
-    }
-
-    private func element(_ app: XCUIApplication, _ identifier: String) -> XCUIElement {
-        app.descendants(matching: .any)[identifier].firstMatch
     }
 
     func testChatsOpenFirst() {

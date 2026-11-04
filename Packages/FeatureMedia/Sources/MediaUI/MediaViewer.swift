@@ -132,6 +132,7 @@ public struct MediaViewer: View {
             }
             .anotherGlass(in: .circle, interactive: true)
             .accessibilityLabel(Text("Close", bundle: .module))
+            .accessibilityIdentifier("media.viewer.close")
             .keyboardShortcut(.cancelAction)
             Spacer()
             if let item = model.current {

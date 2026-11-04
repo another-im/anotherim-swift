@@ -331,6 +331,7 @@ public struct ChatDetailsView: View {
                 editing = edit
             } label: { label() }
             .tint(.primary)
+            .accessibilityIdentifier(edit == .subject ? "details.topic" : "details.nick")
         } else if !value.isEmpty {
             label()
         }
@@ -432,6 +433,7 @@ extension ChatDetailsView {
             })) {
                 Label { Text("Encrypted (OMEMO)", bundle: .module) } icon: { Image(systemName: "lock") }
             }
+            .accessibilityIdentifier("details.encrypted")
             if let onSecurity {
                 Button(action: onSecurity) {
                     if header.keysToReview {
@@ -484,6 +486,7 @@ extension ChatDetailsView {
                         }
                     }
                     .tint(.primary)
+                    .accessibilityIdentifier("details.member.\(member.nick)")
                 }
             } header: {
                 rankGroupTitle(group.rank)
@@ -502,6 +505,7 @@ extension ChatDetailsView {
                         }
                     }
                     .tint(.primary)
+                    .accessibilityIdentifier("details.absent.\(person.jid)")
                 }
             } header: {
                 Text("Not in the group now", bundle: .module)
@@ -518,6 +522,7 @@ extension ChatDetailsView {
                     Button { showsSettings = true } label: {
                         Label { Text("Group settings", bundle: .module) } icon: { Image(systemName: "slider.horizontal.3") }
                     }
+                    .accessibilityIdentifier("details.roomSettings")
                 }
                 if let banned = room.banned {
                     Button { showsBanned = true } label: {
@@ -527,6 +532,7 @@ extension ChatDetailsView {
                             Label { Text("Banned", bundle: .module) } icon: { Image(systemName: "nosign") }
                         }
                     }
+                    .accessibilityIdentifier("details.banned")
                 }
                 if room.canDestroy {
                     Button(role: .destructive) {
@@ -550,19 +556,24 @@ extension ChatDetailsView {
             Section {
                 if contact.blocked {
                     Button { Task { await model.setBlocked(false) } } label: { Text("Unblock", bundle: .module) }
+                        .accessibilityIdentifier("details.unblock")
                 } else {
                     Button(role: .destructive) { confirming = .block } label: { Text("Block", bundle: .module) }
+                        .accessibilityIdentifier("details.block")
                 }
                 if contact.inRoster {
                     Button(role: .destructive) { confirming = .removeContact } label: { Text("Remove from contacts", bundle: .module) }
+                        .accessibilityIdentifier("details.removeContact")
                 }
             }
         } else if header.isRoom {
             Section {
                 if header.lock != .notJoined {
                     Button(role: .destructive) { confirming = .leave } label: { Text("Leave group", bundle: .module) }
+                        .accessibilityIdentifier("details.leave")
                 }
                 Button(role: .destructive) { confirming = .removeRoom } label: { Text("Delete group", bundle: .module) }
+                    .accessibilityIdentifier("details.deleteRoom")
             } footer: {
                 if model.isLastOwner { lastOwnerNote }
             }

@@ -89,6 +89,7 @@ public struct MediaGalleryView: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
+                .accessibilityIdentifier("media.kind")
                 .padding(.horizontal, Space.medium)
                 .padding(.bottom, Space.small)
             })
@@ -123,6 +124,7 @@ public struct MediaGalleryView: View {
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(cellLabel(item))
+                            .accessibilityIdentifier("media.cell")
                             .task { await model.loadMore(after: item) }
                         }
                     } header: {
@@ -294,6 +296,7 @@ public struct MediaStrip: View {
                                     .clipShape(.rect(cornerRadius: 8))
                             }
                             .buttonStyle(.plain)
+                            .accessibilityIdentifier("media.strip.item")
                         }
                     }
                 }
@@ -309,6 +312,7 @@ public struct MediaStrip: View {
                     }
                 }
                 .tint(.primary)
+                .accessibilityIdentifier("media.all")
                 .sheet(isPresented: $showsAll) { gallery }
             }
         }

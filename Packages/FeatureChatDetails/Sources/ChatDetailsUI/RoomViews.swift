@@ -98,6 +98,7 @@ struct MemberCard: View {
                             Button {
                                 if action.asksFirst { confirming = action } else { run(action) }
                             } label: { title(action) }
+                            .accessibilityIdentifier("details.action.\(action)")
                         }
                     } header: {
                         Text("Role", bundle: .module)
@@ -111,6 +112,7 @@ struct MemberCard: View {
                                 reason = ""
                                 confirming = action
                             } label: { title(action) }
+                            .accessibilityIdentifier("details.action.\(action)")
                         }
                     }
                 }
@@ -232,6 +234,7 @@ struct RoomSettingsSheet: View {
                     CloseButton(fallback: Text("Cancel", bundle: .module)) {
                         if isChanged { discarding = true } else { dismiss() }
                     }
+                    .accessibilityIdentifier("details.roomSettings.cancel")
                     .confirmationDialog(Text("Discard changes?", bundle: .module), isPresented: $discarding, titleVisibility: .visible) {
                         Button(role: .destructive) { dismiss() } label: { Text("Discard Changes", bundle: .module) }
                     }
@@ -241,6 +244,7 @@ struct RoomSettingsSheet: View {
                         Task { if await model.saveRoomForm(answers) { dismiss() } }
                     }
                     .disabled(!isChanged || model.isWorking)
+                    .accessibilityIdentifier("details.roomSettings.save")
                 }
             }
             .interactiveDismissDisabled(isChanged)
@@ -275,6 +279,7 @@ struct BannedSheet: View {
                     List(banned, id: \.self) { jid in
                         LabeledContent {
                             Button { Task { await model.unban(jid) } } label: { Text("Unban", bundle: .module) }
+                                .accessibilityIdentifier("details.unban.\(jid)")
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
                         } label: {

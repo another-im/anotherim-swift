@@ -119,3 +119,105 @@ struct BlockedModelTests {
         #expect(model.state == .unsupported)
     }
 }
+
+/// What the client was asked, for the actions that only pass through.
+@MainActor
+private final class Calls {
+    var made: [String] = []
+}
+
+/// Yields until `done` holds, or fails after a while.
+@MainActor
+private func eventually(_ done: () -> Bool) async {
+    for _ in 0..<1000 where !done() { await Task.yield() }
+    #expect(done())
+}
+
+@MainActor
+struct AccountsListModelTests {
+    @Test func theListIsLoadedAndFollowsChanges() async {
+        let client = AccountsClient.fixture()
+        let model = AccountsListModel(client: client)
+        let watching = Task { await model.watch() }
+        await eventually { model.accounts.count == Fixtures.accounts.count }
+
+        try? await client.setNickname(Fixtures.account, "Renamed")
+        await eventually { model.accounts.first?.name == "Renamed" }
+        watching.cancel()
+    }
+
+    @Test func aFailedListSaysWhyAndACancelSaysNothing() async {
+        var client = AccountsClient.fixture()
+        client.list = { throw Refusal() }
+        let model = AccountsListModel(client: client)
+        await model.load()
+        #expect(model.error == "not allowed")
+
+        client.list = { throw CancellationError() }
+        let cancelled = AccountsListModel(client: client)
+        await cancelled.load()
+        #expect(cancelled.error == nil)
+    }
+}
+
+@MainActor
+struct AccountModelPassThroughTests {
+    @Test func theActionsReachTheClientAndThePageIsReadAgain() async {
+        let calls = Calls()
+        var client = AccountsClient.fixture()
+        client.setPassword = { _, password, atServer in calls.made.append("password \(password) \(atServer)") }
+        client.publishAvatar = { _, data in calls.made.append("avatar \(data.count)") }
+        client.clearAvatar = { _ in calls.made.append("no avatar") }
+        client.clearHistory = { _ in calls.made.append("history") }
+        let model = AccountModel(jid: Fixtures.account, client: client)
+        await model.load()
+
+        await model.setPassword("secret", atServer: true)
+        await model.publishAvatar(Data([1, 2, 3]))
+        await model.clearAvatar()
+        await model.clearHistory()
+        #expect(calls.made == ["password secret true", "avatar 3", "no avatar", "history"])
+        #expect(model.error == nil)
+    }
+
+    @Test func deletingFromTheServerLeavesThePageGone() async {
+        let model = AccountModel(jid: Fixtures.account, client: .fixture())
+        await model.load()
+        await model.deleteFromServer()
+        #expect(model.isGone)
+    }
+
+    @Test func thePageFollowsChangesAndSaysWhyItCannotLoad() async {
+        var client = AccountsClient.fixture()
+        let model = AccountModel(jid: Fixtures.account, client: client)
+        let watching = Task { await model.watch() }
+        await eventually { model.details != nil }
+        try? await client.setNickname(Fixtures.account, "Elsewhere")
+        await eventually { model.details?.account.name == "Elsewhere" }
+        watching.cancel()
+
+        client.details = { _ in throw Refusal() }
+        let failing = AccountModel(jid: Fixtures.account, client: client)
+        await failing.load()
+        #expect(failing.error == "not allowed")
+    }
+}
+
+@MainActor
+struct BlockedModelFailureTests {
+    @Test func failuresToReadOrUnblockSayWhy() async {
+        var client = AccountsClient.fixture()
+        client.unblock = { _, _ in throw Refusal() }
+        let model = BlockedModel(jid: Fixtures.account, client: client)
+        await model.load()
+        await model.unblock(nil)
+        #expect(model.error == "not allowed")
+        #expect(model.state == .loaded(["spam@example.net", "troll@example.org"]), "the list stays as it was")
+
+        client.blocked = { _ in throw Refusal() }
+        let unreadable = BlockedModel(jid: Fixtures.account, client: client)
+        await unreadable.load()
+        #expect(unreadable.error == "not allowed")
+        #expect(unreadable.state == .loading)
+    }
+}

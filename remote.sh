@@ -38,6 +38,7 @@
 #   ui                         the simulator's accessibility tree (axe describe-ui)
 #   tap <x> <y> | tap-id <id> | tap-label <label>
 #   press <x> <y> [seconds]    long press (context menus), 1 s by default
+#   pbcopy <text>              put text on the simulator's pasteboard (AXe types by key, in the keyboard's layout)
 #   type <text> | swipe <x1> <y1> <x2> <y2> [seconds] | button <home|lock|siri|side-button>
 #   openurl <url>              xmpp:, anotherim: or https: link into the simulator
 #   appearance <light|dark>
@@ -264,6 +265,7 @@ for f in walk(json.load(sys.stdin)):
         tap-label) [ -n "${1:-}" ] || die "tap-label <label>"; axe_ tap --label "$1" ;;
         type) [ -n "${1:-}" ] || die "type <text>"; axe_ type "$1" ;;
         enter) axe_ key 40 ;;
+        pbcopy) [ -n "${1:-}" ] || die "pbcopy <text>"; printf '%s' "$1" | xcrun simctl pbcopy "$(sim)" ;;
         profiles)
             # The provisioning profiles installed here: name, platform, app id, expiry.
             for f in "$HOME"/Library/Developer/Xcode/UserData/Provisioning\ Profiles/* "$HOME"/Library/MobileDevice/Provisioning\ Profiles/* "$HOME"/Downloads/*.provisionprofile "$HOME"/Downloads/*.mobileprovision; do

@@ -124,7 +124,7 @@ XCODEBUILD_FLAGS ?=
 XCB = $(XCODEBUILD) -project $(PROJECT) -scheme $(SCHEME) -derivedDataPath $(DERIVED) $(XCODEBUILD_FLAGS)
 
 .PHONY: help all deps tacky-checkout check-make backend xcframework project \
-        app app-ios app-macos archive test test-packages clean clean-backend distclean
+        app app-ios app-macos archive test test-packages coverage clean clean-backend distclean
 
 .DEFAULT_GOAL := help
 
@@ -230,17 +230,26 @@ archive: $(PACKAGE) project
 	    -archivePath $(ARCHIVE) $(ARCHIVE_SIGNING) archive
 
 ## test: AnotherIMTests on a simulator (TEST_DESTINATION), results in
-##   build/AnotherIM.xcresult
+##   build/AnotherIM.xcresult, line coverage in build/coverage.json
 test: $(PACKAGE) project
-	rm -rf $(RESULTS)
+	rm -rf $(RESULTS) build/coverage.json
 	$(XCB) -configuration Debug -destination '$(TEST_DESTINATION)' \
-	    -resultBundlePath $(RESULTS) $(TEST_SIGNING) test
+	    -enableCodeCoverage YES -resultBundlePath $(RESULTS) $(TEST_SIGNING) test
+	xcrun xccov view --report --json $(RESULTS) > build/coverage.json
 
 ## test-packages: `swift test` in every package under Packages/ (on Linux,
 ##   their Core targets alone: the manifests leave the SwiftUI ones out there)
 test-packages:
 	@set -e; for p in Packages/*/Package.swift; do \
 	    d=$${p%/Package.swift}; echo "==> $$d"; swift test --package-path $$d; done
+
+## coverage: the packages' tests with coverage, then the table per target
+##   (coverage.py), with the app's from the last `make test` if there is one
+coverage:
+	@set -e; for p in Packages/*/Package.swift; do \
+	    d=$${p%/Package.swift}; echo "==> $$d"; swift test --package-path $$d --enable-code-coverage --quiet; done
+	@python3 coverage.py $$(for p in Packages/*/Package.swift; do \
+	    swift test --package-path $${p%/Package.swift} --show-codecov-path; done) $$(ls build/coverage.json 2>/dev/null)
 
 ## clean: the generated Xcode project, DerivedData, the archive and results
 clean:

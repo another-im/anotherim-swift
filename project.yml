@@ -83,6 +83,7 @@ targets:
     scheme:
       testTargets:
         - AnotherIMTests
+        - AnotherIMUITests
 
     info:
       path: AnotherIM/iOS/Info.plist
@@ -157,6 +158,9 @@ targets:
         link: true
       - package: AnotherModels
         product: AnotherModels
+        link: true
+      - package: AnotherModels
+        product: AnotherModelsFixtures
         link: true
       - package: FeatureLock
         product: LockCore
@@ -355,6 +359,8 @@ targets:
         product: AnotherComponents
       - package: AnotherModels
         product: AnotherModels
+      - package: AnotherModels
+        product: AnotherModelsFixtures
       - package: FeatureLock
         product: LockCore
       - package: FeatureLock
@@ -469,5 +475,24 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: im.narayana.anotherim.ios.tests
         SWIFT_VERSION: "6"
         GENERATE_INFOPLIST_FILE: true
+
+  # XCUITest over the app on fixtures (`-UITestFixtures`, FixtureRoot.swift):
+  # no store, network or push, so every run sees the same screens.
+  AnotherIMUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "18.1"
+    sources:
+      - path: AnotherIMUITests
+    dependencies:
+      - target: AnotherIM
+    settings:
+      groups:
+        - sharedVersioning
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: im.narayana.anotherim.ios.uitests
+        SWIFT_VERSION: "6"
+        GENERATE_INFOPLIST_FILE: true
+        TEST_TARGET_NAME: AnotherIM
 
 parallelizeBuild: true

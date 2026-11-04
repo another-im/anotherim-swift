@@ -16,15 +16,18 @@ struct AnotherIMMacApp: App {
 
     var body: some Scene {
         WindowGroup {
-            LiveRoot(env: env)
-                .frame(minWidth: 640, minHeight: 480)
-                .task {
-                    await env.bootstrap()
-                    await env.handleScenePhase(scenePhase)
+            Group {
+                #if DEBUG
+                if let screen = FixtureRoot.screen {
+                    FixtureRoot(screen: screen)
+                } else {
+                    live
                 }
-                .onChange(of: scenePhase) { _, phase in
-                    Task { await env.handleScenePhase(phase) }
-                }
+                #else
+                live
+                #endif
+            }
+            .frame(minWidth: 640, minHeight: 480)
         }
         .defaultSize(width: 1200, height: 780)
         .commands { ShellCommands() }
@@ -51,6 +54,19 @@ struct AnotherIMMacApp: App {
             .tint(accent.color)
             .preferredColorScheme(appearance.colorScheme)
         }
+    }
+}
+
+extension AnotherIMMacApp {
+    private var live: some View {
+        LiveRoot(env: env)
+            .task {
+                await env.bootstrap()
+                await env.handleScenePhase(scenePhase)
+            }
+            .onChange(of: scenePhase) { _, phase in
+                Task { await env.handleScenePhase(phase) }
+            }
     }
 }
 

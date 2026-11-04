@@ -9,15 +9,27 @@ struct AnotherIMApp: App {
 
     var body: some Scene {
         WindowGroup {
-            LiveRoot(env: appDelegate.env)
-                .onChange(of: scenePhase) { _, phase in
-                    Task { await appDelegate.env.handleScenePhase(phase) }
-                }
-                .task {
-                    await appDelegate.env.bootstrap()
-                    await appDelegate.env.bootstrapPushNotifications()
-                    await appDelegate.env.handleScenePhase(scenePhase)
-                }
+            #if DEBUG
+            if let screen = FixtureRoot.screen {
+                FixtureRoot(screen: screen)
+            } else {
+                live
+            }
+            #else
+            live
+            #endif
         }
+    }
+
+    private var live: some View {
+        LiveRoot(env: appDelegate.env)
+            .onChange(of: scenePhase) { _, phase in
+                Task { await appDelegate.env.handleScenePhase(phase) }
+            }
+            .task {
+                await appDelegate.env.bootstrap()
+                await appDelegate.env.bootstrapPushNotifications()
+                await appDelegate.env.handleScenePhase(scenePhase)
+            }
     }
 }

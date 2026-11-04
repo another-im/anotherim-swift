@@ -98,3 +98,73 @@ struct SettingsModelTests {
         #expect(backend.locks == 1)
     }
 }
+
+/// A value the client's closures change and the test reads.
+@MainActor
+private final class Box<Value> {
+    var value: Value
+    init(_ value: Value) { self.value = value }
+}
+
+/// The PIN, the logs and the backup: each goes to the client, and the PIN is read again after.
+@MainActor
+struct SettingsPinAndFilesTests {
+    @Test func theStateOfThePinIsReadOnLoadAndAfterAChange() async {
+        let pin = Box(false)
+        var client = SettingsClient.fixture()
+        client.pinEnabled = { pin.value }
+        let model = SettingsModel(client: client)
+        await model.load()
+        #expect(model.pinEnabled == false)
+        pin.value = true
+        await model.pinChanged()
+        #expect(model.pinEnabled == true)
+    }
+
+    @Test func turningThePinOffSaysARefusalButNotACancel() async {
+        let pin = Box(true)
+        let answer = Box<String?>("")
+        var client = SettingsClient.fixture()
+        client.pinEnabled = { pin.value }
+        client.clearPin = {
+            if answer.value == nil { pin.value = false }
+            return answer.value
+        }
+        let model = SettingsModel(client: client)
+
+        await model.turnPinOff()
+        #expect(model.error == nil, "a cancelled prompt says nothing")
+        #expect(model.pinEnabled == true)
+
+        answer.value = "Wrong password"
+        await model.turnPinOff()
+        #expect(model.error == "Wrong password")
+        #expect(model.pinEnabled == true)
+
+        answer.value = nil
+        await model.turnPinOff()
+        #expect(model.pinEnabled == false)
+    }
+
+    @Test func logsAndTheBackupGoToTheClient() async throws {
+        let logs = URL(fileURLWithPath: "/tmp/logs.zip")
+        let backup = URL(fileURLWithPath: "/tmp/backup.aimbak")
+        let deleted = Box(0)
+        let asked = Box<(String, Bool)?>(nil)
+        var client = SettingsClient.fixture()
+        client.exportLogs = { logs }
+        client.deleteLogs = { deleted.value += 1 }
+        client.exportBackup = { passphrase, passwords in
+            asked.value = (passphrase, passwords)
+            return backup
+        }
+        let model = SettingsModel(client: client)
+
+        #expect(try await model.exportLogs() == logs)
+        try await model.deleteLogs()
+        #expect(deleted.value == 1)
+        #expect(try await model.exportBackup(passphrase: "correct horse", passwords: true) == backup)
+        #expect(asked.value?.0 == "correct horse")
+        #expect(asked.value?.1 == true)
+    }
+}

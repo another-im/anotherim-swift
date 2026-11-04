@@ -2,7 +2,7 @@
   "sourceLanguage" : "en",
   "strings" : {
     "Push.newMessage" : {
-      "extractionState" : "extracted_with_value",
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -37,7 +37,7 @@
       }
     },
     "Push.newMessages" : {
-      "extractionState" : "extracted_with_value",
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -48,16 +48,16 @@
         "es" : {
           "variations" : {
             "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld mensaje nuevo"
-                }
-              },
               "many" : {
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "%lld mensajes nuevos"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld mensaje nuevo"
                 }
               },
               "other" : {
@@ -90,12 +90,6 @@
         "ru" : {
           "variations" : {
             "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld новое сообщение"
-                }
-              },
               "few" : {
                 "stringUnit" : {
                   "state" : "translated",
@@ -106,6 +100,12 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "%lld новых сообщений"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld новое сообщение"
                 }
               },
               "other" : {
@@ -120,12 +120,6 @@
         "uk" : {
           "variations" : {
             "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld нове повідомлення"
-                }
-              },
               "few" : {
                 "stringUnit" : {
                   "state" : "translated",
@@ -136,6 +130,12 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "%lld нових повідомлень"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld нове повідомлення"
                 }
               },
               "other" : {

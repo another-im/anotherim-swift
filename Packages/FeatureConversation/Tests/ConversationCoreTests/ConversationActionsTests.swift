@@ -200,13 +200,13 @@ struct ConversationPassThroughTests {
 
 @MainActor
 struct ConversationStateTests {
-    @Test func peekReadsWithoutReading() async {
+    @Test func peekReadsWithoutReading() async throws {
         let model = ConversationModel(chat: chat, client: .fixture())
         await model.peek()
         #expect(model.readOnly)
         #expect(model.header.title == Fixtures.alice.name)
         #expect(!model.window.messages.isEmpty)
-        let before = model.window.messages.last!
+        let before = try #require(model.window.messages.last)
         model.saw(before)
         #expect(model.lastReadByPeer != nil, "the peer's mark falls on one of ours")
     }
@@ -265,8 +265,9 @@ struct ConversationStateTests {
         client.retract = { _, message in log.calls.append("retract \(message.key)") }
         let model = ConversationModel(chat: chat, client: client)
         await model.window.open()
-        for key: Int64 in [1, 2, 3] { model.toggleSelected(model.window.messages.first { $0.key == key }!) }
-        model.toggleSelected(model.window.messages.first { $0.key == 3 }!)
+        let rows = model.window.messages
+        for row in rows { model.toggleSelected(row) }
+        model.toggleSelected(rows[2])
         #expect(model.selectedMessages.map(\.key) == [1, 2])
         await model.retractSelected()
         #expect(log.calls == ["retract 2"], "only ours go")

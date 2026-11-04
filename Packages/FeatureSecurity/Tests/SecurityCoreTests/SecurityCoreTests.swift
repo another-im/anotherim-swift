@@ -263,3 +263,125 @@ struct AccountSecurityTests {
         #expect(sent?["challenge"] == ["c1"], "hidden fields ride along")
     }
 }
+
+private struct Refusal: LocalizedError {
+    var errorDescription: String? { "refused" }
+}
+
+/// What the client was asked, in order.
+@MainActor
+private final class Log {
+    var calls: [String] = []
+}
+
+@MainActor
+struct AccountKeysWritesTests {
+    @Test func followingReadsAgainOnEveryChangeOfTheAccountsKeys() async throws {
+        let client = SecurityClient.fixture()
+        let model = AccountKeysModel(account: Fixtures.account, client: client)
+        let following = Task { await model.follow() }
+        defer { following.cancel() }
+        while !model.isLoaded { await Task.yield() }
+        await client.setBlindTrust(Fixtures.account, true)
+        while !model.keys.blindTrust { await Task.yield() }
+    }
+
+    @Test func aTrustAlreadyGivenByOurWordIsNotGivenAgain() async throws {
+        let log = Log()
+        var client = SecurityClient.fixture()
+        let fixture = client.setTrust
+        client.setTrust = { owner, device, choice in
+            log.calls.append("\(owner.jid) \(device) \(choice.rawValue)")
+            await fixture(owner, device, choice)
+        }
+        let model = AccountKeysModel(account: Fixtures.account, client: client)
+        await model.reload()
+        let mac = try #require(model.devices.first { $0.label == "Mac" })
+        let firefox = try #require(model.devices.first { $0.label == "Firefox" })
+        await model.setTrust(mac, .trusted)
+        #expect(log.calls.isEmpty, "trusted and verified already")
+        await model.setTrust(firefox, .trusted)
+        #expect(log.calls == ["\(Fixtures.account) 2345678 trusted"], "an own device is the account's own chat")
+        await model.reload()
+        #expect(model.devices.first { $0.label == "Firefox" }?.trust == .trusted)
+    }
+
+    @Test func setAllTurnsEveryDeviceThatCanBe() async {
+        let model = AccountKeysModel(account: Fixtures.account, client: .fixture())
+        await model.reload()
+        await model.setAll(.untrusted)
+        await model.reload()
+        #expect(model.devices.allSatisfy { $0.trust == .untrusted })
+    }
+
+    @Test func aRefusedWriteIsSaidAndACancelledOneIsNot() async {
+        var client = SecurityClient.fixture()
+        client.removeDevice = { _, _ in throw Refusal() }
+        client.forgetInactive = { _ in throw CancellationError() }
+        let model = AccountKeysModel(account: Fixtures.account, client: client)
+        await model.reload()
+        await model.forgetInactive()
+        #expect(model.error == nil)
+        #expect(!model.isWorking)
+        await model.remove(model.devices[0])
+        #expect(model.error == "refused")
+        #expect(model.devices.count == 2)
+    }
+
+    @Test func certificatesThatCannotBeReadOrUntrustedAreSaid() async {
+        var client = SecurityClient.fixture()
+        client.certificates = { _ in throw Refusal() }
+        client.untrustCertificate = { _, _ in throw Refusal() }
+        let model = CertificatesModel(account: Fixtures.account, client: client)
+        await model.reload()
+        #expect(model.error == "refused")
+        #expect(model.isLoaded && model.entries.isEmpty)
+        model.error = nil
+        await model.untrust("example.org")
+        #expect(model.error == "refused")
+    }
+
+    @Test func aRefusedAnswerLeavesTheQuestionOpen() async {
+        var client = SecurityClient.fixture(question: Fixtures.certificateQuestion)
+        client.answer = { _, _ in throw Refusal() }
+        let prompt = CertificatePromptModel(question: Fixtures.certificateQuestion, client: client)
+        await prompt.answer(.trust)
+        #expect(prompt.error == "refused")
+        #expect(!prompt.isDone && !prompt.isWorking)
+    }
+}
+
+@MainActor
+struct ChatSecurityWritesTests {
+    @Test func aRoomsMemberIsKnownByTheirAddress() async {
+        let model = ChatSecurityModel(chat: room, client: .fixture())
+        await model.reload()
+        #expect(model.members.map(\.id) == model.members.map(\.jid))
+    }
+
+    @Test func resettingTheSessionsGoesToTheClientAndARefusalIsSaid() async {
+        let log = Log()
+        var client = SecurityClient.fixture()
+        client.resetSessions = { chat in
+            log.calls.append(chat.jid)
+            if chat == room { throw Refusal() }
+        }
+        let model = ChatSecurityModel(chat: alice, client: client)
+        await model.resetSessions()
+        #expect(model.error == nil)
+        #expect(model.isLoaded, "read again after")
+        let refused = ChatSecurityModel(chat: room, client: client)
+        await refused.resetSessions()
+        #expect(refused.error == "refused")
+        #expect(log.calls == [alice.jid, room.jid])
+    }
+
+    @Test func aCancelledWriteSaysNothing() async {
+        var client = SecurityClient.fixture()
+        client.setMode = { _, _ in throw CancellationError() }
+        let model = ChatSecurityModel(chat: room, client: client)
+        await model.setMode(.modern)
+        #expect(model.error == nil)
+        #expect(!model.isLoaded, "nothing read again")
+    }
+}

@@ -31,6 +31,17 @@ struct AccountModelTests {
         #expect(!model.isNicknameChanged)
     }
 
+    @Test func aStatusIsChangedOnceItsWordsDifferFromWhatIsSaved() async {
+        let model = await model()
+        #expect(!model.isStatusChanged)
+        model.statusDraft += "  "
+        #expect(!model.isStatusChanged, "spaces around are no change")
+        model.statusDraft = "Out walking"
+        #expect(model.isStatusChanged)
+        await model.saveStatus()
+        #expect(!model.isStatusChanged)
+    }
+
     @Test func whatNeedsTheServerWaitsForTheConnection() async {
         // The second fixture account is reconnecting.
         let model = await model("me@work.example.com")

@@ -106,3 +106,23 @@ struct OggOpusTests {
         #expect(OggOpus.samples(Data([0xFC, 0x02])) == 960, "CELT 20 ms, code 3, two frames of 10 ms")
     }
 }
+
+struct FormWordsTests {
+    @Test func aFieldKindIsReadFromItsWireWordAndAnUnknownOneIsText() {
+        let words = ["fixed", "boolean", "text-multi", "jid-multi", "list-single", "list-multi", "text-private", "jid-single", "hidden", "text-single", "strange"]
+        #expect(words.map { FormField.Kind($0) } == [.fixed, .boolean, .textMulti, .jidMulti, .listSingle, .listMulti, .textPrivate, .jidSingle, .hidden, .text, .text])
+    }
+
+    @Test func onlyTheMultiKindsTakeSeveralValues() {
+        #expect([FormField.Kind.textMulti, .jidMulti, .listMulti].allSatisfy { $0.isMulti })
+        #expect(![FormField.Kind.listSingle, .text, .boolean].contains { $0.isMulti })
+    }
+
+    @Test func aFieldIsKnownByItsVariable() {
+        #expect(FormField(variable: "username", kind: .text).id == "username")
+    }
+
+    @Test func aMuteLastsItsSecondsAndForeverHasNone() {
+        #expect(MuteDuration.allCases.map(\.seconds) == [3600, 28800, 86400, nil])
+    }
+}

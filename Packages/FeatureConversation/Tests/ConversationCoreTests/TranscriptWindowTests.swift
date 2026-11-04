@@ -287,6 +287,146 @@ struct TranscriptWindowTests {
     }
 }
 
+/// A request of one direction held until the test lets it go.
+@MainActor
+private final class Gate {
+    var waiting: CheckedContinuation<Void, Never>?
+
+    func wait() async {
+        await withCheckedContinuation { waiting = $0 }
+    }
+
+    func open() {
+        waiting?.resume()
+        waiting = nil
+    }
+}
+
+@MainActor
+struct TranscriptWindowEdgeTests {
+    @Test func aReplyToARowShownLightsItWithoutAsking() async {
+        let backend = Backend()
+        let window = TranscriptWindow(chat: chat, client: backend.client)
+        await window.open()
+        var answer = row(201)
+        answer.reply = Reply(key: key(170), author: "Alice", authorJID: Fixtures.alice.jid, preview: MessagePreview(text: "line 170"))
+        let asked = backend.asked.count
+        await window.jump(to: .reply(of: answer))
+        #expect(window.highlight == key(170))
+        #expect(backend.asked.count == asked)
+    }
+
+    @Test func aJumpCancelsAPageStillOutAndThatPageIsDroppedWhenItComes() async {
+        let backend = Backend()
+        let gate = Gate()
+        var client = backend.client
+        let history = client.history
+        client.history = { chat, page, direction in
+            if direction == .older { await gate.wait() }
+            return try await history(chat, page, direction)
+        }
+        let window = TranscriptWindow(chat: chat, client: client)
+        await window.open()
+        let older = Task { await window.loadOlder() }
+        while gate.waiting == nil { await Task.yield() }
+        await window.jump(to: .key(key(170)))
+        #expect(backend.cancelled.isEmpty, "a row shown is only lit")
+        await window.jump(to: .key(key(20)))
+        #expect(backend.cancelled == [.older])
+        let landed = window.messages.map(\.key)
+        gate.open()
+        await older.value
+        #expect(window.messages.map(\.key) == landed, "the cancelled page does not go in")
+    }
+
+    @Test func aCatchUpWithNothingShownReadsTheNewestPage() async {
+        let backend = Backend()
+        backend.store = []
+        let window = TranscriptWindow(chat: chat, client: backend.client)
+        await window.open()
+        #expect(window.messages.isEmpty)
+        backend.store = rows(1 ... 3)
+        await window.handle(.catchUpDone(stored: 0, ofChat: true))
+        #expect(backend.asked.last == .initial)
+        #expect(window.messages.map(\.key) == (1 ... 3).map(key))
+    }
+
+    @Test func aCatchUpBehindTheTailAsksForWhatCameAfter() async {
+        let backend = Backend()
+        let window = TranscriptWindow(chat: chat, client: backend.client)
+        await window.open()
+        backend.store += rows(201 ... 203)
+        await window.handle(.tail(key(203)))
+        await window.handle(.catchUpDone(stored: 0, ofChat: true))
+        #expect(backend.asked.last == .catchUp)
+        #expect(window.messages.last?.key == key(203))
+        #expect(window.change == .appended)
+
+        let asked = backend.asked.count
+        await window.handle(.catchUpDone(stored: 0, ofChat: true))
+        #expect(backend.asked.count == asked, "at the tail it vouched for, nothing more to ask")
+    }
+
+    @Test func aCatchUpPageThatStopsShortOfTheTailReadsTheNewestInstead() async {
+        let backend = Backend()
+        let window = TranscriptWindow(chat: chat, client: backend.client)
+        await window.open()
+        backend.store += rows(201 ... 260)
+        await window.handle(.tail(key(260)))
+        await window.handle(.catchUpDone(stored: 0, ofChat: true))
+        #expect(Array(backend.asked.suffix(2)) == [.catchUp, .fresh])
+        #expect(window.messages.map(\.key) == (211 ... 260).map(key), "no hole between 250 and 260")
+        #expect(window.change == .reset)
+    }
+
+    @Test func anEmptyNewestPageLeavesTheWindowAlone() async {
+        let backend = Backend()
+        let window = TranscriptWindow(chat: chat, client: backend.client)
+        await window.open()
+        let shown = window.messages
+        backend.store = []
+        await window.resetToBottom()
+        #expect(window.messages == shown)
+
+        let empty = Backend()
+        empty.store = []
+        let fresh = TranscriptWindow(chat: chat, client: empty.client)
+        await fresh.resetToBottom()
+        #expect(fresh.atTail && fresh.messages.isEmpty)
+    }
+
+    @Test func aClearedChatEmptiesTheWindowAtItsTail() async {
+        let backend = Backend()
+        let window = TranscriptWindow(chat: chat, client: backend.client)
+        await window.open()
+        await window.jump(to: .key(key(20)))
+        #expect(!window.atTail)
+        await window.handle(.cleared)
+        #expect(window.messages.isEmpty)
+        #expect(window.atTail && window.olderExhausted)
+        #expect(window.change == .reset)
+    }
+
+    @Test func aConfirmationUnderTheSameStampOnlyUpdatesTheDelivery() async {
+        let backend = Backend()
+        let window = TranscriptWindow(chat: chat, client: backend.client)
+        await window.open()
+        let order = window.messages.map(\.key)
+        await window.handle(.confirmed(key(200), newKey: 0, DeliveryChange(remote: "received")))
+        #expect(window.messages.last?.delivery == .delivered)
+        await window.handle(.confirmed(key(200), newKey: key(200), DeliveryChange(remote: "displayed")))
+        #expect(window.messages.last?.delivery == .read)
+        #expect(window.messages.map(\.key) == order)
+        #expect(window.change == .inPlace)
+    }
+
+    @Test func twoReportsOfOneRowAreOneRowTheLaterWinning() {
+        var later = row(2)
+        later.body = "edited"
+        #expect(TranscriptWindow.sorted([row(3), row(2), later, row(1)]).map(\.body) == ["line 1", "edited", "line 3"])
+    }
+}
+
 @MainActor
 private final class Flag {
     var on = true

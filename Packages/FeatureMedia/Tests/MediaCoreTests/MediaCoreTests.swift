@@ -83,3 +83,90 @@ struct MediaViewerTests {
         #expect(zip(model.items, model.items.dropFirst()).allSatisfy { $0.date <= $1.date }, "oldest first")
     }
 }
+
+private struct Refusal: LocalizedError {
+    var errorDescription: String? { "refused" }
+}
+
+/// How many pages the client was asked for.
+@MainActor
+private final class Counter {
+    var count = 0
+}
+
+@MainActor
+struct MediaPagingTests {
+    @Test func theGalleryIsCutByMonthAndKnowsWhenATabIsRead() async {
+        let model = MediaGalleryModel(chat: chat, client: .fixture())
+        #expect(!model.isLoaded)
+        #expect(model.sections.isEmpty)
+        await model.load()
+        #expect(model.isLoaded)
+        #expect(model.sections.map(\.id) == model.sections.map(\.month))
+        #expect(model.sections.flatMap(\.items) == model.shown)
+    }
+
+    @Test func aPageMoreOnlyNearTheEnd() async throws {
+        let model = MediaGalleryModel(chat: chat, client: .fixture())
+        await model.load()
+        let first = try #require(model.shown.first)
+        await model.loadMore(after: first)
+        #expect(model.shown.count == 24)
+        let last = try #require(model.shown.last)
+        await model.loadMore(after: last)
+        #expect(model.shown.count > 24)
+    }
+
+    @Test func aTabThatCannotBeReadIsSaidAndShownEmpty() async {
+        var client = MediaClient.fixture()
+        client.page = { _, _, _ in throw Refusal() }
+        let model = MediaGalleryModel(chat: chat, client: client)
+        await model.load()
+        #expect(model.error == "refused")
+        #expect(model.isLoaded && model.shown.isEmpty)
+    }
+
+    @Test func aMessageFurtherBackThanThePagesKeepsTheViewerToItsOwn() async throws {
+        let message = try #require(Fixtures.gallery.first { $0.attachments.first?.kind == .image })
+        let model = MediaViewerModel(chat: chat, client: .fixture(), message: message, index: 0)
+        await model.locate(pages: 1)
+        #expect(model.items.count == 1)
+        #expect(model.current?.message.key == message.key)
+    }
+
+    @Test func aChatThatCannotBeReadKeepsTheViewerToItsOwnAndAsksNoMore() async throws {
+        let asked = Counter()
+        var client = MediaClient.fixture()
+        client.page = { _, _, _ in
+            asked.count += 1
+            throw Refusal()
+        }
+        let message = try #require(Fixtures.gallery.last { $0.attachments.first?.kind == .image })
+        let model = MediaViewerModel(chat: chat, client: client, message: message, index: 0)
+        await model.locate()
+        #expect(model.items.count == 1)
+        await model.loadOlder(near: model.items[0].id)
+        #expect(asked.count == 1)
+    }
+
+    @Test func theOldestPageReachedEndsTheAsking() async {
+        let asked = Counter()
+        var client = MediaClient.fixture()
+        let fixture = client.page
+        client.page = { chat, kind, before in
+            asked.count += 1
+            return try await fixture(chat, kind, before)
+        }
+        let gallery = MediaGalleryModel(chat: chat, client: .fixture())
+        await gallery.load()
+        while true {
+            let before = gallery.shown.count
+            await gallery.loadMore()
+            if gallery.shown.count == before { break }
+        }
+        let model = MediaViewerModel(chat: chat, client: client, items: gallery.shown, selection: gallery.shown.last?.id)
+        await model.loadOlder(near: model.items[0].id)
+        await model.loadOlder(near: model.items[0].id)
+        #expect(asked.count == 1, "nothing older: not asked again")
+    }
+}

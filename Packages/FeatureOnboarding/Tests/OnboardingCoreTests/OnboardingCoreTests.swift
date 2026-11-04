@@ -297,3 +297,213 @@ struct RegistrationModelTests {
         #expect(model.state == .failed("That is not a server name."))
     }
 }
+
+private struct Refusal: LocalizedError {
+    let errorDescription: String?
+}
+
+/// A value the client's closures change and the test reads.
+@MainActor
+private final class Box<Value> {
+    var value: Value
+    init(_ value: Value) { self.value = value }
+}
+
+@MainActor
+private func eventually(_ done: () -> Bool) async {
+    for _ in 0..<1000 where !done() { await Task.yield() }
+}
+
+@MainActor
+struct OAuthTests {
+    @Test func aProviderFailingOtherwiseIsSaidAndThePasswordStaysHidden() async {
+        var client = OnboardingClient.fixture()
+        client.oauthBegin = { _, _ in throw Refusal(errorDescription: "The network connection was lost") }
+        let model = SignInModel(client: client)
+        model.address = "testman001"
+        await model.beginOAuth()
+        #expect(model.oauth == .failed("The network connection was lost"))
+        #expect(!model.showsPassword)
+    }
+
+    @Test func thePageComingBackSignsInTheAccountItNames() async throws {
+        let finished = Box<[String]>([])
+        var client = OnboardingClient.fixture()
+        client.oauthFinish = { _, _ in "TestMan001@another.im" }
+        client.watch = { _ in AsyncStream { $0.yield(.state("binding")); $0.yield(.connected); $0.finish() } }
+        client.finish = { finished.value.append($0) }
+        let model = SignInModel(client: client)
+        model.address = "testman001"
+        await model.finishOAuth(try #require(URL(string: "im.another.messenger:/oauth?code=c")))
+        #expect(model.oauth == .idle)
+        #expect(model.signedIn == "TestMan001@another.im")
+        #expect(finished.value == ["TestMan001@another.im"])
+    }
+
+    @Test func aPageThatFailsAfterItCameBackRemovesOnlyAnAccountItAdded() async throws {
+        let removed = Box<[String]>([])
+        var client = OnboardingClient.fixture()
+        client.accounts = { [Account(jid: "old@another.im", name: "old")] }
+        client.oauthFinish = { _, _ in "Old@another.im" }
+        client.watch = { _ in AsyncStream { $0.yield(.authFailed); $0.finish() } }
+        client.remove = { removed.value.append($0) }
+        let model = SignInModel(client: client)
+        model.address = "testman001"
+        let url = try #require(URL(string: "im.another.messenger:/oauth?code=c"))
+        await model.finishOAuth(url)
+        #expect(model.banner == .auth)
+        #expect(removed.value.isEmpty, "the account was here before")
+
+        client.oauthFinish = { _, _ in throw Refusal(errorDescription: "invalid_grant") }
+        let refused = SignInModel(client: client)
+        refused.address = "testman001"
+        await refused.finishOAuth(url)
+        #expect(refused.oauth == .failed("invalid_grant"))
+    }
+
+    @Test func aPageForAnAccountAlreadyHereOrNoAddressSignsNothingIn() async throws {
+        let asked = Box(0)
+        var client = OnboardingClient.fixture()
+        client.accounts = { [Account(jid: "testman001@another.im", name: "testman001")] }
+        client.oauthFinish = { jid, _ in
+            asked.value += 1
+            return jid
+        }
+        let url = try #require(URL(string: "im.another.messenger:/oauth?code=c"))
+        let model = SignInModel(client: client)
+        await model.finishOAuth(url)
+        #expect(model.oauth == .idle, "no address: nothing to finish")
+        model.address = "testman001"
+        await model.finishOAuth(url)
+        #expect(model.oauth == .idle)
+        #expect(model.banner == .exists(enabled: true))
+        #expect(asked.value == 0)
+    }
+}
+
+@MainActor
+struct SignInFailureTests {
+    @Test func accountsThatCannotBeReadStopTheSignInAndSaySo() async {
+        let sent = Box(0)
+        var client = OnboardingClient.fixture()
+        client.accounts = { throw Refusal(errorDescription: "the store is locked") }
+        client.signIn = { _, _, _ in
+            sent.value += 1
+            return AsyncStream { $0.finish() }
+        }
+        let model = SignInModel(client: client)
+        model.passwordMode = true
+        model.address = "testman001"
+        model.password = "any"
+        await model.signInWithPassword()
+        #expect(model.banner == .other("the store is locked"))
+        #expect(sent.value == 0)
+    }
+
+    @Test func aLinkTheBackendRefusesIsSaidInItsWords() async {
+        var client = OnboardingClient.fixture()
+        client.signInWithLink = { _ in throw Refusal(errorDescription: "the token expired") }
+        let model = SignInModel(client: client)
+        #expect(await model.signIn(link: "xmpp:me@example.org?login;token=t") == "Could not sign in with the code: the token expired")
+        #expect(!model.isBusy)
+    }
+
+    @Test func aLinksFragmentIsNoPartOfItsAccount() {
+        #expect(SignInModel.account(inLink: "xmpp:me@example.org?login;token=t#me@other.org") == "me@example.org")
+        #expect(SignInModel.account(inLink: "xmpp:#me@example.org?login") == nil)
+    }
+}
+
+@MainActor
+struct RegistrationFlowTests {
+    @Test func aServerAskedLeadsByItsEventsToTheFormAndTheAccount() async {
+        let model = RegistrationModel(client: .fixture())
+        await model.ask()
+        await eventually { model.form?.fields.contains { $0.media != nil } == true }
+        #expect(model.state == .ready)
+        #expect(model.challenges == ["captcha", "pow"])
+        model.answers = ["username": ["newbie"], "password": ["secret"], RegistrationModel.repeatVariable: ["secret"], "ocr": ["x7k2"]]
+        await model.submit()
+        await eventually { model.state == .registered }
+        #expect(model.created?.jid == "newbie@another.im")
+    }
+
+    @Test func aRetryAsksAgainKeepingWhatWasTyped() async {
+        let starts = Box(0)
+        let events = AsyncStream.makeStream(of: RegistrationEvent.self)
+        var client = OnboardingClient.fixture()
+        client.registerEvents = { _ in events.stream }
+        client.registerStart = { _, _ in
+            starts.value += 1
+            events.continuation.yield(.form(challenges: [], challenge: ""))
+        }
+        let model = RegistrationModel(client: client)
+        await model.ask()
+        await eventually { model.state == .ready }
+        model.answers["username"] = ["mine"]
+        await model.retry()
+        #expect(model.state == .asking)
+        await eventually { model.state == .ready }
+        #expect(starts.value == 2)
+        #expect(model.answers["username"] == ["mine"])
+    }
+
+    @Test func theChosenChallengeIsToldToTheServer() async {
+        let told = Box<[String]>([])
+        var client = OnboardingClient.fixture()
+        client.registerChallenge = { _, which in told.value.append(which) }
+        let model = RegistrationModel(client: client)
+        await model.setChallenge("pow")
+        #expect(model.usesProofOfWork)
+        #expect(told.value == ["pow"])
+    }
+
+    @Test func aCancelledRegistrationHearsNoMore() async {
+        let cancelled = Box(0)
+        let events = AsyncStream.makeStream(of: RegistrationEvent.self)
+        var client = OnboardingClient.fixture()
+        client.registerEvents = { _ in events.stream }
+        client.registerStart = { _, _ in }
+        client.registerCancel = { _ in cancelled.value += 1 }
+        let model = RegistrationModel(client: client)
+        await model.ask()
+        // The listener waits on the events by now.
+        for _ in 0..<100 { await Task.yield() }
+        await model.cancel()
+        #expect(cancelled.value == 1)
+        events.continuation.yield(.failure("too late"))
+        for _ in 0..<100 { await Task.yield() }
+        #expect(model.state == .asking)
+    }
+
+    @Test func theServersPrefillAnswersAFieldNobodyTyped() async {
+        var client = OnboardingClient.fixture()
+        client.registerForm = { _ in
+            DataForm(fields: [
+                FormField(variable: "FORM_TYPE", kind: .hidden, values: ["jabber:iq:register"]),
+                FormField(variable: "username", kind: .text, label: "Username", values: ["suggested"])
+            ])
+        }
+        let model = RegistrationModel(client: client)
+        await model.handle(.form(challenges: [], challenge: ""))
+        #expect(model.answers == ["username": ["suggested"]], "a hidden field is not an answer")
+    }
+
+    @Test func aFormThatCannotBeFetchedFails() async {
+        var client = OnboardingClient.fixture()
+        client.registerForm = { _ in throw Refusal(errorDescription: "service unavailable") }
+        let model = RegistrationModel(client: client)
+        await model.handle(.form(challenges: [], challenge: ""))
+        #expect(model.state == .failed("service unavailable"))
+        await model.handle(.failure("conflict"))
+        #expect(model.state == .failed("conflict"))
+    }
+
+    @Test func anAccountMadeWithoutAUsernameCannotSignIn() async {
+        let model = RegistrationModel(client: .fixture())
+        await model.handle(.success)
+        #expect(model.state == .registered)
+        #expect(model.problem == .noUsername)
+        #expect(model.created == nil)
+    }
+}

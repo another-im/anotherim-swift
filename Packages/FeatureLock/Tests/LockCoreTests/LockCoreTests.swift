@@ -43,6 +43,7 @@ private final class Backend {
     var unlocks: [String] = []
     var systemUnlocks = 0
     var resets = 0
+    var resetError: String?
     var setUpError: String?
     var unlockOutcome: (String) -> PinUnlockOutcome = { $0 == Fixtures.pin ? .opened : .refused("incorrect pin") }
     var systemError: String?
@@ -62,7 +63,7 @@ private final class Backend {
                 return self.unlockOutcome(pin)
             },
             unlockWithSystem: { _ in self.systemUnlocks += 1; return self.systemError },
-            reset: { self.resets += 1; return nil }
+            reset: { self.resets += 1; return self.resetError }
         )
     }
 }
@@ -225,5 +226,17 @@ struct LockModelTests {
         await model.reset()
         #expect(backend.resets == 1)
         #expect(PinAttempts(defaults: defaults).failures == 0)
+    }
+
+    @Test func aResetThatFailsIsSaidAndKeepsTheMisses() async {
+        backend.resetError = "the store could not be removed"
+        let model = model(.unlock)
+        await type("000001", into: model)
+        let refusals = model.refusals
+        await model.reset()
+        #expect(model.problem == .other("the store could not be removed"))
+        #expect(model.refusals == refusals + 1)
+        #expect(PinAttempts(defaults: defaults).failures == 1)
+        #expect(!model.isBusy)
     }
 }

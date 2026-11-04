@@ -313,6 +313,73 @@ struct RoomAndActionTests {
     }
 }
 
+/// A value the client's closures change and the test reads.
+@MainActor
+private final class Box<Value> {
+    var value: Value
+    init(_ value: Value) { self.value = value }
+}
+
+@MainActor
+struct ConversationModelEdgeTests {
+    @Test func theWordsGoOutAsADraftWhenTheScreenGoes() async {
+        let saved = Box<[String]>([])
+        var client = ConversationClient.fixture()
+        client.saveDraft = { _, text in saved.value.append(text) }
+        let model = ConversationModel(chat: chat, client: client)
+        let running = Task { await model.run() }
+        defer { running.cancel() }
+        while model.window.messages.isEmpty { await Task.yield() }
+        model.textChanged("see you at")
+        model.close()
+        for _ in 0..<100 where saved.value.isEmpty { await Task.yield() }
+        #expect(saved.value == ["see you at"])
+    }
+
+    @Test func typingGoesByItselfWhenItsTimeIsUp() async throws {
+        let start = Fixtures.now
+        let clock = Clock(start)
+        let model = ConversationModel(chat: chat, client: .fixture(), now: { clock.now })
+        await model.handle(.chatState(nick: nil, state: "composing"))
+        await model.handle(.chatState(nick: nil, state: "paused"))
+        // Just before the three seconds are up, someone else's state makes it look again.
+        clock.now = start.addingTimeInterval(2.99)
+        await model.handle(.chatState(nick: "x", state: "gone"))
+        #expect(model.typing == [""])
+        clock.now = start.addingTimeInterval(4)
+        for _ in 0..<200 where !model.typing.isEmpty {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(model.typing.isEmpty)
+    }
+
+    @Test func aLinksPreviewIsFetchedOnceWhenAsked() async throws {
+        let fetched = Box<[URL]>([])
+        var client = ConversationClient.fixture()
+        client.attachesLinkPreviews = { true }
+        client.previewLink = { _, url in
+            fetched.value.append(url)
+            return LinkPreview(url: url, title: "Example")
+        }
+        let model = ConversationModel(chat: chat, client: client)
+        await model.showPreview()
+        #expect(fetched.value.isEmpty, "no link, nothing to fetch")
+        model.textChanged("look https://example.org")
+        await model.showPreview()
+        await model.showPreview()
+        #expect(model.linkPreview?.title == "Example")
+        #expect(fetched.value == [try #require(URL(string: "https://example.org"))])
+        #expect(!model.isFetchingPreview)
+    }
+
+    @Test func theFilePickerIsOfferedAsTheSettingSays() {
+        var client = ConversationClient.fixture()
+        #expect(ConversationModel(chat: chat, client: client).filesAllowed)
+        client.filesAllowed = { false }
+        #expect(!ConversationModel(chat: chat, client: client).filesAllowed)
+    }
+}
+
 @MainActor
 private final class Clock {
     var now: Date

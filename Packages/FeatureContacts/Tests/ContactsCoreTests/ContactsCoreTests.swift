@@ -123,3 +123,70 @@ struct ContactsModelTests {
         #expect(written == ["Family", "Hike"])
     }
 }
+
+private struct Refusal: LocalizedError {
+    var errorDescription: String? { "refused" }
+}
+
+/// What the client was asked, in order.
+@MainActor
+private final class Log {
+    var calls: [String] = []
+}
+
+@MainActor
+struct ContactsEdgeTests {
+    @Test func theAccountsAreTheRostersInTheirOrder() async {
+        let model = ContactsModel(client: .fixture(rosters: [
+            AccountContacts(account: work, contacts: []), AccountContacts(account: Fixtures.account, contacts: [])
+        ]))
+        await model.reload()
+        #expect(model.accounts == [work, Fixtures.account])
+        #expect(model.isEmpty)
+    }
+
+    @Test func rostersThatCannotBeReadAreSaidAndACancelledReadIsNot() async {
+        let failure = Box<any Error>(CancellationError())
+        var client = ContactsClient.fixture()
+        client.contacts = { throw failure.value }
+        let model = ContactsModel(client: client)
+        await model.reload()
+        #expect(!model.isLoaded && model.error == nil)
+        failure.value = Refusal()
+        await model.reload()
+        #expect(model.error == "refused")
+        #expect(model.isLoaded)
+        #expect(model.requests.count == Fixtures.requests.count, "the requests are read all the same")
+    }
+
+    @Test func aPictureIsFetchedAgainForTheContactsAccount() async {
+        let log = Log()
+        var client = ContactsClient.fixture()
+        client.refreshAvatar = { chat in log.calls.append("\(chat.account) \(chat.jid)") }
+        let model = ContactsModel(client: client)
+        await model.refreshAvatar(Contact(jid: "ann@example.org", name: "Ann"), account: work)
+        #expect(log.calls == ["\(work) ann@example.org"])
+    }
+
+    @Test func aCancelledWriteSaysNothingAndReadsNothing() async {
+        let reads = Box(0)
+        var client = ContactsClient.fixture()
+        let contacts = client.contacts
+        client.contacts = {
+            reads.value += 1
+            return try await contacts()
+        }
+        client.remove = { _ in throw CancellationError() }
+        let model = ContactsModel(client: client)
+        await model.remove(Contact(jid: "ann@example.org", name: "Ann"), account: Fixtures.account)
+        #expect(model.error == nil)
+        #expect(reads.value == 0)
+    }
+}
+
+/// A value the client's closures change and the test reads.
+@MainActor
+private final class Box<Value> {
+    var value: Value
+    init(_ value: Value) { self.value = value }
+}

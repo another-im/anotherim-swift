@@ -113,6 +113,33 @@ struct DraftSyncTests {
         #expect(DraftSync.date(fromStamp: "") == nil)
     }
 
+    @Test func anIncomingDraftWithTheFieldsWordsIsTakenAsPublished() async {
+        let (sync, clock, published) = make()
+        sync.onText(acc: acc, jid: reed, text: "same")
+        #expect(sync.incoming(acc: acc, jid: reed, text: "same", stamp: stamp(clock.date), isOpen: true) == nil)
+        clock.advance(by: delay + 0.05)
+        await settle()
+        #expect(published.calls.isEmpty, "the other device has these words already")
+    }
+
+    @Test func anIncomingDraftOlderThanTheLastEditLosesToIt() async {
+        let (sync, clock, published) = make()
+        sync.onText(acc: acc, jid: reed, text: "mine")
+        #expect(sync.incoming(acc: acc, jid: reed, text: "theirs", stamp: stamp(clock.date.addingTimeInterval(-60)), isOpen: false) == nil)
+        clock.advance(by: delay + 0.05)
+        await settle()
+        #expect(published.calls == ["\(reed):mine"], "the local words go out")
+    }
+
+    @Test func theOpenChatKeepsItsWordsWhileThePersonTypes() {
+        let (sync, clock, _) = make()
+        sync.onText(acc: acc, jid: reed, text: "mine")
+        clock.advance(by: 1)
+        let newer = stamp(clock.date.addingTimeInterval(1))
+        #expect(sync.incoming(acc: acc, jid: reed, text: "theirs", stamp: newer, isOpen: true) == nil)
+        #expect(sync.incoming(acc: acc, jid: reed, text: "theirs", stamp: newer, isOpen: false) == "theirs", "a chat not on screen takes them")
+    }
+
     private func stamp(_ date: Date) -> String {
         date.formatted(.iso8601)
     }

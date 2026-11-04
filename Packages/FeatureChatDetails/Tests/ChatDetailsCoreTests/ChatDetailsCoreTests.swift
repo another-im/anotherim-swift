@@ -201,3 +201,123 @@ struct ChatDetailsModelTests {
         #expect(!shared.canRevokeApproval, "they see us already: that is Stop sharing")
     }
 }
+
+private struct Refusal: LocalizedError {
+    var errorDescription: String? { "refused" }
+}
+
+/// What the client was asked, in order.
+@MainActor
+private final class Log {
+    var calls: [String] = []
+}
+
+@MainActor
+struct ChatDetailsWritesTests {
+    let room = chat("hiking.club@conference.example.org")
+
+    func model(_ chat: ChatID, client: ChatDetailsClient = .fixture()) async -> ChatDetailsModel {
+        let model = ChatDetailsModel(chat: chat, client: client, header: ChatHeader(title: chat.jid))
+        await model.reload()
+        return model
+    }
+
+    @Test func aContactsSharingBlockAndRemovalAreReadBack() async {
+        let eve = await model(chat("eve@example.org"))
+        await eve.setSharing(false)
+        #expect(eve.sharing == .neither)
+        await eve.setBlocked(true)
+        #expect(eve.header.lock == .blocked)
+        #expect(!eve.canCall)
+        await eve.removeContact()
+        #expect(eve.header.stranger)
+        #expect(eve.details.contact?.blocked == true, "removing keeps the block")
+    }
+
+    @Test func aMuteAndTheNotificationsAreReadBack() async {
+        let model = await model(room)
+        await model.mute(.hour)
+        #expect(model.details.mute != nil)
+        await model.setNotify(.all)
+        #expect(model.details.mute == nil)
+        #expect(model.details.notify == .all)
+    }
+
+    @Test func spamTheTimerThePictureAndTheAvatarGoToTheClient() async {
+        let log = Log()
+        var client = ChatDetailsClient.fixture()
+        client.reportSpam = { _ in log.calls.append("spam") }
+        client.setEphemeral = { _, seconds in log.calls.append("ephemeral \(seconds)") }
+        client.setRoomAvatar = { _, image in log.calls.append("avatar \(image?.count ?? -1)") }
+        client.refreshAvatar = { _ in log.calls.append("refresh") }
+        let model = await model(chat(Fixtures.alice.jid), client: client)
+        await model.reportSpam()
+        await model.setEphemeral(86400)
+        await model.setRoomAvatar(Data([1, 2]))
+        await model.setRoomAvatar(nil)
+        await model.refreshAvatar()
+        #expect(log.calls == ["spam", "ephemeral 86400", "avatar 2", "avatar -1", "refresh"])
+    }
+
+    @Test func onlyAOneToOneOffersCommands() async {
+        let log = Log()
+        var client = ChatDetailsClient.fixture()
+        client.commands = { chat in
+            log.calls.append(chat.jid)
+            return [BotCommand(node: "help", name: "Help")]
+        }
+        let hiking = await model(room, client: client)
+        await hiking.loadCommands()
+        #expect(hiking.commands.isEmpty)
+        let me = await model(chat(Fixtures.account), client: client)
+        await me.loadCommands()
+        #expect(me.commands.isEmpty, "nor the chat with ourselves")
+        let bot = await model(chat("bot@example.org"), client: client)
+        await bot.loadCommands()
+        #expect(bot.commands.map(\.node) == ["help"])
+        #expect(log.calls == ["bot@example.org"])
+    }
+
+    @Test func aNewTopicIsReadBackAndTheSameOneGoesNowhere() async {
+        let log = Log()
+        var client = ChatDetailsClient.fixture()
+        let fixture = client.setSubject
+        client.setSubject = { chat, subject in
+            log.calls.append(subject)
+            try await fixture(chat, subject)
+        }
+        let model = await model(room, client: client)
+        await model.setSubject(" Saturday: the ridge, 9:00 at the station ")
+        await model.setSubject(" Sunday instead ")
+        #expect(log.calls == ["Sunday instead"])
+        #expect(model.details.room?.subject == "Sunday instead")
+    }
+
+    @Test func aRemovedRoomClosesThePage() async {
+        let model = await model(room)
+        await model.removeRoom()
+        #expect(model.isGone)
+    }
+
+    @Test func settingsTheRoomWillNotGiveAreSaid() async {
+        var client = ChatDetailsClient.fixture()
+        client.roomForm = { _ in throw Refusal() }
+        let model = await model(room, client: client)
+        #expect(await model.roomForm() == nil)
+        #expect(model.error == "refused")
+    }
+
+    @Test func aCancelledWriteSaysNothingAndDidNotGoThrough() async {
+        var client = ChatDetailsClient.fixture()
+        client.saveRoomForm = { _, _ in throw CancellationError() }
+        let model = await model(room, client: client)
+        #expect(await model.saveRoomForm(["muc#roomconfig_roomname": ["Walkers"]]) == false)
+        #expect(model.error == nil)
+        #expect(!model.isWorking)
+    }
+
+    @Test func aMemberGroupIsKnownByItsRank() async {
+        let model = await model(room)
+        #expect(model.memberGroups.map(\.id) == model.memberGroups.map(\.rank))
+    }
+}

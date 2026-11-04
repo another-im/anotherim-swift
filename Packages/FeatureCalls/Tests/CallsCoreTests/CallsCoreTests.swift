@@ -213,3 +213,118 @@ struct NewCallModelTests {
         #expect(model.client.state().call?.id == first, "a call is under way")
     }
 }
+
+private struct Refusal: LocalizedError {
+    var errorDescription: String? { "refused" }
+}
+
+/// What the client was asked, in order.
+@MainActor
+private final class Log {
+    var calls: [String] = []
+}
+
+@MainActor
+private func eventually(_ done: () -> Bool) async {
+    for _ in 0..<1000 where !done() { await Task.yield() }
+}
+
+@MainActor
+struct CallsLogFollowTests {
+    @Test func theLogIsReadAgainOnEveryChangeAndFollowsWhetherACallIsLive() async {
+        let ticks = AsyncStream.makeStream(of: Void.self)
+        var client = CallsClient.fixture(log: [call(1, .missed), call(2, .ended)])
+        client.historyChanges = { ticks.stream }
+        let model = CallsLogModel(client: client)
+        let following = Task { await model.follow() }
+        defer { following.cancel() }
+        await eventually { model.isLoaded }
+        #expect(model.items.count == 2)
+
+        try? await client.delete(call(2, .ended))
+        ticks.continuation.yield()
+        await eventually { model.items.count == 1 }
+        #expect(model.items.map(\.id) == [call(1, .missed).id])
+
+        client.start(ChatID(account: Fixtures.account, jid: Fixtures.alice.jid), false)
+        await eventually { model.isCallLive }
+        #expect(model.isCallLive)
+        try? await client.perform(.hangUp)
+        await eventually { !model.isCallLive }
+        #expect(!model.isCallLive, "a call over is no call under way")
+    }
+
+    @Test func aDayIsKnownByItsDate() async {
+        let model = CallsLogModel(client: .fixture(log: [call(1, .missed)]))
+        model.calendar = utc
+        await model.reload()
+        #expect(model.days.map(\.id) == [utc.startOfDay(for: Fixtures.now)])
+    }
+
+    @Test func aFailedReadIsSaidAndACancelledOneLeavesTheLogAsItWas() async {
+        let failure = Box<any Error>(CancellationError())
+        var client = CallsClient.fixture(log: [call(1, .missed)])
+        client.history = { _ in throw failure.value }
+        let model = CallsLogModel(client: client)
+        await model.reload()
+        #expect(!model.isLoaded && model.error == nil)
+        failure.value = Refusal()
+        await model.reload()
+        #expect(model.isLoaded && model.error == "refused")
+    }
+
+    @Test func aFailedPageIsSaidAndACancelledOneIsNot() async {
+        let failure = Box<any Error>(CancellationError())
+        var client = CallsClient.fixture()
+        let fixture = client.history
+        client.history = { before in
+            if before != nil { throw failure.value }
+            return try await fixture(before)
+        }
+        let model = CallsLogModel(client: client)
+        await model.reload()
+        await model.loadMore()
+        #expect(model.error == nil && !model.isLoadingMore)
+        failure.value = Refusal()
+        await model.loadMore()
+        #expect(model.error == "refused")
+        #expect(model.items.count == 5)
+    }
+}
+
+@MainActor
+struct CallModelFollowTests {
+    @Test func aCallPlacedElsewhereComesUpOnTheScreen() async {
+        let client = CallsClient.fixture()
+        let model = CallModel(client: client)
+        let following = Task { await model.follow() }
+        defer { following.cancel() }
+        model.isMinimized = true
+        for _ in 0..<10 { await Task.yield() }
+        client.start(ChatID(account: Fixtures.account, jid: Fixtures.alice.jid), true)
+        await eventually { model.isActive }
+        #expect(model.isPresented, "a new call unfolds")
+        #expect(model.state.call?.video == true)
+    }
+
+    @Test func aButtonsActionGoesToTheBackendAndARefusalIsSaid() async {
+        let log = Log()
+        var client = CallsClient.fixture(Fixtures.callsState("audio"))
+        client.perform = { action in
+            log.calls.append("\(action)")
+            throw Refusal()
+        }
+        let model = CallModel(client: client)
+        model.send(.mute)
+        await eventually { model.error != nil }
+        #expect(log.calls == ["mute"])
+        #expect(model.error == "refused")
+    }
+}
+
+/// A value the client's closures change and the test reads.
+@MainActor
+private final class Box<Value> {
+    var value: Value
+    init(_ value: Value) { self.value = value }
+}

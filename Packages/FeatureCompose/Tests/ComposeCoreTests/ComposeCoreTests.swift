@@ -198,3 +198,195 @@ struct ContactRequestTests {
         #expect(model.requests.map(\.jid) == ["stranger@example.com"])
     }
 }
+
+private struct Refusal: LocalizedError {
+    var errorDescription: String? { "refused" }
+}
+
+/// What a client failing, or a second account, does to each screen.
+@MainActor
+struct ComposeFailureTests {
+    @Test func aFailedLoadIsSaidAndTheListStillCountsAsRead() async {
+        var client = ComposeClient.fixture()
+        client.accounts = { throw Refusal() }
+        let model = NewChatModel(client: client)
+        await model.load()
+        #expect(model.error == "refused")
+        #expect(model.isLoaded)
+    }
+
+    @Test func anotherAccountReadsItsOwnContacts() async {
+        let asked = Box<[String]>([])
+        var client = ComposeClient.fixture()
+        client.contacts = { account in
+            asked.value.append(account)
+            if account == "me@work.example.com" { throw Refusal() }
+            return Fixtures.contacts
+        }
+        let model = NewChatModel(client: client)
+        await model.load()
+        await model.choose(account: Fixtures.account)
+        #expect(asked.value == [Fixtures.account], "the chosen one is not read again")
+        await model.choose(account: "me@work.example.com")
+        #expect(model.account == "me@work.example.com")
+        #expect(model.contacts.isEmpty, "the first account's contacts are gone")
+        #expect(model.error == "refused")
+    }
+
+    @Test func aCancelledLookupLeavesNoCheckBehind() async {
+        var client = ComposeClient.fixture()
+        client.lookup = { _, _ in throw CancellationError() }
+        client.resolve = { _, _ in throw CancellationError() }
+        let model = AddContactModel(client: client, account: Fixtures.account, address: "bob@example.org")
+        await model.lookUp()
+        #expect(model.check == .none)
+        model.address = "@alice:matrix.org"
+        await model.lookUp()
+        #expect(model.check == .none)
+    }
+
+    @Test func aCodeThatIsNoLinkIsTakenAsTheAddress() async {
+        let model = AddContactModel(client: .fixture(), account: Fixtures.account)
+        #expect(await model.use("dan@example.org") == nil)
+        #expect(model.address == "dan@example.org")
+    }
+
+    @Test func aRefusedInvitationIsSaid() async {
+        var client = ComposeClient.fixture()
+        client.acceptInvite = { _, _ in throw Refusal() }
+        let model = AddContactModel(client: client, account: Fixtures.account)
+        #expect(await model.use("xmpp:carol@example.org?roster;preauth=t0k") == nil)
+        #expect(model.error == "refused")
+        #expect(!model.isSaving)
+    }
+
+    @Test func aRefusedAddIsSaid() async {
+        let model = AddContactModel(client: .fixture(), account: Fixtures.account, address: "who@nowhere.invalid")
+        #expect(await model.save() == nil)
+        #expect(model.error == "Remote server not found")
+    }
+
+    @Test func aServiceThatDoesNotAnswerListsNoRooms() async {
+        let model = JoinGroupModel(client: .fixture(), account: Fixtures.account)
+        model.service = "conference.nowhere.invalid"
+        await model.browse()
+        #expect(model.rooms == nil)
+        #expect(model.browseError == "Remote server not found")
+        #expect(!model.isBrowsing)
+    }
+
+    @Test func aGroupThatCannotBeMadeIsSaid() async {
+        var client = ComposeClient.fixture()
+        client.contacts = { _ in throw Refusal() }
+        client.createGroup = { _ in throw Refusal() }
+        let model = NewGroupModel(client: client, account: Fixtures.account)
+        await model.load()
+        #expect(model.error == "refused")
+        #expect(model.nick == "Me", "the nick is read all the same")
+        model.name = "Weekend"
+        model.error = nil
+        #expect(await model.create() == nil)
+        #expect(model.error == "refused")
+    }
+
+    @Test func aMembersSelectionIsAsked() async throws {
+        let model = NewGroupModel(client: .fixture(), account: Fixtures.account)
+        await model.load()
+        let alice = try #require(model.contacts.first { $0.jid == "alice@example.org" })
+        #expect(!model.isSelected(alice))
+        model.toggle(alice)
+        #expect(model.isSelected(alice))
+    }
+
+    @Test func aSecondTapTakesARecipientOut() {
+        let alice = Recipient(id: ChatID(account: Fixtures.account, jid: "alice@example.org"), title: "Alice")
+        let model = RecipientPickerModel(recipients: [alice])
+        model.toggle(alice)
+        #expect(model.isSelected(alice))
+        model.toggle(alice)
+        #expect(!model.isSelected(alice))
+    }
+
+    @Test func recipientsThatCannotBeReadAreSaid() async {
+        var client = ComposeClient.fixture()
+        client.recipients = { _ in throw Refusal() }
+        let model = RecipientPickerModel()
+        await model.load(from: client, account: Fixtures.account)
+        #expect(model.error == "refused")
+    }
+}
+
+@MainActor
+struct FindPeopleTests {
+    @Test func theDirectoriesAreAskedWithTheTrimmedText() async {
+        let asked = Box<[String]>([])
+        var client = ComposeClient.fixture()
+        client.findPeople = { _, text in
+            asked.value.append(text)
+            return [PersonHit(jid: "ann@example.org", name: "Ann")]
+        }
+        let model = FindPeopleModel(client: client, account: Fixtures.account)
+        model.query = "  "
+        await model.search()
+        #expect(asked.value.isEmpty && !model.searched, "nothing to ask")
+        model.query = " Ann "
+        await model.search()
+        #expect(asked.value == ["Ann"])
+        #expect(model.hits.map(\.jid) == ["ann@example.org"])
+        #expect(model.searched && !model.isSearching)
+    }
+
+    @Test func aRefusalDropsTheHitsBefore() async {
+        let fails = Box(false)
+        var client = ComposeClient.fixture()
+        client.findPeople = { _, _ in
+            if fails.value { throw Refusal() }
+            return [PersonHit(jid: "ann@example.org", name: "Ann")]
+        }
+        let model = FindPeopleModel(client: client, account: Fixtures.account)
+        model.query = "Ann"
+        await model.search()
+        fails.value = true
+        await model.search()
+        #expect(model.hits.isEmpty)
+        #expect(model.error == "refused")
+        fails.value = false
+        await model.search()
+        #expect(model.error == nil)
+    }
+}
+
+@MainActor
+struct ContactRequestWatchTests {
+    @Test func requestsAreReadAgainOnEveryChangeUntilCancelled() async {
+        let model = ContactRequestsModel(client: .fixture())
+        let watching = Task { await model.watch() }
+        while model.requests.count != 2 { await Task.yield() }
+        await model.watch()
+        #expect(model.requests.count == 2, "a second watch returns at once")
+        // Taken out of the list here, then read again on the client's tick.
+        await model.answer(model.requests[0], accept: false)
+        for _ in 0..<100 { await Task.yield() }
+        #expect(model.requests.map(\.jid) == ["stranger@example.com"])
+        watching.cancel()
+        await watching.value
+    }
+
+    @Test func accountsAreShownWhenRequestsComeToMoreThanOne() async {
+        var client = ComposeClient.fixture()
+        client.requests = { Fixtures.requests + [ContactRequest(account: "me@work.example.com", jid: "x@example.net")] }
+        let model = ContactRequestsModel(client: client)
+        await model.load()
+        #expect(model.showsAccounts)
+        let one = ContactRequestsModel(client: .fixture())
+        await one.load()
+        #expect(!one.showsAccounts)
+    }
+}
+
+/// A value the client's closures change and the test reads.
+@MainActor
+private final class Box<Value> {
+    var value: Value
+    init(_ value: Value) { self.value = value }
+}

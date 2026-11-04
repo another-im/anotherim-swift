@@ -241,6 +241,9 @@ test: $(PACKAGE) project
 	$(XCB) -configuration Debug -destination '$(TEST_DESTINATION)' \
 	    -enableCodeCoverage YES -resultBundlePath $(RESULTS) $(TEST_SIGNING) $(ONLY) test
 	xcrun xccov view --report --json $(RESULTS) > $(COVERAGE)
+	@# xccov leaves a random few package targets out of a report: keep every
+	@# run's, and `make coverage` takes each file's best (clear after big changes).
+	mkdir -p build/coverage-runs && cp $(COVERAGE) build/coverage-runs/$$(date +%Y%m%d-%H%M%S)-$(notdir $(COVERAGE))
 
 ## uitest: the UI scenarios (AnotherIMUITests, the app on fixtures), slow;
 ##   results in build/AnotherIMUITests.xcresult, coverage in build/coverage-ui.json
@@ -254,12 +257,12 @@ test-packages:
 	    d=$${p%/Package.swift}; echo "==> $$d"; swift test --package-path $$d; done
 
 ## coverage: the packages' tests with coverage, then the table per target
-##   (coverage.py), with the app's from the last `make test` if there is one
+##   (coverage.py), with the app's from every `make test`/`uitest` kept in build/coverage-runs
 coverage:
 	@set -e; for p in Packages/*/Package.swift; do \
 	    d=$${p%/Package.swift}; echo "==> $$d"; swift test --package-path $$d --enable-code-coverage --quiet; done
 	@python3 coverage.py $$(for p in Packages/*/Package.swift; do \
-	    swift test --package-path $${p%/Package.swift} --show-codecov-path; done) $$(ls build/coverage.json build/coverage-ui.json 2>/dev/null)
+	    swift test --package-path $${p%/Package.swift} --show-codecov-path; done) $$(ls build/coverage-runs/*.json 2>/dev/null)
 
 ## clean: the generated Xcode project, DerivedData, the archive and results
 clean:

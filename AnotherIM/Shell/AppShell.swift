@@ -532,9 +532,11 @@ private struct Columns: View {
         ChatSecurityView(model: ChatSecurityModel(chat: chat, client: clients.security))
     }
 
-    /// The empty detail column, over the pattern.
+    /// The empty detail column, over the pattern. The whole column: on the
+    /// Mac ContentUnavailableView hugs its label, the pattern with it.
     private func placeholder(_ title: LocalizedStringKey, systemImage: String) -> some View {
         ContentUnavailableView(title, systemImage: systemImage)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background { WallpaperBackground(.pattern).ignoresSafeArea() }
     }
 

@@ -63,6 +63,7 @@ struct TranscriptView: View {
         }
         .onAppear { scroller = proxy }
         }
+        .modifier(SoftTopEdge())
         .environment(\.bubbleWidth, min(width * Bubble.maxWidthFraction, readableWidth))
         .defaultScrollAnchor(.bottom)
         .defaultScrollAnchor(.bottom, for: .sizeChanges)
@@ -288,5 +289,21 @@ private struct RetryRow: View {
         }
         .padding(Space.medium)
         .frame(maxWidth: .infinity)
+    }
+}
+
+/// The Mac's toolbar over the transcript fades into it, as a phone's does:
+/// its own hard edge draws a line under the toolbar.
+private struct SoftTopEdge: ViewModifier {
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        if #available(macOS 26, *) {
+            content.scrollEdgeEffectStyle(.soft, for: .top)
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
     }
 }

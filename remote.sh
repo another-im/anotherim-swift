@@ -45,6 +45,8 @@
 #   openurl <url>              xmpp:, anotherim: or https: link into the simulator
 #   appearance <light|dark>
 #   logs [mac] [minutes]       the app's unified log on the simulator or the Mac (default 5)
+#   sample [ui] [mac] [seconds]  the app's call stacks (sample(1)), for a hang (default 3);
+#                              ui: while AXe reads the accessibility tree
 #
 # `@<major>` before the verb picks the simulator's iOS (default: the newest
 # installed). Every UI change is checked on @18, @26 and @27.
@@ -123,7 +125,7 @@ axe_() {
 }
 
 int() { [[ $1 =~ ^[0-9]+(\.[0-9]+)?$ ]] || die "not a number: $1"; }
-launch_args() { local a; for a in "$@"; do [[ $a =~ ^-?[A-Za-z0-9_.=:/,@-]+$ ]] || die "bad launch argument: $a"; done; }
+launch_args() { local a; for a in "$@"; do [[ $a =~ ^-?[A-Za-z0-9_.=:/,@()-]+$ ]] || die "bad launch argument: $a"; done; }
 
 build_ios() { make_ app-ios BUILD_SIGNING="$ADHOC"; }
 build_mac() { make_ app-macos BUILD_SIGNING="$ADHOC"; }
@@ -335,6 +337,18 @@ for f in walk(json.load(sys.stdin)):
             local m=${1:-5}; [[ $m =~ ^[0-9]+$ ]] || die "logs [minutes]"
             xcrun simctl spawn "$(sim)" log show --last "${m}m" --style compact --info \
                 --predicate "subsystem == \"$BUNDLE_ID\"" ;;
+        sample)
+            # Where a hung main thread spends its time. A simulator app is a Mac
+            # process under its device's directory.
+            # `sample ui`: while AXe reads the accessibility tree, as a UI test's query does.
+            local pid ui=
+            if [ "${1:-}" = ui ]; then shift; ui=1; fi
+            if [ "${1:-}" = mac ]; then shift; pid=$(pgrep -x AnotherIM | head -1)
+            else pid=$(pgrep -f "Devices/$(sim)/.*/AnotherIM.app/AnotherIM( |$)" | head -1); fi
+            [ -n "$pid" ] || die "AnotherIM is not running"
+            int "${1:-3}"
+            [ -n "$ui" ] && { axe_ describe-ui > /dev/null & }
+            sample "$pid" "${1:-3}"; wait ;;
         *) die "unknown verb: $verb" ;;
     esac
 }

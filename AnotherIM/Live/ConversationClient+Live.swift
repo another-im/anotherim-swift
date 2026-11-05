@@ -639,8 +639,10 @@ final class LiveConversations {
             headers[chat, default: [:]][slot] = continuation
             let task = Task { @MainActor [weak self] in
                 guard let runtime = try? self?.env.xmppRuntime() else { return continuation.finish() }
+                // Subscribed before the pull, so its `State` and anything meanwhile reach us.
+                let stream = await runtime.events()
                 await runtime.api.connPull(chat.account, event: "State")
-                for await event in await runtime.events() {
+                for await event in stream {
                     guard let self else { break }
                     guard event.account?.rawValue == chat.account else { continue }
                     let (out, rereadHeader) = self.translate(event.kind, chat: chat)

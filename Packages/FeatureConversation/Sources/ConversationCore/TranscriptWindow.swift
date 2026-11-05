@@ -230,14 +230,14 @@ public final class TranscriptWindow {
             if holdsOlder { heldOlder = page } else { landOlder(page) }
             return
         }
-        let before = messages.count
         apply(page, vouched: true)
         switch direction {
         case .initial:
             atTail = true
             olderExhausted = false
             tailKey = max(tailKey ?? 0, page.map(\.key).max() ?? 0)
-            if before == 0 { changed(.reset) }
+            // A new window even when live rows came before it.
+            changed(.reset)
 
         case .newer:
             if let tailKey, messages.last?.key == tailKey { atTail = true }

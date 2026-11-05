@@ -336,6 +336,25 @@ struct ConversationModelEdgeTests {
         #expect(saved.value == ["see you at"])
     }
 
+    @Test func aMessageThatComesWhileTheFirstPageLoadsIsShown() async {
+        let (events, live) = AsyncStream.makeStream(of: ConversationEvent.self)
+        let page = Box<CheckedContinuation<[MessageItem], Never>?>(nil)
+        var client = ConversationClient.fixture()
+        client.events = { _ in events }
+        client.history = { _, _, _ in await withCheckedContinuation { page.value = $0 } }
+        let model = ConversationModel(chat: chat, client: client)
+        let running = Task { await model.run() }
+        defer { running.cancel() }
+        for _ in 0..<1_000 where page.value == nil { await Task.yield() }
+        live.yield(.new(MessageItem(key: 2_000, ownID: "", sender: Fixtures.alice, body: "still there?")))
+        for _ in 0..<1_000 where model.window.messages.isEmpty { await Task.yield() }
+        #expect(model.window.messages.map(\.key) == [2_000], "shown while the page is still out")
+        page.value?.resume(returning: [MessageItem(key: 1_000, ownID: "", sender: Fixtures.alice, body: "hi")])
+        for _ in 0..<1_000 where model.window.messages.count < 2 { await Task.yield() }
+        #expect(model.window.messages.map(\.key) == [1_000, 2_000])
+        #expect(model.window.change == .reset, "the first page is a new window: the transcript goes to the bottom")
+    }
+
     @Test func typingGoesByItselfWhenItsTimeIsUp() async throws {
         let start = Fixtures.now
         let clock = Clock(start)

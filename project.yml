@@ -64,7 +64,7 @@ settingGroups:
     base:
       PROJECT_NAME: another.im
       MARKETING_VERSION: "1.1.0"
-      CURRENT_PROJECT_VERSION: 94
+      CURRENT_PROJECT_VERSION: 95
   # The Mac app counts its own versions.
   macVersioning:
     base:

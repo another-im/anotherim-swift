@@ -71,7 +71,6 @@ final class AttachmentCipherTests: XCTestCase {
         let secret = try AttachmentCipher.makeSecret()
         let plaintext = Data("a picture, in bytes".utf8)
         let sealed = try AttachmentCipher.seal(plaintext, secret: secret)
-        XCTExpectFailure("AttachmentCipher.open assumes a zero-based Data")
         XCTAssertEqual(try AttachmentCipher.open(sealed, secret: secret), plaintext)
     }
 

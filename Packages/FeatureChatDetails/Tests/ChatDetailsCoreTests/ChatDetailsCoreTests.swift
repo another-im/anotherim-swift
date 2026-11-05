@@ -299,6 +299,19 @@ struct ChatDetailsWritesTests {
         #expect(model.isGone)
     }
 
+    @Test func aRemovalWhileAnotherWriteRunsLeavesThePageOpen() async {
+        let (gate, open) = AsyncStream<Void>.makeStream()
+        var client = ChatDetailsClient.fixture()
+        client.setSubject = { _, _ in for await _ in gate {} }
+        let model = await model(room, client: client)
+        let writing = Task { await model.setSubject("Sunday instead") }
+        while !model.isWorking { await Task.yield() }
+        await model.removeRoom()
+        #expect(!model.isGone)
+        open.finish()
+        await writing.value
+    }
+
     @Test func settingsTheRoomWillNotGiveAreSaid() async {
         var client = ChatDetailsClient.fixture()
         client.roomForm = { _ in throw Refusal() }

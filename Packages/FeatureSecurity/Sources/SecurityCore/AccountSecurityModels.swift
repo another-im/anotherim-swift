@@ -53,6 +53,9 @@ public final class AccountKeysModel {
     public func setTrust(_ device: KeyDevice, _ choice: TrustChoice) async {
         guard device.isSettable, device.trust.choice != choice || (choice == .trusted && !device.verified) else { return }
         await client.setTrust(ChatID(account: account, jid: account), device.device, choice)
+        // Read back here too: a device's page is pushed over the list, whose
+        // `.task` (and so `follow`) stops while it is up.
+        await reload()
     }
 
     public func setAll(_ choice: TrustChoice) async {

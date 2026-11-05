@@ -176,7 +176,7 @@ final class SettingsLiveTests: XCTestCase {
         let url = try await client.exportBackup("correct horse", true)
         XCTAssertTrue(url.lastPathComponent.hasPrefix("another.im-"), url.lastPathComponent)
         XCTAssertEqual(url.pathExtension, "aimbak")
-        XCTAssertEqual(url.deletingLastPathComponent().standardizedFileURL, FileManager.default.temporaryDirectory.standardizedFileURL)
+        XCTAssertEqual(url.deletingLastPathComponent().deletingLastPathComponent().standardizedFileURL, FileManager.default.temporaryDirectory.standardizedFileURL)
         let args = transport.args("storage", "export")
         XCTAssertEqual(args["path"].stringValue, url.path)
         XCTAssertEqual(args["format"].stringValue, "sealed")
@@ -191,6 +191,6 @@ final class SettingsLiveTests: XCTestCase {
         } catch {
             XCTAssertEqual(error as? XMPPError, XMPPError(.backend, "disk full"))
         }
-        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path), "the old file goes first")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path), "a failed export leaves the earlier one")
     }
 }

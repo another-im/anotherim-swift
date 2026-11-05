@@ -1,8 +1,7 @@
 import XCTest
 
 /// New Chat: writing to an address, adding a contact, joining and making a
-/// group, finding people, the requests. Opening a contact's chat from here
-/// leaves the app animating for good (see the report), so it is left out.
+/// group, finding people, the requests.
 @MainActor
 final class ComposeUITests: XCTestCase {
     override func setUp() {
@@ -24,6 +23,15 @@ final class ComposeUITests: XCTestCase {
         search.tap()
         search.typeText("walker@example.org")
         tap(element(app, "compose.writeTo"))
+        shown(element(app, "composer.field"))
+    }
+
+    func testAContactsChatOpens() {
+        // Suspected bug (BACKLOG): a chat opened from New Chat can leave the app animating, and the query times out.
+        XCTExpectFailure("a chat opened from New Chat may never stop animating", options: .nonStrict())
+        let app = launch()
+        openNewChat(app)
+        tap(element(app, "compose.contact.alice@example.org"))
         shown(element(app, "composer.field"))
     }
 
@@ -110,7 +118,7 @@ final class ComposeUITests: XCTestCase {
         let app = launch()
         openNewChat(app)
         tap(element(app, "compose.requests"))
-        tap(button(app, in: "requests.carol@example.net", "Accept"))
+        tap(element(app, "requests.carol@example.net").buttons["Accept"])
         gone(element(app, "requests.carol@example.net"))
     }
 }

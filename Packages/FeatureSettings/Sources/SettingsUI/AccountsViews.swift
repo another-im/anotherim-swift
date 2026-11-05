@@ -174,7 +174,12 @@ struct AccountView: View {
         .navigationBarTitleDisplayMode(.inline)
         #endif
         // Back from any page over it; a page over the account page keeps it set.
-        .onAppear { showsAccount = false }
+        // Back from the page that removed the account: this one goes too
+        // (a dismiss from under a page over it does nothing).
+        .onAppear {
+            showsAccount = false
+            if model.isGone { dismiss() }
+        }
         .disabled(model.isWorking)
         .toolbar {
             if model.isWorking {
@@ -265,6 +270,7 @@ private struct AccountSettingsView: View {
     @Bindable var model: AccountModel
     let client: AccountsClient
     @State private var confirming: Confirmation?
+    @Environment(\.dismiss) private var dismiss
 
     private enum Confirmation: Identifiable {
         case clearHistory, remove, delete
@@ -293,6 +299,7 @@ private struct AccountSettingsView: View {
             }
         }
         .notChangedAlert(model)
+        .onChange(of: model.isGone) { _, gone in if gone { dismiss() } }
         .alert(Text("You will be logged out", bundle: .module), isPresented: $model.pendingDisable) {
             Button(role: .cancel) {} label: { Text("Cancel", bundle: .module) }
             Button(role: .destructive) { Task { await model.confirmDisable() } } label: { Text("Disable Account", bundle: .module) }

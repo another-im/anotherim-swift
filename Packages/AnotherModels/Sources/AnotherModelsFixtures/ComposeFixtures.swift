@@ -29,7 +29,7 @@ extension ComposeClient {
         final class Store: @unchecked Sendable {
             var contacts = Fixtures.contacts
             var requests = Fixtures.requests
-            let ticks = AsyncStream.makeStream(of: Void.self)
+            let ticks = FixtureBroadcast<Void>()
         }
         let store = Store()
         func noServer(_ jid: String) -> Bool { jid.hasSuffix(".invalid") }
@@ -70,10 +70,10 @@ extension ComposeClient {
                 return CreatedGroup(room: "\(local)@conference.example.org", notes: group.members.contains("mallory@example.org") ? ["mallory@example.org: not allowed"] : [])
             },
             requests: { store.requests },
-            requestChanges: { store.ticks.stream },
+            requestChanges: { store.ticks.stream() },
             answer: { request, _ in
                 store.requests.removeAll { $0 == request }
-                store.ticks.continuation.yield()
+                store.ticks.yield()
             }
         )
     }

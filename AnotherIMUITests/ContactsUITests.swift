@@ -107,6 +107,8 @@ final class ContactsUITests: XCTestCase {
         shown(element(app, eve)).press(forDuration: 1.2)
         shown(button(app, "Rename"))
         XCTAssertFalse(button(app, "Ask to See Their Status").exists)
+        // We share ours with Eve: it can be taken back.
+        shown(button(app, "Stop Sharing"))
     }
 
     func testAddingAContact() {

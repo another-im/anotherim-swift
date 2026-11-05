@@ -185,7 +185,8 @@ enum AttachmentNaming {
     /// out; `nil` when nothing usable is left.
     static func sanitizedName(_ value: String?) -> String? {
         guard let value else { return nil }
-        let component = URL(fileURLWithPath: value).lastPathComponent
+        // Not `URL(fileURLWithPath:)`: an empty path there is the working directory.
+        let component = String(value.split(separator: "/").last ?? "")
             .replacingOccurrences(of: "\\", with: "_")
             .replacingOccurrences(of: ":", with: "_")
             .unicodeScalars
@@ -230,8 +231,9 @@ enum AttachmentNaming {
     }
 
     /// The name a row shows and a saved copy gets: the share's own, else the
-    /// URL's last component, else one made from the media type.
-    static func displayName(for attachment: TackyAttachment) -> String {
+    /// URL's last component, else one made from the media type (the share's
+    /// unless one is given, say from the downloaded bytes).
+    static func displayName(for attachment: TackyAttachment, mediaType: String? = nil) -> String {
         if let declared = sanitizedName(attachment.name) {
             return declared
         }
@@ -240,7 +242,7 @@ enum AttachmentNaming {
         {
             return remote
         }
-        let mediaType = self.mediaType(for: attachment)
+        let mediaType = mediaType ?? self.mediaType(for: attachment)
         let fileExtension = UTType(mimeType: mediaType)?.preferredFilenameExtension ?? "bin"
         return "attachment." + fileExtension
     }

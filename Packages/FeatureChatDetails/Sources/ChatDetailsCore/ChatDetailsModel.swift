@@ -202,8 +202,7 @@ public final class ChatDetailsModel {
     }
 
     public func removeRoom() async {
-        await run { await $0.removeRoom(self.chat) }
-        isGone = true
+        if await run({ await $0.removeRoom(self.chat) }) { isGone = true }
     }
 
     // MARK: Running the room

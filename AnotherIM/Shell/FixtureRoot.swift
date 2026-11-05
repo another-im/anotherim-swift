@@ -98,11 +98,6 @@ extension AccountsClient {
     @MainActor
     static func withPages() -> AccountsClient {
         var client = AccountsClient.fixture()
-        // The fixture's one stream reaches one listener; the list and the open account each want it.
-        let ticks = FixtureTicks()
-        let changes = client.changes()
-        Task { for await _ in changes { ticks.tick() } }
-        client.changes = { ticks.stream() }
         let server = client.server
         client.server = { jid in
             var info = try await server(jid)
@@ -144,32 +139,19 @@ extension ChatListClient {
             var tag = tag
             if tag.id.isEmpty { tag.id = "tag-\(store.tags.count + 1)" }
             if let index = store.tags.firstIndex(where: { $0.id == tag.id }) { store.tags[index] = tag } else { store.tags.append(tag) }
-            store.ticks.tick()
+            store.ticks.yield()
         }
         client.removeTag = { id in
             store.tags.removeAll { $0.id == id }
-            store.ticks.tick()
+            store.ticks.yield()
         }
         return client
-    }
-}
-
-/// Ticks told to every listener.
-private final class FixtureTicks: @unchecked Sendable {
-    private var listeners: [AsyncStream<Void>.Continuation] = []
-
-    func stream() -> AsyncStream<Void> {
-        AsyncStream { listeners.append($0) }
-    }
-
-    func tick() {
-        listeners.forEach { $0.yield() }
     }
 }
 
 @MainActor
 private final class FixtureTags {
     var tags: [ChatTag] = []
-    let ticks = FixtureTicks()
+    let ticks = FixtureBroadcast<Void>()
 }
 #endif

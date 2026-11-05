@@ -134,7 +134,9 @@ public final class RegistrationModel {
         guard listening == nil else { return }
         let events = client.registerEvents(token)
         listening = Task { [weak self] in
-            for await event in events {
+            // An event already in the stream when `cancel()` came is the
+            // cancelled session's: its form is not asked for.
+            for await event in events where !Task.isCancelled {
                 await self?.handle(event)
             }
         }

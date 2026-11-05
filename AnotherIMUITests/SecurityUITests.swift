@@ -32,6 +32,8 @@ final class SecurityUITests: XCTestCase {
         openKeys(app)
         tap(element(app, "security.device.201"))
         tap(button(app, in: "security.trust.201", "Trust"))
+        // The page follows the trust that comes back.
+        shown(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '#201' AND NOT (label CONTAINS 'Undecided')")).firstMatch)
         app.navigationBars.buttons["BackButton"].tap()
         shown(app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'security.device.201' AND NOT (label CONTAINS 'Undecided')")).firstMatch)
     }

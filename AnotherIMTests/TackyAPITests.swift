@@ -500,7 +500,6 @@ final class TackyAPITests: XCTestCase {
         XCTAssertEqual(card.given, "Reed")
         XCTAssertEqual(card.family, "Richards")
         XCTAssertEqual(card.nickname, "reed")
-        XCTAssertTrue(card.fetched)
         XCTAssertEqual(transport.last("vcard", "fetch")?.args, ["acc": "ann@example.org", "jid": "reed@example.org"])
 
         // A card without a name reads as empty fields, not as a failure.

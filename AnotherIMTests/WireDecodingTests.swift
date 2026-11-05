@@ -52,16 +52,6 @@ final class WireDecodingTests: XCTestCase {
         XCTAssertNotEqual(service, TackyService(.object(other)), "identities compared by category and type")
     }
 
-    func testACardFromVcardGetSaysWhetherItWasFetched() {
-        let card = VCardInfo(["fn": "Ann Smith", "given": "Ann", "family": "Smith", "nickname": "annie", "fetched": false])
-        XCTAssertEqual(card.fullName, "Ann Smith")
-        XCTAssertEqual(card.given, "Ann")
-        XCTAssertEqual(card.family, "Smith")
-        XCTAssertEqual(card.nickname, "annie")
-        XCTAssertFalse(card.fetched)
-        XCTAssertTrue(VCardInfo(["fetched": 1]).fetched)
-    }
-
     // MARK: - Uploads and files
 
     func testAnUploadSlotPairsItsFlatHeaderListAndDropsAnOddOneOut() {
@@ -227,11 +217,8 @@ final class WireDecodingTests: XCTestCase {
         XCTAssertEqual(AttachmentNaming.sanitizedName("a:b\\c.txt"), "a_b_c.txt")
     }
 
-    // A row with no name has `name == ""`, and `sanitizedName("")` is the last
-    // component of `URL(fileURLWithPath: "")`, the process's working
-    // directory ("/" in the simulator): the URL and the type never get a say.
+    // A row with no name has `name == ""`: the URL and then the type name it.
     func testARowWithNoNameIsNamedFromItsURLElseItsType() {
-        XCTExpectFailure("AttachmentNaming.sanitizedName(\"\") is not nil")
         XCTAssertNil(AttachmentNaming.sanitizedName(""))
         XCTAssertEqual(AttachmentNaming.displayName(for: TackyAttachment(["url": "https://h.example/dir/report.pdf"])), "report.pdf")
         XCTAssertEqual(AttachmentNaming.displayName(for: TackyAttachment(["url": "https://h.example/dir/blob", "mime": "image/png"])), "attachment.png")

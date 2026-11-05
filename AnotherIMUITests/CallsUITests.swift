@@ -105,8 +105,7 @@ final class CallsUITests: XCTestCase {
     func testCallingBackFromTheLog() {
         let app = launch()
         tap(app.tabBars.buttons["Calls"], timeout: 10)
-        // The row's identifier covers its button's (`calls.callBack`): the button by its words.
-        tap(app.buttons.matching(NSPredicate(format: "identifier == 'calls.row' AND label ENDSWITH 'call'")).firstMatch)
+        tap(element(app, "calls.callBack"))
         shown(element(app, "call.status"))
         tap(element(app, "call.end"))
         tap(element(app, "call.close"))
@@ -127,10 +126,11 @@ final class CallsUITests: XCTestCase {
     func testACallIsDeletedFromTheLog() {
         let app = launch()
         tap(app.tabBars.buttons["Calls"], timeout: 10)
-        let first = shown(app.descendants(matching: .any).matching(identifier: "calls.row").firstMatch)
-        let label = first.label
-        first.swipeLeft()
+        let rows = app.descendants(matching: .any).matching(identifier: "calls.row")
+        shown(rows.firstMatch).swipeLeft()
+        let count = rows.count
         tap(button(app, "Delete"))
-        gone(app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'calls.row' AND label == %@", label)).firstMatch)
+        let fewer = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in rows.count == count - 1 }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [fewer], timeout: 5), .completed, "the row is still there")
     }
 }

@@ -123,9 +123,8 @@ final class AttachmentServiceDownloadTests: XCTestCase {
         XCTAssertEqual(gone, .notLoaded, "a file removed from under it is not loaded")
     }
 
-    // The row's name is "" and `AttachmentNaming.sanitizedName("")` is "/",
-    // so the file is kept as ".txt": a hidden file `AttachmentStore.fileURL`
-    // skips, and the next run fetches it again.
+    // The row's name is "": the file is kept under the URL's name, not a
+    // hidden ".txt" that `AttachmentStore.fileURL` would skip.
     func testANamelessShareIsFoundInTheStoreByTheNextRun() async throws {
         let fixture = try await AttachmentFixture.make(self)
         fixture.backend.set("http download", writing(Data("hello".utf8)))
@@ -136,7 +135,6 @@ final class AttachmentServiceDownloadTests: XCTestCase {
             automaticDownloadPolicy: AttachmentAutomaticDownloadPolicy(enabled: false, wifiMaximumByteCount: 0, cellularMaximumByteCount: 0)
         )
         let state = await later.state(of: row, account: me)
-        XCTExpectFailure("a nameless share is stored under a hidden name")
         XCTAssertEqual(loadedFile(state)?.lastPathComponent, "a.txt")
     }
 
@@ -155,6 +153,17 @@ final class AttachmentServiceDownloadTests: XCTestCase {
         XCTAssertEqual(previewURL.lastPathComponent, "preview.jpg")
         let stored = await fixture.store.previewURL(key: AttachmentStore.key(for: row.url), account: me)
         XCTAssertEqual(stored, previewURL)
+    }
+
+    func testAPictureWithNoTypeIsNamedFromItsBytesNotItsKind() async throws {
+        let fixture = try await AttachmentFixture.make(self)
+        let png = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="))
+        fixture.backend.set("http download", writing(png))
+        let row = TackyAttachment(["url": "https://h.example/blob", "type": "image"])
+
+        await fixture.service.fetch(row, account: me, chat: bob, automatic: false)
+        let state = await fixture.service.state(of: row, account: me)
+        XCTAssertEqual(loadedFile(state)?.pathExtension, "png")
     }
 
     func testAnEncryptedShareIsFetchedInItsHTTPSFormAndKeptDecrypted() async throws {

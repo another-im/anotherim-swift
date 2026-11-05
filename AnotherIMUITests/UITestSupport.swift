@@ -51,7 +51,7 @@ extension XCTestCase {
         XCTFail("No way out of \(app.navigationBars.firstMatch)", file: file, line: line)
     }
 
-    /// A button inside a row whose identifier covers the button's own.
+    /// A button by its label among those carrying the identifier (an inline picker's options).
     func button(_ app: XCUIApplication, in row: String, _ label: String) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", row, label)).firstMatch
     }
@@ -119,17 +119,10 @@ extension XCTestCase {
         shown(element(app, "composer.field"), file: file, line: line)
     }
 
-    /// The chat's info, from its header; a phone's 1:1 chat shows no header
-    /// (its calls, lock and search take the bar), so there the lock's keys
-    /// open, pushed over the info, and Back leaves the info.
+    /// The chat's info, from its header.
     func openDetails(_ app: XCUIApplication, _ jid: String, file: StaticString = #filePath, line: UInt = #line) {
         openChat(app, jid, file: file, line: line)
-        let header = element(app, "conversation.header")
-        if header.exists { return header.tap() }
-        tap(element(app, "conversation.lock"), file: file, line: line)
-        let keys = shown(app.navigationBars["Encryption"], file: file, line: line)
-        keys.buttons.firstMatch.tap()
-        gone(keys, file: file, line: line)
+        tap(element(app, "conversation.header"), file: file, line: line)
     }
 
     /// A message bubble by its words.

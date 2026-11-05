@@ -11,6 +11,9 @@ extension ConversationClient {
     @MainActor
     // swiftlint:disable:next function_body_length
     static func live(_ env: AppEnvironment, context: LiveConversations) -> ConversationClient {
+        func wire<T>(_ work: () async throws -> T) async throws -> T {
+            do { return try await work() } catch is CancellationError { throw CancellationError() } catch { throw XMPPError.from(error) }
+        }
 
         return ConversationClient(
             header: { chat in await context.header(chat) },
@@ -109,13 +112,13 @@ extension ConversationClient {
                 await (try? env.api())?.messageForward(chat.account, chat: context.wire(chat), timestamp: message.key, to: to)
             },
             sendFiles: { chat, files, caption in
-                let service = try env.attachmentService()
-                let account = try BareJID(chat.account)
-                let picked = try files.map { file in
-                    try PickedAttachment.file(file.url, name: file.name, declaredMIME: file.mime, temporary: true)
-                }
-                let words = caption.isEmpty ? nil : caption
-                do {
+                try await wire {
+                    let service = try env.attachmentService()
+                    let account = try BareJID(chat.account)
+                    let picked = try files.map { file in
+                        try PickedAttachment.file(file.url, name: file.name, declaredMIME: file.mime, temporary: true)
+                    }
+                    let words = caption.isEmpty ? nil : caption
                     if picked.count > 1, picked.allSatisfy({ $0.mime.hasPrefix("image/") || $0.mime.hasPrefix("video/") }) {
                         try await service.sendAlbum(picked, caption: words, account: account, chat: context.wire(chat))
                     } else {
@@ -126,8 +129,6 @@ extension ConversationClient {
                             try await service.send(one, account: account, chat: context.wire(chat))
                         }
                     }
-                } catch {
-                    throw XMPPError.from(error)
                 }
             },
             sendVoice: { chat, file, duration in
@@ -140,7 +141,7 @@ extension ConversationClient {
                 }
             },
             revisions: { chat, message in
-                let rows = try await env.api().messageRevisions(chat.account, chat: context.wire(chat), timestamp: message.key)
+                let rows = try await wire { try await env.api().messageRevisions(chat.account, chat: context.wire(chat), timestamp: message.key) }
                 return rows.map { Revision(date: Date(microseconds: $0.timestamp), body: $0.body) }
             },
             readers: { chat, message in
@@ -206,10 +207,12 @@ extension ConversationClient {
                 }
             },
             search: { chat, query in
-                let api = try env.api()
-                let tag = context.tag(chat, .jump) + "/search"
-                await api.messageCancel(chat.account, tag: tag)
-                let page = try await api.messageSearch(chat.account, chat: context.wire(chat), query: query, limit: 50, tag: tag)
+                let page = try await wire {
+                    let api = try env.api()
+                    let tag = context.tag(chat, .jump) + "/search"
+                    await api.messageCancel(chat.account, tag: tag)
+                    return try await api.messageSearch(chat.account, chat: context.wire(chat), query: query, limit: 50, tag: tag)
+                }
                 let isRoom = context.isRoom(chat)
                 return page.messages.map { wire in
                     MessageHit(chat: chat, key: wire.timestamp, isRoom: isRoom, preview: MessagePreview(MessageItem(wire, me: chat.account, inRoom: isRoom), inRoom: isRoom))
@@ -352,7 +355,7 @@ extension ConversationClient {
             },
             attachesLinkPreviews: { env.privacySettings.linkPreviews == "always" },
             previewLink: { chat, url in
-                let meta = try await env.api().backend.call(TackyWire.Linkmeta.preview(acc: chat.account, url: url.absoluteString))
+                let meta = try await wire { try await env.api().backend.call(TackyWire.Linkmeta.preview(acc: chat.account, url: url.absoluteString)) }
                 return LinkPreview(
                     url: URL(string: meta.url) ?? url, title: meta.title ?? "", summary: meta.description ?? "",
                     site: meta.site ?? "", image: MessageItem.dataURI(meta.image ?? "")
@@ -386,6 +389,9 @@ final class LiveConversations {
     /// Every open screen of a chat, by stream: a phone can show one chat in two tabs.
     private var headers: [ChatID: [UUID: AsyncStream<ConversationEvent>.Continuation]] = [:]
     private var lastHeader: [ChatID: ChatHeader] = [:]
+    /// The header read a burst of changes waits on: one per chat, however
+    /// many screens show it.
+    private var pendingHeader: [ChatID: Task<Void, Never>] = [:]
     /// Why we are out of a room, as its events said while the chat was open.
     private var exits: [ChatID: RoomExit] = [:]
     private var nicks: [ChatID: String] = [:]
@@ -614,6 +620,17 @@ final class LiveConversations {
         for continuation in (headers[chat] ?? [:]).values { continuation.yield(.header(header)) }
     }
 
+    /// A burst of changes (presence, trust lists) is one read, told to every screen.
+    private func scheduleHeaderRefresh(_ chat: ChatID) {
+        pendingHeader[chat]?.cancel()
+        pendingHeader[chat] = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            self?.pendingHeader[chat] = nil
+            await self?.refreshHeader(chat)
+        }
+    }
+
     // MARK: Events
 
     func events(_ chat: ChatID) -> AsyncStream<ConversationEvent> {
@@ -623,20 +640,12 @@ final class LiveConversations {
             let task = Task { @MainActor [weak self] in
                 guard let runtime = try? self?.env.xmppRuntime() else { return continuation.finish() }
                 await runtime.api.connPull(chat.account, event: "State")
-                var pending: Task<Void, Never>?
                 for await event in await runtime.events() {
-                    guard let self, event.account?.rawValue == chat.account else { continue }
+                    guard let self else { break }
+                    guard event.account?.rawValue == chat.account else { continue }
                     let (out, rereadHeader) = self.translate(event.kind, chat: chat)
                     for item in out { continuation.yield(item) }
-                    if rereadHeader {
-                        // A burst of changes (presence, trust lists) is one read.
-                        pending?.cancel()
-                        pending = Task { @MainActor [weak self] in
-                            try? await Task.sleep(for: .milliseconds(300))
-                            guard !Task.isCancelled else { return }
-                            await self?.refreshHeader(chat)
-                        }
-                    }
+                    if rereadHeader { self.scheduleHeaderRefresh(chat) }
                 }
                 continuation.finish()
             }

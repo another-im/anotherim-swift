@@ -111,6 +111,8 @@ public struct ContactRequestsView: View {
                 )
                 .padding(.leading, AvatarSize.list + Space.medium)
             }
+            // A container: on a bare stack the id would be every child's, its buttons' too.
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("requests.\(request.jid)")
         }
         .overlay {

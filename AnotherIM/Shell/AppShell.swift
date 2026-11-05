@@ -162,7 +162,7 @@ private struct PhoneTabs: View {
                 .accessibilityIdentifier("tab.contacts")
             Tab("Calls", systemImage: "phone", value: ShellSection.calls) { columns(.calls) }
                 .accessibilityIdentifier("tab.calls")
-            Tab("Chats", systemImage: "message", value: ShellSection.chats) { columns(.chats, request: $request) }
+            Tab("Chats", systemImage: "message", value: ShellSection.chats) { columns(.chats, request: chatsRequest) }
                 .badge(chats.totalUnread)
                 .accessibilityIdentifier("tab.chats")
             Tab("Settings", systemImage: "gear", value: ShellSection?.none) { SettingsView(settings: clients.settings, accounts: clients.accounts, security: clients.security, lock: clients.lock, onAddAccount: { addingAccount = true })
@@ -175,6 +175,15 @@ private struct PhoneTabs: View {
         .onChange(of: request) { if request != nil { tab = .chats } }
         .modifier(MinimizeTabBarOnScroll())
         .sheet(isPresented: $addingAccount) { AddAccountView(client: clients.onboarding) }
+    }
+
+    /// The Chats column takes a request as it comes, often before `onChange`
+    /// here sees it: the tab turns as it is taken.
+    private var chatsRequest: Binding<ShellRequest?> {
+        Binding(get: { request }, set: { taken in
+            if taken == nil, request != nil { tab = .chats }
+            request = taken
+        })
     }
 
     private func columns(_ section: ShellSection, request: Binding<ShellRequest?> = .constant(nil)) -> some View {
@@ -233,6 +242,9 @@ private struct Columns: View {
     @State private var addingAccount = false
     @State private var composing = false
     @State private var answeringRequests = false
+    /// What a sheet picked, done once the sheet is gone: a chat opened under
+    /// a closing sheet leaves the app animating for good.
+    @State private var afterSheet: (() -> Void)?
     @State private var viewing: MediaViewerModel?
     @State private var showsSecurity = false
     /// The room member whose card the details open with (a tap on a sender in the transcript).
@@ -240,6 +252,11 @@ private struct Columns: View {
     @FocusState private var searchFocused: Bool
 
     private var shown: ShellSection { section ?? picked }
+
+    private func runAfterSheet() {
+        afterSheet?()
+        afterSheet = nil
+    }
 
     /// The chat the detail column shows: the section's own pick.
     private var openChat: ChatID? {
@@ -291,24 +308,30 @@ private struct Columns: View {
                     }
                     .sheet(isPresented: $addingAccount) { AddAccountView(client: clients.onboarding) }
                 }
-                .sheet(isPresented: $composing) {
+                .sheet(isPresented: $composing, onDismiss: runAfterSheet) {
                     NewChatView(model: NewChatModel(client: clients.compose)) { chat in
-                        jump = nil
-                        selection = chat
+                        afterSheet = {
+                            jump = nil
+                            selection = chat
+                        }
                     }
                     #if os(macOS)
                     .frame(minWidth: 420, minHeight: 520)
                     #endif
                 }
-                .sheet(item: $addingContact) { draft in
-                    AddContactSheet(client: clients.compose, account: draft.account, address: draft.address, name: draft.name) { chat in pickedContact = chat }
+                .sheet(item: $addingContact, onDismiss: runAfterSheet) { draft in
+                    AddContactSheet(client: clients.compose, account: draft.account, address: draft.address, name: draft.name) { chat in
+                        afterSheet = { pickedContact = chat }
+                    }
                 }
-                .sheet(isPresented: $answeringRequests) {
+                .sheet(isPresented: $answeringRequests, onDismiss: runAfterSheet) {
                     NavigationStack {
                         ContactRequestsView(model: ContactRequestsModel(client: clients.compose)) { chat in
+                            afterSheet = {
+                                jump = nil
+                                selection = chat
+                            }
                             answeringRequests = false
-                            jump = nil
-                            selection = chat
                         }
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) {

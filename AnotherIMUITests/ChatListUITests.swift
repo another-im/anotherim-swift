@@ -127,9 +127,9 @@ final class ChatListUITests: XCTestCase {
         let app = launch()
         tap(element(app, "chatlist.requests"), timeout: 10)
         // The request's identifier covers its buttons' (`decision.accept`).
-        tap(button(app, in: "requests.carol@example.net", "Accept"))
+        tap(element(app, "requests.carol@example.net").buttons["Accept"])
         gone(element(app, "requests.carol@example.net"))
-        tap(button(app, in: "requests.stranger@example.com", "Decline"))
+        tap(element(app, "requests.stranger@example.com").buttons["Decline"])
         shown(text(app, "No requests"))
         close(app)
         shown(element(app, alice))

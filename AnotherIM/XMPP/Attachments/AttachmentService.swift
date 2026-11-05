@@ -301,12 +301,13 @@ actor AttachmentService {
             }
             try Task.checkCancellation()
 
-            let name = AttachmentNaming.displayName(for: attachment)
             let mediaType = AttachmentMediaInspector.mediaType(
                 forFileAt: plainURL,
-                declared: AttachmentNaming.mediaType(for: attachment),
-                name: name
+                // Only the share's own: one guessed from the kind would beat the bytes.
+                declared: attachment.mime,
+                name: AttachmentNaming.displayName(for: attachment)
             )
+            let name = AttachmentNaming.displayName(for: attachment, mediaType: mediaType)
             let fileURL = try await store.install(
                 fileAt: plainURL,
                 key: key.storeKey,

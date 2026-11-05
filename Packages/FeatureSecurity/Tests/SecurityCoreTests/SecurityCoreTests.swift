@@ -100,8 +100,7 @@ struct ChatSecurityModelTests {
         #expect(model.inactive.count == 1)
         let laptop = try #require(model.devices.first { $0.label == "Laptop" })
         await model.setTrust(laptop, .trusted)
-        await model.reload()
-        #expect(model.devices.first { $0.label == "Laptop" }?.trust == .trusted)
+        #expect(model.devices.first { $0.label == "Laptop" }?.trust == .trusted, "read back with no `follow` running")
     }
 
     @Test func setAllLeavesAKeylessDeviceOutOfTrust() async {
@@ -112,7 +111,6 @@ struct ChatSecurityModelTests {
         #expect(model.devices.first { $0.label == "Tablet" }?.trust == .undecided)
         #expect(model.devices.filter(\.hasKey).allSatisfy { $0.trust == .trusted || $0.trust == .compromised })
         await model.setAll(.untrusted)
-        await model.reload()
         #expect(model.devices.filter(\.isSettable).allSatisfy { $0.trust == .untrusted })
     }
 
@@ -302,7 +300,6 @@ struct AccountKeysWritesTests {
         #expect(log.calls.isEmpty, "trusted and verified already")
         await model.setTrust(firefox, .trusted)
         #expect(log.calls == ["\(Fixtures.account) 2345678 trusted"], "an own device is the account's own chat")
-        await model.reload()
         #expect(model.devices.first { $0.label == "Firefox" }?.trust == .trusted)
     }
 
@@ -310,7 +307,6 @@ struct AccountKeysWritesTests {
         let model = AccountKeysModel(account: Fixtures.account, client: .fixture())
         await model.reload()
         await model.setAll(.untrusted)
-        await model.reload()
         #expect(model.devices.allSatisfy { $0.trust == .untrusted })
     }
 

@@ -242,7 +242,7 @@ private func resolveAddress(_ api: TackyAPI, _ account: String, _ text: String) 
     if let matrix = gateways.first(where: { $0.network == "matrix" }), let jid = ResolvedAddress.matrix(text, gateway: matrix.jid) {
         return ResolvedAddress(jid: jid, network: "Matrix")
     }
-    if text.hasPrefix("@") || (text.allSatisfy(\.isNumber) && text.count < 7) {
+    if text.hasPrefix("@") || (!text.isEmpty && text.allSatisfy(\.isNumber) && text.count < 7) {
         guard let telegram = gateways.first(where: { $0.network == "telegram" }) else {
             throw XMPPError(.notFound, String(localized: "Your server has no gateway to Telegram."))
         }

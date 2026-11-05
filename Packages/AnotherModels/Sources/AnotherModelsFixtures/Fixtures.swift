@@ -2,6 +2,26 @@ import AnotherFormat
 import AnotherModels
 import Foundation
 
+/// A change told to every listener: one `AsyncStream` has one, and a list
+/// and its open page each listen.
+public final class FixtureBroadcast<Element: Sendable>: @unchecked Sendable {
+    private var listeners: [AsyncStream<Element>.Continuation] = []
+
+    public init() {}
+
+    public func stream() -> AsyncStream<Element> {
+        AsyncStream { listeners.append($0) }
+    }
+
+    public func yield(_ element: Element) {
+        listeners.forEach { $0.yield(element) }
+    }
+}
+
+public extension FixtureBroadcast where Element == Void {
+    func yield() { yield(()) }
+}
+
 /// Made-up data for previews, galleries and tests: the same on every run,
 /// relative to a fixed `now`, covering every state a screen has to draw.
 public enum Fixtures {
@@ -206,7 +226,7 @@ extension AccountsClient {
             var status: [String: String] = [Fixtures.account: "At the beach until Monday"]
             var websocket: [String: String] = [:]
             var blocked = ["spam@example.net", "troll@example.org"]
-            let ticks = AsyncStream.makeStream(of: Void.self)
+            let ticks = FixtureBroadcast<Void>()
 
             func list() -> [Account] {
                 accounts.map { account in
@@ -216,12 +236,12 @@ extension AccountsClient {
                 }
             }
 
-            func changed() { ticks.continuation.yield() }
+            func changed() { ticks.yield() }
         }
         let store = Store()
         return AccountsClient(
             list: { store.list() },
-            changes: { store.ticks.stream },
+            changes: { store.ticks.stream() },
             setEnabled: { jid, enabled in
                 if enabled { store.disabled.remove(jid) } else { store.disabled.insert(jid) }
                 store.changed()
@@ -339,24 +359,24 @@ extension ChatListClient {
         final class Store: @unchecked Sendable {
             var rows = Fixtures.chats
             var requests = Fixtures.requests
-            let ticks = AsyncStream.makeStream(of: ChatListChange.self)
+            let ticks = FixtureBroadcast<ChatListChange>()
             let requestTicks = AsyncStream.makeStream(of: Void.self)
 
             func change(_ id: ChatID, _ edit: (inout ChatSummary) -> Void) {
                 guard let index = rows.firstIndex(where: { $0.id == id }) else { return }
                 edit(&rows[index])
-                ticks.continuation.yield(.upsert(rows[index]))
+                ticks.yield(.upsert(rows[index]))
             }
 
             func drop(_ id: ChatID) {
                 rows.removeAll { $0.id == id }
-                ticks.continuation.yield(.remove(id))
+                ticks.yield(.remove(id))
             }
         }
         let store = Store()
         return ChatListClient(
             load: { store.rows },
-            changes: { store.ticks.stream },
+            changes: { store.ticks.stream() },
             markRead: { chat in store.change(chat.id) { $0.unread = 0; $0.unreadMentions = 0 } },
             setPinned: { chat, pinned in
                 let next = (store.rows.map(\.pinned).max() ?? 0) + 1

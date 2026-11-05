@@ -476,6 +476,25 @@ struct RegistrationFlowTests {
         #expect(model.state == .asking)
     }
 
+    @Test func anEventAlreadyInTheStreamIsNotHandledAfterACancel() async {
+        let asked = Box(0)
+        let events = AsyncStream.makeStream(of: RegistrationEvent.self)
+        var client = OnboardingClient.fixture()
+        client.registerEvents = { _ in events.stream }
+        client.registerStart = { _, _ in events.continuation.yield(.form(challenges: [], challenge: "")) }
+        client.registerCancel = { _ in }
+        client.registerForm = { _ in
+            asked.value += 1
+            return DataForm(fields: [])
+        }
+        let model = RegistrationModel(client: client)
+        await model.ask()
+        await model.cancel()
+        for _ in 0..<100 { await Task.yield() }
+        #expect(asked.value == 0)
+        #expect(model.state == .asking)
+    }
+
     @Test func theServersPrefillAnswersAFieldNobodyTyped() async {
         var client = OnboardingClient.fixture()
         client.registerForm = { _ in

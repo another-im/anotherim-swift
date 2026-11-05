@@ -179,6 +179,8 @@ private struct CallRow: View {
             .accessibilityLabel(item.log.video ? Text("Video call", bundle: .module) : Text("Audio call", bundle: .module))
             .accessibilityIdentifier("calls.callBack")
         }
+        // A container: on a bare stack the id would be every child's, its buttons' too.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("calls.row")
     }
 

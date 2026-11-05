@@ -160,10 +160,22 @@ public struct ConversationView: View {
         // The calls together; search (the Mac: the info) apart, a fixed gap between on 26.
         ToolbarItemGroup(placement: .primaryAction) {
             if model.selection == nil, model.canCall {
+                #if os(iOS)
+                // One button on a phone, video in its menu: with two, the lock
+                // and search, the bar had no room left for the header.
+                Menu {
+                    videoCallButton
+                } label: {
+                    Label { Text("Audio call", bundle: .module) } icon: { Image(systemName: "phone") }
+                } primaryAction: {
+                    onCall(false)
+                }
+                .accessibilityIdentifier("conversation.audio")
+                #else
                 Button { onCall(false) } label: { Label { Text("Audio call", bundle: .module) } icon: { Image(systemName: "phone") } }
                     .accessibilityIdentifier("conversation.audio")
-                Button { onCall(true) } label: { Label { Text("Video call", bundle: .module) } icon: { Image(systemName: "video") } }
-                    .accessibilityIdentifier("conversation.video")
+                videoCallButton
+                #endif
             }
             if model.selection == nil, model.canGroupCall {
                 Button { Task { await model.groupCall(video: false) } } label: {
@@ -188,6 +200,11 @@ public struct ConversationView: View {
             }
             #endif
         }
+    }
+
+    private var videoCallButton: some View {
+        Button { onCall(true) } label: { Label { Text("Video call", bundle: .module) } icon: { Image(systemName: "video") } }
+            .accessibilityIdentifier("conversation.video")
     }
 
     /// The chat's lock: a tap opens its keys, the menu turns encryption on

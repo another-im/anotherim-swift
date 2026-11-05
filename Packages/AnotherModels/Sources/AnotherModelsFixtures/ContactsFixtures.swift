@@ -17,7 +17,7 @@ extension ContactsClient {
         final class Store: @unchecked Sendable {
             var rosters: [AccountContacts]
             var requests: [ContactRequest]
-            let ticks = AsyncStream.makeStream(of: Void.self)
+            let ticks = FixtureBroadcast<Void>()
 
             init(rosters: [AccountContacts], requests: [ContactRequest]) {
                 (self.rosters, self.requests) = (rosters, requests)
@@ -29,7 +29,7 @@ extension ContactsClient {
                 for index in rosters.indices where rosters[index].account == contact.account {
                     edit(&rosters[index].contacts)
                 }
-                ticks.continuation.yield()
+                ticks.yield()
             }
 
             func change(_ contact: ChatID, person edit: (inout Contact) -> Void) throws {
@@ -42,7 +42,7 @@ extension ContactsClient {
         return ContactsClient(
             contacts: { store.rosters },
             requests: { store.requests },
-            changes: { store.ticks.stream },
+            changes: { store.ticks.stream() },
             rename: { contact, name in try store.change(contact, person: { $0.name = name.isEmpty ? $0.jid : name }) },
             requestSubscription: { contact in try store.change(contact, person: { $0.requested = true }) },
             setSharing: { contact, shared in

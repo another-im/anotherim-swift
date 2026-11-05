@@ -368,6 +368,25 @@ final class ConversationEventsLiveTests: XCTestCase {
         XCTAssertTrue(events.values.contains(.online(true)))
     }
 
+    func testTwoScreensOfAChatShareOneReadOfTheHeader() async throws {
+        let answers = Answers()
+        answers["chatlist get"] = [["jid": "alice@example.org", "name": "Alice"]]
+        let (env, transport, _) = try await liveEnvironment(answers)
+        let client = client(env)
+        let first = await open(client, alice, transport)
+        let second = await open(client, alice, transport)
+        defer { first.stop(); second.stop() }
+        let reads = transport.calls("chatlist", "get").count
+
+        transport.emit("presence", "Changed", acc: me, ["jid": "alice@example.org"])
+        await waitUntil { await !headers(first.values).isEmpty }
+        await waitUntil { await !headers(second.values).isEmpty }
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(transport.calls("chatlist", "get").count, reads + 1, "one read, not one per screen")
+        XCTAssertEqual(headers(first.values).count, 1)
+        XCTAssertEqual(headers(second.values).count, 1)
+    }
+
     func testAClosingScreenLeavesTheOtherScreensOfTheChatTheirHeader() async throws {
         let (env, transport, answers) = try await liveEnvironment()
         let client = client(env)

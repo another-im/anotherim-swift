@@ -315,6 +315,8 @@ struct OwnDeviceRow<Trailing: View>: View {
             }
         }
         .padding(.vertical, Space.tight)
+        // A container: on a bare stack the id would be every child's, its buttons' too.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("security.ownDevice")
     }
 }

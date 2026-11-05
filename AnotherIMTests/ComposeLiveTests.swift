@@ -443,6 +443,9 @@ extension ComposeLiveTests {
         answers["search services"] = .array([service("telegram.example.org", category: "gateway", type: "telegram")])
         let unlinked = await expectError { try await client.resolve(me, "12345") }
         XCTAssertEqual(unlinked?.kind, .notFound, "a short number is a Telegram id")
+        answers["gateway resolve"] = ["ok": false]
+        _ = await expectError { try await client.resolve(me, "") }
+        XCTAssertEqual(transport.calls("gateway", "resolve").count, 1, "nothing at all is no Telegram id")
 
         answers["gateway registration"] = ["registered": true]
         answers["gateway translate"] = "bob@telegram.example.org"

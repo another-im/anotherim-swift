@@ -96,6 +96,9 @@ public final class ChatSecurityModel {
         // A key trusted blindly is trusted again by the user's own word.
         guard device.isSettable, device.trust.choice != choice || (choice == .trusted && !device.verified) else { return }
         await client.setTrust(ChatID(account: chat.account, jid: device.owner), device.device, choice)
+        // Read back here too: a device's page is pushed over the list, whose
+        // `.task` (and so `follow`) stops while it is up.
+        await reload()
     }
 
     /// Every changeable device not there yet; a keyless one is left out of Trust.

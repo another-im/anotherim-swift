@@ -60,8 +60,10 @@ extension SettingsClient {
             deleteLogs: { try await env.clearLogs() },
             exportBackup: { passphrase, passwords in
                 let stamp = Date.now.formatted(.iso8601.year().month().day())
-                let url = FileManager.default.temporaryDirectory.appendingPathComponent("another.im-\(stamp).aimbak")
-                try? FileManager.default.removeItem(at: url)
+                // A folder of its own: an earlier copy of the day stays until this one is made.
+                let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                let url = folder.appendingPathComponent("another.im-\(stamp).aimbak")
                 do {
                     _ = try await env.api().backend.call(TackyWire.Storage.export(path: url.path, format: .sealed, passphrase: passphrase, passwords: passwords))
                 } catch {

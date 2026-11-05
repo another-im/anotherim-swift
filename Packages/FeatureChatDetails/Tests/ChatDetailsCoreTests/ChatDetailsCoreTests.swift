@@ -229,9 +229,11 @@ struct ChatDetailsWritesTests {
         await eve.setBlocked(true)
         #expect(eve.header.lock == .blocked)
         #expect(!eve.canCall)
+        #expect(!eve.isGone)
         await eve.removeContact()
         #expect(eve.header.stranger)
         #expect(eve.details.contact?.blocked == true, "removing keeps the block")
+        #expect(eve.isGone, "their chat goes too, and its page")
     }
 
     @Test func aMuteAndTheNotificationsAreReadBack() async {

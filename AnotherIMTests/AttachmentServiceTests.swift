@@ -385,6 +385,10 @@ final class AttachmentServiceUploadTests: XCTestCase {
         let file = try fixture.file("a.txt")
 
         try await fixture.service.send(try PickedAttachment.file(file, temporary: false), account: me, chat: chat)
+        let asked = fixture.transport.args("message", "upload_slot")["name"].stringValue
+        XCTAssertNotEqual(asked, "a.txt", "#16: the slot is asked under a name of its own")
+        XCTAssertTrue(asked.hasSuffix(".txt"))
+        XCTAssertEqual(fixture.transport.args("message", "send_file")["name"].stringValue, "a.txt", "the share says the real one")
         let put = fixture.transport.args("http", "upload")
         XCTAssertEqual(put["type"], "application/octet-stream", "ciphertext is opaque")
         XCTAssertEqual(uploaded.value.count, 5 + AttachmentShareSecret.tagByteCount)
@@ -480,11 +484,12 @@ final class AttachmentServiceUploadTests: XCTestCase {
     func testAnAlbumSendsWhatWentUpAndThrowsTheFirstFailure() async throws {
         let fixture = try await AttachmentFixture.make(self)
         fixture.backend.set("message upload_slot") { frame in
-            frame.args["name"].stringValue == "b.png" ? .refuse("quota") : .reply(Self.slot())
+            // The slot is asked under a name of its own: b.png is told by its size.
+            frame.args["size"].intValue == 6 ? .refuse("quota") : .reply(Self.slot())
         }
         fixture.backend.set("http upload") { _ in .reply(Self.accepted) }
         let file = try fixture.file("a.txt")
-        let pictures = ["a.png", "b.png"].map { PickedAttachment(source: .file(file), name: $0, mime: "image/png", size: 5) }
+        let pictures = ["a.png", "b.png"].map { PickedAttachment(source: .file(file), name: $0, mime: "image/png", size: $0 == "b.png" ? 6 : 5) }
 
         do {
             try await fixture.service.sendAlbum(pictures, caption: "trip", account: me, chat: chat)

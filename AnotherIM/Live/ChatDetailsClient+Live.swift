@@ -105,8 +105,14 @@ extension ChatDetailsClient {
                     }
                 }
             },
+            // The chat goes with them (#14): its history from this device, its row from the list.
             removeContact: { chat in
-                try await throwing { try await online(chat).rosterRemove(chat.account, jid: chat.jid) }
+                try await throwing {
+                    let api = try await online(chat)
+                    await api.rosterRemove(chat.account, jid: chat.jid)
+                    try await api.messageClearHistory(chat.account, chat: chat.jid)
+                    await api.chatClose(chat.account, jid: chat.jid)
+                }
             },
             setBlocked: { chat, blocked in
                 try await chatList.setBlocked(ChatSummary(id: chat, title: chat.jid), blocked)
@@ -268,14 +274,18 @@ private final class RoomForms {
 }
 
 /// Block them and report them as spam (XEP-0377, `blocking report`); where
-/// the server takes no reports the backend only blocks.
+/// the server takes no reports the backend only blocks, and that is said (#21).
 /// ponytail: no message ids go with the report; add the stranger's last ones if servers ask.
 @MainActor
 func reportAsSpam(_ env: AppEnvironment, _ chat: ChatID) async throws {
+    let answer: String
     do {
-        _ = try await env.api().backend.request(TackyWire.Blocking.report(acc: chat.account, jid: chat.jid, reason: .spam))
+        answer = try await env.api().backend.request(TackyWire.Blocking.report(acc: chat.account, jid: chat.jid, reason: .spam)).stringValue
     } catch {
         throw XMPPError.from(error)
+    }
+    if answer == "blocked" {
+        throw XMPPError(.unsupported, String(localized: "Blocked, but your server does not accept spam reports, so none was sent."))
     }
 }
 

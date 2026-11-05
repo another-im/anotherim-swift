@@ -126,6 +126,20 @@ struct SignInModelTests {
         #expect(removed == [Fixtures.account], "the fixture's link adds this one")
     }
 
+    @Test func eachFailureHasItsOwnBanner() async {
+        for (verdict, banner) in [(SignInProgress.authFailed, SignInModel.Banner.auth), (.connectionFailed, .connection), (.notResponding, .notResponding)] {
+            var client = OnboardingClient.fixture()
+            client.signIn = { _, _, _ in AsyncStream { $0.yield(verdict); $0.finish() } }
+            client.remove = { _ in }
+            let model = SignInModel(client: client)
+            model.passwordMode = true
+            model.address = "testman001"
+            model.password = "any"
+            await model.signInWithPassword()
+            #expect(model.banner == banner, "#13: \(verdict)")
+        }
+    }
+
     @Test func aSignInWithNoVerdictInTimeFails() async {
         var client = OnboardingClient.fixture()
         var removed: [String] = []
@@ -139,7 +153,7 @@ struct SignInModelTests {
         model.password = "any"
         silent.continuation.yield(.state("waiting"))
         await model.signInWithPassword()
-        #expect(model.banner == .connection)
+        #expect(model.banner == .notResponding, "#13: no verdict in time is not \"not reached\"")
         #expect(removed == ["testman001@another.im"])
         #expect(!model.isBusy)
         #expect(model.liveState == nil)

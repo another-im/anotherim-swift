@@ -270,6 +270,7 @@ extension SignInModel.Banner {
         switch self {
         case .auth: String(localized: "The server did not accept the username or the password.", bundle: .module)
         case .connection: String(localized: "The server could not be reached. Check the server name and your connection.", bundle: .module)
+        case .notResponding: String(localized: "The server is not responding. Try again later.", bundle: .module)
         case .exists(enabled: true): String(localized: "This account is already on this device. You will find it in Settings, under Accounts.", bundle: .module)
         case .exists(enabled: false): String(localized: "This account is already on this device, turned off. Turn it on in Settings, under Accounts, or on the first screen.", bundle: .module)
         case .other(let text): text

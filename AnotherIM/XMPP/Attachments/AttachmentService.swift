@@ -512,7 +512,11 @@ actor AttachmentService {
         let chat = entry.pending.chat
         let api = runtime.api
 
-        let slot = try await api.messageUploadSlot(acc, chat: chat, name: picked.name, size: picked.size, mime: picked.mime)
+        // The slot's name lands in the storage URL and the server's logs (#16):
+        // a fresh one with only the extension kept; the share says the real one.
+        let fileExtension = (picked.name as NSString).pathExtension
+        let slotName = UUID().uuidString + (fileExtension.isEmpty ? "" : "." + fileExtension)
+        let slot = try await api.messageUploadSlot(acc, chat: chat, name: slotName, size: picked.size, mime: picked.mime)
         guard
             let putURL = Self.secureURL(slot.putURL),
             Self.secureURL(slot.getURL) != nil

@@ -366,7 +366,7 @@ extension ContactsView {
     private func confirmMessage(_ which: Confirm) -> Text {
         switch which {
         case .block: Text("They cannot write to you or see your status.", bundle: .module)
-        case .remove: Text("You stop seeing each other's status. The chat stays.", bundle: .module)
+        case .remove: Text("You stop seeing each other's status, and your chat with them is deleted from this device.", bundle: .module)
         case .stopSharing: Text("They will no longer see when you are online. They can ask again.", bundle: .module)
         }
     }

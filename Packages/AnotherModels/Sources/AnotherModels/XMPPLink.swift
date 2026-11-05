@@ -10,7 +10,7 @@ public struct XMPPLink: Equatable, Sendable {
         case join(password: String?)
         /// `?roster` or `?subscribe` without an invitation's token: someone to add.
         case addContact(name: String?)
-        /// `?roster;preauth=…` (XEP-0379): someone's invitation, accepted as it is.
+        /// `?roster;preauth=…` (XEP-0379): someone's invitation, accepted once the user agrees.
         case invitation
         /// Anything else (`login`, `register`, an invitation, `omemo-sid-…` keys): its query type.
         case other(String)

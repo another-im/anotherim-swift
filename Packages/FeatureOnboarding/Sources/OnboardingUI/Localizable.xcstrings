@@ -1513,6 +1513,34 @@
         }
       }
     },
+    "The server is not responding. Try again later." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El servidor no responde. Inténtalo más tarde."
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server ei vasta. Proovi hiljem uuesti."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервер не отвечает. Попробуйте позже."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервер не відповідає. Спробуйте пізніше."
+          }
+        }
+      }
+    },
     "This account is already on this device, turned off. Turn it on in Settings, under Accounts, or on the first screen." : {
       "localizations" : {
         "es" : {

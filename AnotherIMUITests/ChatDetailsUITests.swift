@@ -46,13 +46,14 @@ final class ChatDetailsUITests: XCTestCase {
         scrolled(to: element(app, "details.block"), in: app)
     }
 
-    func testRemovingAContactOffersToAddThemAgain() {
+    func testRemovingAContactClosesTheirChat() {
         let app = launch()
         openDetails(app, alice)
         scrolled(to: element(app, "details.removeContact"), in: app).tap()
         confirm(app, "Remove")
-        scrolled(to: button(app, "Add to contacts"), in: app)
+        // #14: their chat goes too, and its page.
         gone(element(app, "details.removeContact"))
+        gone(element(app, "composer.field"))
     }
 
     func testTurningEncryptionOffAsksFirst() {

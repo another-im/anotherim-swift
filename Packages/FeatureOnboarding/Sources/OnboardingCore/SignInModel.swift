@@ -53,8 +53,10 @@ public enum AddressTarget: Equatable, Sendable {
 public final class SignInModel {
     public enum Banner: Equatable, Sendable {
         case auth
-        /// Not reached, or no verdict within the timeout.
+        /// Not reached.
         case connection
+        /// Reached, but no answer from it in time (#13).
+        case notResponding
         /// The account is on this device already; `enabled` whether it is turned on.
         case exists(enabled: Bool)
         case other(String)
@@ -267,18 +269,25 @@ public final class SignInModel {
             }
             return .connectionFailed
         }
-        let timer = Task { [timeout] in
-            try? await Task.sleep(for: timeout)
+        let timer = Task { [timeout] () -> Bool in
+            guard (try? await Task.sleep(for: timeout)) != nil else { return false }
             watching.cancel()
+            return true
         }
-        let verdict = await withTaskCancellationHandler { await watching.value } onCancel: { watching.cancel() }
+        var verdict = await withTaskCancellationHandler { await watching.value } onCancel: { watching.cancel() }
         timer.cancel()
+        // No verdict in our own time: the server says nothing.
+        if await timer.value { verdict = .notResponding }
         if verdict == .connected {
             await client.finish(jid)
             signedIn = jid
             return
         }
-        banner = verdict == .authFailed ? .auth : .connection
+        banner = switch verdict {
+        case .authFailed: .auth
+        case .notResponding: .notResponding
+        default: .connection
+        }
         if created {
             await client.remove(jid)
         }

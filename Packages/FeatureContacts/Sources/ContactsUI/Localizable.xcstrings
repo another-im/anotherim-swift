@@ -1009,30 +1009,30 @@
         }
       }
     },
-    "You stop seeing each other's status. The chat stays." : {
+    "You stop seeing each other's status, and your chat with them is deleted from this device." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dejáis de ver el estado del otro. El chat se mantiene."
+            "value" : "Dejaréis de ver el estado del otro y vuestro chat se eliminará de este dispositivo."
           }
         },
         "et" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Te ei näe enam teineteise olekut. Vestlus jääb alles."
+            "value" : "Te ei näe enam teineteise olekut ja teie vestlus kustutatakse sellest seadmest."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Вы перестанете видеть статусы друг друга. Чат останется."
+            "value" : "Вы перестанете видеть статусы друг друга, а чат с этим контактом будет удалён с этого устройства."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ви більше не бачитимете статусу одне одного. Чат залишиться."
+            "value" : "Ви перестанете бачити статуси одне одного, а чат із цим контактом буде видалено з цього пристрою."
           }
         }
       }

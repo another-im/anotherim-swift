@@ -31,6 +31,8 @@ public enum SignInProgress: Equatable, Sendable {
     case authFailed
     /// The server could not be reached (a certificate refused counts here).
     case connectionFailed
+    /// The server took the connection but did not answer in time.
+    case notResponding
 }
 
 /// What a registration session says, by its token.

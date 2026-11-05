@@ -113,7 +113,8 @@ struct AppShell: View {
     }
 
     /// An `xmpp:` link from outside: the chat it names opens, a contact to
-    /// add or a room to join is asked about, with the first account.
+    /// add, an invitation to accept or a room to join is asked about, with
+    /// the first account.
     /// ponytail: always the first account; a link naming the account (xmpp://acc/…) or a picker if several sign in.
     private func open(_ url: URL) async {
         guard let link = XMPPLink(url.absoluteString), let account = try? await clients.compose.accounts().first?.jid else { return }
@@ -121,8 +122,8 @@ struct AppShell: View {
         case .chat: request = .open(ChatID(account: account, jid: link.jid))
         case .join(let password): request = .join(ChatID(account: account, jid: link.jid), password: password)
         case .addContact(let name): request = .addContact(account: account, address: link.jid, name: name ?? "")
-        case .invitation:
-            if let jid = try? await clients.compose.acceptInvite(account, url.absoluteString) { request = .open(ChatID(account: account, jid: jid)) }
+        // Accepted, it makes us mutual contacts at once (#18): asked first.
+        case .invitation: request = .invitation(Invitation(account: account, inviter: link.jid, uri: url.absoluteString))
         case .other: break
         }
     }
@@ -198,6 +199,14 @@ enum ShellRequest: Equatable {
     case open(ChatID)
     case addContact(account: String, address: String, name: String)
     case join(ChatID, password: String?)
+    case invitation(Invitation)
+}
+
+/// A pre-authorized `?roster;preauth=` link waiting for the user's word.
+struct Invitation: Equatable {
+    let account: String
+    let inviter: String
+    let uri: String
 }
 
 /// Who Add Contact adds, and to which account.
@@ -226,6 +235,7 @@ private struct Columns: View {
     /// What another part of the app asked for: done, then let go.
     var request: Binding<ShellRequest?> = .constant(nil)
     @State private var joining: (room: ChatID, password: String?)?
+    @State private var inviting: Invitation?
     @State private var picked: ShellSection = .chats
     /// The logged call whose chat the calls section shows.
     @State private var pickedCall: CallItem?
@@ -392,7 +402,24 @@ private struct Columns: View {
                 addingContact = ContactDraft(account: account, address: address, name: name)
             case .join(let room, let password):
                 joining = (room, password)
+            case .invitation(let invitation):
+                inviting = invitation
             }
+        }
+        .alert(
+            Text("Add \(inviting?.inviter ?? "") to your contacts?"), isPresented: Binding(get: { inviting != nil }, set: { if !$0 { inviting = nil } }),
+            presenting: inviting
+        ) { invitation in
+            Button("Cancel", role: .cancel) {}
+            Button("Add") {
+                Task {
+                    guard let jid = try? await clients.compose.acceptInvite(invitation.account, invitation.uri) else { return }
+                    jump = nil
+                    selection = ChatID(account: invitation.account, jid: jid)
+                }
+            }
+        } message: { _ in
+            Text("You will see each other's status, and they can message and call you.")
         }
         .confirmationDialog(
             Text("Join \(joining?.room.jid ?? "")?"), isPresented: Binding(get: { joining != nil }, set: { if !$0 { joining = nil } }), titleVisibility: .visible

@@ -156,7 +156,10 @@ public final class ChatDetailsModel {
 
     public func requestSubscription() async { await run { try await $0.requestSubscription(self.chat) } }
     public func setSharing(_ shared: Bool) async { await run { try await $0.setSharing(self.chat, shared) } }
-    public func removeContact() async { await run { try await $0.removeContact(self.chat) } }
+    /// Their chat goes too, so the page does.
+    public func removeContact() async {
+        if await run({ try await $0.removeContact(self.chat) }) { isGone = true }
+    }
     public func setBlocked(_ blocked: Bool) async { await run { try await $0.setBlocked(self.chat, blocked) } }
     public func reportSpam() async { await run { try await $0.reportSpam(self.chat) } }
     public func mute(_ duration: MuteDuration) async { await run { await $0.mute(self.chat, duration) } }

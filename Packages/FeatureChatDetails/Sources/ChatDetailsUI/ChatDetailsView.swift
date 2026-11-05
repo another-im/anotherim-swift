@@ -621,7 +621,7 @@ extension ChatDetailsView {
 
     private func confirmMessage(_ confirm: Confirm) -> Text {
         switch confirm {
-        case .removeContact: Text("You stop seeing each other's status. The chat stays.", bundle: .module)
+        case .removeContact: Text("You stop seeing each other's status, and your chat with them is deleted from this device.", bundle: .module)
         case .block: Text("They cannot write to you or see your status.", bundle: .module)
         case .leave where model.isLastOwner: lastOwnerNote
         case .leave: Text("You stop getting its messages and it leaves your list. Its history stays on this device; you can join again with Join Group in New Chat.", bundle: .module)

@@ -35,6 +35,19 @@ final class ComposeUITests: XCTestCase {
         shown(element(app, "composer.field"))
     }
 
+    func testAnInvitationLinkAsksFirst() throws {
+        let link = try XCTUnwrap(URL(string: "xmpp:dora@example.org?roster;preauth=4f2a9c"))
+        let app = launch()
+        shown(element(app, "chatlist.compose"), timeout: 10)
+        // #18: a pre-authorized invitation from outside makes mutual contacts, so it is asked about.
+        app.open(link)
+        answer(app, "Cancel")
+        gone(element(app, "composer.field"))
+        app.open(link)
+        answer(app, "Add")
+        shown(element(app, "composer.field"))
+    }
+
     func testAnAddressWithoutAServerIsNotAdded() {
         let app = launch()
         openNewChat(app)

@@ -29,7 +29,7 @@ public struct ContactsClient: Sendable {
     /// Let them see our status (answering their request), or stop.
     public var setSharing: @MainActor @Sendable (_ contact: ChatID, _ shared: Bool) async throws -> Void
     public var setBlocked: @MainActor @Sendable (_ contact: ChatID, _ blocked: Bool) async throws -> Void
-    /// Off the roster; the chat stays.
+    /// Off the roster, and their chat deleted from this device.
     public var remove: @MainActor @Sendable (_ contact: ChatID) async throws -> Void
     /// Fetch their picture again, past the cache.
     public var refreshAvatar: @MainActor @Sendable (_ contact: ChatID) async -> Void

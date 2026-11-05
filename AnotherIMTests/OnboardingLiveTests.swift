@@ -93,6 +93,12 @@ final class OnboardingLiveTests: XCTestCase {
         await settle()
         transport.emit("conn", "ConnError", acc: ada, ["message": "no route"])
         await waitUntil { await unreachable.values == [.connectionFailed] }
+
+        let silent = Collected(client.watch(ada))
+        defer { silent.stop() }
+        await settle()
+        transport.emit("conn", "ConnError", acc: ada, ["message": "STARTTLS: no <proceed/> within 10s"])
+        await waitUntil { await silent.values == [.notResponding] }
     }
 
     func testWatchingAnAccountAlreadyConnectedEndsAtOnce() async throws {

@@ -158,8 +158,12 @@ extension OnboardingClient {
                         continuation.yield(.authFailed)
                         return continuation.finish()
 
-                    case .connError:
-                        continuation.yield(.connectionFailed)
+                    // ponytail: told apart by libtacky's words ("STARTTLS: no <proceed/>
+                    // within 10s", "… timed out"); a code on ConnError would be sturdier.
+                    case .connError(let message):
+                        let silent = message.contains(" within ") || message.localizedCaseInsensitiveContains("timed out")
+                            || message.localizedCaseInsensitiveContains("timeout")
+                        continuation.yield(silent ? .notResponding : .connectionFailed)
                         return continuation.finish()
 
                     default:

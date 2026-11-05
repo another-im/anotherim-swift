@@ -202,6 +202,8 @@ final class ChatDetailsLiveTests: XCTestCase {
         XCTAssertEqual(transport.calls("roster", "add").count, 1)
         try await client.removeContact(alice)
         XCTAssertEqual(transport.args("roster", "remove")["jid"].stringValue, "alice@example.org")
+        XCTAssertEqual(transport.args("message", "clear_history")["chat"].stringValue, "alice@example.org", "#14: the chat goes too")
+        XCTAssertEqual(transport.args("chatlist", "close")["jid"].stringValue, "alice@example.org")
         try await client.cancelRequest(alice)
         XCTAssertEqual(transport.args("roster", "unsubscribe")["jid"].stringValue, "alice@example.org")
     }
@@ -238,9 +240,13 @@ final class ChatDetailsLiveTests: XCTestCase {
         await client.setNotify(alice, .all)
         XCTAssertEqual(transport.calls("chats", "unmute").count, 1)
 
+        answers["blocking report"] = "reported"
         try await client.reportSpam(alice)
         XCTAssertEqual(transport.args("blocking", "report")["jid"].stringValue, "alice@example.org")
         XCTAssertEqual(transport.args("blocking", "report")["reason"].stringValue, "spam")
+        answers["blocking report"] = "blocked"
+        let blockedOnly = await expectError { try await client.reportSpam(alice) }
+        XCTAssertEqual(blockedOnly?.kind, .unsupported, "#21: a server that takes no reports only blocks, and that is said")
         answers.refuse("blocking report", "feature-not-implemented")
         let refused = await expectError { try await client.reportSpam(alice) }
         XCTAssertEqual(refused, XMPPError(.backend, "feature-not-implemented"))

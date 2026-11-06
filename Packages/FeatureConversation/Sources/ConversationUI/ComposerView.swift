@@ -48,8 +48,14 @@ struct ComposerView: View {
                 .padding(Space.small)
                 .anotherGlass(in: .rect(cornerRadius: 24))
             } }
+            // Clear of the Mac window's round corners.
+            #if os(macOS)
+            .padding(.horizontal, Space.medium)
+            .padding(.bottom, Space.medium)
+            #else
             .padding(.horizontal, Space.small)
             .padding(.bottom, Space.small)
+            #endif
             .onChange(of: text) { _, new in
                 if new != model.composer.text { model.textChanged(new) }
             }
@@ -122,6 +128,8 @@ struct ComposerView: View {
             .lineLimit(1 ... 6)
             .focused($focused)
             .padding(.vertical, 8)
+            // As tall as the controls, so one line sits on their middle.
+            .frame(minHeight: 44)
             .accessibilityIdentifier("composer.field")
             #if os(macOS)
             // Return sends; Shift-Return or Option-Return is a new line; while

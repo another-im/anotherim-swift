@@ -53,6 +53,12 @@ final class RegistrationViewModel: ObservableObject {
     private var formAsked: UInt64 = 0
     private var host = ""
     private var started = false
+    /// A submit the server refused has spent the form's XEP-0158 challenge:
+    /// ejabberd checks the proof of work (or the CAPTCHA) first and deletes
+    /// the challenge whatever the verdict, so the same form submitted again
+    /// is "The CAPTCHA verification has failed". The next submit needs a
+    /// fresh form (`retry`).
+    private var formSpent = false
 
     private static var tokenSequence: UInt64 = 0
 
@@ -192,6 +198,7 @@ extension RegistrationViewModel {
             }
         }
         formAsked &+= 1
+        formSpent = false
         form = nil
         media = [:]
         values = [:]
@@ -199,9 +206,16 @@ extension RegistrationViewModel {
         phase = .idle
     }
 
-    /// Back to the server choice, keeping what was typed for a retry there.
+    /// Back to the form (or to the server choice when none came), keeping
+    /// what was typed. After a refused submit the form's challenge is spent,
+    /// so a fresh form is fetched with the answers put back, as the alert's
+    /// Retry does.
     func dismissError() {
         guard case .error = phase else { return }
+        if formSpent {
+            retry()
+            return
+        }
         phase = form == nil ? .idle : .ready
     }
 
@@ -231,6 +245,7 @@ private extension RegistrationViewModel {
         }
         startEventsIfNeeded(runtime: runtime)
         started = true
+        formSpent = false
         formAsked &+= 1
         media = [:]
         phase = .connecting
@@ -263,6 +278,9 @@ private extension RegistrationViewModel {
             await registered()
 
         case .registerError(let token, let message) where token == self.token:
+            if phase == .submitting {
+                formSpent = true
+            }
             phase = .error(message.isEmpty ? String(localized: .registrationErrorUnknown) : message)
 
         default:

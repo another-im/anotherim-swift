@@ -174,6 +174,9 @@ check-make:
 ##   `make app` asks only when the package is missing.
 backend: check-make tacky-checkout $(filter $(HOST_TCL_DIR)/%,$(HOST_TCLSH))
 	+$(IOS_MK) libtacky-ios
+	# The LibreSSL tarball is shared (dl/), so the backend's fetch, which
+	# would make LIBRESSL_BUILD, never runs for the macOS tree.
+	mkdir -p $(BACKEND_ABS)/macos/libressl
 	+$(MACOS_MK) lib
 	rm -rf $(XCFRAMEWORK)
 	xcodebuild -create-xcframework \

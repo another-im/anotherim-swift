@@ -39,8 +39,8 @@ final class SettingsLiveTests: XCTestCase {
         let quiet = PrivacySettings(deliveryReceipts: false, typingStatus: false, messagesFromStrangers: false, callsFromStrangers: false, linkPreviews: .never)
         transport.clear()
         await client.setPrivacy(quiet)
-        XCTAssertEqual(settingSets(transport), ["send_chat_markers=0", "send_chat_states=0", "messages_from_strangers=0", "link_previews=never"])
-        XCTAssertEqual(client.privacy(), quiet, "the calls are the app's own")
+        XCTAssertEqual(settingSets(transport), ["send_chat_markers=0", "send_chat_states=0", "messages_from_strangers=0", "calls_from_strangers=0", "link_previews=never"])
+        XCTAssertEqual(client.privacy(), quiet)
 
         transport.clear()
         await client.setPrivacy(quiet)

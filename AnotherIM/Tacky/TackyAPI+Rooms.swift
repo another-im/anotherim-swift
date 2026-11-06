@@ -120,7 +120,7 @@ extension TackyAPI {
     }
 
     func mucDeclineInvite(_ acc: String, chat: String, timestamp: Int64, reason: String? = nil) async throws {
-        _ = try await backend.request(TackyWire.Muc.declineInvite(acc: acc, chat: chat, timestamp: timestamp, reason: reason.flatMap { $0.isEmpty ? nil : $0 }))
+        _ = try await backend.request(TackyWire.Muc.declineInvite(acc: acc, chat: chat, reason: reason.flatMap { $0.isEmpty ? nil : $0 }, timestamp: timestamp))
     }
 
     /// `affiliation`: `owner`, `admin`, `member`, `outcast` or `none`, on the bare JID `target`.

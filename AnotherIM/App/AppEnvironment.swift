@@ -257,10 +257,13 @@ extension AppEnvironment {
         await runtime?.api.settingSet("link_previews", value: mode)
     }
 
-    func setCallsFromUnknownEnabled(_ enabled: Bool) {
+    func setCallsFromUnknownEnabled(_ enabled: Bool) async {
         privacySettings.callsFromUnknown = enabled
         privacySettings.save()
         calls?.setCallsFromUnknownEnabled(enabled)
+        // The backend drops a stranger's propose before it rings back; the
+        // check in CallsModel stays for the call tier, which has no roster.
+        await runtime?.api.settingSet("calls_from_strangers", value: enabled ? "1" : "0")
     }
 }
 
@@ -404,6 +407,7 @@ extension AppEnvironment {
         await runtime.api.settingSet("send_chat_states", value: privacySettings.typingStatus ? "1" : "0")
         await runtime.api.settingSet("send_chat_markers", value: privacySettings.deliveryReceipts ? "1" : "0")
         await runtime.api.settingSet("messages_from_strangers", value: privacySettings.messagesFromUnknown ? "1" : "0")
+        await runtime.api.settingSet("calls_from_strangers", value: privacySettings.callsFromUnknown ? "1" : "0")
         await runtime.api.settingSet("link_previews", value: privacySettings.linkPreviews)
         // libtacky's OTR secret chats (1.1.0) are on unless turned off, and
         // this app has no UI for them: an offer would be a chat row it cannot
@@ -1486,13 +1490,13 @@ extension AppEnvironment {
         finishAnsweredCertificate(certificate)
     }
 
-    /// "Ignore for 7 days": any failing certificate on the pending host, for a week.
+    /// "Ignore for 7 days": the certificate shown, on the pending host, for a week.
     func ignorePendingCertificate() async throws {
         guard let certificate = pendingCertificate else { return }
         if certificate.scope == .app {
-            _ = try await api().settingIgnoreCertificateErrors(host: certificate.host)
+            _ = try await api().settingIgnoreCertificateErrors(host: certificate.host, sha256: certificate.sha256)
         } else {
-            _ = try await api().accountIgnoreCertificateErrors(certificate.account, host: certificate.host)
+            _ = try await api().accountIgnoreCertificateErrors(certificate.account, host: certificate.host, sha256: certificate.sha256)
         }
         finishAnsweredCertificate(certificate)
     }

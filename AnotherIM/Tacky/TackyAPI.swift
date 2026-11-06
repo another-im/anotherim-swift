@@ -115,9 +115,9 @@ extension TackyAPI {
         _ = try await backend.request(TackyWire.Account.trustCertificate(acc: acc, host: host, sha256: sha256))
     }
 
-    /// Accept any failing certificate on the host for seven days; answers the end (seconds since the epoch).
-    func accountIgnoreCertificateErrors(_ acc: String, host: String) async throws -> Int64 {
-        try await backend.request(TackyWire.Account.ignoreCertificateErrors(acc: acc, host: host)).int64Value
+    /// Accept this certificate (and no other) on the host for seven days; answers the end (seconds since the epoch).
+    func accountIgnoreCertificateErrors(_ acc: String, host: String, sha256: String) async throws -> Int64 {
+        try await backend.request(TackyWire.Account.ignoreCertificateErrors(acc: acc, host: host, sha256: sha256)).int64Value
     }
 
     /// Forget the pin and the exception for the host.
@@ -139,9 +139,9 @@ extension TackyAPI {
         _ = try await backend.request(TackyWire.Setting.trustCertificate(host: host, sha256: sha256))
     }
 
-    /// Accept any failing certificate on the host for seven days, app-wide; answers the end.
-    func settingIgnoreCertificateErrors(host: String) async throws -> Int64 {
-        try await backend.request(TackyWire.Setting.ignoreCertificateErrors(host: host)).int64Value
+    /// Accept this certificate (and no other) on the host for seven days, app-wide; answers the end.
+    func settingIgnoreCertificateErrors(host: String, sha256: String) async throws -> Int64 {
+        try await backend.request(TackyWire.Setting.ignoreCertificateErrors(host: host, sha256: sha256)).int64Value
     }
 
     /// Forget the app's pin and exception for the host.
@@ -514,7 +514,7 @@ extension TackyAPI {
 
     /// Send a failed row again; `plaintext` drops OMEMO for this one send.
     func messageResend(_ acc: String, chat: String, timestamp: Int64, plaintext: Bool = false) async {
-        await backend.notify(TackyWire.Message.resend(acc: acc, chat: chat, timestamp: timestamp, plaintext: plaintext))
+        await backend.notify(TackyWire.Message.resend(acc: acc, chat: chat, plaintext: plaintext, timestamp: timestamp))
     }
 
     func messageRetryUpload(_ acc: String, chat: String, timestamp: Int64) async {
@@ -531,7 +531,7 @@ extension TackyAPI {
 
     /// Forward from the backend's own row; the copy arrives as a `New` in `to`.
     func messageForward(_ acc: String, chat: String, timestamp: Int64, to: String) async {
-        await backend.tell(TackyWire.Message.forward(acc: acc, chat: chat, timestamp: timestamp, to: to))
+        await backend.tell(TackyWire.Message.forward(acc: acc, chat: chat, to: to, timestamp: timestamp))
     }
 
     func messageMarkOwnRead(_ acc: String, chat: String, timestamp: Int64) async {

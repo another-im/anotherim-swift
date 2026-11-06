@@ -21,7 +21,7 @@ extension SettingsClient {
                 if new.deliveryReceipts != old.deliveryReceipts { await env.setDeliveryReceiptsEnabled(new.deliveryReceipts) }
                 if new.typingStatus != old.typingStatus { await env.setTypingStatusEnabled(new.typingStatus) }
                 if new.messagesFromStrangers != old.messagesFromUnknown { await env.setMessagesFromUnknownEnabled(new.messagesFromStrangers) }
-                if new.callsFromStrangers != old.callsFromUnknown { env.setCallsFromUnknownEnabled(new.callsFromStrangers) }
+                if new.callsFromStrangers != old.callsFromUnknown { await env.setCallsFromUnknownEnabled(new.callsFromStrangers) }
                 if new.linkPreviews.rawValue != old.linkPreviews { await env.setLinkPreviews(new.linkPreviews.rawValue) }
             },
             // The key LiveRoot's @AppStorage reads, so a change shows at once.

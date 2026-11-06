@@ -284,6 +284,7 @@ final class SecurityLiveTests: XCTestCase {
         let upload = CertificateQuestion(certificate(["host": "upload.example.org"]))
         try await client.answer(upload, .ignoreErrors)
         XCTAssertEqual(transport.args("account", "ignore_certificate_errors")["host"].stringValue, "upload.example.org")
+        XCTAssertEqual(transport.args("account", "ignore_certificate_errors")["sha256"].stringValue, "AB:CD", "libtacky#16: the exception names the certificate shown")
 
         let app = certificate(["source": "https", "host": "sso.example.org", "not_before": 0, "not_after": 0, "reason": "weird"], scope: .app)
         env.noteUntrustedCertificate(app)

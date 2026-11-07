@@ -387,7 +387,8 @@ final class TackyAPITests: XCTestCase {
         XCTAssertEqual(
             apns.args,
             ["acc": "ann@example.org", "serviceJid": "push.another.im", "node": "a1b2",
-             "options": ["apushEncryptionPublicKey": "KEY=", "pushModule": .string(AppPushConfiguration.pushModule)]]
+             "options": ["apushEncryptionPublicKey": "KEY=", "pushModule": .string(AppPushConfiguration.pushModule),
+                         "apushRead": "1"]]
         )
         XCTAssertTrue(apns.args["options"]["apushCalls"].isNull, "the APNs token takes messages only")
 

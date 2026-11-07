@@ -94,6 +94,8 @@ targets:
           - audio
           # Required for PushKit VoIP delivery.
           - voip
+          # Silent background pushes: a read push withdraws a chat's notices.
+          - remote-notification
         CFBundleDisplayName: $(PROJECT_NAME)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)

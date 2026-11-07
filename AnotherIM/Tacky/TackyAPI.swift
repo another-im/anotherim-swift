@@ -630,7 +630,7 @@ extension TackyAPI {
 
     /// Send a failed row again; `plaintext` drops OMEMO for this one send.
     func messageResend(_ acc: String, chat: String, timestamp: Int64, plaintext: Bool = false) async {
-        await backend.notify(TackyWire.Message.resend(acc: acc, chat: chat, timestamp: timestamp, plaintext: plaintext))
+        await backend.notify(TackyWire.Message.resend(acc: acc, chat: chat, plaintext: plaintext, timestamp: timestamp))
     }
 
     func messageRetryUpload(_ acc: String, chat: String, timestamp: Int64) async {
@@ -654,7 +654,7 @@ extension TackyAPI {
 
     /// Forward from the backend's own row; the copy arrives as a `New` in `to`.
     func messageForward(_ acc: String, chat: String, timestamp: Int64, to: String) async {
-        await backend.tell(TackyWire.Message.forward(acc: acc, chat: chat, timestamp: timestamp, to: to))
+        await backend.tell(TackyWire.Message.forward(acc: acc, chat: chat, to: to, timestamp: timestamp))
     }
 
     func messageMarkOwnRead(_ acc: String, chat: String, timestamp: Int64) async {
@@ -747,7 +747,7 @@ extension TackyAPI {
     /// The url of a file this client uploaded for a row the backend already
     /// has: the answer to `message UploadNeeded`.
     func messageUploaded(_ acc: String, chat: String, timestamp: Int64, url: String) async {
-        await backend.tell(TackyWire.Message.uploaded(acc: acc, chat: chat, timestamp: timestamp, url: url))
+        await backend.tell(TackyWire.Message.uploaded(acc: acc, chat: chat, url: url, timestamp: timestamp))
     }
 
     /// Whether a chat's archive can search text, so a "Server" leg is worth

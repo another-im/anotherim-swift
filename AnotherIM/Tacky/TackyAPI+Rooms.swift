@@ -124,7 +124,7 @@ extension TackyAPI {
     }
 
     func mucDeclineInvite(_ acc: String, chat: String, timestamp: Int64, reason: String? = nil) async throws {
-        _ = try await backend.request(TackyWire.Muc.declineInvite(acc: acc, chat: chat, timestamp: timestamp, reason: reason.flatMap { $0.isEmpty ? nil : $0 }))
+        _ = try await backend.request(TackyWire.Muc.declineInvite(acc: acc, chat: chat, reason: reason.flatMap { $0.isEmpty ? nil : $0 }, timestamp: timestamp))
     }
 
     /// `affiliation`: `owner`, `admin`, `member`, `outcast` or `none`, on the bare JID `target`.
@@ -276,7 +276,7 @@ extension TackyAPI {
 extension TackyAPI {
     /// Retract someone's message as a room moderator (XEP-0425).
     func messageModerate(_ acc: String, chat: String, timestamp: Int64, reason: String? = nil) async throws {
-        _ = try await backend.request(TackyWire.Message.moderate(acc: acc, chat: chat, timestamp: timestamp, reason: reason.flatMap { $0.isEmpty ? nil : $0 }))
+        _ = try await backend.request(TackyWire.Message.moderate(acc: acc, chat: chat, reason: reason.flatMap { $0.isEmpty ? nil : $0 }, timestamp: timestamp))
     }
 
     /// Answer a challenge; a wrong answer is an error with the challenger's text.

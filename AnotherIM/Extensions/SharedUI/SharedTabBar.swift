@@ -77,9 +77,15 @@ private struct SharedTabBarButton<Item: SharedTabBarItem>: View {
 
                 Text(item.title)
                     .font(SharedStyle.Fonts.sub1)
+                    .lineLimit(1)
+                    // Shrinks for a long title in a narrow item, never for
+                    // the item's height.
+                    .minimumScaleFactor(0.7)
+                    .fixedSize(horizontal: false, vertical: true)
                     .foregroundStyle(selectedTab == item ? SharedStyle.Colors.Text.main : SharedStyle.Colors.Elements.inactive)
             }
             .padding(.vertical, 4)
+            .padding(.horizontal, 2)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background {
                 Capsule()

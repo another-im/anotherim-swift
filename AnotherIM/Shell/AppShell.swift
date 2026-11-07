@@ -202,13 +202,6 @@ enum ShellRequest: Equatable {
     case invitation(Invitation)
 }
 
-/// A pre-authorized `?roster;preauth=` link waiting for the user's word.
-struct Invitation: Equatable {
-    let account: String
-    let inviter: String
-    let uri: String
-}
-
 /// Who Add Contact adds, and to which account.
 private struct ContactDraft: Identifiable {
     let account: String
@@ -406,20 +399,12 @@ private struct Columns: View {
                 inviting = invitation
             }
         }
-        .alert(
-            Text("Add \(inviting?.inviter ?? "") to your contacts?"), isPresented: Binding(get: { inviting != nil }, set: { if !$0 { inviting = nil } }),
-            presenting: inviting
-        ) { invitation in
-            Button("Cancel", role: .cancel) {}
-            Button("Add") {
-                Task {
-                    guard let jid = try? await clients.compose.acceptInvite(invitation.account, invitation.uri) else { return }
-                    jump = nil
-                    selection = ChatID(account: invitation.account, jid: jid)
-                }
+        .invitationPrompt($inviting) { invitation in
+            Task {
+                guard let jid = try? await clients.compose.acceptInvite(invitation.account, invitation.uri) else { return }
+                jump = nil
+                selection = ChatID(account: invitation.account, jid: jid)
             }
-        } message: { _ in
-            Text("You will see each other's status, and they can message and call you.")
         }
         .confirmationDialog(
             Text("Join \(joining?.room.jid ?? "")?"), isPresented: Binding(get: { joining != nil }, set: { if !$0 { joining = nil } }), titleVisibility: .visible

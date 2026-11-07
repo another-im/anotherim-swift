@@ -262,6 +262,7 @@ final class ConversationEventsLiveTests: XCTestCase {
             ("New", ["jid": chat, "message": wireRow(1, ["type": "text", "body": "new"])]),
             ("Edited", ["jid": "Alice@example.org", "message": wireRow(1, ["type": "text", "body": "edited"])]),
             ("Removed", ["jid": chat, "timestamp": 2]),
+            ("Expired", ["jid": chat, "id": "w2", "timestamp": 2, "message_id": "m2"]),
             ("Status", ["jid": chat, "timestamp": 3, "server_status": "failed", "fail_reason": "encrypt", "omemo_left_out": ["bob@example.org"]]),
             ("Status", ["jid": chat, "timestamp": 3, "remote_status": "read", "fail_reason": "", "error": ""]),
             ("Status", ["jid": chat, "timestamp": 3, "server_status": "failed", "fail_reason": "upload", "error": "too large"]),
@@ -289,6 +290,7 @@ final class ConversationEventsLiveTests: XCTestCase {
         XCTAssertEqual(new.body, "new")
         XCTAssertEqual(edited.body, "edited", "the chat in any case")
         XCTAssertEqual(Array(values.dropFirst(2)), [
+            .removed(2),
             .removed(2),
             .delivery(3, DeliveryChange(server: "failed", failReason: "encrypt", encryptFailed: true, leftOut: ["bob@example.org"])),
             .delivery(3, DeliveryChange(remote: "read", failReason: "")),

@@ -297,6 +297,34 @@
         }
       }
     },
+    "Add %@ to your contacts?" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Añadir a %@ a tus contactos?"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kas lisada %@ kontaktidesse?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить %@ в контакты?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Додати %@ до контактів?"
+          }
+        }
+      }
+    },
     "Add a contact by their address, or search for one." : {
       "localizations" : {
         "es" : {
@@ -1973,6 +2001,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Сервер співрозмовника недоступний: %@"
+          }
+        }
+      }
+    },
+    "They are asked to share their status with you, and if they ask to see yours within 7 days, that is approved without asking you again. They can message and call you." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se le pedirá que comparta su estado contigo y, si en 7 días pide ver el tuyo, se aprobará sin volver a preguntarte. Podrá escribirte y llamarte."
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temalt küsitakse luba näha tema olekut ja kui ta 7 päeva jooksul palub näha sinu oma, kiidetakse see heaks ilma uuesti küsimata. Ta saab sulle kirjutada ja helistada."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Контакту придёт запрос поделиться с вами статусом, а если в течение 7 дней он попросит видеть ваш, это будет одобрено без повторного вопроса. Контакт сможет писать и звонить вам."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Контакт отримає запит поділитися з вами статусом, а якщо протягом 7 днів він попросить бачити ваш, це буде схвалено без повторного запитання. Контакт зможе писати й дзвонити вам."
           }
         }
       }

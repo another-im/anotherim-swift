@@ -113,6 +113,19 @@ public final class ConversationModel {
         // is handled, not lost, and a first page that never comes back does
         // not keep the chat from its events.
         let events = client.events(chat)
+        // The loads run in tasks of their own, so that the screen's task
+        // cancelled as it settles (#25) leaves neither a stranger's header
+        // (a roster read cancelled) nor an empty window that nothing asks
+        // again; only the following ends with it.
+        await Task { await self.load() }.value
+        let opened = Task { await window.open() }
+        for await event in events {
+            await handle(event)
+        }
+        await opened.value
+    }
+
+    private func load() async {
         header = await client.header(chat)
         unreadAfter = header.ownReadUpTo
         markedRead = header.ownReadUpTo ?? 0
@@ -122,11 +135,6 @@ public final class ConversationModel {
             composer.text = draft.text
             _ = drafts.incoming(acc: chat.account, jid: chat.jid, text: draft.text, stamp: draft.date.map { $0.formatted(.iso8601) } ?? "", isOpen: false)
         }
-        async let opened: Void = window.open()
-        for await event in events {
-            await handle(event)
-        }
-        await opened
     }
 
     /// The screen went away: the words go out at once, and we stop typing.

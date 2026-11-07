@@ -85,34 +85,6 @@
         }
       }
     },
-    "Add %@ to your contacts?" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Añadir a %@ a tus contactos?"
-          }
-        },
-        "et" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kas lisada %@ kontaktidesse?"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Добавить %@ в контакты?"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Додати %@ до контактів?"
-          }
-        }
-      }
-    },
     "Blocked, but your server does not accept spam reports, so none was sent." : {
       "localizations" : {
         "es" : {
@@ -2665,34 +2637,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ви вимкнули зникомі повідомлення"
-          }
-        }
-      }
-    },
-    "You will see each other's status, and they can message and call you." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Veréis el estado del otro y podrá escribirte y llamarte."
-          }
-        },
-        "et" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Näete teineteise olekut ning tema saab sulle kirjutada ja helistada."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Вы будете видеть статусы друг друга, а этот контакт сможет писать и звонить вам."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ви бачитимете статуси одне одного, а цей контакт зможе писати й дзвонити вам."
           }
         }
       }

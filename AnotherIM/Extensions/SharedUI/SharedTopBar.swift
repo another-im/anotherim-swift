@@ -94,25 +94,23 @@ private struct SharedTopBarView<Leading: View, Trailing: View, Expandable: View>
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: SharedStyle.Spacing.small) {
+            SharedTopBarRowLayout(spacing: SharedStyle.Spacing.small) {
                 HStack(spacing: SharedStyle.Spacing.small) {
                     leading()
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
 
                 titleView
-                    .frame(maxWidth: .infinity)
 
                 HStack(spacing: SharedStyle.Spacing.small) {
                     trailing()
                 }
-                .frame(maxWidth: .infinity, alignment: .trailing)
-
-                //
             }
             .frame(height: SharedStyle.TopBar.height)
+            // A row of fixed height: its text stops growing at the largest
+            // non-accessibility size, as the system's bars do.
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .padding(.horizontal, SharedStyle.Padding.default)
-            .padding(.bottom, SharedStyle.Spacing.small)
+            .padding(.bottom, SharedStyle.TopBar.barHeight - SharedStyle.TopBar.height)
 
             expandable($scrollGeometry)
         }
@@ -152,6 +150,35 @@ private struct SharedTopBarView<Leading: View, Trailing: View, Expandable: View>
                     }
             }
         }
+    }
+}
+
+// MARK: - Row layout
+/// Leading actions, title, trailing actions: both sides get the width of
+/// the wider one, so the title stays centred, and the title gets all that
+/// is left rather than a third of the row.
+private struct SharedTopBarRowLayout: Layout {
+    let spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        let height = subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
+        return CGSize(width: proposal.width ?? 0, height: proposal.height ?? height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        guard subviews.count == 3 else { return }
+        let leading = subviews[0], title = subviews[1], trailing = subviews[2]
+        let side = max(leading.sizeThatFits(.unspecified).width, trailing.sizeThatFits(.unspecified).width)
+        let sideSpacing = side > 0 ? spacing : 0
+        let titleWidth = max(0, bounds.width - 2 * (side + sideSpacing))
+        let sideProposal = ProposedViewSize(width: side, height: bounds.height)
+        leading.place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: sideProposal)
+        title.place(
+            at: CGPoint(x: bounds.midX, y: bounds.midY),
+            anchor: .center,
+            proposal: ProposedViewSize(width: titleWidth, height: bounds.height)
+        )
+        trailing.place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: sideProposal)
     }
 }
 

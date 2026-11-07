@@ -5,6 +5,7 @@ struct UnionTabView<Tab: Hashable, Content: View, TabItemContent: View>: View {
     let tabs: [Tab]
     private let content: Content
     private let tabItemView: (Tab) -> TabItemContent
+    @State private var bottomSafeArea: CGFloat = 0
 
     init(
         selection: Binding<Tab>,
@@ -21,11 +22,13 @@ struct UnionTabView<Tab: Hashable, Content: View, TabItemContent: View>: View {
     var body: some View {
         content
             .safeAreaInset(edge: .bottom, spacing: 0) {
+                // The items share the bar's width, whatever the screen's: a
+                // 320 pt phone fits four of them with no minimum per item.
                 HStack(spacing: 0) {
                     ForEach(tabs, id: \.self) { tab in
                         tabItemView(tab)
                             .padding(.vertical, 4)
-                            .frame(minWidth: 80)
+                            .frame(maxWidth: .infinity)
                             .frame(height: 58)
                     }
                 }
@@ -34,7 +37,18 @@ struct UnionTabView<Tab: Hashable, Content: View, TabItemContent: View>: View {
                     SharedAquaCapsule()
                 }
                 .padding(.horizontal, SharedStyle.Padding.default)
-                .padding(.bottom, 2)
+                // Above the home indicator its own inset is room enough; a
+                // home-button phone has none, so the capsule keeps a gap of
+                // its own off the screen's edge.
+                .padding(.bottom, bottomSafeArea > 0 ? 2 : SharedStyle.Spacing.halfBig)
+                .onGeometryChange(for: CGFloat.self) { geometry in
+                    geometry.safeAreaInsets.bottom
+                } action: { inset in
+                    bottomSafeArea = inset
+                }
+                // A bar of fixed height: the titles stop growing at the
+                // largest non-accessibility size and shrink to fit instead.
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             }
     }
 }
